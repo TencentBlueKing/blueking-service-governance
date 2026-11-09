@@ -71,10 +71,8 @@ func (c *SvcBasedClient) CheckPortForwardPermission(
 
 	// 403 表示权限校验不通过
 	if resp.StatusCode() == http.StatusForbidden {
-		return errors.New(withTraceID(
-			"port-forward permission denied: "+ExtractServerErrorFromBytes(resp.Body()),
-			resp.Header().Get("X-Trace-Id"),
-		))
+		return errors.Errorf("port-forward permission denied: %s%s",
+			ExtractServerErrorFromBytes(resp.Body()), traceIDSuffix(resp.Header()))
 	}
 
 	// 其他非 2xx 状态码中，400 通常是 WebSocket 升级失败（权限已通过），视为正常
@@ -127,14 +125,17 @@ func (c *SvcBasedClient) dialWebSocket(
 		header.Set("Authorization", auth)
 	}
 	header.Set("User-Agent", version.UserAgent())
+	if deviceID := c.cli.Header.Get(headerDeviceID); deviceID != "" {
+		header.Set(headerDeviceID, deviceID)
+	}
 
 	conn, resp, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{
 		HTTPHeader: header,
 	})
 	if err != nil {
 		if resp != nil {
-			msg := fmt.Sprintf("%s (HTTP %s)", ExtractServerError(resp), resp.Status)
-			return nil, errors.New(withTraceID(msg, resp.Header.Get("X-Trace-Id")))
+			return nil, errors.Errorf("%s (HTTP %s)%s",
+				ExtractServerError(resp), resp.Status, traceIDSuffix(resp.Header))
 		}
 		return nil, errors.Wrap(err, "websocket dial")
 	}
@@ -183,14 +184,6 @@ func ExtractServerErrorFromBytes(body []byte) string {
 		return errResp.Error.Message
 	}
 	return errResp.Error.Message + " (details: " + strings.Join(details, "; ") + ")"
-}
-
-// withTraceID 在错误信息后附带服务端返回的 trace id，便于在 APM / 日志系统中定位问题
-func withTraceID(msg, traceID string) string {
-	if traceID == "" {
-		return msg
-	}
-	return fmt.Sprintf("%s (trace_id: %s)", msg, traceID)
 }
 
 // buildWebSocketURL 构造 ws(s):// 地址
