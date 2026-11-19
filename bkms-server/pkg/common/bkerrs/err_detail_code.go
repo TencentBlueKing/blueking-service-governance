@@ -86,4 +86,7 @@ const (
 
 	// ErrDetailCodeInvalidField 请求参数中的字段不合法，message 形如 "<字段>: <校验规则>"
 	ErrDetailCodeInvalidField ErrDetailCode = "INVALID_FIELD"
+
+	// ErrDetailCodeLinkedProjectEnableFailed 启用工作空间时关联项目启用失败（通过 module 区分平台）
+	ErrDetailCodeLinkedProjectEnableFailed ErrDetailCode = "LINKED_PROJECT_ENABLE_FAILED"
 )
