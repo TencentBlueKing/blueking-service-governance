@@ -75,4 +75,7 @@ const (
 	ErrDetailCodePolarisAccessPointInUse ErrDetailCode = "POLARIS_ACCESS_POINT_IN_USE"
 	// ErrDetailCodePolarisClusterInUse 集群上有环境被北极星配置使用，不能解绑或换绑
 	ErrDetailCodePolarisClusterInUse ErrDetailCode = "POLARIS_CLUSTER_IN_USE"
+
+	// ErrDetailCodeInvalidField 请求参数中的字段不合法，message 形如 "<字段>: <校验规则>"
+	ErrDetailCodeInvalidField ErrDetailCode = "INVALID_FIELD"
 )
