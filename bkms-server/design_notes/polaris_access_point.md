@@ -72,7 +72,7 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
 | `ResolveByID(ctx, ws, id)` | `platform` 返回平台托管接入点（不可用时 `ErrAccessPointNotFound`，见 4.1）；其余 ID 查库且必须属于该空间，否则 `ErrAccessPointNotFound` | 02、04 |
 | `ResolveByCluster(ctx, ws, clusterID)` | `allowWorkspaceAccessPoints=false` 返回平台托管；否则查集群绑定，未绑定返回 `ErrClusterNotBound`，不回退平台托管（见 4.2） | 03、04、05 |
 | `ResolveIDsByClusters(ctx, ws, clusterIDs)` | 规则同 `ResolveByCluster` 的批量版本，只返回集群 ID 到接入点 ID 的映射，未绑定的集群不在结果中；用于环境输出的 `polarisAccessPointID` | 03 |
-| `ResolveForPolarisConfig(ctx, cfg)` | `cfg.AccessPointID` 为空（内部版存量数据）或为 `platform` 按平台托管处理；其余按配置所属应用的空间调用 `ResolveByID` | 05、06 |
+| `ResolveForPolarisConfig(ctx, cfg)` | `cfg.AccessPointID` 为空（内部版存量数据）或为 `platform` 按平台托管处理；其余按配置所属应用的空间调用 `ResolveByID` | 05、06（见第 7 节） |
 
 - 解析结果里的 Token 是明文，只在服务端内部使用，不能出现在接口响应、日志与审计记录中。
 - 数据库查询失败返回包装后的错误，**不静默回退**到平台托管接入点，避免把服务注册到错误的北极星。
@@ -219,9 +219,9 @@ serializer 只用 binding 校验必填。地址格式、数量上限、名称重
   由 `APIError` 统一附加。`POLARIS_CLUSTER_IN_USE` 的 `extras` 为
   `{"clusterIDs": [...], "configs": [{"clusterID", "envName", "appID", "configName"}]}`（`ClusterInUseError`）。
 
-## 7. SDK 适配层
+## 7. SDK 适配层与实例查询（06）
 
-`libs/bkms-adapter/polaris` 新增按接入点多实例化的工厂：
+`libs/bkms-adapter/polaris` 只提供按接入点多实例化的工厂，原来的进程级单例 `Provider` / `Init` 已移除：
 
 ```go
 type Consumer interface {
@@ -232,9 +232,26 @@ type Consumer interface {
 func NewConsumer(ctx context.Context, joinPoint string, addresses []string) (Consumer, error)
 ```
 
-- 开源实现不支持 `joinPoint`，忽略它并只使用 `addresses`，`addresses` 为空时返回错误。
-- 现有的单例 `Provider` / `Init` 保持不变，由 06 改造调用方后再移除。
-- bkms-server 目前还没有调用 `NewConsumer`，因此内部私有实现（`bkms-adapter-te`）暂未实现它也不影响内部版构建；
-  **06 合入前，`bkms-adapter-te` 需要先实现同名的 `Consumer` 与 `NewConsumer`。**
-  接口只依赖 `context`、字符串与 `Instance`，私有 SDK 可以满足。
+- 开源实现不支持 `joinPoint`，忽略它并通过 `slog` 告警，只使用 `addresses`；`addresses` 为空时返回错误
+  （开源 SDK 本身也要求地址非空，改造前单例在这种情况下同样启动失败）。
+- 进程内同时存在多个 SDK 上下文，开源实现因此关闭了两项进程级共享资源：统计上报（每个上下文默认监听 28080 端口）
+  与本地缓存持久化（默认共用 `./polaris/backup`，不同接入点上的同名服务会互相覆盖）。
+- 内部私有实现（`bkms-adapter-te`）需要提供同名的 `Consumer` 与 `NewConsumer`，可以继续保留自己的 `Provider`，
+  bkms-server 已不再引用它。接口只依赖 `context`、字符串与 `Instance`，私有 SDK 可以满足。
+
+`pkg/infras/polaris` 在适配层之上维护进程级的消费端池：
+
+- `GetInstances(ctx, endpoint, namespace, serviceName)` 按 `Endpoint{Name, JoinPoint, Addresses}` 选择消费端，
+  调用方通过 `AccessPoint.SDKEndpoint()` 得到它。缓存键是 `joinPoint + 排序后的地址列表` 的 SHA-256，
+  名称不参与，因此改名不会重建消费端；地址修改后旧缓存键不再被引用。
+- 懒加载、并发安全：同一缓存键的并发首次请求用 singleflight 只创建一个消费端；创建失败不缓存，下次请求重试。
+- 数量上限 200，超限返回 `ErrTooManyConsumers`；后台每 5 分钟清理超过 30 分钟未使用的消费端并调用 `Close`。
+- 创建或查询失败的错误信息带接入点名称；各接入点的消费端相互独立，一个接入点不可达不影响其他接入点。
+
+调用方都按 `ResolveForPolarisConfig` 解析配置固定的接入点后查询：`PolarisPlatformManager.ListPolarisServiceInstances`
+（实例列表、实例 watch 插件、实例匹配都经由它，同一次调用内按接入点 ID 只解析一次）与 `instancestats.Collector`。
+存量配置（`accessPointID` 为空）解析为平台托管接入点，查询行为与改造前一致。
+
+启动时 `webserver` 只在平台托管接入点可用（`allowWorkspaceAccessPoints=false`）时用 `accesspoint.PlatformSDKEndpoint()`
+预热消费端，失败即退出，与改造前一致；允许空间自建接入点时跳过预热。预热的端点与解析得到的平台托管接入点相同，会被实例查询复用。
 
