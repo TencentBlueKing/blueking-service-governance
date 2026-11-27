@@ -31,7 +31,6 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
@@ -41,6 +40,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
@@ -147,6 +147,10 @@ func (h *Handler) CreateApp(c *gin.Context) {
 			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "parse helm spec"))
 			return
 		}
+		if err = resolveHelmGitRepo(helmSpec.HelmSource); err != nil {
+			bkerrs.AbortWithErr(c, err)
+			return
+		}
 		if helmSpec.HelmSource != nil && helmSpec.HelmSource.HelmRepoConfig != nil {
 			if err = helmSpec.HelmSource.HelmRepoConfig.SetUserPass(
 				nil,
@@ -218,13 +222,10 @@ func (h *Handler) createBuildConfig(
 		}
 		return nil, bkerrs.New(errCode, err.Error())
 	}
-	if err = bkci.EnsureWorkspaceRepositories(
-		ctx,
-		h.registry.DB,
-		app.WorkspaceID,
-		collectBKCIRepositoriesForCreateApp(app.Type, app.HelmSpec, buildConfig),
+	if err = coderepo.SaveAll(
+		ctx, h.registry.DB, collectRepositoriesForCreateApp(app.WorkspaceID, app.Type, app.HelmSpec, buildConfig),
 	); err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "ensure bkci repositories")
+		return nil, toRepositoryBkErr(err)
 	}
 	if err = h.buildConfigs().Create(ctx, buildConfig); err != nil {
 		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create build config")

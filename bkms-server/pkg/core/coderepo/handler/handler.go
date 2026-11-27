@@ -45,7 +45,7 @@ func New(registry *storereg.Registry) *Handler {
 //
 //	@ID				TestCodeRepositoryConnectivity
 //	@Summary		测试代码库连通性
-//	@Description	校验能否访问仓库，不保存代码库
+//	@Description	校验能否访问仓库，不保存代码库；仅支持 bare_git 代码源
 //	@Tags			code-repositories
 //	@Accept			json
 //	@Produce		json
@@ -85,7 +85,7 @@ func (h *Handler) TestConnectivity(c *gin.Context) {
 //
 //	@ID				ListCodeRepositoryRefs
 //	@Summary		查询代码库分支或 Tag
-//	@Description	查询未保存代码库的分支或 Tag，已保存的使用 bkci-repositories/branches、tags
+//	@Description	查询未保存代码库的分支或 Tag，仅支持 bare_git 代码源；已保存的使用 bkci-repositories/branches、tags
 //	@Tags			code-repositories
 //	@Accept			json
 //	@Produce		json
@@ -126,12 +126,7 @@ func (h *Handler) ListRefs(c *gin.Context) {
 func (h *Handler) draftRepoController(
 	c *gin.Context, input slz.RepositoryInput, workspaceID string,
 ) (sourcectl.RepoController, error) {
-	ctx := c.Request.Context()
-	repo, err := coderepo.Draft(ctx, h.registry.DB, input.ToSpec(workspaceID))
-	if err != nil {
-		return nil, coderepo.ToBkErr(err, "draft repository")
-	}
-	controller, err := coderepo.NewRepoController(ctx, repo)
+	controller, err := coderepo.DraftRepoController(c.Request.Context(), h.registry.DB, input.ToSpec(workspaceID))
 	if err != nil {
 		return nil, coderepo.ToBkErr(err, "create repo controller")
 	}

@@ -32,8 +32,10 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/handler"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
@@ -79,7 +81,7 @@ var _ = Describe("CodeRepo Handler", func() {
 
 	BeforeEach(func() {
 		testutil.UseSourceProviders(GinkgoT(), testutil.BkCIGitSourceProvider(), testutil.BareGitSourceProvider())
-		Expect(testutil.CleanupMetaColl(coderepo.CodeRepositoryMeta)).To(Succeed())
+		Expect(testutil.CleanupMetaColl(basicauth.RepositoryMeta)).To(Succeed())
 
 		repo = testutil.NewGitRepo(GinkgoT(), "v1.0.0")
 		gin.SetMode(gin.TestMode)
@@ -121,6 +123,14 @@ var _ = Describe("CodeRepo Handler", func() {
 				"type": testutil.BareGitSourceProviderName, "repoURL": public.URL,
 			})
 			Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
+		})
+
+		It("rejects a bkci_git repository", func() {
+			rec := post("/workspaces/ws-1/code-repositories/connectivity-test", map[string]any{
+				"type": config.LegacySourceProviderName, "repoURL": repo.URL, "repoAlias": "group/app",
+			})
+			Expect(rec.Code).To(Equal(http.StatusBadRequest))
+			Expect(rec.Body.String()).To(ContainSubstring("该代码库类型不支持此操作"))
 		})
 
 		It("rejects an unknown source provider", func() {

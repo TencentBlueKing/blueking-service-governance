@@ -16,25 +16,25 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package coderepo 工作空间的代码库：代码库与凭证由 bkms 持有，访问仓库由 sourcectl 完成
-package coderepo
+// Package basicauth bkms 登记的账密代码库：代码库与账号密码由 bkms 持有，保存在 code_repositories
+package basicauth
 
 import "time"
 
-// CodeRepository 工作空间的代码库
-type CodeRepository struct {
+// Repository 账密代码库
+type Repository struct {
 	// TenantID 所属租户，由 store 层自动写入
 	TenantID string `json:"-" bson:"tenantID"`
 	// WorkspaceID 工作空间 ID
 	WorkspaceID string `bson:"workspaceID"`
-	// Alias 别名，工作空间内唯一，也是蓝盾代码库别名
+	// Alias 别名，由代码源名称与仓库地址生成，工作空间内唯一，也是登记到蓝盾时的代码库别名
 	Alias string `bson:"alias"`
 	// URL 仓库 HTTP(S) 地址
 	URL string `bson:"url"`
 	// Provider 代码源名称
 	Provider string `bson:"provider"`
-	// BasicAuth 仓库账号密码，仅 bare_git 方式使用，公开仓库为空
-	BasicAuth *BasicAuth `bson:"basicAuth,omitempty"`
+	// Credential 仓库账号密码，公开仓库为空
+	Credential *Credential `bson:"basicAuth,omitempty"`
 	// Creator 创建人
 	Creator string `bson:"creator"`
 	// CreatedAt 创建时间
@@ -43,8 +43,8 @@ type CodeRepository struct {
 	UpdatedAt time.Time `bson:"updatedAt"`
 }
 
-// BasicAuth 仓库账号密码
-type BasicAuth struct {
+// Credential 仓库账号密码
+type Credential struct {
 	// Username 仓库账号
 	Username string `bson:"username"`
 	// Password 仓库密码，加密存储

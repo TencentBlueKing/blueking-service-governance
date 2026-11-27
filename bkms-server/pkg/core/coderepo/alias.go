@@ -19,47 +19,27 @@
 package coderepo
 
 import (
-	"net/url"
-	"strings"
-
 	"github.com/pkg/errors"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 )
 
-// aliasMaxLen 别名最大长度，与蓝盾一致
-const aliasMaxLen = 255
-
-// ResolveAlias 确定代码库别名：bkci_git 方式用传入的别名，其余由仓库地址生成
+// ResolveAlias 确定代码库别名：蓝盾代码库用传入的别名，账密代码库由仓库地址生成
 func ResolveAlias(provider sourcectl.Provider, repoURL, alias string) (string, error) {
-	if provider.Spec == config.SourceProviderSpecBkCIGit {
+	kind, err := KindOf(provider)
+	if err != nil {
+		return "", err
+	}
+	switch kind {
+	case KindBkCI:
 		if alias == "" {
 			return "", errors.Wrapf(ErrAliasRequired, "repository %s", repoURL)
 		}
 		return alias, nil
+	case KindBasicAuth:
+		return basicauth.DeriveAlias(provider.Name, repoURL)
+	default:
+		return "", errors.Wrapf(sourcectl.ErrUnsupported, "resolve alias of %s repository", kind)
 	}
-	return DeriveAlias(provider.Name, repoURL)
-}
-
-// DeriveAlias 由代码源名称与仓库地址生成别名，如 Git、https://git.example.com/Group/App.git -> git:group/app
-func DeriveAlias(providerName, repoURL string) (string, error) {
-	u, err := url.Parse(repoURL)
-	if err != nil {
-		return "", errors.Wrapf(ErrAliasInvalid, "parse %q: %v", repoURL, err)
-	}
-
-	path := strings.Trim(u.Path, "/")
-	if strings.HasSuffix(strings.ToLower(path), ".git") {
-		path = path[:len(path)-len(".git")]
-	}
-	if path = strings.Trim(path, "/"); path == "" {
-		return "", errors.Wrapf(ErrAliasInvalid, "repository path of %q is empty", repoURL)
-	}
-
-	alias := strings.ToLower(providerName + ":" + path)
-	if len(alias) > aliasMaxLen {
-		return "", errors.Wrapf(ErrAliasInvalid, "alias of %q exceeds %d characters", repoURL, aliasMaxLen)
-	}
-	return alias, nil
 }

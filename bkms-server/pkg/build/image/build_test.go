@@ -36,6 +36,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	bkciapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
@@ -115,8 +116,8 @@ var _ = Describe("Build Functions", func() {
 
 	Context("ExecuteBKCIPipelineBuild", func() {
 		It("should build from code repository successfully", func() {
-			// Mock RepositoryManager.Initialize 方法
-			mockey.Mock((*bkci.RepositoryManager).Initialize).Return(
+			// Mock 代码库登记到蓝盾
+			mockey.Mock(coderepo.EnsureBkCIRepository).Return(
 				&bkci.Repository{ID: "repo-hash-123", Alias: "bkms/bkms-server"}, nil,
 			).Build()
 
@@ -228,7 +229,7 @@ var _ = Describe("Build Functions", func() {
 
 		It("should return error when build trigger fails", func() {
 			// Mock 仓库初始化成功
-			mockey.Mock((*bkci.RepositoryManager).Initialize).Return(
+			mockey.Mock(coderepo.EnsureBkCIRepository).Return(
 				&bkci.Repository{ID: "repo-123", Alias: "bkms/bkms-server"}, nil,
 			).Build()
 

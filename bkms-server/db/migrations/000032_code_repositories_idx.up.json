@@ -1,0 +1,21 @@
+[
+  {
+    "createIndexes": "code_repositories",
+    "indexes": [
+      {
+        "key": {
+          "workspaceID": 1,
+          "alias": 1
+        },
+        "name": "workspaceID_1_alias_1",
+        "unique": true
+      },
+      {
+        "key": {
+          "tenantID": 1
+        },
+        "name": "tenantID_1"
+      }
+    ]
+  }
+]

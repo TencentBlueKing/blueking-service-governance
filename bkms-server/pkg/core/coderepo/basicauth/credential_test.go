@@ -16,45 +16,51 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package coderepo_test
+package basicauth_test
 
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
 )
 
-var _ = Describe("mergeBasicAuth", func() {
-	saved := &coderepo.BasicAuth{Username: "alice", Password: "secret"}
+var _ = Describe("mergeCredential", func() {
+	saved := &basicauth.Credential{Username: "alice", Password: "secret"}
 
 	DescribeTable(
 		"merges the given credential with the saved one",
-		func(saved *coderepo.BasicAuth, username, password string, expected *coderepo.BasicAuth) {
-			merged, err := coderepo.MergeBasicAuth(saved, username, password)
+		func(saved *basicauth.Credential, username, password string, expected *basicauth.Credential) {
+			merged, err := basicauth.MergeCredential(saved, username, password)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(merged).To(Equal(expected))
 		},
 		Entry("anonymous when both are empty", nil, "", "", nil),
 		Entry("clears the saved credential when both are empty", saved, "", "", nil),
 		Entry("keeps the saved credential when the username is unchanged", saved, "alice", "", saved),
-		Entry("uses the given credential", nil, "bob", "pass", &coderepo.BasicAuth{Username: "bob", Password: "pass"}),
+		Entry(
+			"uses the given credential",
+			nil,
+			"bob",
+			"pass",
+			&basicauth.Credential{Username: "bob", Password: "pass"},
+		),
 		Entry(
 			"replaces the saved credential",
 			saved,
 			"alice",
 			"new",
-			&coderepo.BasicAuth{Username: "alice", Password: "new"},
+			&basicauth.Credential{Username: "alice", Password: "new"},
 		),
 	)
 
 	DescribeTable("rejects incomplete credentials",
-		func(saved *coderepo.BasicAuth, username, password string, expected error) {
-			_, err := coderepo.MergeBasicAuth(saved, username, password)
+		func(saved *basicauth.Credential, username, password string, expected error) {
+			_, err := basicauth.MergeCredential(saved, username, password)
 			Expect(err).To(MatchError(expected))
 		},
-		Entry("password without username", nil, "", "pass", coderepo.ErrUsernameRequired),
-		Entry("username without password for the first time", nil, "alice", "", coderepo.ErrPasswordRequired),
-		Entry("changed username without password", saved, "bob", "", coderepo.ErrPasswordRequired),
+		Entry("password without username", nil, "", "pass", basicauth.ErrUsernameRequired),
+		Entry("username without password for the first time", nil, "alice", "", basicauth.ErrPasswordRequired),
+		Entry("changed username without password", saved, "bob", "", basicauth.ErrPasswordRequired),
 	)
 })

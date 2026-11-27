@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package coderepo_test
+package basicauth_test
 
 import (
 	"strings"
@@ -24,36 +24,13 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
 )
-
-var _ = Describe("ResolveAlias", func() {
-	tgit := testutil.BkCIGitSourceProvider()
-	gitRepo := testutil.BareGitSourceProvider()
-
-	It("uses the given alias for bkci_git repositories", func() {
-		alias, err := coderepo.ResolveAlias(tgit, "https://git.example.com/group/app.git", "group/app")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(alias).To(Equal("group/app"))
-	})
-
-	It("requires an alias for bkci_git repositories", func() {
-		_, err := coderepo.ResolveAlias(tgit, "https://git.example.com/group/app.git", "")
-		Expect(err).To(MatchError(coderepo.ErrAliasRequired))
-	})
-
-	It("derives the alias from the url for other repositories, ignoring the given alias", func() {
-		alias, err := coderepo.ResolveAlias(gitRepo, "https://git.example.com/group/app.git", "ignored")
-		Expect(err).NotTo(HaveOccurred())
-		Expect(alias).To(Equal("git:group/app"))
-	})
-})
 
 var _ = Describe("DeriveAlias", func() {
 	DescribeTable("derives a lowercase alias from the provider name and repository path",
 		func(providerName, repoURL, expected string) {
-			alias, err := coderepo.DeriveAlias(providerName, repoURL)
+			alias, err := basicauth.DeriveAlias(providerName, repoURL)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(alias).To(Equal(expected))
 		},
@@ -66,8 +43,8 @@ var _ = Describe("DeriveAlias", func() {
 
 	DescribeTable("rejects urls that cannot derive an alias",
 		func(repoURL string) {
-			_, err := coderepo.DeriveAlias("Git", repoURL)
-			Expect(err).To(MatchError(coderepo.ErrAliasInvalid))
+			_, err := basicauth.DeriveAlias("Git", repoURL)
+			Expect(err).To(MatchError(basicauth.ErrAliasInvalid))
 		},
 		Entry("unparsable url", "git@git.example.com:group/app.git"),
 		Entry("empty path", "https://git.example.com/"),

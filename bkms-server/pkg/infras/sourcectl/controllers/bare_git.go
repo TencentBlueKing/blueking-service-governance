@@ -16,7 +16,6 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package controllers 各代码源的 RepoController 实现，按 spec 在 init 中注册
 package controllers
 
 import (
@@ -28,14 +27,9 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl/git"
 )
-
-func init() {
-	sourcectl.RegisterRepoController(config.SourceProviderSpecBareGit, NewBareGitRepoController)
-}
 
 // BareGitRepoController bare_git 代码源的 RepoController，通过 Git 协议访问，账号密码可选
 type BareGitRepoController struct {
