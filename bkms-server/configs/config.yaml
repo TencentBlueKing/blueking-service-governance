@@ -131,6 +131,22 @@ polaris:
   joinPoint: ""
   # 是否允许空间登记自建北极星接入点并按集群绑定，缺省为 false
   allowWorkspaceAccessPoints: false
+# 代码源：接入的代码托管服务，至少启用一个
+# name：唯一，即应用代码库配置的 type
+# spec：托管平台类型，决定协议（git/svn）与认证方式
+#   bare_git：任意 Git 仓库，账号密码可选（公开仓库无需填写）
+#   bkci_git：通过蓝盾 OAuth 授权访问 Git 仓库，凭证由蓝盾持有
+#   以后支持的 bare_svn、github、gitlab 等，平台地址与 OAuth 应用在各自的子项中配置
+sourceProviders:
+  - name: Git
+    spec: bare_git
+    label: Git
+    enabled: true
+  # 名称 TGit 是代码库配置 type 的历史取值，用于兼容旧客户端，请勿修改
+  - name: TGit
+    spec: bkci_git
+    label: 工蜂
+    enabled: false
 # ------------------------------ 基础设施依赖 ------------------------------
 # 数据库相关配置
 mongo:

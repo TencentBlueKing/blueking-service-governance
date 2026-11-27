@@ -98,6 +98,10 @@ cmdb:
 polaris:
   # API 测试栈不启动真实 Polaris 服务，此地址仅用于满足 SDK 初始化校验
   address: 127.0.0.1:8091
+# 代码源
+sourceProviders:
+  - {name: TGit, spec: bkci_git, label: 工蜂, enabled: true}
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 # ------------------------------ 基础设施依赖 ------------------------------
 # 数据库相关配置
 mongo:

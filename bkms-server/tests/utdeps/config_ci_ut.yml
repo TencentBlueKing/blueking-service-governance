@@ -88,6 +88,9 @@ bscp:
   initImage: mirrors.example.com/bscp/bscp-init:latest
   # bscp-sidecar 镜像
   sidecarImage: mirrors.example.com/bscp/bscp-sidecar:latest
+# 代码源
+sourceProviders:
+  - {name: TGit, spec: bkci_git, label: 工蜂, enabled: true}
 # ------------------------------ 基础设施依赖 ------------------------------
 # 数据库相关配置
 mongo:
