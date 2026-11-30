@@ -33,10 +33,12 @@
  */
 import { nextTick } from 'vue';
 
+import { type DisplayObject, Group, Path } from '@antv/g';
 import { mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ResourceTopology from '~/pages/application/components/topo/resource-topology.vue';
 
+import type { PathArray } from '@antv/g6';
 import type { TopologyEdge, TopologyNode } from '~/@types/topology';
 
 // ── G6 替身：记录调用序列 + 每次布局时给图状态拍快照 ──
@@ -145,7 +147,13 @@ const g6 = vi.hoisted(() => {
       return id ? this.nodes.find(node => node.id === id) : this.nodes;
     }
     getOptions() {
-      return this.options as { behaviors?: unknown[] };
+      return this.options as {
+        behaviors?: unknown[];
+        plugins?: Array<{
+          key: string;
+          shape: (id: string, type: string, element: DisplayObject) => DisplayObject;
+        }>;
+      };
     }
     hideElement() {
       this.calls.push('hideElement');
@@ -225,14 +233,6 @@ vi.mock('@antv/g6', () => ({
   register: g6.register,
 }));
 
-// @antv/g 与 g6-extension-vue 仅在类型或回调中使用，测试路径不触达其 API
-vi.mock('@antv/g', () => ({
-  DisplayObject: class {},
-  Group: class {
-    appendChild() {}
-  },
-  Rect: class {},
-}));
 vi.mock('g6-extension-vue', () => ({ VueNode: {} }));
 
 // 部分覆盖：保留真实 createI18n（组件链顶层可能创建实例），仅替换组件内 useI18n
@@ -315,6 +315,39 @@ describe('拓扑图增量更新：draw/layout 时点的数据自洽性', () => {
   afterEach(() => {
     for (const wrapper of mounted.splice(0)) wrapper.unmount();
     document.body.innerHTML = '';
+  });
+
+  it('初始化启用主边描边去重行为，保留点击选中', async () => {
+    await mountTopology();
+    const behaviors = g6.graphs.at(-1)!.getOptions().behaviors!;
+    expect(behaviors).toContain('deduplicate-primary-edges');
+    expect(behaviors).toContainEqual({ type: 'click-select', key: 'click-select', state: 'selected' });
+  });
+
+  it('缩略图仅克隆现有边图形，不重新构造业务边或重复描边', async () => {
+    await mountTopology();
+    const shape = g6.graphs
+      .at(-1)!
+      .getOptions()
+      .plugins!.find(plugin => plugin.key === 'minimap')!.shape;
+    const original = new Group();
+    const path: PathArray = [
+      ['M', 290, 73],
+      ['L', 290, 113],
+      ['L', 340, 113],
+    ];
+    original.appendChild(new Path({ id: 'visible-path', style: { d: path, stroke: '#ABB5CC', lineWidth: 2 } }));
+    original.appendChild(new Path({ id: 'halo', style: { d: path, strokeOpacity: 0.25, lineWidth: 12 } }));
+    const mini = shape('edge-1', 'edge', original);
+    expect(mini).not.toBe(original);
+    expect(mini.constructor).toBe(Group);
+    expect(mini.children).toHaveLength(2);
+    expect(mini.children[0]).not.toBe(original.children[0]);
+    expect(mini.children[0].attributes.d).toEqual(path);
+    expect(mini.children[1].attributes.strokeOpacity).toBe(0.25);
+    expect(original.children).toHaveLength(2);
+    mini.destroy();
+    original.destroy();
   });
 
   it('初始化：首次渲染时节点与边同时就位（单根连通）', async () => {
