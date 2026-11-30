@@ -159,7 +159,23 @@
         :width="120"
       >
         <template #default="{ row }: { row: WorkspaceWithStatsOutput }">
-          <span class="inline-flex gap-[10px] items-center">
+          <span
+            v-if="row.state === 'Processing'"
+            v-bk-tooltips="{ content: t('空间还在初始化，完成后即可进入') }"
+            class="inline-flex items-center"
+          >
+            <SvgIcon
+              class="mr-[4px] shrink-0"
+              height="14px"
+              icon="bkms-icon-loading"
+              width="14px"
+            />
+            {{ t('初始化中') }}
+          </span>
+          <span
+            v-else
+            class="inline-flex gap-[10px] items-center"
+          >
             <span
               class="w-[8px] h-[8px] rounded-full shadow-[0_0_0_3px_#f0f1f5]"
               :style="{ backgroundColor: getStateColor(row.state) }"
@@ -287,26 +303,37 @@
     filters: [searchValue, stateFilter],
   });
 
+  function buildListParams(state?: string, page = pagination.value.current): ListPlatWorkspacesRequest {
+    const keyword = debouncedSearchValue.value.trim();
+    return {
+      ...(keyword ? { keyword } : {}),
+      ...(state ? { state } : {}),
+      ...(sortBy.value && sortOrder.value ? { sortBy: sortBy.value, sortOrder: sortOrder.value } : {}),
+      page,
+      pageSize: pagination.value.limit,
+    };
+  }
+
   async function fetchWorkspaceList() {
     const currentSequence = ++requestSequence.value;
     isLoading.value = true;
 
     try {
-      const keyword = debouncedSearchValue.value.trim();
-      const params: ListPlatWorkspacesRequest = {
-        ...(keyword ? { keyword } : {}),
-        ...(stateFilter.value ? { state: stateFilter.value } : {}),
-        ...(sortBy.value && sortOrder.value ? { sortBy: sortBy.value, sortOrder: sortOrder.value } : {}),
-        page: pagination.value.current,
-        pageSize: pagination.value.limit,
-      };
-      const response = await PlatmgtService.listPlatWorkspaces(params);
+      const enabledTab = activeState.value === 'Ready';
+      // 接口只支持单状态；启用中第 1 页额外拉 Processing，排在 Ready 前面。
+      const [mainRes, processingRes] = await Promise.all([
+        PlatmgtService.listPlatWorkspaces(buildListParams(stateFilter.value || undefined)),
+        enabledTab && pagination.value.current === 1
+          ? PlatmgtService.listPlatWorkspaces(buildListParams('Processing', 1))
+          : Promise.resolve(undefined),
+      ]);
       if (currentSequence !== requestSequence.value) return;
 
-      workspaceList.value = response.results || [];
-      const count = Number(response.count) || 0;
-      pagination.value.count = count;
-      updateStatusCounts(response.statistics);
+      const mainList = mainRes.results || [];
+      const processingList = processingRes?.results || [];
+      workspaceList.value = processingList.length ? [...processingList, ...mainList] : mainList;
+      updateStatusCounts(mainRes.statistics);
+      pagination.value.count = enabledTab ? (statusCounts.ready ?? 0) : Number(mainRes.count) || 0;
       clearErrorType();
     } catch {
       if (currentSequence !== requestSequence.value) return;
@@ -341,7 +368,7 @@
   function getStateLabel(state?: string) {
     const stateLabels: Record<string, string> = {
       Ready: t('启用中'),
-      Processing: t('处理中'),
+      Processing: t('初始化中'),
       Disabled: t('已停用'),
     };
     return stateLabels[state || ''] || state || '--';
@@ -403,7 +430,10 @@
 
   function updateStatusCounts(stats?: WorkspaceStatsOutput) {
     statusCounts.all = toCount(stats?.totalCount);
-    statusCounts.ready = toCount(stats?.readyCount);
+    // 「启用中」与空间列表一致：Ready + Processing
+    const ready = toCount(stats?.readyCount);
+    const processing = toCount(stats?.processingCount);
+    statusCounts.ready = ready === null && processing === null ? null : (ready ?? 0) + (processing ?? 0);
     statusCounts.disabled = toCount(stats?.disabledCount);
   }
 
