@@ -61,6 +61,23 @@ func (s *PolarisConfigService) resolveEnvsAccessPoint(
 	return resolved, nil
 }
 
+// requireWeightFactor 接入点不支持权重因子与动态权重时返回 ErrWeightFactorUnsupported。
+// accessPoint 是错误信息中的接入点标识：已解析接入点时用名称，只有配置时用 PolarisConfig.EffectiveAccessPointID
+func requireWeightFactor(caps accesspoint.Capabilities, accessPoint string) error {
+	if caps.WeightFactor {
+		return nil
+	}
+	return errors.Wrapf(ErrWeightFactorUnsupported, "polaris access point %q", accessPoint)
+}
+
+// validateImport 校验引入接入点上已有的北极星服务：接入点要求服务 Token 时必须提供，命名空间必须允许使用
+func validateImport(ap *accesspoint.AccessPoint, namespace, token string) error {
+	if ap.Capabilities.ServiceTokenRequired && token == "" {
+		return errors.Wrapf(ErrServiceTokenRequired, "polaris access point %q", ap.Name)
+	}
+	return validateNamespace(ap, namespace)
+}
+
 // validateNamespace 校验接入点允许使用该北极星命名空间，见 accesspoint.AccessPoint.AllowsNamespace
 func validateNamespace(ap *accesspoint.AccessPoint, namespace string) error {
 	if !ap.AllowsNamespace(namespace) {

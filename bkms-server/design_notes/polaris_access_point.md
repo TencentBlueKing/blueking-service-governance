@@ -25,8 +25,6 @@
 OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用全部地址（`host:8091`）。
 地址由用户填写、平台主动访问，为避免 SSRF：不允许回环、链路本地（含云元数据地址）与未指定地址，域名解析到这些地址时在建立连接前拒绝；
 不跟随重定向；非北极星的响应不回显响应体。内网私有地址不限制，自建北极星通常就部署在内网。
-这些限制由 `httpcli.NewUntrustedClient` 实现，连通测试、命名空间读取与 depservice 北极星 provider 共用；
-provider 访问自建接入点时还限制响应体大小，错误信息只回显北极星 JSON 中的 `code` 与截断后的 `info`。
 
 两类接入点的差异全部表达为能力字段（`accesspoint.Capabilities`，`CapabilitiesOf(kind)`）。**后端只看能力，不判断接入点类型或版本**。
 能力不通过接口下发：两类接入点不会同时出现（见第 3 节），前端按 `/frontend-features` 区分两种模式即可：

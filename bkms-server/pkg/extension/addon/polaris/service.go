@@ -171,13 +171,15 @@ func (s *PolarisConfigService) resolveCreateAccessPoint(
 
 // validateForAccessPoint 按接入点能力校验新建配置：权重因子、引入已有服务时的服务 Token、命名空间
 func validateForAccessPoint(ap *accesspoint.AccessPoint, config *PolarisConfig, createNewService bool) error {
-	if config.EnableWeightFactor && !ap.Capabilities.WeightFactor {
-		return errors.Wrapf(ErrWeightFactorUnsupported, "polaris access point %q", ap.Name)
+	if config.EnableWeightFactor {
+		if err := requireWeightFactor(ap.Capabilities, ap.Name); err != nil {
+			return err
+		}
 	}
-	if !createNewService && ap.Capabilities.ServiceTokenRequired && config.PolarisToken == "" {
-		return ErrServiceTokenRequired
+	if createNewService {
+		return validateNamespace(ap, config.PolarisNamespace)
 	}
-	return validateNamespace(ap, config.PolarisNamespace)
+	return validateImport(ap, config.PolarisNamespace, config.PolarisToken)
 }
 
 // ResolveAccessPoint 解析应用所在空间的接入点，accessPointID 为空时表示平台托管接入点。
@@ -204,10 +206,7 @@ func (s *PolarisConfigService) GetImportedService(
 	if err != nil {
 		return nil, err
 	}
-	if ap.Capabilities.ServiceTokenRequired && token == "" {
-		return nil, ErrServiceTokenRequired
-	}
-	if err = validateNamespace(ap, namespace); err != nil {
+	if err = validateImport(ap, namespace, token); err != nil {
 		return nil, err
 	}
 	return s.platformManager.GetImportedService(ctx, ap, name, namespace, token)
@@ -225,8 +224,8 @@ func (s *PolarisConfigService) UpdateImportedPolaris(
 	if err != nil {
 		return err
 	}
-	if !ap.Capabilities.WeightFactor {
-		return errors.Wrapf(ErrWeightFactorUnsupported, "polaris access point %q", ap.Name)
+	if err = requireWeightFactor(ap.Capabilities, ap.Name); err != nil {
+		return err
 	}
 	if err = validateNamespace(ap, namespace); err != nil {
 		return err
@@ -297,10 +296,12 @@ func (s *PolarisConfigService) Update(
 			return nil, err
 		}
 	}
-	if updateData.EnableWeightFactor != nil && !oldConfig.Capabilities().WeightFactor {
-		if *updateData.EnableWeightFactor {
-			return nil, ErrWeightFactorUnsupported
+	if lo.FromPtr(updateData.EnableWeightFactor) {
+		if err := requireWeightFactor(oldConfig.Capabilities(), oldConfig.EffectiveAccessPointID()); err != nil {
+			return nil, err
 		}
+	}
+	if updateData.EnableWeightFactor != nil && !oldConfig.Capabilities().WeightFactor {
 		// 不支持权重因子的接入点上本来就没有开启，关闭请求无需写回北极星
 		updateData = lo.ToPtr(*updateData)
 		updateData.EnableWeightFactor = nil
@@ -628,8 +629,10 @@ func (s *PolarisConfigService) UpdateEnvWeight(
 	weight int32,
 	dynamicWeight *bool,
 ) (*PolarisConfig, error) {
-	if lo.FromPtr(dynamicWeight) && !config.Capabilities().WeightFactor {
-		return nil, errors.Wrap(ErrWeightFactorUnsupported, "dynamic weight requires weight factor")
+	if lo.FromPtr(dynamicWeight) {
+		if err := requireWeightFactor(config.Capabilities(), config.EffectiveAccessPointID()); err != nil {
+			return nil, err
+		}
 	}
 	isDeployed := config.GetEnvState(envName).IsDeployed()
 	if isDeployed {

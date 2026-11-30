@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -83,7 +84,7 @@ func (b *WorkloadBuilder) Build(
 	for _, cfg := range configs {
 		ap, resolveErr := b.resolver.ResolveByID(ctx, app.WorkspaceID, cfg.EffectiveAccessPointID())
 		if resolveErr != nil {
-			return nil, fmt.Errorf("resolve polaris access point of config %s: %w", cfg.Name, resolveErr)
+			return nil, errors.Wrapf(resolveErr, "resolve polaris access point of config %s", cfg.Name)
 		}
 		objects, buildErr := buildExtraResources(app, env, cfg, ap, vars, collector)
 		if buildErr != nil {
