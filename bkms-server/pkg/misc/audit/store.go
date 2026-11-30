@@ -194,8 +194,15 @@ func latestOperationTimes(
 	return lo.SliceToMap(results, func(r latestTimeResult) (string, time.Time) { return r.ID, r.LatestAt }), nil
 }
 
+// deletedEnvSnapshot 对应 DeleteEnv 写入 data.before 的 Environment JSON 最小子集，
+// 仅解析展示所需字段，避免无关字段演进导致历史快照反序列化失败。
+type deletedEnvSnapshot struct {
+	DisplayName string                   `json:"DisplayName"`
+	Kind        envmodel.EnvironmentKind `json:"Kind"`
+}
+
 // ResolveEnvMapByNames 按环境名批量读取当前 Environment；
-// 对已物理删除的环境，再从 OperationRecord 中最新的删除环境记录（data.before）兜底恢复展示信息。
+// 对已物理删除的环境，再从 OperationRecord 中最新的删除环境记录（data.before）兜底恢复（仅填充 Name/DisplayName/Kind）。
 func ResolveEnvMapByNames(
 	ctx context.Context, db *mongo.Database, workspaceID string, envNames []string,
 ) (map[string]envmodel.Environment, error) {
@@ -204,13 +211,13 @@ func ResolveEnvMapByNames(
 		return nil, errors.Wrapf(err, "list environments in workspace %s", workspaceID)
 	}
 
-	missingEnvNames := lo.Filter(envNames, func(name string, _ int) bool {
+	missingEnvNames := lo.Uniq(lo.Filter(envNames, func(name string, _ int) bool {
 		if name == "" {
 			return false
 		}
 		_, exists := envMap[name]
 		return !exists
-	})
+	}))
 	if len(missingEnvNames) == 0 {
 		return envMap, nil
 	}
@@ -224,19 +231,16 @@ func ResolveEnvMapByNames(
 	return envMap, nil
 }
 
-// getDeletedEnvsByNames 从已删除环境的审计记录（data.before）中恢复环境信息。
+// getDeletedEnvsByNames 从已删除环境的审计记录（data.before）中恢复环境展示信息。
+// 调用方负责传入非空且去重后的 envNames。
 func getDeletedEnvsByNames(
 	ctx context.Context, db *mongo.Database, workspaceID string, envNames []string,
 ) (map[string]envmodel.Environment, error) {
-	names := lo.Compact(lo.Uniq(envNames))
-	if len(names) == 0 {
-		return map[string]envmodel.Environment{}, nil
-	}
 	records, err := store.Of(db, OperationRecordMeta).ListLatestBy(ctx, []string{"group.envName"},
 		store.Where("group.workspaceID", workspaceID),
 		store.Where("resourceType", ResourceTypeEnv),
 		store.Where("operationType", OperationTypeDelete),
-		store.Where("group.envName", bson.M{"$in": names}),
+		store.Where("group.envName", bson.M{"$in": envNames}),
 		store.Asc("group.envName"), NewestFirst(),
 		store.SelectFields("group.envName", "data.before"),
 	)
@@ -248,12 +252,19 @@ func getDeletedEnvsByNames(
 		if len(rec.Data.Before) == 0 {
 			continue
 		}
-		var env envmodel.Environment
-		if err := json.Unmarshal(rec.Data.Before, &env); err != nil {
+		var snap *deletedEnvSnapshot
+		if err := json.Unmarshal(rec.Data.Before, &snap); err != nil {
 			log.Warnf(ctx, "unmarshal deleted env audit data (%s/%s) failed: %v", workspaceID, rec.Group.EnvName, err)
 			continue
 		}
-		result[rec.Group.EnvName] = env
+		if snap == nil {
+			continue
+		}
+		result[rec.Group.EnvName] = envmodel.Environment{
+			Name:        rec.Group.EnvName,
+			DisplayName: snap.DisplayName,
+			Kind:        snap.Kind,
+		}
 	}
 	return result, nil
 }

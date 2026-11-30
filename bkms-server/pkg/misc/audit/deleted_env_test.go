@@ -148,10 +148,16 @@ var _ = Describe("ResolveEnvMapByNames", func() {
 		Expect(envMap[featureEnv.Name].GetKind()).To(Equal(envmodel.EnvironmentKindFeature))
 	})
 
-	It("skips deleted env records with empty or malformed data.before", func() {
+	It("skips deleted env records with empty, null, or malformed data.before", func() {
 		_, err := audit.AddOperationRecord(
 			ctx, "alice", audit.OperationTypeDelete, audit.ResourceTypeEnv, "e1",
 			audit.WithWorkspaceID(workspaceID), audit.WithEnvName("empty-before"),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		_, err = audit.AddOperationRecord(
+			ctx, "alice", audit.OperationTypeDelete, audit.ResourceTypeEnv, "e2",
+			audit.WithWorkspaceID(workspaceID), audit.WithEnvName("null-before"),
+			audit.WithDataBefore(nil),
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -162,7 +168,7 @@ var _ = Describe("ResolveEnvMapByNames", func() {
 			AccessType:    audit.AccessTypeWeb,
 			OperationType: audit.OperationTypeDelete,
 			ResourceType:  audit.ResourceTypeEnv,
-			ResourceID:    "e2",
+			ResourceID:    "e3",
 			Result:        audit.ResultSuccess,
 			Data:          audit.OperationData{Before: []byte("{invalid")},
 			Group:         audit.OperationGroup{WorkspaceID: workspaceID, EnvName: "bad-json"},
@@ -170,7 +176,9 @@ var _ = Describe("ResolveEnvMapByNames", func() {
 			UpdatedAt:     now,
 		})).To(Succeed())
 
-		envMap, err := audit.ResolveEnvMapByNames(ctx, db, workspaceID, []string{"empty-before", "bad-json"})
+		envMap, err := audit.ResolveEnvMapByNames(
+			ctx, db, workspaceID, []string{"empty-before", "null-before", "bad-json"},
+		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(envMap).To(BeEmpty())
 	})
