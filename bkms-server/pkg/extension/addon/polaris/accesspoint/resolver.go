@@ -29,6 +29,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	depsvcmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/model"
 	depprovider "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/provider"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -104,14 +105,14 @@ func (r *resolver) ResolveByCluster(ctx context.Context, workspaceID, clusterID 
 	if !config.G.Polaris.AllowWorkspaceAccessPoints {
 		return r.platform(ctx)
 	}
-	binding, err := store.Of(r.db, BindingMeta).Get(ctx, ByCluster(workspaceID, clusterID))
-	if errors.Is(err, ErrBindingNotFound) {
+	b, err := store.Of(r.db, binding.Meta).Get(ctx, binding.ByCluster(workspaceID, clusterID))
+	if errors.Is(err, binding.ErrNotFound) {
 		return nil, errors.Wrapf(ErrClusterNotBound, "cluster %s in workspace %s", clusterID, workspaceID)
 	}
 	if err != nil {
 		return nil, errors.Wrapf(err, "get polaris binding of cluster %s in workspace %s", clusterID, workspaceID)
 	}
-	ap, err := r.ResolveByID(ctx, workspaceID, binding.AccessPointID)
+	ap, err := r.ResolveByID(ctx, workspaceID, b.AccessPointID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "resolve polaris access point bound to cluster %s", clusterID)
 	}

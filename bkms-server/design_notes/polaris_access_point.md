@@ -93,7 +93,7 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
 
 ### 4.2 开关打开时集群必须显式绑定
 
-允许空间自建接入点时，集群只能使用绑定的自建接入点，`PolarisClusterBinding.AccessPointID` 不会是 `platform`。
+允许空间自建接入点时，集群只能使用绑定的自建接入点，`binding.ClusterBinding.AccessPointID` 不会是 `platform`。
 未绑定的集群没有托底，`ResolveByCluster` 直接返回 `ErrClusterNotBound`，
 避免管理员解绑后集群悄悄换到另一个北极星。集群绑定视图与环境的 `polarisAccessPointID` 在未绑定时都为空。
 
@@ -122,7 +122,7 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
 | 集合 | 模型 | 索引 |
 | --- | --- | --- |
 | `polaris_access_points` | `PolarisAccessPoint` | 唯一 `workspaceID + name` |
-| `polaris_cluster_bindings` | `PolarisClusterBinding` | 唯一 `workspaceID + clusterID`（不做跨空间唯一）；`workspaceID + accessPointID` |
+| `polaris_cluster_bindings` | `binding.ClusterBinding` | 唯一 `workspaceID + clusterID`（不做跨空间唯一）；`workspaceID + accessPointID` |
 
 - 自建接入点的 Token 选填，通过 store 的 Encode/Decode 钩子用 `crypto.AESEncrypt` 加密存储。
   Token 只写入 `PolarisConfig` CR，不放进 operator 安装参数，不注入 Pod；更换 Token 下次部署生效。

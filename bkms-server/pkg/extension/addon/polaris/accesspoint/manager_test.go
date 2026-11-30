@@ -43,6 +43,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -123,7 +124,7 @@ var _ = Describe("Manager", func() {
 		ctx         context.Context
 		manager     *accesspoint.Manager
 		apStore     *accesspoint.AccessPointStore
-		bindStore   *accesspoint.BindingStore
+		bindStore   *binding.Store
 		workspaceID string
 
 		fake *fakePolaris
@@ -163,7 +164,7 @@ var _ = Describe("Manager", func() {
 		DeferCleanup(app.RequireStop)
 
 		apStore = testutil.NewStore(GinkgoT(), accesspoint.AccessPointMeta)
-		bindStore = testutil.NewStore(GinkgoT(), accesspoint.BindingMeta)
+		bindStore = testutil.NewStore(GinkgoT(), binding.Meta)
 		workspaceID = "ws-" + stringx.Random(8)
 		setPolarisConfig(config.PolarisConfig{AllowWorkspaceAccessPoints: true})
 
@@ -181,7 +182,7 @@ var _ = Describe("Manager", func() {
 	AfterEach(func() {
 		mockey.UnPatchAll()
 		Expect(testutil.CleanupMetaColl(accesspoint.AccessPointMeta)).To(Succeed())
-		Expect(testutil.CleanupMetaColl(accesspoint.BindingMeta)).To(Succeed())
+		Expect(testutil.CleanupMetaColl(binding.Meta)).To(Succeed())
 	})
 
 	Describe("TestConnectivity", func() {
@@ -623,10 +624,10 @@ var _ = Describe("Manager", func() {
 		})
 
 		It("should reject when clusters are still bound", func() {
-			Expect(bindStore.Create(ctx, &accesspoint.PolarisClusterBinding{
+			Expect(bindStore.Create(ctx, &binding.ClusterBinding{
 				WorkspaceID: workspaceID, ClusterID: "BCS-K8S-00002", AccessPointID: p.ID.Hex(),
 			})).To(Succeed())
-			Expect(bindStore.Create(ctx, &accesspoint.PolarisClusterBinding{
+			Expect(bindStore.Create(ctx, &binding.ClusterBinding{
 				WorkspaceID: workspaceID, ClusterID: "BCS-K8S-00001", AccessPointID: p.ID.Hex(),
 			})).To(Succeed())
 
@@ -666,7 +667,7 @@ var _ = Describe("Manager", func() {
 		})
 
 		It("should still reject when the id in the request is upper case", func() {
-			Expect(bindStore.Create(ctx, &accesspoint.PolarisClusterBinding{
+			Expect(bindStore.Create(ctx, &binding.ClusterBinding{
 				WorkspaceID: workspaceID, ClusterID: "BCS-K8S-00001", AccessPointID: p.ID.Hex(),
 			})).To(Succeed())
 			Expect(configStore.Create(ctx, &polaris.PolarisConfig{
@@ -690,7 +691,7 @@ var _ = Describe("Manager", func() {
 			first := mustCreate("tse-1")
 			second := mustCreate("tse-2")
 			for i, apID := range []string{first.ID.Hex(), first.ID.Hex()} {
-				Expect(bindStore.Create(ctx, &accesspoint.PolarisClusterBinding{
+				Expect(bindStore.Create(ctx, &binding.ClusterBinding{
 					WorkspaceID: workspaceID, ClusterID: fmt.Sprintf("BCS-K8S-%05d", i), AccessPointID: apID,
 				})).To(Succeed())
 			}

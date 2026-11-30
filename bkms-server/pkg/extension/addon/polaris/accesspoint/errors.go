@@ -33,11 +33,6 @@ var (
 	ErrAccessPointNotFound = errors.New("polaris access point not found")
 	// ErrAccessPointNameExists 空间内已存在同名接入点
 	ErrAccessPointNameExists = errors.New("polaris access point name already exists")
-	// ErrBindingNotFound 集群绑定记录不存在
-	ErrBindingNotFound = errors.New("polaris cluster binding not found")
-	// ErrBindingExists 空间内该集群已有绑定记录
-	ErrBindingExists = errors.New("polaris cluster binding already exists")
-
 	// ErrAccessPointInvalid 接入点参数不合法：地址格式错误、数量越界等
 	ErrAccessPointInvalid = errors.New("invalid polaris access point")
 	// ErrConnectivityFailed 保存接入点前重跑的连通测试未通过：网络不通或 Token 无效
