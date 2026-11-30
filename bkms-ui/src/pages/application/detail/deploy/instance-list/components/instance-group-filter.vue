@@ -153,7 +153,9 @@
     border-left: 1px solid var(--bkms-neutral-6);
   }
 
+  /* 不加 shrink-0 时 flex-col 容器会把选项按 max-h 均摊压缩，选项越多行高越小且不出现滚动条 */
   :deep(.bk-checkbox) {
+    flex-shrink: 0;
     height: 32px;
     padding: 0 12px;
 
