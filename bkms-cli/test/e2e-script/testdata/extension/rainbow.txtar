@@ -1,0 +1,28 @@
+# app rainbow 子命令
+
+# view 正常退出
+exec $BKMS_CLI_BIN app rainbow view --app $BKMS_APP_ID
+stdout .
+
+exec $BKMS_CLI_BIN app rainbow view --app $BKMS_APP_ID -o json
+stdout .
+
+# view 缺 --app
+! exec $BKMS_CLI_BIN app rainbow view
+stderr 'required flag\(s\) "app" not set'
+
+# set 缺 --url
+! exec $BKMS_CLI_BIN app rainbow set --app $BKMS_APP_ID
+stderr 'required flag\(s\) "url" not set'
+
+# set 非法 url（非 https，本地校验不发请求）
+! exec $BKMS_CLI_BIN app rainbow set --app $BKMS_APP_ID --url http://rainbow.example.com/app
+stderr 'only https url is supported'
+
+# set 带用户信息
+! exec $BKMS_CLI_BIN app rainbow set --app $BKMS_APP_ID --url https://user:pass@rainbow.example.com/app
+stderr 'must not contain user info'
+
+# disable 缺 --app
+! exec $BKMS_CLI_BIN app rainbow disable
+stderr 'required flag\(s\) "app" not set'
