@@ -261,6 +261,51 @@ describe('配置模板选择', () => {
     openSpy.mockRestore();
   });
 
+  it('点击刷新后保留旧列表，接口返回后替换列表', async () => {
+    await renderTemplateSelect([templates.customA]);
+    const requestCount = mocks.listTemplates.mock.calls.length;
+    let resolveRefresh!: (items: Template[]) => void;
+    mocks.listTemplates.mockImplementationOnce(
+      () =>
+        new Promise<Template[]>(resolve => {
+          resolveRefresh = resolve;
+        }),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+    await waitFor(() => expect(mocks.listTemplates).toHaveBeenCalledTimes(requestCount + 1));
+    expect(
+      within(screen.getByRole('combobox', { name: '配置模板' })).getByRole('option', { name: '模板 A' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '刷新' }).querySelector('svg')).toBeInTheDocument();
+
+    resolveRefresh([templates.customA, { ...templates.customB, isDefault: true }]);
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('combobox', { name: '配置模板' })).getByRole('option', { name: '模板 B' }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: '配置模板' })).toHaveValue('custom-b');
+      expect(screen.getByTestId('selected-content')).toHaveTextContent('content-custom-b');
+      expect(screen.getByTestId('template-loading')).toHaveTextContent('ready');
+    });
+  });
+
+  it('刷新后默认模板未变化时保留当前选中项', async () => {
+    await renderTemplateSelect([templates.customA]);
+    const detailRequestCount = mocks.getTemplate.mock.calls.length;
+    const requestCount = mocks.listTemplates.mock.calls.length;
+    mocks.listTemplates.mockResolvedValueOnce([templates.customA, templates.customB]);
+
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+    await waitFor(() => expect(mocks.listTemplates).toHaveBeenCalledTimes(requestCount + 1));
+    await waitFor(() => expect(screen.getByTestId('template-loading')).toHaveTextContent('ready'));
+    expect(screen.getByRole('combobox', { name: '配置模板' })).toHaveValue('custom-a');
+    expect(screen.getByTestId('selected-content')).toHaveTextContent('content-custom-a');
+    expect(mocks.getTemplate).toHaveBeenCalledTimes(detailRequestCount);
+  });
+
   it('无远端模板时通知宿主隐藏模板选择区域', async () => {
     setTemplates([]);
     render(Harness, {

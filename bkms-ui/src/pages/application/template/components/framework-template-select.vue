@@ -35,8 +35,13 @@
       >
         <span class="inline-flex cursor-pointer items-center text-[12px] font-normal leading-[20px] text-[#3A84FF]">
           <span>{{ $t('配置模板') }}：{{ currentLabel || $t('请选择') }}</span>
+          <Loading
+            v-if="loading"
+            class="ml-[5px] shrink-0 animate-spin text-[16px]"
+          />
           <AngleDown
-            class="ml-[4px] shrink-0 text-[#3A84FF] transition-transform duration-200"
+            v-else
+            class="ml-[4px] shrink-0 transition-transform duration-200"
             :class="{ 'rotate-180': popoverShow }"
             :height="20"
             :width="20"
@@ -50,18 +55,34 @@
         :value="item.id"
       />
       <template #extension>
-        <div
-          class="flex w-full cursor-pointer items-center justify-center px-[12px] py-[8px] text-[#63656E]"
-          role="button"
-          tabindex="0"
-          @click.stop="openTemplateManager"
-          @keydown.enter.stop="openTemplateManager"
-        >
-          <Plus
-            :height="20"
-            :width="20"
-          />
-          <span class="text-[12px]">{{ $t('新建模板') }}</span>
+        <div class="relative cursor-pointer w-full h-full flex items-center px-[12px] text-[#979BA5]">
+          <div
+            class="w-full h-full flex items-center justify-center"
+            role="button"
+            tabindex="0"
+            @click.stop="openTemplateManager"
+            @keydown.enter.stop="openTemplateManager"
+          >
+            <i class="bkms-icon bkms-icon-plus-circle text-[14px] mr-[5px]"></i>
+            <span class="text-[12px] text-[#4D4F56]">{{ $t('新建模板') }}</span>
+          </div>
+          <div class="absolute right-[0px] top-1/2 flex -translate-y-1/2 items-center">
+            <div class="h-[14px] w-px bg-[#DCDEE5]"></div>
+            <div
+              :aria-label="$t('刷新')"
+              class="flex h-[40px] items-center px-[14px] text-[16px]"
+              role="button"
+              tabindex="0"
+              @click.stop="refreshTemplates"
+              @keydown.enter.stop="refreshTemplates"
+            >
+              <Loading
+                v-if="loading"
+                class="animate-spin text-[#3A84FF]"
+              />
+              <RightTurnLine v-else />
+            </div>
+          </div>
         </div>
       </template>
     </Select>
@@ -72,7 +93,7 @@
   import { computed, h, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
   import { InfoBox, Message, Select } from 'bkui-vue';
-  import { AngleDown, Plus } from 'bkui-vue/lib/icon';
+  import { AngleDown, Loading, RightTurnLine } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { FrameworkConfigTemplatesService } from '~/api/modules/v1';
@@ -202,21 +223,22 @@
     }
   }
 
-  async function load() {
+  async function load(refresh = false) {
     const seq = ++loadSeq;
 
     // 中断上一轮未完成的请求
     if (requestTag) cancelRequest(requestTag);
     requestTag = `fw-template-${seq}`;
 
-    // 清空详情缓存（workspaceId/appType/language 变化时）
+    // 参数变化或手动刷新后都需要重新获取模板详情，避免使用旧缓存
     detailCache.clear();
-
-    emit('availability', false);
+    if (!refresh) {
+      emit('availability', false);
+      selectedId.value = '';
+      previousId.value = '';
+      templates.value = [];
+    }
     emit('loading', true);
-    selectedId.value = '';
-    previousId.value = '';
-    templates.value = [];
     if (!props.workspaceId) {
       loading.value = false;
       switching.value = false;
@@ -237,15 +259,16 @@
       );
       if (seq !== loadSeq) return;
 
-      templates.value = (Array.isArray(result) ? result : [])
+      const nextTemplates = (Array.isArray(result) ? result : [])
         .filter(hasTemplateOption)
         .sort((left, right) => Number(Boolean(right.builtin)) - Number(Boolean(left.builtin)));
-      emit('availability', templates.value.length > 0);
+      templates.value = nextTemplates;
+      emit('availability', nextTemplates.length > 0);
 
       // 恢复场景（如向导返回上一步后重新进入配置步骤）：宿主已持有模板选择与表单内容，
       // 仅回显选中项、不再 emit，避免默认模板静默覆盖用户已编辑的配置内容
-      if (props.selectedTemplateId) {
-        const restored = templates.value.find(template => template.id === props.selectedTemplateId);
+      if (!refresh && props.selectedTemplateId) {
+        const restored = nextTemplates.find(template => template.id === props.selectedTemplateId);
         if (restored) {
           selectedId.value = restored.id;
           previousId.value = restored.id;
@@ -254,7 +277,14 @@
         // 已保存的模板不存在（如已被删除）时回退为默认模板并套用其内容
       }
 
-      const initial = templates.value.find(template => template.isDefault) || templates.value[0];
+      const initial = nextTemplates.find(template => template.isDefault) || nextTemplates[0];
+      if (refresh && initial?.id === selectedId.value) {
+        previousId.value = selectedId.value;
+        return;
+      }
+
+      selectedId.value = '';
+      previousId.value = '';
       if (!initial) return;
 
       const detail = await loadTemplateDetail(initial);
@@ -267,8 +297,10 @@
     } catch (error) {
       if (seq === loadSeq && !isAbortError(error)) {
         console.error('加载框架配置模板列表失败', error);
-        templates.value = [];
-        emit('availability', false);
+        if (!refresh) {
+          templates.value = [];
+          emit('availability', false);
+        }
         Message({ theme: 'warning', message: t('框架配置模板加载失败') });
       }
     } finally {
@@ -308,6 +340,10 @@
       Message({ theme: 'warning', message: t('模板详情加载失败，请重试') });
       return undefined;
     }
+  }
+
+  function refreshTemplates() {
+    void load(true);
   }
 
   function openTemplateManager() {
