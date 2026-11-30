@@ -175,3 +175,323 @@ msgstr "参数 %s 不符合校验规则：%s"
 #: pkg/server/ginutils/binding.go
 msgid "parameter %s should be of type %s"
 msgstr "参数 %s 类型错误，应为 %s"
+
+#: pkg/observability/bkmonitor/alert/strategy/store.go
+msgid "AlertStrategy not found"
+msgstr ""
+
+#: pkg/observability/bkmonitor/apm_store.go
+msgid "ApmInstConfig already exists"
+msgstr ""
+
+#: pkg/observability/bkmonitor/apm_store.go
+msgid "ApmInstConfig not found"
+msgstr ""
+
+#: pkg/observability/bkmonitor/dashboard/store.go
+msgid "AppDashboard duplicate uid error"
+msgstr ""
+
+#: pkg/observability/bkmonitor/dashboard/store.go
+msgid "AppDashboard not found"
+msgstr ""
+
+#: pkg/observability/bkmonitor/alert/strategy/store.go
+msgid "alert strategy displayName already exists in app"
+msgstr ""
+
+#: pkg/workload/envvars/store.go
+msgid "an env var with the same key already exists in this scope"
+msgstr ""
+
+#: pkg/core/app/appcfg/store.go
+msgid "app config file already exists"
+msgstr ""
+
+#: pkg/core/app/appcfg/store_def.go
+msgid "app config file def already exists"
+msgstr ""
+
+#: pkg/core/app/appcfg/store_def.go
+msgid "app config file def not found"
+msgstr ""
+
+#: pkg/core/app/appcfg/store.go
+msgid "app config file not found"
+msgstr ""
+
+#: pkg/core/app/appcfg/version.go
+msgid "app config file version already exists"
+msgstr ""
+
+#: pkg/core/app/appcfg/version.go
+msgid "app config file version not found"
+msgstr ""
+
+#: pkg/deploy/appmodel/store.go
+msgid "app model deploy record not found"
+msgstr ""
+
+#: pkg/workload/appmodelcore/appmodel/store.go
+msgid "app model not found"
+msgstr ""
+
+#: pkg/deploy/appmodel/resource_snapshot_store.go
+msgid "app model resource snapshot row not found"
+msgstr ""
+
+#: pkg/workload/appmodelcore/appmodel/store.go
+msgid "app model with the same appID already exists"
+msgstr ""
+
+#: pkg/core/app/store.go
+msgid "application already exists"
+msgstr ""
+
+#: pkg/workload/appmodelcore/appdefaults/store.go
+msgid "application default rule already exists for this environment type"
+msgstr ""
+
+#: pkg/workload/appmodelcore/appdefaults/store.go
+msgid "application default rule not found"
+msgstr ""
+
+#: pkg/core/app/store.go
+msgid "application not found"
+msgstr ""
+
+#: pkg/bkintegrations/bkci/store.go
+msgid "bkci project not found"
+msgstr ""
+
+#: pkg/bkintegrations/bkrepo/store.go
+msgid "bkrepo project not found"
+msgstr ""
+
+#: pkg/bkintegrations/bkrepo/store.go
+msgid "bkrepo repository not found"
+msgstr ""
+
+#: pkg/extension/bscpcfg/model/env_binding_store.go
+msgid "bscpcfg env binding already exists"
+msgstr ""
+
+#: pkg/extension/bscpcfg/model/env_binding_store.go
+msgid "bscpcfg env binding not found"
+msgstr ""
+
+#: pkg/extension/bscpcfg/model/metadata_store.go
+msgid "bscpcfg metadata already exists"
+msgstr ""
+
+#: pkg/extension/bscpcfg/model/metadata_store.go
+msgid "bscpcfg metadata not found"
+msgstr ""
+
+#: pkg/build/autodeploy/store.go
+msgid "build auto deploy record not found"
+msgstr ""
+
+#: pkg/build/image/store.go
+msgid "build config not found"
+msgstr ""
+
+#: pkg/bkintegrations/bkci/store.go
+msgid "build node binding not found"
+msgstr ""
+
+#: pkg/build/image/store.go
+msgid "build record not found"
+msgstr ""
+
+#: pkg/core/env/clusteraddon/store.go
+msgid "cluster addon def not found"
+msgstr ""
+
+#: pkg/core/workspace/comp_store.go
+msgid "component already exists"
+msgstr ""
+
+#: pkg/extension/component/store.go
+msgid "component def already exists"
+msgstr ""
+
+#: pkg/extension/component/store.go
+msgid "component def not found"
+msgstr ""
+
+#: pkg/core/workspace/comp_store.go
+msgid "component not found"
+msgstr ""
+
+#: pkg/workload/image/customruntime/store.go
+msgid "custom runtime image not found"
+msgstr ""
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/store.go
+msgid "framework config template conflicts with an existing one"
+msgstr ""
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/store.go
+msgid "framework config template not found"
+msgstr ""
+
+#: pkg/extension/addon/gpa/store.go
+msgid "gpa config for this environment already exists"
+msgstr ""
+
+#: pkg/extension/addon/gpa/store.go
+msgid "gpa config not found"
+msgstr ""
+
+#: pkg/extension/component/helm/store.go
+msgid "helm app component not found"
+msgstr ""
+
+#: pkg/build/chart/store.go
+msgid "helm chart build record not found"
+msgstr ""
+
+#: pkg/deploy/helm/store.go
+msgid "helm deploy record not found"
+msgstr ""
+
+#: pkg/workload/helmcore/credential/store.go
+msgid "helm repo credential not found"
+msgstr ""
+
+#: pkg/extension/addon/hostport/store.go
+msgid "hostport config not found"
+msgstr ""
+
+#: pkg/workload/image/registry/store.go
+msgid "image registry not found"
+msgstr ""
+
+#: pkg/workload/image/snapshot/store.go
+msgid "image snapshot not found"
+msgstr ""
+
+#: pkg/misc/audit/store.go
+msgid "operation record not found"
+msgstr ""
+
+#: pkg/bkintegrations/bkci/store.go
+msgid "pipeline not found"
+msgstr ""
+
+#: pkg/bkintegrations/bkci/store.go
+msgid "pipeline template not found"
+msgstr ""
+
+#: pkg/platmgt/admin/store.go
+msgid "platform administrator role binding already exists"
+msgstr ""
+
+#: pkg/platmgt/admin/store.go
+msgid "platform administrator role binding not found"
+msgstr ""
+
+#: pkg/extension/addon/polaris/accesspoint/store.go
+msgid "polaris access point name already exists"
+msgstr ""
+
+#: pkg/extension/addon/polaris/accesspoint/store.go
+msgid "polaris access point not found"
+msgstr ""
+
+#: pkg/extension/addon/polaris/accesspoint/store.go
+msgid "polaris cluster binding already exists"
+msgstr ""
+
+#: pkg/extension/addon/polaris/accesspoint/store.go
+msgid "polaris cluster binding not found"
+msgstr ""
+
+#: pkg/extension/addon/polaris/store.go
+msgid "polaris config name already exists"
+msgstr ""
+
+#: pkg/extension/addon/polaris/store.go
+msgid "polaris config not found"
+msgstr ""
+
+#: pkg/extension/rainbowtconf/models.go
+msgid "rainbow tconf entry already exists"
+msgstr ""
+
+#: pkg/extension/rainbowtconf/models.go
+msgid "rainbow tconf entry not found"
+msgstr ""
+
+#: pkg/deploy/releasestrategy/store.go
+msgid "release strategy name already exists"
+msgstr ""
+
+#: pkg/deploy/releasestrategy/store.go
+msgid "release strategy not found"
+msgstr ""
+
+#: pkg/workload/image/snapshot/store.go
+msgid "repo snapshot status not found"
+msgstr ""
+
+#: pkg/bkintegrations/bkci/store.go
+msgid "repository not found"
+msgstr ""
+
+#: pkg/workload/image/runtime/store.go
+msgid "runtime image already exists"
+msgstr ""
+
+#: pkg/workload/image/runtime/store.go
+msgid "runtime image not found"
+msgstr ""
+
+#: pkg/workload/envvars/store.go
+msgid "scoped env var not found"
+msgstr ""
+
+#: pkg/workload/networking/store.go
+msgid "service already exists"
+msgstr ""
+
+#: pkg/extension/depservice/model/binding_store.go
+msgid "service binding name already exists"
+msgstr ""
+
+#: pkg/extension/depservice/model/binding_store.go
+msgid "service binding not found"
+msgstr ""
+
+#: pkg/extension/depservice/model/instance_store.go
+msgid "service instance name already exists"
+msgstr ""
+
+#: pkg/extension/depservice/model/instance_store.go
+msgid "service instance not found"
+msgstr ""
+
+#: pkg/extension/depservice/model/service_store.go
+msgid "service not found"
+msgstr ""
+
+#: pkg/platmgt/workspace/admin/store.go
+msgid "temporary admin record already exists"
+msgstr ""
+
+#: pkg/platmgt/workspace/admin/store.go
+msgid "temporary admin record not found"
+msgstr ""
+
+#: pkg/extension/cfgswitch/model/models.go
+msgid "workspace cfg switch already exists"
+msgstr ""
+
+#: pkg/extension/cfgswitch/model/models.go
+msgid "workspace cfg switch not found"
+msgstr ""
+
+#: pkg/core/workspace/store.go
+msgid "workspace id or bcs project already used"
+msgstr ""

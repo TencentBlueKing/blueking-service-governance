@@ -25,7 +25,7 @@ assert {
 tests {
   test("should reject an unknown batch release action", () => {
     expect(res.body.error).to.be.an("object");
-    expect(res.body.error.code).to.equal("INVALID_REQUEST");
+    expect(res.body.error.code).to.equal("INVALID_ARGUMENT");
   });
 }
 

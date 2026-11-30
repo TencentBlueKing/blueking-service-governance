@@ -33,6 +33,12 @@ import (
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 )
 
+// cfgSwitchRules 配置开关 Manager 的领域错误；工作空间不存在由 store 声明错误类别，错误出口统一转换为 404，
+// 未命中的错误视为内部错误
+var cfgSwitchRules = bkerrs.Rules(
+	bkerrs.WhenIs(model.ErrUnknownSwitch, bkerrs.ErrCodeInvalidArgument, i18n.Msg("unknown cfg switch key")),
+)
+
 var _ cfgswitch.Handler = (*Handler)(nil)
 
 // Handler handles Gin platform workspace cfg switch API requests.
@@ -115,9 +121,3 @@ func (h *Handler) UpdatePlatCfgSwitch(c *gin.Context) {
 func (h *Handler) manager() *cfgswitch.Manager {
 	return cfgswitch.NewManager(h.registry.DB)
 }
-
-// cfgSwitchRules 配置开关 Manager 的领域错误；工作空间不存在由 store 声明错误类别，错误出口统一转换为 404，
-// 未命中的错误视为内部错误
-var cfgSwitchRules = bkerrs.Rules(
-	bkerrs.WhenIs(model.ErrUnknownSwitch, bkerrs.ErrCodeInvalidArgument, i18n.Msg("unknown cfg switch key")),
-)
