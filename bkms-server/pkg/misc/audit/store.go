@@ -20,6 +20,8 @@ package audit
 
 import (
 	"context"
+	"encoding/json"
+	"maps"
 	"time"
 
 	"github.com/pkg/errors"
@@ -27,6 +29,8 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
+	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -42,6 +46,8 @@ type OperationRecordStore = store.GenericStore[OperationRecord]
 // - 查询提速：username + group.workspaceID + createdAt(倒序)
 // - 查询提速：username + group.workspaceID + group.appID + createdAt(倒序)
 // - 应用最近成功操作：group.workspaceID + result + group.appID + createdAt(倒序) + _id(倒序)
+// - 已删除环境兜底查询（partial：resourceType=env, operationType=delete）：group.workspaceID +
+// group.envName + createdAt(倒序) + _id(倒序)
 var OperationRecordMeta = store.Meta[OperationRecord]{
 	Collection:   "operation_records",
 	TenantScoped: true,
@@ -186,4 +192,68 @@ func latestOperationTimes(
 		return nil, errors.Wrapf(err, "aggregate latest operation times by %s", groupField)
 	}
 	return lo.SliceToMap(results, func(r latestTimeResult) (string, time.Time) { return r.ID, r.LatestAt }), nil
+}
+
+// ResolveEnvMapByNames 按环境名批量读取当前 Environment；
+// 对已物理删除的环境，再从 OperationRecord 中最新的删除环境记录（data.before）兜底恢复展示信息。
+func ResolveEnvMapByNames(
+	ctx context.Context, db *mongo.Database, workspaceID string, envNames []string,
+) (map[string]envmodel.Environment, error) {
+	envMap, err := envmodel.GetEnvMapByNames(ctx, db, workspaceID, envNames)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list environments in workspace %s", workspaceID)
+	}
+
+	missingEnvNames := lo.Filter(envNames, func(name string, _ int) bool {
+		if name == "" {
+			return false
+		}
+		_, exists := envMap[name]
+		return !exists
+	})
+	if len(missingEnvNames) == 0 {
+		return envMap, nil
+	}
+
+	deletedEnvs, delErr := getDeletedEnvsByNames(ctx, db, workspaceID, missingEnvNames)
+	if delErr != nil {
+		log.Warnf(ctx, "get deleted envs from audit records in workspace %s: %v", workspaceID, delErr)
+		return envMap, nil
+	}
+	maps.Copy(envMap, deletedEnvs)
+	return envMap, nil
+}
+
+// getDeletedEnvsByNames 从已删除环境的审计记录（data.before）中恢复环境信息。
+func getDeletedEnvsByNames(
+	ctx context.Context, db *mongo.Database, workspaceID string, envNames []string,
+) (map[string]envmodel.Environment, error) {
+	names := lo.Compact(lo.Uniq(envNames))
+	if len(names) == 0 {
+		return map[string]envmodel.Environment{}, nil
+	}
+	records, err := store.Of(db, OperationRecordMeta).ListLatestBy(ctx, []string{"group.envName"},
+		store.Where("group.workspaceID", workspaceID),
+		store.Where("resourceType", ResourceTypeEnv),
+		store.Where("operationType", OperationTypeDelete),
+		store.Where("group.envName", bson.M{"$in": names}),
+		store.Asc("group.envName"), NewestFirst(),
+		store.SelectFields("group.envName", "data.before"),
+	)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list deleted env records in workspace %s", workspaceID)
+	}
+	result := make(map[string]envmodel.Environment, len(records))
+	for _, rec := range records {
+		if len(rec.Data.Before) == 0 {
+			continue
+		}
+		var env envmodel.Environment
+		if err := json.Unmarshal(rec.Data.Before, &env); err != nil {
+			log.Warnf(ctx, "unmarshal deleted env audit data (%s/%s) failed: %v", workspaceID, rec.Group.EnvName, err)
+			continue
+		}
+		result[rec.Group.EnvName] = env
+	}
+	return result, nil
 }

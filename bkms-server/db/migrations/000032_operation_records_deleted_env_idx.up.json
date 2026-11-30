@@ -1,0 +1,20 @@
+[
+  {
+    "createIndexes": "operation_records",
+    "indexes": [
+      {
+        "key": {
+          "group.workspaceID": 1,
+          "group.envName": 1,
+          "createdAt": -1,
+          "_id": -1
+        },
+        "name": "workspace_deleted_env_latest",
+        "partialFilterExpression": {
+          "resourceType": "env",
+          "operationType": "delete"
+        }
+      }
+    ]
+  }
+]

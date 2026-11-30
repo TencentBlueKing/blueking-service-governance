@@ -1,0 +1,6 @@
+[
+  {
+    "dropIndexes": "operation_records",
+    "index": ["workspace_deleted_env_latest"]
+  }
+]
