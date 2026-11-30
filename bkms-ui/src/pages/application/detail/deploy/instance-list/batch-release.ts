@@ -261,7 +261,7 @@ export function buildBatchReleaseSteps(
       // 回滚中：回滚不会重放批次，「已完成」会误导成发布成功，统一展示「已取消」过程态（灰色）。
       tagKey = '已取消';
     } else if (isSettled || (hasCurrentIndex && index < currentIdx)) {
-      tagKey = '已完成';
+      tagKey = isRolledBackStatus(status) ? '已回滚' : '已完成';
       tagTheme = 'success';
       stepStatus = 'done';
     } else if (isFailed && hasCurrentIndex && index === currentIdx) {
@@ -309,7 +309,7 @@ export function buildBatchReleaseSteps(
       // 回滚中：系统补齐全量批同样不会执行。
       tagKey = '已取消';
     } else if (isTerminalSettled) {
-      tagKey = '已完成';
+      tagKey = isRolledBackStatus(status) ? '已回滚' : '已完成';
       tagTheme = 'success';
       stepStatus = 'done';
     } else if (isFinalizing) {

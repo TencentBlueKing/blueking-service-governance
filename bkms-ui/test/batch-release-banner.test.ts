@@ -711,13 +711,32 @@ describe('buildBatchReleaseSteps：批次步骤视图模型', () => {
     expect(steps[2]).toMatchObject({ stepStatus: 'error', tagKey: '失败', tagTheme: 'danger' });
   });
 
-  it('已结束终态：全部批次统一收敛为已完成', () => {
-    for (const overrides of [
-      { batchPhase: 'completed', status: 'deployed' },
-      { batchPhase: 'completed', status: 'rolled-back' },
-    ]) {
-      const steps = buildBatchReleaseSteps(buildProgress(overrides));
-      expect(steps.every(step => step.stepStatus === 'done' && step.tagKey === '已完成')).toBe(true);
+  it.each([
+    { status: 'deployed', tagKey: '已完成' },
+    { status: 'rolled-back', tagKey: '已回滚' },
+  ])('已结束终态 $status：全部批次 Tag 为「$tagKey」', ({ status, tagKey }) => {
+    const steps = buildBatchReleaseSteps(buildProgress({ batchPhase: 'completed', status }));
+    expect(steps).toHaveLength(3);
+    for (const step of steps) {
+      expect(step).toMatchObject({ stepStatus: 'done', tagKey, tagTheme: 'success' });
+    }
+  });
+
+  it.each([-1, null])('已回滚且批次序号为 %s：普通批次与系统补齐全量批均展示「已回滚」', currentBatchIndex => {
+    const steps = buildBatchReleaseSteps(
+      buildProgress({
+        batches: [
+          { target: '1', pauseMode: 'permanent' },
+          { target: '50%', pauseMode: 'none' },
+        ],
+        currentBatchIndex,
+        status: 'rolled-back',
+      }),
+    );
+    expect(steps).toHaveLength(3);
+    expect(steps.at(-1)?.isAutoFull).toBe(true);
+    for (const step of steps) {
+      expect(step).toMatchObject({ stepStatus: 'done', tagKey: '已回滚', tagTheme: 'success' });
     }
   });
 
