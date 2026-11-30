@@ -88,6 +88,7 @@
       />
 
       <Table
+        ref="publicEnvVarTableRef"
         class="public-env-var-table"
         :data="filteredList"
         :sort-config="{ remote: false, trigger: 'cell' }"
@@ -164,6 +165,14 @@
           :label="$t('生效环境类型')"
           :width="160"
         >
+          <template #header>
+            <CustomFilter
+              field="scopeType"
+              :filters="filterOptions.scopeType"
+              :label="$t('生效环境类型')"
+              :table-ref="publicEnvVarTableRef"
+            />
+          </template>
           <template #default="{ row }">
             <Tag :class="getScopeDisplay(row.scopeType, row.scopeValue).tagClass">
               {{ getScopeDisplay(row.scopeType, row.scopeValue).label }}
@@ -252,6 +261,7 @@
   import { useI18n } from 'vue-i18n';
   import { EnvvarsService } from '~/api/modules/v1';
   import { sortByDate } from '~/common/util';
+  import CustomFilter from '~/components/custom-filter.vue';
   import SensitiveValuePlaceholder from '~/components/editable-variable-table/sensitive-value-placeholder.vue';
   import EnvVarsImportSideslider from '~/components/env-vars-import-sideslider.vue';
   import HoverCopy from '~/components/hover-copy.vue';
@@ -294,6 +304,7 @@
     set: (val: boolean) => emit('update:visible', val),
   });
 
+  const publicEnvVarTableRef = ref();
   const list = ref<ScopedEnvVarOutputObj[]>([]);
   const searchValue = ref<ISearchValue[]>([]);
   const activeTab = ref('all');

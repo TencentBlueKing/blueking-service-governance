@@ -28,6 +28,7 @@
 
     <!-- 表格区域：max-height 由可用高度 - 头部高度 - gap 计算 -->
     <Table
+      ref="alertStrategyTableRef"
       v-bkloading="{ loading: isLoading, zIndex: 6 }"
       :data="filteredData"
       :max-height="tableMaxHeight"
@@ -68,6 +69,14 @@
         :min-width="160"
         show-overflow="tooltip"
       >
+        <template #header>
+          <CustomFilter
+            field="monitorMetric"
+            :filters="filterOptions.monitorMetric"
+            :label="$t('监控指标')"
+            :table-ref="alertStrategyTableRef"
+          />
+        </template>
         <template #default="{ row }">
           <span class="flex flex-col">
             <span>{{ monitorMetricNameMap.get(row.monitorMetric || '') || row.monitorMetric || '--' }}</span>
@@ -93,6 +102,14 @@
         :label="$t('告警级别')"
         :width="120"
       >
+        <template #header>
+          <CustomFilter
+            field="severity"
+            :filters="filterOptions.severity"
+            :label="$t('告警级别')"
+            :table-ref="alertStrategyTableRef"
+          />
+        </template>
         <template #default="{ row }">
           <SeverityLabel :severity="row.severity" />
         </template>
@@ -105,6 +122,14 @@
         :label="$t('生效环境')"
         :min-width="200"
       >
+        <template #header>
+          <CustomFilter
+            field="effectiveScope.type"
+            :filters="filterOptions['effectiveScope.type']"
+            :label="$t('生效环境')"
+            :table-ref="alertStrategyTableRef"
+          />
+        </template>
         <template #default="{ row }">
           <span v-if="row.effectiveScope?.type === 'all'">{{ $t('所有环境') }}</span>
           <span v-else-if="row.effectiveScope?.type === 'env_type'">{{ $t('按环境类型') }}</span>
@@ -120,6 +145,14 @@
         :label="$t('告警组')"
         :min-width="220"
       >
+        <template #header>
+          <CustomFilter
+            field="noticeGroupIDs"
+            :filters="filterOptions.noticeGroupIDs"
+            :label="$t('告警组')"
+            :table-ref="alertStrategyTableRef"
+          />
+        </template>
         <template #default="{ row }">
           <MoreTag
             v-if="row.noticeGroupIDs?.length"
@@ -230,6 +263,7 @@
   import { useRoute } from 'vue-router';
   import { BkintegrationsBkmonitorService } from '~/api/modules/v1/bkintegrations-bkmonitor';
   import { COUNT_UNIT_METRICS } from '~/common/const';
+  import CustomFilter from '~/components/custom-filter.vue';
   import MoreTag from '~/components/more-tag.vue';
   import TableException from '~/components/table-exception.vue';
   import { useElementHeight } from '~/composables/use-element-height';
@@ -320,6 +354,7 @@
     labels: [t('策略名称'), t('监控指标'), t('告警级别'), t('告警条件'), t('生效环境'), t('告警组')],
   });
 
+  const alertStrategyTableRef = ref();
   const searchValue = ref<ISearchValue[]>([]);
   /** 表格筛选与 SearchSelect 联动（TableColumn field 需与 searchData 的 id 一致） */
   const { filterOptions, handleFilterChange } = useSearchFilter(searchData, searchValue, [

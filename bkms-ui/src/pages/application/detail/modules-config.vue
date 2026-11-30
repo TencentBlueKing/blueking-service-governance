@@ -250,6 +250,14 @@
               :label="$t('来源')"
               min-width="150"
             >
+              <template #header>
+                <CustomFilter
+                  field="source"
+                  :filters="filterOptions.source"
+                  :label="$t('来源')"
+                  :table-ref="componentTableRef"
+                />
+              </template>
               <template #default="{ row }">
                 {{ row.refWorkspaceCompName ? $t('引用空间组件实例') : $t('自定义') }}
               </template>

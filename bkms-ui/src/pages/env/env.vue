@@ -103,7 +103,7 @@
       class="!h-[calc(100%-48px)]"
     >
       <Table
-        ref="EnvTableRef"
+        ref="envTableRef"
         class="env-table"
         :data="tableDataMatchSearch"
         :filter-config="{ remote: true }"
@@ -160,8 +160,13 @@
           show-overflow="tooltip"
         >
           <template #header>
-            <span class="inline-flex items-center gap-[4px] mr-[4px]">
-              {{ $t('环境分类') }}
+            <span class="inline-flex items-center gap-[4px]">
+              <CustomFilter
+                field="type"
+                :filters="filterOptions.type"
+                :label="$t('环境分类')"
+                :table-ref="envTableRef"
+              />
               <EnvCategoryDescription />
             </span>
           </template>
@@ -243,6 +248,7 @@
   import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
   import { EnvOutput } from '~/@types/v1/env';
   import { EnvService } from '~/api/modules/v1';
+  import CustomFilter from '~/components/custom-filter.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
   import { envDetailLocation, envTypeTagClassMap } from '~/composables/use-env-manager';
@@ -258,6 +264,7 @@
   import PublicEnvVarsSideslider from './public-env-vars/public-env-vars-sideslider.vue';
 
   import type { VxeTableDefines } from '@blueking/vxe-table';
+  import type { FilterItem } from '~/components/custom-filter.vue';
 
   interface IProps {
     space: string;
@@ -308,8 +315,11 @@
 
   // ref
   const envTableContentRef = ref<HTMLElement>();
-  const EnvTableRef = ref<{
-    getVxeTableInstance: () => { scrollTo: (left: number, top: number) => Promise<unknown> };
+  const envTableRef = ref<{
+    getVxeTableInstance: () => {
+      scrollTo: (left: number, top: number) => Promise<unknown>;
+      setFilter?: (field: string, filters: FilterItem[], checked?: boolean) => void;
+    };
   }>();
 
   // 使用 useElementHeight hook 获取表格容器高度
@@ -375,7 +385,7 @@
     tableDataMatchSearch: rawTableDataMatchSearch,
     filterOptions,
   } = useTableSearchSelect(envList, envSearchData, {
-    tableRef: EnvTableRef,
+    tableRef: envTableRef,
   });
 
   // 应用排序后的表格数据
@@ -537,7 +547,7 @@
 
   // Skeleton 动画结束后表格才挂载；在真实表格可用时恢复滚动。
   watch(
-    [EnvTableRef, isLoading],
+    [envTableRef, isLoading],
     async ([table, loading]) => {
       if (!table || loading || !restoring) return;
       await nextTick();

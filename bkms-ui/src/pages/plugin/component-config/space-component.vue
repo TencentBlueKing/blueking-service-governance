@@ -154,7 +154,7 @@
         <!-- 列表模式 -->
         <Table
           v-else-if="viewMode === 'list'"
-          ref="ComponentTableRef"
+          ref="componentTableRef"
           auto-resize
           :data="ProcessedData[componentType].value"
           :filter-config="{ remote: true }"
@@ -192,6 +192,14 @@
             :label="t('使用范围')"
             width="150"
           >
+            <template #header>
+              <CustomFilter
+                field="scopeType"
+                :filters="filterOptions.scopeType"
+                :label="t('使用范围')"
+                :table-ref="componentTableRef"
+              />
+            </template>
             <template #default="{ row }">
               <CustomTag :theme="row.scopeType === 'global' ? 'success' : 'default'">
                 {{ row.scopeType === 'global' ? $t('所有空间可见') : t('仅本空间可见') }}
@@ -319,6 +327,7 @@
   import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { ApiServerService } from '~/api/modules/bkmsserver';
+  import CustomFilter from '~/components/custom-filter.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
   import { useTableSearchSelect } from '~/composables/use-search';
@@ -354,7 +363,7 @@
   });
 
   // ref
-  const ComponentTableRef = ref();
+  const componentTableRef = ref();
   const componentManagementRef = ref();
   const marketplaceTableContentRef = ref<HTMLElement>();
 
@@ -390,7 +399,7 @@
     componentList,
     componentSearchData,
     {
-      tableRef: ComponentTableRef,
+      tableRef: componentTableRef,
     },
   );
   const { setTypeToError, clearErrorType, curExceptionType } = useTableEmpty({

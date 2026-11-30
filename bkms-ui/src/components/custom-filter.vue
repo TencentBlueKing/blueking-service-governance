@@ -58,7 +58,7 @@
             <RecycleScroller
               :buffer="10"
               class="w-full"
-              :item-size="36"
+              :item-size="32"
               :items="filteredData"
               key-field="value"
               :style="{ maxHeight: `${maxHeight}px` }"
@@ -67,7 +67,7 @@
                 <Checkbox
                   :key="getFilterItem(item).value"
                   :checked="activeFilters.includes(getFilterItem(item).value)"
-                  class="w-full"
+                  class="w-full text-[12px] bkms-text-body"
                   :immediate-emit-change="false"
                   :indeterminate="getFilterItem(item).value === 'all' ? isIndeterminate : false"
                   :label="getFilterItem(item).value"
@@ -138,7 +138,8 @@
     label: string;
     maxHeight?: number;
     showAll?: boolean;
-    tableRef: TableRef;
+    // 必填：漏传会导致筛选静默失效；类型含 undefined 是因为调用方 ref 在表格挂载前为空
+    tableRef: TableRef | undefined;
   }
 
   interface TableRef {
@@ -206,7 +207,7 @@
     }));
 
     syncFilterData();
-    props.tableRef.getVxeTableInstance?.()?.setFilter?.(props.field, updatedFilters, true);
+    props.tableRef?.getVxeTableInstance?.()?.setFilter?.(props.field, updatedFilters, true);
     popoverRef.value?.hide();
   }
 
@@ -219,7 +220,7 @@
       checked: false,
     }));
     syncFilterData();
-    props.tableRef.getVxeTableInstance?.()?.setFilter?.(props.field, updatedFilters, true);
+    props.tableRef?.getVxeTableInstance?.()?.setFilter?.(props.field, updatedFilters, true);
     popoverRef.value?.hide();
   }
 
@@ -329,10 +330,18 @@
     }
   }
 
-  /* 行高必须与 RecycleScroller 的 item-size=36 对齐，否则虚拟滚动会错位重叠 */
+  /* 行高由 RecycleScroller 的 item-size 内联驱动，必须与之一致，否则虚拟滚动会错位重叠 */
   :deep(.bk-checkbox) {
-    height: 36px;
-    padding: 8px 10px 8px 12px;
+    height: 32px;
+    padding: 0 12px;
+
+    &:hover {
+      background-color: var(--bkms-neutral-7);
+    }
+  }
+
+  :deep(.bk-checkbox.is-checked .bk-checkbox-label) {
+    color: var(--bkms-brand-2);
   }
 
   /* 弹层宽 150px，长选项必须截断，否则换行把行高撑破、虚拟滚动错位 */

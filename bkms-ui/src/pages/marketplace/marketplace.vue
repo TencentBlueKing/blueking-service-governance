@@ -102,7 +102,7 @@
         class="flex-1 overflow-auto"
       >
         <Table
-          ref="ComponentTableRef"
+          ref="componentTableRef"
           auto-resize
           :data="tableDataMatchSearch"
           :filter-config="{ remote: true }"
@@ -144,10 +144,18 @@
             v-if="activeTab === TAB_NAMES.space"
             field="public"
             filter-multiple
-            :filters="isPublicOptions"
+            :filters="filterOptions.public"
             :label="t('是否公开')"
             width="150"
           >
+            <template #header>
+              <CustomFilter
+                field="public"
+                :filters="filterOptions.public"
+                :label="t('是否公开')"
+                :table-ref="componentTableRef"
+              />
+            </template>
             <template #default="{ row }">
               <CustomTag :theme="row.public ? 'success' : 'default'">
                 {{ row.public ? t('公开') : t('不公开') }}
@@ -256,6 +264,7 @@
   import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { ApiServerService } from '~/api/modules/bkmsserver';
+  import CustomFilter from '~/components/custom-filter.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
   import useInterval from '~/composables/use-interval';
@@ -314,7 +323,7 @@
   interface ITableRef {
     getVxeTableInstance?: () => { clearFilter?: () => void; setFilter?: (...args: unknown[]) => void };
   }
-  const ComponentTableRef = ref<ITableRef>();
+  const componentTableRef = ref<ITableRef>();
   const CreateComponentRef = ref<InstanceType<typeof ComponentManagement>>();
   const marketplaceTableContentRef = ref<HTMLElement>();
 
@@ -335,7 +344,7 @@
     },
     {
       name: t('是否公开'),
-      id: t('是否公开'),
+      id: 'public',
       multiple: true,
       placeholder: t('请选择是否公开'),
       children: isPublicOptions.value.map(item => ({ name: item.label, id: item.value })),
@@ -350,11 +359,11 @@
       fuzzy: true,
     },
   ]);
-  const { filterChangeEvent, searchValue, tableDataMatchSearch } = useTableSearchSelect(
+  const { filterChangeEvent, filterOptions, searchValue, tableDataMatchSearch } = useTableSearchSelect(
     componentList,
     componentSearchData,
     {
-      tableRef: ComponentTableRef,
+      tableRef: componentTableRef,
     },
   );
   const { setTypeToError, clearErrorType, curExceptionType } = useTableEmpty({

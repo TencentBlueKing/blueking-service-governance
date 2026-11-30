@@ -30,6 +30,7 @@
 
     <!-- 表格区域：max-height 由可用高度 - 头部高度 - gap 计算，内容不足时跟随内容撑开 -->
     <Table
+      ref="alertRecordTableRef"
       v-bkloading="{ loading: isLoading, zIndex: 6 }"
       :data="tableData"
       :expand-config="expandConfig"
@@ -122,6 +123,14 @@
         :label="$t('状态')"
         :width="120"
       >
+        <template #header>
+          <CustomFilter
+            field="status"
+            :filters="statusFilterOptions"
+            :label="$t('状态')"
+            :table-ref="alertRecordTableRef"
+          />
+        </template>
         <template #default="{ row }">
           <StatusIcon
             :status="normalizeStatus(row.status)"
@@ -161,6 +170,7 @@
   import dayjs from 'dayjs';
   import { useI18n } from 'vue-i18n';
   import { BkintegrationsBkmonitorService } from '~/api/modules/v1/bkintegrations-bkmonitor';
+  import CustomFilter from '~/components/custom-filter.vue';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
   import StatusIcon from '~/components/status-icon.vue';
   import TableException from '~/components/table-exception.vue';
@@ -258,6 +268,7 @@
     labels: [t('告警名称'), t('告警内容'), t('状态')],
   });
 
+  const alertRecordTableRef = ref();
   const searchValue = ref<ISearchValue[]>([]);
   /** 表格状态列 filter 与 SearchSelect 联动（field 需与 searchData 的 id 一致） */
   const { filterOptions, handleFilterChange } = useSearchFilter(searchData, searchValue, ['status'] as const);
