@@ -136,6 +136,7 @@
               :error="batchErrorDetails[activeBatch.key] ?? batchErrors[activeBatch.key]"
               :index="activeBatchIndex"
               :readonly="isView"
+              @validate="refreshBatchValidation"
             />
           </div>
 
@@ -204,6 +205,7 @@
     DESCRIPTION_MAX_LENGTH,
     generateCloneName,
     NAME_MAX_LENGTH,
+    omitPendingTargetErrors,
     STRATEGY_NAME_CONFLICT_PATTERN,
     toBatchForms,
     toBatchInputs,
@@ -381,6 +383,21 @@
     const batch = createEmptyBatch();
     formModel.batches.push(batch);
     activeBatchKey.value = batch.key;
+  }
+
+  /**
+   * 把一次校验结果回填到视图层（字段错误仍由 Form 自己渲染）。
+   *
+   * @param pendingAware 是否隐去「尚未填写」的批次提示：实时刷新用 true（不打扰输入），
+   *   提交 / 预览用 false（用户点按钮时应当看到完整的未填提示）
+   */
+  function applyValidation(validation: StrategyFormValidation, pendingAware = false) {
+    batchesEmptyError.value = validation.batchesEmptyError
+      ? translate(t, validation.batchesEmptyError.key, validation.batchesEmptyError.params)
+      : '';
+    batchErrors.value = translateBatchErrors(resolveBatchErrors(validation.batchErrors, pendingAware));
+    batchErrorDetails.value = translateBatchErrors(resolveBatchErrors(validation.batchErrorDetails, pendingAware));
+    batchPauseErrors.value = translateBatchErrors(validation.batchPauseErrors);
   }
 
   /**
@@ -563,6 +580,20 @@
     if (validation.batchesEmptyError) batchExpanded.value = true;
   }
 
+  /**
+   * 批次配置变更后就地重算批次校验结果。
+   *
+   * 批次错误是用户看到的第一层反馈（卡片第二行 / 详情面板内联文案），若只在提交与预览时校验，
+   * 用户按提示改完累计值、错误文案仍会挂在那里，看起来像「改完还是错的」（bug 1070165342166709715）。
+   * 这里只重算批次错误，不回填字段错误：否则尚未失焦的名称项会提前标红。
+   *
+   * 「未填写」不作为错误提示：新建策略时批次累计值天然为空，用户还没开始填就标红属于打扰；
+   * 该提示交给提交 / 预览时的校验兜住，用户一旦填过再清空也按「未填写」保持安静。
+   */
+  function refreshBatchValidation() {
+    applyValidation(validateStrategyForm(formModel, nameValidateOptions.value), true);
+  }
+
   /** 删除指定批次：至少保留一批；删的是当前选中项时优先选中后一个，末位时回退到前一个 */
   function removeBatch(key: string) {
     // 至少保留一个批次：全量由系统在末批确认后自动补齐，无需用户单独配置
@@ -581,6 +612,11 @@
     activeBatchKey.value = next?.key ?? '';
   }
 
+  /** 实时刷新时隐去「尚未填写」的批次错误，其余错误原样保留 */
+  function resolveBatchErrors(errors: Record<string, BatchErrorDetail>, pendingAware: boolean) {
+    return pendingAware ? omitPendingTargetErrors(errors, formModel.batches) : errors;
+  }
+
   /** jsdom 未实现 scrollIntoView，需先判断可调用性，避免单测环境抛错 */
   function scrollToElement(element: HTMLElement | null | undefined) {
     if (typeof element?.scrollIntoView === 'function') {
@@ -596,18 +632,29 @@
   }
 
   /**
+   * 批次配置变更：错误文案跟着最新配置走。
+   * 只订阅批次本身，不订阅 name / description——否则名称输入会在每次按键时被强制重算。
+   */
+  watch(
+    () =>
+      formModel.batches.map(batch => [
+        batch.key,
+        batch.targetUnit,
+        batch.targetValue,
+        batch.pauseMode,
+        batch.pauseSeconds,
+      ]),
+    refreshBatchValidation,
+  );
+
+  /**
    * 提交与预览共用的唯一校验入口：
    * 基本信息走 Form 校验（错误展示在 FormItem 下）→ 批次错误回填 → 展开分组 → 定位到第一个错误。
    */
   async function validateAndFocus(): Promise<boolean> {
     // 统一从 utils 取一次结果：批次错误仍由抽屉内联展示，字段错误交给 Form 渲染
     const validation = validateStrategyForm(formModel, nameValidateOptions.value);
-    batchesEmptyError.value = validation.batchesEmptyError
-      ? translate(t, validation.batchesEmptyError.key, validation.batchesEmptyError.params)
-      : '';
-    batchErrors.value = translateBatchErrors(validation.batchErrors);
-    batchErrorDetails.value = translateBatchErrors(validation.batchErrorDetails);
-    batchPauseErrors.value = translateBatchErrors(validation.batchPauseErrors);
+    applyValidation(validation);
 
     // Form 校验会同步渲染字段错误，用 try/catch 兜住 reject，避免未捕获的 Promise
     let basicValid = true;

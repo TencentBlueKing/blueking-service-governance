@@ -425,6 +425,22 @@ export function normalizePauseMode(mode: string | undefined): PauseMode {
 }
 
 /**
+ * 过滤「尚未填写」的批次错误：累计值留空的批次不参与实时提示。
+ *
+ * 新建策略时首个批次天然为空，用户还没动手就看到红色报错属于打扰；填过又清空也按同一口径。
+ * 该提示统一由提交 / 预览时的校验（validateStrategyForm 原样结果）兜住。
+ */
+export function omitPendingTargetErrors(
+  errors: Record<string, BatchErrorDetail>,
+  batches: StrategyBatchForm[],
+): Record<string, BatchErrorDetail> {
+  const pendingKeys = new Set(batches.filter(batch => isTargetEmpty(batch.targetValue)).map(batch => batch.key));
+  if (pendingKeys.size === 0) return errors;
+
+  return Object.fromEntries(Object.entries(errors).filter(([key]) => !pendingKeys.has(key)));
+}
+
+/**
  * 解析接口 target（"1" / "25%"）为「数值 + 单位」。
  * 与部署侧共用 parseBatchTarget；差异仅在空 target 语义：
  * 表单回填时空值表示「待填写」（count / undefined），展示与全量判断才按契约兜底 100%。
@@ -610,6 +626,12 @@ export function validateTargetValue(value: number | string | undefined, unit: Ta
 /** 克隆名称序号后缀：_克隆01、_克隆02 ……（两位数，超出后自然递增为三位） */
 function buildCloneNameSuffix(index: number): string {
   return `_克隆${String(index).padStart(2, '0')}`;
+}
+
+/** 累计值是否尚未填写（空串 / undefined / null） */
+function isTargetEmpty(value: number | string | undefined): boolean {
+  const raw = typeof value === 'string' ? value.trim() : value;
+  return raw === undefined || raw === null || raw === '';
 }
 
 /**

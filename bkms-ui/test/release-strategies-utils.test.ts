@@ -33,6 +33,7 @@ import {
   generateCloneName,
   isFullBatch,
   NAME_MAX_LENGTH,
+  omitPendingTargetErrors,
   parseTarget,
   PAUSE_SECONDS_MAX,
   PAUSE_SECONDS_MIN,
@@ -319,6 +320,31 @@ describe('发布策略纯函数：表单整体校验', () => {
       ],
     });
     expect(increasing.valid).toBe(true);
+  });
+});
+
+describe('发布策略纯函数：隐去「尚未填写」的批次提示', () => {
+  const emptyError = { key: '请输入累计更新副本数', params: [] };
+  const compareError = { key: '累计更新数需大于第 {0} 批', params: ['1'] };
+
+  it('累计值留空的批次错误应被隐去，其余错误原样保留', () => {
+    const errors = { a: emptyError, b: compareError };
+    const batches = [
+      batch({ key: 'a', targetValue: undefined }),
+      batch({ key: 'b', targetUnit: 'count', targetValue: 5 }),
+    ];
+    expect(omitPendingTargetErrors(errors, batches)).toEqual({ b: compareError });
+  });
+
+  it('填过又清空同样按「尚未填写」处理', () => {
+    const batches = [batch({ key: 'a', targetValue: '' })];
+    expect(omitPendingTargetErrors({ a: emptyError }, batches)).toEqual({});
+  });
+
+  it('所有批次均已填写时原样返回，不复制对象', () => {
+    const errors = { b: compareError };
+    const batches = [batch({ key: 'a', targetValue: 10 }), batch({ key: 'b', targetValue: 5 })];
+    expect(omitPendingTargetErrors(errors, batches)).toBe(errors);
   });
 });
 
