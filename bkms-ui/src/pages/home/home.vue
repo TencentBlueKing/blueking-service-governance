@@ -19,7 +19,7 @@
 <template>
   <div class="h-full overflow-auto min-w-[1366px]">
     <!-- 无空间：引导页 -->
-    <template v-if="!skeletonLoading && (overviewList?.length ?? 0) === 0">
+    <template v-if="!skeletonLoading && displaySpaces.length === 0">
       <EmptyHome
         @create="isShowCreateSpace = true"
         @guide="handleGuide"
@@ -122,42 +122,78 @@
             </div>
 
             <!-- 空间卡片列表 -->
-            <div :class="['grid gap-[16px]', (overviewList?.length ?? 0) === 1 ? 'grid-cols-1' : 'grid-cols-2']">
+            <div :class="['grid gap-[16px]', displaySpaces.length === 1 ? 'grid-cols-1' : 'grid-cols-2']">
               <div
-                v-for="(space, spaceIndex) in overviewList"
+                v-for="(space, spaceIndex) in displaySpaces"
                 :key="space.id"
-                class="bg-[#fff] rounded-[8px] shadow-[0_2px_4px_0_#1919290d] overflow-hidden"
+                class="flex h-full flex-col overflow-hidden rounded-[8px] bg-[#fff] shadow-[0_2px_4px_0_#1919290d]"
               >
                 <!-- 卡片头部 -->
-                <div class="flex items-center justify-between p-[16px]">
+                <div class="flex shrink-0 items-center justify-between p-[16px]">
                   <div
-                    class="flex items-center cursor-pointer"
-                    @click="handleChangeSpace(space)"
+                    class="flex items-center"
+                    :class="isProcessing(space) ? 'cursor-not-allowed' : 'cursor-pointer'"
+                    @click="handleOpenSpace(space)"
                   >
                     <div
                       class="w-[40px] h-[40px] rounded-[8px] flex items-center justify-center text-[#fff] text-[18px] font-bold mr-[12px] shrink-0"
-                      :style="{ backgroundColor: getSpaceColor(spaceIndex) }"
+                      :style="{
+                        backgroundColor: isProcessing(space) ? '#C4C6CC' : getSpaceColor(spaceIndex),
+                      }"
                     >
                       {{ getFirstChar(space?.displayName ?? '') }}
                     </div>
                     <div class="flex flex-col">
                       <span class="text-[14px] font-bold text-[#313238]">{{ space.displayName }}</span>
-                      <span class="text-[12px] text-[#979BA5]">
+                      <span
+                        v-if="isProcessing(space)"
+                        class="mt-[2px] flex items-center text-[12px] leading-[20px] text-[#979BA5]"
+                      >
+                        <SvgIcon
+                          class="mr-[4px] shrink-0"
+                          height="14px"
+                          icon="bkms-icon-loading"
+                          width="14px"
+                        />
+                        {{ $t('初始化中') }}
+                      </span>
+                      <span
+                        v-else
+                        class="text-[12px] text-[#979BA5]"
+                      >
                         {{ $t('共 {0} 个应用', [space.apps?.length ?? 0]) }}
                       </span>
                     </div>
                   </div>
                   <Button
+                    :disabled="isProcessing(space)"
                     text
                     theme="primary"
-                    @click="handleChangeSpace(space)"
+                    @click="handleOpenSpace(space)"
                   >
                     {{ $t('进入空间') }}
-                    <i class="bkms-icon bkms-icon-expand-small rotate-270 text-[16px] text-[#3a84ff]"></i>
+                    <i
+                      class="bkms-icon bkms-icon-expand-small rotate-270 text-[16px]"
+                      :class="isProcessing(space) ? 'text-[#DCDEE5]' : 'text-[#3a84ff]'"
+                    ></i>
                   </Button>
                 </div>
 
-                <div class="p-[16px] pt-[0]">
+                <div
+                  v-if="isProcessing(space)"
+                  class="flex min-h-[150px] flex-1 flex-col px-[16px] pb-[16px]"
+                >
+                  <div
+                    class="flex flex-1 flex-col items-center justify-center rounded-[2px] bg-[#fafbfd] text-[12px] leading-[20px]"
+                  >
+                    <span class="text-[#63656e] text-[14px]">{{ $t('空间还在初始化') }}</span>
+                    <span class="text-[#979BA5] mt-[4px]">{{ $t('完成后即可进入') }}</span>
+                  </div>
+                </div>
+                <div
+                  v-else
+                  class="p-[16px] pt-[0]"
+                >
                   <Table
                     class="w-full"
                     :data="(space.apps ?? []).slice(0, 5)"
@@ -306,6 +342,7 @@
   import TypeIcon from '../application/components/type-icon.vue';
   import EmptyHome from './empty-home.vue';
   import TeamSpace from './team-space.vue';
+  import { useProcessingWorkspacePoll } from './use-processing-workspace-poll';
   import Coffee from '@/assets/coffee.svg';
 
   import type { AppDeployedEnvOutputObj, AppInfoOutputObj, WorkspaceWithAppsOutputObj } from '~/@types/v1/workspace';
@@ -327,7 +364,10 @@
 
   // 可用空间数量
   const enableSpaceCount = computed(
-    () => spaceStore.list?.filter(item => item.state === spaceStore.spaceState.Ready).length ?? 0,
+    () =>
+      spaceStore.list?.filter(
+        item => item.state === spaceStore.spaceState.Ready || item.state === spaceStore.spaceState.Processing,
+      ).length ?? 0,
   );
 
   // 空间 icon 颜色循环
@@ -358,8 +398,43 @@
     return groups;
   }
 
-  // 概览列表（含应用）
+  // 概览列表（含应用，接口只返回 Ready）
   const overviewList = ref<WorkspaceWithAppsOutputObj[]>([]);
+  // 刚变为可进入、概览尚未返回的空间，避免卡片先消失
+  const bridgingReady = ref<WorkspaceWithAppsOutputObj[]>([]);
+
+  // 初始化中的空间排在最近操作前面。同一空间只保留一张卡片。
+  const displaySpaces = computed<WorkspaceWithAppsOutputObj[]>(() => {
+    const processing = spaceStore.list
+      .filter(item => item.state === spaceStore.spaceState.Processing)
+      .slice()
+      .sort((left, right) => createdAtValue(right.createdAt) - createdAtValue(left.createdAt))
+      .map(item => ({
+        ...item,
+        apps: [],
+      }));
+    const processingIds = new Set(processing.flatMap(item => (item.id ? [item.id] : [])));
+    const bridge = bridgingReady.value.filter(item => item.id && !processingIds.has(item.id));
+    const bridgeIds = new Set(bridge.flatMap(item => (item.id ? [item.id] : [])));
+    const overview = overviewList.value.filter(
+      item => !item.id || (!processingIds.has(item.id) && !bridgeIds.has(item.id)),
+    );
+    return [...processing, ...bridge, ...overview];
+  });
+
+  function createdAtValue(value?: string) {
+    const time = Date.parse(value ?? '');
+    return Number.isNaN(time) ? 0 : time;
+  }
+
+  function handleOpenSpace(space: WorkspaceWithAppsOutputObj) {
+    if (isProcessing(space)) return;
+    handleChangeSpace(space);
+  }
+
+  function isProcessing(space: WorkspaceWithAppsOutputObj) {
+    return space.state === spaceStore.spaceState.Processing;
+  }
 
   // 问候语
   const { greetingText } = useGreeting();
@@ -389,9 +464,9 @@
     window.open(`${import.meta.env.BK_DOC_URL}${DOC_LINKS.ACCESS_GUIDE}`, '_blank');
   }
 
-  // 刷新：新建空间后重新拉取
+  // 刷新：新建空间后重新拉取（兼容 mock/非 Promise 返回，失败时保留已有列表）
   async function handleRefresh() {
-    await Promise.all([spaceStore.handleGetWorkspaceList(), loadOverview()]);
+    await Promise.all([Promise.resolve(spaceStore.handleGetWorkspaceList()).catch(() => undefined), loadOverview()]);
   }
 
   // 进入应用详情
@@ -415,10 +490,55 @@
     overviewList.value = Array.isArray(res) ? res : [];
   }
 
+  function overviewIdSet() {
+    return new Set(overviewList.value.flatMap(item => (item.id ? [item.id] : [])));
+  }
+
+  // 列表已变为可进入时先留住卡片；仅当概览已包含该空间时才撤掉 bridge。
+  async function revealReadySpaces(ids: string[]) {
+    const done = new Set(ids.filter(Boolean));
+    if (!done.size) return;
+
+    const pinMissing = () => {
+      const overviewIds = overviewIdSet();
+      const existing = new Set(bridgingReady.value.flatMap(item => (item.id ? [item.id] : [])));
+      const pinned = spaceStore.list.flatMap(item =>
+        item.id && done.has(item.id) && !overviewIds.has(item.id) && !existing.has(item.id)
+          ? [{ ...item, apps: [] }]
+          : [],
+      );
+      if (pinned.length) bridgingReady.value = [...bridgingReady.value, ...pinned];
+    };
+
+    const releaseAppeared = () => {
+      const overviewIds = overviewIdSet();
+      bridgingReady.value = bridgingReady.value.filter(
+        item => !item.id || !done.has(item.id) || !overviewIds.has(item.id),
+      );
+    };
+
+    pinMissing();
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await loadOverview();
+      releaseAppeared();
+      const overviewIds = overviewIdSet();
+      if ([...done].every(id => overviewIds.has(id))) return;
+    }
+    // 概览仍未带回时继续保留 bridge，避免完成提示后卡片消失。
+  }
+
+  useProcessingWorkspacePoll({
+    reload: () => spaceStore.handleGetWorkspaceList(),
+    onReady: revealReadySpaces,
+  });
+
   onMounted(async () => {
     skeletonLoading.value = true;
-    await Promise.all([spaceStore.handleGetWorkspaceList(), loadOverview()]);
-    skeletonLoading.value = false;
+    try {
+      await Promise.all([Promise.resolve(spaceStore.handleGetWorkspaceList()).catch(() => undefined), loadOverview()]);
+    } finally {
+      skeletonLoading.value = false;
+    }
   });
 </script>
 

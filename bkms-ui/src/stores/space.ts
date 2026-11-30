@@ -74,6 +74,7 @@ export const useSpaceStore = defineStore('space', () => {
   // 空间状态
   enum spaceState {
     Disabled = 'Disabled',
+    Processing = 'Processing',
     Ready = 'Ready',
   }
 
@@ -98,10 +99,16 @@ export const useSpaceStore = defineStore('space', () => {
   // 获取空间列表
   async function handleGetWorkspaceList(params?: Partial<ListWorkspacesRequest>) {
     isLoading.value = true;
-    list.value = await WorkspaceService.listWorkspaces(params).catch(() => []);
-    validateSpace();
-    isLoading.value = false;
-    return list.value;
+    try {
+      list.value = await WorkspaceService.listWorkspaces(params);
+      validateSpace();
+      return list.value;
+    } catch (error) {
+      // 保留上一次成功的列表，避免轮询失败时卡片消失；错误仍抛出给调用方处理。
+      throw error;
+    } finally {
+      isLoading.value = false;
+    }
   }
   // 创建空间
   async function handleCreateWorkspace(params: CreateWorkspaceRequest) {
