@@ -49,7 +49,6 @@
             :min="1"
             :model-value="batch.targetValue"
             type="number"
-            @blur="handleTargetBlur"
             @update:model-value="handleTargetChange"
           />
           <Select
@@ -180,25 +179,14 @@
     readonly?: boolean;
   }
 
-  const props = withDefaults(defineProps<Props>(), {
+  withDefaults(defineProps<Props>(), {
     error: '',
     readonly: false,
   });
 
-  const emit = defineEmits<{
-    /** 请求抽屉按最新配置重算批次校验（目标资源失焦 / 取值变化后） */
-    validate: [];
-  }>();
-
   const batch = defineModel<StrategyBatchForm>({ required: true });
 
   const { t } = useI18n();
-
-  /**
-   * 目标资源是否已完成过一轮校验（失焦 / 提交 / 预览时触发）：
-   * 之后取值变化实时重算错误，避免用户按提示改完仍然看到旧文案。
-   */
-  const targetValidated = ref(false);
 
   const unitList: { label: string; value: TargetUnit }[] = [
     { label: t('个'), value: 'count' },
@@ -257,14 +245,6 @@
     },
   );
 
-  // 切到另一个批次：目标资源的「已校验」门槛重新计
-  watch(
-    () => batch.value.key,
-    () => {
-      targetValidated.value = false;
-    },
-  );
-
   // 值改动：先把新值同步给 Form 模型，再按需重算；改回合法值即刻恢复，不必等再次失焦
   watch(
     () => batch.value.pauseSeconds,
@@ -291,23 +271,13 @@
   }
 
   /**
-   * 目标资源失焦：进入校验态并重算一次。
-   * 错误文案取自抽屉层的批次校验结果，这里只负责把「已校验」的门槛打开，
-   * 让后续取值变化能即时刷新提示。
-   */
-  function handleTargetBlur() {
-    validateTarget();
-  }
-
-  /**
-   * 目标值 / 单位变更后，若已进入校验态则立刻重算。
-   * 用户按错误提示改正取值后，错误必须立即消失（bug 1070165342166709715）；
-   * 未进入校验态（正常首次填写）时保持安静，不提前标红。
+   * 目标值变更：只写回数据。
+   * 校验统一由抽屉层 watch 批次字段驱动（唯一入口，带 omitPendingTargetErrors），
+   * 本组件不再自行触发，避免同一次输入校验两遍、也避免绕过「未填写不打扰」的口径。
    */
   function handleTargetChange(value: number | string) {
     batch.value.targetValue = toNumberOrUndefined(value);
     syncPauseModeForFullPercent();
-    revalidateTarget();
   }
 
   function handleUnitChange(value: TargetUnit) {
@@ -317,15 +287,6 @@
       batch.value.targetValue = PERCENT_TARGET_MAX;
     }
     syncPauseModeForFullPercent();
-    revalidateTarget();
-  }
-
-  /**
-   * 目标资源已完成过一轮校验（或因值非法已被标红）时才即时重算：
-   * 未校验过且当前取值合法时不打扰输入；修正错误或继续输入新的非法值时立即更新提示。
-   */
-  function revalidateTarget() {
-    if (targetValidated.value || Boolean(props.error)) validateTarget();
   }
 
   /** 目标达到 100% 时发布直接结束，暂停强制锁定为「不停」；改回 < 100% 时恢复可选 */
@@ -356,16 +317,7 @@
     }
   }
 
-  /**
-   * 主动校验目标资源（失焦 / 取值变化后调用）。
-   * 校验规则统一在抽屉层（utils）执行，本组件只发出请求，无需重复实现规则。
-   */
-  function validateTarget() {
-    targetValidated.value = true;
-    emit('validate');
-  }
-
-  defineExpose({ validatePause, validateTarget });
+  defineExpose({ validatePause });
 </script>
 
 <style lang="postcss" scoped>

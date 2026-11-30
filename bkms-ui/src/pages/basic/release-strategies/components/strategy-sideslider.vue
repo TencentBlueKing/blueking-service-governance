@@ -136,7 +136,6 @@
               :error="batchErrorDetails[activeBatch.key] ?? batchErrors[activeBatch.key]"
               :index="activeBatchIndex"
               :readonly="isView"
-              @validate="refreshBatchValidation"
             />
           </div>
 
@@ -632,8 +631,13 @@
   }
 
   /**
-   * 批次配置变更：错误文案跟着最新配置走。
-   * 只订阅批次本身，不订阅 name / description——否则名称输入会在每次按键时被强制重算。
+   * 批次校验的唯一调度入口：任何批次的累计值 / 单位 / 暂停配置变化都走这里。
+   *
+   * 详情面板只负责写回数据，不再单独 emit 校验请求——两处同时触发会让同一次输入校验两遍，
+   * 且面板侧的「未校验过不打扰」门槛会绕过 omitPendingTargetErrors，导致未失焦的新批次提前标红。
+   *
+   * 编辑 / 克隆回填会整体替换 formModel.batches，同样会触发一次：
+   * 由于回填值来自接口（合法），结果为空错误集，不会出现「打开即见红」。
    */
   watch(
     () =>
