@@ -145,20 +145,12 @@
               </div>
             </Select.Option>
             <template #extension>
-              <Button
-                class="w-full"
-                text
-                theme="primary"
-                @click="handleCreateInMonitor"
-              >
-                <Plus
-                  class="mr-[4px]"
-                  :height="16"
-                  :width="16"
-                />
-                {{ $t('前往监控平台新建') }}
-                <Share class="ml-[4px]" />
-              </Button>
+              <SelectBottomAction>
+                <SelectBottomActionItem @click="handleCreateInMonitor">
+                  <template #create>{{ $t('前往监控平台新建') }}</template>
+                  <Share />
+                </SelectBottomActionItem>
+              </SelectBottomAction>
             </template>
           </Select>
           <Button

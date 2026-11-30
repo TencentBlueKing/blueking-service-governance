@@ -83,19 +83,11 @@
                 :value="item.uid"
               />
               <template #extension>
-                <Button
-                  class="w-full"
-                  text
-                  theme="primary"
-                  @click="handleCreateDashboardFromSelect"
-                >
-                  <Plus
-                    class="mr-[4px]"
-                    :height="18"
-                    :width="18"
-                  />
-                  {{ $t('添加仪表盘') }}
-                </Button>
+                <SelectBottomAction>
+                  <SelectBottomActionItem @click="handleCreateDashboardFromSelect">
+                    <template #create>{{ $t('添加仪表盘') }}</template>
+                  </SelectBottomActionItem>
+                </SelectBottomAction>
               </template>
             </Select>
           </template>
@@ -130,7 +122,6 @@
   import { computed, ref, watch } from 'vue';
 
   import { Button, Select } from 'bkui-vue';
-  import { Plus } from 'bkui-vue/lib/icon';
   import { useRoute, useRouter } from 'vue-router';
   import FlexRow from '~/components/flex-row.vue';
   import GrafanaDashboardIframe from '~/components/grafana-dashboard-iframe.vue';

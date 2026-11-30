@@ -26,6 +26,7 @@ import keyValue from './plugins/key-value.mjs';
 import overflowCtrl from './plugins/overflow-ctrl.mjs';
 import passwordInput from './plugins/password-input.mjs';
 import scrollLayout from './plugins/scroll-layout.mjs';
+import selectBottomAction from './plugins/select-bottom-action.mjs';
 import sensitiveValueInput from './plugins/sensitive-value-input.mjs';
 import skeleton from './plugins/skeleton.mjs';
 import sortDropdown from './plugins/sort-dropdown.mjs';
@@ -240,6 +241,7 @@ export const CONFIG = {
     overflowCtrl,
     passwordInput,
     scrollLayout,
+    selectBottomAction,
     sensitiveValueInput,
     skeleton,
     sortDropdown,

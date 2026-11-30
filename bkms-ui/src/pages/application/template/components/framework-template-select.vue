@@ -50,19 +50,11 @@
         :value="item.id"
       />
       <template #extension>
-        <div
-          class="flex w-full cursor-pointer items-center justify-center px-[12px] py-[8px] bkms-text-body"
-          role="button"
-          tabindex="0"
-          @click.stop="openTemplateManager"
-          @keydown.enter.stop="openTemplateManager"
-        >
-          <Plus
-            :height="20"
-            :width="20"
-          />
-          <span class="text-[12px]">{{ $t('新建模板') }}</span>
-        </div>
+        <SelectBottomAction>
+          <SelectBottomActionItem @click.stop="openTemplateManager">
+            <template #create>{{ $t('新建模板') }}</template>
+          </SelectBottomActionItem>
+        </SelectBottomAction>
       </template>
     </Select>
   </div>
@@ -72,7 +64,7 @@
   import { computed, h, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
   import { InfoBox, Message, Select } from 'bkui-vue';
-  import { AngleDown, Plus } from 'bkui-vue/lib/icon';
+  import { AngleDown } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { FrameworkConfigTemplatesService } from '~/api/modules/v1';

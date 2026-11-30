@@ -31,18 +31,11 @@
       :value="option"
     />
     <template #extension>
-      <button
-        v-if="!isDraftOpen"
-        class="flex h-full w-full cursor-pointer items-center justify-center gap-[6px] px-[12px] text-[12px] text-bkms-neutral-2 hover:bg-bkms-neutral-6"
-        type="button"
-        @click="openDraft"
-      >
-        <i
-          aria-hidden="true"
-          class="bkms-icon bkms-icon-plus-circle text-[14px] text-bkms-neutral-3"
-        ></i>
-        {{ $t('自定义') }}
-      </button>
+      <SelectBottomAction v-if="!isDraftOpen">
+        <SelectBottomActionItem @click="openDraft">
+          <template #create>{{ $t('自定义') }}</template>
+        </SelectBottomActionItem>
+      </SelectBottomAction>
       <div
         v-else
         class="flex w-full items-center gap-[4px] px-[12px]"

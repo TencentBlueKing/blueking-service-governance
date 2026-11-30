@@ -106,17 +106,11 @@
           </div>
         </template>
         <template #extension>
-          <Button
-            class="w-full flex items-center justify-center gap-[5px] text-[12px]"
-            text
-            @click="goCreateApplication"
-          >
-            <Plus
-              height="20px"
-              width="20px"
-            />
-            <span>{{ $t('创建应用') }}</span>
-          </Button>
+          <SelectBottomAction>
+            <SelectBottomActionItem @click="goCreateApplication">
+              <template #create>{{ $t('创建应用') }}</template>
+            </SelectBottomActionItem>
+          </SelectBottomAction>
         </template>
         <Loading
           v-if="applicationListLoading"
@@ -153,7 +147,7 @@
   import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 
   import { Alert, Button, Loading, Select } from 'bkui-vue';
-  import { AngleDownFill, Plus } from 'bkui-vue/lib/icon';
+  import { AngleDownFill } from 'bkui-vue/lib/icon';
   import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
   import { AppService } from '~/api/modules/v1/app';
   import { isAppModelAppType } from '~/composables/app-type';
@@ -487,6 +481,6 @@
 
   .application-selector-option {
     height: 36px;
-    font-size: 14px;
+    font-size: 12px;
   }
 </style>

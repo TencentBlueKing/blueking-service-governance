@@ -92,15 +92,11 @@
             </span>
           </template>
           <template #extension>
-            <div
-              class="flex w-full items-center gap-[8px] justify-center cursor-pointer"
-              @click="handleCreateStrategy"
-            >
-              <i class="bkms-icon bkms-icon-plus-circle text-[14px] text-bkms-neutral-3"></i>
-              <span class="text-bkms-neutral-2 !text-[12px]">
-                {{ $t('新建策略') }}
-              </span>
-            </div>
+            <SelectBottomAction>
+              <SelectBottomActionItem @click="handleCreateStrategy">
+                <template #create>{{ $t('新建策略') }}</template>
+              </SelectBottomActionItem>
+            </SelectBottomAction>
           </template>
         </Select>
         <!-- 查看已选策略详情，可克隆为空间策略；未选中策略时不可点 -->

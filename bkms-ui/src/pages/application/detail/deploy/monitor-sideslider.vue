@@ -224,35 +224,36 @@
                 :name="option.name"
               />
               <template #extension>
-                <div style="padding: 0 12px 6px">
-                  <span
-                    v-if="!showCustomInput"
-                    class="bkms-text-brand cursor-pointer text-[12px]"
-                    @click="handleShowCustomInput"
-                    >{{ $t('自定义') }}</span
+                <SelectBottomActionItem
+                  v-if="!showCustomInput"
+                  @click="handleShowCustomInput"
+                >
+                  <template #create>{{ $t('自定义') }}</template>
+                </SelectBottomActionItem>
+                <div
+                  v-else
+                  class="px-[12px] pb-[6px]"
+                >
+                  <Input
+                    v-model="customOffsetText"
+                    :placeholder="$t('按照提示输入')"
+                    size="small"
+                    @enter="handleCustomOffsetConfirm"
                   >
-                  <template v-if="showCustomInput">
-                    <Input
-                      v-model="customOffsetText"
-                      :placeholder="$t('按照提示输入')"
-                      size="small"
-                      @enter="handleCustomOffsetConfirm"
-                    >
-                      <template #suffix>
-                        <i
-                          v-bk-tooltips="{ content: $t('自定义输入格式提示'), placement: 'top', boundary: 'parent' }"
-                          class="bkms-icon bkms-icon-help-document text-bkms-navy-5 flex items-center mr-[4px]"
-                        />
-                      </template>
-                      <template #append>
-                        <span
-                          class="bkms-text-brand cursor-pointer"
-                          @click="handleCustomOffsetConfirm"
-                          >{{ $t('确定') }}</span
-                        >
-                      </template>
-                    </Input>
-                  </template>
+                    <template #suffix>
+                      <i
+                        v-bk-tooltips="{ content: $t('自定义输入格式提示'), placement: 'top', boundary: 'parent' }"
+                        class="bkms-icon bkms-icon-help-document text-bkms-navy-5 flex items-center mr-[4px]"
+                      />
+                    </template>
+                    <template #append>
+                      <span
+                        class="bkms-text-brand cursor-pointer"
+                        @click="handleCustomOffsetConfirm"
+                        >{{ $t('确定') }}</span
+                      >
+                    </template>
+                  </Input>
                 </div>
               </template>
             </Select>

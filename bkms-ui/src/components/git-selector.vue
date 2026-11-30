@@ -50,20 +50,18 @@
           >{{ $t('前往授权') }}</Link
         >
       </div>
-      <Loading
-        v-else
-        class="w-full"
-        :loading="loading"
-        size="small"
-      >
-        <div
-          class="flex items-center justify-center w-full cursor-pointer"
-          @click="handleRefresh"
+      <SelectBottomAction v-else>
+        <Loading
+          class="w-full"
+          :loading="loading"
+          size="small"
         >
-          <RightTurnLine class="text-[14px] mr-[6px]" />
-          <span class="var(--bkms-neutral-2) text-[12ox]">{{ $t('刷新列表') }}</span>
-        </div>
-      </Loading>
+          <SelectBottomActionItem @click="handleRefresh">
+            <RightTurnLine class="text-[14px]" />
+            <span>{{ $t('刷新列表') }}</span>
+          </SelectBottomActionItem>
+        </Loading>
+      </SelectBottomAction>
     </template>
   </Select>
 </template>

@@ -76,6 +76,8 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     ScrollLayout: typeof import('./components/scroll-layout.vue')['default']
     SecretToggle: typeof import('./components/secret-toggle.vue')['default']
+    SelectBottomAction: typeof import('./components/select-bottom-action/select-bottom-action.vue')['default']
+    SelectBottomActionItem: typeof import('./components/select-bottom-action/select-bottom-action-item.vue')['default']
     SensitiveValueInput: typeof import('./components/editable-variable-table/sensitive-value-input.vue')['default']
     SensitiveValuePlaceholder: typeof import('./components/editable-variable-table/sensitive-value-placeholder.vue')['default']
     Skeleton: typeof import('./components/skeleton/skeleton.vue')['default']

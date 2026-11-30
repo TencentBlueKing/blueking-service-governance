@@ -45,6 +45,7 @@
     "pages/env/components/env-category-description": "105309bcb14ecfdc81c2009d9f0c3b6cb4cd63df82c24a8b1669e16653d1410d",
     "pages/env/components/project-selector/deployed-apps-warning": "1efcdb0fbed490a99a63dc07b6ba46948fd22d07f29c3ae8a1cf55b987f997bf",
     "pages/home/components/col-radio": "75bb4268475585f3b294be051841f01be63b2f306facf6d1b9bfe5cbfd4e3595",
-    "components/bkms-exception": "2c24e2ab2812432311fefd2ff8377137251c45b609c50267611b48e7ebe9445a"
+    "components/bkms-exception": "2c24e2ab2812432311fefd2ff8377137251c45b609c50267611b48e7ebe9445a",
+    "components/select-bottom-action/select-bottom-action-item": "be20bf0b9f50ad6786cc143c601ec2af23bfd83fd12bf55d50c7b388e4da28a9"
   }
 }

@@ -36,29 +36,23 @@
       </span>
     </template>
     <template #extension>
-      <div class="w-full flex items-center justify-center">
-        <template v-if="isProductionEnv">
+      <SelectBottomAction>
+        <SelectBottomActionItem
+          v-if="isProductionEnv"
+          @click="handleGotoArtifact"
+        >
           <span class="bkms-text-body">{{ $t('生产类型环境仅支持部署已晋级的 Tag') }}</span>
-          <Button
-            class="ml-[8px]"
-            text
-            theme="primary"
-            @click="handleGotoArtifact"
-          >
-            <Share class="mr-[4px]" />
-            {{ $t('去晋级') }}
-          </Button>
-        </template>
-        <Button
+          <Share />
+          <span>{{ $t('去晋级') }}</span>
+        </SelectBottomActionItem>
+        <SelectBottomActionItem
           v-else
-          text
-          theme="primary"
           @click="handleGotoBuild"
         >
-          <Share class="mr-[4px]" />
-          {{ $t('去构建') }}
-        </Button>
-      </div>
+          <Share />
+          <span>{{ $t('去构建') }}</span>
+        </SelectBottomActionItem>
+      </SelectBottomAction>
     </template>
   </Select>
 </template>
@@ -66,7 +60,7 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue';
 
-  import { Button, Select } from 'bkui-vue';
+  import { Select } from 'bkui-vue';
   import { Share } from 'bkui-vue/lib/icon';
   import { debounce } from 'lodash-es';
   import { useRoute, useRouter } from 'vue-router';

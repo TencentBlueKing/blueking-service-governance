@@ -54,31 +54,27 @@
       />
     </Select.Group>
     <template #extension>
-      <div
-        v-bk-authority="{
-          disablePerms: false,
-          actionId: 'cluster_create',
-          resourceName: projectName,
-          permCtx: {
-            resource_type: 'project',
-            project_id: projectID,
-          },
-        }"
-        :class="[
-          'h-full w-full flex justify-center items-center select-none cursor-pointer',
-          { 'cursor-not-allowed': !projectCode },
-        ]"
-        @click="goCreateCluster"
-      >
-        <span
+      <SelectBottomAction>
+        <SelectBottomActionItem
+          v-bk-authority="{
+            disablePerms: false,
+            actionId: 'cluster_create',
+            resourceName: projectName,
+            permCtx: {
+              resource_type: 'project',
+              project_id: projectID,
+            },
+          }"
           v-bk-tooltips="{
             disabled: projectCode,
             content: $t('请先选择容器项目'),
           }"
-          class="flex-1 text-center"
-          >{{ $t('新增集群') }}</span
+          :class="{ 'cursor-not-allowed': !projectCode }"
+          @click="goCreateCluster"
         >
-      </div>
+          <template #create>{{ $t('新增集群') }}</template>
+        </SelectBottomActionItem>
+      </SelectBottomAction>
     </template>
   </Select>
 </template>
