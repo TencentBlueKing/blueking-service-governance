@@ -20,6 +20,7 @@ package appmodel
 
 import (
 	"context"
+	"runtime/debug"
 	"time"
 
 	tkex "github.com/Tencent/bk-bcs/bcs-scenarios/kourse/pkg/apis/tkex/v1alpha1"
@@ -270,6 +271,13 @@ var _ = Describe("Deploy tracks app in env", func() {
 
 	It("tracks the app once the deploy record is created, even if applying resources fails", func() {
 		mockey.PatchConvey("apply fails", GinkgoT(), func() {
+			// PatchConvey 吞掉 panic 后只上报 failed，须在这里打印 panic 与调用栈
+			defer func() {
+				if r := recover(); r != nil {
+					GinkgoWriter.Printf("panic: %v\n%s", r, debug.Stack())
+					panic(r)
+				}
+			}()
 			mockey.Mock((*Deployer).buildWorkload).Return(&workload.BuildResult{
 				MainWorkload: newGameDeploy(nil, nil), WorkloadKind: k8skind.GameDeploy,
 			}, nil).Build()
@@ -280,7 +288,9 @@ var _ = Describe("Deploy tracks app in env", func() {
 			mockey.Mock((*Deployer).markRecordFailed).To(func(*Deployer, context.Context, string, error) {}).Build()
 			mockey.Mock((*Deployer).syncImagePullSecret).Return(errors.New("sync secret failed")).Build()
 
-			Expect(deploy()).To(MatchError(ContainSubstring("sync secret failed")))
+			err := deploy()
+			GinkgoWriter.Printf("deploy returned: %+v\n", err)
+			Expect(err).To(MatchError(ContainSubstring("sync secret failed")))
 			Expect(trackedAppIDs()).To(ContainElement(deployer.app.ID))
 		})
 	})
