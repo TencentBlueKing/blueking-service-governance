@@ -35,6 +35,15 @@ var ErrClusterNotFound = errors.New("cluster not found in bcs project or is shar
 //
 // 共享集群上的集群级组件由平台维护，空间不能安装或更新，因此筛掉。bcsProjectID 为空（空间未绑定 BCS 项目）时返回空列表
 func ListClusters(ctx context.Context, bcsProjectID string) ([]bcs.Cluster, error) {
+	clusters, err := ListProjectClusters(ctx, bcsProjectID)
+	if err != nil {
+		return nil, err
+	}
+	return lo.Filter(clusters, func(c bcs.Cluster, _ int) bool { return !c.IsShared }), nil
+}
+
+// ListProjectClusters 返回 BCS 项目下的全部集群，含共享集群。bcsProjectID 为空（空间未绑定 BCS 项目）时返回空列表
+func ListProjectClusters(ctx context.Context, bcsProjectID string) ([]bcs.Cluster, error) {
 	if bcsProjectID == "" {
 		return nil, nil
 	}
@@ -50,7 +59,7 @@ func ListClusters(ctx context.Context, bcsProjectID string) ([]bcs.Cluster, erro
 	if err != nil {
 		return nil, errors.Wrapf(err, "list clusters of bcs project %s", bcsProjectID)
 	}
-	return lo.Filter(clusters, func(c bcs.Cluster, _ int) bool { return !c.IsShared }), nil
+	return clusters, nil
 }
 
 // GetCluster 返回 BCS 项目下指定的可安装集群插件的集群

@@ -97,6 +97,21 @@ var _ = Describe("Non-shared clusters", func() {
 		})
 	})
 
+	Describe("ListProjectClusters", func() {
+		It("returns all clusters of the bcs project including shared ones", func() {
+			mockey.PatchConvey("project clusters", GinkgoT(), func() {
+				var queried []string
+				mockProjectClusters(&queried)
+
+				clusters, err := clusteraddon.ListProjectClusters(ctx, "project-id")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(clusters).To(HaveLen(2))
+				Expect(clusters[1].IsShared).To(BeTrue())
+				Expect(queried).To(Equal([]string{"project-id"}))
+			})
+		})
+	})
+
 	Describe("GetCluster", func() {
 		DescribeTable("finds non-shared clusters of the bcs project only",
 			func(projectID, clusterID string, found bool) {
