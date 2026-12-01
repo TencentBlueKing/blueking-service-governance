@@ -48,8 +48,13 @@ The url is empty when the application has not configured a rainbow tconf entry.`
 			if err != nil {
 				return errors.Wrap(err, "view rainbow tconf")
 			}
+			if entry == nil {
+				entry = &client.RainbowTConfOutput{}
+			}
 
-			if entry == nil || entry.URL == "" {
+			// 未显式指定输出格式时，未配置状态用文本提示；
+			// 显式 -o json/yaml/table/jq 时始终输出结构化结果，保持机器可读。
+			if entry.URL == "" && outputFormat == "" {
 				console.Info("Rainbow tconf is not configured for app %s", appID)
 				return nil
 			}

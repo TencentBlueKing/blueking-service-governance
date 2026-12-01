@@ -4,8 +4,9 @@
 exec $BKMS_CLI_BIN app rainbow view --app $BKMS_APP_ID
 stdout .
 
+# view -o json 始终返回结构化 JSON（未配置时 url 为空、updatedAt 为 null，非纯文本提示）
 exec $BKMS_CLI_BIN app rainbow view --app $BKMS_APP_ID -o json
-stdout .
+jsonhas url updater updatedAt
 
 # view 缺 --app
 ! exec $BKMS_CLI_BIN app rainbow view
