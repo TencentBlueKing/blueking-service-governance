@@ -1580,6 +1580,7 @@ CLB 区域: CLB Region
 正在更新: Updating
 暂停中: Paused
 未开始: 'Not Started'
+已取消: Cancelled
 '{0}（{1} 个）': '{0} ({1} instances)'
 全量更新剩余实例: 'Update remaining instances to full'
 '暂停 {0} 秒 · 自动继续': 'Pause for {0}s · auto-resume'

@@ -395,6 +395,7 @@
       behaviors: [
         'drag-canvas',
         'zoom-canvas',
+        'deduplicate-primary-edges',
         // 点击选中节点
         {
           type: 'click-select',
@@ -476,7 +477,11 @@
 
                     return group;
                   }
-                  // 非节点元素（边等）返回元素本身，minimap 会自动克隆
+                  if (elementType === 'edge') {
+                    const group = new Group();
+                    for (const child of element.children) group.appendChild(child.cloneNode(true));
+                    return group;
+                  }
                   return element;
                 },
               },

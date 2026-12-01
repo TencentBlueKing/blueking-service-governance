@@ -153,8 +153,17 @@ export type CanaryStateProgress = Pick<
   'newImageTag' | 'replicas' | 'status' | 'updatedReplicas' | 'workloadUpdateRevision'
 >;
 
+/**
+ * 实例灰度归属判定实际可用的进度字段：在 CanaryStateProgress 之外还可能需要
+ * `currentBatchIndex`（回滚中为 -1）才能识别回滚过程，缺该字段时按「非回滚」处理。
+ */
+export type CanaryStateProgressInput = CanaryStateProgress & { currentBatchIndex?: null | number };
+
 /** 实例灰度归属：new=灰度新起（已更新到本次新版本），before=灰度前（仍为旧版本） */
 export type InstanceCanaryState = 'before' | 'new';
+
+/** 已回滚终态：status=rolled-back。 */
+const isRolledBackStatus = (status: string | undefined): boolean => status === APP_DEPLOY_STATUS.ROLLED_BACK;
 
 const ACTION_LABELS: Record<BatchReleaseAction, string> = {
   backward: '回退上一批',
@@ -206,7 +215,8 @@ export function buildBatchReleaseDismissKey(appID: string, envName: string, depl
  * 按下发策略快照与当前进度构建批次步骤视图模型。
  *
  * - 末批非全量时追加「全量更新剩余实例」节点，与发布预览口径一致（shouldAppendAutoFullBatch）
- * - 回滚中（currentBatchIndex=-1）与已回滚 / 已完成终态：全部批次节点按已完成处理
+ * - 已回滚 / 已完成终态：全部批次节点按已完成处理
+ * - 回滚中（currentBatchIndex=-1）：批次不再是「已完成」的发布成功口径，统一展示「已取消」
  * - 失败态：当前批次 error，之前批次 done，之后批次未开始
  * - 进行中：当前批次按 batchPhase 区分 loading（更新中）/ 暂停（蓝色数字，仅 curStep 高亮）
  */
@@ -225,9 +235,11 @@ export function buildBatchReleaseSteps(
   // 统一收敛为可比较的局部值，避免在分支里反复做非空断言
   const currentIdx = typeof currentIndex === 'number' && currentIndex >= 0 ? currentIndex : -1;
   const hasCurrentIndex = currentIdx >= 0;
-  // 终态 / 回滚中：所有节点统一收敛为已完成，设计稿未对回滚态做批次级区分。
-  const isTerminalSettled =
-    currentIndex === -1 || status === APP_DEPLOY_STATUS.DEPLOYED || status === APP_DEPLOY_STATUS.ROLLED_BACK;
+  // 回滚中（currentBatchIndex=-1）：已发布的批次正在被恢复，灰度资源正在清理，
+  // 不能沿用发布成功口径渲染「已完成」，通过 isRollingBack 分支单独处理。
+  const isRollingBack = currentIndex === -1 && !isRolledBackStatus(status);
+  // 终态 / 已回滚完成：所有节点统一收敛为已完成。
+  const isTerminalSettled = isRollingBack || status === APP_DEPLOY_STATUS.DEPLOYED || isRolledBackStatus(status);
   // 收尾阶段（UpdatingPrimary / 收尾清理）：批次已全部走完，但后端清空了批次序号。
   // 若仍按「未开始」渲染会与实际进度相反，这里按已完成处理，全量节点按进行中处理。
   const isFinalizing = !isTerminalSettled && isBatchReleaseFinalizing(progress);
@@ -245,8 +257,11 @@ export function buildBatchReleaseSteps(
     let tagParams: (number | string)[] | undefined;
     let tagTheme: BatchReleaseStepVM['tagTheme'] = 'default';
     let stepStatus: BatchReleaseStepVM['stepStatus'];
-    if (isSettled || (hasCurrentIndex && index < currentIdx)) {
-      tagKey = '已完成';
+    if (isRollingBack) {
+      // 回滚中：回滚不会重放批次，「已完成」会误导成发布成功，统一展示「已取消」过程态（灰色）。
+      tagKey = '已取消';
+    } else if (isSettled || (hasCurrentIndex && index < currentIdx)) {
+      tagKey = isRolledBackStatus(status) ? '已回滚' : '已完成';
       tagTheme = 'success';
       stepStatus = 'done';
     } else if (isFailed && hasCurrentIndex && index === currentIdx) {
@@ -290,8 +305,11 @@ export function buildBatchReleaseSteps(
     let tagKey = '未开始';
     let tagTheme: BatchReleaseStepVM['tagTheme'] = 'default';
     let stepStatus: BatchReleaseStepVM['stepStatus'];
-    if (isTerminalSettled) {
-      tagKey = '已完成';
+    if (isRollingBack) {
+      // 回滚中：系统补齐全量批同样不会执行。
+      tagKey = '已取消';
+    } else if (isTerminalSettled) {
+      tagKey = isRolledBackStatus(status) ? '已回滚' : '已完成';
       tagTheme = 'success';
       stepStatus = 'done';
     } else if (isFinalizing) {
@@ -396,6 +414,28 @@ export function isBatchReleaseUpdatingRemaining(progress: BatchReleaseProgressOu
   if (progress?.rolloutPhase !== ROLLOUT_PHASE.CLEANING_CANARY) return true;
   const replicas = progress.replicas ?? 0;
   return !(replicas > 0 && (progress.updatedReplicas ?? 0) >= replicas);
+}
+
+/**
+ * 进度是否处于回滚过程（正在恢复旧版本 / 清理灰度资源）。
+ * 回滚期间 `updatedReplicas` 仍是回滚开始前的新版本实例数，且实例正在被替换为旧版本，
+ * 不能再套用发布完成口径，实例列表也不能继续标记「灰度新起」。
+ */
+export function isRollingBackProgress(
+  progress: BatchReleaseProgressOutputObj | CanaryStateProgressInput | null | undefined,
+): boolean {
+  return progress?.status === APP_DEPLOY_STATUS.DEPLOYING && progress.currentBatchIndex === -1;
+}
+
+/**
+ * 分批发布是否已完成全量更新：终态 deployed 且已更新实例数覆盖总实例数。
+ * 回滚态（正在回滚 / 已回滚）必须排除：此时实例正在恢复旧版本，命中该兜底会把
+ * 回滚中的实例误标为「灰度新起」。
+ */
+function isCanaryReleaseFullyUpdated(progress: CanaryStateProgressInput | null | undefined): boolean {
+  if (progress?.status !== APP_DEPLOY_STATUS.DEPLOYED) return false;
+  const replicas = progress.replicas ?? 0;
+  return replicas > 0 && (progress.updatedReplicas ?? 0) >= replicas;
 }
 
 /** 已结束且无需干预的终态：可关闭，也不再阻塞新的部署入口。 */
@@ -685,11 +725,16 @@ export function resolveBatchReleaseSuccessMessage(
  * 后端字段未回填时的两级兜底（顺序不可调换）：
  * 1. 进度已是「已完成且全量更新」：全部实例必然是新版本，直接判为灰度新起；
  * 2. 否则退化为镜像 Tag 比对（仅用于灰度进行中且工作负载版本尚未读到）。
+ *
+ * 回滚中（`currentBatchIndex=-1`）：实例正在被恢复为旧版本，按版本号 / 镜像 Tag 比对
+ * 仍会得出「是新版本」，但此时不能再展示「灰度新起」成功标识，统一按灰度前。
  */
 export function resolveInstanceCanaryState(
   instance: CanaryStateInstance | null | undefined,
-  progress: CanaryStateProgress | null | undefined,
+  progress: CanaryStateProgressInput | null | undefined,
 ): InstanceCanaryState {
+  if (isRollingBackProgress(progress)) return 'before';
+
   const instanceRevision = instance?.workloadRevision?.trim() ?? '';
   const updateRevision = progress?.workloadUpdateRevision?.trim() ?? '';
   if (instanceRevision && updateRevision) return instanceRevision === updateRevision ? 'new' : 'before';
@@ -802,13 +847,6 @@ function createAction(
     ...(options.confirm ? { confirm: options.confirm } : {}),
     ...(options.disabled ? { disabled: true } : {}),
   };
-}
-
-/** 分批发布是否已完成全量更新：终态 deployed 且已更新实例数覆盖总实例数。 */
-function isCanaryReleaseFullyUpdated(progress: CanaryStateProgress | null | undefined): boolean {
-  if (progress?.status !== APP_DEPLOY_STATUS.DEPLOYED) return false;
-  const replicas = progress.replicas ?? 0;
-  return replicas > 0 && (progress.updatedReplicas ?? 0) >= replicas;
 }
 
 /**
