@@ -278,7 +278,11 @@
       }
 
       const initial = nextTemplates.find(template => template.isDefault) || nextTemplates[0];
-      if (refresh && initial?.id === selectedId.value) {
+
+      // 刷新模式下：当前选中项仍存在于新列表中时，仅更新列表、保留选中项与已编辑内容，
+      // 不静默切换到默认模板——避免绕过切换确认（confirmSwitch）覆盖用户已编辑的配置。
+      // 仅当当前选中模板已被删除（或本无选中项）时才回退到默认模板。
+      if (refresh && selectedId.value && nextTemplates.some(template => template.id === selectedId.value)) {
         previousId.value = selectedId.value;
         return;
       }
