@@ -30,6 +30,8 @@ describe('设计器路由识别', () => {
 
   it('业务路由不命中', () => {
     expect(isDesignerFrameLocation('#/space/1/app')).toBe(false);
+    expect(isDesignerFrameLocation('#/app/__designer-frameX')).toBe(false);
+    expect(isDesignerFrameLocation('#/__designer-frameX')).toBe(false);
   });
 });
 

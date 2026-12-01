@@ -9,7 +9,7 @@
 | 生成 | `node scripts/component-preview/index.mjs`；只读检查加 `--check`（已接入 `pnpm test:ci`，PR 前可本地单跑） |
 | 确认基线 | `--baseline --only <id>`；条目骤降 >10% 时 `--prune` 会拒绝执行 |
 | 改样例 | 只改 `plugins/*.mjs`；`src/pages/designer/generated/**` 是产物，**禁止手改** |
-| 测试 | `pnpm test:scripts`（9 个生成器测试文件）；`pnpm test:ci` 全链路 |
+| 测试 | `pnpm test:scripts`（15 个脚本测试文件 / 350 用例，含生成器与 lint 规则）；`pnpm test:ci` 全链路 |
 | 设计侧操作 | `.agents/skills/component-preview-designer/SKILL.md`；开发侧同步规范见 `component-preview-sync` |
 
 > 速查为摘要：与正文冲突时以正文与脚本实现为准。
@@ -107,7 +107,7 @@ scripts/component-preview/
 | `node scripts/component-preview/index.mjs --baseline --prune` | 清理 removed 条目（完整性守卫不通过会拒绝） |
 | `node scripts/component-preview/index.mjs --baseline --force --yes` | 非首次全量写回（清空所有待确认） |
 
-生成失败时**保留上一次产物**、以非零退出码中断 `build` / `dev` 的 `&&`；不再写空清单兜底，避免「构建成功但预览空白」。
+生成失败时写空 catalog / api-mock 并输出 warning，**不中断** `build` / `dev`；设计器是内部隐藏工具，预览空白可接受，主业务发布优先。
 
 ## 基线与状态（new / changed / stable）
 
@@ -128,7 +128,7 @@ scripts/component-preview/
 - `component-preview-baseline.test.mjs` —— 签名确定性、Symbol 哨兵、三态判定、removedIds、incomplete 阈值、完整性守卫三路降级、CLI 写回决策。
 - `component-preview-consumer.test.mjs` —— 消费端对齐护栏（`ComponentCatalogEntry` 全量 key − `NOT_PICKED` ⊆ `previewItems` pick）。
 - `component-preview-catalog.test.mjs` —— 清单 id 命中文件、slot 命中真实 slot、手写样例跨字段引用。
-- `component-preview-cli.test.mjs` —— CLI 参数解析与校验，以及「生成失败不写空清单」的源码契约。
+- `component-preview-cli.test.mjs` —— CLI 参数解析与校验，以及「生成失败写空产物 + 零退出不阻断构建」的源码契约。
 - `component-preview-cache.test.mjs` —— 内容 hash 签名（内容变必重算、mtime 变不重算）。
 - `component-preview-atomic-write.test.mjs` —— 原子写入与失败回滚。
 - `designer-bundle-budget.test.mjs` —— designer 入口静态依赖的体积预算（防 eager glob 回归）。

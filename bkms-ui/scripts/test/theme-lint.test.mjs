@@ -347,9 +347,20 @@ describe('rule: no-hardcoded-color', () => {
     expect(msg.message).toBe(`写死色值 ${TITLE}，改用 var(--bkms-neutral-1)`);
   });
 
-  it('script 里的样式对象按属性名给语义 var()', () => {
-    const [msg] = verifyRule(`const style = { color: '${TITLE}' };`, 'theme/no-hardcoded-color', 'ts');
+  it('script 里的样式对象按属性名给语义 var()，但只报不修（可能是 Canvas / 三方配置）', () => {
+    const code = `const style = { color: '${TITLE}' };`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-color', 'ts');
     expect(msg.message).toBe(`写死色值 ${TITLE}，改用 var(--bkms-text-title)`);
+    expect(msg.fix).toBeUndefined();
+    expect(fix(code, 'ts').output).toBe(code);
+  });
+
+  it('script 对象字段无同值令牌时也不给候选，避免诱导改写业务数据', () => {
+    const code = `const style = { color: '#010203' };`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-color', 'ts');
+    expect(msg.messageId).toBe('useVarUnknown');
+    expect(msg.fix).toBeUndefined();
+    expect(msg.suggestions ?? []).toEqual([]);
   });
 
   it('<style> 块按声明切分，注释与 url(#id) 不误报', () => {
@@ -1449,6 +1460,23 @@ describe('rule: prefer-radius-class', () => {
     expect(fix(`<template><div class="rounded-t-[var(--bkms-radius-card)]" /></template>`).output).toBe(
       `<template><div class="rounded-t-bkms-card" /></template>`,
     );
+  });
+
+  it('普通硬编码圆角任意值交给 no-hardcoded-radius，不误报 compound', () => {
+    for (const cls of ['rounded-[6px]', 'rounded-[50%]', 'rounded-[0]']) {
+      const code = `<template><div class="${cls}" /></template>`;
+      expect(verifyRule(code, 'theme/prefer-radius-class')).toEqual([]);
+      expect(verifyRule(code, 'theme/no-hardcoded-radius').length).toBeGreaterThan(0);
+    }
+  });
+
+  it('opaque 圆角值（rem / 关键字）no-hardcoded-radius 不认，prefer-radius-class 兜住', () => {
+    for (const cls of ['rounded-[1rem]', 'rounded-[foo]']) {
+      const code = `<template><div class="${cls}" /></template>`;
+      expect(verifyRule(code, 'theme/no-hardcoded-radius')).toEqual([]);
+      const [msg] = verifyRule(code, 'theme/prefer-radius-class');
+      expect(msg.messageId).toBe('compound');
+    }
   });
 
   it('复合圆角任意值（calc / 多值）只报不修，不丢计算结构', () => {

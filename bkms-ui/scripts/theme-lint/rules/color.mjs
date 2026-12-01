@@ -354,9 +354,14 @@ export default {
         }
         if (inClassToken || inClass) return;
 
-        const group = groupOfProperty(propertyNameOf(node)) ?? (isInlineStyleContext(node) ? 'inline' : null);
+        const propName = propertyNameOf(node);
+        const inlineStyle = isInlineStyleContext(node);
+        const group = groupOfProperty(propName) ?? (inlineStyle ? 'inline' : null);
         // 普通字符串（href / 文案 / 变量值）里的 hex 只是数据，仅凭形态当色值改写会破坏业务语义
         if (group === null) return;
+        // group 非 null 且走到这里时 propName 一定非 null（groupOfProperty(null) 返回 null 已 return），
+        // 所以 canFix 等价于 inlineStyle：script 对象字段（Canvas / 三方配置）一律只诊断、不 fix、不给候选
+        const canFix = inlineStyle;
         const safe = maskUrlRefs(text);
         const scanBase = base ?? node.range[0] + 1;
         for (const m of safe.matchAll(COLOR_RE)) {
@@ -368,14 +373,15 @@ export default {
           reportAt(node, base, start, m[0].length, {
             messageId: target ? 'useVar' : 'useVarUnknown',
             data: { value: m[0], target },
-            fix: target ? fixer => fixer.replaceTextRange([start, end], target) : undefined,
-            suggest: target
-              ? undefined
-              : nearestVars(m[0], { group }).map(v => ({
-                  messageId: 'suggestVar',
-                  data: { target: targetWithHex(v) },
-                  fix: fixer => fixer.replaceTextRange([start, end], v),
-                })),
+            fix: target && canFix ? fixer => fixer.replaceTextRange([start, end], target) : undefined,
+            suggest:
+              target || !canFix
+                ? undefined
+                : nearestVars(m[0], { group }).map(v => ({
+                    messageId: 'suggestVar',
+                    data: { target: targetWithHex(v) },
+                    fix: fixer => fixer.replaceTextRange([start, end], v),
+                  })),
           });
         }
       }

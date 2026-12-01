@@ -133,12 +133,15 @@ function checkRadiusClassName(node, className, start, text, h, fixable) {
   // rounded-[var(--bkms-radius-*)]：形状档合法，语义令牌只差注册类，尺度档只给候选
   if (tail?.startsWith('[') && tail.endsWith(']')) {
     const inner = radiusArbitrary(tail.slice(1, -1));
-    // 整段必须是单个 var()：calc / 多值里也能取到令牌，但整体换成注册类会丢掉计算结构
+    // 整段必须是单个 var()：含 var() 的复合表达式换注册类会丢结构，只报不修。
+    // px / 百分比 / 0 由 no-hardcoded-radius 诊断；rem / 关键字等 opaque 值它不认，这里兜住避免门禁漏报。
     if (!/^var\(\s*--bkms-radius-[\w-]+\s*\)$/.test(inner)) {
-      h.report(node, start, className.length, {
-        messageId: 'compound',
-        data: { value: inner },
-      });
+      if (inner.includes('var(') || radiusValueOf(inner).kind === 'opaque') {
+        h.report(node, start, className.length, {
+          messageId: 'compound',
+          data: { value: inner },
+        });
+      }
       return;
     }
     const name = inner.match(/var\(\s*(--bkms-radius-[\w-]+)\s*\)/)?.[1];

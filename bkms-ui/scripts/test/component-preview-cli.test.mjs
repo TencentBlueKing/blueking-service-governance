@@ -25,7 +25,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { parseArgs, runBuild } from '../component-preview/index.mjs';
 
-// 注入 buildCatalog 抛错：验证「生成失败保留上次产物 + 非零退出」，而不是断言源码文本
+// 注入 buildCatalog 抛错：验证「生成失败写空产物 + 零退出不阻断构建」，而不是断言源码文本
 vi.mock('../component-preview/internal/catalog.mjs', async importOriginal => {
   const actual = await importOriginal();
   return {
@@ -36,6 +36,10 @@ vi.mock('../component-preview/internal/catalog.mjs', async importOriginal => {
     },
     writeCatalog: vi.fn(),
   };
+});
+vi.mock('../component-preview/internal/api-mock.mjs', async importOriginal => {
+  const actual = await importOriginal();
+  return { ...actual, collectApiMocks: () => [], writeApiMock: vi.fn(() => 0) };
 });
 vi.mock('../component-preview/internal/cache.mjs', async importOriginal => {
   const actual = await importOriginal();
@@ -137,13 +141,25 @@ describe('parseArgs CLI 参数解析', () => {
   });
 });
 
-/** 生成失败时的产物策略：不写空清单、保留上次产物、以非零退出码中断（空清单兜底曾让「生成失败」伪装成「构建成功但预览空白」） */
+/** 生成失败时写空产物 + 零退出：设计器是内部工具，不能因预览产物失败卡住生产构建 */
 describe('生成失败时的产物策略', () => {
-  it('buildCatalog 抛错时不写产物并以非零退出码中断', async () => {
+  it('buildCatalog 抛错时写空产物且不阻断构建', async () => {
     const { writeCatalog } = await import('../component-preview/internal/catalog.mjs');
+    const { writeApiMock } = await import('../component-preview/internal/api-mock.mjs');
     process.exitCode = 0;
     runBuild();
-    expect(writeCatalog).not.toHaveBeenCalled();
-    expect(process.exitCode).toBe(1);
+    expect(writeCatalog).toHaveBeenCalledWith([]);
+    expect(writeApiMock).toHaveBeenCalledWith([], expect.any(String));
+    expect(process.exitCode).toBe(0);
+  });
+
+  it('空产物写盘本身失败时也只告警，不阻断构建', async () => {
+    const { writeCatalog } = await import('../component-preview/internal/catalog.mjs');
+    vi.mocked(writeCatalog).mockImplementationOnce(() => {
+      throw new Error('模拟磁盘满');
+    });
+    process.exitCode = 0;
+    expect(() => runBuild()).not.toThrow();
+    expect(process.exitCode).toBe(0);
   });
 });

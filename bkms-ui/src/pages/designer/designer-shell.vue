@@ -31,6 +31,8 @@
 
   import { useRoute, useRouter } from 'vue-router';
 
+  const PALETTE_QUERY_KEYS = ['view', 'focus', 'component', 'search'] as const;
+
   const route = useRoute();
   const router = useRouter();
   const frameRef = ref<HTMLIFrameElement | null>(null);
@@ -68,14 +70,10 @@
     )
       return;
     const query = { ...route.query };
-    if (typeof event.data.view === 'string') query.view = event.data.view;
-    else delete query.view;
-    if (typeof event.data.focus === 'string') query.focus = event.data.focus;
-    else delete query.focus;
-    if (typeof event.data.component === 'string') query.component = event.data.component;
-    else delete query.component;
-    if (typeof event.data.search === 'string') query.search = event.data.search;
-    else delete query.search;
+    for (const key of PALETTE_QUERY_KEYS) {
+      if (typeof event.data[key] === 'string') query[key] = event.data[key];
+      else delete query[key];
+    }
     router.replace({ query });
   }
 

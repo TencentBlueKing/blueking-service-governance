@@ -115,24 +115,24 @@ async function bootstrap() {
 
 void bootstrap().catch((error: unknown) => {
   console.error('[bootstrap] 应用启动失败:', error);
-  // 只处理 mount 之前的失败（动态 import / getUser / createApp / mount 抛错）：
-  // 此时白屏，把错误落到 #app 保留排查线索；mount 之后的异常不覆盖已渲染的应用根节点，仅记录日志。
   if (mounted) return;
+  // mount 之前的失败（动态 import / getUser / createApp / mount）会白屏，把通用文案落到 #app；
+  // mount 之后的异常不覆盖已渲染的根节点，上面那行日志已记录。
   const root = document.getElementById('app');
   if (root) {
-    root.textContent = `应用启动失败：${error instanceof Error ? error.message : String(error)}`;
+    root.textContent = '应用启动失败，请刷新重试或联系管理员';
   }
 });
 
+/* eslint-disable theme/no-hardcoded-color, theme/no-hardcoded-radius -- console %c 样式由 DevTools 渲染，不继承 :root 变量 */
+const BANNER_STYLES = [
+  'color: #2DCB56',
+  'padding: 2px 5px; background: #ea3636; color: #FFF; border-radius: 3px 0 0 3px;',
+  'padding: 2px 5px; background: #42c02e; color: #FFF; border-radius: 0 3px 3px 0; font-weight: bold;',
+  'background-color: #3A84FF; color: #FFF; padding: 2px 5px; border-radius: 3px; font-weight: bold;margin-left: 16px;',
+];
+/* eslint-enable theme/no-hardcoded-color, theme/no-hardcoded-radius */
 console.log(
   `%c${BK_BKMS_WELCOME} \n %c版本信息%c${BK_BKMS_VERSION}%c>> ${new Date().toString().slice(0, 16)}<<`,
-  // eslint-disable-next-line theme/no-hardcoded-color
-  'color: #2DCB56',
-  // console %c 的样式由 DevTools 渲染，不继承页面 :root 变量，圆角只能保留字面量
-  // eslint-disable-next-line theme/no-hardcoded-color, theme/no-hardcoded-radius
-  'padding: 2px 5px; background: #ea3636; color: #FFF; border-radius: 3px 0 0 3px;',
-  // eslint-disable-next-line theme/no-hardcoded-color, theme/no-hardcoded-radius
-  'padding: 2px 5px; background: #42c02e; color: #FFF; border-radius: 0 3px 3px 0; font-weight: bold;',
-  // eslint-disable-next-line theme/no-hardcoded-color, theme/no-hardcoded-radius
-  'background-color: #3A84FF; color: #FFF; padding: 2px 5px; border-radius: 3px; font-weight: bold;margin-left: 16px;',
+  ...BANNER_STYLES,
 );

@@ -112,7 +112,7 @@ export function parseArgs(argv) {
   return result;
 }
 
-/** 导出仅供测试注入 buildCatalog 抛错后断言「产物不变 + 非零退出」；CLI 正常入口走 main() */
+/** 导出仅供测试注入 buildCatalog 抛错后断言「写空产物 + 零退出」；CLI 正常入口走 main() */
 export function runBuild() {
   try {
     const usageSources = collectUsageSources();
@@ -148,10 +148,15 @@ export function runBuild() {
     console.log(`[component-preview] 已生成 ${catalog.length} 个组件条目 -> ${path.relative(ROOT, OUTPUT)}`);
     console.log(`[component-preview] 已生成 ${mockCount} 条接口样例 -> ${path.relative(ROOT, API_MOCK_OUTPUT)}`);
   } catch (error) {
-    // 不写空清单兜底：产物是运行时硬依赖，降级成空数据只会让「构建成功但预览空白」更难排查。
-    // 保留上一次的完整产物，并用非零退出码让 build/dev 的 && 短路，避免带着半成品继续。
-    console.error(`[component-preview] 生成失败，保留上一次产物: ${errorMessage(error)}`);
-    process.exitCode = 1;
+    // 设计器只是内部工具：生成失败不能卡住生产构建。写空产物让 design 预览空白，但主业务照常发布。
+    console.warn(`[component-preview] 生成失败，写入空产物继续构建: ${errorMessage(error)}`);
+    // 兜底写盘本身也可能失败（权限 / 磁盘满）：仅告警，不再二次抛错阻断上层 &&
+    try {
+      writeCatalog([]);
+      writeApiMock([], API_MOCK_OUTPUT);
+    } catch (writeError) {
+      console.warn(`[component-preview] 空产物写入失败，跳过: ${errorMessage(writeError)}`);
+    }
   }
 }
 
