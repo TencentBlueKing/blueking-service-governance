@@ -18,7 +18,7 @@
 
 /* bkui Button 覆写 — 由 gen-overrides/color.mjs 生成，重跑会整体覆盖本文件 */
 
-/* 值策略：能对上令牌的写 var(--bkms-*)；未收录的保留原色值。重跑按「令牌 + 行尾原值注释」重建，手改无效 */
+/* 值策略：能对上令牌的写 var(--bkms-*)；未收录的保留原色值。映射真源是 config/overrides.mjs，手改无效 */
 
 /* 字面量版源：dist/style.css —— 压制 lib/*.less 字面量旧色（选择器逐字复刻），须排在变量版段之后 */
 

@@ -254,7 +254,6 @@ function selectorKey(selector) {
 }
 
 // ---------- 1+2. 扫描 dist（双源）+ 归属 + 声明重写 ----------
-// patches[kebab] = Map(key => { selector, media, decls: Map(prop -> {value, comment}) })
 const patches = new Map(); // 变量版源
 const literalPatches = new Map(); // 字面量版源
 const unassigned = [];
@@ -356,7 +355,7 @@ function scanDist(file, patchesMap, trackUnassigned) {
     }
     if (!patchesMap.has(owner)) patchesMap.set(owner, []);
     const bucket = patchesMap.get(owner);
-    const entry = { selector: rule.selector, media: rule.media, decls: new Map(), order: [], propKeys: new Set() };
+    const entry = { selector: rule.selector, media: rule.media, order: [] };
     bucket.push(entry);
     for (const d of effective) {
       scannedDecls++;
@@ -365,12 +364,7 @@ function scanDist(file, patchesMap, trackUnassigned) {
         : rewriteValue(d.value, d.prop);
       if (!r) continue;
       r.important = d.important;
-      // 同 prop 淘汰：!important 胜过普通声明，同重要性取后出现。
-      // order 每次出现都追加，输出时只留该 prop 胜出的那一项（保留源码位置）。
-      const orderIndex = entry.order.length;
-      entry.order.push({ prop: d.prop, index: orderIndex });
-      entry.decls.set(`${d.prop}@${orderIndex}`, r);
-      entry.propKeys.add(d.prop);
+      entry.order.push({ prop: d.prop, index: entry.order.length, important: d.important, r });
     }
   }
 }
@@ -460,28 +454,25 @@ for (const kebab of [...new Set([...patches.keys(), ...literalPatches.keys()])].
     '',
     `/* bkui ${name} 覆写 — 由 gen-overrides/color.mjs 生成，重跑会整体覆盖本文件 */`,
     '',
-    '/* 值策略：能对上令牌的写 var(--bkms-*)；未收录的保留原色值。重跑按「令牌 + 行尾原值注释」重建，手改无效 */',
+    '/* 值策略：能对上令牌的写 var(--bkms-*)；未收录的保留原色值。映射真源是 config/overrides.mjs，手改无效 */',
     '',
   ];
   // 变量版已覆盖的 (media::selector::prop)：字面量段同键不再重复输出
   const varProps = new Set();
-  for (const { selector, media, propKeys } of varBucket ?? []) {
-    for (const prop of propKeys) varProps.add(`${media ?? ''}::${selector}::${prop}`);
+  for (const { selector, media, order } of varBucket ?? []) {
+    for (const { prop } of order) varProps.add(`${media ?? ''}::${selector}::${prop}`);
   }
 
+  let varDeclCount = 0;
   const emitRules = (bucket, out, countDecl, dropCoveredByVar = false) => {
     let ruleCount = 0;
-    for (const { selector, media, decls, order } of bucket ?? []) {
-      if (decls.size === 0) continue;
+    for (const { selector, media, order } of bucket ?? []) {
       const winners = winningDecls(order);
-      const emitted = order
-        .map(({ prop, index }, i) => ({ prop, index, i, r: decls.get(`${prop}@${index}`) }))
-        .filter(
-          ({ prop, index, r }) =>
-            winners.get(prop)?.index === index &&
-            r &&
-            !(dropCoveredByVar && varProps.has(`${media ?? ''}::${selector}::${prop}`)),
-        );
+      const emitted = order.filter(
+        ({ prop, index }) =>
+          winners.get(prop)?.index === index &&
+          !(dropCoveredByVar && varProps.has(`${media ?? ''}::${selector}::${prop}`)),
+      );
       if (emitted.length === 0) continue;
       const pad = media ? '  ' : '';
       if (media) out.push(`${media} {`);
@@ -496,7 +487,7 @@ for (const kebab of [...new Set([...patches.keys(), ...literalPatches.keys()])].
           narrowed = true;
         }
         declIdx++;
-        const suffix = r.important ? ' !important' : '';
+        const suffix = r.important ? '!important' : '';
         out.push(`${pad}  ${narrow?.prop ?? prop}: ${narrow?.value ?? r.value}${suffix}; /* ${r.comment} */`);
         countDecl(r);
         recordPending(r, selector);

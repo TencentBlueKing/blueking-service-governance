@@ -18,7 +18,7 @@
 
 /* bkui Tag 覆写 — 由 gen-overrides/color.mjs 生成，重跑会整体覆盖本文件 */
 
-/* 值策略：能对上令牌的写 var(--bkms-*)；未收录的保留原色值。重跑按「令牌 + 行尾原值注释」重建，手改无效 */
+/* 值策略：能对上令牌的写 var(--bkms-*)；未收录的保留原色值。映射真源是 config/overrides.mjs，手改无效 */
 
 .bkms-themed .bk-tag {
   color: var(--default-color); /* 原值保留 */
