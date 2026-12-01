@@ -436,8 +436,8 @@ describe('rule: no-hardcoded-color', () => {
   });
 
   // identity escape 的解码值会成为 raw 子串：按子串定位替换后会残留 \ 并与目标拼成新转义
-  it('identity escape 的字面量只报不修，不残留反斜杠拼成新转义', () => {
-    const code = `const color = '\\${WHITE}';`;
+  it('identity escape 的颜色字面量只报不修，不残留反斜杠拼成新转义', () => {
+    const code = `const style = { color: '\\${WHITE}' };`;
     const [msg] = verifyRule(code, 'theme/no-hardcoded-color', 'ts');
     expect(msg).toBeDefined();
     expect(msg.fix).toBeUndefined();
@@ -514,11 +514,19 @@ describe('rule: no-hardcoded-color', () => {
     expect(msg.message).toBe(`写死色值 ${TITLE}，改用 var(--bkms-text-title)`);
   });
 
-  it('无颜色语境的 3 位 hex（编号）不报，6 位仍报', () => {
-    expect(verifyRule(`const id = '#101';`, 'theme/no-hardcoded-color', 'ts')).toEqual([]);
-    const [msg] = verifyRule(`const color = '#101010';`, 'theme/no-hardcoded-color', 'ts');
-    expect(msg.messageId).toBe('useVarUnknown');
-    expect(msg.suggestions?.length).toBeGreaterThan(0);
+  it('无颜色语境的 hex（编号 / 变量 / href / 文案）一律不报不修', () => {
+    const tsCases = [`const id = '#101';`, `const color = '#101010';`];
+    for (const code of tsCases) {
+      expect(verifyRule(code, 'theme/no-hardcoded-color', 'ts')).toEqual([]);
+      expect(fix(code, 'ts').output).toBe(code);
+    }
+    const href = '<a href="#111214">跳转到该条目</a>';
+    expect(verifyRule(href, 'theme/no-hardcoded-color')).toEqual([]);
+    expect(fix(href).output).toBe(href);
+
+    const text = '<template><span>#111214</span></template>';
+    expect(verifyRule(text, 'theme/no-hardcoded-color')).toEqual([]);
+    expect(fix(text).output).toBe(text);
   });
 
   // hsl 未做颜色空间转换：只报不导，空 suggest 会被 ESLint 归一成 undefined。
@@ -1669,5 +1677,13 @@ describe('rule: no-stacked-radius', () => {
 
     const object = `<template><div :class="{ 'rounded-bkms-card': ok, 'rounded-t-bkms-none': ok }" /></template>`;
     expect(verifyRule(object, 'theme/no-stacked-radius')).toHaveLength(1);
+  });
+
+  it(':class 数组内嵌三元的两支互斥类不报叠加', () => {
+    const array = `<template><div :class="[expanded ? 'rounded-bkms-card' : 'rounded-bkms-none']" /></template>`;
+    expect(verifyRule(array, 'theme/no-stacked-radius')).toEqual([]);
+
+    const mixed = `<template><div :class="['p-2', expanded ? 'rounded-bkms-card' : 'rounded-bkms-none']" /></template>`;
+    expect(verifyRule(mixed, 'theme/no-stacked-radius')).toEqual([]);
   });
 });

@@ -478,6 +478,35 @@ function makeBranchKeyOf(text) {
   const expr = wrapped ? text.slice(1, -1) : text;
   const at = start => start - (wrapped ? 1 : 0);
 
+  // 数组里的三元：topLevelIndex 会把方括号内的 ? 视为嵌套而漏掉。
+  // 逐元素识别内联三元，用 then:/else: 作互斥 key（不绑条件文本，两个三元之间仍可能同时为真）；
+  // 不含三元的元素保持默认分支，真并发数组照常报叠加。
+  if (expr.trimStart().startsWith('[') && expr.trimEnd().endsWith(']')) {
+    const open = expr.indexOf('[');
+    const close = expr.lastIndexOf(']');
+    const items = splitTopLevel(expr.slice(open + 1, close), ',');
+    const ternaries = [];
+    for (const item of items) {
+      const q = topLevelIndex(item.text, '?');
+      if (q >= 0) {
+        const c = topLevelIndex(item.text.slice(q + 1), ':');
+        ternaries.push({ start: open + 1 + item.start, question: q, colon: c < 0 ? -1 : q + 1 + c });
+      }
+    }
+    if (ternaries.length) {
+      return start => {
+        const pos = at(start);
+        for (const t of ternaries) {
+          const rel = pos - t.start;
+          if (rel < 0 || rel >= (t.colon < 0 ? Infinity : t.colon + 1)) continue;
+          if (rel <= t.question) return 'cond';
+          return t.colon < 0 || rel < t.colon ? 'then:' : 'else:';
+        }
+        return '';
+      };
+    }
+  }
+
   if (expr.trimStart().startsWith('{') && expr.trimEnd().endsWith('}')) {
     const innerStart = expr.indexOf('{') + 1;
     const inner = expr.slice(innerStart, expr.lastIndexOf('}'));

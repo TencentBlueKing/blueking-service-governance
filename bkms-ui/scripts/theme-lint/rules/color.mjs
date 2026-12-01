@@ -175,6 +175,21 @@ function groupOfProperty(name) {
   return null;
 }
 
+/** 内联 style 属性的值是一段 CSS 声明，属性名拿不到，仍按色阶兜底诊断 */
+function isInlineStyleContext(node) {
+  let p = node.parent;
+  while (p) {
+    if (p.type === 'VAttribute') {
+      const key = p.key;
+      if (key?.type === 'VDirectiveKey') return key.argument?.type === 'VIdentifier' && key.argument.name === 'style';
+      return key?.name === 'style';
+    }
+    if (p.type === 'VElement' || p.type === 'Program' || p.type === 'VDocumentFragment') return false;
+    p = p.parent;
+  }
+  return false;
+}
+
 /**
  * 任意值是不是「复合值」：只有「归一后整串就是一个色值」才判单值。
  * bg-[linear-gradient(…#F8B64F…)] / bg-[url(…)] 整体替换成单一注册类会丢内容；
@@ -339,7 +354,9 @@ export default {
         }
         if (inClassToken || inClass) return;
 
-        const group = groupOfProperty(propertyNameOf(node));
+        const group = groupOfProperty(propertyNameOf(node)) ?? (isInlineStyleContext(node) ? 'inline' : null);
+        // 普通字符串（href / 文案 / 变量值）里的 hex 只是数据，仅凭形态当色值改写会破坏业务语义
+        if (group === null) return;
         const safe = maskUrlRefs(text);
         const scanBase = base ?? node.range[0] + 1;
         for (const m of safe.matchAll(COLOR_RE)) {
