@@ -364,6 +364,31 @@ describe('rule: no-hardcoded-color', () => {
     expect(messages[0].message).toBe(`写死色值 ${WHITE}，改用 var(--bkms-text-inverse)`);
   });
 
+  it('片段 id 恰好是 hex 时，<style> 与 .css 都不把 url(#hex) 当色值', () => {
+    const styleCode = `<template><div /></template>
+<style scoped>
+.a { fill: url(#FF5656); color: ${TITLE}; }
+</style>`;
+    const messages = verifyRule(styleCode, 'theme/no-hardcoded-color');
+    expect(messages).toHaveLength(1);
+    expect(messages[0].message).toBe(`写死色值 ${TITLE}，改用 var(--bkms-text-title)`);
+    expect(fix(styleCode).output).toContain('fill: url(#FF5656)');
+    expect(fix(styleCode).output).toContain('color: var(--bkms-text-title)');
+
+    const cssCode = `.a { fill: url(#FF5656); color: ${TITLE}; }`;
+    const [cssMsg] = verifyRule(cssCode, 'theme/no-hardcoded-color', 'css');
+    expect(cssMsg.message).toBe(`写死色值 ${TITLE}，改用 var(--bkms-text-title)`);
+    expect(fix(cssCode, 'css').output).toBe('.a { fill: url(#FF5656); color: var(--bkms-text-title); }');
+  });
+
+  it('带引号的片段引用同样豁免', () => {
+    const code = `<template><div /></template>
+<style>
+.a { fill: url('#FF5656'); }
+</style>`;
+    expect(verifyRule(code, 'theme/no-hardcoded-color')).toEqual([]);
+  });
+
   // CSS 没有 `//` 行注释，url(//cdn/x.png) 是协议相对地址。旧的「`//` 之前不是冒号就当注释」守卫
   // 挡不住它（前一个字符是 `(`），会把同一行后面的声明整段吞掉
   it('协议相对地址 url(//…) 不吞掉后续声明', () => {
@@ -571,6 +596,28 @@ describe('rule: no-hardcoded-color', () => {
     expect(fix(code).output).toBe(code);
   });
 
+  // 裸 /数字 是百分数（/1 = 1%），方括号裸数字是 0~1 比例（/[1] = 100%），/[1%] 才是 1%
+  it.each([
+    ['/0', '0%'],
+    ['/1', '1%'],
+    ['/50', '50%'],
+    ['/[0.01]', '1%'],
+    ['/[0.5]', '50%'],
+    ['/[1]', '100%'],
+    ['/[1%]', '1%'],
+  ])('%s 按 UnoCSS 语义产出 %s 的 color-mix', (suffix, pct) => {
+    const code = `<template><div class="bg-[${CARD}]${suffix}" /></template>`;
+    expect(fix(code).output).toContain(`_${pct},transparent)`);
+  });
+
+  it.each(['/150', '/[1.5]', '/[0.5junk]'])('%s 只报不修，不产出错误透明度', suffix => {
+    const code = `<template><div class="bg-[${CARD}]${suffix}" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-color');
+    expect(msg.messageId).toBe('alpha');
+    expect(msg.fix).toBeUndefined();
+    expect(fix(code).output).toBe(code);
+  });
+
   // divide-x / divide-y 只定义宽度，颜色只有不带方向的 divide-<color>：
   // 压平会把横向分隔线变成四向，方向和语义一起被改
   it.each(['divide-x', 'divide-y'])('%s 任意值只报不修', direction => {
@@ -656,6 +703,13 @@ describe('rule: prefer-uno-class', () => {
     expect(fix(code).output).toBe(
       `<template><div :class="'text-[color-mix(in_srgb,var(--bkms-brand-2)_50%,transparent)]'" /></template>`,
     );
+  });
+
+  it('var() 任意值的 /1 也按 1% 落 color-mix', () => {
+    const code = `<template><div class="bg-[var(--bkms-brand-2)]/1" /></template>`;
+    const [msg] = verifyRule(code, 'theme/prefer-uno-class');
+    expect(msg.messageId).toBe('alpha');
+    expect(fix(code).output).toContain('_1%,transparent)');
   });
 
   it('同层仍可自动修（语义 token → 语义类）', () => {
@@ -945,7 +999,7 @@ describe('rule: no-hardcoded-radius', () => {
   it.each([
     ['rounded-[0]', 'rounded-bkms-none'],
     ['rounded-[0px]', 'rounded-bkms-none'],
-    ['rounded-[50%]', 'rounded-bkms-full'],
+    ['rounded-[0%]', 'rounded-bkms-none'],
     ['rounded-[999px]', 'rounded-bkms-full'],
   ])('%s 形状值自动修成 %s', (cls, target) => {
     const code = `<template><div class="${cls}" /></template>`;
@@ -955,13 +1009,37 @@ describe('rule: no-hardcoded-radius', () => {
   });
 
   it('形状声明也自动修成形状档 var()', () => {
-    const cssCode = `.a { border-radius: 50%; }`;
+    const cssCode = '.a { border-radius: 999px; }';
     const [msg] = verifyRule(cssCode, 'theme/no-hardcoded-radius', 'css');
     expect(msg.messageId).toBe('useVarShape');
     expect(fix(cssCode, 'css').output).toBe(`.a { border-radius: var(--bkms-radius-full); }`);
 
     const inline = `<template><div style="border-radius: 0" /></template>`;
     expect(fix(inline).output).toBe(`<template><div style="border-radius: var(--bkms-radius-none)" /></template>`);
+  });
+
+  // 非正方形上 50% 是椭圆、9999px 是胶囊，规则读不到元素几何，不能静默换形状
+  it.each(['10%', '50%'])('%s 只报不修，改形状交给人工确认', value => {
+    const cssCode = `.a { border-radius: ${value}; }`;
+    const [msg] = verifyRule(cssCode, 'theme/no-hardcoded-radius', 'css');
+    expect(msg.messageId).toBe('useVarPercent');
+    expect(msg.fix).toBeUndefined();
+    expect(msg.suggestions).toHaveLength(1);
+    expect(fix(cssCode, 'css').output).toBe(cssCode);
+
+    const inline = `<template><div style="border-radius: ${value}" /></template>`;
+    expect(fix(inline).output).toBe(inline);
+  });
+
+  it('百分比零值映射 none，其它百分比的 class 形态也只报不修', () => {
+    const zero = `<template><div style="border-radius: 0%" /></template>`;
+    expect(fix(zero).output).toBe(`<template><div style="border-radius: var(--bkms-radius-none)" /></template>`);
+
+    const code = `<template><div class="rounded-[50%]" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-radius');
+    expect(msg.messageId).toBe('useClassPercent');
+    expect(msg.fix).toBeUndefined();
+    expect(fix(code).output).toBe(code);
   });
 
   it('项目注册的形状类与语义类放行', () => {

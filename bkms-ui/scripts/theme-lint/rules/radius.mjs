@@ -25,8 +25,9 @@
  *
  * 与颜色最大的差别：同值一对多是常态（md 档有 base/field/control/card/overlay/tab/menu 七个语义档），
  * 所以只有「同值档位唯一且场景明确」才自动修，其余一律给候选由人挑场景；无场景词时 base 兜底。
- * 形状值（0 / 百分比 / ≥100px 胶囊 / rounded-full / rounded-none）只映射到 none / full 形状档，
+ * 形状值（0 / 0% / ≥100px 胶囊 / rounded-full / rounded-none）只映射到 none / full 形状档，
  * 映射唯一所以可自动修；形状档不进语义候选池。
+ * 非零百分比例外：非正方形上 50% 是椭圆、9999px 是胶囊，规则读不到元素几何，只给人工确认的建议。
  */
 import {
   isRadiusScaleVar,
@@ -300,6 +301,10 @@ function checkRadiusValue(node, raw, h, { mode, dir, hint, span, multiline }) {
     reportShapeValue(node, value, parsed.kind, h, { mode, dir, span });
     return;
   }
+  if (parsed.kind === 'percent') {
+    reportPercentValue(node, value, h, { mode, dir, span });
+    return;
+  }
   if (parsed.kind !== 'px') return;
   reportRadiusValue(node, value, parsed.px, h, { mode, dir, hint, span });
 }
@@ -535,14 +540,16 @@ function radiusHintOf(text) {
 }
 
 /**
- * 圆角值归类：zero（0）/ shape（百分比、≥100px 胶囊）/ px / opaque（关键字等）。
- * zero / shape 分别映射 none / full 形状档，不再直接放行。
+ * 圆角值归类：zero（0 / 0%）/ shape（≥100px 胶囊）/ percent（非零百分比）/ px / opaque（关键字等）。
+ * zero / shape 分别映射 none / full 形状档，percent 只给人工确认的建议。
  * 只认 px：rem/em 在项目里没有可依赖的基准（根字号被设成 12px），换算只会更错。
  */
 function radiusValueOf(raw) {
   const value = raw.trim().toLowerCase();
   if (/^0(?:\.0+)?(?:px)?$/.test(value)) return { kind: 'zero' };
-  if (/^-?\d+(?:\.\d+)?%$/.test(value)) return { kind: 'shape' };
+  if (/^-?\d+(?:\.\d+)?%$/.test(value)) {
+    return Number.parseFloat(value) === 0 ? { kind: 'zero' } : { kind: 'percent' };
+  }
   const m = value.match(/^(-?\d+(?:\.\d+)?)px$/);
   if (!m) return { kind: 'opaque' };
   const px = Number(m[1]);
@@ -550,6 +557,18 @@ function radiusValueOf(raw) {
   // 胶囊（>=100px）与 rounded-full 同源，统一由 full 形状档表达；20~99px 是大圆角方块，不自动改形状
   if (px >= 100) return { kind: 'shape' };
   return { kind: 'px', px };
+}
+
+/** 非零百分比换 full 会改变几何形状，只给需要人工点选的建议 */
+function reportPercentValue(node, raw, h, { mode, dir, span }) {
+  const target = mode === 'class' ? radiusClassNameOf(dir, 'full') : 'var(--bkms-radius-full)';
+  h.report(node, span.start, span.length, {
+    messageId: mode === 'class' ? 'useClassPercent' : 'useVarPercent',
+    data: { value: raw, target },
+    suggest: span.fixable
+      ? [{ messageId: 'suggestPercentShape', data: { target }, fix: h.replace(span.start, span.length, target) }]
+      : undefined,
+  });
 }
 
 /**
@@ -659,6 +678,9 @@ export default {
         useVarUnknown: '写死圆角 {{value}}：档位无同值，最近的语义档是 {{targets}}',
         useClassShape: '写死圆角形状 {{value}}，改用注册类 {{target}}',
         useVarShape: '写死圆角形状 {{value}}，改用 {{target}}',
+        useClassPercent: '百分比圆角 {{value}}：{{target}} 与它的几何形状不等价，不自动修复',
+        useVarPercent: '百分比圆角 {{value}}：{{target}} 与它的几何形状不等价，不自动修复',
+        suggestPercentShape: '改用 {{target}}（几何形状需人工确认）',
         compound: '圆角多值简写 {{value}}：整体语义写 border-radius，单角覆盖写 border-start/end-*-radius',
         suggestRadius: '改用 {{target}}（语义需自行确认）',
         suggestSplit: '拆成 {{target}} + 单角清零',

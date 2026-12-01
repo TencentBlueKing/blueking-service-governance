@@ -58,7 +58,11 @@ import {
 } from './shared.mjs';
 
 const COLOR_RE = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
-const URL_HASH_RE = /url\(\s*#[\w-]+\s*\)/g;
+const URL_HASH_RE = /url\(\s*(['"]?)#[\w-]+\1\s*\)/g;
+/** 片段 id 可能是 #FF5656 这类合法 hex：等长置空，后面色值的偏移才不会错位 */
+function maskUrlRefs(text) {
+  return text.replace(URL_HASH_RE, m => ' '.repeat(m.length));
+}
 /** 单次提取用非全局版：带 g 的 String.match 不返回捕获组 */
 const VAR_ONE_RE = /var\(\s*(--[\w-]+)/;
 /** 复合任意值里也能取到令牌，但整段替换会丢掉 var() 以外的结构，只有独占整段才给修复 */
@@ -130,13 +134,21 @@ const GROUP_BY_PROPERTY = {
   borderRightColor: 'line',
 };
 
-/** 透明度修饰符 → 百分比字符串（/50 → 50%，/[0.5] → 50%）；无法解析或越界时 null */
+/**
+ * 透明度修饰符 → 百分比字符串。裸 /数字 是百分数（/1 → 1%），方括号内裸数字是 0~1 比例
+ * （/[1] → 100%、/[0.5] → 50%），方括号内带 % 才是显式百分数（/[1%] → 1%）。
+ */
 function alphaRatio(raw) {
-  const value = raw.replace(/^\[|\]$/g, '');
-  const n = Number.parseFloat(value);
+  const bracketed = raw.startsWith('[') && raw.endsWith(']');
+  const value = bracketed ? raw.slice(1, -1) : raw;
+  const explicitPercent = value.endsWith('%');
+  const numeric = explicitPercent ? value.slice(0, -1) : value;
+  // parseFloat 会吞掉尾随字符，/[0.5junk] 不能被当成合法的 50%
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(numeric)) return null;
+  const n = Number(numeric);
   if (!Number.isFinite(n)) return null;
-  const pct = value.endsWith('%') || n > 1 ? n : n * 100;
-  // 越界（/150）拼不出有意义的 color-mix，走「只报不修」
+  const pct = bracketed && !explicitPercent ? n * 100 : n;
+  // 越界（/150、/[1.5]）拼不出有意义的 color-mix，走「只报不修」
   if (pct < 0 || pct > 100) return null;
   return `${Number(pct.toFixed(2))}%`;
 }
@@ -332,8 +344,7 @@ export default {
         if (inClassToken || inClass) return;
 
         const group = groupOfProperty(propertyNameOf(node));
-        // url(#id) 是 SVG 引用不是色值：等长置空，避免偏移错位
-        const safe = text.replace(URL_HASH_RE, m => ' '.repeat(m.length));
+        const safe = maskUrlRefs(text);
         for (const m of safe.matchAll(COLOR_RE)) {
           // 无颜色语境时 3 位 hex 不认（getByText('#101') 这类编号会误报）
           if (group === null && SHORT_HEX_RE.test(m[0])) continue;
@@ -383,7 +394,7 @@ export default {
           const value = decl[2];
           const valueStart = blockStart + decl.index + decl[0].lastIndexOf(value);
           const group = groupOfProperty(decl[1]);
-          for (const m of value.matchAll(COLOR_RE)) reportVarAt(valueStart + m.index, m[0], group);
+          for (const m of maskUrlRefs(value).matchAll(COLOR_RE)) reportVarAt(valueStart + m.index, m[0], group);
         }
       }
 
@@ -394,7 +405,7 @@ export default {
         const text = sourceCode.getText(valueNode);
         const base = valueNode.loc.start.offset;
         const group = groupOfProperty(node.property?.name ?? node.property);
-        for (const m of text.matchAll(COLOR_RE)) reportVarAt(base + m.index, m[0], group);
+        for (const m of maskUrlRefs(text).matchAll(COLOR_RE)) reportVarAt(base + m.index, m[0], group);
       }
 
       const isVue = context.filename.endsWith('.vue');
