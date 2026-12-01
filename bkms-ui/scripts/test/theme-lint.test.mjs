@@ -389,6 +389,60 @@ describe('rule: no-hardcoded-color', () => {
     expect(verifyRule(code, 'theme/no-hardcoded-color')).toEqual([]);
   });
 
+  it.each(['url(#FFFFFF.part)', "url('#FFFFFF.part')", 'url(icons.svg#abc123)'])(
+    '<style> 里的 %s 不当色值，后续声明仍准确上报',
+    ref => {
+      const code = `<template><div /></template>
+<style>
+.a { fill: ${ref}; color: ${TITLE}; }
+</style>`;
+      const messages = verifyRule(code, 'theme/no-hardcoded-color');
+      expect(messages).toHaveLength(1);
+      expect(messages[0].message).toBe(`写死色值 ${TITLE}，改用 var(--bkms-text-title)`);
+      expect(fix(code).output).toContain(`fill: ${ref}`);
+      expect(fix(code).output).toContain('color: var(--bkms-text-title)');
+    },
+  );
+
+  it.each(['url(#FFFFFF.part)', "url('#FFFFFF.part')", 'url(icons.svg#abc123)'])(
+    'class 任意值里的 %s 也不当色值',
+    ref => {
+      const code = `<template><div class="bg-[${ref}]" /></template>`;
+      expect(verifyRule(code, 'theme/no-hardcoded-color')).toEqual([]);
+      expect(fix(code).output).toBe(code);
+    },
+  );
+
+  it('class 任意值里片段引用之后仍有真实色值时照常上报', () => {
+    const code = '<template><div class="bg-[linear-gradient(url(#FFFFFF.part),#FF5656)]" /></template>';
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-color');
+    expect(msg.messageId).toBe('compound');
+  });
+
+  it.each(['url(#FFFFFF.part)', "url('#FFFFFF.part')", 'url(icons.svg#abc123)'])('.css 里的 %s 同样豁免', ref => {
+    const code = `.a { fill: ${ref}; color: ${TITLE}; }`;
+    const messages = verifyRule(code, 'theme/no-hardcoded-color', 'css');
+    expect(messages).toHaveLength(1);
+    expect(fix(code, 'css').output).toBe(code.replace(TITLE, 'var(--bkms-text-title)'));
+  });
+
+  it.each([`'\\n${WHITE}'`, `'\\u0023${WHITE.slice(1)}'`])('含转义的 %s 只上报，不按解码偏移改坏源码', literal => {
+    const code = `<template><div :style="${literal}" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-color');
+    expect(msg).toBeDefined();
+    expect(msg.fix).toBeUndefined();
+    expect(msg.suggestions ?? []).toEqual([]);
+    expect(fix(code).output).toBe(code);
+  });
+
+  it('含转义的圆角声明同样只上报', () => {
+    const code = `<template><div :style="'\\nborder-radius: 100px'" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-radius');
+    expect(msg).toBeDefined();
+    expect(msg.fix).toBeUndefined();
+    expect(fix(code).output).toBe(code);
+  });
+
   // CSS 没有 `//` 行注释，url(//cdn/x.png) 是协议相对地址。旧的「`//` 之前不是冒号就当注释」守卫
   // 挡不住它（前一个字符是 `(`），会把同一行后面的声明整段吞掉
   it('协议相对地址 url(//…) 不吞掉后续声明', () => {
@@ -618,6 +672,14 @@ describe('rule: no-hardcoded-color', () => {
     expect(fix(code).output).toBe(code);
   });
 
+  it('/50% 是合法 alpha 写法，整段替换不留孤立 %', () => {
+    const code = `<template><div class="bg-[${CARD}]/50%" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-color');
+    expect(msg.messageId).toBe('alpha');
+    expect(fix(code).output).toContain('_50%,transparent)');
+    expect(fix(code).output).not.toContain(']%');
+  });
+
   // divide-x / divide-y 只定义宽度，颜色只有不带方向的 divide-<color>：
   // 压平会把横向分隔线变成四向，方向和语义一起被改
   it.each(['divide-x', 'divide-y'])('%s 任意值只报不修', direction => {
@@ -712,6 +774,12 @@ describe('rule: prefer-uno-class', () => {
     expect(fix(code).output).toContain('_1%,transparent)');
   });
 
+  it('var() 任意值的 /50% 也整段落 color-mix', () => {
+    const code = `<template><div class="bg-[var(--bkms-brand-2)]/50%" /></template>`;
+    expect(fix(code).output).toContain('_50%,transparent)');
+    expect(fix(code).output).not.toContain(']%');
+  });
+
   it('同层仍可自动修（语义 token → 语义类）', () => {
     const code = `<template><div :class="'text-[var(--bkms-text-title)]'" /></template>`;
     const [msg] = verifyRule(code, 'theme/prefer-uno-class');
@@ -775,6 +843,13 @@ describe('rule: no-foreign-var', () => {
   it('非白名单 var() 报警', () => {
     const [msg] = verifyRule(`const s = 'color: var(--foo)';`, 'theme/no-foreign-var', 'ts');
     expect(msg.message).toContain('var(--foo)');
+  });
+
+  it('含转义字面量整串高亮，不按解码偏移算 loc', () => {
+    const code = `<template><div :style="'\\nvar(--foreign)'" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-foreign-var');
+    expect(msg.messageId).toBe('banned');
+    expect(msg.column).toBe(code.indexOf('"') + 2);
   });
 
   it('报错定位落在 var() 片段上，不是整个字符串', () => {
@@ -995,27 +1070,55 @@ describe('rule: no-hardcoded-radius', () => {
     expect(fix(code).output).toBe(code);
   });
 
-  // 形状值不再放行：映射到 none / full 唯一，所以直接自动修成项目注册的形状类
+  // 零值映射到 none 唯一，所以直接自动修成项目注册的形状类
   it.each([
     ['rounded-[0]', 'rounded-bkms-none'],
     ['rounded-[0px]', 'rounded-bkms-none'],
     ['rounded-[0%]', 'rounded-bkms-none'],
-    ['rounded-[999px]', 'rounded-bkms-full'],
-  ])('%s 形状值自动修成 %s', (cls, target) => {
+  ])('%s 零值自动修成 %s', (cls, target) => {
     const code = `<template><div class="${cls}" /></template>`;
     const [msg] = verifyRule(code, 'theme/no-hardcoded-radius');
     expect(msg.messageId).toBe('useClassShape');
     expect(fix(code).output).toBe(`<template><div class="${target}" /></template>`);
   });
 
-  it('形状声明也自动修成形状档 var()', () => {
-    const cssCode = '.a { border-radius: 999px; }';
+  it('零值声明也自动修成形状档 var()', () => {
+    const cssCode = '.a { border-radius: 0px; }';
     const [msg] = verifyRule(cssCode, 'theme/no-hardcoded-radius', 'css');
     expect(msg.messageId).toBe('useVarShape');
-    expect(fix(cssCode, 'css').output).toBe(`.a { border-radius: var(--bkms-radius-full); }`);
+    expect(fix(cssCode, 'css').output).toBe('.a { border-radius: var(--bkms-radius-none); }');
 
     const inline = `<template><div style="border-radius: 0" /></template>`;
     expect(fix(inline).output).toBe(`<template><div style="border-radius: var(--bkms-radius-none)" /></template>`);
+  });
+
+  // 300×300 元素上 100px 是带直边的圆角方形，9999px 会被钳成正圆，规则读不到元素几何
+  it.each(['100px', '999px'])('%s 大像素声明只报不修，改形状交给人工确认', value => {
+    const cssCode = `.a { border-radius: ${value}; }`;
+    const [msg] = verifyRule(cssCode, 'theme/no-hardcoded-radius', 'css');
+    expect(msg.messageId).toBe('useVarLarge');
+    expect(msg.fix).toBeUndefined();
+    expect(msg.suggestions).toHaveLength(1);
+    expect(fix(cssCode, 'css').output).toBe(cssCode);
+
+    const inline = `<template><div style="border-radius: ${value}" /></template>`;
+    expect(fix(inline).output).toBe(inline);
+  });
+
+  it.each(['rounded-[100px]', 'rounded-[999px]'])('%s 大像素 class 只报不修', cls => {
+    const code = `<template><div class="${cls}" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-radius');
+    expect(msg.messageId).toBe('useClassLarge');
+    expect(msg.fix).toBeUndefined();
+    expect(msg.suggestions).toHaveLength(1);
+    expect(fix(code).output).toBe(code);
+  });
+
+  it('大像素值参与复合简写时不给 full 拆分建议', () => {
+    const code = `<template><div style="border-radius: 0px 100px 100px 0px" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-radius');
+    expect(msg.messageId).toBe('compound');
+    expect(msg.suggestions ?? []).toEqual([]);
   });
 
   // 非正方形上 50% 是椭圆、9999px 是胶囊，规则读不到元素几何，不能静默换形状
@@ -1079,6 +1182,14 @@ describe('rule: no-hardcoded-radius', () => {
     const [msg] = verifyRule(code, 'theme/no-hardcoded-radius', 'css');
     expect(msg.messageId).toBe('compound');
     expect(fix(code, 'css').output).toBe(code);
+  });
+
+  it('复合简写两侧的 0% 与 0 / 0px 同属 zero，照样出拆分建议', () => {
+    const code = `<template><div style="border-radius: 0% 6px 6px 0%" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-radius');
+    expect(msg.messageId).toBe('compound');
+    expect(msg.suggestions.length).toBeGreaterThan(0);
+    expect(applySuggestion(code, msg.suggestions[0])).toContain('border-start-start-radius');
   });
 
   // 0 x x 0 / x 0 0 x 是历史产物的两种形态：整体语义 + 清零侧可以机械推出来
@@ -1208,6 +1319,23 @@ describe('rule: no-hardcoded-radius', () => {
 });
 
 describe('rule: prefer-radius-class', () => {
+  it('含转义的 script 类名整串上报，不给局部修复', () => {
+    const code = `const s = '\\nrounded-bkms-md';`;
+    const [msg] = verifyRule(code, 'theme/prefer-radius-class', 'ts');
+    expect(msg.messageId).toBe('bannedStep');
+    expect(msg.fix).toBeUndefined();
+    expect(msg.suggestions ?? []).toEqual([]);
+    expect(fix(code, 'ts').output).toBe(code);
+  });
+
+  it('含转义的 :class 字面量整串上报', () => {
+    const code = `<template><div :class="'\\nrounded-[var(--bkms-radius-md)]'" /></template>`;
+    const [msg] = verifyRule(code, 'theme/prefer-radius-class');
+    expect(msg.messageId).toBe('bannedStep');
+    expect(msg.fix).toBeUndefined();
+    expect(fix(code).output).toBe(code);
+  });
+
   it.each(['rounded', 'rounded-t', 'rounded-sm', 'rounded-lg', 'rounded-tl-xl'])('%s 是内置刻度', cls => {
     const [msg] = verifyRule(`<template><div class="${cls}" /></template>`, 'theme/prefer-radius-class');
     expect(msg.messageId).toBe('bannedScale');
@@ -1327,6 +1455,28 @@ const style = { borderRadius: 'var(--bkms-radius-md)' };`;
 });
 
 describe('rule: no-stacked-radius', () => {
+  it('含转义的 :class 字面量照常上报，删除建议不碰转义序列', () => {
+    const code = `<template><div :class="'\\nrounded-bkms-card rounded-tl-bkms-card'" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-stacked-radius');
+    expect(msg.messageId).toBe('stacked');
+    expect(msg.fix).toBeUndefined();
+    expect(fix(code).output).toBe(code);
+    expect(msg.suggestions.map(s => s.data.value)).toEqual(['rounded-tl-bkms-card', 'rounded-bkms-card']);
+    expect(applySuggestion(code, msg.suggestions[0])).toBe(
+      `<template><div :class="'\\nrounded-bkms-card'" /></template>`,
+    );
+    expect(applySuggestion(code, msg.suggestions[1])).toBe(
+      `<template><div :class="'\\nrounded-tl-bkms-card'" /></template>`,
+    );
+  });
+
+  it(':class 数组里的转义序列不吞掉类名', () => {
+    const code = `<template><div :class="['\\nrounded-bkms-card', 'rounded-tl-bkms-card']" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-stacked-radius');
+    expect(msg.messageId).toBe('stacked');
+    expect(msg.message).toContain('rounded-tl-bkms-card');
+  });
+
   // uno 的类名顺序不等于 CSS 顺序，同角两个来源谁赢取决于生成顺序
   it('同角叠加上报，指向后出现的类', () => {
     const code = `<template><div class="rounded-bkms-card rounded-tl-bkms-card" /></template>`;

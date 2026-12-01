@@ -25,9 +25,9 @@
  *
  * 与颜色最大的差别：同值一对多是常态（md 档有 base/field/control/card/overlay/tab/menu 七个语义档），
  * 所以只有「同值档位唯一且场景明确」才自动修，其余一律给候选由人挑场景；无场景词时 base 兜底。
- * 形状值（0 / 0% / ≥100px 胶囊 / rounded-full / rounded-none）只映射到 none / full 形状档，
- * 映射唯一所以可自动修；形状档不进语义候选池。
- * 非零百分比例外：非正方形上 50% 是椭圆、9999px 是胶囊，规则读不到元素几何，只给人工确认的建议。
+ * 零值（0 / 0px / 0%）映射 none 形状档唯一，直接自动修；形状档不进语义候选池。
+ * 非零百分比与 ≥100px 都读不到元素几何（非正方形上 50% 是椭圆、100px 可能带直边，
+ * 9999px 是胶囊），只给人工确认的建议，不自动改形状。
  */
 import {
   isRadiusScaleVar,
@@ -182,15 +182,20 @@ function checkRadiusClassName(node, className, start, text, h, fixable) {
 /** class 里的圆角任意值：rounded[-方向]-[6px] */
 function checkRadiusClassText(node, text, h, fixable) {
   const base = h.baseOf(node, text);
+  const scanBase = base ?? node.range[0] + 1;
   const hint = radiusHintOf(text);
-  for (const utility of arbitraryUtilities(text, base)) {
+  for (const utility of arbitraryUtilities(text, scanBase)) {
     const radius = radiusClassOf(utility.prefix);
     if (!radius) continue;
     checkRadiusValue(node, radiusArbitrary(utility.inner), h, {
       mode: 'class',
       dir: radius.dir,
       hint,
-      span: { start: utility.start, length: utility.whole.length, fixable },
+      span: {
+        start: base === null ? null : utility.start,
+        length: utility.whole.length,
+        fixable: fixable && base !== null,
+      },
     });
   }
 }
@@ -219,7 +224,7 @@ function checkRadiusScaleVar(node, text, start, h) {
     if (!isRadiusScaleVar(m[1])) continue;
     const px = radiusScaleVarPx(m[1]);
     const { candidates } = radiusCandidates(px);
-    const at = start + m.index;
+    const at = start === null ? null : start + m.index;
     // VAR_RE 只吃到令牌名，不含右括号；按配对括号取整段，避免建议留下多出来的 )
     const length = varCallText(text, m.index).length;
     h.report(node, at, length, {
@@ -254,6 +259,7 @@ function checkRadiusStyleBlock({ text: styleText, start }, h) {
 /** 内联 style / script 字符串：属性名已知就用整串，否则扫 border-radius: 声明 */
 function checkRadiusText(node, text, h) {
   const base = h.baseOf(node, text);
+  const scanBase = base ?? node.range[0] + 1;
   const hint = radiusHintOf(text);
   const property = propertyNameOf(node);
   if (property && RADIUS_PROPERTY_RE.test(property)) {
@@ -261,7 +267,11 @@ function checkRadiusText(node, text, h) {
     checkRadiusValue(node, raw, h, {
       mode: 'var',
       hint,
-      span: { start: base + text.indexOf(raw), length: raw.length, fixable: true },
+      span: {
+        start: base === null ? null : scanBase + text.indexOf(raw),
+        length: raw.length,
+        fixable: base !== null,
+      },
     });
     return;
   }
@@ -271,9 +281,9 @@ function checkRadiusText(node, text, h) {
       mode: 'var',
       hint,
       span: {
-        start: base + m.index + m[0].length - m[1].length + m[1].indexOf(raw),
+        start: base === null ? null : scanBase + m.index + m[0].length - m[1].length + m[1].indexOf(raw),
         length: raw.length,
-        fixable: true,
+        fixable: base !== null,
       },
     });
   }
@@ -292,17 +302,17 @@ function checkRadiusValue(node, raw, h, { mode, dir, hint, span, multiline }) {
     h.report(node, span.start, span.length, {
       messageId: 'compound',
       data: { value },
-      suggest: split ? compoundSuggestions(split, span, h, multiline) : undefined,
+      suggest: split && span.start !== null ? compoundSuggestions(split, span, h, multiline) : undefined,
     });
     return;
   }
   const parsed = radiusValueOf(value);
-  if (parsed.kind === 'zero' || parsed.kind === 'shape') {
-    reportShapeValue(node, value, parsed.kind, h, { mode, dir, span });
+  if (parsed.kind === 'zero') {
+    reportShapeValue(node, value, h, { mode, dir, span });
     return;
   }
-  if (parsed.kind === 'percent') {
-    reportPercentValue(node, value, h, { mode, dir, span });
+  if (parsed.kind === 'percent' || parsed.kind === 'large') {
+    reportUncertainShape(node, value, parsed.kind, h, { mode, dir, span });
     return;
   }
   if (parsed.kind !== 'px') return;
@@ -314,7 +324,7 @@ function checkRadiusValue(node, raw, h, { mode, dir, hint, span, multiline }) {
  * 带变体前缀（hover: / dark: / [&>*]:）的令牌跳过——它们作用于别的状态，不算叠加。
  * branchOf 区分互斥表达式分支，只有同分支的类才可能同时生效。
  */
-function checkStackedRadius(node, text, base, h, branchOf = () => '') {
+function checkStackedRadius(node, text, base, h, branchOf = () => '', locatable = true) {
   const list = [];
   const seen = new Set();
   // 裸 token 管静态 class 与字符串外的表达式；字符串字面量内部再扫一遍，
@@ -355,6 +365,7 @@ function checkStackedRadius(node, text, base, h, branchOf = () => '') {
     // 留哪个由人定：整体档与方向档谁是错的取决于设计意图，两条建议各删一个
     // 删类名连带吃掉一侧空格，否则留下连续空格；@apply 后面的空格属于指令，只能往后吃
     const drop = target => {
+      if (!locatable) return undefined;
       const end = target.start + target.name.length;
       const source = h.sourceCode.text;
       if (/\s/.test(source[end] ?? '')) return h.replace(target.start, target.name.length + 1, '');
@@ -364,7 +375,7 @@ function checkStackedRadius(node, text, base, h, branchOf = () => '') {
         ? h.replace(target.start - 1, target.name.length + 1, '')
         : h.replace(target.start, target.name.length, '');
     };
-    h.report(node, list[i].start, list[i].name.length, {
+    h.report(node, locatable ? list[i].start : null, list[i].name.length, {
       messageId: 'stacked',
       data: { value: list[i].name, conflict: conflict.name },
       suggest: [
@@ -379,7 +390,7 @@ function checkStackedRadius(node, text, base, h, branchOf = () => '') {
 function compoundSplit(value) {
   const parts = value.split(/\s+/);
   if (parts.length !== 4) return null;
-  const isNone = p => ['0', '0px', 'none', 'var(--bkms-radius-none)'].includes(p.toLowerCase());
+  const isNone = p => ['none', 'var(--bkms-radius-none)'].includes(p.toLowerCase()) || radiusValueOf(p).kind === 'zero';
   const [tl, tr, br, bl] = parts;
   if (tl.toLowerCase() !== bl.toLowerCase() || tr.toLowerCase() !== br.toLowerCase()) return null;
   if (isNone(tl) && !isNone(tr)) {
@@ -415,7 +426,6 @@ function compoundSuggestions({ overall, cleared }, span, h, multiline) {
     return one(overall);
   }
   const parsed = radiusValueOf(overall);
-  if (parsed.kind === 'shape') return one('var(--bkms-radius-full)');
   if (parsed.kind !== 'px') return undefined;
   return h.suggest(
     radiusCandidates(parsed.px).candidates,
@@ -513,6 +523,11 @@ function makeBranchKeyOf(text) {
   return () => '';
 }
 
+/** :class 绑定拿到的是源码原文，字符串里的 \n 会黏在类名上；等长置空保持偏移 */
+function maskJsEscapes(text) {
+  return text.replace(/\\(?:.|\r?\n)/g, m => ' '.repeat(m.length));
+}
+
 /** uno 用 `_` 转义空格，判定前先还原 */
 function radiusArbitrary(inner) {
   return inner.replace(/_/g, ' ').trim();
@@ -540,8 +555,8 @@ function radiusHintOf(text) {
 }
 
 /**
- * 圆角值归类：zero（0 / 0%）/ shape（≥100px 胶囊）/ percent（非零百分比）/ px / opaque（关键字等）。
- * zero / shape 分别映射 none / full 形状档，percent 只给人工确认的建议。
+ * 圆角值归类：zero（0 / 0%）/ percent（非零百分比）/ large（≥100px）/ px / opaque（关键字等）。
+ * zero 映射 none 形状档；percent / large 与 full 档几何不等价，只给人工确认的建议。
  * 只认 px：rem/em 在项目里没有可依赖的基准（根字号被设成 12px），换算只会更错。
  */
 function radiusValueOf(raw) {
@@ -554,21 +569,9 @@ function radiusValueOf(raw) {
   if (!m) return { kind: 'opaque' };
   const px = Number(m[1]);
   if (px === 0) return { kind: 'zero' };
-  // 胶囊（>=100px）与 rounded-full 同源，统一由 full 形状档表达；20~99px 是大圆角方块，不自动改形状
-  if (px >= 100) return { kind: 'shape' };
+  // ≥100px 也可能是大尺寸元素上的带直边圆角方形，不能从数值推出「原本是胶囊」
+  if (px >= 100) return { kind: 'large' };
   return { kind: 'px', px };
-}
-
-/** 非零百分比换 full 会改变几何形状，只给需要人工点选的建议 */
-function reportPercentValue(node, raw, h, { mode, dir, span }) {
-  const target = mode === 'class' ? radiusClassNameOf(dir, 'full') : 'var(--bkms-radius-full)';
-  h.report(node, span.start, span.length, {
-    messageId: mode === 'class' ? 'useClassPercent' : 'useVarPercent',
-    data: { value: raw, target },
-    suggest: span.fixable
-      ? [{ messageId: 'suggestPercentShape', data: { target }, fix: h.replace(span.start, span.length, target) }]
-      : undefined,
-  });
 }
 
 /**
@@ -611,14 +614,26 @@ function reportRadiusValue(node, raw, px, h, { mode, dir, hint, span }) {
   });
 }
 
-/** 形状值只有 none / full 两个归宿，映射唯一所以直接自动修 */
-function reportShapeValue(node, raw, kind, h, { mode, dir, span }) {
-  const label = kind === 'zero' ? 'none' : 'full';
-  const target = mode === 'class' ? radiusClassNameOf(dir, label) : `var(--bkms-radius-${label})`;
+/** 零值映射到 none 唯一，直接自动修 */
+function reportShapeValue(node, raw, h, { mode, dir, span }) {
+  const target = mode === 'class' ? radiusClassNameOf(dir, 'none') : 'var(--bkms-radius-none)';
   h.report(node, span.start, span.length, {
     messageId: mode === 'class' ? 'useClassShape' : 'useVarShape',
     data: { value: raw, target },
     fix: span.fixable ? h.replace(span.start, span.length, target) : undefined,
+  });
+}
+
+/** 百分比与大像素值换 full 都会改变几何形状，只给需要人工点选的建议 */
+function reportUncertainShape(node, raw, kind, h, { mode, dir, span }) {
+  const target = mode === 'class' ? radiusClassNameOf(dir, 'full') : 'var(--bkms-radius-full)';
+  const messageId = `${mode === 'class' ? 'useClass' : 'useVar'}${kind === 'percent' ? 'Percent' : 'Large'}`;
+  h.report(node, span.start, span.length, {
+    messageId,
+    data: { value: raw, target },
+    suggest: span.fixable
+      ? [{ messageId: 'suggestShapeManual', data: { target }, fix: h.replace(span.start, span.length, target) }]
+      : undefined,
   });
 }
 
@@ -680,7 +695,9 @@ export default {
         useVarShape: '写死圆角形状 {{value}}，改用 {{target}}',
         useClassPercent: '百分比圆角 {{value}}：{{target}} 与它的几何形状不等价，不自动修复',
         useVarPercent: '百分比圆角 {{value}}：{{target}} 与它的几何形状不等价，不自动修复',
-        suggestPercentShape: '改用 {{target}}（几何形状需人工确认）',
+        useClassLarge: '大像素圆角 {{value}}：{{target}} 与它的几何形状不等价，不自动修复',
+        useVarLarge: '大像素圆角 {{value}}：{{target}} 与它的几何形状不等价，不自动修复',
+        suggestShapeManual: '改用 {{target}}（几何形状需人工确认）',
         compound: '圆角多值简写 {{value}}：整体语义写 border-radius，单角覆盖写 border-start/end-*-radius',
         suggestRadius: '改用 {{target}}（语义需自行确认）',
         suggestSplit: '拆成 {{target}} + 单角清零',
@@ -717,19 +734,21 @@ export default {
     check(node, text, h) {
       const inClass = isClassContext(node);
       const base = h.baseOf(node, text);
-      for (const { name, start } of classTokens(text, base)) {
+      const scanBase = base ?? node.range[0] + 1;
+      const at = start => (base === null ? null : start);
+      for (const { name, start } of classTokens(text, scanBase)) {
         // 非 class 语境只认形态特殊的类名：裸 rounded / rounded-lg 在文案、数据里是常见英文词
         if (!inClass && !RADIUS_LOOKS_LIKE_CLASS_RE.test(name)) continue;
-        checkRadiusClassName(node, name, start, text, h, inClass);
+        checkRadiusClassName(node, name, at(start), text, h, inClass);
       }
       if (inClass) return;
       const property = propertyNameOf(node);
       if (property && RADIUS_PROPERTY_RE.test(property)) {
-        checkRadiusScaleVar(node, text, base, h);
+        checkRadiusScaleVar(node, text, at(scanBase), h);
         return;
       }
       for (const m of text.matchAll(RADIUS_DECL_TEXT_RE)) {
-        checkRadiusScaleVar(node, m[1], base + m.index + m[0].length - m[1].length, h);
+        checkRadiusScaleVar(node, m[1], at(scanBase + m.index + m[0].length - m[1].length), h);
       }
     },
     checkStyle({ text: styleText, start }, h) {
@@ -764,10 +783,12 @@ export default {
       if (!isClassContext(node)) return;
       // :class 绑定里的字面量交给 checkBinding 整段处理：逐条检查既看不到跨项叠加，又会重复报
       if (isInsideClassBinding(node)) return;
-      checkStackedRadius(node, text, h.baseOf(node, text), h);
+      const base = h.baseOf(node, text);
+      checkStackedRadius(node, text, base ?? node.range[0] + 1, h, () => '', base !== null);
     },
     checkBinding(node, text, h) {
-      checkStackedRadius(node, text, h.baseOf(node, text), h, makeBranchKeyOf(text));
+      const base = h.baseOf(node, text);
+      checkStackedRadius(node, maskJsEscapes(text), base ?? node.range[0] + 1, h, makeBranchKeyOf(text), base !== null);
     },
     checkStyle({ text: styleText, start }, h) {
       const text = maskCssComments(styleText);

@@ -90,7 +90,7 @@ stats-usage（组件白名单基线） → gen-overrides（生成覆写） → �
 
 未收录色值兜底：进 `tokens/color.css` 补档，或把该组件的差异写进 `manual/bkui.css`；禁止静默跳过，也禁止手改 `generated/`。
 
-构建注意：`pnpm build` 需 `NODE_OPTIONS=--max-old-space-size=8192`（默认堆不足，Node 22 + Vite 构建崩 OOM，与主题改造无关）。
+构建注意：`pnpm build` 已在脚本内联 `node --max-old-space-size=8192`（默认堆不足，Node 22 + Vite 构建崩 OOM，与主题改造无关），无需再手动设置 `NODE_OPTIONS`。
 
 ## 纪律
 

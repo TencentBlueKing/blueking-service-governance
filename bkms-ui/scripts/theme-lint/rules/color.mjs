@@ -48,6 +48,7 @@ import {
   maskCssComments,
   normalizeArbitrary,
   propertyNameOf,
+  reportExtra,
   scriptVisitors,
   STYLE_DECL_RE,
   styleBlocks,
@@ -58,8 +59,8 @@ import {
 } from './shared.mjs';
 
 const COLOR_RE = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
-const URL_HASH_RE = /url\(\s*(['"]?)#[\w-]+\1\s*\)/g;
-/** 片段 id 可能是 #FF5656 这类合法 hex：等长置空，后面色值的偏移才不会错位 */
+const URL_HASH_RE = /url\(\s*(['"]?)[^)'"\s]*#[^)'"\s]+\1\s*\)/g;
+/** 片段 id 可能含点号、或带外部 sprite 前缀（icons.svg#abc123），等长置空才不会误改色值 */
 function maskUrlRefs(text) {
   return text.replace(URL_HASH_RE, m => ' '.repeat(m.length));
 }
@@ -84,8 +85,8 @@ function targetWithHex(target) {
   const hex = hexOfVar(name);
   return hex ? `${target}（${hex}）` : target;
 }
-/** 任意值后的透明度修饰符：bg-[#fff]/50、bg-[#fff]/[0.5] */
-const ALPHA_SUFFIX_RE = /^\/(\[[^\]]+\]|\d+(?:\.\d+)?)/;
+/** 任意值后的透明度修饰符：bg-[#fff]/50、bg-[#fff]/50%、bg-[#fff]/[0.5]；末尾边界防止只吃到一半 */
+const ALPHA_SUFFIX_RE = /^\/(\[[^\]]+\]|\d+(?:\.\d+)?%?)(?![\w%])/;
 /** 3 位 hex 歧义大（'#101' 可能是编号），只在颜色语境（属性名已知 / class 任意值）才认定 */
 const SHORT_HEX_RE = /^#[0-9a-fA-F]{3}$/;
 
@@ -261,16 +262,19 @@ export default {
         const hex = inner.match(ANY_COLOR_RE)?.[0];
         if (!hex) return;
 
-        const index = base + token.index;
-        const loc = locOf(index, whole.length);
+        const index = (base ?? node.range[0] + 1) + token.index;
+        const report = (extra, length = whole.length) =>
+          context.report({
+            node,
+            loc: base === null ? node.loc : locOf(index, length),
+            ...reportExtra(base, extra),
+          });
 
         // shadow / unregistered 都必须排在复合值之前：shadow-[0_0_8px_#fff] 的整串本来就不是
         // 单个色值，先判复合会把它从「阴影例外」降级成通用的 compound 文案
         if (utility.kind === 'shadow') {
           const target = suggestShadowVar(hex);
-          context.report({
-            node,
-            loc,
+          report({
             messageId: 'shadow',
             data: { value: hex, target: target ?? 'var(--bkms-shadow-*)', utility: prefix },
           });
@@ -279,13 +283,13 @@ export default {
 
         // 未注册的类（ring-offset-*）只报不修：替换成 ring-* 会改掉语义
         if (utility.kind === 'unregistered') {
-          context.report({ node, loc, messageId: 'unregistered', data: { value: hex, utility: prefix } });
+          report({ messageId: 'unregistered', data: { value: hex, utility: prefix } });
           return;
         }
 
         // 复合值（渐变 / 函数参数 / 边框简写）只报不修：整段替换会连其余内容一起抹掉
         if (isCompoundArbitrary(inner)) {
-          context.report({ node, loc, messageId: 'compound', data: { value: hex, utility: prefix } });
+          report({ messageId: 'compound', data: { value: hex, utility: prefix } });
           return;
         }
 
@@ -295,23 +299,22 @@ export default {
         if (alphaMatch) {
           const ratio = alphaRatio(alphaMatch[1]);
           const mix = target && ratio ? colorMixClass(prefix, varOfClass(target), ratio) : null;
-          context.report({
-            node,
-            loc: locOf(index, whole.length + alphaMatch[0].length),
-            messageId: 'alpha',
-            data: { value: hex, target },
-            fix:
-              mix && inClass
-                ? fixer => fixer.replaceTextRange([index, index + whole.length + alphaMatch[0].length], mix)
-                : undefined,
-          });
+          report(
+            {
+              messageId: 'alpha',
+              data: { value: hex, target },
+              fix:
+                mix && inClass
+                  ? fixer => fixer.replaceTextRange([index, index + whole.length + alphaMatch[0].length], mix)
+                  : undefined,
+            },
+            whole.length + alphaMatch[0].length,
+          );
           return;
         }
 
         const replace = fixer => fixer.replaceTextRange([index, index + whole.length], target);
-        context.report({
-          node,
-          loc,
+        report({
           messageId: target ? 'useClass' : 'useClassUnknown',
           data: { value: hex, target },
           // 非 class 语境（script 里的普通字符串）只提示不改：那里可能只是文案 / 选择器数据
@@ -336,7 +339,7 @@ export default {
         const inClass = isClassContext(node);
         let inClassToken = false;
         for (const token of text.matchAll(ARBITRARY_RE)) {
-          const inner = normalizeArbitrary(token[2]);
+          const inner = maskUrlRefs(normalizeArbitrary(token[2]));
           if (!ANY_COLOR_RE.test(inner)) continue;
           inClassToken = true;
           checkClassToken(node, token, inner, base, text, inClass);
@@ -345,25 +348,28 @@ export default {
 
         const group = groupOfProperty(propertyNameOf(node));
         const safe = maskUrlRefs(text);
+        const scanBase = base ?? node.range[0] + 1;
         for (const m of safe.matchAll(COLOR_RE)) {
           // 无颜色语境时 3 位 hex 不认（getByText('#101') 这类编号会误报）
           if (group === null && SHORT_HEX_RE.test(m[0])) continue;
-          const start = base + m.index;
+          const start = scanBase + m.index;
           const end = start + m[0].length;
           const target = suggestVar(m[0], { group });
           context.report({
             node,
-            loc: locOf(start, m[0].length),
-            messageId: target ? 'useVar' : 'useVarUnknown',
-            data: { value: m[0], target },
-            fix: target ? fixer => fixer.replaceTextRange([start, end], target) : undefined,
-            suggest: target
-              ? undefined
-              : nearestVars(m[0], { group }).map(v => ({
-                  messageId: 'suggestVar',
-                  data: { target: targetWithHex(v) },
-                  fix: fixer => fixer.replaceTextRange([start, end], v),
-                })),
+            loc: base === null ? node.loc : locOf(start, m[0].length),
+            ...reportExtra(base, {
+              messageId: target ? 'useVar' : 'useVarUnknown',
+              data: { value: m[0], target },
+              fix: target ? fixer => fixer.replaceTextRange([start, end], target) : undefined,
+              suggest: target
+                ? undefined
+                : nearestVars(m[0], { group }).map(v => ({
+                    messageId: 'suggestVar',
+                    data: { target: targetWithHex(v) },
+                    fix: fixer => fixer.replaceTextRange([start, end], v),
+                  })),
+            }),
           });
         }
       }
@@ -473,6 +479,7 @@ export default {
         const text = literalValue(node);
         if (text === null || !isClassContext(node)) return;
         const base = baseOf(node, text);
+        const scanBase = base ?? node.range[0] + 1;
         for (const token of text.matchAll(ARBITRARY_RE)) {
           const [whole, prefix, inner] = token;
           const name = inner.match(VAR_ONE_RE)?.[1];
@@ -487,11 +494,14 @@ export default {
           // color-mix 是半透明场景的合法写法
           if (utility.kind === 'shadow' || inner.includes('color-mix(')) continue;
 
-          const start = base + token.index;
-          const loc = {
-            start: context.sourceCode.getLocFromIndex(start),
-            end: context.sourceCode.getLocFromIndex(start + whole.length),
-          };
+          const start = scanBase + token.index;
+          const loc =
+            base === null
+              ? node.loc
+              : {
+                  start: context.sourceCode.getLocFromIndex(start),
+                  end: context.sourceCode.getLocFromIndex(start + whole.length),
+                };
 
           // 缺注册的是工具类本身（ring-offset-*），不是令牌：不能复用 bannedUnknown 的文案
           if (utility.kind === 'unregistered') {
@@ -513,16 +523,21 @@ export default {
             const mix = ratio ? colorMixClass(prefix, name, ratio) : null;
             context.report({
               node,
-              loc: {
-                start: context.sourceCode.getLocFromIndex(start),
-                end: context.sourceCode.getLocFromIndex(end + alphaMatch[0].length),
-              },
-              messageId: singleVar ? 'alpha' : 'compound',
-              data: { value: name, target: mix ?? 'color-mix' },
-              fix:
-                singleVar && mix
-                  ? fixer => fixer.replaceTextRange([start, end + alphaMatch[0].length], mix)
-                  : undefined,
+              loc:
+                base === null
+                  ? node.loc
+                  : {
+                      start: context.sourceCode.getLocFromIndex(start),
+                      end: context.sourceCode.getLocFromIndex(end + alphaMatch[0].length),
+                    },
+              ...reportExtra(base, {
+                messageId: singleVar ? 'alpha' : 'compound',
+                data: { value: name, target: mix ?? 'color-mix' },
+                fix:
+                  singleVar && mix
+                    ? fixer => fixer.replaceTextRange([start, end + alphaMatch[0].length], mix)
+                    : undefined,
+              }),
             });
             continue;
           }
@@ -530,13 +545,15 @@ export default {
           context.report({
             node,
             loc,
-            messageId: !singleVar ? 'compound' : crossLayer ? 'crossLayer' : target ? 'banned' : 'bannedUnknown',
-            data: { value: name, target },
-            fix: singleVar && target && !crossLayer ? replace : undefined,
-            suggest:
-              singleVar && crossLayer
-                ? [{ messageId: 'suggestClass', data: { target: targetWithHex(target) }, fix: replace }]
-                : undefined,
+            ...reportExtra(base, {
+              messageId: !singleVar ? 'compound' : crossLayer ? 'crossLayer' : target ? 'banned' : 'bannedUnknown',
+              data: { value: name, target },
+              fix: singleVar && target && !crossLayer ? replace : undefined,
+              suggest:
+                singleVar && crossLayer
+                  ? [{ messageId: 'suggestClass', data: { target: targetWithHex(target) }, fix: replace }]
+                  : undefined,
+            }),
           });
         }
       }
@@ -565,7 +582,7 @@ export default {
       });
 
       /** 从绝对偏移开始扫 var()：template / script / style 块 / .css 共用一条路径 */
-      function scanVars(text, start) {
+      function scanVars(text, start, node) {
         for (const m of text.matchAll(VAR_RE)) {
           if (isThemeVar(m[1]) || locals.has(m[1])) continue;
           // `var(--注入变量, var(--bkms-*))` 是有意的主题扩展点：外部可覆盖，未覆盖时回退到令牌
@@ -573,7 +590,7 @@ export default {
           const fallback = call.slice(call.indexOf(',') + 1);
           if (call.includes(',') && /var\(\s*--bkms-/.test(fallback)) continue;
           context.report({
-            loc: locOf(start + m.index, m[0].length),
+            loc: start === null ? node.loc : locOf(start + m.index, m[0].length),
             messageId: 'banned',
             data: { value: m[1] },
           });
@@ -583,7 +600,7 @@ export default {
       function check(node) {
         const text = literalValue(node);
         if (text === null) return;
-        scanVars(text, baseOf(node, text));
+        scanVars(text, baseOf(node, text), node);
       }
 
       /** .vue 的 <style> 块：内容不是 Literal，只能从 documentFragment 取文本（注释置空） */

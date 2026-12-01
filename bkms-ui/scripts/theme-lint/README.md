@@ -76,7 +76,7 @@
 - **跨令牌层的 `var()`**：`text-[var(--bkms-brand-2)]` → `bkms-text-brand` 同值但不同层，语义层分叉后会改错，`prefer-uno-class` 只给候选不自动修
 - **非 class 语境的任意值**：script 里的普通字符串（`const s = 'bg-[#fff]'`）只报不修，那里可能只是文案或选择器数据
 - **`color-mix(…)`**：半透明场景的合法写法，`prefer-uno-class` 放行
-- **形状档注册类与形状档 var()**：`rounded-bkms-none/full`、`border-radius: var(--bkms-radius-full)` 是业务合法写法，放行；只有 `20~99px` 这种方块大圆角仍按写死圆角上报，避免误判成正圆
+- **形状档注册类与形状档 var()**：`rounded-bkms-none/full`、`border-radius: var(--bkms-radius-full)` 是业务合法写法，放行；`0` / `0px` / `0%` 自动收敛到 `none`，`20~99px` 按档位映射。非零百分比与 `≥100px` 读不到元素几何（非正方形上 50% 是椭圆、100px 可能带直边，而 `full` 是 9999px 胶囊），只上报并给人工确认的 suggestion，不自动改形状
 - **圆角多值简写**：`border-radius: 0 4px 4px 0` 四角语义各不相同，但「两侧清零 + 两侧同语义」的两种历史形态可自动拆成整体语义 + 逻辑角；其余只报。样式文件里由 stylelint `declaration-property-value-disallowed-list` 直接拦，不再走 lint 的修
 - **uno 内置圆角刻度**（`rounded-lg` 等）：值随根字号浮动（本项目根字号 12px），换算不出可靠档位，只报不修
 - **未知圆角语义档**（`rounded-[var(--bkms-radius-cardd)]`）：令牌里没有它就不给 autofix，只报「先新增令牌」，避免产出 uno 没注册的类名

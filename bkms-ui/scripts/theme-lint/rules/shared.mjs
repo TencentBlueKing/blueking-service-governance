@@ -135,14 +135,15 @@ export const literalValue = node => (typeof node.value === 'string' ? node.value
 /**
  * 字面量内部偏移 → 源码绝对偏移（VLiteral/Literal 的 range 含引号，值本身从 +1 开始）。
  * 先按 +1 试：同一串文本在节点里重复出现时，indexOf 会取到第一个出现位置而错位。
- * 值在源码中不逐字出现（值里带转义字符，如 'it\'s'）时无法线性映射，只能回退到值起点 +1。
+ * 解码文本在源码中不逐字出现（含转义字符，如 'it\'s'）时返回 null：按解码偏移替换
+ * 会把转义序列及后面的字符一起改坏，此时只能整串高亮、不给局部修复。
  */
 export function makeBaseOf(sourceCode) {
   return (node, text) => {
     const raw = sourceCode.getText(node);
     if (raw.slice(1, 1 + text.length) === text) return node.range[0] + 1;
     const offset = raw.indexOf(text);
-    return node.range[0] + (offset >= 0 ? offset : 1);
+    return offset >= 0 ? node.range[0] + offset : null;
   };
 }
 
@@ -150,7 +151,9 @@ export function makeBaseOf(sourceCode) {
 export function makeMatchLoc(sourceCode) {
   const baseOf = makeBaseOf(sourceCode);
   return (node, text, match) => {
-    const start = baseOf(node, text) + match.index;
+    const base = baseOf(node, text);
+    if (base === null) return { start: node.loc.start, end: node.loc.end };
+    const start = base + match.index;
     return {
       start: sourceCode.getLocFromIndex(start),
       end: sourceCode.getLocFromIndex(start + match[0].length),
@@ -191,6 +194,14 @@ export function propertyNameOf(node) {
   return null;
 }
 
+export function reportExtra(base, extra) {
+  if (base !== null) return extra;
+  const safe = { ...extra };
+  delete safe.fix;
+  delete safe.suggest;
+  return safe;
+}
+
 /**
  * 规则公共上下文：定位、上报、替换、候选建议。
  * 「命中什么」每条规则各不相同，但这四件事每条都要做一遍，收在这里避免各写一份偏移换算。
@@ -212,10 +223,16 @@ function makeRuleHelpers(context) {
     locOf,
     /** 统一上报：定位用绝对偏移 [start, start + length)，fix / suggest 由调用方给 range */
     report(node, start, length, extra) {
+      if (start === null) {
+        if (!node) return;
+        context.report({ node, ...reportExtra(null, extra) });
+        return;
+      }
       context.report({ node, loc: locOf(start, length), ...extra });
     },
     /** 用 text 替换 [start, start + length) 的 fixer */
     replace(start, length, text) {
+      if (start === null) return undefined;
       return fixer => fixer.replaceTextRange([start, start + length], text);
     },
     /**
