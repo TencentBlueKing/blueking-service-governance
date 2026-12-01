@@ -25,7 +25,7 @@ assert {
 
 tests {
   test("should validate update request body before business logic", () => {
-    expect(res.body.error.code).to.equal("INVALID_REQUEST");
+    expect(res.body.error.code).to.equal("INVALID_ARGUMENT");
   });
 }
 

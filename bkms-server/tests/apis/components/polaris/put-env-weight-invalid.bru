@@ -23,7 +23,7 @@ assert {
 
 tests {
   test("should reject an environment weight above the upper bound", () => {
-    expect(res.body.error.code).to.equal("INVALID_REQUEST");
+    expect(res.body.error.code).to.equal("INVALID_ARGUMENT");
   });
 }
 

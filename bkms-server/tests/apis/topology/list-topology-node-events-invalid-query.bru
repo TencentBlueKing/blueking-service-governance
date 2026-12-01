@@ -22,11 +22,12 @@ assert {
 
 tests {
   test("should reject unsupported page size", () => {
-    expect(res.body.error.code).to.equal("INVALID_REQUEST");
+    expect(res.body.error.code).to.equal("INVALID_ARGUMENT");
     expect(res.body.error.system).to.equal("bkms");
     expect(res.body.error.module).to.equal("bkms-server");
-    expect(res.body.error.message).to.contain("ListTopologyNodeEventsQueryInput.PageSize");
-    expect(res.body.error.message).to.contain("failed on the 'oneof' tag");
+    expect(res.body.error.message).to.equal("invalid parameter pageSize: failed on oneof=5 10 20 50 100");
+    expect(res.body.error.details[0].code).to.equal("INVALID_FIELD");
+    expect(res.body.error.details[0].message).to.equal("pageSize: oneof=5 10 20 50 100");
   })
 }
 

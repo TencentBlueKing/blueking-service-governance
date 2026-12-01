@@ -143,3 +143,61 @@ var _ = Describe("port-forward User-Agent", func() {
 		Expect(gotUA).To(Equal(version.UserAgent()))
 	})
 })
+
+var _ = Describe("ExtractServerErrorFromBytes", func() {
+	It("appends details to the message", func() {
+		body := `{"error":{"code":"INTERNAL_ERROR","message":"internal error",` +
+			`"details":[{"code":"","message":"connect target pod: dial tcp: i/o timeout"}]}}`
+		Expect(ExtractServerErrorFromBytes([]byte(body))).
+			To(Equal("internal error (details: connect target pod: dial tcp: i/o timeout)"))
+	})
+
+	It("returns the message only when there are no details", func() {
+		body := `{"error":{"code":"INVALID_REQUEST","message":"port-forward is not allowed in production environment","details":[]}}`
+		Expect(ExtractServerErrorFromBytes([]byte(body))).
+			To(Equal("port-forward is not allowed in production environment"))
+	})
+
+	It("returns the raw body when it is not a bkms error", func() {
+		Expect(ExtractServerErrorFromBytes([]byte(" bad gateway \n"))).To(Equal("bad gateway"))
+		Expect(ExtractServerErrorFromBytes(nil)).To(Equal("server error"))
+	})
+})
+
+var _ = Describe("port-forward server error", func() {
+	var (
+		testServer *httptest.Server
+		origConfig *config.Config
+	)
+
+	BeforeEach(func() {
+		origConfig = config.G
+		testServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("X-Trace-Id", "trace-1")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"code":"NO_PERMISSION","message":"no permission",` +
+				`"details":[{"message":"env not in whitelist"}]}}`))
+		}))
+		config.G = &config.Config{BkmsBaseURL: testServer.URL, AccessToken: "test-token"}
+	})
+
+	AfterEach(func() {
+		config.G = origConfig
+		testServer.Close()
+	})
+
+	It("includes details and trace id on permission precheck", func() {
+		err := New().CheckPortForwardPermission(context.Background(), "app", "env", "inst", 80, 8080)
+		Expect(err).To(MatchError(
+			"port-forward permission denied: no permission (details: env not in whitelist) (trace_id: trace-1)",
+		))
+	})
+
+	It("includes details and trace id on websocket handshake", func() {
+		_, err := New().(*SvcBasedClient).dialWebSocket(context.Background(), "/port-forward", nil)
+		Expect(err).To(MatchError(
+			"no permission (details: env not in whitelist) (HTTP 403 Forbidden) (trace_id: trace-1)",
+		))
+	})
+})

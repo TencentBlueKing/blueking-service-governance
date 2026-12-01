@@ -25,7 +25,7 @@ assert {
 tests {
   test("should reject zero replicas (binding requires gte=1)", () => {
     expect(res.body.error).to.be.an("object");
-    expect(res.body.error.code).to.equal("INVALID_REQUEST");
+    expect(res.body.error.code).to.equal("INVALID_ARGUMENT");
     expect(res.body.error.system).to.equal("bkms");
     expect(res.body.error.module).to.equal("bkms-server");
   });
