@@ -28,7 +28,9 @@ import (
 	apphooks "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/hooks"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	wscluster "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	releasestrategyhooks "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy/hooks"
+	polarisbinding "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	alertstrategyhooks "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor/alert/strategy/hooks"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	appdefaultshooks "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appdefaults/hooks"
@@ -62,6 +64,9 @@ var _ = Describe("Store registry", func() {
 		Expect(
 			bkmsworkspace.IsPreDeleteHookRegistered(frameworkcfgtmplhooks.CleanupTemplatesByWorkspaceHookName),
 		).To(BeTrue(), "workspace framework template cleanup hook must be registered by store registry")
+		Expect(
+			wscluster.IsPreRemoveHookRegistered(polarisbinding.CheckClusterBindingHookName),
+		).To(BeTrue(), "polaris cluster binding check hook must be registered by store registry")
 	})
 
 	It("should register alert strategy env update hook during initialization", func() {

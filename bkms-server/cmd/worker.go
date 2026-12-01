@@ -87,7 +87,7 @@ func NewWorkerCmd() *cobra.Command {
 			// 初始化 worker 侧可复用的 store registry
 			storereg.Init(ctx)
 			// 集群 API 按空间解析集群 Token（必须在 store 初始化之后）
-			cluster.SetTokenResolver(wscluster.NewResolver(storereg.G().DB).ResolveToken)
+			cluster.SetTokenResolver(wscluster.NewTokenProvider(storereg.G().DB).GetToken)
 
 			// 启动阶段主动初始化权限管理器，提前暴露 IAM client、角色存储等构造问题，避免延迟到异步任务首次鉴权时才失败
 			_ = perm.NewManager()

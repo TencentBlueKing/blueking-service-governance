@@ -19,13 +19,9 @@
 package cluster
 
 import (
-	"encoding/json"
 	"fmt"
-	"strconv"
 
 	"github.com/pkg/errors"
-
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 )
 
 var (
@@ -50,24 +46,9 @@ var (
 	ErrClusterNotInProject = errors.New("cluster does not belong to the workspace's bcs project")
 	// ErrClusterInUse 集群仍被环境或北极星集群绑定使用，不能移除
 	ErrClusterInUse = errors.New("cluster is still in use")
+	// ErrClusterNotRegistered 开关打开时使用了未接入空间的集群
+	ErrClusterNotRegistered = errors.New("cluster is not registered in the workspace")
 )
-
-// clusterNotRegisteredError 开关打开时使用了未接入空间的集群。
-// 访问集群 API 的调用方会把它包成内部错误，响应输出时按 APIDetailError 还原为 CLUSTER_NOT_REGISTERED。
-type clusterNotRegisteredError struct{}
-
-func (clusterNotRegisteredError) Error() string {
-	return "cluster is not registered in the workspace"
-}
-
-func (clusterNotRegisteredError) APIErrorDetail() (bkerrs.ErrCode, bkerrs.ErrDetailCode, string) {
-	return bkerrs.ErrCodeInvalidRequest, bkerrs.ErrDetailCodeClusterNotRegistered, "cluster"
-}
-
-// ErrClusterNotRegistered 开关打开时使用了未接入空间的集群
-var ErrClusterNotRegistered error = clusterNotRegisteredError{}
-
-var _ bkerrs.APIDetailError = clusterNotRegisteredError{}
 
 // ClusterRef 错误详情中引用的集群
 type ClusterRef struct {
@@ -86,11 +67,6 @@ func (e *TokenInUseError) Error() string {
 }
 
 func (e *TokenInUseError) Unwrap() error { return ErrTokenInUse }
-
-// Extras 作为错误详情的 extras 返回给前端：clusters 为 [{"clusterID": ..., "clusterName": ...}] 形式的 JSON 数组
-func (e *TokenInUseError) Extras() map[string]string {
-	return map[string]string{"clusters": jsonArray(e.Clusters)}
-}
 
 // EnvRef 错误详情中引用的环境
 type EnvRef struct {
@@ -111,69 +87,3 @@ func (e *ClusterInUseError) Error() string {
 }
 
 func (e *ClusterInUseError) Unwrap() error { return ErrClusterInUse }
-
-// Extras 作为错误详情的 extras 返回给前端：envs 为 [{"name": ..., "displayName": ...}] 形式的 JSON 数组，
-// polarisBound 为 "true" / "false"
-func (e *ClusterInUseError) Extras() map[string]string {
-	return map[string]string{
-		"envs":         jsonArray(e.Envs),
-		"polarisBound": strconv.FormatBool(e.PolarisBound),
-	}
-}
-
-func jsonArray[T any](items []T) string {
-	if items == nil {
-		items = []T{}
-	}
-	data, err := json.Marshal(items)
-	if err != nil {
-		return "[]"
-	}
-	return string(data)
-}
-
-// extrasCarrier 需要在错误详情中附带 extras 的领域错误
-type extrasCarrier interface {
-	Extras() map[string]string
-}
-
-// apiErrorRule 一类领域错误对应的 API 错误码与详情码，详情码为空表示不附带详情。
-type apiErrorRule struct {
-	target error
-	code   bkerrs.ErrCode
-	detail bkerrs.ErrDetailCode
-}
-
-var apiErrorRules = []apiErrorRule{
-	{ErrTokenNotFound, bkerrs.ErrCodeNotFound, ""},
-	{ErrWorkspaceClusterNotFound, bkerrs.ErrCodeNotFound, ""},
-	{ErrTokenExists, bkerrs.ErrCodeAlreadyExists, ""},
-	{ErrWorkspaceClusterExists, bkerrs.ErrCodeAlreadyExists, ""},
-	{ErrTokenInvalid, bkerrs.ErrCodeInvalidArgument, ""},
-	{ErrTokenRefInvalid, bkerrs.ErrCodeInvalidArgument, ""},
-	{ErrClusterNotInProject, bkerrs.ErrCodeInvalidArgument, ""},
-	{ErrDefaultTokenConflict, bkerrs.ErrCodeAborted, ""},
-	{ErrTokenInUse, bkerrs.ErrCodeInvalidRequest, bkerrs.ErrDetailCodeClusterTokenInUse},
-	{ErrClusterInUse, bkerrs.ErrCodeInvalidRequest, bkerrs.ErrDetailCodeWorkspaceClusterInUse},
-}
-
-// APIError 把集群 Token 相关的领域错误包装为 API 错误：按错误类型选择错误码，
-// 前端需要识别的错误附带对应的详情码（错误实现了 extrasCarrier 时一并附带 extras）；其余错误按服务端内部错误处理
-func APIError(err error, msg string) error {
-	for _, rule := range apiErrorRules {
-		if !errors.Is(err, rule.target) {
-			continue
-		}
-		wrapped := bkerrs.Wrap(err, rule.code, msg)
-		if rule.detail == "" {
-			return wrapped
-		}
-		opts := []bkerrs.Option{bkerrs.WithSystem(bkerrs.SystemName), bkerrs.WithModule("cluster")}
-		var carrier extrasCarrier
-		if errors.As(err, &carrier) {
-			opts = append(opts, bkerrs.WithExtras(carrier.Extras()))
-		}
-		return wrapped.SetDetails(bkerrs.NewDetail(rule.detail, wrapped.Error(), opts...))
-	}
-	return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, msg)
-}

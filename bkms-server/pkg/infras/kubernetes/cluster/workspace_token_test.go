@@ -20,17 +20,15 @@ package cluster_test
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 
-	"github.com/gin-gonic/gin"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
 	"k8s.io/client-go/rest"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 )
 
@@ -52,9 +50,13 @@ func get(cfg *cluster.Config) (*http.Response, error) {
 var _ = Describe("NewConfigForWorkspace", func() {
 	ctx := context.Background()
 
-	It("uses the platform token when workspace cluster tokens are disabled", func() {
+	It("uses the platform token when the cluster token source is platform", func() {
 		var gotWorkspaceID, gotClusterID string
-		useBCSConfig("https://bcs.example.com", false, fixedResolver("ws-token", &gotWorkspaceID, &gotClusterID))
+		useBCSConfig(
+			"https://bcs.example.com",
+			config.ClusterTokenSourcePlatform,
+			fixedResolver("ws-token", &gotWorkspaceID, &gotClusterID),
+		)
 
 		cfg, err := cluster.NewConfigForWorkspace(ctx, "ws-1", "BCS-K8S-00001")
 		Expect(err).NotTo(HaveOccurred())
@@ -63,9 +65,13 @@ var _ = Describe("NewConfigForWorkspace", func() {
 		Expect(gotWorkspaceID).To(BeEmpty())
 	})
 
-	It("uses the token resolved for the workspace when enabled", func() {
+	It("uses the token of the workspace when the cluster token source is workspace", func() {
 		var gotWorkspaceID, gotClusterID string
-		useBCSConfig("https://bcs.example.com", true, fixedResolver("ws-token", &gotWorkspaceID, &gotClusterID))
+		useBCSConfig(
+			"https://bcs.example.com",
+			config.ClusterTokenSourceWorkspace,
+			fixedResolver("ws-token", &gotWorkspaceID, &gotClusterID),
+		)
 
 		cfg, err := cluster.NewConfigForWorkspace(ctx, "ws-1", "BCS-K8S-00001")
 		Expect(err).NotTo(HaveOccurred())
@@ -77,16 +83,20 @@ var _ = Describe("NewConfigForWorkspace", func() {
 
 	It("returns the resolver error when the token cannot be resolved", func() {
 		errNotRegistered := errors.New("cluster not registered")
-		useBCSConfig("https://bcs.example.com", true, func(context.Context, string, string) (string, error) {
-			return "", errNotRegistered
-		})
+		useBCSConfig(
+			"https://bcs.example.com",
+			config.ClusterTokenSourceWorkspace,
+			func(context.Context, string, string) (string, error) {
+				return "", errNotRegistered
+			},
+		)
 
 		_, err := cluster.NewConfigForWorkspace(ctx, "ws-1", "BCS-K8S-00001")
 		Expect(err).To(MatchError(errNotRegistered))
 	})
 
 	It("fails when enabled but no resolver is set", func() {
-		useBCSConfig("https://bcs.example.com", true, nil)
+		useBCSConfig("https://bcs.example.com", config.ClusterTokenSourceWorkspace, nil)
 
 		_, err := cluster.NewConfigForWorkspace(ctx, "ws-1", "BCS-K8S-00001")
 		Expect(err).To(MatchError(ContainSubstring("resolver is not set")))
@@ -98,10 +108,17 @@ var _ = Describe("NewConfigForWorkspace", func() {
 		BeforeEach(func() {
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(status)
+				if status == http.StatusUnauthorized {
+					_, _ = w.Write([]byte("token expired"))
+				}
 			}))
 			DeferCleanup(server.Close)
 			var gotWorkspaceID, gotClusterID string
-			useBCSConfig(server.URL, true, fixedResolver("ws-token", &gotWorkspaceID, &gotClusterID))
+			useBCSConfig(
+				server.URL,
+				config.ClusterTokenSourceWorkspace,
+				fixedResolver("ws-token", &gotWorkspaceID, &gotClusterID),
+			)
 		})
 
 		It("converts 401 to ErrUnauthorized", func() {
@@ -111,31 +128,7 @@ var _ = Describe("NewConfigForWorkspace", func() {
 
 			_, err = get(cfg)
 			Expect(errors.Is(err, cluster.ErrUnauthorized)).To(BeTrue())
-		})
-
-		It("returns CLUSTER_TOKEN_UNAUTHORIZED instead of an internal error", func() {
-			gin.SetMode(gin.TestMode)
-			router := gin.New()
-			router.Use(bkerrs.ErrorHandler())
-			router.GET("/ping", func(c *gin.Context) {
-				cause := errors.Wrapf(cluster.ErrUnauthorized, "cluster %s, GET /version", "BCS-K8S-16060")
-				bkerrs.AbortWithErr(c, bkerrs.Wrap(cause, bkerrs.ErrCodeInternalServerError, "list helm releases"))
-			})
-
-			rec := httptest.NewRecorder()
-			router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ping", nil))
-
-			Expect(rec.Code).To(Equal(http.StatusForbidden))
-			var out struct {
-				Error struct {
-					Code    string           `json:"code"`
-					Details []map[string]any `json:"details"`
-				} `json:"error"`
-			}
-			Expect(json.Unmarshal(rec.Body.Bytes(), &out)).To(Succeed())
-			Expect(out.Error.Code).To(Equal(string(bkerrs.ErrCodeNoPermission)))
-			Expect(out.Error.Details).To(HaveLen(1))
-			Expect(out.Error.Details[0]["code"]).To(Equal(string(bkerrs.ErrDetailCodeClusterTokenUnauthorized)))
+			Expect(err.Error()).To(ContainSubstring("token expired"))
 		})
 
 		It("passes other responses through", func() {
@@ -157,10 +150,14 @@ var _ = Describe("ConfigCache", func() {
 
 	BeforeEach(func() {
 		calls = 0
-		useBCSConfig("https://bcs.example.com", true, func(context.Context, string, string) (string, error) {
-			calls++
-			return "ws-token", nil
-		})
+		useBCSConfig(
+			"https://bcs.example.com",
+			config.ClusterTokenSourceWorkspace,
+			func(context.Context, string, string) (string, error) {
+				calls++
+				return "ws-token", nil
+			},
+		)
 	})
 
 	It("resolves the token once for the same workspace and cluster", func() {

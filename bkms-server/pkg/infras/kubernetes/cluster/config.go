@@ -39,7 +39,7 @@ type Config struct {
 }
 
 // NewConfig 创建使用平台 Token 的集群配置，clusterID 为 BCS 集群 ID。
-// bcs.allowWorkspaceClusterTokens 打开时不使用平台 Token（请求会被 BCS 网关拒绝），应使用 NewConfigForWorkspace。
+// bcs.clusterTokenSource 为 workspace 时不使用平台 Token（请求会被 BCS 网关拒绝），应使用 NewConfigForWorkspace。
 //
 // 函数也可以被配置为返回本地集群（开发时适用）：
 // - 修改配置文件中的 UseKubeConfigCluster / StubKubeConfigPath
@@ -60,7 +60,7 @@ func NewConfig(clusterID string) *Config {
 	}
 
 	// 默认使用 BCS 集群
-	return newBCSConfig(clusterID, lo.Ternary(workspaceTokensEnabled(), "", config.G.BCS.Token))
+	return newBCSConfig(clusterID, lo.Ternary(config.WorkspaceClusterTokensEnabled(), "", config.G.BCS.Token))
 }
 
 func newBCSConfig(clusterID, token string) *Config {

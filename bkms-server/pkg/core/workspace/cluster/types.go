@@ -56,7 +56,7 @@ type Candidate struct {
 
 // RegisterResult 接入集群的结果
 type RegisterResult struct {
-	// Clusters 新增的接入记录
+	// Clusters 新增的空间集群
 	Clusters []WorkspaceCluster
 	// Token 接入使用的 Token
 	Token *ClusterToken

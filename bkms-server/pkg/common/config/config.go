@@ -56,6 +56,11 @@ func init() {
 
 var G *Config
 
+// WorkspaceClusterTokensEnabled 返回当前全局配置是否使用空间登记的集群 Token。
+func WorkspaceClusterTokensEnabled() bool {
+	return G != nil && G.BCS.UseWorkspaceClusterTokens()
+}
+
 // Load 加载项目配置，返回配置对象和错误信息（如果有的话），同时也会设置模块级全部变量
 // `G` 以方便其他模块读取。
 func Load(ctx context.Context, cfgFile string) (*Config, error) {
@@ -118,6 +123,11 @@ func Load(ctx context.Context, cfgFile string) (*Config, error) {
 
 	if err := validate.Struct(cfg.FeatureIntegrations); err != nil {
 		return nil, errors.Wrap(err, "validate FeatureIntegrationsConfig")
+	}
+
+	cfg.BCS.ClusterTokenSource = cmp.Or(cfg.BCS.ClusterTokenSource, ClusterTokenSourcePlatform)
+	if err := validate.Struct(cfg.BCS); err != nil {
+		return nil, errors.Wrap(err, "validate BCSConfig")
 	}
 
 	if err := validateBkLoginDependencies(&cfg); err != nil {

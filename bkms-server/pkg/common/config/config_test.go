@@ -707,6 +707,55 @@ httpServer:
 
 			Expect(err).To(MatchError(ContainSubstring("at least one source provider is required")))
 		})
+
+		Context("bcs.clusterTokenSource", func() {
+			const baseContent = `
+bkApp:
+  code: test-app
+  secret: test-secret
+account:
+  authBaseURL: http://auth.example.com
+  loginURL: http://login.example.com
+metrics:
+  port: 8081
+httpServer:
+  address: 127.0.0.1
+  port: 32303
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
+`
+
+			It("should default to platform", func() {
+				Expect(os.WriteFile(configFile, []byte(baseContent), 0o644)).To(Succeed())
+
+				cfg, err := config.Load(ctx, configFile)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(cfg.BCS.ClusterTokenSource).To(Equal(config.ClusterTokenSourcePlatform))
+				Expect(cfg.BCS.UseWorkspaceClusterTokens()).To(BeFalse())
+			})
+
+			It("should use workspace cluster tokens when set to workspace", func() {
+				content := baseContent + "bcs:\n  clusterTokenSource: workspace\n"
+				Expect(os.WriteFile(configFile, []byte(content), 0o644)).To(Succeed())
+
+				cfg, err := config.Load(ctx, configFile)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(cfg.BCS.UseWorkspaceClusterTokens()).To(BeTrue())
+			})
+
+			It("should reject unknown values", func() {
+				content := baseContent + "bcs:\n  clusterTokenSource: both\n"
+				Expect(os.WriteFile(configFile, []byte(content), 0o644)).To(Succeed())
+
+				_, err := config.Load(ctx, configFile)
+
+				Expect(err).To(HaveOccurred())
+				Expect(err.Error()).To(ContainSubstring("validate BCSConfig"))
+				Expect(err.Error()).To(ContainSubstring("'ClusterTokenSource' failed on the 'oneof' tag"))
+			})
+		})
 	})
 })
 
@@ -750,4 +799,25 @@ var _ = Describe("ValidateSourceProviders", func() {
 			[]config.SourceProviderConfig{with(func(p *config.SourceProviderConfig) { p.Enabled = false })},
 			"at least one enabled source provider is required"),
 	)
+})
+
+var _ = Describe("WorkspaceClusterTokensEnabled", func() {
+	It("should return false when global config is nil", func() {
+		origin := config.G
+		config.G = nil
+		DeferCleanup(func() { config.G = origin })
+
+		Expect(config.WorkspaceClusterTokensEnabled()).To(BeFalse())
+	})
+
+	It("should reflect whether global config uses workspace cluster tokens", func() {
+		origin := config.G
+		config.G = &config.Config{}
+		DeferCleanup(func() { config.G = origin })
+
+		Expect(config.WorkspaceClusterTokensEnabled()).To(BeFalse())
+
+		config.G.BCS.ClusterTokenSource = config.ClusterTokenSourceWorkspace
+		Expect(config.WorkspaceClusterTokensEnabled()).To(BeTrue())
+	})
 })

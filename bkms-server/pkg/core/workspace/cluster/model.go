@@ -16,10 +16,10 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package cluster 定义空间登记的集群 Token 与集群接入记录。
+// Package cluster 定义空间登记的集群 Token 与空间集群。
 //
-// 开关 bcs.allowWorkspaceClusterTokens 打开时，集群 API 使用空间为集群分配的 Token，
-// 未接入空间的集群不可用；关闭时沿用平台 Token。设计说明见 design_notes/cluster_token.md。
+// bcs.clusterTokenSource 为 workspace 时，集群 API 使用空间为集群分配的 Token，
+// 未接入空间的集群不可用；为 platform（默认）时所有集群使用平台 Token。
 package cluster
 
 import (
@@ -29,8 +29,9 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
-	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/mask"
 )
 
 const (
@@ -49,8 +50,6 @@ type ClusterToken struct {
 	WorkspaceID string `bson:"workspaceID"`
 	// Token 明文 Token，在库中对称加密存储
 	Token string `bson:"token" audit:"mask"`
-	// Masked 脱敏后的 Token，用于展示
-	Masked string `bson:"masked"`
 	// Fingerprint Token 明文的 SHA-256，用于空间内去重
 	Fingerprint string `bson:"fingerprint"`
 	// IsDefault 是否为空间的默认 Token，空间内至多一个
@@ -62,7 +61,12 @@ type ClusterToken struct {
 	UpdatedAt time.Time `bson:"updatedAt"`
 }
 
-// WorkspaceCluster 集群在空间内的接入记录；同一个集群可以接入多个空间，各自使用自己的 Token
+// Masked 返回脱敏后的 Token，用于展示
+func (t ClusterToken) Masked() string {
+	return mask.String(t.Token, maskKeep)
+}
+
+// WorkspaceCluster 空间集群；同一个集群可以属于多个空间，各自使用自己的 Token
 type WorkspaceCluster struct {
 	ID bson.ObjectID `bson:"_id,omitempty"`
 	// TenantID 所属租户，由 store 层自动写入
@@ -112,16 +116,4 @@ func normalizeToken(token string) (string, error) {
 func fingerprintOf(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
-}
-
-// maskToken 脱敏 Token：足够长时保留首尾各 maskKeep 位，否则只保留末尾 maskKeep 位
-func maskToken(token string) string {
-	switch {
-	case len(token) >= maskKeep*3:
-		return lo.Substring(token, 0, maskKeep) + "****" + lo.Substring(token, -maskKeep, maskKeep)
-	case len(token) > maskKeep:
-		return "****" + lo.Substring(token, -maskKeep, maskKeep)
-	default:
-		return "****"
-	}
 }

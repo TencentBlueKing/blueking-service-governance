@@ -15,7 +15,7 @@
 
 ## workspace_clusters
 
-集群在空间内的接入记录。
+空间集群。
 
 - `idx_workspaceID_clusterID`（unique）
   约束空间内一个集群至多接入一次，支撑按集群解析 Token。不做跨空间唯一：同一个集群可以接入多个空间，各自使用自己的 Token。

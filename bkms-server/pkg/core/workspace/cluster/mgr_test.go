@@ -20,25 +20,24 @@ package cluster_test
 
 import (
 	"context"
-	"errors"
 	"strings"
 
 	"github.com/TencentBlueKing/gopkg/stringx"
 	"github.com/bytedance/mockey"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -49,46 +48,45 @@ const (
 	tokenB = "bkt-bbbbbbbbbbbbbbbb2222" //nolint:gosec // G101: 测试用的假 Token
 )
 
-var _ = Describe("Manager", func() {
+var _ = Describe("Workspace cluster", func() {
 	var (
-		ctx          context.Context
-		manager      *cluster.Manager
-		resolver     *cluster.Resolver
-		envSvc       *bkmsenv.EnvService
-		tokenStore   *cluster.TokenStore
-		wcStore      *cluster.WorkspaceClusterStore
-		bindingStore *binding.Store
-		workspaceID  string
-		projectID    string
-		bcsClient    *fakeBCS
+		ctx           context.Context
+		tokenMgr      *cluster.WorkspaceTokenMgr
+		clusterMgr    *cluster.WorkspaceClusterMgr
+		tokenProvider *cluster.TokenProvider
+		envSvc        *bkmsenv.EnvService
+		tokenStore    *cluster.TokenStore
+		wcStore       *cluster.WorkspaceClusterStore
+		workspaceID   string
+		projectID     string
+		bcsClient     *fakeBCS
 	)
 
 	mustCreateToken := func(token string) *cluster.ClusterToken {
-		t, err := manager.CreateToken(ctx, workspaceID, token)
+		t, err := tokenMgr.Create(ctx, token)
 		Expect(err).NotTo(HaveOccurred())
 		return t
 	}
 
 	mustRegister := func(ref cluster.TokenRef, clusterIDs ...string) *cluster.RegisterResult {
-		result, err := manager.Register(ctx, workspaceID, projectID, clusterIDs, ref)
+		result, err := clusterMgr.Register(ctx, projectID, clusterIDs, ref)
 		Expect(err).NotTo(HaveOccurred())
 		return result
 	}
 
 	BeforeEach(func() {
 		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "ws-admin"})
-		app := fxtest.New(GinkgoT(),
-			cluster.FxModule, bkmsenv.FxModule,
-			fx.Populate(&manager, &resolver, &envSvc),
-		)
+		app := fxtest.New(GinkgoT(), bkmsenv.FxModule, fx.Populate(&envSvc))
 		app.RequireStart()
 		DeferCleanup(app.RequireStop)
 
 		tokenStore = testutil.NewStore(GinkgoT(), cluster.TokenMeta)
 		wcStore = testutil.NewStore(GinkgoT(), cluster.WorkspaceClusterMeta)
-		bindingStore = testutil.NewStore(GinkgoT(), binding.Meta)
 		workspaceID = "ws-" + stringx.Random(8)
 		projectID = "proj-" + stringx.Random(8)
+		db := testutil.NewDB(GinkgoT())
+		tokenProvider = cluster.NewTokenProvider(db)
+		tokenMgr = cluster.NewWorkspaceTokenMgr(db, workspaceID)
 
 		bcsClient = &fakeBCS{
 			StubApiClient: bcs.NewStub(auth.User{}),
@@ -99,23 +97,24 @@ var _ = Describe("Manager", func() {
 			},
 		}
 		mockey.Mock(bcs.New).Return(bcs.Client(bcsClient), nil).Build()
+		clusterMgr = cluster.NewWorkspaceClusterMgr(db, workspaceID)
 	})
 
 	AfterEach(func() {
 		mockey.UnPatchAll()
 		Expect(testutil.CleanupMetaColl(cluster.TokenMeta)).To(Succeed())
 		Expect(testutil.CleanupMetaColl(cluster.WorkspaceClusterMeta)).To(Succeed())
-		Expect(testutil.CleanupMetaColl(binding.Meta)).To(Succeed())
+		cluster.ResetHooksForTest()
 	})
 
-	Describe("CreateToken", func() {
+	Describe("WorkspaceTokenMgr.Create", func() {
 		It("should make the first token default and mask it", func() {
 			first := mustCreateToken(tokenA)
 			second := mustCreateToken(tokenB)
 
 			Expect(first.IsDefault).To(BeTrue())
 			Expect(second.IsDefault).To(BeFalse())
-			Expect(first.Masked).To(Equal("bkt-****1111"))
+			Expect(first.Masked()).To(Equal("bkt-****1111"))
 			Expect(first.Creator).To(Equal("ws-admin"))
 		})
 
@@ -136,7 +135,7 @@ var _ = Describe("Manager", func() {
 		It("should trim spaces and reject duplicated tokens", func() {
 			mustCreateToken(tokenA)
 
-			_, err := manager.CreateToken(ctx, workspaceID, "  "+tokenA+"\n")
+			_, err := tokenMgr.Create(ctx, "  "+tokenA+"\n")
 
 			Expect(errors.Is(err, cluster.ErrTokenExists)).To(BeTrue())
 		})
@@ -144,7 +143,8 @@ var _ = Describe("Manager", func() {
 		It("should allow the same token in another workspace", func() {
 			mustCreateToken(tokenA)
 
-			t, err := manager.CreateToken(ctx, "ws-"+stringx.Random(8), tokenA)
+			otherMgr := cluster.NewWorkspaceTokenMgr(testutil.NewDB(GinkgoT()), "ws-"+stringx.Random(8))
+			t, err := otherMgr.Create(ctx, tokenA)
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(t.IsDefault).To(BeTrue())
@@ -152,7 +152,7 @@ var _ = Describe("Manager", func() {
 
 		DescribeTable("should reject invalid tokens",
 			func(token string) {
-				_, err := manager.CreateToken(ctx, workspaceID, token)
+				_, err := tokenMgr.Create(ctx, token)
 				Expect(errors.Is(err, cluster.ErrTokenInvalid)).To(BeTrue())
 			},
 			Entry("empty", "   "),
@@ -161,15 +161,15 @@ var _ = Describe("Manager", func() {
 		)
 	})
 
-	Describe("ReplaceToken", func() {
+	Describe("WorkspaceTokenMgr.Replace", func() {
 		It("should replace the value and keep the default flag", func() {
 			t := mustCreateToken(tokenA)
 
-			before, after, err := manager.ReplaceToken(ctx, workspaceID, t.ID.Hex(), tokenB)
+			before, after, err := tokenMgr.Replace(ctx, t.ID.Hex(), tokenB)
 
 			Expect(err).NotTo(HaveOccurred())
-			Expect(before.Masked).To(Equal("bkt-****1111"))
-			Expect(after.Masked).To(Equal("bkt-****2222"))
+			Expect(before.Masked()).To(Equal("bkt-****1111"))
+			Expect(after.Masked()).To(Equal("bkt-****2222"))
 			got, err := tokenStore.Get(ctx, store.ByID(t.ID))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.Token).To(Equal(tokenB))
@@ -180,7 +180,7 @@ var _ = Describe("Manager", func() {
 			mustCreateToken(tokenA)
 			t := mustCreateToken(tokenB)
 
-			_, _, err := manager.ReplaceToken(ctx, workspaceID, t.ID.Hex(), tokenA)
+			_, _, err := tokenMgr.Replace(ctx, t.ID.Hex(), tokenA)
 
 			Expect(errors.Is(err, cluster.ErrTokenExists)).To(BeTrue())
 		})
@@ -188,18 +188,19 @@ var _ = Describe("Manager", func() {
 		It("should not find a token of another workspace", func() {
 			t := mustCreateToken(tokenA)
 
-			_, _, err := manager.ReplaceToken(ctx, "ws-other", t.ID.Hex(), tokenB)
+			otherMgr := cluster.NewWorkspaceTokenMgr(testutil.NewDB(GinkgoT()), "ws-other")
+			_, _, err := otherMgr.Replace(ctx, t.ID.Hex(), tokenB)
 
 			Expect(errors.Is(err, cluster.ErrTokenNotFound)).To(BeTrue())
 		})
 	})
 
-	Describe("SetDefaultToken", func() {
+	Describe("WorkspaceTokenMgr.SetDefault", func() {
 		It("should move the default flag", func() {
 			first := mustCreateToken(tokenA)
 			second := mustCreateToken(tokenB)
 
-			t, err := manager.SetDefaultToken(ctx, workspaceID, second.ID.Hex())
+			t, err := tokenMgr.SetDefault(ctx, second.ID.Hex())
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(t.IsDefault).To(BeTrue())
@@ -225,7 +226,7 @@ var _ = Describe("Manager", func() {
 				},
 			).Origin(&origin).Build()
 
-			_, err := manager.SetDefaultToken(ctx, workspaceID, second.ID.Hex())
+			_, err := tokenMgr.SetDefault(ctx, second.ID.Hex())
 
 			Expect(err).To(MatchError(ContainSubstring("connection reset")))
 			defaults, err := tokenStore.List(ctx, cluster.DefaultToken(workspaceID))
@@ -244,11 +245,11 @@ var _ = Describe("Manager", func() {
 		})
 	})
 
-	Describe("DeleteToken", func() {
+	Describe("WorkspaceTokenMgr.Delete", func() {
 		It("should delete an unused token", func() {
 			t := mustCreateToken(tokenA)
 
-			_, err := manager.DeleteToken(ctx, workspaceID, t.ID.Hex())
+			_, err := tokenMgr.Delete(ctx, t.ID.Hex())
 
 			Expect(err).NotTo(HaveOccurred())
 			exists, err := tokenStore.Exists(ctx, store.ByID(t.ID))
@@ -260,25 +261,13 @@ var _ = Describe("Manager", func() {
 			t := mustCreateToken(tokenA)
 			mustRegister(cluster.TokenRef{TokenID: t.ID.Hex()}, "BCS-K8S-00001")
 
-			_, err := manager.DeleteToken(ctx, workspaceID, t.ID.Hex())
+			_, err := tokenMgr.Delete(ctx, t.ID.Hex())
 
 			var inUse *cluster.TokenInUseError
 			Expect(errors.As(err, &inUse)).To(BeTrue())
 			Expect(inUse.Clusters).To(Equal([]cluster.ClusterRef{
 				{ClusterID: "BCS-K8S-00001", ClusterName: "dedicated-1"},
 			}))
-
-			apiErr := cluster.APIError(err, "delete").(*bkerrs.Error)
-			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
-			Expect(apiErr.Details()).To(Equal(bkerrs.Details{bkerrs.NewDetail(
-				bkerrs.ErrDetailCodeClusterTokenInUse,
-				apiErr.Error(),
-				bkerrs.WithSystem(bkerrs.SystemName),
-				bkerrs.WithModule("cluster"),
-				bkerrs.WithExtras(map[string]string{
-					"clusters": `[{"clusterID":"BCS-K8S-00001","clusterName":"dedicated-1"}]`,
-				}),
-			)}))
 		})
 
 		It("should reject deleting a token used by clusters when the id is in upper case", func() {
@@ -286,7 +275,7 @@ var _ = Describe("Manager", func() {
 			upperID := strings.ToUpper(t.ID.Hex())
 			Expect(upperID).NotTo(Equal(t.ID.Hex()), "the id must contain a-f to cover the case")
 
-			_, err := manager.DeleteToken(ctx, workspaceID, upperID)
+			_, err := tokenMgr.Delete(ctx, upperID)
 
 			Expect(errors.Is(err, cluster.ErrTokenInUse)).To(BeTrue())
 			exists, err := tokenStore.Exists(ctx, store.ByID(t.ID))
@@ -295,13 +284,13 @@ var _ = Describe("Manager", func() {
 		})
 	})
 
-	Describe("ListTokens", func() {
+	Describe("WorkspaceTokenMgr.List", func() {
 		It("should count clusters using each token", func() {
 			t := mustCreateToken(tokenA)
 			mustCreateToken(tokenB)
 			mustRegister(cluster.TokenRef{TokenID: t.ID.Hex()}, "BCS-K8S-00001", "BCS-K8S-00002")
 
-			result, err := manager.ListTokens(ctx, workspaceID)
+			result, err := tokenMgr.List(ctx)
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Tokens).To(HaveLen(2))
@@ -309,7 +298,7 @@ var _ = Describe("Manager", func() {
 		})
 	})
 
-	Describe("Register", func() {
+	Describe("WorkspaceClusterMgr.Register", func() {
 		It("should register clusters with a new token, including shared clusters", func() {
 			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001", "BCS-K8S-00003")
 
@@ -334,7 +323,7 @@ var _ = Describe("Manager", func() {
 		})
 
 		It("should reject clusters outside the bcs project without creating the token", func() {
-			_, err := manager.Register(ctx, workspaceID, projectID,
+			_, err := clusterMgr.Register(ctx, projectID,
 				[]string{"BCS-K8S-00001", "BCS-K8S-99999"}, cluster.TokenRef{Token: tokenA})
 
 			Expect(errors.Is(err, cluster.ErrClusterNotInProject)).To(BeTrue())
@@ -346,7 +335,7 @@ var _ = Describe("Manager", func() {
 		It("should reject clusters already registered", func() {
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 
-			_, err := manager.Register(ctx, workspaceID, projectID,
+			_, err := clusterMgr.Register(ctx, projectID,
 				[]string{"BCS-K8S-00001", "BCS-K8S-00002"}, cluster.TokenRef{Token: tokenA})
 
 			Expect(errors.Is(err, cluster.ErrWorkspaceClusterExists)).To(BeTrue())
@@ -357,7 +346,7 @@ var _ = Describe("Manager", func() {
 
 		DescribeTable("should require exactly one of tokenID and token",
 			func(ref cluster.TokenRef) {
-				_, err := manager.Register(ctx, workspaceID, projectID, []string{"BCS-K8S-00001"}, ref)
+				_, err := clusterMgr.Register(ctx, projectID, []string{"BCS-K8S-00001"}, ref)
 				Expect(errors.Is(err, cluster.ErrTokenRefInvalid)).To(BeTrue())
 			},
 			Entry("none", cluster.TokenRef{}),
@@ -365,18 +354,18 @@ var _ = Describe("Manager", func() {
 		)
 
 		It("should reject an unknown token id", func() {
-			_, err := manager.Register(ctx, workspaceID, projectID,
+			_, err := clusterMgr.Register(ctx, projectID,
 				[]string{"BCS-K8S-00001"}, cluster.TokenRef{TokenID: bson.NewObjectID().Hex()})
 
 			Expect(errors.Is(err, cluster.ErrTokenNotFound)).To(BeTrue())
 		})
 	})
 
-	Describe("ListCandidates", func() {
+	Describe("WorkspaceClusterMgr.ListCandidates", func() {
 		It("should list all project clusters and mark registered ones", func() {
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00003")
 
-			candidates, err := manager.ListCandidates(ctx, workspaceID, projectID)
+			candidates, err := clusterMgr.ListCandidates(ctx, projectID)
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(lo.Map(candidates, func(c cluster.Candidate, _ int) string { return c.ID })).
@@ -386,18 +375,18 @@ var _ = Describe("Manager", func() {
 		})
 
 		It("should return nothing when the workspace has no bcs project", func() {
-			candidates, err := manager.ListCandidates(ctx, workspaceID, "")
+			candidates, err := clusterMgr.ListCandidates(ctx, "")
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(candidates).To(BeEmpty())
 		})
 	})
 
-	Describe("SwitchToken", func() {
+	Describe("WorkspaceClusterMgr.SwitchToken", func() {
 		It("should switch to another token", func() {
 			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 
-			before, after, token, err := manager.SwitchToken(ctx, workspaceID, "BCS-K8S-00001",
+			before, after, token, err := clusterMgr.SwitchToken(ctx, "BCS-K8S-00001",
 				cluster.TokenRef{Token: tokenB})
 
 			Expect(err).NotTo(HaveOccurred())
@@ -409,9 +398,8 @@ var _ = Describe("Manager", func() {
 		})
 
 		It("should reject a cluster not registered", func() {
-			_, _, _, err := manager.SwitchToken(
+			_, _, _, err := clusterMgr.SwitchToken(
 				ctx,
-				workspaceID,
 				"BCS-K8S-00001",
 				cluster.TokenRef{Token: tokenB},
 			)
@@ -420,7 +408,7 @@ var _ = Describe("Manager", func() {
 		})
 	})
 
-	Describe("Remove and ListClusters", func() {
+	Describe("WorkspaceClusterMgr.Remove and List", func() {
 		createEnvOn := func(clusterID string) *envmodel.Environment {
 			return dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
 				WorkspaceID: workspaceID,
@@ -435,7 +423,7 @@ var _ = Describe("Manager", func() {
 			createEnvOn("BCS-K8S-00001")
 			createEnvOn("BCS-K8S-00001")
 
-			result, err := manager.ListClusters(ctx, workspaceID, "")
+			result, err := clusterMgr.List(ctx, "")
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Clusters).To(HaveLen(2))
@@ -449,47 +437,70 @@ var _ = Describe("Manager", func() {
 			mustRegister(cluster.TokenRef{Token: tokenB}, "BCS-K8S-00002")
 			createEnvOn("BCS-K8S-00001")
 
-			result, err := manager.ListClusters(ctx, workspaceID, first.Token.ID.Hex())
+			result, err := clusterMgr.List(ctx, first.Token.ID.Hex())
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Clusters).To(ConsistOf(HaveField("ClusterID", "BCS-K8S-00001")))
 			Expect(result.EnvCounts).To(HaveKeyWithValue("BCS-K8S-00001", 1))
+
+			upperID := strings.ToUpper(first.Token.ID.Hex())
+			result, err = clusterMgr.List(ctx, upperID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Clusters).To(ConsistOf(HaveField("ClusterID", "BCS-K8S-00001")))
 		})
 
 		It("should reject removing a cluster used by envs", func() {
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 			env := createEnvOn("BCS-K8S-00001")
 
-			_, err := manager.Remove(ctx, workspaceID, "BCS-K8S-00001")
+			_, err := clusterMgr.Remove(ctx, "BCS-K8S-00001")
 
 			var inUse *cluster.ClusterInUseError
 			Expect(errors.As(err, &inUse)).To(BeTrue())
 			Expect(inUse.Envs).To(Equal([]cluster.EnvRef{{Name: env.Name, DisplayName: env.DisplayName}}))
-			Expect(inUse.PolarisBound).To(BeFalse())
 		})
 
-		It("should reject removing a cluster bound to a polaris access point", func() {
+		It("should reject removing a cluster when a pre-remove hook fails", func() {
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
-			Expect(bindingStore.Create(ctx, &binding.ClusterBinding{
-				WorkspaceID: workspaceID, ClusterID: "BCS-K8S-00001", AccessPointID: "ap-1",
-			})).To(Succeed())
+			var called []string
+			Expect(cluster.RegisterPreRemoveHook("test.in_use", func(_ context.Context, wsID, clusterID string) error {
+				called = append(called, wsID+"/"+clusterID)
+				return &cluster.ClusterInUseError{PolarisBound: true}
+			})).To(BeTrue())
 
-			_, err := manager.Remove(ctx, workspaceID, "BCS-K8S-00001")
+			_, err := clusterMgr.Remove(ctx, "BCS-K8S-00001")
 
 			var inUse *cluster.ClusterInUseError
 			Expect(errors.As(err, &inUse)).To(BeTrue())
 			Expect(inUse.PolarisBound).To(BeTrue())
-			Expect(inUse.Extras()).To(Equal(map[string]string{"envs": "[]", "polarisBound": "true"}))
+			Expect(called).To(Equal([]string{workspaceID + "/BCS-K8S-00001"}))
+			exists, err := wcStore.Exists(ctx, cluster.ByCluster(workspaceID, "BCS-K8S-00001"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(exists).To(BeTrue())
+		})
+
+		It("should not run pre-remove hooks when the cluster is used by envs", func() {
+			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
+			createEnvOn("BCS-K8S-00001")
+			called := false
+			Expect(cluster.RegisterPreRemoveHook("test.record", func(context.Context, string, string) error {
+				called = true
+				return nil
+			})).To(BeTrue())
+
+			_, err := clusterMgr.Remove(ctx, "BCS-K8S-00001")
+
+			Expect(err).To(MatchError(cluster.ErrClusterInUse))
+			Expect(called).To(BeFalse())
 		})
 
 		It("should remove an unused cluster", func() {
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
+			Expect(cluster.RegisterPreRemoveHook("test.pass", func(context.Context, string, string) error {
+				return nil
+			})).To(BeTrue())
 
-			Expect(bindingStore.Create(ctx, &binding.ClusterBinding{
-				WorkspaceID: workspaceID, ClusterID: "BCS-K8S-00002", AccessPointID: "ap-1",
-			})).To(Succeed())
-
-			wc, err := manager.Remove(ctx, workspaceID, "BCS-K8S-00001")
+			wc, err := clusterMgr.Remove(ctx, "BCS-K8S-00001")
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(wc.ClusterID).To(Equal("BCS-K8S-00001"))
@@ -499,38 +510,48 @@ var _ = Describe("Manager", func() {
 		})
 	})
 
-	Describe("Resolver", func() {
+	Describe("TokenProvider and CheckRegistered", func() {
+		It("should fail when config is not initialized", func() {
+			origin := config.G
+			config.G = nil
+			DeferCleanup(func() { config.G = origin })
+
+			_, err := tokenProvider.GetToken(ctx, workspaceID, "BCS-K8S-00001")
+
+			Expect(err).To(MatchError(ContainSubstring("config is not initialized")))
+		})
+
 		It("should return the token assigned to the cluster when the switch is on", func() {
-			setBCSConfig(bcsConfig(true))
+			setBCSConfig(bcsConfig(config.ClusterTokenSourceWorkspace))
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 
-			token, err := resolver.ResolveToken(ctx, workspaceID, "BCS-K8S-00001")
+			token, err := tokenProvider.GetToken(ctx, workspaceID, "BCS-K8S-00001")
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(token).To(Equal(tokenA))
 		})
 
 		It("should not fall back to the platform token for clusters not registered", func() {
-			setBCSConfig(bcsConfig(true))
+			setBCSConfig(bcsConfig(config.ClusterTokenSourceWorkspace))
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 
-			_, err := resolver.ResolveToken(ctx, "ws-other", "BCS-K8S-00001")
+			_, err := tokenProvider.GetToken(ctx, "ws-other", "BCS-K8S-00001")
 
 			Expect(errors.Is(err, cluster.ErrClusterNotRegistered)).To(BeTrue())
 		})
 
 		It("should not check cluster registration when the switch is off", func() {
-			setBCSConfig(bcsConfig(false))
+			setBCSConfig(bcsConfig(config.ClusterTokenSourcePlatform))
 
-			Expect(resolver.CheckRegistered(ctx, workspaceID, "BCS-K8S-00001")).To(Succeed())
+			Expect(cluster.CheckRegisteredIfRequired(ctx, clusterMgr, "BCS-K8S-00001")).To(Succeed())
 		})
 
 		It("should check cluster registration when the switch is on", func() {
-			setBCSConfig(bcsConfig(true))
+			setBCSConfig(bcsConfig(config.ClusterTokenSourceWorkspace))
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 
-			Expect(resolver.CheckRegistered(ctx, workspaceID, "BCS-K8S-00001")).To(Succeed())
-			err := resolver.CheckRegistered(ctx, workspaceID, "BCS-K8S-00002")
+			Expect(cluster.CheckRegisteredIfRequired(ctx, clusterMgr, "BCS-K8S-00001")).To(Succeed())
+			err := cluster.CheckRegisteredIfRequired(ctx, clusterMgr, "BCS-K8S-00002")
 			Expect(errors.Is(err, cluster.ErrClusterNotRegistered)).To(BeTrue())
 		})
 	})

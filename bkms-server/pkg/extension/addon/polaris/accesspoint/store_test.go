@@ -28,7 +28,6 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -89,35 +88,35 @@ var _ = Describe("AccessPointMeta", func() {
 	})
 })
 
-var _ = Describe("binding.Meta", func() {
+var _ = Describe("BindingMeta", func() {
 	var (
 		ctx         context.Context
-		bindStore   *binding.Store
+		bindStore   *accesspoint.BindingStore
 		workspaceID string
 	)
 
 	BeforeEach(func() {
 		ctx = testutil.NewDefaultTenantContext()
-		bindStore = testutil.NewStore(GinkgoT(), binding.Meta)
+		bindStore = testutil.NewStore(GinkgoT(), accesspoint.BindingMeta)
 		workspaceID = "ws-" + stringx.Random(8)
 	})
 
 	AfterEach(func() {
-		Expect(testutil.CleanupMetaColl(binding.Meta)).To(Succeed())
+		Expect(testutil.CleanupMetaColl(accesspoint.BindingMeta)).To(Succeed())
 	})
 
 	It("should allow a cluster to be bound only once in a workspace", func() {
-		newBinding := func(wsID, accessPointID string) *binding.ClusterBinding {
-			return &binding.ClusterBinding{
+		binding := func(wsID, accessPointID string) *accesspoint.PolarisClusterBinding {
+			return &accesspoint.PolarisClusterBinding{
 				WorkspaceID: wsID, ClusterID: "BCS-K8S-00001", AccessPointID: accessPointID,
 			}
 		}
-		Expect(bindStore.Create(ctx, newBinding(workspaceID, "ap-1"))).To(Succeed())
+		Expect(bindStore.Create(ctx, binding(workspaceID, "ap-1"))).To(Succeed())
 
-		err := bindStore.Create(ctx, newBinding(workspaceID, "ap-2"))
-		Expect(err).To(MatchError(binding.ErrExists))
+		err := bindStore.Create(ctx, binding(workspaceID, "ap-2"))
+		Expect(err).To(MatchError(accesspoint.ErrBindingExists))
 
 		// 不做跨空间唯一
-		Expect(bindStore.Create(ctx, newBinding(workspaceID+"-other", "ap-3"))).To(Succeed())
+		Expect(bindStore.Create(ctx, binding(workspaceID+"-other", "ap-3"))).To(Succeed())
 	})
 })

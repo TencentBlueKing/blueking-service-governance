@@ -106,3 +106,21 @@ type ConnectivityResult struct {
 	// CheckedAt 测试时间
 	CheckedAt time.Time `bson:"checkedAt"`
 }
+
+// PolarisClusterBinding 集群与北极星接入点的绑定，一个空间内每个集群至多绑定一个接入点
+type PolarisClusterBinding struct {
+	ID bson.ObjectID `bson:"_id,omitempty"`
+	// TenantID 所属租户，由 store 层自动写入
+	TenantID string `json:"-" bson:"tenantID"`
+	// WorkspaceID 所属工作空间 ID
+	WorkspaceID string `bson:"workspaceID"`
+	// ClusterID BCS 集群 ID
+	ClusterID string `bson:"clusterID"`
+	// AccessPointID 绑定的空间自建接入点 ID。允许绑定时平台托管接入点不可用，因此这里不会是 PlatformID
+	AccessPointID string `bson:"accessPointID"`
+
+	Creator   string    `bson:"creator"`
+	CreatedAt time.Time `bson:"createdAt"`
+	Updater   string    `bson:"updater"`
+	UpdatedAt time.Time `bson:"updatedAt"`
+}

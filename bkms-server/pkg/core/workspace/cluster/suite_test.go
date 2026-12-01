@@ -55,10 +55,10 @@ func setBCSConfig(cfg config.BCSConfig) {
 }
 
 // bcsConfig 返回平台 Token 为 platform-token 的 BCS 配置
-func bcsConfig(allowWorkspaceClusterTokens bool) config.BCSConfig {
+func bcsConfig(clusterTokenSource string) config.BCSConfig {
 	return config.BCSConfig{
-		Token:                       "platform-token", //nolint:gosec // G101: 测试用的假 Token
-		AllowWorkspaceClusterTokens: allowWorkspaceClusterTokens,
+		Token:              "platform-token", //nolint:gosec // G101: 测试用的假 Token
+		ClusterTokenSource: clusterTokenSource,
 	}
 }
 

@@ -101,7 +101,7 @@ func NewWebServerCmd() *cobra.Command {
 			storereg.Init(ctx)
 			reg := storereg.G()
 			// 集群 API 按空间解析集群 Token（必须在 store 初始化之后）
-			cluster.SetTokenResolver(wscluster.NewResolver(reg.DB).ResolveToken)
+			cluster.SetTokenResolver(wscluster.NewTokenProvider(reg.DB).GetToken)
 			router, err := server.RegisterRouter(ctx, *cfg, cmd.Name())
 			if err != nil {
 				return err

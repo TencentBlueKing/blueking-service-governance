@@ -36,7 +36,7 @@ type TokenStore = store.GenericStore[ClusterToken]
 // - 唯一：workspaceID + fingerprint，约束空间内 Token 不重复，同时支撑按空间列出 Token
 // - 部分唯一：workspaceID + isDefault（仅 isDefault=true），约束空间内至多一个默认 Token
 //
-// 两个唯一索引共用 Duplicate 错误，写入方按写入的字段区分冲突来源，见 Manager
+// 两个唯一索引共用 Duplicate 错误，写入方按写入的字段区分冲突来源，见 WorkspaceTokenMgr
 var TokenMeta = store.Meta[ClusterToken]{
 	Collection:   "cluster_tokens",
 	TenantScoped: true,
@@ -46,10 +46,10 @@ var TokenMeta = store.Meta[ClusterToken]{
 	Decode:       []func(*ClusterToken) error{decryptToken},
 }
 
-// WorkspaceClusterStore 集群接入记录存储
+// WorkspaceClusterStore 空间集群存储
 type WorkspaceClusterStore = store.GenericStore[WorkspaceCluster]
 
-// WorkspaceClusterMeta 集群接入记录的存储元数据。
+// WorkspaceClusterMeta 空间集群的存储元数据。
 //
 // 索引（由 golang-migrate 维护）：
 // - 唯一：workspaceID + clusterID，约束空间内一个集群至多接入一次；不做跨空间唯一
@@ -61,7 +61,7 @@ var WorkspaceClusterMeta = store.Meta[WorkspaceCluster]{
 	Duplicate:    ErrWorkspaceClusterExists,
 }
 
-// InWorkspace 匹配空间内的文档，Token 与接入记录集合通用
+// InWorkspace 匹配空间内的文档，Token 与空间集群集合通用
 func InWorkspace(workspaceID string) store.Opt {
 	return store.Where("workspaceID", workspaceID)
 }
@@ -85,13 +85,17 @@ func DefaultToken(workspaceID string) store.Opt {
 	return store.Combine(InWorkspace(workspaceID), store.Where("isDefault", true))
 }
 
-// ByCluster 匹配空间内指定集群的接入记录
+// ByCluster 匹配指定的空间集群
 func ByCluster(workspaceID, clusterID string) store.Opt {
 	return store.Combine(InWorkspace(workspaceID), store.Where("clusterID", clusterID))
 }
 
-// ByToken 匹配空间内使用指定 Token 的接入记录
+// ByToken 匹配使用指定 Token 的空间集群。
+// tokenID 为合法 ObjectID 时按小写匹配：空间集群保存的是小写 ID，调用方传入的大小写不影响结果
 func ByToken(workspaceID, tokenID string) store.Opt {
+	if objID, err := bson.ObjectIDFromHex(tokenID); err == nil {
+		tokenID = objID.Hex()
+	}
 	return store.Combine(InWorkspace(workspaceID), store.Where("tokenID", tokenID))
 }
 

@@ -32,7 +32,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -86,7 +85,7 @@ type ListResult struct {
 type Manager struct {
 	db           *mongo.Database
 	accessPoints *AccessPointStore
-	bindings     *binding.Store
+	bindings     *BindingStore
 }
 
 // NewManager 创建 Manager
@@ -94,7 +93,7 @@ func NewManager(db *mongo.Database) *Manager {
 	return &Manager{
 		db:           db,
 		accessPoints: store.Of(db, AccessPointMeta),
-		bindings:     store.Of(db, binding.Meta),
+		bindings:     store.Of(db, BindingMeta),
 	}
 }
 
@@ -104,13 +103,13 @@ func (m *Manager) List(ctx context.Context, workspaceID string) (*ListResult, er
 	if err != nil {
 		return nil, errors.Wrapf(err, "list polaris access points of workspace %s", workspaceID)
 	}
-	bindings, err := m.bindings.List(ctx, binding.InWorkspace(workspaceID), store.SelectFields("accessPointID"))
+	bindings, err := m.bindings.List(ctx, InWorkspace(workspaceID), store.SelectFields("accessPointID"))
 	if err != nil {
 		return nil, errors.Wrapf(err, "list polaris cluster bindings of workspace %s", workspaceID)
 	}
 	return &ListResult{
 		AccessPoints: aps,
-		BoundClusterCounts: lo.CountValuesBy(bindings, func(b binding.ClusterBinding) string {
+		BoundClusterCounts: lo.CountValuesBy(bindings, func(b PolarisClusterBinding) string {
 			return b.AccessPointID
 		}),
 	}, nil
@@ -118,7 +117,7 @@ func (m *Manager) List(ctx context.Context, workspaceID string) (*ListResult, er
 
 // CountBoundClusters 返回空间内绑定到指定接入点的集群数量
 func (m *Manager) CountBoundClusters(ctx context.Context, workspaceID, accessPointID string) (int, error) {
-	n, err := m.bindings.Count(ctx, binding.ByAccessPoint(workspaceID, accessPointID))
+	n, err := m.bindings.Count(ctx, ByAccessPoint(workspaceID, accessPointID))
 	if err != nil {
 		return 0, errors.Wrapf(err, "count clusters bound to polaris access point %s", accessPointID)
 	}
@@ -228,7 +227,7 @@ func (m *Manager) Delete(
 	}
 
 	// 引用方保存的是小写 hex，请求中的 id 可能是大写；字符串匹配区分大小写，查引用必须用 p.ID.Hex()
-	bindings, err := m.bindings.List(ctx, binding.ByAccessPoint(workspaceID, p.ID.Hex()), store.Asc("clusterID"))
+	bindings, err := m.bindings.List(ctx, ByAccessPoint(workspaceID, p.ID.Hex()), store.Asc("clusterID"))
 	if err != nil {
 		return nil, errors.Wrapf(err, "list clusters bound to polaris access point %s", id)
 	}
@@ -238,7 +237,7 @@ func (m *Manager) Delete(
 	}
 	if len(bindings) > 0 || len(usages) > 0 {
 		return nil, &AccessPointInUseError{
-			ClusterIDs: lo.Map(bindings, func(b binding.ClusterBinding, _ int) string { return b.ClusterID }),
+			ClusterIDs: lo.Map(bindings, func(b PolarisClusterBinding, _ int) string { return b.ClusterID }),
 			Configs:    usages,
 		}
 	}

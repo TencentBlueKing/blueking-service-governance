@@ -29,12 +29,12 @@ import (
 const platformToken = "platform-token" //nolint:gosec // G101: 测试用的假 Token
 
 // useBCSConfig 在当前用例内使用指定的全局配置与 Token 解析函数，用例结束后恢复
-func useBCSConfig(baseURL string, allowWorkspaceClusterTokens bool, resolver cluster.TokenResolver) {
+func useBCSConfig(baseURL, clusterTokenSource string, resolver cluster.TokenResolver) {
 	origin := config.G
 	config.G = &config.Config{BCS: config.BCSConfig{
-		BaseUrl:                     baseURL,
-		Token:                       platformToken,
-		AllowWorkspaceClusterTokens: allowWorkspaceClusterTokens,
+		BaseUrl:            baseURL,
+		Token:              platformToken,
+		ClusterTokenSource: clusterTokenSource,
 	}}
 	cluster.SetTokenResolver(resolver)
 	DeferCleanup(func() {
@@ -44,13 +44,13 @@ func useBCSConfig(baseURL string, allowWorkspaceClusterTokens bool, resolver clu
 }
 
 var _ = Describe("NewConfig", func() {
-	It("does not carry the platform token when workspace cluster tokens are enabled", func() {
-		useBCSConfig("https://bcs.example.com", true, nil)
+	It("does not carry the platform token when the cluster token source is workspace", func() {
+		useBCSConfig("https://bcs.example.com", config.ClusterTokenSourceWorkspace, nil)
 		Expect(cluster.NewConfig("BCS-K8S-00001").Rest.BearerToken).To(BeEmpty())
 	})
 
-	It("carries the platform token when workspace cluster tokens are disabled", func() {
-		useBCSConfig("https://bcs.example.com", false, nil)
+	It("carries the platform token when the cluster token source is platform", func() {
+		useBCSConfig("https://bcs.example.com", config.ClusterTokenSourcePlatform, nil)
 		Expect(cluster.NewConfig("BCS-K8S-00001").Rest.BearerToken).To(Equal(platformToken))
 	})
 })

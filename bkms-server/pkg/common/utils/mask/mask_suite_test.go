@@ -16,16 +16,16 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package cluster
+package mask_test
 
 import (
-	"go.uber.org/fx"
+	"testing"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/database"
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
-// FxModule 提供空间集群接入与 Token 管理 Manager、运行时解析器 Resolver
-var FxModule = fx.Module("workspace-cluster",
-	database.PrivateFxModule,
-	fx.Provide(NewManager, NewResolver),
-)
+func TestMask(t *testing.T) {
+	RegisterFailHandler(Fail)
+	RunSpecs(t, "Mask Suite")
+}

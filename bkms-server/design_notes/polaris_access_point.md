@@ -93,7 +93,7 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
 
 ### 4.2 开关打开时集群必须显式绑定
 
-允许空间自建接入点时，集群只能使用绑定的自建接入点，`binding.ClusterBinding.AccessPointID` 不会是 `platform`。
+允许空间自建接入点时，集群只能使用绑定的自建接入点，`PolarisClusterBinding.AccessPointID` 不会是 `platform`。
 未绑定的集群没有托底，`ResolveByCluster` 直接返回 `ErrClusterNotBound`，
 避免管理员解绑后集群悄悄换到另一个北极星。集群绑定视图与环境的 `polarisAccessPointID` 在未绑定时都为空。
 
@@ -114,6 +114,13 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
 传给删除逻辑：`addon/polaris` 依赖本包，本包不能直接调用它；`accesspoint/handler` 引用 `addon/polaris` 不构成循环。
 相反方向不需要限制：配置固定在接入点上，生效环境为空时换绑原来的集群不会影响配置后续的操作。
 
+### 4.4 移除空间集群要先解绑
+
+集群从空间移除后，它的绑定记录不会出现在集群绑定视图中，却仍会阻止删除接入点。
+因此 `binding` 包向 `workspace/cluster` 注册 `PreRemoveHook`（`polaris.check_cluster_binding`），
+集群仍绑定接入点时返回 `cluster.ClusterInUseError{PolarisBound: true}`，需先解绑再移除。
+检查由本模块注册而不是由 `workspace/cluster` 直接查询绑定，核心模块不依赖北极星。
+
 ## 5. 数据模型
 
 两个集合都是租户集合（`TenantScoped: true`），索引见迁移 `000028_polaris_access_points_idx`。
@@ -122,7 +129,7 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
 | 集合 | 模型 | 索引 |
 | --- | --- | --- |
 | `polaris_access_points` | `PolarisAccessPoint` | 唯一 `workspaceID + name` |
-| `polaris_cluster_bindings` | `binding.ClusterBinding` | 唯一 `workspaceID + clusterID`（不做跨空间唯一）；`workspaceID + accessPointID` |
+| `polaris_cluster_bindings` | `PolarisClusterBinding` | 唯一 `workspaceID + clusterID`（不做跨空间唯一）；`workspaceID + accessPointID` |
 
 - 自建接入点的 Token 选填，通过 store 的 Encode/Decode 钩子用 `crypto.AESEncrypt` 加密存储。
   Token 只写入 `PolarisConfig` CR，不放进 operator 安装参数，不注入 Pod；更换 Token 下次部署生效。
