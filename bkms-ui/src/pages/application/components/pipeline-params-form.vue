@@ -47,6 +47,7 @@
   import { onMounted, ref, watch } from 'vue';
 
   import { Form } from 'bkui-vue';
+  import { readBluekingLanguage } from '~/common/language';
   import DefaultValueInput from '~/components/default-value-input.vue';
 
   import type { BkCIPipelineVariableOutput } from '~/@types/v1/bkintegrations-bkci';
@@ -65,12 +66,6 @@
   const form = ref<Record<string, number | string>>({});
   const key = ref(0);
 
-  /** 读取蓝鲸语言 cookie（blueking_language），缺省 zh-cn */
-  function getBluekingLanguage() {
-    const match = document.cookie.match(/(?:^|;\s*)blueking_language=([^;]*)/);
-    return decodeURIComponent(match?.[1]?.trim() || 'zh-cn');
-  }
-
   /**
    * 流水线参数表单项 label：有 id 与 name 时拼成「id（name）」样式。
    * id 与 name 完全相同时只展示 id，避免重复；
@@ -83,7 +78,7 @@
     if (item.id === item.name) {
       return item.id;
     }
-    return getBluekingLanguage() === 'zh-cn' ? `${item.id}（${item.name}）` : `${item.id}(${item.name})`;
+    return readBluekingLanguage() === 'zh-cn' ? `${item.id}（${item.name}）` : `${item.id}(${item.name})`;
   }
 
   const initForm = () => {

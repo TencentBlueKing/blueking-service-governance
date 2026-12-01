@@ -1445,7 +1445,7 @@
           message: t('当前配置已被他人更新。为避免数据被覆盖，请刷新页面获取最新版本后重新编辑。'),
         });
       } else {
-        Message({ theme: 'error', message: t('保存失败，请稍后重试') });
+        showApiErrorMessage(error);
       }
       return;
     } finally {

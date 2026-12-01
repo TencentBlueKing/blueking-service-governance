@@ -97,8 +97,10 @@ interceptors.response.use(
       return Promise.reject(new Error('Unauthorized'));
     }
 
-    // 无权限
+    // 无权限。后端 message 已随语言返回；没有 message 时再用前端词条。
     if (response.status === 403) {
+      const permissionMessage = res?.error?.message || window.i18n.t('无权限');
+      // 默认请求仍提示无权限；权限检查页可关闭统一提示，避免和页面内容重复。
       config.interceptorErr &&
         Message({
           theme: 'error',
@@ -110,7 +112,7 @@ interceptors.response.use(
           ],
           message: {
             code: response.status,
-            overview: appendTraceId(res?.error?.message || window.i18n.t('请求异常'), traceId),
+            overview: appendTraceId(permissionMessage, traceId),
             suggestion: '',
             type: 'json',
             details: appendTraceIdToDetails(res?.error || {}, traceId),

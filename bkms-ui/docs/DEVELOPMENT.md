@@ -169,7 +169,7 @@ pnpm typecheck
 ## 9. 国际化
 
 - 语言文件：`locales/zh-CN.yml`、`locales/en-US.yml`
-- 默认语言：`zh-CN`
+- 启动时读取 cookie `blueking_language`：`zh-cn` 加载 `zh-CN`，`en` 加载 `en-US`。cookie 缺省或无法识别时使用中文。页面 `lang` 写成蓝鲸 tag `zh-cn` / `en`。
 - 使用方式：
   ```ts
   // 模板中

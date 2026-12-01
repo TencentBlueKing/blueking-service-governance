@@ -2551,3 +2551,7 @@ BSCP: BSCP
 '移除后，新建环境时不能再选择这个集群。': 'This cluster will no longer be available when creating an environment.'
 '空间还没有接入集群，请先到「空间设置 - 集群管理」接入集群。': 'No clusters are connected to this workspace. Go to Space Settings > Cluster Management to connect one.'
 '去接入': 'Connect now'
+无权限: No permission
+'{0}小时': '{0} hr'
+'{0}分': '{0} min'
+'{0}秒': '{0} sec'
