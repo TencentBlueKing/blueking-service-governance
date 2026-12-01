@@ -513,13 +513,12 @@
   color: var(--bkms-text-disabled);
 }
 
-.bkms-themed .bk-input--prefix-area,
-.bkms-themed .bk-input--suffix-area {
-  border-right: 1px solid var(--bkms-line-input);
+.bkms-themed .bk-input--prefix-area {
+  border-right-color: var(--bkms-line-input);
 }
 
 .bkms-themed .bk-input--suffix-area {
-  border-left: 1px solid var(--bkms-line-input);
+  border-left-color: var(--bkms-line-input);
 }
 
 .bkms-themed .bk-input.is-simplicity {

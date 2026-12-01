@@ -358,8 +358,9 @@ function scanDist(file, patchesMap, trackUnassigned) {
         ? { value: d.value.replace(/currentColor/g, 'currentcolor'), comment: '原值保留', pendingHexes: [] }
         : rewriteValue(d.value, d.prop);
       if (!r) continue;
-      // 后出现的同名 prop 覆盖值，但不改变首次出现位置：简写 / 长属性混排的级联顺序由源码顺序决定
-      if (!entry.decls.has(d.prop)) entry.order.push(d.prop);
+      // 简写 / 长属性混排时「后出现的声明覆盖前面」依赖源码顺序：每次出现都追加，
+      // 输出时只保留该 prop 的最后一项，才能正确表达 border → border-left → border 的覆盖关系
+      entry.order.push(d.prop);
       entry.decls.set(d.prop, r);
     }
   }
@@ -453,16 +454,24 @@ for (const kebab of [...new Set([...patches.keys(), ...literalPatches.keys()])].
     '/* 值策略：能对上令牌的写 var(--bkms-*)；未收录的保留原色值。重跑按「令牌 + 行尾原值注释」重建，手改无效 */',
     '',
   ];
+  // 每个 prop 只保留源码最后一次出现的位置：前面的同名声明被覆盖，不应再输出
+  const lastPositions = order => {
+    const last = new Map();
+    order.forEach((prop, i) => last.set(prop, i));
+    return new Set(last.values());
+  };
   let varRuleCount = 0;
   let varDeclCount = 0;
   for (const { selector, media, decls, order } of varBucket?.values() ?? []) {
     if (decls.size === 0) continue;
+    const keep = lastPositions(order);
     const pad = media ? '  ' : '';
     if (media) lines.push(`${media} {`);
     lines.push(`${pad}${scopeSelector(selector, pad)} {`);
     let narrowed = false;
     let declIdx = 0;
-    for (const prop of order) {
+    for (const [i, prop] of order.entries()) {
+      if (!keep.has(i)) continue;
       const r = decls.get(prop);
       const narrow = narrowDecl(selector, prop, r);
       if (narrow && !narrowed) {
@@ -489,7 +498,11 @@ for (const kebab of [...new Set([...patches.keys(), ...literalPatches.keys()])].
   let litDeclCount = 0;
   for (const { selector, media, decls, order } of litBucket?.values() ?? []) {
     const varEntry = varBucket?.get(`${media ?? ''}::${selector}`);
-    const fresh = order.filter(prop => !varEntry?.decls.has(prop)).map(prop => [prop, decls.get(prop)]);
+    const keep = lastPositions(order);
+    const fresh = order
+      .map((prop, i) => ({ prop, i }))
+      .filter(({ prop, i }) => keep.has(i) && !varEntry?.decls.has(prop))
+      .map(({ prop }) => [prop, decls.get(prop)]);
     if (fresh.length === 0) continue;
     const pad = media ? '  ' : '';
     if (media) litLines.push(`${media} {`);
