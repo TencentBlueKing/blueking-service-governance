@@ -101,10 +101,15 @@ const RADIUS_HINTS = [
  * 无条件项、不同三元之间、以及顶层三元的不同条件都可能共存。
  */
 function branchesMayCoexist(a, b) {
-  if (a === b || !a || !b) return true;
+  if (!a || !b) return true;
+  // 嵌套三元保守跳过：所有 token 共享 skip 组，恒判不共存
+  if (a.startsWith('skip') && b.startsWith('skip')) return false;
+  if (a === b) return true;
   const groupOf = s => {
     const id = s.match(/^(arr|top)(\d+):/);
     if (id) return { group: `${id[1]}${id[2]}`, dir: s.slice(id[0].length) };
+    // 嵌套三元保守跳过：每个 token 独享一个 group，永不判为叠加
+    if (s.startsWith('skip')) return { group: s, dir: '' };
     const obj = s.match(/^obj:(.+)$/);
     if (obj) return { group: 'obj', dir: obj[1] };
     return { group: '', dir: s };
@@ -489,6 +494,35 @@ function declarationSpanOf(source, span) {
   return { start, length: end - start };
 }
 
+/**
+ * :class 表达式里各 token 所在的互斥分支：
+ * 三元 then/else、对象里条件互为取反的两个 key 不会同时生效，不按叠加报。
+ * 其余条件（含不同条件文本）都可能同时为真，一律保持同分支告警。
+ * getText 带 HTML 属性外层引号，先剥掉再按 JS 表达式解析。
+ */
+/** 顶层是否出现多个 ?：嵌套三元无法用单个冒号配对，分支判定不可靠 */
+function hasNestedTernary(text) {
+  let count = 0;
+  let depth = 0;
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      quote = c;
+      continue;
+    }
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === '?' && depth === 0 && ++count > 1) return true;
+  }
+  return false;
+}
+
 /** 节点是否位于 :class 绑定表达式内——绑定层统一检查，字面量层跳过 */
 function isInsideClassBinding(node) {
   let p = node.parent;
@@ -500,12 +534,6 @@ function isInsideClassBinding(node) {
   return false;
 }
 
-/**
- * :class 表达式里各 token 所在的互斥分支：
- * 三元 then/else、对象里条件互为取反的两个 key 不会同时生效，不按叠加报。
- * 其余条件（含不同条件文本）都可能同时为真，一律保持同分支告警。
- * getText 带 HTML 属性外层引号，先剥掉再按 JS 表达式解析。
- */
 function makeBranchKeyOf(text) {
   const wrapped = text.length >= 2 && (text[0] === '"' || text[0] === "'") && text.at(-1) === text[0];
   const expr = wrapped ? text.slice(1, -1) : text;
@@ -521,16 +549,17 @@ function makeBranchKeyOf(text) {
     const ternaries = [];
     for (const item of items) {
       const q = topLevelIndex(item.text, '?');
-      if (q >= 0) {
-        const c = topLevelIndex(item.text.slice(q + 1), ':');
-        ternaries.push({
-          id: ternaries.length,
-          start: open + 1 + item.start,
-          length: item.text.length,
-          question: q,
-          colon: c < 0 ? -1 : q + 1 + c,
-        });
-      }
+      if (q < 0) continue;
+      // 嵌套三元的 ? / : 在同一括号深度，配不对就会把内层 else 误当外层 else
+      if (hasNestedTernary(item.text)) return () => 'skip';
+      const c = topLevelIndex(item.text.slice(q + 1), ':');
+      ternaries.push({
+        id: ternaries.length,
+        start: open + 1 + item.start,
+        length: item.text.length,
+        question: q,
+        colon: c < 0 ? -1 : q + 1 + c,
+      });
     }
     if (ternaries.length) {
       return start => {
@@ -579,6 +608,7 @@ function makeBranchKeyOf(text) {
   }
   const question = topLevelIndex(expr, '?');
   if (question >= 0) {
+    if (hasNestedTernary(expr)) return () => 'skip';
     const colonOffset = topLevelIndex(expr.slice(question + 1), ':');
     const colon = colonOffset < 0 ? -1 : question + 1 + colonOffset;
     const thenKey = 'top0:then';

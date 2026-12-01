@@ -350,7 +350,7 @@ function scanDist(file, patchesMap, trackUnassigned) {
     if (!patchesMap.has(owner)) patchesMap.set(owner, new Map());
     const bucket = patchesMap.get(owner);
     const key = `${rule.media ?? ''}::${rule.selector}`;
-    if (!bucket.has(key)) bucket.set(key, { selector: rule.selector, media: rule.media, decls: new Map() });
+    if (!bucket.has(key)) bucket.set(key, { selector: rule.selector, media: rule.media, decls: new Map(), order: [] });
     const entry = bucket.get(key);
     for (const d of effective) {
       scannedDecls++;
@@ -358,7 +358,9 @@ function scanDist(file, patchesMap, trackUnassigned) {
         ? { value: d.value.replace(/currentColor/g, 'currentcolor'), comment: '原值保留', pendingHexes: [] }
         : rewriteValue(d.value, d.prop);
       if (!r) continue;
-      entry.decls.set(d.prop, r); // 后出现的同名 prop 覆盖（与级联一致）
+      // 后出现的同名 prop 覆盖值，但不改变首次出现位置：简写 / 长属性混排的级联顺序由源码顺序决定
+      if (!entry.decls.has(d.prop)) entry.order.push(d.prop);
+      entry.decls.set(d.prop, r);
     }
   }
 }
@@ -453,14 +455,15 @@ for (const kebab of [...new Set([...patches.keys(), ...literalPatches.keys()])].
   ];
   let varRuleCount = 0;
   let varDeclCount = 0;
-  for (const { selector, media, decls } of varBucket?.values() ?? []) {
+  for (const { selector, media, decls, order } of varBucket?.values() ?? []) {
     if (decls.size === 0) continue;
     const pad = media ? '  ' : '';
     if (media) lines.push(`${media} {`);
     lines.push(`${pad}${scopeSelector(selector, pad)} {`);
     let narrowed = false;
     let declIdx = 0;
-    for (const [prop, r] of decls) {
+    for (const prop of order) {
+      const r = decls.get(prop);
       const narrow = narrowDecl(selector, prop, r);
       if (narrow && !narrowed) {
         if (declIdx > 0) lines.push('');
@@ -484,9 +487,9 @@ for (const kebab of [...new Set([...patches.keys(), ...literalPatches.keys()])].
   const litLines = [];
   let litRuleCount = 0;
   let litDeclCount = 0;
-  for (const { selector, media, decls } of litBucket?.values() ?? []) {
+  for (const { selector, media, decls, order } of litBucket?.values() ?? []) {
     const varEntry = varBucket?.get(`${media ?? ''}::${selector}`);
-    const fresh = [...decls].filter(([prop]) => !varEntry?.decls.has(prop));
+    const fresh = order.filter(prop => !varEntry?.decls.has(prop)).map(prop => [prop, decls.get(prop)]);
     if (fresh.length === 0) continue;
     const pad = media ? '  ' : '';
     if (media) litLines.push(`${media} {`);

@@ -1710,4 +1710,12 @@ describe('rule: no-stacked-radius', () => {
     const code = `<template><div :class="['rounded-bkms-card', ok ? 'rounded-bkms-field' : '']" /></template>`;
     expect(verifyRule(code, 'theme/no-stacked-radius')).toHaveLength(1);
   });
+
+  it(':class 嵌套三元的各分支互斥，不误报叠加', () => {
+    const code = `<template><div :class="outer ? inner ? 'rounded-bkms-card' : 'rounded-bkms-field' : 'rounded-bkms-menu'" /></template>`;
+    expect(verifyRule(code, 'theme/no-stacked-radius')).toEqual([]);
+
+    const array = `<template><div :class="[outer ? inner ? 'rounded-bkms-card' : 'rounded-bkms-field' : 'rounded-bkms-menu']" /></template>`;
+    expect(verifyRule(array, 'theme/no-stacked-radius')).toEqual([]);
+  });
 });
