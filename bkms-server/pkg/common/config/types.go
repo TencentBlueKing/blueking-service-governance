@@ -231,6 +231,30 @@ type PolarisConfig struct {
 	AllowWorkspaceAccessPoints bool
 }
 
+// 代码源的托管平台类型（spec），决定协议与认证方式。
+// 以后支持 bare_svn、github、gitlab 等时，平台地址与 OAuth 应用配置在代码源的独立子项中
+const (
+	// SourceProviderSpecBareGit 任意 Git 仓库，账号密码可选，凭证由 bkms 持有
+	SourceProviderSpecBareGit = "bare_git"
+	// SourceProviderSpecBkCIGit 通过蓝盾 OAuth 授权访问的 Git 仓库，凭证由蓝盾持有
+	SourceProviderSpecBkCIGit = "bkci_git"
+)
+
+// LegacySourceProviderName 代码库配置 type 的历史取值，用作bkci_git 方式的名称以兼容旧客户端
+const LegacySourceProviderName = "TGit"
+
+// SourceProviderConfig 代码源：接入的一个代码托管服务
+type SourceProviderConfig struct {
+	// Name 名称，唯一，即代码库配置的 type
+	Name string `validate:"required,max=32,excludesall= /"`
+	// Spec 托管平台类型
+	Spec string `validate:"required,oneof=bare_git bkci_git"`
+	// Label 展示名
+	Label string `validate:"required,max=64"`
+	// Enabled 是否启用
+	Enabled bool
+}
+
 // --------------------------- 基础设施依赖 ---------------------------
 
 // MongoConfig 数据库配置
@@ -492,6 +516,8 @@ type Config struct {
 	CMDB TxCMDBConfig
 	// 北极星 SDK 配置
 	Polaris PolarisConfig
+	// SourceProviders 代码源，至少启用一个
+	SourceProviders []SourceProviderConfig
 
 	// --------------------------- 基础设施依赖 ---------------------------
 	// 数据库配置

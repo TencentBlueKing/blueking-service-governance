@@ -19361,6 +19361,118 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{workspaceID}/code-repositories/connectivity-test": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "校验能否访问仓库，不保存代码库",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "code-repositories"
+                ],
+                "summary": "测试代码库连通性",
+                "operationId": "TestCodeRepositoryConnectivity",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "代码库配置",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.ConnectivityTestInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.EmptyOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/code-repositories/refs": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "查询未保存代码库的分支或 Tag，已保存的使用 bkci-repositories/branches、tags",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "code-repositories"
+                ],
+                "summary": "查询代码库分支或 Tag",
+                "operationId": "ListCodeRepositoryRefs",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "代码库配置与查询条件",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListRefsInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListRefsOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{workspaceID}/components": {
             "get": {
                 "security": [
@@ -20798,7 +20910,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/serializer.ConnectivityTestInput"
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_addon_polaris_accesspoint_serializer.ConnectivityTestInput"
                         }
                     }
                 ],
@@ -23845,6 +23957,43 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.ConnectivityTestInput": {
+            "type": "object",
+            "required": [
+                "repoURL",
+                "type"
+            ],
+            "properties": {
+                "password": {
+                    "description": "仓库密码，仅 bare_git 方式使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoAlias": {
+                    "description": "代码库别名，仅bkci_git 方式使用",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoURL": {
+                    "description": "仓库 HTTP(S) 地址",
+                    "type": "string",
+                    "maxLength": 512
+                },
+                "type": {
+                    "description": "代码源名称，即配置 sourceProviders 中的 name",
+                    "type": "string",
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 方式使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
+                }
+            }
+        },
+        "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.EmptyOutput": {
+            "type": "object"
+        },
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_env_serializer.EmptyOutput": {
             "type": "object"
         },
@@ -23944,6 +24093,34 @@ const docTemplate = `{
         },
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_addon_gpa_serializer.EmptyOutput": {
             "type": "object"
+        },
+        "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_addon_polaris_accesspoint_serializer.ConnectivityTestInput": {
+            "type": "object",
+            "required": [
+                "clientHosts",
+                "consoleURL"
+            ],
+            "properties": {
+                "clientHosts": {
+                    "description": "客户端地址",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "consoleURL": {
+                    "description": "北极星控制台地址",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "已有接入点的 ID",
+                    "type": "string"
+                },
+                "token": {
+                    "description": "北极星鉴权 Token",
+                    "type": "string"
+                }
+            }
         },
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_component_serializer.EmptyOutput": {
             "type": "object"
@@ -27290,34 +27467,6 @@ const docTemplate = `{
                             "$ref": "#/definitions/accesspoint.FailureReason"
                         }
                     ]
-                }
-            }
-        },
-        "serializer.ConnectivityTestInput": {
-            "type": "object",
-            "required": [
-                "clientHosts",
-                "consoleURL"
-            ],
-            "properties": {
-                "clientHosts": {
-                    "description": "客户端地址",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "consoleURL": {
-                    "description": "北极星控制台地址",
-                    "type": "string"
-                },
-                "id": {
-                    "description": "已有接入点的 ID",
-                    "type": "string"
-                },
-                "token": {
-                    "description": "北极星鉴权 Token",
-                    "type": "string"
                 }
             }
         },
@@ -32491,6 +32640,83 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ListRefsInput": {
+            "type": "object",
+            "required": [
+                "kind",
+                "page",
+                "pageSize",
+                "repoURL",
+                "type"
+            ],
+            "properties": {
+                "kind": {
+                    "description": "引用类型：branch 分支 / tag Tag",
+                    "type": "string",
+                    "enum": [
+                        "branch",
+                        "tag"
+                    ]
+                },
+                "page": {
+                    "description": "页码，最小为 1",
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "pageSize": {
+                    "description": "每页数量",
+                    "type": "integer",
+                    "enum": [
+                        5,
+                        10,
+                        20,
+                        50,
+                        100
+                    ]
+                },
+                "password": {
+                    "description": "仓库密码，仅 bare_git 方式使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoAlias": {
+                    "description": "代码库别名，仅bkci_git 方式使用",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoURL": {
+                    "description": "仓库 HTTP(S) 地址",
+                    "type": "string",
+                    "maxLength": 512
+                },
+                "search": {
+                    "description": "名称关键字，忽略大小写",
+                    "type": "string",
+                    "maxLength": 128
+                },
+                "type": {
+                    "description": "代码源名称，即配置 sourceProviders 中的 name",
+                    "type": "string",
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 方式使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
+                }
+            }
+        },
+        "serializer.ListRefsOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.RefOutput"
+                    }
+                }
+            }
+        },
         "serializer.ListReleaseStrategiesOutput": {
             "type": "object",
             "properties": {
@@ -35109,6 +35335,23 @@ const docTemplate = `{
                 },
                 "workspaceID": {
                     "description": "工作空间 ID",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.RefOutput": {
+            "type": "object",
+            "properties": {
+                "linkUrl": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "sha": {
                     "type": "string"
                 }
             }

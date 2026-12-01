@@ -28,6 +28,7 @@ import (
 
 	"github.com/go-playground/validator/v10"
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 	"github.com/spf13/viper"
 )
 
@@ -115,16 +116,42 @@ func Load(ctx context.Context, cfgFile string) (*Config, error) {
 		return nil, errors.New("account.authBaseURL is required unless backendType is bk_token and ssmBaseURL is set")
 	}
 
+	if err := validate.Struct(cfg.FeatureIntegrations); err != nil {
+		return nil, errors.Wrap(err, "validate FeatureIntegrationsConfig")
+	}
+
 	if err := validateBkLoginDependencies(&cfg); err != nil {
 		return nil, err
 	}
 	if err := validateTenantDependencies(&cfg); err != nil {
 		return nil, err
 	}
+	if err := ValidateSourceProviders(cfg.SourceProviders); err != nil {
+		return nil, errors.Wrap(err, "validate sourceProviders")
+	}
 
 	// 设置全局环境变量
 	G = &cfg
 	return &cfg, nil
+}
+
+// ValidateSourceProviders 校验代码源：至少一个、名称唯一、至少启用一个
+func ValidateSourceProviders(providers []SourceProviderConfig) error {
+	if len(providers) == 0 {
+		return errors.New("at least one source provider is required")
+	}
+	for _, p := range providers {
+		if err := validate.Struct(p); err != nil {
+			return errors.Wrapf(err, "source provider %s", p.Name)
+		}
+	}
+	if dup := lo.FindDuplicatesBy(providers, func(p SourceProviderConfig) string { return p.Name }); len(dup) > 0 {
+		return errors.Errorf("duplicated source provider name %s", dup[0].Name)
+	}
+	if !lo.SomeBy(providers, func(p SourceProviderConfig) bool { return p.Enabled }) {
+		return errors.New("at least one enabled source provider is required")
+	}
+	return nil
 }
 
 // setDefaultConfigValues 设置可选配置的默认值，必填配置仍需由配置文件显式提供
