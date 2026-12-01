@@ -28,11 +28,22 @@
  *
  * 两个约束：
  * - include 相对 cwd（bkms-ui 根目录），所以命令要在 bkms-ui 下执行；
- * - 不复用主 vite 配置：不需要 jsdom、别名与组件链，跑得快也不受业务依赖影响。
+ * - 不复用主 vite 配置：不需要 jsdom、组件链与其余别名，跑得快也不受业务依赖影响；
+ *   仅补 @root 别名——palette 的 components.ts / tokens.ts 用 @root 引用仓库根，
+ *   静态 import 与 import.meta.glob 都依赖它解析。
  */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
 export default defineConfig({
+  resolve: {
+    alias: {
+      '@root': root,
+    },
+  },
   test: {
     include: ['scripts/test/**/*.test.mjs'],
     environment: 'node',

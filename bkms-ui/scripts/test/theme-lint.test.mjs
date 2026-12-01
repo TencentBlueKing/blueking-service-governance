@@ -691,6 +691,30 @@ describe('rule: prefer-uno-class', () => {
     expect(msg.message).toBe('class 内禁止 var() 任意值（--bkms-brand-2）：ring-offset 工具类未注册 uno 类，先补注册');
     expect(msg.fix).toBeUndefined();
   });
+
+  // 复合任意值里的令牌不能触发整段替换：渐变终点、边框宽度/线型都会一起丢
+  it('渐变与边框简写里的令牌只报不修', () => {
+    const gradient = `<template><div class="bg-[linear-gradient(var(--bkms-bg-card),transparent)]" /></template>`;
+    const [gradientMsg] = verifyRule(gradient, 'theme/prefer-uno-class');
+    expect(gradientMsg.messageId).toBe('compound');
+    expect(gradientMsg.fix).toBeUndefined();
+    expect(gradientMsg.suggestions).toBeUndefined();
+    expect(fix(gradient).output).toBe(gradient);
+
+    const border = `<template><div class="border-[1px_solid_var(--bkms-line-input)]" /></template>`;
+    const [borderMsg] = verifyRule(border, 'theme/prefer-uno-class');
+    expect(borderMsg.messageId).toBe('compound');
+    expect(borderMsg.fix).toBeUndefined();
+    expect(fix(border).output).toBe(border);
+  });
+
+  it('复合值带 alpha 时也不修，避免 color-mix 改写吃掉 var() 以外的结构', () => {
+    const code = `<template><div class="bg-[linear-gradient(var(--bkms-bg-card),transparent)]/50" /></template>`;
+    const [msg] = verifyRule(code, 'theme/prefer-uno-class');
+    expect(msg.messageId).toBe('compound');
+    expect(msg.fix).toBeUndefined();
+    expect(fix(code).output).toBe(code);
+  });
 });
 
 describe('rule: no-foreign-var', () => {
@@ -1207,6 +1231,21 @@ describe('rule: prefer-radius-class', () => {
     expect(msg.messageId).toBe('unregistered');
     expect(msg.message).not.toContain('class 内');
   });
+
+  // 字符串声明的命中偏移必须带字面量基址，否则建议会替换文件头同长度内容
+  it('带文件头的字符串声明：定位与建议替换都落在 borderRadius 上', () => {
+    const code = `/*
+ * license header
+ */
+const style = { borderRadius: 'var(--bkms-radius-md)' };`;
+    const [msg] = verifyRule(code, 'theme/prefer-radius-class', 'ts');
+    expect(msg.messageId).toBe('bannedVar');
+    expect(msg.line).toBe(code.split('\n').findIndex(line => line.includes('borderRadius')) + 1);
+    const output = applySuggestion(code, msg.suggestions[0]);
+    expect(output).toBe(
+      `/*\n * license header\n */\nconst style = { borderRadius: '${msg.suggestions[0].fix.text}' };`,
+    );
+  });
 });
 
 describe('rule: no-stacked-radius', () => {
@@ -1311,5 +1350,27 @@ describe('rule: no-stacked-radius', () => {
         'theme/no-stacked-radius',
       ),
     ).toEqual([]);
+  });
+
+  // 互斥分支任一时刻只有一个类生效，不构成叠加
+  it(':class 三元互斥与对象取反条件不报叠加', () => {
+    const ternary = `<template><div :class="compact ? 'rounded-bkms-field' : 'rounded-bkms-card'" /></template>`;
+    expect(verifyRule(ternary, 'theme/no-stacked-radius')).toEqual([]);
+
+    const object = `<template><div :class="{ 'rounded-bkms-field': compact, 'rounded-bkms-card': !compact }" /></template>`;
+    expect(verifyRule(object, 'theme/no-stacked-radius')).toEqual([]);
+  });
+
+  it(':class 对象里不同条件可同时为真，仍报叠加', () => {
+    const code = `<template><div :class="{ 'rounded-bkms-card': ok, 'rounded-t-bkms-none': loading }" /></template>`;
+    expect(verifyRule(code, 'theme/no-stacked-radius')).toHaveLength(1);
+  });
+
+  it(':class 真并发数组与同条件对象键仍报叠加', () => {
+    const array = `<template><div :class="['rounded-bkms-field', 'rounded-tl-bkms-card']" /></template>`;
+    expect(verifyRule(array, 'theme/no-stacked-radius')).toHaveLength(1);
+
+    const object = `<template><div :class="{ 'rounded-bkms-card': ok, 'rounded-t-bkms-none': ok }" /></template>`;
+    expect(verifyRule(object, 'theme/no-stacked-radius')).toHaveLength(1);
   });
 });

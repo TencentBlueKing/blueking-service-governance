@@ -46,6 +46,7 @@ import {
   selectorOf,
   STYLE_DECL_RE,
   VAR_RE,
+  varCallText,
 } from './shared.mjs';
 
 /** 圆角工具类：rounded / rounded-t / rounded-tl（两字母方向必须排在单字母前，否则 tl 会被拆成 t + l） */
@@ -218,13 +219,15 @@ function checkRadiusScaleVar(node, text, start, h) {
     const px = radiusScaleVarPx(m[1]);
     const { candidates } = radiusCandidates(px);
     const at = start + m.index;
-    h.report(node, at, m[0].length, {
+    // VAR_RE 只吃到令牌名，不含右括号；按配对括号取整段，避免建议留下多出来的 )
+    const length = varCallText(text, m.index).length;
+    h.report(node, at, length, {
       messageId: 'bannedVar',
       data: { value: m[1], targets: candidates.map(t => t.label).join(' / ') },
       suggest: h.suggest(
         candidates,
         'suggestRadius',
-        t => h.replace(at, m[0].length, `var(${t.name})`),
+        t => h.replace(at, length, `var(${t.name})`),
         t => `var(${t.name})（${t.px}px）`,
       ),
     });
@@ -304,8 +307,9 @@ function checkRadiusValue(node, raw, h, { mode, dir, hint, span, multiline }) {
 /**
  * 同一 class / @apply 里的圆角类叠加：两个类的覆盖角有交集就报。
  * 带变体前缀（hover: / dark: / [&>*]:）的令牌跳过——它们作用于别的状态，不算叠加。
+ * branchOf 区分互斥表达式分支，只有同分支的类才可能同时生效。
  */
-function checkStackedRadius(node, text, base, h) {
+function checkStackedRadius(node, text, base, h, branchOf = () => '') {
   const list = [];
   const seen = new Set();
   // 裸 token 管静态 class 与字符串外的表达式；字符串字面量内部再扫一遍，
@@ -326,7 +330,12 @@ function checkStackedRadius(node, text, base, h) {
     // 裸 token 与字符串扫描会命中同一个位置，按偏移去重
     if (seen.has(tokenStart)) continue;
     seen.add(tokenStart);
-    list.push({ name, start: tokenStart, corners: RADIUS_CORNERS[radius.dir ?? ''] });
+    list.push({
+      name,
+      start: tokenStart,
+      corners: RADIUS_CORNERS[radius.dir ?? ''],
+      branch: branchOf(start + raw.length - name.length),
+    });
   }
   // 两轮扫描打乱了源码顺序，按偏移还原，建议里「删哪个」才符合阅读顺序
   list.sort((a, b) => a.start - b.start);
@@ -334,7 +343,9 @@ function checkStackedRadius(node, text, base, h) {
     // 同名类重复写不构成叠加：uno 对同一个类只生成一条规则，谁赢都一样
     const conflict = list
       .slice(0, i)
-      .find(p => p.name !== list[i].name && p.corners.some(c => list[i].corners.includes(c)));
+      .find(
+        p => p.name !== list[i].name && p.branch === list[i].branch && p.corners.some(c => list[i].corners.includes(c)),
+      );
     if (!conflict) continue;
     // 留哪个由人定：整体档与方向档谁是错的取决于设计意图，两条建议各删一个
     // 删类名连带吃掉一侧空格，否则留下连续空格；@apply 后面的空格属于指令，只能往后吃
@@ -440,6 +451,63 @@ function isInsideClassBinding(node) {
   return false;
 }
 
+/**
+ * :class 表达式里各 token 所在的互斥分支：
+ * 三元 then/else、对象里条件互为取反的两个 key 不会同时生效，不按叠加报。
+ * 其余条件（含不同条件文本）都可能同时为真，一律保持同分支告警。
+ * getText 带 HTML 属性外层引号，先剥掉再按 JS 表达式解析。
+ */
+function makeBranchKeyOf(text) {
+  const wrapped = text.length >= 2 && (text[0] === '"' || text[0] === "'") && text.at(-1) === text[0];
+  const expr = wrapped ? text.slice(1, -1) : text;
+  const at = start => start - (wrapped ? 1 : 0);
+
+  if (expr.trimStart().startsWith('{') && expr.trimEnd().endsWith('}')) {
+    const innerStart = expr.indexOf('{') + 1;
+    const inner = expr.slice(innerStart, expr.lastIndexOf('}'));
+    const entries = splitTopLevel(inner, ',').map(entry => {
+      const colon = topLevelIndex(entry.text, ':');
+      const cond =
+        colon < 0
+          ? ''
+          : entry.text
+              .slice(colon + 1)
+              .trim()
+              .replace(/\s+/g, '');
+      return {
+        start: innerStart + entry.start,
+        end: innerStart + entry.start + entry.text.length,
+        cond,
+      };
+    });
+    const [first, second] = entries;
+    const exclusive =
+      entries.length === 2 &&
+      first.cond &&
+      second.cond &&
+      first.cond.replace(/^!/, '') === second.cond.replace(/^!/, '') &&
+      first.cond.startsWith('!') !== second.cond.startsWith('!');
+    if (!exclusive) return () => '';
+    return start => {
+      const entry = entries.find(e => at(start) >= e.start && at(start) < e.end);
+      return entry ? `obj:${entry.cond}` : '';
+    };
+  }
+  const question = topLevelIndex(expr, '?');
+  if (question >= 0) {
+    const colonOffset = topLevelIndex(expr.slice(question + 1), ':');
+    const colon = colonOffset < 0 ? -1 : question + 1 + colonOffset;
+    const thenKey = `then:${expr.slice(question + 1, colon < 0 ? expr.length : colon).trim()}`;
+    const elseKey = `else:${colon < 0 ? '' : expr.slice(colon + 1).trim()}`;
+    return start => {
+      const pos = at(start);
+      if (pos <= question) return 'cond';
+      return colon < 0 || pos < colon ? thenKey : elseKey;
+    };
+  }
+  return () => '';
+}
+
 /** uno 用 `_` 转义空格，判定前先还原 */
 function radiusArbitrary(inner) {
   return inner.replace(/_/g, ' ').trim();
@@ -535,6 +603,45 @@ function reportShapeValue(node, raw, kind, h, { mode, dir, span }) {
   });
 }
 
+/** 顶层按 sep 切段，每段保留相对原文本的起点 */
+function splitTopLevel(text, sep) {
+  const parts = [];
+  let start = 0;
+  for (;;) {
+    const at = topLevelIndex(text.slice(start), sep);
+    if (at < 0) break;
+    parts.push({ text: text.slice(start, start + at), start });
+    start += at + 1;
+  }
+  parts.push({ text: text.slice(start), start });
+  return parts;
+}
+
+/** 顶层分隔符位置：跳过引号与括号内部，避免把三元/对象语法里的冒号当成键分隔符 */
+function topLevelIndex(text, target) {
+  let depth = 0;
+  let quote = null;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === '\\') {
+        i++;
+        continue;
+      }
+      if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') {
+      quote = c;
+      continue;
+    }
+    if (c === '(' || c === '[' || c === '{') depth++;
+    if (c === ')' || c === ']' || c === '}') depth--;
+    if (depth === 0 && c === target) return i;
+  }
+  return -1;
+}
+
 export default {
   'no-hardcoded-radius': createThemeRule({
     meta: {
@@ -596,11 +703,11 @@ export default {
       if (inClass) return;
       const property = propertyNameOf(node);
       if (property && RADIUS_PROPERTY_RE.test(property)) {
-        checkRadiusScaleVar(node, text, 0, h);
+        checkRadiusScaleVar(node, text, base, h);
         return;
       }
       for (const m of text.matchAll(RADIUS_DECL_TEXT_RE)) {
-        checkRadiusScaleVar(node, m[1], m.index + m[0].length - m[1].length, h);
+        checkRadiusScaleVar(node, m[1], base + m.index + m[0].length - m[1].length, h);
       }
     },
     checkStyle({ text: styleText, start }, h) {
@@ -638,7 +745,7 @@ export default {
       checkStackedRadius(node, text, h.baseOf(node, text), h);
     },
     checkBinding(node, text, h) {
-      checkStackedRadius(node, text, h.baseOf(node, text), h);
+      checkStackedRadius(node, text, h.baseOf(node, text), h, makeBranchKeyOf(text));
     },
     checkStyle({ text: styleText, start }, h) {
       const text = maskCssComments(styleText);

@@ -61,6 +61,8 @@ const COLOR_RE = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/g;
 const URL_HASH_RE = /url\(\s*#[\w-]+\s*\)/g;
 /** 单次提取用非全局版：带 g 的 String.match 不返回捕获组 */
 const VAR_ONE_RE = /var\(\s*(--[\w-]+)/;
+/** 复合任意值里也能取到令牌，但整段替换会丢掉 var() 以外的结构，只有独占整段才给修复 */
+const VAR_ONLY_RE = /^var\(\s*(--[\w-]+)\s*\)$/;
 /** 单个任意值里的色值（用于 class 场景的类名建议）。只认 hex / rgb / hsl，命名色（text-[red]）不查 */
 const ANY_COLOR_RE = /#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)/;
 /** 同一份源的全局版：数任意值里有几个色值、把色值剥掉看剩余形态。不能复用带 g 的 lastIndex */
@@ -447,6 +449,8 @@ export default {
         bannedUnknown: 'class 内禁止 var() 任意值（{{value}}）：该令牌无注册类，先补 uno 注册',
         unregistered: 'class 内禁止 var() 任意值（{{value}}）：{{utility}} 工具类未注册 uno 类，先补注册',
         crossLayer: 'class 内禁止 var() 任意值（{{value}}）：{{target}} 与源令牌不同层，值相同但语义会分叉，确认后再改',
+        compound:
+          'class 内禁止 var() 任意值（{{value}}）：任意值中还含 var() 之外的结构（渐变 / 边框简写 / 回退值 / alpha 等），整类替换会丢结构，请手工改写',
         alpha: 'class 内禁止 var() 任意值（{{value}}）：注册类会丢弃 /alpha，改用 {{target}}',
         suggestClass: '改用 {{target}}（跨令牌层，语义需自行确认）',
       },
@@ -462,6 +466,7 @@ export default {
           const [whole, prefix, inner] = token;
           const name = inner.match(VAR_ONE_RE)?.[1];
           if (!name || !isThemeVar(name)) continue;
+          const singleVar = VAR_ONLY_RE.test(inner.trim());
 
           const utility = kindOfUtility(prefix);
           // 非颜色工具类（rounded-[var(--bkms-radius-card)] 这类）由各自维度的规则认领：
@@ -501,9 +506,12 @@ export default {
                 start: context.sourceCode.getLocFromIndex(start),
                 end: context.sourceCode.getLocFromIndex(end + alphaMatch[0].length),
               },
-              messageId: 'alpha',
+              messageId: singleVar ? 'alpha' : 'compound',
               data: { value: name, target: mix ?? 'color-mix' },
-              fix: mix ? fixer => fixer.replaceTextRange([start, end + alphaMatch[0].length], mix) : undefined,
+              fix:
+                singleVar && mix
+                  ? fixer => fixer.replaceTextRange([start, end + alphaMatch[0].length], mix)
+                  : undefined,
             });
             continue;
           }
@@ -511,12 +519,13 @@ export default {
           context.report({
             node,
             loc,
-            messageId: crossLayer ? 'crossLayer' : target ? 'banned' : 'bannedUnknown',
+            messageId: !singleVar ? 'compound' : crossLayer ? 'crossLayer' : target ? 'banned' : 'bannedUnknown',
             data: { value: name, target },
-            fix: target && !crossLayer ? replace : undefined,
-            suggest: crossLayer
-              ? [{ messageId: 'suggestClass', data: { target: targetWithHex(target) }, fix: replace }]
-              : undefined,
+            fix: singleVar && target && !crossLayer ? replace : undefined,
+            suggest:
+              singleVar && crossLayer
+                ? [{ messageId: 'suggestClass', data: { target: targetWithHex(target) }, fix: replace }]
+                : undefined,
           });
         }
       }
