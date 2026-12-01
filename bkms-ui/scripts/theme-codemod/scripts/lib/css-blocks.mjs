@@ -49,6 +49,14 @@ export function collectBlocks(text, media, out) {
   }
 }
 
+/** 3 位短 hex 逐字符翻倍展开（#abc → #aabbcc），与 gen-overrides/color.mjs 的 normalizeHex 同源 */
+export function expandShortHex(text) {
+  return text.replace(/#([0-9a-f]{3})(?![0-9a-f])/gi, (_, h) => {
+    const lower = h.toLowerCase();
+    return `#${[...lower].map(c => c + c).join('')}`;
+  });
+}
+
 /** 逗号分隔的选择器列表拆分：跳过 :is()/:not() 与属性值内的逗号 */
 export function splitSelectorList(selector) {
   const parts = [];
@@ -79,10 +87,17 @@ export function splitSelectorList(selector) {
   return parts;
 }
 
-/** 3 位短 hex 逐字符翻倍展开（#abc → #aabbcc），与 gen-overrides/color.mjs 的 normalizeHex 同源 */
-export function expandShortHex(text) {
-  return text.replace(/#([0-9a-f]{3})(?![0-9a-f])/gi, (_, h) => {
-    const lower = h.toLowerCase();
-    return `#${[...lower].map(c => c + c).join('')}`;
-  });
+/**
+ * 同一规则内每个 prop 的胜出声明：!important 胜过普通声明，同重要性取后出现。
+ * 返回 Map<prop, { index, important }>，index 是 order 中的下标，用于输出时保留源码位置。
+ */
+export function winningDecls(order) {
+  const winners = new Map();
+  for (const [index, { prop, important }] of order.entries()) {
+    const prev = winners.get(prop);
+    if (!prev || (important && !prev.important) || (important === prev.important && index > prev.index)) {
+      winners.set(prop, { index, important });
+    }
+  }
+  return winners;
 }

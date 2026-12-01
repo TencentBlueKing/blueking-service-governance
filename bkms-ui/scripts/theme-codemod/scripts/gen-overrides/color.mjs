@@ -43,7 +43,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { EXTRA_OWNERS, HEX_TOKENS, PREFIX_ALIAS } from '../config/overrides.mjs';
-import { collectBlocks, expandShortHex, splitSelectorList } from '../lib/css-blocks.mjs';
+import { collectBlocks, expandShortHex, splitSelectorList, winningDecls } from '../lib/css-blocks.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../../..');
@@ -315,7 +315,14 @@ function scanDist(file, patchesMap, trackUnassigned) {
       if (hasHex) hasHexDecl = true;
       // 无 hex 的色彩类声明：原值生成（transparent/var 等），
       // 否则基类覆写（+1 specificity）会压过库内变体规则的原级联（如 primary.is-text 的 transparent 库）
-      decls.push({ prop, value, hasHex, raw: !hasHex && COLOR_PROPS.has(prop) });
+      const important = /!important\s*$/i.test(value);
+      decls.push({
+        prop,
+        value: value.replace(/\s*!important\s*$/i, ''),
+        hasHex,
+        raw: !hasHex && COLOR_PROPS.has(prop),
+        important,
+      });
     }
     if (!hasHexDecl) continue;
     const effective = decls.filter(d => d.hasHex || d.raw);
@@ -347,21 +354,23 @@ function scanDist(file, patchesMap, trackUnassigned) {
       }
       continue;
     }
-    if (!patchesMap.has(owner)) patchesMap.set(owner, new Map());
+    if (!patchesMap.has(owner)) patchesMap.set(owner, []);
     const bucket = patchesMap.get(owner);
-    const key = `${rule.media ?? ''}::${rule.selector}`;
-    if (!bucket.has(key)) bucket.set(key, { selector: rule.selector, media: rule.media, decls: new Map(), order: [] });
-    const entry = bucket.get(key);
+    const entry = { selector: rule.selector, media: rule.media, decls: new Map(), order: [], propKeys: new Set() };
+    bucket.push(entry);
     for (const d of effective) {
       scannedDecls++;
       const r = d.raw
         ? { value: d.value.replace(/currentColor/g, 'currentcolor'), comment: '原值保留', pendingHexes: [] }
         : rewriteValue(d.value, d.prop);
       if (!r) continue;
-      // 简写 / 长属性混排时「后出现的声明覆盖前面」依赖源码顺序：每次出现都追加，
-      // 输出时只保留该 prop 的最后一项，才能正确表达 border → border-left → border 的覆盖关系
-      entry.order.push(d.prop);
-      entry.decls.set(d.prop, r);
+      r.important = d.important;
+      // 同 prop 淘汰：!important 胜过普通声明，同重要性取后出现。
+      // order 每次出现都追加，输出时只留该 prop 胜出的那一项（保留源码位置）。
+      const orderIndex = entry.order.length;
+      entry.order.push({ prop: d.prop, index: orderIndex });
+      entry.decls.set(`${d.prop}@${orderIndex}`, r);
+      entry.propKeys.add(d.prop);
     }
   }
 }
@@ -454,79 +463,69 @@ for (const kebab of [...new Set([...patches.keys(), ...literalPatches.keys()])].
     '/* 值策略：能对上令牌的写 var(--bkms-*)；未收录的保留原色值。重跑按「令牌 + 行尾原值注释」重建，手改无效 */',
     '',
   ];
-  // 每个 prop 只保留源码最后一次出现的位置：前面的同名声明被覆盖，不应再输出
-  const lastPositions = order => {
-    const last = new Map();
-    order.forEach((prop, i) => last.set(prop, i));
-    return new Set(last.values());
-  };
-  let varRuleCount = 0;
-  let varDeclCount = 0;
-  for (const { selector, media, decls, order } of varBucket?.values() ?? []) {
-    if (decls.size === 0) continue;
-    const keep = lastPositions(order);
-    const pad = media ? '  ' : '';
-    if (media) lines.push(`${media} {`);
-    lines.push(`${pad}${scopeSelector(selector, pad)} {`);
-    let narrowed = false;
-    let declIdx = 0;
-    for (const [i, prop] of order.entries()) {
-      if (!keep.has(i)) continue;
-      const r = decls.get(prop);
-      const narrow = narrowDecl(selector, prop, r);
-      if (narrow && !narrowed) {
-        if (declIdx > 0) lines.push('');
-        lines.push(`${pad}  /* 收窄写法：只覆盖颜色，完整 border 简写会压制业务侧 border:none 的局部覆写 */`);
-        narrowed = true;
-      }
-      declIdx++;
-      lines.push(`${pad}  ${narrow?.prop ?? prop}: ${narrow?.value ?? r.value}; /* ${r.comment} */`);
-      emittedDecls++;
-      varDeclCount++;
-      recordPending(r, selector);
-    }
-    lines.push(`${pad}}`);
-    if (media) lines.push('}');
-    lines.push('');
-    varRuleCount++;
+  // 变量版已覆盖的 (media::selector::prop)：字面量段同键不再重复输出
+  const varProps = new Set();
+  for (const { selector, media, propKeys } of varBucket ?? []) {
+    for (const prop of propKeys) varProps.add(`${media ?? ''}::${selector}::${prop}`);
   }
+
+  const emitRules = (bucket, out, countDecl, dropCoveredByVar = false) => {
+    let ruleCount = 0;
+    for (const { selector, media, decls, order } of bucket ?? []) {
+      if (decls.size === 0) continue;
+      const winners = winningDecls(order);
+      const emitted = order
+        .map(({ prop, index }, i) => ({ prop, index, i, r: decls.get(`${prop}@${index}`) }))
+        .filter(
+          ({ prop, index, r }) =>
+            winners.get(prop)?.index === index &&
+            r &&
+            !(dropCoveredByVar && varProps.has(`${media ?? ''}::${selector}::${prop}`)),
+        );
+      if (emitted.length === 0) continue;
+      const pad = media ? '  ' : '';
+      if (media) out.push(`${media} {`);
+      out.push(`${pad}${scopeSelector(selector, pad)} {`);
+      let narrowed = false;
+      let declIdx = 0;
+      for (const { prop, r } of emitted) {
+        const narrow = narrowDecl(selector, prop, r);
+        if (narrow && !narrowed) {
+          if (declIdx > 0) out.push('');
+          out.push(`${pad}  /* 收窄写法：只覆盖颜色，完整 border 简写会压制业务侧 border:none 的局部覆写 */`);
+          narrowed = true;
+        }
+        declIdx++;
+        const suffix = r.important ? ' !important' : '';
+        out.push(`${pad}  ${narrow?.prop ?? prop}: ${narrow?.value ?? r.value}${suffix}; /* ${r.comment} */`);
+        countDecl(r);
+        recordPending(r, selector);
+      }
+      out.push(`${pad}}`);
+      if (media) out.push('}');
+      out.push('');
+      ruleCount++;
+    }
+    return ruleCount;
+  };
+
+  let varRuleCount = emitRules(varBucket, lines, () => {
+    emittedDecls++;
+    varDeclCount++;
+  });
   emittedRules += varRuleCount;
 
-  // 字面量段：剔除变量版已覆盖的（media::selector::prop 同键取一，两源同规则无需重复覆写）
   const litLines = [];
-  let litRuleCount = 0;
   let litDeclCount = 0;
-  for (const { selector, media, decls, order } of litBucket?.values() ?? []) {
-    const varEntry = varBucket?.get(`${media ?? ''}::${selector}`);
-    const keep = lastPositions(order);
-    const fresh = order
-      .map((prop, i) => ({ prop, i }))
-      .filter(({ prop, i }) => keep.has(i) && !varEntry?.decls.has(prop))
-      .map(({ prop }) => [prop, decls.get(prop)]);
-    if (fresh.length === 0) continue;
-    const pad = media ? '  ' : '';
-    if (media) litLines.push(`${media} {`);
-    litLines.push(`${pad}${scopeSelector(selector, pad)} {`);
-    let narrowed = false;
-    let declIdx = 0;
-    for (const [prop, r] of fresh) {
-      const narrow = narrowDecl(selector, prop, r);
-      if (narrow && !narrowed) {
-        if (declIdx > 0) litLines.push('');
-        litLines.push(`${pad}  /* 收窄写法：只覆盖颜色，完整 border 简写会压制业务侧 border:none 的局部覆写 */`);
-        narrowed = true;
-      }
-      declIdx++;
-      litLines.push(`${pad}  ${narrow?.prop ?? prop}: ${narrow?.value ?? r.value}; /* ${r.comment} */`);
+  const litRuleCount = emitRules(
+    litBucket,
+    litLines,
+    () => {
       literalDecls++;
       litDeclCount++;
-      recordPending(r, selector);
-    }
-    litLines.push(`${pad}}`);
-    if (media) litLines.push('}');
-    litLines.push('');
-    litRuleCount++;
-  }
+    },
+    true,
+  );
   literalRules += litRuleCount;
   if (litRuleCount > 0) {
     lines.push(LITERAL_SECTION_MARKER, '');

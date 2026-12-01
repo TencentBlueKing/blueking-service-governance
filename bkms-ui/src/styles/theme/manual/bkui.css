@@ -513,6 +513,7 @@
   color: var(--bkms-text-disabled);
 }
 
+/* suffix 区「无右边框」依赖 generated/bkui/input.css 的 border:0；这里只收窄颜色，不重建边框 */
 .bkms-themed .bk-input--prefix-area {
   border-right-color: var(--bkms-line-input);
 }
