@@ -400,13 +400,19 @@ func (p *Provider) doRequest(ctx context.Context, method, path string, body any)
 		return nil, errors.Wrap(err, "read response body")
 	}
 
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return nil, errors.Wrap(ErrUnauthorized, p.apiErrorText(resp.StatusCode, respBody))
-	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, errors.New(p.apiErrorText(resp.StatusCode, respBody))
+		return nil, p.apiError(resp.StatusCode, respBody)
 	}
 	return respBody, nil
+}
+
+// apiError 把北极星的非 200 响应转换为错误：401/403 包装 ErrUnauthorized，其余为普通错误
+func (p *Provider) apiError(status int, body []byte) error {
+	text := p.apiErrorText(status, body)
+	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+		return errors.Wrap(ErrUnauthorized, text)
+	}
+	return errors.New(text)
 }
 
 // apiErrorText 北极星请求失败时的错误信息。
