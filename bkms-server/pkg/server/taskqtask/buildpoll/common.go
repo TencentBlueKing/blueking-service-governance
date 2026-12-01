@@ -184,7 +184,7 @@ func startDeployAfterBuild(ctx context.Context, record *build.Record, args Args)
 		TrafficLaneName: args.AutoDeploy.TrafficLaneName,
 		ImageTag:        record.Params[pipelineparam.ImageTag],
 		UpdateStrategy:  string(tkex.RollingGameDeploymentUpdateStrategyType),
-		Replicas:        args.AutoDeploy.Replicas,
+		Replicas:        lo.ToPtr(args.AutoDeploy.Replicas),
 		BuildAutoDeployInfo: &appmodeldeploy.BuildAutoDeployInfo{
 			Branch:       rev.LegacyBranch(),
 			RevisionType: string(rev.Type),

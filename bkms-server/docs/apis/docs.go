@@ -27838,8 +27838,7 @@ const docTemplate = `{
         "serializer.CreateAppModelDeployInput": {
             "type": "object",
             "required": [
-                "imageTag",
-                "replicas"
+                "imageTag"
             ],
             "properties": {
                 "imageTag": {
@@ -27851,7 +27850,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "replicas": {
-                    "description": "副本数量",
+                    "description": "副本数量；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。\n环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略",
                     "type": "integer",
                     "minimum": 1
                 },
