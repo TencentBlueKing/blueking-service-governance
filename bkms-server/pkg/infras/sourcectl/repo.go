@@ -16,28 +16,20 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package bkerrs
+package sourcectl
 
-import "fmt"
+// Repo 要访问的代码仓库，可以尚未保存
+type Repo struct {
+	// Provider 代码源
+	Provider Provider
+	// URL 仓库 HTTP(S) 地址
+	URL string
+	// Auth 仓库账号密码，为空时匿名访问
+	Auth *BasicAuth
+}
 
-// WrapEnvClusterNamespaceOccupied 包装为"集群命名空间已被其他环境占用"API 错误。
-func WrapEnvClusterNamespaceOccupied(clusterID, namespace, occupiedByEnvName, occupiedByWorkspaceID string) error {
-	msg := fmt.Sprintf(
-		"cluster %s namespace %s is already bound to environment %q in workspace %s",
-		clusterID, namespace, occupiedByEnvName, occupiedByWorkspaceID,
-	)
-	return New(ErrCodeAlreadyExists, msg).SetDetails(
-		NewDetail(
-			ErrDetailCodeEnvClusterNamespaceOccupied,
-			msg,
-			WithSystem(SystemName),
-			WithModule("env"),
-			WithExtras(map[string]string{
-				"clusterID":             clusterID,
-				"namespace":             namespace,
-				"occupiedByEnvName":     occupiedByEnvName,
-				"occupiedByWorkspaceID": occupiedByWorkspaceID,
-			}),
-		),
-	)
+// BasicAuth 仓库账号密码
+type BasicAuth struct {
+	Username string
+	Password string
 }

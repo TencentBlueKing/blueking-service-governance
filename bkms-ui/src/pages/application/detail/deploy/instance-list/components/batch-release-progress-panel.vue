@@ -445,8 +445,12 @@
     })),
   );
 
-  /** 全部批次都已走完的终态：仅这些状态允许 curStep 越过末节点（Steps 会把越过的节点全部渲染成已完成）。 */
-  const ALL_STEPS_SETTLED_KINDS = new Set<BatchReleaseBannerView['kind']>(['completed', 'rolledBack', 'rollingBack']);
+  /**
+   * 全部批次都已走完的终态：仅这些状态允许 curStep 越过末节点（Steps 会把越过的节点全部渲染成已完成）。
+   * 回滚中（rollingBack）不能算「全部批次已完成」：Steps 越过末节点会把节点统一渲染成已完成绿勾，
+   * 与「批次已取消、正在恢复旧版本」相矛盾。
+   */
+  const ALL_STEPS_SETTLED_KINDS = new Set<BatchReleaseBannerView['kind']>(['completed', 'rolledBack']);
 
   /**
    * bkui Steps 的 curStep 从 1 开始：`isCurrent = curStep === index + 1`，`isDone = curStep > index + 1`。

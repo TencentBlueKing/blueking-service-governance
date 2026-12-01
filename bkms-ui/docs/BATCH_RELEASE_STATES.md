@@ -4,7 +4,7 @@
 > 本文档是「灰度发布进度面板」状态展示口径的唯一事实源，用于指导代码对齐与测试更新。
 >
 > 关联代码：
-> - `src/pages/application/detail/deploy/instance-list/batch-release.ts`（纯函数层：`resolveBatchReleaseBanner` / `buildBatchReleaseSteps` / `resolvePausedStepTag`）
+> - `src/pages/application/detail/deploy/instance-list/batch-release.ts`（纯函数层：`resolveBatchReleaseBanner` / `buildBatchReleaseSteps` / `resolveInstanceCanaryState` / `isRollingBackProgress` / `resolvePausedStepTag`）
 > - `src/pages/application/detail/deploy/instance-list/components/batch-release-progress-panel.vue`（进度大横幅：`statusText` / `hintTag` / 元信息 / `curStep` / `flatActions`）
 > - `src/pages/application/detail/deploy/instance-list/components/batch-release-banner.vue`（单行横幅，共用 view 模型）
 >
@@ -70,6 +70,7 @@ stateDiagram-v2
 | S6 | 全量更新中 | 灰度发布中 | 正在全量更新（info） | 无 | 否 | 蓝 |
 | S7 | 已完成 | 灰度发布已完成 | 已完成（success） | 无 | 是 | 绿 |
 | S8 | 正在回滚（保留） | 正在回滚 | 正在清理灰度资源（info） | 无 | 否 | 蓝 |
+| S8 步骤条 | —（随 S8） | — | 各批 Tag=已取消（default），不出现绿色「已完成」；实例列表不出现「灰度新起」标识 | — | — | — |
 | S9 | 已回滚（保留） | 已回滚 | —（设计稿未覆盖） | 无 | 是 | 橙 |
 
 ---
@@ -170,7 +171,8 @@ bkui Steps 的 `curStep` 从 1 开始，指向「当前节点」。
 | S5 失败 | 失败批序号；序号未回填时为 0 | 失败批节点 error；序号缺失时既不能越过末节点（会全变已完成）也不能落 1（会误高亮第一批） |
 | S6 全量更新中 | 全量批序号（最后一节点） | |
 | S7 已完成 | **总批数 + 1**（`steps.length + 1`） | curStep 越过最后一个节点，配合全部节点 `done`，表达「所有步骤都已完成」，避免最后一批被高亮为当前步骤 |
-| S8/S9 回滚态 | 总批数 + 1 | S8 按 Figma（2160-44641）为蓝色系过程态；批次级「回滚中/已取消」区分缺接口字段（见 §7-6） |
+| S8 正在回滚 | **0** | 回滚不是「批次全部完成」：curStep 传 0 让所有节点保持灰底「已取消」，不渲染成绿勾已完成 |
+| S9 已回滚 | 总批数 + 1 | 按 Figma（2160-44641）为过程态；批次级区分缺接口字段（见 §7-6） |
 
 > 实现：`curStep = Math.min(batchIndex, total)`；`batchIndex=null` 时只有 S7/S8/S9（`completed / rollingBack / rolledBack`）取 `total + 1`，
 > 其余状态一律传 **0**。
@@ -198,6 +200,7 @@ bkui Steps 的 `curStep` 从 1 开始，指向「当前节点」。
 | Tag | 主题 | 备注 |
 |-----|------|------|
 | 未开始 | default | `#F0F1F5` / `#63656E` |
+| 已取消 | default | 回滚中（S8）各批统一展示，避免「回滚时批次仍标记成功」 |
 | 正在更新 | info | 节点 loading 图标 |
 | 已完成 | success | |
 | 等待手动继续 | warning | manual-paused |
@@ -235,5 +238,5 @@ bkui Steps 的 `curStep` 从 1 开始，指向「当前节点」。
 3. **S5 失败态是否保留「重试」**：设计图只有「回退上一批 + 回滚」。若失败后不允许重试，需后端确认；若保留，按钮集合为「重试 + 回退上一批 + 回滚」。
 4. **S3 是否展示「回退上一批」**：设计图③无此按钮（不确定是否因处于第 1 批）。建议规则与 S4 对齐：非第 1 批显示、第 1 批置灰，待设计确认。
 5. **S6 全量更新中的回滚风险**：全量批阶段回滚是否允许、是否需要更强的二次确认，设计稿未覆盖（现状无按钮=不允许），建议维持现状并同步设计。
-6. **S8/S9 回滚态批次级步骤**：Figma（2160-44641）已覆盖 S8——蓝色容器（`#F0F5FF`/`#A3C5FD`）、标题 Tag「正在清理灰度资源」、步骤条中回滚批为 loading+「回滚中」、未执行批为灰 Tag「已取消」；S9 仍未覆盖。已落地容器配色与标题 Tag；步骤的批次级区分依赖接口给出回滚批次序号（现 `currentBatchIndex=-1` 无批次信息）与每批执行状态，缺字段暂统一展示「已完成」，待后端补充后再对齐。
+6. **S8/S9 回滚态批次级步骤**：Figma（2160-44641）已覆盖 S8——蓝色容器（`#F0F5FF`/`#A3C5FD`）、标题 Tag「正在清理灰度资源」、步骤条中回滚批为 loading+「回滚中」、未执行批为灰 Tag「已取消」；S9 仍未覆盖。已落地容器配色、标题 Tag，并修正「回滚时批次仍显示绿色已完成」的问题（现统一灰 Tag「已取消」，`curStep=0`）；实例列表在回滚期间也不再展示「灰度新起」（`isRollingBackProgress` 强制归为灰度前）。「回滚中」批次级节点仍依赖接口给出回滚批次序号（现 `currentBatchIndex=-1` 无批次信息）与每批执行状态，待后端补充后再对齐。
 7. **第 1 批「回退上一批」置灰（⑦）**：置灰按钮是否仍需 tooltip 说明原因，设计稿未标注，建议加「第 1 批没有可回退的上一批」tooltip。

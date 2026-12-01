@@ -71,7 +71,10 @@ func (c *SvcBasedClient) CheckPortForwardPermission(
 
 	// 403 表示权限校验不通过
 	if resp.StatusCode() == http.StatusForbidden {
-		return errors.Errorf("port-forward permission denied: %s", ExtractServerErrorFromBytes(resp.Body()))
+		return errors.New(withTraceID(
+			"port-forward permission denied: "+ExtractServerErrorFromBytes(resp.Body()),
+			resp.Header().Get("X-Trace-Id"),
+		))
 	}
 
 	// 其他非 2xx 状态码中，400 通常是 WebSocket 升级失败（权限已通过），视为正常
@@ -130,7 +133,8 @@ func (c *SvcBasedClient) dialWebSocket(
 	})
 	if err != nil {
 		if resp != nil {
-			return nil, errors.Errorf("%s (HTTP %s)", ExtractServerError(resp), resp.Status)
+			msg := fmt.Sprintf("%s (HTTP %s)", ExtractServerError(resp), resp.Status)
+			return nil, errors.New(withTraceID(msg, resp.Header.Get("X-Trace-Id")))
 		}
 		return nil, errors.Wrap(err, "websocket dial")
 	}
@@ -144,6 +148,7 @@ func ExtractServerError(resp *http.Response) string {
 		return "server error"
 	}
 	defer resp.Body.Close()
+	// websocket.Dial 失败时只保留响应体的前 1024 字节，超出部分已被丢弃
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	if err != nil || len(body) == 0 {
 		return "server error"
@@ -152,6 +157,7 @@ func ExtractServerError(resp *http.Response) string {
 }
 
 // ExtractServerErrorFromBytes 从响应体字节中提取 Server 端返回的错误信息。
+// details 中有字段级校验结果、内部错误的根因等，message 不包含这些内容，需一并返回
 func ExtractServerErrorFromBytes(body []byte) string {
 	if len(body) == 0 {
 		return "server error"
@@ -159,12 +165,32 @@ func ExtractServerErrorFromBytes(body []byte) string {
 	var errResp struct {
 		Error struct {
 			Message string `json:"message"`
+			Details []struct {
+				Message string `json:"message"`
+			} `json:"details"`
 		} `json:"error"`
 	}
-	if jsonErr := json.Unmarshal(body, &errResp); jsonErr == nil && errResp.Error.Message != "" {
+	if jsonErr := json.Unmarshal(body, &errResp); jsonErr != nil || errResp.Error.Message == "" {
+		return strings.TrimSpace(string(body))
+	}
+	details := make([]string, 0, len(errResp.Error.Details))
+	for _, d := range errResp.Error.Details {
+		if d.Message != "" {
+			details = append(details, d.Message)
+		}
+	}
+	if len(details) == 0 {
 		return errResp.Error.Message
 	}
-	return strings.TrimSpace(string(body))
+	return errResp.Error.Message + " (details: " + strings.Join(details, "; ") + ")"
+}
+
+// withTraceID 在错误信息后附带服务端返回的 trace id，便于在 APM / 日志系统中定位问题
+func withTraceID(msg, traceID string) string {
+	if traceID == "" {
+		return msg
+	}
+	return fmt.Sprintf("%s (trace_id: %s)", msg, traceID)
 }
 
 // buildWebSocketURL 构造 ws(s):// 地址

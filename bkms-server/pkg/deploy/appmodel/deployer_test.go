@@ -37,6 +37,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	k8skind "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/kind"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
@@ -273,6 +274,8 @@ var _ = Describe("Deploy tracks app in env", func() {
 			mockey.Mock((*Deployer).buildWorkload).Return(&workload.BuildResult{
 				MainWorkload: newGameDeploy(nil, nil), WorkloadKind: k8skind.GameDeploy,
 			}, nil).Build()
+			// newWorkloadRollout 的参数在调用前求值，单测环境下真实的 NewConfig 会读取本地 kubeconfig
+			mockey.Mock(cluster.NewConfig).Return(&cluster.Config{}).Build()
 			mockey.Mock(newWorkloadRollout).Return(&workloadRollout{}, nil).Build()
 			mockey.Mock((*Deployer).claimOwnership).Return(nil).Build()
 			mockey.Mock((*Deployer).getExpiredResources).Return(nil, nil).Build()

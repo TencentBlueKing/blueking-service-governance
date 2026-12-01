@@ -21,7 +21,7 @@ assert {
 
 tests {
   test("should reject tailLines below the minimum", () => {
-    expect(res.body.error.code).to.equal("INVALID_REQUEST");
+    expect(res.body.error.code).to.equal("INVALID_ARGUMENT");
   });
 }
 

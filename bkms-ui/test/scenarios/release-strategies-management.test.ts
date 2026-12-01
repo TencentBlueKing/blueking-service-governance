@@ -479,6 +479,66 @@ describe('发布策略管理：新建 / 编辑 / 查看', () => {
     expect(harness.createReleaseStrategy).not.toHaveBeenCalled();
   });
 
+  it('当用户按提示把批次累计值改到合法后，卡片与详情面板的错误提示应立即消失', async () => {
+    await openCreateDrawer();
+    await userEvent.type(screen.getByPlaceholderText('请输入策略名称，1 ~ 32 个字符'), '灰度放量');
+    await fireEvent.update(screen.getByTestId('target-value'), '10');
+    await userEvent.click(screen.getByRole('button', { name: '发布批次' }));
+    const targetInput = screen.getByTestId('target-value');
+    await fireEvent.update(targetInput, '5');
+
+    await userEvent.click(screen.getByRole('button', { name: '提交' }));
+    expect(await screen.findByTestId('batch-card-error')).toHaveTextContent('累计更新数需大于第 1 批');
+
+    // 改到大于第 1 批：无需再次提交，错误立即清除
+    await fireEvent.update(targetInput, '20');
+    await waitFor(() => expect(screen.queryByTestId('batch-card-error')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('target-error')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('batch-detail')).getByText('第 2 批 · 累计 20 个')).toBeInTheDocument();
+
+    // 再次改成非法值：提示重新出现（校验态已打开，取值变化实时重算）
+    await fireEvent.update(targetInput, '8');
+    await waitFor(() => expect(screen.getByTestId('batch-card-error')).toHaveTextContent('累计更新数需大于第 1 批'));
+
+    // 修正后提交可正常通过
+    await fireEvent.update(targetInput, '20');
+    await userEvent.click(screen.getByRole('button', { name: '提交' }));
+    await waitFor(() => expect(harness.createReleaseStrategy).toHaveBeenCalledTimes(1));
+  });
+
+  it('当用户清空已校验的累计值时，卡片与详情面板都不应展示「未填写」错误', async () => {
+    await openCreateDrawer();
+    await userEvent.type(screen.getByPlaceholderText('请输入策略名称，1 ~ 32 个字符'), '灰度放量');
+    const targetInput = screen.getByTestId('target-value');
+
+    // 填写合法值后清空：未填写属于「还没填」，不实时标红
+    await fireEvent.update(targetInput, '3');
+    await fireEvent.update(targetInput, '');
+    await fireEvent.blur(targetInput);
+    await waitFor(() => expect(screen.queryByTestId('target-error')).not.toBeInTheDocument());
+    expect(screen.queryByTestId('batch-card-error')).not.toBeInTheDocument();
+
+    // 点击提交时才提示未填写
+    await userEvent.click(screen.getByRole('button', { name: '提交' }));
+    expect(await screen.findByTestId('target-error')).toHaveTextContent('请输入累计更新副本数');
+    expect(await screen.findByTestId('batch-card-error')).toHaveTextContent('请输入累计更新副本数');
+  });
+
+  it('打开新建策略侧栏时默认批次为空，不应展示任何校验错误', async () => {
+    await openCreateDrawer();
+
+    // 默认一个待填写批次：卡片与详情面板都保持干净，等用户提交或改值后再校验
+    expect(screen.getByTestId('batch-card')).toBeInTheDocument();
+    expect(screen.queryByTestId('batch-card-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('target-error')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('pause-error')).not.toBeInTheDocument();
+
+    // 填写后可正常提交
+    await fillCreateForm('灰度放量', '3');
+    await userEvent.click(screen.getByRole('button', { name: '提交' }));
+    await waitFor(() => expect(harness.createReleaseStrategy).toHaveBeenCalledTimes(1));
+  });
+
   it('当暂停时长越界时，应保留用户输入并在暂停项下报错，不再静默收敛到 30', async () => {
     await openCreateDrawer();
     await fillCreateForm('灰度放量', '3');

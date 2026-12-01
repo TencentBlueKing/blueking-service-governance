@@ -129,6 +129,8 @@ development:
   allowSetUserInHeader: true
 featureIntegrations:
   enableIndependentBCSProject: true
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -217,6 +219,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -273,6 +277,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -309,6 +315,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -372,6 +380,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 				Expect(os.WriteFile(configFile, []byte(configContent), 0o644)).To(Succeed())
 
@@ -411,6 +421,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -542,6 +554,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -672,5 +686,68 @@ httpServer:
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("'Mode' failed on the 'oneof' tag"))
 		})
+
+		It("should require source providers", func() {
+			configContent := `
+bkApp:
+  code: test-app
+  secret: test-secret
+account:
+  authBaseURL: http://auth.example.com
+  loginURL: http://login.example.com
+metrics:
+  port: 8081
+httpServer:
+  address: 127.0.0.1
+  port: 32303
+`
+			Expect(os.WriteFile(configFile, []byte(configContent), 0o644)).To(Succeed())
+
+			_, err := config.Load(ctx, configFile)
+
+			Expect(err).To(MatchError(ContainSubstring("at least one source provider is required")))
+		})
 	})
+})
+
+var _ = Describe("ValidateSourceProviders", func() {
+	gitBasic := config.SourceProviderConfig{
+		Name: "Git", Spec: config.SourceProviderSpecBareGit, Label: "Git", Enabled: true,
+	}
+	with := func(modify func(p *config.SourceProviderConfig)) config.SourceProviderConfig {
+		p := gitBasic
+		modify(&p)
+		return p
+	}
+
+	It("accepts valid source providers", func() {
+		bkciManaged := config.SourceProviderConfig{
+			Name: config.LegacySourceProviderName, Spec: config.SourceProviderSpecBkCIGit, Label: "工蜂",
+		}
+		Expect(config.ValidateSourceProviders([]config.SourceProviderConfig{gitBasic, bkciManaged})).To(Succeed())
+	})
+
+	DescribeTable("rejects invalid source providers",
+		func(providers []config.SourceProviderConfig, msg string) {
+			Expect(config.ValidateSourceProviders(providers)).To(MatchError(ContainSubstring(msg)))
+		},
+		Entry("empty", nil, "at least one source provider is required"),
+		Entry("unknown spec",
+			[]config.SourceProviderConfig{with(func(p *config.SourceProviderConfig) { p.Spec = "bare_svn" })},
+			"'Spec' failed on the 'oneof' tag"),
+		Entry("name with slash",
+			[]config.SourceProviderConfig{with(func(p *config.SourceProviderConfig) { p.Name = "a/b" })},
+			"'Name' failed on the 'excludesall' tag"),
+		Entry("missing label",
+			[]config.SourceProviderConfig{with(func(p *config.SourceProviderConfig) { p.Label = "" })},
+			"'Label' failed on the 'required' tag"),
+		Entry("duplicated name",
+			[]config.SourceProviderConfig{gitBasic, with(func(p *config.SourceProviderConfig) {
+				p.Spec = config.SourceProviderSpecBkCIGit
+			})},
+			"duplicated source provider name Git"),
+		Entry("none enabled",
+			[]config.SourceProviderConfig{with(func(p *config.SourceProviderConfig) { p.Enabled = false })},
+			"at least one enabled source provider is required"),
+	)
 })

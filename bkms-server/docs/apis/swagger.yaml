@@ -1237,6 +1237,34 @@ definitions:
         description: 运行阶段基础镜像
         type: string
     type: object
+  github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.ConnectivityTestInput:
+    properties:
+      password:
+        description: 仓库密码，仅 bare_git 方式使用，账号不变时不传则沿用已保存的
+        maxLength: 256
+        type: string
+      repoAlias:
+        description: 代码库别名，仅bkci_git 方式使用
+        maxLength: 256
+        type: string
+      repoURL:
+        description: 仓库 HTTP(S) 地址
+        maxLength: 512
+        type: string
+      type:
+        description: 代码源名称，即配置 sourceProviders 中的 name
+        maxLength: 32
+        type: string
+      username:
+        description: 仓库账号，仅 bare_git 方式使用，公开仓库不填
+        maxLength: 128
+        type: string
+    required:
+    - repoURL
+    - type
+    type: object
+  github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.EmptyOutput:
+    type: object
   github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_env_serializer.EmptyOutput:
     type: object
   github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_workspace_serializer.AppDeployedEnvOutputObj:
@@ -1308,6 +1336,26 @@ definitions:
   github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_deploy_serializer.EmptyOutput:
     type: object
   github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_addon_gpa_serializer.EmptyOutput:
+    type: object
+  ? github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_addon_polaris_accesspoint_serializer.ConnectivityTestInput
+  : properties:
+      clientHosts:
+        description: 客户端地址
+        items:
+          type: string
+        type: array
+      consoleURL:
+        description: 北极星控制台地址
+        type: string
+      id:
+        description: 已有接入点的 ID
+        type: string
+      token:
+        description: 北极星鉴权 Token
+        type: string
+    required:
+    - clientHosts
+    - consoleURL
     type: object
   github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_component_serializer.EmptyOutput:
     type: object
@@ -3566,26 +3614,6 @@ definitions:
         enum:
         - networkUnreachable
         - tokenInvalid
-    type: object
-  serializer.ConnectivityTestInput:
-    properties:
-      clientHosts:
-        description: 客户端地址
-        items:
-          type: string
-        type: array
-      consoleURL:
-        description: 北极星控制台地址
-        type: string
-      id:
-        description: 已有接入点的 ID
-        type: string
-      token:
-        description: 北极星鉴权 Token
-        type: string
-    required:
-    - clientHosts
-    - consoleURL
     type: object
   serializer.ConnectivityTestOutput:
     properties:
@@ -7140,6 +7168,65 @@ definitions:
           $ref: '#/definitions/serializer.RedisInstanceOutputObj'
         type: array
     type: object
+  serializer.ListRefsInput:
+    properties:
+      kind:
+        description: 引用类型：branch 分支 / tag Tag
+        enum:
+        - branch
+        - tag
+        type: string
+      page:
+        description: 页码，最小为 1
+        minimum: 1
+        type: integer
+      pageSize:
+        description: 每页数量
+        enum:
+        - 5
+        - 10
+        - 20
+        - 50
+        - 100
+        type: integer
+      password:
+        description: 仓库密码，仅 bare_git 方式使用，账号不变时不传则沿用已保存的
+        maxLength: 256
+        type: string
+      repoAlias:
+        description: 代码库别名，仅bkci_git 方式使用
+        maxLength: 256
+        type: string
+      repoURL:
+        description: 仓库 HTTP(S) 地址
+        maxLength: 512
+        type: string
+      search:
+        description: 名称关键字，忽略大小写
+        maxLength: 128
+        type: string
+      type:
+        description: 代码源名称，即配置 sourceProviders 中的 name
+        maxLength: 32
+        type: string
+      username:
+        description: 仓库账号，仅 bare_git 方式使用，公开仓库不填
+        maxLength: 128
+        type: string
+    required:
+    - kind
+    - page
+    - pageSize
+    - repoURL
+    - type
+    type: object
+  serializer.ListRefsOutput:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/serializer.RefOutput'
+        type: array
+    type: object
   serializer.ListReleaseStrategiesOutput:
     properties:
       data:
@@ -8155,7 +8242,7 @@ definitions:
         description: 组件对应的集群插件名称，安装与状态查询使用集群插件接口
         type: string
       clusters:
-        description: 已绑定接入点的集群
+        description: 已绑定接入点的集群，按集群 ID 排序
         items:
           $ref: '#/definitions/serializer.PolarisOperatorValuesOutput'
         type: array
@@ -8961,6 +9048,17 @@ definitions:
         type: array
       workspaceID:
         description: 工作空间 ID
+        type: string
+    type: object
+  serializer.RefOutput:
+    properties:
+      linkUrl:
+        type: string
+      name:
+        type: string
+      path:
+        type: string
+      sha:
         type: string
     type: object
   serializer.RefreshAppImagesOutput:
@@ -23415,6 +23513,76 @@ paths:
       summary: 在空间集群上部署/更新集群插件
       tags:
       - cluster-addon
+  /workspaces/{workspaceID}/code-repositories/connectivity-test:
+    post:
+      consumes:
+      - application/json
+      description: 校验能否访问仓库，不保存代码库
+      operationId: TestCodeRepositoryConnectivity
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      - description: 代码库配置
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.ConnectivityTestInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.EmptyOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 测试代码库连通性
+      tags:
+      - code-repositories
+  /workspaces/{workspaceID}/code-repositories/refs:
+    post:
+      consumes:
+      - application/json
+      description: 查询未保存代码库的分支或 Tag，已保存的使用 bkci-repositories/branches、tags
+      operationId: ListCodeRepositoryRefs
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      - description: 代码库配置与查询条件
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/serializer.ListRefsInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.ListRefsOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 查询代码库分支或 Tag
+      tags:
+      - code-repositories
   /workspaces/{workspaceID}/components:
     get:
       operationId: ListWorkspaceComponents
@@ -24465,7 +24633,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/serializer.ConnectivityTestInput'
+          $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_addon_polaris_accesspoint_serializer.ConnectivityTestInput'
       produces:
       - application/json
       responses:
@@ -24556,7 +24724,13 @@ paths:
       - polaris-access-points
   /workspaces/{workspaceID}/polaris-operator-values:
     get:
-      description: 返回由接入点推导出的北极星相关 values
+      description: |-
+        返回已绑定接入点的集群上由接入点推导出的北极星相关 values，按集群 ID 排序。
+        不读取集群内的 release，也不返回安装状态。
+        values 只含 args[name=polaris_api_type]、env 中的北极星地址、鉴权方式与集群、BCS 项目标识，
+        以及 authProxy.bcsPolarisPlatformID，不含 Token。
+        安装或更新时以集群插件接口返回的 currentValues 为基础覆盖这些键（args 按 name 合并），
+        再调用集群插件安装接口
       operationId: ListPolarisOperatorValues
       parameters:
       - description: 工作空间 ID

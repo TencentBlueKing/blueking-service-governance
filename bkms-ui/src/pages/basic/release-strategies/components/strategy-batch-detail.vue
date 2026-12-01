@@ -275,6 +275,11 @@
     batch.value.pauseSeconds = toNumberOrUndefined(value);
   }
 
+  /**
+   * 目标值变更：只写回数据。
+   * 校验统一由抽屉层 watch 批次字段驱动（唯一入口，带 omitPendingTargetErrors），
+   * 本组件不再自行触发，避免同一次输入校验两遍、也避免绕过「未填写不打扰」的口径。
+   */
   function handleTargetChange(value: number | string) {
     batch.value.targetValue = toNumberOrUndefined(value);
     syncPauseModeForFullPercent();
