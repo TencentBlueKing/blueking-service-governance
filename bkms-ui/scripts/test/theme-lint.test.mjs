@@ -1370,13 +1370,13 @@ describe('rule: no-hardcoded-radius', () => {
     const scriptCode = `const style = { borderRadius: '4px' };`;
     const [script] = verifyRule(scriptCode, 'theme/no-hardcoded-radius', 'ts');
     expect(script.messageId).toBe('useVarMulti');
-    expect(script.suggestions).toHaveLength(2);
+    // script 对象字段可能是 Canvas / 三方配置，只诊断不改写、不给候选；内联 style 仍保留候选
+    expect(script.suggestions ?? []).toEqual([]);
+    expect(fix(scriptCode, 'ts').output).toBe(scriptCode);
 
     // fix 必须落在值本体上：漏掉字面量基址就会插到文件开头
     expect(inlineCode.slice(...inline.suggestions[0].fix.range)).toBe('4px');
     expect(inline.suggestions[0].fix.text).toBe('var(--bkms-radius-tag)');
-    expect(scriptCode.slice(...script.suggestions[0].fix.range)).toBe('4px');
-    expect(script.suggestions[0].fix.text).toBe('var(--bkms-radius-tag)');
   });
 
   it('独立 .css 走 Declaration：8px 无同值给最近候选', () => {
@@ -1408,7 +1408,7 @@ describe('rule: no-hardcoded-radius', () => {
     const code = `const s = { 'border-radius': '4px' };`;
     const [msg] = verifyRule(code, 'theme/no-hardcoded-radius', 'ts');
     expect(msg.messageId).toBe('useVarMulti');
-    expect(msg.suggestions).toHaveLength(2);
+    expect(msg.suggestions ?? []).toEqual([]);
     expect(fix(code, 'ts').output).toBe(code);
   });
 });
@@ -1475,7 +1475,8 @@ describe('rule: prefer-radius-class', () => {
       const code = `<template><div class="${cls}" /></template>`;
       expect(verifyRule(code, 'theme/no-hardcoded-radius')).toEqual([]);
       const [msg] = verifyRule(code, 'theme/prefer-radius-class');
-      expect(msg.messageId).toBe('compound');
+      expect(msg.messageId).toBe('opaque');
+      expect(msg.message).toContain('无法换算');
     }
   });
 

@@ -42,6 +42,7 @@ import {
   classTokens,
   createThemeRule,
   isClassContext,
+  isInlineStyleContext,
   maskCssComments,
   propertyNameOf,
   selectorOf,
@@ -138,7 +139,7 @@ function checkRadiusClassName(node, className, start, text, h, fixable) {
     if (!/^var\(\s*--bkms-radius-[\w-]+\s*\)$/.test(inner)) {
       if (inner.includes('var(') || radiusValueOf(inner).kind === 'opaque') {
         h.report(node, start, className.length, {
-          messageId: 'compound',
+          messageId: inner.includes('var(') ? 'compound' : 'opaque',
           data: { value: inner },
         });
       }
@@ -300,6 +301,9 @@ function checkRadiusText(node, text, h) {
   const scanBase = base ?? node.range[0] + 1;
   const hint = radiusHintOf(text);
   const property = propertyNameOf(node);
+  // 此处只处理内联 style 与 script 字段：只有内联 style 可确认是 CSS 消费；
+  // script 对象字段可能是 Canvas / 三方配置，只诊断不改写（独立 CSS / <style> 走 checkStyle/CSS 路径，不经过这里）
+  const fixable = isInlineStyleContext(node) && base !== null;
   if (property && RADIUS_PROPERTY_RE.test(property)) {
     const raw = text.replace(IMPORTANT_RE, '').trim();
     checkRadiusValue(node, raw, h, {
@@ -308,7 +312,7 @@ function checkRadiusText(node, text, h) {
       span: {
         start: base === null ? null : scanBase + text.indexOf(raw),
         length: raw.length,
-        fixable: base !== null,
+        fixable,
       },
     });
     return;
@@ -321,7 +325,7 @@ function checkRadiusText(node, text, h) {
       span: {
         start: base === null ? null : scanBase + m.index + m[0].length - m[1].length + m[1].indexOf(raw),
         length: raw.length,
-        fixable: base !== null,
+        fixable,
       },
     });
   }
@@ -828,6 +832,7 @@ export default {
         bannedVar: '圆角值直接引用档位 {{value}}：改用语义档 var()（{{targets}}）',
         unregistered: '禁止圆角 var() 任意值（{{value}}）：改用语义类 {{target}}',
         compound: '复合圆角任意值（{{value}}）：整段换成注册类会丢计算结构，请手工改写',
+        opaque: '圆角值 {{value}} 无法换算为语义档：请手工改用 var(--bkms-radius-*)，不要保留不可识别的任意值',
         unknownSemantic:
           '未知圆角语义档 {{value}}：令牌里没有它，先新增令牌（src/styles/theme/tokens/radius.css）或改用现有语义档',
         useBuiltinShape: '{{value}} 是 uno 内置形状类：改用项目注册类 {{target}}',

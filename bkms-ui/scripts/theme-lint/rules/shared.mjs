@@ -130,6 +130,21 @@ export function isClassContext(node) {
   return false;
 }
 
+/** 内联 style / :style 属性的值是一段 CSS 声明，可确认是 CSS 消费；其余 script 字段只诊断不改写 */
+export function isInlineStyleContext(node) {
+  let p = node.parent;
+  while (p) {
+    if (p.type === 'VAttribute') {
+      const key = p.key;
+      if (key?.type === 'VDirectiveKey') return key.argument?.type === 'VIdentifier' && key.argument.name === 'style';
+      return key?.name === 'style';
+    }
+    if (p.type === 'VElement' || p.type === 'Program' || p.type === 'VDocumentFragment') return false;
+    p = p.parent;
+  }
+  return false;
+}
+
 export const literalValue = node => (typeof node.value === 'string' ? node.value : null);
 
 /**
@@ -166,6 +181,20 @@ export function makeMatchLoc(sourceCode) {
       end: sourceCode.getLocFromIndex(start + match[0].length),
     };
   };
+}
+
+/**
+ * 定位 + 降级一次做完：base 必须为 makeBaseOf(node, text) 的返回值原样传入。
+ * 传错（非 null）会让不可靠的 fix / suggest 静默保留；漏传参数则因 messageId 缺失被 ESLint 拦下。
+ */
+export function makeReportAt(context) {
+  const locOf = makeLocOf(context.sourceCode);
+  return (node, base, start, length, extra) =>
+    context.report({
+      node,
+      loc: base === null || start === null ? node.loc : locOf(start, length),
+      ...reportExtra(base, extra),
+    });
 }
 
 /**
@@ -207,20 +236,6 @@ export function reportExtra(base, extra) {
   delete safe.fix;
   delete safe.suggest;
   return safe;
-}
-
-/**
- * 定位 + 降级一次做完：base 必须为 makeBaseOf(node, text) 的返回值原样传入。
- * 传错（非 null）会让不可靠的 fix / suggest 静默保留；漏传参数则因 messageId 缺失被 ESLint 拦下。
- */
-export function makeReportAt(context) {
-  const locOf = makeLocOf(context.sourceCode);
-  return (node, base, start, length, extra) =>
-    context.report({
-      node,
-      loc: base === null || start === null ? node.loc : locOf(start, length),
-      ...reportExtra(base, extra),
-    });
 }
 
 /**

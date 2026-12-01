@@ -6,10 +6,10 @@
 
 | 事项 | 事实 |
 | --- | --- |
-| 生成 | `node scripts/component-preview/index.mjs`；只读检查加 `--check`（已接入 `pnpm test:ci`，PR 前可本地单跑） |
+| 生成 | `node scripts/component-preview/index.mjs`；只读检查加 `--check`（PR 前可本地单跑，未接入 `test:ci`） |
 | 确认基线 | `--baseline --only <id>`；条目骤降 >10% 时 `--prune` 会拒绝执行 |
 | 改样例 | 只改 `plugins/*.mjs`；`src/pages/designer/generated/**` 是产物，**禁止手改** |
-| 测试 | `pnpm test:scripts`（15 个脚本测试文件 / 350 用例，含生成器与 lint 规则）；`pnpm test:ci` 全链路 |
+| 测试 | `pnpm test:scripts`（生成器与 lint 规则的脚本测试）；`pnpm test:ci` 全链路 |
 | 设计侧操作 | `.agents/skills/component-preview-designer/SKILL.md`；开发侧同步规范见 `component-preview-sync` |
 
 > 速查为摘要：与正文冲突时以正文与脚本实现为准。
@@ -132,8 +132,9 @@ scripts/component-preview/
 - `component-preview-cache.test.mjs` —— 内容 hash 签名（内容变必重算、mtime 变不重算）。
 - `component-preview-atomic-write.test.mjs` —— 原子写入与失败回滚。
 - `designer-bundle-budget.test.mjs` —— designer 入口静态依赖的体积预算（防 eager glob 回归）。
+- `designer-generated-fallback.test.mjs` —— generated 产物缺失时的 Vite 空模块兜底（含真实管线解析，防 `vite:json` 二次解析回归）。
 
-`pnpm test:ci` 会依次跑生成器、业务单测、**本目录脚本测试**与 `--check`，CI（含 GitHub 单元测试流水线）同样覆盖；
+`pnpm test:ci` 会依次跑生成器、业务单测与**本目录脚本测试**（不跑 `--check`；样例变更确认需 PR 前本地执行 `--check`）；
 `vite.config.mts` 的 `designerBundleBudgetPlugin` 在构建时统计 designer 入口及其静态依赖的 gzip 体积，
 默认只告警，`BK_DESIGNER_BUNDLE_STRICT=1` 时超预算直接让构建失败。
 

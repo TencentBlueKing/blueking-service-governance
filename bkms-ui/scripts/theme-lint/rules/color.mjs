@@ -42,6 +42,7 @@ import {
 import {
   ARBITRARY_RE,
   isClassContext,
+  isInlineStyleContext,
   literalValue,
   makeBaseOf,
   makeLocOf,
@@ -201,21 +202,6 @@ function isCrossLayer(name, target) {
   return Boolean(from && to) && from !== to;
 }
 
-/** 内联 style 属性的值是一段 CSS 声明，属性名拿不到，仍按色阶兜底诊断 */
-function isInlineStyleContext(node) {
-  let p = node.parent;
-  while (p) {
-    if (p.type === 'VAttribute') {
-      const key = p.key;
-      if (key?.type === 'VDirectiveKey') return key.argument?.type === 'VIdentifier' && key.argument.name === 'style';
-      return key?.name === 'style';
-    }
-    if (p.type === 'VElement' || p.type === 'Program' || p.type === 'VDocumentFragment') return false;
-    p = p.parent;
-  }
-  return false;
-}
-
 /** 工具类前缀 → { kind, dir }：border-t → { kind: 'border', dir: 't' } */
 function kindOfUtility(prefix) {
   // drop-shadow 是 filter 版阴影，与 shadow 同属「uno 未注册类、class 内 var() 合法」的例外；
@@ -359,9 +345,7 @@ export default {
         const group = groupOfProperty(propName) ?? (inlineStyle ? 'inline' : null);
         // 普通字符串（href / 文案 / 变量值）里的 hex 只是数据，仅凭形态当色值改写会破坏业务语义
         if (group === null) return;
-        // group 非 null 且走到这里时 propName 一定非 null（groupOfProperty(null) 返回 null 已 return），
-        // 所以 canFix 等价于 inlineStyle：script 对象字段（Canvas / 三方配置）一律只诊断、不 fix、不给候选
-        const canFix = inlineStyle;
+        // 只有内联 style 可安全改写；script 对象字段（Canvas / 三方配置）只诊断、不 fix、不给候选
         const safe = maskUrlRefs(text);
         const scanBase = base ?? node.range[0] + 1;
         for (const m of safe.matchAll(COLOR_RE)) {
@@ -373,9 +357,9 @@ export default {
           reportAt(node, base, start, m[0].length, {
             messageId: target ? 'useVar' : 'useVarUnknown',
             data: { value: m[0], target },
-            fix: target && canFix ? fixer => fixer.replaceTextRange([start, end], target) : undefined,
+            fix: target && inlineStyle ? fixer => fixer.replaceTextRange([start, end], target) : undefined,
             suggest:
-              target || !canFix
+              target || !inlineStyle
                 ? undefined
                 : nearestVars(m[0], { group }).map(v => ({
                     messageId: 'suggestVar',

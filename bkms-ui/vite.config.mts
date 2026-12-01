@@ -30,6 +30,7 @@ import Layouts from 'vite-plugin-vue-layouts';
 import SvgLoader from 'vite-svg-loader';
 
 import { designerBundleBudgetPlugin } from './scripts/designer-bundle-budget.mjs';
+import { designerGeneratedFallbackPlugin } from './scripts/designer-generated-fallback.mjs';
 import layerCss from './scripts/postcss-layer-css.mjs';
 
 export default ({ mode }: { mode: string }) => {
@@ -146,6 +147,7 @@ export default ({ mode }: { mode: string }) => {
     },
 
     plugins: [
+      designerGeneratedFallbackPlugin(),
       designerBundleBudgetPlugin(),
       // https://github.com/vitejs/vite-plugin-vue/tree/main/packages/plugin-vue
       Vue({

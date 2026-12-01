@@ -72,7 +72,7 @@ sequenceDiagram
 - **产物是可执行 JS**：`catalog.mjs` 用 `value.toString()` 把插件函数（如 `disabledFn`）写进 `component-catalog.js`。在可信仓库里不算漏洞，但它让「只改预览样例」的 PR 具备向生产 bundle 注入 JS 的能力，开源社区贡献场景下应重点 review，并考虑改成声明式数据由渲染层解释。
 - **供应链边界**：生成器只在构建阶段跑，生产镜像是 Nginx 静态资源、无 Node 运行时；脚本不联网、不执行子进程、无 `eval` / `new Function`。
 - **设计器失败不阻断业务**：生成失败写空 catalog / 空 api-mock + warning，继续构建；设计器只是内部隐藏工具，预览空白可接受，不能让主业务发布被卡住。原子写仍保证正常路径不留半截产物。
-- **质量护栏**：内容 hash 缓存、`--check` 与 350 个脚本用例（15 文件）接入 `test:ci`、体积预算防 `eager` 回归。
+- **质量护栏**：内容 hash 缓存、脚本测试接入 `test:ci`、`--check` 由 PR 前本地单跑、体积预算防 `eager` 回归。
 
 ### 3.4 威胁模型澄清（开源项目）
 
