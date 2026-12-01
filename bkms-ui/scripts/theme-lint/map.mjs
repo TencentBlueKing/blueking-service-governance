@@ -327,13 +327,15 @@ export function hexOfVar(name) {
  * hex → 注册类名。语义优先（bkms-text-* / bkms-bg-* / bkms-line-*），色阶兜底。
  * 方向边框（border-t-* 等）只能落在色阶类上，否则会退化成通用 border-color。
  */
-export function suggestClass(value, kind, { dir } = {}) {
+export function suggestClass(value, kind, { dir, name } = {}) {
   const hex = normalizeHex(value);
   if (!hex || kind === 'shadow' || !COLOR_KINDS.includes(kind)) return null;
 
   const group = SEMANTIC_GROUP_BY_KIND[kind];
   if (group) {
-    const hit = SEMANTIC.find(t => t.group === group && t.hex === hex);
+    // 同色令牌可能对应多个语义用途（bg-hover / bg-page 当前同值）：按身份命中优先，避免反查丢用途
+    const byName = SEMANTIC.find(t => t.group === group && t.name === name);
+    const hit = byName ?? SEMANTIC.find(t => t.group === group && t.hex === hex);
     if (hit) {
       if (kind === 'border' && dir) return scaleClassOf(hex, kind, dir);
       return `bkms-${hit.label}`;

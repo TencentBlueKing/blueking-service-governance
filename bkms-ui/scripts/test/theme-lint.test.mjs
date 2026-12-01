@@ -808,6 +808,13 @@ describe('rule: prefer-uno-class', () => {
     expect(fix(code).output).toBe(code);
   });
 
+  it('同色不同用途的令牌按身份映射，不被同色反查串成别的语义类', () => {
+    const code = `<template><div class="bg-[var(--bkms-bg-hover)]" /></template>`;
+    const output = fix(code).output;
+    expect(output).toBe(`<template><div class="bkms-bg-hover" /></template>`);
+    expect(output).not.toContain('bkms-bg-page');
+  });
+
   it('字面量定位失败时整串高亮、去掉 fix 与候选', () => {
     const code = `<template><div :class="'\\nbg-[var(--bkms-bg-card)]'" /></template>`;
     const [msg] = verifyRule(code, 'theme/prefer-uno-class');
@@ -1444,6 +1451,18 @@ describe('rule: prefer-radius-class', () => {
     );
   });
 
+  it('复合圆角任意值（calc / 多值）只报不修，不丢计算结构', () => {
+    const cases = [
+      'rounded-[calc(var(--bkms-radius-card)*2)]',
+      'rounded-[var(--bkms-radius-card)_var(--bkms-radius-none)]',
+    ];
+    for (const cls of cases) {
+      const code = `<template><div class="${cls}" /></template>`;
+      expect(verifyRule(code, 'theme/prefer-radius-class').length).toBeGreaterThan(0);
+      expect(fix(code).output).toBe(code);
+    }
+  });
+
   it('尺度档 var() 任意值只给候选', () => {
     const [msg] = verifyRule(
       `<template><div class="rounded-[var(--bkms-radius-md)]" /></template>`,
@@ -1685,5 +1704,10 @@ describe('rule: no-stacked-radius', () => {
 
     const mixed = `<template><div :class="['p-2', expanded ? 'rounded-bkms-card' : 'rounded-bkms-none']" /></template>`;
     expect(verifyRule(mixed, 'theme/no-stacked-radius')).toEqual([]);
+  });
+
+  it(':class 数组里无条件项与三元 then 项可同时生效，仍报叠加', () => {
+    const code = `<template><div :class="['rounded-bkms-card', ok ? 'rounded-bkms-field' : '']" /></template>`;
+    expect(verifyRule(code, 'theme/no-stacked-radius')).toHaveLength(1);
   });
 });

@@ -175,21 +175,6 @@ function groupOfProperty(name) {
   return null;
 }
 
-/** 内联 style 属性的值是一段 CSS 声明，属性名拿不到，仍按色阶兜底诊断 */
-function isInlineStyleContext(node) {
-  let p = node.parent;
-  while (p) {
-    if (p.type === 'VAttribute') {
-      const key = p.key;
-      if (key?.type === 'VDirectiveKey') return key.argument?.type === 'VIdentifier' && key.argument.name === 'style';
-      return key?.name === 'style';
-    }
-    if (p.type === 'VElement' || p.type === 'Program' || p.type === 'VDocumentFragment') return false;
-    p = p.parent;
-  }
-  return false;
-}
-
 /**
  * 任意值是不是「复合值」：只有「归一后整串就是一个色值」才判单值。
  * bg-[linear-gradient(…#F8B64F…)] / bg-[url(…)] 整体替换成单一注册类会丢内容；
@@ -214,6 +199,21 @@ function isCrossLayer(name, target) {
   const from = layerOfVar(name);
   const to = layerOfClass(target);
   return Boolean(from && to) && from !== to;
+}
+
+/** 内联 style 属性的值是一段 CSS 声明，属性名拿不到，仍按色阶兜底诊断 */
+function isInlineStyleContext(node) {
+  let p = node.parent;
+  while (p) {
+    if (p.type === 'VAttribute') {
+      const key = p.key;
+      if (key?.type === 'VDirectiveKey') return key.argument?.type === 'VIdentifier' && key.argument.name === 'style';
+      return key?.name === 'style';
+    }
+    if (p.type === 'VElement' || p.type === 'Program' || p.type === 'VDocumentFragment') return false;
+    p = p.parent;
+  }
+  return false;
 }
 
 /** 工具类前缀 → { kind, dir }：border-t → { kind: 'border', dir: 't' } */
@@ -512,7 +512,7 @@ export default {
             continue;
           }
 
-          const target = suggestClass(hexOfVar(name), utility.kind, { dir: utility.dir });
+          const target = suggestClass(hexOfVar(name), utility.kind, { dir: utility.dir, name });
           const end = start + whole.length;
           const replace = fixer => fixer.replaceTextRange([start, end], target);
           // 源是色阶 token、目标是语义类（或反过来）：值相同但层不同，语义层将来分叉就改错了

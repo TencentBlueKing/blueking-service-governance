@@ -96,6 +96,27 @@ const RADIUS_HINTS = [
   [/card|panel|box|section|wrapper/i, 'card'],
 ];
 
+/**
+ * 两个分支是否可能同时生效：只有同一三元表达式的 then/else（或对象取反键）互斥；
+ * 无条件项、不同三元之间、以及顶层三元的不同条件都可能共存。
+ */
+function branchesMayCoexist(a, b) {
+  if (a === b || !a || !b) return true;
+  const groupOf = s => {
+    const id = s.match(/^(arr|top)(\d+):/);
+    if (id) return { group: `${id[1]}${id[2]}`, dir: s.slice(id[0].length) };
+    const obj = s.match(/^obj:(.+)$/);
+    if (obj) return { group: 'obj', dir: obj[1] };
+    return { group: '', dir: s };
+  };
+  const ga = groupOf(a);
+  const gb = groupOf(b);
+  if (ga.group !== gb.group) return true;
+  if (ga.dir === gb.dir) return true;
+  if (ga.group === 'obj') return ga.dir.replace(/^!/, '') !== gb.dir.replace(/^!/, '');
+  return !((ga.dir === 'then' && gb.dir === 'else') || (ga.dir === 'else' && gb.dir === 'then'));
+}
+
 /** class 里的圆角类名：内置刻度 / 档位类 / 档位任意值 / 未注册的 var 任意值 */
 function checkRadiusClassName(node, className, start, text, h, fixable) {
   const radius = radiusClassOf(className);
@@ -106,7 +127,16 @@ function checkRadiusClassName(node, className, start, text, h, fixable) {
 
   // rounded-[var(--bkms-radius-*)]：形状档合法，语义令牌只差注册类，尺度档只给候选
   if (tail?.startsWith('[') && tail.endsWith(']')) {
-    const name = radiusArbitrary(tail.slice(1, -1)).match(/var\(\s*(--bkms-radius-[\w-]+)\s*\)/)?.[1];
+    const inner = radiusArbitrary(tail.slice(1, -1));
+    // 整段必须是单个 var()：calc / 多值里也能取到令牌，但整体换成注册类会丢掉计算结构
+    if (!/^var\(\s*--bkms-radius-[\w-]+\s*\)$/.test(inner)) {
+      h.report(node, start, className.length, {
+        messageId: 'compound',
+        data: { value: inner },
+      });
+      return;
+    }
+    const name = inner.match(/var\(\s*(--bkms-radius-[\w-]+)\s*\)/)?.[1];
     if (!name) return;
     if (isRadiusShapeVar(name)) return;
     if (isRadiusScaleVar(name)) {
@@ -359,7 +389,10 @@ function checkStackedRadius(node, text, base, h, branchOf = () => '', locatable 
     const conflict = list
       .slice(0, i)
       .find(
-        p => p.name !== list[i].name && p.branch === list[i].branch && p.corners.some(c => list[i].corners.includes(c)),
+        p =>
+          p.name !== list[i].name &&
+          branchesMayCoexist(p.branch, list[i].branch) &&
+          p.corners.some(c => list[i].corners.includes(c)),
       );
     if (!conflict) continue;
     // 留哪个由人定：整体档与方向档谁是错的取决于设计意图，两条建议各删一个
@@ -490,7 +523,13 @@ function makeBranchKeyOf(text) {
       const q = topLevelIndex(item.text, '?');
       if (q >= 0) {
         const c = topLevelIndex(item.text.slice(q + 1), ':');
-        ternaries.push({ start: open + 1 + item.start, question: q, colon: c < 0 ? -1 : q + 1 + c });
+        ternaries.push({
+          id: ternaries.length,
+          start: open + 1 + item.start,
+          length: item.text.length,
+          question: q,
+          colon: c < 0 ? -1 : q + 1 + c,
+        });
       }
     }
     if (ternaries.length) {
@@ -498,9 +537,9 @@ function makeBranchKeyOf(text) {
         const pos = at(start);
         for (const t of ternaries) {
           const rel = pos - t.start;
-          if (rel < 0 || rel >= (t.colon < 0 ? Infinity : t.colon + 1)) continue;
-          if (rel <= t.question) return 'cond';
-          return t.colon < 0 || rel < t.colon ? 'then:' : 'else:';
+          if (rel < 0 || rel >= t.length) continue;
+          if (rel <= t.question) return `arr${t.id}:cond`;
+          return t.colon < 0 || rel < t.colon ? `arr${t.id}:then` : `arr${t.id}:else`;
         }
         return '';
       };
@@ -542,8 +581,8 @@ function makeBranchKeyOf(text) {
   if (question >= 0) {
     const colonOffset = topLevelIndex(expr.slice(question + 1), ':');
     const colon = colonOffset < 0 ? -1 : question + 1 + colonOffset;
-    const thenKey = `then:${expr.slice(question + 1, colon < 0 ? expr.length : colon).trim()}`;
-    const elseKey = `else:${colon < 0 ? '' : expr.slice(colon + 1).trim()}`;
+    const thenKey = 'top0:then';
+    const elseKey = 'top0:else';
     return start => {
       const pos = at(start);
       if (pos <= question) return 'cond';
@@ -755,6 +794,7 @@ export default {
         bannedStep: '{{value}} 是圆角档位：档位只该被语义层引用，改用语义档 {{targets}}',
         bannedVar: '圆角值直接引用档位 {{value}}：改用语义档 var()（{{targets}}）',
         unregistered: '禁止圆角 var() 任意值（{{value}}）：改用语义类 {{target}}',
+        compound: '复合圆角任意值（{{value}}）：整段换成注册类会丢计算结构，请手工改写',
         unknownSemantic:
           '未知圆角语义档 {{value}}：令牌里没有它，先新增令牌（src/styles/theme/tokens/radius.css）或改用现有语义档',
         useBuiltinShape: '{{value}} 是 uno 内置形状类：改用项目注册类 {{target}}',
