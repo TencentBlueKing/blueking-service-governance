@@ -392,7 +392,8 @@ function compoundSplit(value) {
   if (parts.length !== 4) return null;
   const isNone = p => ['none', 'var(--bkms-radius-none)'].includes(p.toLowerCase()) || radiusValueOf(p).kind === 'zero';
   const [tl, tr, br, bl] = parts;
-  if (tl.toLowerCase() !== bl.toLowerCase() || tr.toLowerCase() !== br.toLowerCase()) return null;
+  const norm = p => (isNone(p) ? 'none' : p.toLowerCase());
+  if (norm(tl) !== norm(bl) || norm(tr) !== norm(br)) return null;
   if (isNone(tl) && !isNone(tr)) {
     return { overall: tr, cleared: ['border-start-start-radius', 'border-end-start-radius'] };
   }

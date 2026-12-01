@@ -30,7 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { collectBlocks, splitSelectorList } from './lib/css-blocks.mjs';
+import { collectBlocks, expandShortHex, splitSelectorList } from './lib/css-blocks.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../..');
@@ -47,8 +47,7 @@ function buildDistIndex(file) {
   collectBlocks(fs.readFileSync(file, 'utf8'), null, rules);
   const index = new Map();
   for (const r of rules) {
-    // 3 位短写展开成 6 位，与覆写侧注释/值中的归一化 hex 对齐
-    const body = r.body.toLowerCase().replace(/#([0-9a-f]{3})(?![0-9a-f])/g, '#$1$1');
+    const body = expandShortHex(r.body.toLowerCase());
     // 与 unscopeSelector 同源：只按外层逗号切分，括号内逗号与空格原样保留
     const key = splitSelectorList(r.selector)
       .map(s => s.trim())

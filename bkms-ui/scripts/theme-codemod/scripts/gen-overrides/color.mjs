@@ -43,7 +43,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { EXTRA_OWNERS, HEX_TOKENS, PREFIX_ALIAS } from '../config/overrides.mjs';
-import { collectBlocks, splitSelectorList } from '../lib/css-blocks.mjs';
+import { collectBlocks, expandShortHex, splitSelectorList } from '../lib/css-blocks.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '../../../..');
@@ -184,13 +184,7 @@ function findOwner(selector) {
 }
 
 function normalizeHex(raw) {
-  let h = raw.slice(1).toLowerCase();
-  if (h.length === 3)
-    h = h
-      .split('')
-      .map(c => c + c)
-      .join('');
-  return h; // 6 或 8 位
+  return expandShortHex(raw.toLowerCase()).slice(1);
 }
 
 /**

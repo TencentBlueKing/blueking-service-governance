@@ -78,3 +78,11 @@ export function splitSelectorList(selector) {
   if (cur.trim()) parts.push(cur.trim());
   return parts;
 }
+
+/** 3 位短 hex 逐字符翻倍展开（#abc → #aabbcc），与 gen-overrides/color.mjs 的 normalizeHex 同源 */
+export function expandShortHex(text) {
+  return text.replace(/#([0-9a-f]{3})(?![0-9a-f])/gi, (_, h) => {
+    const lower = h.toLowerCase();
+    return `#${[...lower].map(c => c + c).join('')}`;
+  });
+}

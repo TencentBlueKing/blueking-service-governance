@@ -435,6 +435,51 @@ describe('rule: no-hardcoded-color', () => {
     expect(fix(code).output).toBe(code);
   });
 
+  // identity escape 的解码值会成为 raw 子串：按子串定位替换后会残留 \ 并与目标拼成新转义
+  it('identity escape 的字面量只报不修，不残留反斜杠拼成新转义', () => {
+    const code = `const color = '\\${WHITE}';`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-color', 'ts');
+    expect(msg).toBeDefined();
+    expect(msg.fix).toBeUndefined();
+    expect(fix(code, 'ts').output).toBe(code);
+  });
+
+  it.each(['url(#a)', 'url(icons.svg#bg)'])('class 任意值里 %s + 单色值只报不修，不整段删 url', ref => {
+    const code = `<template><div class="bg-[${ref}_${WHITE}]" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-hardcoded-color');
+    expect(msg.messageId).toBe('compound');
+    expect(msg.fix).toBeUndefined();
+    expect(fix(code).output).toBe(code);
+  });
+
+  it.each(['URL(#FFFFFF.part)', 'Url(#FFFFFF.part)'])('%s 大写函数名同样豁免', ref => {
+    const code = `<template><div /></template>
+<style>
+.a { fill: ${ref}; color: ${TITLE}; }
+</style>`;
+    const messages = verifyRule(code, 'theme/no-hardcoded-color');
+    expect(messages).toHaveLength(1);
+    expect(messages[0].message).toBe(`写死色值 ${TITLE}，改用 var(--bkms-text-title)`);
+    expect(fix(code).output).toContain(`fill: ${ref}`);
+  });
+
+  it('url() 内一层嵌套括号不截断屏蔽，尾部片段 id 不被当色值', () => {
+    const code = `<template><div class="bg-[url(foo(bar).svg#abcdef)]" /></template>`;
+    expect(verifyRule(code, 'theme/no-hardcoded-color')).toEqual([]);
+    expect(fix(code).output).toBe(code);
+  });
+
+  it('data URI 内未编码的 # 色值不当色值修', () => {
+    const code = `<template><div /></template>
+<style>
+.a { background: url("data:image/svg+xml;utf8,<svg fill='#fff'>"); color: ${TITLE}; }
+</style>`;
+    const messages = verifyRule(code, 'theme/no-hardcoded-color');
+    expect(messages).toHaveLength(1);
+    expect(messages[0].message).toBe(`写死色值 ${TITLE}，改用 var(--bkms-text-title)`);
+    expect(fix(code).output).toContain(`fill='#fff'`);
+  });
+
   it('含转义的圆角声明同样只上报', () => {
     const code = `<template><div :style="'\\nborder-radius: 100px'" /></template>`;
     const [msg] = verifyRule(code, 'theme/no-hardcoded-radius');
@@ -731,6 +776,14 @@ describe('rule: no-default-palette', () => {
     const [msg] = verifyRule(code, 'theme/no-default-palette');
     expect(msg.column).toBe(code.indexOf('text-red-500') + 1);
   });
+
+  it('字面量定位失败时整串高亮照常上报', () => {
+    const code = `<template><div :class="'\\ntext-red-500'" /></template>`;
+    const [msg] = verifyRule(code, 'theme/no-default-palette');
+    expect(msg).toBeDefined();
+    expect(msg.message).toContain('text-red-500');
+    expect(msg.line).toBe(1);
+  });
 });
 
 describe('rule: prefer-uno-class', () => {
@@ -744,6 +797,15 @@ describe('rule: prefer-uno-class', () => {
     );
     expect(msg.fix).toBeUndefined();
     expect(msg.suggestions).toHaveLength(1);
+    expect(fix(code).output).toBe(code);
+  });
+
+  it('字面量定位失败时整串高亮、去掉 fix 与候选', () => {
+    const code = `<template><div :class="'\\nbg-[var(--bkms-bg-card)]'" /></template>`;
+    const [msg] = verifyRule(code, 'theme/prefer-uno-class');
+    expect(msg).toBeDefined();
+    expect(msg.fix).toBeUndefined();
+    expect(msg.suggestions ?? []).toEqual([]);
     expect(fix(code).output).toBe(code);
   });
 
@@ -1119,6 +1181,13 @@ describe('rule: no-hardcoded-radius', () => {
     const [msg] = verifyRule(code, 'theme/no-hardcoded-radius');
     expect(msg.messageId).toBe('compound');
     expect(msg.suggestions ?? []).toEqual([]);
+  });
+
+  it('四值简写里 0 与 0% 按同一 zero 语义对角比对，仍给拆分建议', () => {
+    const code = `<template><div style="border-radius: 0 6px 6px 0%" /></template>`;
+    const compound = verifyRule(code, 'theme/no-hardcoded-radius').find(m => m.messageId === 'compound');
+    expect(compound).toBeDefined();
+    expect((compound.suggestions ?? []).length).toBeGreaterThan(0);
   });
 
   // 非正方形上 50% 是椭圆、9999px 是胶囊，规则读不到元素几何，不能静默换形状

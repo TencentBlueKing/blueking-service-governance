@@ -134,18 +134,25 @@ export const literalValue = node => (typeof node.value === 'string' ? node.value
 
 /**
  * 字面量内部偏移 → 源码绝对偏移（VLiteral/Literal 的 range 含引号，值本身从 +1 开始）。
- * 先按 +1 试：同一串文本在节点里重复出现时，indexOf 会取到第一个出现位置而错位。
- * 解码文本在源码中不逐字出现（含转义字符，如 'it\'s'）时返回 null：按解码偏移替换
- * 会把转义序列及后面的字符一起改坏，此时只能整串高亮、不给局部修复。
+ * 字面量的 value 已解码，只有内容区逐字对应才安全：identity escape（'\#fff'）会让解码文本
+ * 成为 raw 的子串，按子串定位会在替换后残留 `\`，与目标首字符拼成新转义（如 \var 是垂直制表符）。
+ * :class 绑定的 VAttribute 传入的 text 直接取自源码、未解码，仍可用子串定位。
  */
 export function makeBaseOf(sourceCode) {
   return (node, text) => {
     const raw = sourceCode.getText(node);
-    if (raw.slice(1, 1 + text.length) === text) return node.range[0] + 1;
+    if (node.type === 'Literal' || node.type === 'VLiteral') {
+      return raw.slice(1, -1) === text ? node.range[0] + 1 : null;
+    }
     const offset = raw.indexOf(text);
     return offset >= 0 ? node.range[0] + offset : null;
   };
 }
+
+export const makeLocOf = sourceCode => (start, length) => ({
+  start: sourceCode.getLocFromIndex(start),
+  end: sourceCode.getLocFromIndex(start + length),
+});
 
 /** 规则只拿到正则命中时，按「字面量基址 + 命中偏移」换算 loc，避免整串高亮 */
 export function makeMatchLoc(sourceCode) {
@@ -203,18 +210,27 @@ export function reportExtra(base, extra) {
 }
 
 /**
+ * 定位 + 降级一次做完：base 必须为 makeBaseOf(node, text) 的返回值原样传入。
+ * 传错（非 null）会让不可靠的 fix / suggest 静默保留；漏传参数则因 messageId 缺失被 ESLint 拦下。
+ */
+export function makeReportAt(context) {
+  const locOf = makeLocOf(context.sourceCode);
+  return (node, base, start, length, extra) =>
+    context.report({
+      node,
+      loc: base === null || start === null ? node.loc : locOf(start, length),
+      ...reportExtra(base, extra),
+    });
+}
+
+/**
  * 规则公共上下文：定位、上报、替换、候选建议。
  * 「命中什么」每条规则各不相同，但这四件事每条都要做一遍，收在这里避免各写一份偏移换算。
  */
 function makeRuleHelpers(context) {
   const sourceCode = context.sourceCode;
   const baseOf = makeBaseOf(sourceCode);
-
-  /** 绝对偏移 → loc，report 与 fix range 用同一套偏移，避免各算一次造成高亮漂移 */
-  const locOf = (start, length) => ({
-    start: sourceCode.getLocFromIndex(start),
-    end: sourceCode.getLocFromIndex(start + length),
-  });
+  const locOf = makeLocOf(sourceCode);
 
   return {
     context,
