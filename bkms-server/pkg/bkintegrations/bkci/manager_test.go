@@ -21,6 +21,7 @@ package bkci
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/bytedance/mockey"
 	. "github.com/onsi/ginkgo/v2"
@@ -62,44 +63,55 @@ func setupManagerTestStores() (*ProjectStore, *PipelineStore, *PipelineTemplateS
 	Expect(testutil.CleanupMetaColl(ProjectMeta)).To(Succeed())
 	Expect(testutil.CleanupMetaColl(PipelineMeta)).To(Succeed())
 	Expect(testutil.CleanupMetaColl(PipelineTemplateMeta)).To(Succeed())
+	Expect(testutil.CleanupMetaColl(BuildNodeBindingMeta)).To(Succeed())
 
 	return testutil.NewStore(GinkgoT(), ProjectMeta),
 		testutil.NewStore(GinkgoT(), PipelineMeta),
 		testutil.NewStore(GinkgoT(), PipelineTemplateMeta)
 }
 
-func createManagerTestPipeline(ctx context.Context, pipelineStore *PipelineStore, templateVersion string) *Pipeline {
-	pipeline := &Pipeline{
-		ID:              "p-builtin-pipeline-id",
-		Type:            string(PipelineTypeDockerfile),
-		WorkspaceID:     managerTestWorkspaceID,
-		ProjectCode:     managerTestProjectCode,
-		Name:            "old pipeline",
-		Description:     "old description",
-		TemplateVersion: templateVersion,
-		Creator:         "test-user",
+func makeVMBuildStages(publicBuildType, script string) []map[string]any {
+	return []map[string]any{{
+		"id": "stage-build",
+		"containers": []any{map[string]any{
+			"@type":        "vmBuild",
+			"classType":    "vmBuild",
+			"dispatchType": map[string]any{"buildType": publicBuildType, "imageCode": "bkci"},
+			"elements":     []any{map[string]any{"@type": "linuxScript", "script": script}},
+		}},
+	}}
+}
+
+func extractVMBuildDispatch(stages []map[string]any) map[string]any {
+	GinkgoHelper()
+	for _, stage := range stages {
+		containers, ok := stage["containers"].([]any)
+		if !ok {
+			continue
+		}
+		for _, item := range containers {
+			container, ok := item.(map[string]any)
+			if ok && isVMBuildContainer(container) {
+				dispatch, ok := container["dispatchType"].(map[string]any)
+				Expect(ok).To(BeTrue())
+				return dispatch
+			}
+		}
 	}
-	Expect(pipelineStore.Create(ctx, pipeline)).To(Succeed())
-	return pipeline
+	Fail("vmBuild dispatchType not found in stages")
+	return nil
 }
 
 func createManagerTestTemplate(
-	ctx context.Context,
-	tmplStore *PipelineTemplateStore,
-	version string,
+	ctx context.Context, tmplStore *PipelineTemplateStore, pipelineType PipelineType, version, publicBuildType string,
 ) *PipelineTemplate {
 	tmpl := &PipelineTemplate{
-		ID:          "0348a1df-44de-29b2-1c94-2d42841c009d",
-		Type:        string(PipelineTypeDockerfile),
+		ID:          "0348a1df-44de-29b2-1c94-2d42841c009d-" + string(pipelineType),
+		Type:        string(pipelineType),
 		Version:     version,
 		Name:        "updated pipeline",
 		Description: "updated description",
-		Stages: []map[string]any{
-			{
-				"id":   "stage-1",
-				"name": "stage-1",
-			},
-		},
+		Stages:      makeVMBuildStages(publicBuildType, "step-"+version),
 	}
 	_, err := tmplStore.Upsert(ctx, tmpl, ByType(tmpl.Type))
 	Expect(err).NotTo(HaveOccurred())
@@ -335,17 +347,35 @@ var _ = Describe("PipelineManager Initialize", func() {
 	var (
 		ctx           context.Context
 		manager       *PipelineManager
+		projectStore  *ProjectStore
 		pipelineStore *PipelineStore
 		templateStore *PipelineTemplateStore
+		bindingStore  *BuildNodeBindingStore
 	)
 
 	BeforeEach(func() {
 		ctx = testutil.NewDefaultTenantContext()
 		manager = NewPipelineManager(testutil.NewDB(GinkgoT()), managerTestWorkspaceID)
-		_, pipelineStore, templateStore = setupManagerTestStores()
+		projectStore, pipelineStore, templateStore = setupManagerTestStores()
+		bindingStore = testutil.NewStore(GinkgoT(), BuildNodeBindingMeta)
 	})
 
-	It("should return custom pipeline directly without template version check", func() {
+	seedBinding := func(agentHashID string) {
+		GinkgoHelper()
+		Expect(bindingStore.Create(ctx, &BuildNodeBinding{
+			WorkspaceID: managerTestWorkspaceID,
+			ProjectCode: managerTestProjectCode,
+			NodeHashID:  "node-" + agentHashID,
+			AgentHashID: agentHashID,
+			DisplayName: "agent-" + agentHashID,
+			IP:          "127.0.0.10",
+			OSName:      "linux",
+			Updater:     "test-user",
+		})).To(Succeed())
+	}
+
+	It("should return custom pipeline directly without template version or build node check", func() {
+		seedBinding("agent-a")
 		pipeline := &Pipeline{
 			ID:          "p-custom-pipeline-id",
 			Type:        "p-custom-pipeline-id",
@@ -360,27 +390,193 @@ var _ = Describe("PipelineManager Initialize", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(result.ID).To(Equal(pipeline.ID))
 		Expect(result.Type).To(Equal(pipeline.Type))
+		Expect(result.AppliedBuildAgentHashID).To(BeEmpty())
 	})
 
-	It("should update builtin pipeline when template version changed", func() {
-		mockey.PatchConvey("test", GinkgoT(), func() {
-			mockey.Mock(auth.MustGetUser).Return(mockUser()).Build()
-			createManagerTestPipeline(ctx, pipelineStore, "1.0.0")
-			createManagerTestTemplate(ctx, templateStore, "1.1.0")
+	It("creates and updates builtin pipelines according to template version and build node binding", func() {
+		Expect(projectStore.Create(ctx, mockProject())).To(Succeed())
+		createManagerTestTemplate(ctx, templateStore, PipelineTypeHelmGitBuild, "1.0.0", "PUBLIC_BUILD")
+		createManagerTestTemplate(ctx, templateStore, PipelineTypeDockerfile, "1.0.0", "PUBLIC_BUILD")
 
-			result, err := manager.Initialize(ctx, string(PipelineTypeDockerfile))
+		mockey.PatchConvey("builtin lifecycle", GinkgoT(), func() {
+			user := mockUser()
+			mockey.Mock(auth.MustGetUser).Return(user).Build()
+			mockey.Mock(cloudbkci.New).Return(cloudbkci.NewStub(user), nil).Build()
 
+			var (
+				seq            int
+				updateCalls    int
+				updateErr      error
+				capturedStages []map[string]any
+			)
+			mockey.Mock((*cloudbkci.StubApiClient).CreatePipeline).To(
+				func(_ *cloudbkci.StubApiClient, _ context.Context, proj, _, _ string, stages []map[string]any) (string, error) {
+					seq++
+					capturedStages = stages
+					return fmt.Sprintf("p-created-%s-%d", proj, seq), nil
+				},
+			).
+				Build()
+			mockey.Mock((*cloudbkci.StubApiClient).UpdatePipeline).To(
+				func(_ *cloudbkci.StubApiClient, _ context.Context, _, _, _, _ string, stages []map[string]any) error {
+					updateCalls++
+					capturedStages = stages
+					return updateErr
+				},
+			).Build()
+
+			// 1. 未绑定时新建保留模板自带的默认调度段
+			helmPipe, err := manager.Initialize(ctx, string(PipelineTypeHelmGitBuild))
 			Expect(err).NotTo(HaveOccurred())
-			Expect(result.TemplateVersion).To(Equal("1.1.0"))
-			Expect(result.Name).To(Equal("updated pipeline"))
-			Expect(result.Description).To(Equal("updated description"))
+			Expect(helmPipe.AppliedBuildAgentHashID).To(BeEmpty())
+			Expect(extractVMBuildDispatch(capturedStages)).To(HaveKeyWithValue("buildType", "PUBLIC_BUILD"))
+
+			// 2. 绑定后新建写入 THIRD_PARTY_AGENT_ID；版本与绑定均未变时再次 Initialize 不调蓝盾
+			seedBinding("xmnvakgm")
+			dockerPipe, err := manager.Initialize(ctx, string(PipelineTypeDockerfile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(dockerPipe.AppliedBuildAgentHashID).To(Equal("xmnvakgm"))
+			Expect(extractVMBuildDispatch(capturedStages)).To(Equal(map[string]any{
+				"buildType": "THIRD_PARTY_AGENT_ID",
+				"agentType": "ID",
+				"isEnv":     false,
+				"isSingle":  true,
+				"value":     "xmnvakgm",
+			}))
+			_, err = manager.Initialize(ctx, string(PipelineTypeDockerfile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(updateCalls).To(Equal(0))
+
+			// 3. 模板版本升高时采用新模板步骤，同时保留已绑定的构建机
+			createManagerTestTemplate(ctx, templateStore, PipelineTypeDockerfile, "1.1.0", "PUBLIC_BUILD")
+			res, err := manager.Initialize(ctx, string(PipelineTypeDockerfile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(updateCalls).To(Equal(1))
+			Expect(res.TemplateVersion).To(Equal("1.1.0"))
+			Expect(res.AppliedBuildAgentHashID).To(Equal("xmnvakgm"))
+			Expect(extractVMBuildDispatch(capturedStages)).To(HaveKeyWithValue("value", "xmnvakgm"))
+
+			// 4. 解除绑定后回退为模板默认的 PUBLIC_BUILD，并清空本地已应用构建机
+			_, err = bindingStore.DeleteMany(ctx, ByWorkspace(managerTestWorkspaceID))
+			Expect(err).NotTo(HaveOccurred())
+			res, err = manager.Initialize(ctx, string(PipelineTypeDockerfile))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(updateCalls).To(Equal(2))
+			Expect(res.AppliedBuildAgentHashID).To(BeEmpty())
+			Expect(extractVMBuildDispatch(capturedStages)).To(HaveKeyWithValue("buildType", "PUBLIC_BUILD"))
+
+			// 5. 蓝盾更新失败时本地模板版本和已应用构建机都不前进
+			seedBinding("agent-next")
+			createManagerTestTemplate(ctx, templateStore, PipelineTypeDockerfile, "1.2.0", "PUBLIC_BUILD")
+			updateErr = errors.New("bkci 500")
+			_, err = manager.Initialize(ctx, string(PipelineTypeDockerfile))
+			Expect(err).To(MatchError(ContainSubstring("bkci 500")))
 
 			stored, err := pipelineStore.Get(
 				ctx, ByWorkspaceAndType(managerTestWorkspaceID, string(PipelineTypeDockerfile)),
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(stored.TemplateVersion).To(Equal("1.1.0"))
-			Expect(stored.Name).To(Equal("updated pipeline"))
+			Expect(stored.AppliedBuildAgentHashID).To(BeEmpty())
+		})
+	})
+
+	It("SyncBuildAgent overwrites mismatched builtin pipelines and skips custom and 404", func() {
+		prevConfig := config.G
+		config.G = &config.Config{
+			HTTPServer: config.HTTPServerConfig{PublicBaseURL: "https://bkms.example.com"},
+		}
+		DeferCleanup(func() { config.G = prevConfig })
+
+		createManagerTestTemplate(ctx, templateStore, PipelineTypeDockerfile, "1.0.0", "DOCKER")
+		createManagerTestTemplate(ctx, templateStore, PipelineTypeHelmGitBuild, "1.0.0", "PUBLIC_BUILD")
+		_, err := templateStore.Upsert(ctx, &PipelineTemplate{
+			ID:      "0348a1df-44de-29b2-1c94-2d42841c009d-build-trigger",
+			Type:    string(PipelineTypeBuildTrigger),
+			Version: "1.0.0",
+			Name:    "[bkms] 自动构建触发（[[ .appID ]]）",
+			Stages:  makeVMBuildStages("DOCKER", "curl [[ .callbackURL ]] token=[[ .credentialID ]]"),
+		}, ByType(string(PipelineTypeBuildTrigger)))
+		Expect(err).NotTo(HaveOccurred())
+
+		for _, p := range []*Pipeline{
+			{
+				ID: "p-docker", Type: string(PipelineTypeDockerfile),
+				WorkspaceID: managerTestWorkspaceID, ProjectCode: managerTestProjectCode, TemplateVersion: "1.0.0",
+			},
+			{
+				ID: "p-helm", Type: string(PipelineTypeHelmGitBuild),
+				WorkspaceID: managerTestWorkspaceID, ProjectCode: managerTestProjectCode, TemplateVersion: "1.0.0",
+			},
+			{
+				ID: "p-bt", Type: string(BuildTriggerPipelineType("demo-app")),
+				WorkspaceID: managerTestWorkspaceID, ProjectCode: managerTestProjectCode, TemplateVersion: "1.0.0",
+			},
+			{
+				ID: "p-bt-deleted", Type: string(BuildTriggerPipelineType("deleted-app")),
+				WorkspaceID: managerTestWorkspaceID, ProjectCode: managerTestProjectCode, TemplateVersion: "1.0.0",
+			},
+			{
+				ID: "p-custom", Type: "p-custom",
+				WorkspaceID: managerTestWorkspaceID, ProjectCode: managerTestProjectCode,
+			},
+		} {
+			Expect(pipelineStore.Create(ctx, p)).To(Succeed())
+		}
+
+		mockey.PatchConvey("sync build agent", GinkgoT(), func() {
+			user := mockUser()
+			mockey.Mock(auth.MustGetUser).Return(user).Build()
+			mockey.Mock(cloudbkci.New).Return(cloudbkci.NewStub(user), nil).Build()
+
+			failDockerOnce := true
+			updatedByID := map[string]map[string]any{}
+			var capturedBTName string
+
+			mockey.Mock((*cloudbkci.StubApiClient).UpdatePipeline).To(
+				func(
+					_ *cloudbkci.StubApiClient, _ context.Context, _, pipelineID, name, _ string, stages []map[string]any,
+				) error {
+					if pipelineID == "p-bt-deleted" {
+						return cloudbkci.ObjectNotFound
+					}
+					if pipelineID == "p-docker" && failDockerOnce {
+						failDockerOnce = false
+						return errors.New("bkci timeout")
+					}
+					if pipelineID == "p-bt" {
+						capturedBTName = name
+					}
+					updatedByID[pipelineID] = extractVMBuildDispatch(stages)
+					return nil
+				},
+			).Build()
+
+			seedBinding("stub-agent-1")
+
+			// 单条失败不阻塞其余流水线，远端 404 跳过，自定义流水线不动
+			Expect(manager.SyncBuildAgent(ctx)).To(MatchError(ContainSubstring("bkci timeout")))
+			Expect(updatedByID).To(HaveKey("p-helm"))
+			Expect(updatedByID).To(HaveKey("p-bt"))
+			Expect(updatedByID).NotTo(HaveKey("p-bt-deleted"))
+			Expect(updatedByID).NotTo(HaveKey("p-custom"))
+			Expect(capturedBTName).To(Equal("[bkms] 自动构建触发（demo-app）"))
+
+			// 重试仅补齐失败项；构建机一致时不因模板升版误触发更新
+			createManagerTestTemplate(ctx, templateStore, PipelineTypeHelmGitBuild, "2.0.0", "PUBLIC_BUILD")
+			updatedByID = map[string]map[string]any{}
+			Expect(manager.SyncBuildAgent(ctx)).To(Succeed())
+			Expect(updatedByID).To(HaveLen(1))
+			Expect(updatedByID["p-docker"]).To(HaveKeyWithValue("value", "stub-agent-1"))
+
+			// 解绑后回退各自模板默认调度段
+			_, err := bindingStore.DeleteMany(ctx, ByWorkspace(managerTestWorkspaceID))
+			Expect(err).NotTo(HaveOccurred())
+			updatedByID = map[string]map[string]any{}
+			Expect(manager.SyncBuildAgent(ctx)).To(Succeed())
+			Expect(updatedByID["p-docker"]).To(HaveKeyWithValue("buildType", "DOCKER"))
+			Expect(updatedByID["p-helm"]).To(HaveKeyWithValue("buildType", "PUBLIC_BUILD"))
+			Expect(updatedByID["p-bt"]).To(HaveKeyWithValue("buildType", "DOCKER"))
 		})
 	})
 })

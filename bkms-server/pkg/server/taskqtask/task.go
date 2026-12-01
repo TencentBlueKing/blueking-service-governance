@@ -34,6 +34,7 @@ import (
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/alertstrategysync"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/appmodeldeploypoll"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/bkcibuildnodesync"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/buildpoll"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/chartbuildpoll"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/depsvcredis"
@@ -77,6 +78,8 @@ func Setup(mux *asynq.ServeMux) error {
 	// 告警策略同步/清理 tasks
 	mux.Handle(alertstrategysync.SyncTask.Name(), alertstrategysync.SyncTask.Handler())
 	mux.Handle(alertstrategysync.CleanupTask.Name(), alertstrategysync.CleanupTask.Handler())
+	// 工作空间蓝盾构建机绑定变更后的内置流水线同步
+	mux.Handle(bkcibuildnodesync.Task.Name(), bkcibuildnodesync.Task.Handler())
 	// 开发模式进程重启
 	mux.Handle(devmoderestart.Task.Name(), devmoderestart.Task.Handler())
 	// 示例任务

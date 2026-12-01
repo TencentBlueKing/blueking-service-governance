@@ -299,56 +299,6 @@ var _ = Describe("PipelineStore", func() {
 			Expect(pipeline).To(BeNil())
 		})
 	})
-
-	Describe("UpdateBuiltinTemplateVersion", func() {
-		BeforeEach(func() {
-			pipeline := &Pipeline{
-				ID:              "p-5df30e9fe868af903dff8d375dd7b463",
-				Type:            "build",
-				WorkspaceID:     "workspace-001",
-				ProjectCode:     "test-project",
-				Name:            "构建流水线",
-				Description:     "用于构建的流水线",
-				TemplateVersion: "1.0.0",
-				Creator:         "admin",
-			}
-			err := s.Create(ctx, pipeline)
-			Expect(err).NotTo(HaveOccurred())
-		})
-
-		It("should update template version and display fields successfully", func() {
-			pipeline := &Pipeline{
-				Type:            "build",
-				WorkspaceID:     "workspace-001",
-				Name:            "新版构建流水线",
-				Description:     "新版描述",
-				TemplateVersion: "1.1.0",
-			}
-
-			err := UpdateBuiltinTemplateVersion(ctx, s, pipeline)
-			Expect(err).NotTo(HaveOccurred())
-
-			updated, err := s.Get(ctx, ByWorkspaceAndType("workspace-001", "build"))
-			Expect(err).NotTo(HaveOccurred())
-			Expect(updated.ID).To(Equal("p-5df30e9fe868af903dff8d375dd7b463"))
-			Expect(updated.Name).To(Equal("新版构建流水线"))
-			Expect(updated.Description).To(Equal("新版描述"))
-			Expect(updated.TemplateVersion).To(Equal("1.1.0"))
-		})
-
-		It("should return error when pipeline does not exist", func() {
-			pipeline := &Pipeline{
-				Type:            "deploy",
-				WorkspaceID:     "workspace-001",
-				Name:            "部署流水线",
-				Description:     "部署描述",
-				TemplateVersion: "1.1.0",
-			}
-
-			err := UpdateBuiltinTemplateVersion(ctx, s, pipeline)
-			Expect(errors.Is(err, ErrPipelineNotFound)).To(BeTrue())
-		})
-	})
 })
 
 var _ = Describe("RepositoryStore", func() {

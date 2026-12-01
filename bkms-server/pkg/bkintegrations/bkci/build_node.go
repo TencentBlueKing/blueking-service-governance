@@ -102,7 +102,7 @@ type BindResult struct {
 	Changed bool
 }
 
-// BuildNodeManager 工作空间的蓝盾第三方构建机关联管理。
+// BuildNodeManager 工作空间的蓝盾第三方构建机关联管理
 // 读写 BuildNodeBinding，并读取 Project 获取工作空间对应的蓝盾项目
 type BuildNodeManager struct {
 	db          *mongo.Database
@@ -240,6 +240,22 @@ func (m *BuildNodeManager) Unbind(ctx context.Context) (*BuildNodeBinding, error
 		return nil, errors.Wrapf(err, "delete build node bindings of workspace %s", m.workspaceID)
 	}
 	return removed, nil
+}
+
+// getBoundAgentHashID 获取工作空间当前绑定的构建机 AgentHashID，未绑定时返回空字符串
+// 读取失败或绑定记录缺少 agentHashID 时直接返回错误，保证失败关闭不回退到公共构建机
+func (m *BuildNodeManager) getBoundAgentHashID(ctx context.Context) (string, error) {
+	binding, err := m.getCurrentBinding(ctx)
+	if err != nil {
+		return "", errors.Wrapf(err, "resolve bound agent hashID of workspace %s", m.workspaceID)
+	}
+	if binding == nil {
+		return "", nil
+	}
+	if binding.AgentHashID == "" {
+		return "", errors.Errorf("build node binding of workspace %s has empty agentHashID", m.workspaceID)
+	}
+	return binding.AgentHashID, nil
 }
 
 // getCurrentBinding 获取工作空间当前关联的构建机，未关联时返回 nil。
