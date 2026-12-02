@@ -18,7 +18,7 @@
 /**
  * 场景级测试：部署表单发布策略选择（ROUTES 未收录，本头即场景说明）
  *
- * 覆盖二十二条用户可感知路径 → V = 22：
+ * 覆盖二十四条用户可感知路径 → V = 24：
  *   1. 默认「单批发布」提交：部署参数不带 releaseStrategyID
  *   2. 切「分批发布」：展开策略下拉，下拉底部有「新建策略」、右侧有「查看」
  *   3. 分批发布未选策略提交：表单校验拦截，不发起部署
@@ -41,6 +41,8 @@
  *   20. 键盘选择：方向键切换焦点与选中状态，Tab 和空格可操作单选项
  *   21. 分批不可用：方向键及 Tab 跳过禁用项，保留单批选中状态
  *   22. 存在未结束的分批发布（进行中 / 已回滚）：策略自动带入且下拉禁用、隐藏「新建策略」、保留「查看」，提交沿用当前策略
+ *   23. 锁定策略已被删除：分批禁用并直接提示原因，回落单批发布提交，不构造可提交的快照策略
+ *   24. 锁定策略批次在发布期间被修改：分批禁用并直接提示原因，回落单批发布提交
  *
  * 变异验证：固定选择为单批、移除分批禁用、移除方向键选中更新均被捕获（各 1 条失败，bail=1），已精确还原。
  *
@@ -315,10 +317,15 @@ const Harness = defineComponent({
   components: { QuicklyDeployForm },
   props: { isFederationEnv: { type: Boolean, default: false } },
   setup() {
-    const formRef = ref<{ submit: (env: EnvOutput) => Promise<boolean> }>();
+    const formRef = ref<{
+      refreshEligibility?: () => Promise<void>;
+      submit: (env: EnvOutput) => Promise<boolean>;
+    }>();
     const targetEnv: EnvOutput = { name: 'stag', displayName: 'stag' };
     const handleSubmit = () => formRef.value?.submit(targetEnv);
-    return { formRef, handleSubmit };
+    // 模拟侧栏复用：再次打开时不重挂表单，由宿主触发重跑资格检查
+    const handleRefreshEligibility = () => formRef.value?.refreshEligibility?.();
+    return { formRef, handleRefreshEligibility, handleSubmit };
   },
   // 文案区别于新建策略抽屉的「提交」，避免两者按 role 名称查询时撞车
   template: `
@@ -332,6 +339,7 @@ const Harness = defineComponent({
         use-provided-env
       />
       <button data-testid="submit-trigger" type="button" @click="handleSubmit">提交部署</button>
+      <button data-testid="refresh-eligibility-trigger" type="button" @click="handleRefreshEligibility">刷新资格</button>
     </div>
   `,
 });
@@ -522,6 +530,90 @@ describe('部署表单：发布策略选择', () => {
     await submitForm();
     await waitFor(() => expect(harness.createDeployDirectly).toHaveBeenCalledTimes(1));
     expect(harness.createDeployDirectly.mock.calls[0][0]).toMatchObject({ releaseStrategyID: 'strategy-1' });
+  });
+
+  it('当再次打开部署弹窗时，应重新拉取进度并把提示从「进行中」更新为「已回滚」', async () => {
+    const lockedBatches = strategyList[0].batches;
+    harness.getBatchReleaseProgress
+      .mockResolvedValueOnce({
+        status: 'deploying',
+        strategyID: 'strategy-1',
+        strategyName: '生产谨慎发布',
+        batches: lockedBatches,
+      })
+      .mockResolvedValueOnce({
+        status: 'rolled-back',
+        strategyID: 'strategy-1',
+        strategyName: '生产谨慎发布',
+        batches: lockedBatches,
+      });
+    await renderForm();
+    await fillBaseForm();
+    await enableCanaryMode();
+    expect(await screen.findByText(/有进行中的分批发布/)).toBeInTheDocument();
+
+    // 侧栏关闭后重新打开：组件复用不重挂，宿主触发重新检查
+    await userEvent.click(screen.getByTestId('refresh-eligibility-trigger'));
+
+    expect(await screen.findByText(/上次分批发布已回滚/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/有进行中的分批发布/)).not.toBeInTheDocument());
+    // 刷新不打断用户已选内容，提交仍沿用当前策略
+    await submitForm();
+    await waitFor(() => expect(harness.createDeployDirectly).toHaveBeenCalledTimes(1));
+    expect(harness.createDeployDirectly.mock.calls[0][0]).toMatchObject({ releaseStrategyID: 'strategy-1' });
+  });
+
+  it('当锁定的策略已被删除时，应禁用分批发布并提示改用单批发布', async () => {
+    harness.getBatchReleaseProgress.mockResolvedValue({
+      status: 'deploying',
+      strategyID: 'strategy-1',
+      strategyName: '生产谨慎发布',
+      batches: strategyList[0].batches,
+    });
+    harness.listReleaseStrategies.mockResolvedValue(strategyList.filter(item => item.id !== 'strategy-1'));
+    await renderForm();
+    await fillBaseForm();
+
+    // 后端按 ID 查不到已删除的策略，快照不能伪装成可提交选项
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^分批发布/ })).toBeDisabled());
+    expect(await screen.findByText(/原策略「生产谨慎发布」已删除/)).toBeInTheDocument();
+    expect(screen.getByText(/本轮只能使用单批发布/)).toBeInTheDocument();
+
+    await submitForm();
+    await waitFor(() => expect(harness.createDeployDirectly).toHaveBeenCalledTimes(1));
+    expect(harness.createDeployDirectly.mock.calls[0][0]).not.toHaveProperty('releaseStrategyID');
+  });
+
+  it('当锁定策略的批次已被修改时，应禁用分批发布并提示改用单批发布', async () => {
+    harness.getBatchReleaseProgress.mockResolvedValue({
+      status: 'rolled-back',
+      strategyID: 'strategy-1',
+      strategyName: '生产谨慎发布',
+      batches: strategyList[0].batches,
+    });
+    harness.listReleaseStrategies.mockResolvedValue(
+      strategyList.map(item =>
+        item.id === 'strategy-1'
+          ? {
+              ...item,
+              batches: [
+                { target: '1', pauseMode: 'none' },
+                { target: '100%', pauseMode: 'none' },
+              ],
+            }
+          : item,
+      ),
+    );
+    await renderForm();
+    await fillBaseForm();
+
+    // 新旧批次与遗留 Rollout spec 不一致，后端会拒绝分批提交
+    await waitFor(() => expect(screen.getByRole('radio', { name: /^分批发布/ })).toBeDisabled());
+    expect(await screen.findByText(/原策略「生产谨慎发布」在分批发布期间已被修改/)).toBeInTheDocument();
+
+    await submitForm();
+    await waitFor(() => expect(harness.createDeployDirectly).toHaveBeenCalledTimes(1));
+    expect(harness.createDeployDirectly.mock.calls[0][0]).not.toHaveProperty('releaseStrategyID');
   });
 
   it('当用户分批发布未选策略就提交时，应被表单校验拦截且不发起部署', async () => {

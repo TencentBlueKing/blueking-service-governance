@@ -35,6 +35,7 @@ export type CanaryBlockReason =
   | 'federationEnv'
   | 'firstDeploy'
   | 'inplaceRestart'
+  | 'lockedStrategyUnavailable'
   | 'notAppModelApp'
   | 'replicasChanged';
 
@@ -48,6 +49,11 @@ export interface CanaryEligibilityInput {
   isFirstDeploy: boolean;
   /** 本次是否走「仅镜像（原地重启）」（实例更新接口不支持分批） */
   isInplaceRestart: boolean;
+  /**
+   * 未结束的分批发布锁定的策略已删除或已被修改。
+   * 后端按遗留 Rollout 的 spec 字节级比对批次，此时任何分批提交都会被拒，只能走单批发布。
+   */
+  lockedStrategyUnavailable?: boolean;
   /** 主工作负载类型；空串表示未知（不因此禁用，由后端兜底校验） */
   mainWorkloadKind: string;
   /** 实例数是否已被改成与当前生效值不同（分批更新沿用现有实例数，不能同时扩缩容） */
@@ -76,6 +82,14 @@ export interface LockedCanaryStrategy {
   /** 发起时的策略名称（快照） */
   strategyName: string;
 }
+
+/**
+ * 锁定的策略当前是否还能用于本次分批发布。
+ * - usable：策略仍存在且批次未变，可直接沿用；
+ * - deleted：策略已被删除（后端物理删除），提交会返回 NotFound；
+ * - modified：策略仍在但批次与发起时不同，后端 spec 比对会返回 ErrStrategyChangeNotAllowed。
+ */
+export type LockedStrategyState = 'deleted' | 'modified' | 'usable';
 
 /** 发布策略下拉选项 */
 export interface ReleaseStrategyOption {
@@ -130,6 +144,25 @@ export function isFirstDeployFromLatestStatus(latest?: LatestDeployStatus | null
 }
 
 /**
+ * 批次配置是否一致。
+ * 后端把 Rollout spec 序列化后做字节级比较，只有真正进入 spec 的字段（目标实例数 / 百分比、
+ * 暂停方式、暂停时长）相同才视为同一批次，顺序不同同样算修改。
+ */
+export function isSameBatchConfig(left: BatchOutputObj[] | undefined, right: BatchOutputObj[] | undefined): boolean {
+  const leftBatches = left ?? [];
+  const rightBatches = right ?? [];
+  if (leftBatches.length !== rightBatches.length) return false;
+  return leftBatches.every((batch, index) => {
+    const target = rightBatches[index];
+    return (
+      (batch.target ?? '') === (target.target ?? '') &&
+      (batch.pauseMode ?? '') === (target.pauseMode ?? '') &&
+      (batch.pauseSeconds ?? 0) === (target.pauseSeconds ?? 0)
+    );
+  });
+}
+
+/**
  * 分批发布准入规则（实例列表「全量更新」与「快速部署」两个入口共用的唯一事实源）。
  * 返回首个不满足项的原因 key；空串表示允许分批发布。
  * 主工作负载未知（无部署记录）时不拦截，交由后端兜底校验。
@@ -139,6 +172,9 @@ export function resolveCanaryBlockReason(input: CanaryEligibilityInput): CanaryB
   if (input.isFederationEnv) return 'federationEnv';
   // 资格检查完成前不允许选择分批发布，避免「先选后禁」留下已选策略透传给后端
   if (input.workloadKindLoading) return 'checkingWorkloadKind';
+  // 锁定的策略已删除 / 被修改：批次必然与遗留 Rollout 不一致，分批提交一定会被后端拒绝，
+  // 且锁定状态下没有其它策略可选，只能改用单批发布（单批会先清理遗留 Rollout）
+  if (input.lockedStrategyUnavailable) return 'lockedStrategyUnavailable';
   // 首次部署没有存量实例可灰度，所有实例本来就是一次创建，分批没有意义
   if (input.isFirstDeploy) return 'firstDeploy';
   if (input.mainWorkloadKind === 'Deployment') return 'deploymentWorkload';
@@ -172,4 +208,22 @@ export function resolveLockedCanaryStrategy(
     strategyID,
     strategyName: progress?.strategyName?.trim() ?? '',
   };
+}
+
+/**
+ * 判断未结束分批发布锁定的策略是否仍可复用。
+ *
+ * strategiesLoaded 为 false（列表还在加载或请求失败）时乐观返回 usable：
+ * 此时无法证明策略已不可用，交给后端校验兜底，避免网络抖动把合法的分批入口也锁死。
+ */
+export function resolveLockedStrategyState(
+  locked: LockedCanaryStrategy | null,
+  strategies: ReleaseStrategyOutputObj[],
+  strategiesLoaded: boolean,
+): '' | LockedStrategyState {
+  if (!locked) return '';
+  if (!strategiesLoaded) return 'usable';
+  const current = strategies.find(item => item.id === locked.strategyID);
+  if (!current) return 'deleted';
+  return isSameBatchConfig(locked.batches, current.batches) ? 'usable' : 'modified';
 }

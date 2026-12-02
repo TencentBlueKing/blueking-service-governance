@@ -253,6 +253,9 @@
       nextTick(() => {
         targetEnvFormRef.value?.clearValidate?.();
         deployFormRef.value?.reset(getInitialReplicas(targetEffectiveReplicas.value));
+        // 侧栏复用不会重挂表单，进度 / 资格可能已过期（如上一次打开时回滚刚开始，
+        // 本次打开时回滚已结束），打开时重跑一次资格检查，避免提示停留在旧状态。
+        deployFormRef.value?.refreshEligibility?.();
       });
     }
   });

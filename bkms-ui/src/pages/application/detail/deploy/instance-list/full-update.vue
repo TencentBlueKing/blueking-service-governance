@@ -208,6 +208,7 @@
           :release-mode="formModel.releaseMode"
           :selected-strategy="selectedStrategy"
           :strategy-locked="strategyLocked"
+          :unavailable-hint="lockedStrategyUnavailableHint"
           @cloned="refreshReleaseStrategies"
           @created="handleStrategyCreated"
           @update:release-mode="handleChangeReleaseMode"
@@ -361,9 +362,11 @@
     handleChangeReleaseMode,
     handleStrategyCreated,
     lockedStrategyHint,
+    lockedStrategyUnavailableHint,
     releasePreview,
     // 查看抽屉里克隆为空间策略成功后刷新列表，成功提示由查看抽屉展示
     refresh: refreshReleaseStrategies,
+    refreshEligibility,
     replicasLocked,
     replicasLockedHint,
     resetToAllInstances,
@@ -683,6 +686,9 @@
       });
       // 打开弹窗时获取当前镜像 Tag
       await fetchCurrentImageTag();
+      // 弹窗复用不会重挂组件，进度 / 资格可能已过期（如上次打开时仍在回滚，本次回滚已结束），
+      // 打开时重跑一次资格检查，避免分批发布提示停留在旧状态。
+      refreshEligibility();
     }
   });
 

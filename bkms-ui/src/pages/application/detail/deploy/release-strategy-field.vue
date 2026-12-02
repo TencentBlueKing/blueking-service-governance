@@ -58,6 +58,14 @@
         </span>
       </Radio>
     </Radio.Group>
+    <!-- 锁定策略已删除 / 被修改时分批不可用：直接把原因显示出来，不依赖 hover tooltip -->
+    <Alert
+      v-if="unavailableHint"
+      class="mt-[8px] leading-[20px]"
+      theme="warning"
+    >
+      {{ unavailableHint }}
+    </Alert>
   </Form.FormItem>
 
   <Form.FormItem
@@ -186,6 +194,8 @@
     strategyId: string;
     /** 是否存在未结束的分批发布（进行中 / 已回滚）：为 true 时策略只展示当前项 */
     strategyLocked: boolean;
+    /** 分批发布不可用原因（锁定策略已删除 / 被修改）；非空时在发布方式下方直接展示 */
+    unavailableHint: string;
   }>();
 
   const emit = defineEmits<{
