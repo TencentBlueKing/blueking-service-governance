@@ -707,7 +707,11 @@ export function resolveBatchReleaseSuccessMessage(
     if (view?.kind === 'failed') {
       return { key: '已重试，开始执行第 {0} 批', params: [batchIndex] };
     }
-    return { key: '已继续发布，开始执行第 {0} 批', params: [batchIndex] };
+    // 暂停态 view.batchIndex 是「当前已完成 / 暂停点」批次（横幅显示「第 N 批已完成」），
+    // 继续发布会把进度推进到下一批；提示必须展示真正的目标批次，否则比横幅/部署状态少 1。
+    // 序号未回填时视图值是 '--'，不能用字符串拼接，保持 '--' 由文案兜底。
+    const nextBatchIndex = typeof view?.batchIndex === 'number' ? view.batchIndex + 1 : '--';
+    return { key: '已继续发布，开始执行第 {0} 批', params: [nextBatchIndex] };
   }
   if (action === 'backward') return { key: '已回退到上一批', params: [] };
   if (action === 'skip') return { key: '已跳过剩余批次，正在全量更新剩余实例', params: [] };

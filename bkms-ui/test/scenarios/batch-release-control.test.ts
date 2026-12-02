@@ -447,6 +447,13 @@ describe('实例列表分批发布控制：横幅与操作', () => {
     await userEvent.click(within(banner).getByRole('button', { name: '继续发布' }));
     await waitFor(() => expectOperateCalledWith('continue'));
     expect(mocks.infoBox).not.toHaveBeenCalled();
+    // 横幅显示「第 3 批已暂停」，继续发布推进到第 4 批；toast 必须展示目标批次，不能沿用操作前序号
+    await waitFor(() =>
+      expect(mocks.message).toHaveBeenCalledWith({
+        theme: 'success',
+        message: '已继续发布，开始执行第 4 批',
+      }),
+    );
   });
 
   it('当定时暂停未到期时，不再提供「暂停」入口（后端 ActionPause 拒绝已暂停的批次）', async () => {
