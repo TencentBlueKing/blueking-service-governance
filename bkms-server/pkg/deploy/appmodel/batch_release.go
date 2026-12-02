@@ -19,19 +19,18 @@
 package appmodel
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"time"
 
 	tkex "github.com/Tencent/bk-bcs/bcs-scenarios/kourse/pkg/apis/tkex/v1alpha1"
 	"github.com/pkg/errors"
-	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
-	"k8s.io/apimachinery/pkg/util/intstr"
 	"k8s.io/apimachinery/pkg/util/wait"
 
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
@@ -60,8 +59,6 @@ type workloadRollout struct {
 
 	// verifyPartition 需要校验 webhook 已注入 partition，从而确保 workload 已处于 Rollout 控制中
 	verifyPartition bool
-	// applyAfterUpdate 遗留的 Rollout 有未结束的发布，需要在工作负载更新后下发
-	applyAfterUpdate bool
 }
 
 // newWorkloadRollout ...
@@ -96,13 +93,40 @@ func (r *workloadRollout) SetDeployID(deployID string) error {
 	)
 }
 
+// CheckStrategy 校验本次能否按该发布策略分批部署，在创建部署记录之前调用：遗留的 Rollout 还有未结束的发布
+// （发布中、回滚后）时只能沿用它的批次，否则返回 ErrStrategyChangeNotAllowed，原因见 checkLeftoverSpec。
+// 一次更新全部、工作负载不存在时不限制。
+func (r *workloadRollout) CheckStrategy(ctx context.Context) error {
+	if r.manager == nil || r.manifest == nil {
+		return nil
+	}
+	exists, err := r.manager.workloadExists(ctx, r.namespace, r.name)
+	if err != nil {
+		return errors.Wrap(err, "check workload exists")
+	}
+	if !exists {
+		return nil
+	}
+	// 获取遗留的 rollout cr
+	prev, err := r.manager.rollouts.Get(ctx, r.namespace, r.name)
+	if errors.Is(err, batchrelease.ErrRolloutNotFound) || errors.Is(err, batchrelease.ErrRolloutNotInstalled) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	status, err := batchrelease.ParseStatus(prev.Object)
+	if err != nil {
+		return errors.Wrapf(err, "rollout %s/%s", r.namespace, r.name)
+	}
+	return checkLeftoverSpec(prev, status, r.manifest)
+}
+
 // BeforeWorkloadUpdate 在更新主工作负载之前调用，依据不同的发布方式确认如何下发 Rollout，并修改待下发的
 // 主工作负载 main。
 //
 //   - 按策略分批：下发 Rollout；工作负载已存在时，等待控制器调谐完成。为 main 加上 rollout 标签。
-//   - 按策略分批，且遗留的 Rollout 还有未结束的发布（发布中、回滚后）：删除 Rollout 并等待删除完成，
-//     为 main 加上 rollout 标签，并把它的 partition 设为 replicas。Rollout 推迟到 AfterWorkloadUpdate 再下发，
-//     原因见 shouldApplyAfterUpdate。
+//     遗留的 Rollout 还有未结束的发布时只能沿用它的批次，见 checkLeftoverSpec。
 //   - 一次更新全部（不涉及分批发布）：删除遗留的 Rollout 并等待删除完成，移除工作负载上的 rollout 标签。
 func (r *workloadRollout) BeforeWorkloadUpdate(ctx context.Context, main runtime.Object) error {
 	if r.manager == nil {
@@ -116,23 +140,9 @@ func (r *workloadRollout) BeforeWorkloadUpdate(ctx context.Context, main runtime
 		return errors.Errorf("main workload %T is not a GameDeployment", main)
 	}
 
-	applyAfterUpdate, err := r.shouldApplyAfterUpdate(ctx)
-	if err != nil {
-		return err
-	}
-	if applyAfterUpdate {
-		if gd.Spec.Replicas == nil {
-			return errors.Errorf("replicas of workload %s/%s is not set", r.namespace, r.name)
-		}
-		if err = r.manager.delete(ctx, r.namespace, r.name); err != nil {
-			return errors.Wrap(err, "delete rollout with unfinished release")
-		}
-		gd.Spec.UpdateStrategy.Partition = lo.ToPtr(intstr.FromInt32(*gd.Spec.Replicas))
-		r.applyAfterUpdate = true
-	} else {
-		if r.verifyPartition, err = r.manager.Apply(ctx, r.namespace, r.manifest); err != nil {
-			return errors.Wrap(err, "apply rollout")
-		}
+	var err error
+	if r.verifyPartition, err = r.manager.Apply(ctx, r.namespace, r.manifest); err != nil {
+		return errors.Wrap(err, "apply rollout")
 	}
 	if gd.Labels == nil {
 		gd.Labels = map[string]string{}
@@ -141,39 +151,40 @@ func (r *workloadRollout) BeforeWorkloadUpdate(ctx context.Context, main runtime
 	return nil
 }
 
-// shouldApplyAfterUpdate 判断本次是否要等工作负载更新之后再下发 Rollout。
-// 遗留的 Rollout 还有未结束的发布，并且工作负载已经存在时，返回 true。
+// checkLeftoverSpec 校验遗留的 Rollout prev（status 为它的状态）能否改为 manifest 中的 spec：prev 还有
+// 未结束的发布（发布中、回滚后）时 spec 不能变，否则返回 ErrStrategyChangeNotAllowed。
 //
-// 发布还没结束时，工作负载的目标版本仍是上一次发布的版本。如果这时先修改 Rollout spec，控制器会抢在平台
-// 更新工作负载之前，按新的批次从第 0 批重新发布上一次的版本。例如：
+// 发布还没结束时，工作负载的目标版本仍是上一次发布的版本，而 Rollout spec 和工作负载的 Pod 模板不能同时修改：
+//   - 先改 spec：控制器抢在平台更新工作负载之前，按新批次从第 0 批重新发布上一次的版本；回滚后会重新发布
+//     被回滚的版本。
+//   - 先改工作负载：控制器按旧批次开始发布本次的版本，看到新 spec 后再从第 0 批重来，已更新的实例被白白更新。
 //
-//	旧：A -> B，第 0 批 30%，暂停中（30% 实例为 B）
-//	新：发布 C，第 0 批 80%
-//	先下发 Rollout：控制器按新批次把 B 扩大到 80%，平台更新工作负载后这些实例再被替换为 C，
-//	               用户放弃的 B 反而先被扩大
-//	推迟下发：写入 partition = replicas 后 B 的实例先退回 A，下发 Rollout 后从 A 开始将 80% 实例更新为 C
-//
-// 回滚后同理：B 的实例已全部退回 A，先修改 Rollout spec 会重新发布被回滚的 B。
-//
-// 工作负载不存在时没有旧版本实例，按首次创建处理：先下发 Rollout，不写入 partition。如果也推迟下发，
-// Rollout 首次调谐会把当前版本当作基线、不开始发布，平台写入的 partition = replicas 就没人调低。
-func (r *workloadRollout) shouldApplyAfterUpdate(ctx context.Context) (bool, error) {
-	unfinished, err := r.manager.hasUnfinishedRelease(ctx, r.namespace, r.name)
+// spec 不变时 Rollout 原样保留，控制器看到工作负载版本变化后从第 0 批发布本次的版本，webhook 照常注入 partition。
+// 没有进行中的发布（Healthy）时，控制器看到 spec 变化只更新 rolloutRevision，不受限制。
+func checkLeftoverSpec(prev *unstructured.Unstructured, status batchrelease.Status, manifest map[string]any) error {
+	if status.Phase == "" || status.Phase == batchrelease.RolloutPhaseHealthy {
+		return nil
+	}
+	// 控制器以整个 spec 的哈希判断 spec 是否变化；序列化后再比较，忽略整数类型等解码差异
+	prevSpec, err := json.Marshal(prev.Object["spec"])
 	if err != nil {
-		return false, errors.Wrap(err, "check unfinished release of rollout")
+		return errors.Wrap(err, "marshal spec of leftover rollout")
 	}
-	if !unfinished {
-		return false, nil
-	}
-	exists, err := r.manager.workloadExists(ctx, r.namespace, r.name)
+	spec, err := json.Marshal(manifest["spec"])
 	if err != nil {
-		return false, errors.Wrap(err, "check workload exists")
+		return errors.Wrap(err, "marshal spec of rollout")
 	}
-	return exists, nil
+	if bytes.Equal(prevSpec, spec) {
+		return nil
+	}
+	return errors.Wrapf(
+		batchrelease.ErrStrategyChangeNotAllowed, "rollout %s/%s is %s with different steps",
+		prev.GetNamespace(), prev.GetName(), status.Phase,
+	)
 }
 
-// AfterWorkloadUpdate 在更新主工作负载之后调用，确保它的 partition 符合本次的发布方式；遗留的 Rollout 还有
-// 未结束的发布时，也在这里下发 Rollout。live 是更新请求返回的工作负载，已包含 mutating webhook 的修改。
+// AfterWorkloadUpdate 在更新主工作负载之后调用，确保它的 partition 符合本次的发布方式。
+// live 是更新请求返回的工作负载，已包含 mutating webhook 的修改。
 //
 // Pod 模板变化时，Kourse webhook 会查找指向该工作负载的 Rollout：找到就注入 partition = replicas，
 // 再由控制器逐批调低；找不到就直接放行，工作负载整批更新。webhook 读的是缓存，Rollout 刚创建或刚删除时
@@ -188,13 +199,6 @@ func (r *workloadRollout) AfterWorkloadUpdate(ctx context.Context, live *unstruc
 		// 实例会一直停在旧版本，所以要恢复为 0（主工作负载 manifest 中的值）。不管本次有没有删除 Rollout 都要恢复：
 		// 如果删除之后的步骤失败了，重试时已经看不到遗留的 Rollout
 		return r.manager.RestorePartition(ctx, live, 0)
-	case r.applyAfterUpdate:
-		// 遗留的 Rollout 还有未结束的发布：partition 由平台写入，确认它没被覆盖后再下发 Rollout
-		if err := verifyPartitionHeld(live); err != nil {
-			return errors.Wrap(err, "verify batch release")
-		}
-		_, err := r.manager.Apply(ctx, r.namespace, r.manifest)
-		return errors.Wrap(err, "apply rollout")
 	case r.verifyPartition:
 		// 按策略分批且工作负载已存在：确认 Rollout webhook 注入了 partition = replicas，否则返回错误，部署记录置为失败。
 		// 避免刚下发的 Rollout 还没控制 workload 就已经触发了更新。
@@ -316,6 +320,9 @@ func newRolloutManager(cfg *cluster.Config) *rolloutManager {
 //     早就写入了 workloadRevision，单看它判断不了。控制器如果先看到工作负载版本变化，会按旧批次开始一轮，
 //     随后发现 spec 变了再从第 0 批重来，按旧批次已更新的实例会被白白更新一次再退回。
 //
+// 遗留的 Rollout 还有未结束的发布时不能修改 spec，下发前再校验一次（CheckStrategy 之后可能有其他部署修改了
+// Rollout），不满足时返回 ErrStrategyChangeNotAllowed。
+//
 // 工作负载首次创建时没有旧版本实例，不需要分批，也不等待（Rollout 指向不存在的工作负载时，控制器不会写入版本）。
 func (m *rolloutManager) Apply(ctx context.Context, namespace string, manifest map[string]any) (bool, error) {
 	name, _, _ := unstructured.NestedString(manifest, "metadata", "name")
@@ -338,6 +345,9 @@ func (m *rolloutManager) Apply(ctx context.Context, namespace string, manifest m
 	if prev != nil {
 		if prevStatus, err = batchrelease.ParseStatus(prev.Object); err != nil {
 			return false, errors.Wrapf(err, "rollout %s/%s in cluster %s", namespace, name, m.clusterID)
+		}
+		if err = checkLeftoverSpec(prev, prevStatus, manifest); err != nil {
+			return false, err
 		}
 	}
 
@@ -423,18 +433,6 @@ func (m *rolloutManager) RestorePartition(
 	return nil
 }
 
-// hasUnfinishedRelease 判断前序的分批发布是否还未完成。
-func (m *rolloutManager) hasUnfinishedRelease(ctx context.Context, namespace, name string) (bool, error) {
-	status, err := m.rollouts.GetStatus(ctx, namespace, name)
-	if errors.Is(err, batchrelease.ErrRolloutNotFound) || errors.Is(err, batchrelease.ErrRolloutNotInstalled) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return status.Phase != "" && status.Phase != batchrelease.RolloutPhaseHealthy, nil
-}
-
 // delete 删除同名 Rollout，并等待删除完成
 func (m *rolloutManager) delete(ctx context.Context, namespace, name string) error {
 	if err := m.rollouts.Delete(ctx, namespace, name); err != nil {
@@ -493,22 +491,6 @@ func verifyPartitionInjected(workload *unstructured.Unstructured) error {
 	if partition != replicas {
 		return errors.Errorf(
 			"partition of workload %s/%s is %d rather than replicas %d, rollout webhook did not take effect",
-			workload.GetNamespace(), workload.GetName(), partition, replicas,
-		)
-	}
-	return nil
-}
-
-// verifyPartitionHeld 校验平台写入的 partition 没有被覆盖。partition 小于 replicas，说明下发 Rollout 之前
-// 已经有实例更新为本次的版本，不能当作分批发布继续。
-func verifyPartitionHeld(workload *unstructured.Unstructured) error {
-	replicas, partition, err := replicasAndPartition(workload.Object)
-	if err != nil {
-		return err
-	}
-	if partition < replicas {
-		return errors.Errorf(
-			"partition of workload %s/%s is %d rather than replicas %d, instances are updated before batch release",
 			workload.GetNamespace(), workload.GetName(), partition, replicas,
 		)
 	}

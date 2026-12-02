@@ -501,13 +501,34 @@ var _ = Describe("workloadRollout", func() {
 			})
 		})
 
+		It("passes the strategy check without a leftover rollout", func() {
+			fake.gameDeploys["demo"] = fakeGameDeploy(nil, 4, 0)
+			Expect(newRollout(k8skind.GameDeploy, strategy).CheckStrategy(ctx)).To(Succeed())
+
+			fake.rolloutInstalled = false
+			Expect(newRollout(k8skind.GameDeploy, strategy).CheckStrategy(ctx)).To(Succeed())
+		})
+
 		Context("with a leftover rollout having an unfinished release", func() {
+			previous := &releasestrategy.ReleaseStrategy{Batches: []releasestrategy.Batch{
+				{Target: "3", PauseMode: releasestrategy.PauseModePermanent},
+			}}
+			// specOf 返回按 s 生成的 Rollout spec，经过 JSON 编解码，与 apiserver 返回的对象一致
+			specOf := func(s *releasestrategy.ReleaseStrategy) map[string]any {
+				manifest, err := batchrelease.BuildManifest(k8skind.GameDeploy, "demo", s.Batches)
+				Expect(err).NotTo(HaveOccurred())
+				data, err := json.Marshal(manifest["spec"])
+				Expect(err).NotTo(HaveOccurred())
+				var spec map[string]any
+				Expect(json.Unmarshal(data, &spec)).To(Succeed())
+				return spec
+			}
 			// leftoverRollout 返回上一次发布遗留的 Rollout，stepStatus 为 nil 时为批次全部走完后的 {}
-			leftoverRollout := func(phase string, stepStatus map[string]any) map[string]any {
+			leftoverRollout := func(phase string, stepStatus, spec map[string]any) map[string]any {
 				return map[string]any{
 					"apiVersion": batchrelease.APIVersion, "kind": batchrelease.Kind,
 					"metadata": map[string]any{"name": "demo", "generation": int64(1)},
-					"spec":     map[string]any{"steps": []any{map[string]any{"replicas": int64(3)}}},
+					"spec":     spec,
 					"status": map[string]any{
 						"phase":            phase,
 						"workloadRevision": "demo-1",
@@ -516,23 +537,7 @@ var _ = Describe("workloadRollout", func() {
 					},
 				}
 			}
-
-			BeforeEach(func() {
-				fake.gameDeploys["demo"] = fakeGameDeploy(map[string]any{"rollout": "true"}, 4, 4)
-				fake.rollouts["demo"] = leftoverRollout(
-					batchrelease.RolloutPhaseRollbackCompleted, map[string]any{"currentStepIndex": int64(-1)},
-				)
-			})
-
-			DescribeTable("defers the rollout until the workload is updated",
-				func(phase string, stepStatus map[string]any) {
-					fake.rollouts["demo"] = leftoverRollout(phase, stepStatus)
-
-					rollout := newRollout(k8skind.GameDeploy, strategy)
-					Expect(rollout.BeforeWorkloadUpdate(ctx, gd)).To(Succeed())
-					Expect(fake.rollouts).NotTo(HaveKey("demo"))
-					Expect(gd.Spec.UpdateStrategy.Partition).To(Equal(lo.ToPtr(intstr.FromInt32(4))))
-				},
+			unfinishedReleases := []TableEntry{
 				Entry("paused in the middle of the release", batchrelease.RolloutPhaseRunning,
 					map[string]any{"currentStepIndex": int64(1), "currentStepPhase": "PausedPermanently"}),
 				Entry("updating the remaining instances", batchrelease.RolloutPhaseUpdatingPrimary, nil),
@@ -540,65 +545,78 @@ var _ = Describe("workloadRollout", func() {
 					batchrelease.RolloutPhaseCleaningCanary, nil),
 				Entry("rolled back", batchrelease.RolloutPhaseRollbackCompleted,
 					map[string]any{"currentStepIndex": int64(-1)}),
+			}
+
+			BeforeEach(func() {
+				fake.gameDeploys["demo"] = fakeGameDeploy(map[string]any{"rollout": "true"}, 4, 0)
+			})
+
+			DescribeTable("keeps the rollout and lets the webhook take over the workload with the same steps",
+				func(phase string, stepStatus map[string]any) {
+					fake.rollouts["demo"] = leftoverRollout(phase, stepStatus, specOf(strategy))
+
+					rollout := newRollout(k8skind.GameDeploy, strategy)
+					Expect(rollout.SetDeployID("deploy-2")).To(Succeed())
+					Expect(rollout.CheckStrategy(ctx)).To(Succeed())
+					Expect(rollout.BeforeWorkloadUpdate(ctx, gd)).To(Succeed())
+
+					Expect(fake.requestsWith(http.MethodDelete)).To(BeEmpty())
+					Expect(fake.rollouts["demo"]).To(And(
+						HaveKeyWithValue("metadata", And(
+							HaveKeyWithValue("generation", BeNumerically("==", 1)),
+							HaveKeyWithValue("annotations", HaveKeyWithValue(AnnotationKeyDeployID, "deploy-2")),
+						)),
+						HaveKeyWithValue("status", HaveKeyWithValue("phase", phase)),
+					))
+					Expect(gd.Labels).To(HaveKeyWithValue("rollout", "true"))
+					Expect(gd.Spec.UpdateStrategy.Partition).To(Equal(lo.ToPtr(intstr.FromInt32(0))))
+
+					injected := &unstructured.Unstructured{
+						Object: fakeGameDeploy(map[string]any{"rollout": "true"}, 4, 4),
+					}
+					Expect(rollout.AfterWorkloadUpdate(ctx, injected)).To(Succeed())
+				},
+				unfinishedReleases,
 			)
 
-			It("applies the rollout directly when the leftover rollout is healthy", func() {
-				fake.rollouts["demo"] = leftoverRollout(batchrelease.RolloutPhaseHealthy, nil)
+			DescribeTable("rejects different steps without touching the rollout or the workload",
+				func(phase string, stepStatus map[string]any) {
+					fake.rollouts["demo"] = leftoverRollout(phase, stepStatus, specOf(previous))
 
-				Expect(newRollout(k8skind.GameDeploy, strategy).BeforeWorkloadUpdate(ctx, gd)).To(Succeed())
+					rollout := newRollout(k8skind.GameDeploy, strategy)
+					err := rollout.CheckStrategy(ctx)
+					Expect(errors.Is(err, batchrelease.ErrStrategyChangeNotAllowed)).To(BeTrue())
+					err = rollout.BeforeWorkloadUpdate(ctx, gd)
+					Expect(errors.Is(err, batchrelease.ErrStrategyChangeNotAllowed)).To(BeTrue())
+
+					Expect(fake.requestsWith("apply-patch")).To(BeEmpty())
+					Expect(fake.requestsWith(http.MethodDelete)).To(BeEmpty())
+					Expect(gd.Labels).NotTo(HaveKey("rollout"))
+				},
+				unfinishedReleases,
+			)
+
+			It("applies different steps when the leftover rollout is healthy", func() {
+				fake.rollouts["demo"] = leftoverRollout(batchrelease.RolloutPhaseHealthy, nil, specOf(previous))
+
+				rollout := newRollout(k8skind.GameDeploy, strategy)
+				Expect(rollout.CheckStrategy(ctx)).To(Succeed())
+				Expect(rollout.BeforeWorkloadUpdate(ctx, gd)).To(Succeed())
 				Expect(fake.requestsWith(http.MethodDelete)).To(BeEmpty())
 				Expect(fake.rollouts["demo"]).To(HaveKeyWithValue("spec", HaveKeyWithValue("steps", HaveLen(2))))
-				Expect(gd.Spec.UpdateStrategy.Partition).To(Equal(lo.ToPtr(intstr.FromInt32(0))))
 			})
 
-			It("deletes the rollout, holds the partition and applies the rollout after the workload update", func() {
-				rollout := newRollout(k8skind.GameDeploy, strategy)
-				Expect(rollout.SetDeployID("deploy-2")).To(Succeed())
-				Expect(rollout.BeforeWorkloadUpdate(ctx, gd)).To(Succeed())
-
-				// 修改 spec 会让控制器立即按新批次发布上一次的版本，更新工作负载前不能下发 Rollout
-				Expect(fake.rollouts).NotTo(HaveKey("demo"))
-				Expect(fake.requestsWith("apply-patch")).To(BeEmpty())
-				Expect(gd.Labels).To(HaveKeyWithValue("rollout", "true"))
-				Expect(gd.Spec.UpdateStrategy.Partition).To(Equal(lo.ToPtr(intstr.FromInt32(4))))
-
-				live := &unstructured.Unstructured{Object: fakeGameDeploy(map[string]any{"rollout": "true"}, 4, 4)}
-				Expect(rollout.AfterWorkloadUpdate(ctx, live)).To(Succeed())
-				Expect(fake.rollouts["demo"]).To(And(
-					HaveKeyWithValue("metadata", HaveKeyWithValue(
-						"annotations", HaveKeyWithValue(AnnotationKeyDeployID, "deploy-2"),
-					)),
-					HaveKeyWithValue("spec", HaveKeyWithValue("steps", HaveLen(2))),
-					HaveKeyWithValue("status", HaveKeyWithValue("workloadRevision", "demo-1")),
-				))
-			})
-
-			It("fails without applying the rollout when the partition is overwritten", func() {
-				rollout := newRollout(k8skind.GameDeploy, strategy)
-				Expect(rollout.BeforeWorkloadUpdate(ctx, gd)).To(Succeed())
-
-				live := &unstructured.Unstructured{Object: fakeGameDeploy(map[string]any{"rollout": "true"}, 4, 0)}
-				Expect(rollout.AfterWorkloadUpdate(ctx, live)).To(
-					MatchError(ContainSubstring("instances are updated before batch release")),
-				)
-				Expect(fake.rollouts).NotTo(HaveKey("demo"))
-			})
-
-			It("fails without modifying the workload when deleting the rollout fails", func() {
-				fake.failRolloutDelete = true
-
-				err := newRollout(k8skind.GameDeploy, strategy).BeforeWorkloadUpdate(ctx, gd)
-				Expect(err).To(MatchError(ContainSubstring("delete rollout with unfinished release")))
-				Expect(gd.Labels).NotTo(HaveKey("rollout"))
-				Expect(gd.Spec.UpdateStrategy.Partition).To(Equal(lo.ToPtr(intstr.FromInt32(0))))
-			})
-
-			It("applies the rollout directly when the workload does not exist", func() {
+			It("applies different steps when the workload does not exist", func() {
 				delete(fake.gameDeploys, "demo")
+				fake.rollouts["demo"] = leftoverRollout(
+					batchrelease.RolloutPhaseRollbackCompleted, map[string]any{"currentStepIndex": int64(-1)},
+					specOf(previous),
+				)
 
-				Expect(newRollout(k8skind.GameDeploy, strategy).BeforeWorkloadUpdate(ctx, gd)).To(Succeed())
+				rollout := newRollout(k8skind.GameDeploy, strategy)
+				Expect(rollout.CheckStrategy(ctx)).To(Succeed())
+				Expect(rollout.BeforeWorkloadUpdate(ctx, gd)).To(Succeed())
 				Expect(fake.rollouts["demo"]).To(HaveKeyWithValue("spec", HaveKeyWithValue("steps", HaveLen(2))))
-				Expect(gd.Spec.UpdateStrategy.Partition).To(Equal(lo.ToPtr(intstr.FromInt32(0))))
 			})
 		})
 
@@ -689,6 +707,17 @@ var _ = Describe("workloadRollout", func() {
 			err := newRollout(k8skind.GameDeploy, nil).BeforeWorkloadUpdate(ctx, gd)
 			Expect(err).To(MatchError(ContainSubstring("etcd unavailable")))
 			Expect(fake.requestsWith(fakeGameDeploysPath)).To(BeEmpty())
+		})
+
+		It("skips the strategy check", func() {
+			fake.rollouts["demo"] = map[string]any{
+				"apiVersion": batchrelease.APIVersion, "kind": batchrelease.Kind,
+				"metadata": map[string]any{"name": "demo"},
+				"status":   map[string]any{"phase": batchrelease.RolloutPhaseRunning},
+			}
+
+			Expect(newRollout(k8skind.GameDeploy, nil).CheckStrategy(ctx)).To(Succeed())
+			Expect(fake.requestsWith("/")).To(BeEmpty())
 		})
 
 		It("keeps the extra objects as the snapshot objects", func() {

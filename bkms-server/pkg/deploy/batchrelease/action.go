@@ -35,6 +35,11 @@ var (
 	// ErrReleaseSwitching 集群中的 Rollout 不属于最新部署记录：再次部署时部署记录先于 Rollout 切换，
 	// 此时 Rollout 仍是上一次发布的，不能执行手动操作
 	ErrReleaseSwitching = errors.New("batch release is switching to the latest deploy, please retry later")
+	// ErrStrategyChangeNotAllowed 上一次分批发布未结束（发布中、回滚后）时，再次分批部署修改了批次
+	ErrStrategyChangeNotAllowed = errors.New(
+		"previous batch release is not finished (in progress or rolled back), " +
+			"deploy with the same batches or update all instances at once",
+	)
 )
 
 // Action 分批发布手动操作类型
