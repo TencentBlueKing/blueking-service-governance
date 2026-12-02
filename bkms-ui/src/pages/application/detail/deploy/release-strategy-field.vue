@@ -112,20 +112,11 @@
             v-if="!strategyLocked"
             #extension
           >
-            <div
-              class="flex w-full items-center gap-[8px] justify-center cursor-pointer"
-              @click="handleCreateStrategy"
-            >
-              <Plus
-                class="border-[1px] border-solid rounded-bkms-full border-bkms-neutral-3"
-                fill="var(--bkms-neutral-3)"
-                height="16px"
-                width="16px"
-              />
-              <span class="text-bkms-neutral-2 !text-[12px]">
-                {{ $t('新建策略') }}
-              </span>
-            </div>
+            <SelectBottomAction>
+              <SelectBottomActionItem @click="handleCreateStrategy">
+                <template #create>{{ $t('新建策略') }}</template>
+              </SelectBottomActionItem>
+            </SelectBottomAction>
           </template>
         </Select>
         <!-- 查看已选策略详情，可克隆为空间策略；未选中策略时不可点 -->
@@ -171,7 +162,6 @@
   import { ref } from 'vue';
 
   import { Alert, Button, Form, Radio, Select } from 'bkui-vue';
-  import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { RELEASE_MODE } from '~/common/enums/deploy';
   import StrategySideslider from '~/pages/basic/release-strategies/components/strategy-sideslider.vue';

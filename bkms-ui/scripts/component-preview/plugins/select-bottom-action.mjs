@@ -49,6 +49,20 @@ export default {
           default: { sample: { text: '空间管理' }, inline: true },
         },
       },
+      {
+        label: '带刷新',
+        props: { refreshing: false },
+        slotOverrides: {
+          create: { sample: { text: '新建模板' }, inline: true },
+        },
+      },
+      {
+        label: '刷新中',
+        props: { refreshing: true },
+        slotOverrides: {
+          create: { sample: { text: '新建模板' }, inline: true },
+        },
+      },
     ],
   },
 };

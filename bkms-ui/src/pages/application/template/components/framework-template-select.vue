@@ -55,35 +55,15 @@
         :value="item.id"
       />
       <template #extension>
-        <div class="relative cursor-pointer w-full h-full flex items-center px-[12px] bkms-text-secondary">
-          <div
-            class="w-full h-full flex items-center justify-center"
-            role="button"
-            tabindex="0"
+        <SelectBottomAction>
+          <SelectBottomActionItem
+            :refreshing="loading"
             @click.stop="openTemplateManager"
-            @keydown.enter.stop="openTemplateManager"
+            @refresh="refreshTemplates"
           >
-            <i class="bkms-icon bkms-icon-plus-circle text-[14px] mr-[5px]"></i>
-            <span class="text-[12px] bkms-text-body">{{ $t('新建模板') }}</span>
-          </div>
-          <div class="absolute right-[0px] top-1/2 flex -translate-y-1/2 items-center">
-            <div class="h-[14px] w-px bg-bkms-neutral-5"></div>
-            <div
-              :aria-label="$t('刷新')"
-              class="flex h-[40px] items-center px-[14px] text-[16px]"
-              role="button"
-              tabindex="0"
-              @click.stop="refreshTemplates"
-              @keydown.enter.stop="refreshTemplates"
-            >
-              <Loading
-                v-if="loading"
-                class="animate-spin bkms-text-brand"
-              />
-              <RightTurnLine v-else />
-            </div>
-          </div>
-        </div>
+            <template #create>{{ $t('新建模板') }}</template>
+          </SelectBottomActionItem>
+        </SelectBottomAction>
       </template>
     </Select>
   </div>
@@ -93,7 +73,7 @@
   import { computed, h, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
   import { InfoBox, Message, Select } from 'bkui-vue';
-  import { AngleDown, Loading, RightTurnLine } from 'bkui-vue/lib/icon';
+  import { AngleDown, Loading } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { FrameworkConfigTemplatesService } from '~/api/modules/v1';
