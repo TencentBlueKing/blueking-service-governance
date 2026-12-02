@@ -1,0 +1,284 @@
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *  http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
+
+package cluster
+
+import (
+	"context"
+	"strings"
+
+	"github.com/pkg/errors"
+	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
+	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
+)
+
+// WorkspaceClusterMgr 管理一个空间接入的集群：接入、移除、更换使用的 Token，以及校验集群是否已接入。
+//
+// 涉及的模型：workspace_clusters；接入与更换 Token 时读写 cluster_tokens，
+// 列举与移除集群时读取 environments
+type WorkspaceClusterMgr struct {
+	workspaceID string
+	clusters    *WorkspaceClusterStore
+	envs        *store.GenericStore[envmodel.Environment]
+	tokenMgr    *WorkspaceTokenMgr
+}
+
+// NewWorkspaceClusterMgr 创建空间的集群管理器
+func NewWorkspaceClusterMgr(db *mongo.Database, workspaceID string) *WorkspaceClusterMgr {
+	return &WorkspaceClusterMgr{
+		workspaceID: workspaceID,
+		clusters:    store.Of(db, WorkspaceClusterMeta),
+		envs:        store.Of(db, envmodel.EnvMeta),
+		tokenMgr:    NewWorkspaceTokenMgr(db, workspaceID),
+	}
+}
+
+// List 返回空间已接入的集群、所用的 Token 以及各集群被环境使用的数量。
+// tokenID 非空时只返回使用该 Token 的集群
+func (m *WorkspaceClusterMgr) List(ctx context.Context, tokenID string) (*WorkspaceClusterListResult, error) {
+	filter := InWorkspace(m.workspaceID)
+	if tokenID = strings.TrimSpace(tokenID); tokenID != "" {
+		filter = ByToken(m.workspaceID, tokenID)
+	}
+	wcs, err := m.clusters.List(ctx, filter, store.Asc("createdAt"))
+	if err != nil {
+		return nil, errors.Wrapf(err, "list workspace clusters of workspace %s", m.workspaceID)
+	}
+	tokenResult, err := m.tokenMgr.List(ctx)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list cluster tokens of workspace %s", m.workspaceID)
+	}
+	envs, err := m.envs.List(ctx, envmodel.InWorkspace(m.workspaceID), store.SelectFields("cluster"))
+	if err != nil {
+		return nil, errors.Wrapf(err, "list envs of workspace %s", m.workspaceID)
+	}
+	return &WorkspaceClusterListResult{
+		Clusters: wcs,
+		Tokens: lo.SliceToMap(
+			tokenResult.Tokens,
+			func(t ClusterToken) (string, ClusterToken) { return t.ID.Hex(), t },
+		),
+		EnvCounts: lo.CountValuesBy(
+			lo.Filter(envs, func(e envmodel.Environment, _ int) bool { return e.Cluster.ClusterID != "" }),
+			func(e envmodel.Environment) string { return e.Cluster.ClusterID },
+		),
+	}, nil
+}
+
+// ListCandidates 返回空间关联的 BCS 项目下的全部集群（含共享集群），并标记是否已接入
+func (m *WorkspaceClusterMgr) ListCandidates(ctx context.Context, bcsProjectID string) ([]Candidate, error) {
+	clusters, err := listProjectClusters(ctx, bcsProjectID)
+	if err != nil {
+		return nil, err
+	}
+	wcs, err := m.clusters.List(ctx, InWorkspace(m.workspaceID), store.SelectFields("clusterID"))
+	if err != nil {
+		return nil, errors.Wrapf(err, "list workspace clusters of workspace %s", m.workspaceID)
+	}
+	registered := lo.SliceToMap(wcs, func(a WorkspaceCluster) (string, bool) { return a.ClusterID, true })
+	return lo.Map(clusters, func(c bcs.Cluster, _ int) Candidate {
+		return Candidate{Cluster: c, Registered: registered[c.ID]}
+	}), nil
+}
+
+// Register 把 BCS 项目下的集群接入空间。集群不属于项目时返回 ErrClusterNotInProject，
+// 已接入时返回 ErrWorkspaceClusterExists；ref 为新 Token 时先登记 Token
+func (m *WorkspaceClusterMgr) Register(
+	ctx context.Context, bcsProjectID string, clusterIDs []string, ref TokenRef,
+) (*RegisterResult, error) {
+	ref, err := normalizeRef(ref)
+	if err != nil {
+		return nil, err
+	}
+	clusterIDs = lo.Uniq(
+		lo.Compact(lo.Map(clusterIDs, func(id string, _ int) string { return strings.TrimSpace(id) })),
+	)
+	if len(clusterIDs) == 0 {
+		return nil, errors.Wrap(ErrClusterNotInProject, "no cluster to register")
+	}
+	clusters, err := projectClustersByID(ctx, bcsProjectID, clusterIDs)
+	if err != nil {
+		return nil, err
+	}
+	existing, err := m.clusters.List(ctx, InWorkspace(m.workspaceID),
+		store.Filter(bson.M{"clusterID": bson.M{"$in": clusterIDs}}), store.SelectFields("clusterID"))
+	if err != nil {
+		return nil, errors.Wrapf(err, "list workspace clusters of workspace %s", m.workspaceID)
+	}
+	if len(existing) > 0 {
+		return nil, errors.Wrapf(ErrWorkspaceClusterExists, "clusters %v in workspace %s",
+			lo.Map(existing, func(a WorkspaceCluster, _ int) string { return a.ClusterID }), m.workspaceID)
+	}
+
+	token, err := m.tokenMgr.getOrCreate(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	username := auth.MustGetUser(ctx).ID
+	docs := lo.Map(clusterIDs, func(id string, _ int) *WorkspaceCluster {
+		return &WorkspaceCluster{
+			WorkspaceID: m.workspaceID,
+			ClusterID:   id,
+			ClusterName: clusters[id].Name,
+			IsShared:    clusters[id].IsShared,
+			TokenID:     token.ID.Hex(),
+			Creator:     username,
+			Updater:     username,
+		}
+	})
+	if err = m.clusters.CreateMany(ctx, docs); err != nil {
+		// 唯一键冲突前的文档已写入，回滚本次写入的记录，避免部分接入
+		m.deleteClusters(ctx, docs)
+		return nil, errors.Wrapf(err, "create workspace clusters in workspace %s", m.workspaceID)
+	}
+	// 与删除 Token 并发时，写入期间 Token 可能已被删除，此时撤销本次接入
+	if err = m.tokenMgr.ensureExists(ctx, token.ID); err != nil {
+		m.deleteClusters(ctx, docs)
+		return nil, err
+	}
+	return &RegisterResult{Clusters: lo.FromSlicePtr(docs), Token: token}, nil
+}
+
+// SwitchToken 更换集群使用的 Token，返回更换前后的空间集群与新 Token
+func (m *WorkspaceClusterMgr) SwitchToken(
+	ctx context.Context, clusterID string, ref TokenRef,
+) (before, after *WorkspaceCluster, token *ClusterToken, err error) {
+	if ref, err = normalizeRef(ref); err != nil {
+		return nil, nil, nil, err
+	}
+	if before, err = m.clusters.Get(ctx, ByCluster(m.workspaceID, clusterID)); err != nil {
+		return nil, nil, nil, errors.Wrapf(err, "get workspace cluster %s in workspace %s", clusterID, m.workspaceID)
+	}
+	if token, err = m.tokenMgr.getOrCreate(ctx, ref); err != nil {
+		return nil, nil, nil, err
+	}
+	after = lo.ToPtr(*before)
+	if after.TokenID == token.ID.Hex() {
+		return before, after, token, nil
+	}
+	after.TokenID, after.Updater = token.ID.Hex(), auth.MustGetUser(ctx).ID
+	err = m.clusters.Update(ctx, after, store.ByID(before.ID), store.UpdateSelected("tokenID", "updater"))
+	if err != nil {
+		return nil, nil, nil, errors.Wrapf(err, "switch token of cluster %s in workspace %s", clusterID, m.workspaceID)
+	}
+	if err = m.tokenMgr.ensureExists(ctx, token.ID); err != nil {
+		if rollbackErr := m.clusters.Update(ctx, before, store.ByID(before.ID),
+			store.UpdateSelected("tokenID", "updater")); rollbackErr != nil {
+			log.Errorf(ctx, "rollback token of cluster %s in workspace %s: %v", clusterID, m.workspaceID, rollbackErr)
+		}
+		return nil, nil, nil, err
+	}
+	return before, after, token, nil
+}
+
+// Remove 移除空间接入的集群。集群仍被环境（含特性环境）使用时返回 ClusterInUseError；
+// 没有环境时再执行 PreRemoveHook，由其他模块检查集群是否仍被自身使用
+func (m *WorkspaceClusterMgr) Remove(ctx context.Context, clusterID string) (*WorkspaceCluster, error) {
+	wc, err := m.clusters.Get(ctx, ByCluster(m.workspaceID, clusterID))
+	if err != nil {
+		return nil, errors.Wrapf(err, "get workspace cluster %s in workspace %s", clusterID, m.workspaceID)
+	}
+	envs, err := m.envs.List(ctx, m.envsOnCluster(clusterID),
+		store.Asc("createdAt"), store.SelectFields("name", "displayName"))
+	if err != nil {
+		return nil, errors.Wrapf(err, "list envs on cluster %s in workspace %s", clusterID, m.workspaceID)
+	}
+	if len(envs) > 0 {
+		return nil, &ClusterInUseError{
+			Envs: lo.Map(envs, func(e envmodel.Environment, _ int) EnvRef {
+				return EnvRef{Name: e.Name, DisplayName: e.DisplayName}
+			}),
+		}
+	}
+	if err = runPreRemoveHooks(ctx, m.workspaceID, clusterID); err != nil {
+		return nil, err
+	}
+	if err = m.clusters.Delete(ctx, store.ByID(wc.ID)); err != nil {
+		return nil, errors.Wrapf(err, "delete workspace cluster %s in workspace %s", clusterID, m.workspaceID)
+	}
+	return wc, nil
+}
+
+// CountEnvs 返回空间内使用集群的环境数量（含特性环境）
+func (m *WorkspaceClusterMgr) CountEnvs(ctx context.Context, clusterID string) (int, error) {
+	n, err := m.envs.Count(ctx, m.envsOnCluster(clusterID))
+	if err != nil {
+		return 0, errors.Wrapf(err, "count envs on cluster %s in workspace %s", clusterID, m.workspaceID)
+	}
+	return int(n), nil
+}
+
+// Get 返回空间集群，未接入时返回 ErrClusterNotRegistered
+func (m *WorkspaceClusterMgr) Get(ctx context.Context, clusterID string) (*WorkspaceCluster, error) {
+	return getRegisteredCluster(ctx, m.clusters, m.workspaceID, clusterID)
+}
+
+// CheckRegisteredIfRequired 开关打开时校验集群已接入空间，未接入返回 ErrClusterNotRegistered；开关关闭时不校验
+func CheckRegisteredIfRequired(ctx context.Context, m *WorkspaceClusterMgr, clusterID string) error {
+	if !config.WorkspaceClusterTokensEnabled() {
+		return nil
+	}
+	_, err := m.Get(ctx, clusterID)
+	return err
+}
+
+// MapByClusterID 返回空间已接入的集群，key 为集群 ID
+func (m *WorkspaceClusterMgr) MapByClusterID(ctx context.Context) (map[string]WorkspaceCluster, error) {
+	wcs, err := m.clusters.List(ctx, InWorkspace(m.workspaceID))
+	if err != nil {
+		return nil, errors.Wrapf(err, "list workspace clusters of workspace %s", m.workspaceID)
+	}
+	return lo.KeyBy(wcs, func(a WorkspaceCluster) string { return a.ClusterID }), nil
+}
+
+func (m *WorkspaceClusterMgr) envsOnCluster(clusterID string) store.Opt {
+	return store.Combine(envmodel.InWorkspace(m.workspaceID), store.Where("cluster.clusterID", clusterID))
+}
+
+// deleteClusters 删除本次写入的空间集群，失败只记录日志
+func (m *WorkspaceClusterMgr) deleteClusters(ctx context.Context, docs []*WorkspaceCluster) {
+	ids := lo.FilterMap(docs, func(d *WorkspaceCluster, _ int) (bson.ObjectID, bool) { return d.ID, !d.ID.IsZero() })
+	if len(ids) == 0 {
+		return
+	}
+	if _, err := m.clusters.DeleteMany(ctx, store.Filter(bson.M{"_id": bson.M{"$in": ids}})); err != nil {
+		log.Errorf(ctx, "rollback workspace clusters %v: %v", ids, err)
+	}
+}
+
+// getRegisteredCluster 返回空间集群，未接入时返回 ErrClusterNotRegistered
+func getRegisteredCluster(
+	ctx context.Context, clusters *WorkspaceClusterStore, workspaceID, clusterID string,
+) (*WorkspaceCluster, error) {
+	wc, err := clusters.Get(ctx, ByCluster(workspaceID, clusterID))
+	if errors.Is(err, ErrWorkspaceClusterNotFound) {
+		return nil, errors.Wrapf(ErrClusterNotRegistered, "cluster %s, workspace %s", clusterID, workspaceID)
+	}
+	if err != nil {
+		return nil, errors.Wrapf(err, "get workspace cluster %s in workspace %s", clusterID, workspaceID)
+	}
+	return wc, nil
+}

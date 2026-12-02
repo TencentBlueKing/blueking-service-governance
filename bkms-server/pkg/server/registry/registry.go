@@ -29,7 +29,9 @@ import (
 	apphooks "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/hooks"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	wscluster "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	releasestrategyhooks "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy/hooks"
+	polarisbinding "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	polarisenvvars "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/envvars"
 	cfgswitchmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/cfgswitch/model"
 	depenvvars "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/envvars"
@@ -99,6 +101,7 @@ func Reset() {
 	globalInitOnce = sync.Once{}
 	bkmsenv.ResetHooksForTest()
 	workspace.ResetLifecycleHooksForTest()
+	wscluster.ResetHooksForTest()
 }
 
 func (r *Registry) initStores(mongoClient *mongo.Client, dbName string) {
@@ -118,6 +121,7 @@ func (r *Registry) registerStoreHooks() {
 	frameworkcfgtmplhooks.RegisterPreDeleteHooks(r.DB)
 	releasestrategyhooks.RegisterPreDeleteHooks(r.DB)
 	cfgswitchmodel.RegisterPreDeleteHooks(r.DB)
+	polarisbinding.RegisterPreRemoveHooks(r.DB)
 }
 
 // initStoreData 初始化 Store 中的基础数据，例如依赖服务的数据。

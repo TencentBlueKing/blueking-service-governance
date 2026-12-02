@@ -114,6 +114,13 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
 传给删除逻辑：`addon/polaris` 依赖本包，本包不能直接调用它；`accesspoint/handler` 引用 `addon/polaris` 不构成循环。
 相反方向不需要限制：配置固定在接入点上，生效环境为空时换绑原来的集群不会影响配置后续的操作。
 
+### 4.4 移除空间集群要先解绑
+
+集群从空间移除后，它的绑定记录不会出现在集群绑定视图中，却仍会阻止删除接入点。
+因此 `binding` 包向 `workspace/cluster` 注册 `PreRemoveHook`（`polaris.check_cluster_binding`），
+集群仍绑定接入点时返回 `cluster.ClusterInUseError{PolarisBound: true}`，需先解绑再移除。
+检查由本模块注册而不是由 `workspace/cluster` 直接查询绑定，核心模块不依赖北极星。
+
 ## 5. 数据模型
 
 两个集合都是租户集合（`TenantScoped: true`），索引见迁移 `000028_polaris_access_points_idx`。
