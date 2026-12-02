@@ -21127,6 +21127,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{workspaceID}/image-registry/credential": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace"
+                ],
+                "summary": "获取工作空间镜像仓库凭据（含密码），需要空间编辑权限",
+                "operationId": "GetWorkspaceImageRegistryCredential",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.GetWorkspaceImageRegistryCredentialOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{workspaceID}/info": {
             "put": {
                 "security": [
@@ -31631,6 +31674,14 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.GetWorkspaceImageRegistryCredentialOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.ImageRegistryCredentialOutputObj"
+                }
+            }
+        },
         "serializer.GetWorkspaceOutput": {
             "type": "object",
             "properties": {
@@ -31929,7 +31980,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "repoURL": {
-                    "description": "仓库地址",
+                    "description": "仓库地址，仅支持 http / https",
                     "type": "string"
                 },
                 "username": {
@@ -32115,6 +32166,23 @@ const docTemplate = `{
         "serializer.ImageEmptyOutput": {
             "type": "object"
         },
+        "serializer.ImageRegistryCredentialOutputObj": {
+            "type": "object",
+            "properties": {
+                "password": {
+                    "description": "镜像仓库密码",
+                    "type": "string"
+                },
+                "registry": {
+                    "description": "镜像仓库地址",
+                    "type": "string"
+                },
+                "username": {
+                    "description": "镜像仓库用户名",
+                    "type": "string"
+                }
+            }
+        },
         "serializer.ImageRegistryInput": {
             "type": "object",
             "required": [
@@ -32161,10 +32229,6 @@ const docTemplate = `{
         "serializer.ImageRegistryOutputObj": {
             "type": "object",
             "properties": {
-                "password": {
-                    "description": "镜像仓库密码",
-                    "type": "string"
-                },
                 "registry": {
                     "description": "镜像仓库地址",
                     "type": "string"

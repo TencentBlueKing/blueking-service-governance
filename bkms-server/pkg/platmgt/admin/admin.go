@@ -61,6 +61,15 @@ func (a *Service) GetRole(ctx context.Context, username string) (RoleCode, bool,
 	return "", false, errors.Wrapf(err, "get platform role of user %s", username)
 }
 
+// IsAdmin reports whether the given username has the platform administrator role.
+func (a *Service) IsAdmin(ctx context.Context, username string) (bool, error) {
+	roleCode, ok, err := a.GetRole(ctx, username)
+	if err != nil {
+		return false, err
+	}
+	return ok && roleCode == RoleCodeAdmin, nil
+}
+
 // AssignRoles adds platform administrator roles for multiple users.
 // Existing role bindings are skipped silently to keep the operation idempotent.
 func (a *Service) AssignRoles(

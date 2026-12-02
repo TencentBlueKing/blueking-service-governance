@@ -50,6 +50,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor"
+	platmgtadmin "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
@@ -260,6 +261,59 @@ func (h *Handler) GetWorkspace(c *gin.Context) {
 
 	ginutils.OK(c, serializer.GetWorkspaceOutput{
 		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry),
+	})
+}
+
+// GetWorkspaceImageRegistryCredential 获取工作空间镜像仓库凭据。
+//
+//	@ID			GetWorkspaceImageRegistryCredential
+//	@Summary	获取工作空间镜像仓库凭据（含密码），需要空间编辑权限
+//	@Tags		workspace
+//	@Produce	json
+//	@Security	BkUserInfo
+//	@Security	BkUserCredential
+//	@Param		workspaceID	path		string	true	"工作空间 ID"
+//	@Success	200			{object}	serializer.GetWorkspaceImageRegistryCredentialOutput
+//	@Failure	400			{object}	bkerrs.GinErrorOutput
+//	@Router		/workspaces/{workspaceID}/image-registry/credential [get]
+func (h *Handler) GetWorkspaceImageRegistryCredential(c *gin.Context) {
+	var uriInput serializer.WorkspaceURIInput
+	if err := ginutils.BindURI(c, &uriInput); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	ws, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	imageRegistry, err := store.Of(h.registry.DB, bkmsreg.ImageRegistryMeta).Get(
+		ctx, bkmsreg.ByWorkspaceAndType(ws.ID, ws.ImageRegistryType),
+	)
+	if err != nil {
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get image registry"))
+		return
+	}
+
+	// 记录谁获取了凭据，记录内容不能包含密码
+	go audit.AddOperationRecordAsync(
+		ctx,
+		audit.OperationTypeView,
+		audit.ResourceTypeWorkspace,
+		ws.ID,
+		audit.WithAttribute(audit.AttributeImageRegistry),
+		audit.WithWorkspaceID(ws.ID),
+	)
+
+	ginutils.OK(c, serializer.GetWorkspaceImageRegistryCredentialOutput{
+		Data: &serializer.ImageRegistryCredentialOutputObj{
+			Registry: imageRegistry.Registry,
+			Username: imageRegistry.Username,
+			Password: imageRegistry.Password,
+		},
 	})
 }
 
@@ -539,6 +593,12 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 			c,
 			bkerrs.New(bkerrs.ErrCodeInvalidRequest, "bkCCBizID and bkCIProjectID cannot both be provided"),
 		)
+		return
+	}
+
+	// 必须在创建外部资源与授予空间管理员之前完成鉴权
+	if err := h.validateWorkspaceCreatable(ctx); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -987,6 +1047,22 @@ func (h *Handler) DeleteWorkspace(c *gin.Context) {
 	)
 
 	ginutils.OK(c, serializer.EmptyOutput{})
+}
+
+// validateWorkspaceCreatable checks whether the current user can create workspaces:
+// platform administrators always can, other users need the create permission granted in IAM.
+func (h *Handler) validateWorkspaceCreatable(ctx context.Context) error {
+	isPlatAdmin, err := platmgtadmin.NewService(h.registry.DB).IsAdmin(ctx, auth.MustGetUser(ctx).ID)
+	if err != nil {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "check platform administrator permission")
+	}
+	if isPlatAdmin {
+		return nil
+	}
+	if err = perm.NewManager().HasCreateWorkspacePerm(ctx); err != nil {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, "check create workspace perm")
+	}
+	return nil
 }
 
 // hasActiveDeploymentsInWorkspace checks whether any app in the workspace has

@@ -173,6 +173,12 @@ helm:
   toolchainBaseURL: https://bkrepo.example.com/generic/bkms/public-assets/helm-toolchain
   # Helm 仓库 URL
   builtinRepoURLTmpl: https://bkrepo.example.com/helm/%s/helm
+  # 测试环境允许访问的内网 Helm 仓库主机
+  repoFetch:
+    allowedInternalHosts:
+      - localhost
+      - 127.0.0.1
+      - chartmuseum
 # 镜像构建相关配置
 imageBuild:
   # 镜像构建工具链下载基础 URL（流水线中使用，需拼接具体工具名称）

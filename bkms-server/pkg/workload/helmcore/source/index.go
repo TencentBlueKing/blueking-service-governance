@@ -19,16 +19,15 @@
 package repo
 
 import (
-	"os"
+	"context"
 	"strings"
 	"time"
 
 	"github.com/pkg/errors"
-	"helm.sh/helm/v3/pkg/cli"
-	"helm.sh/helm/v3/pkg/getter"
 	"helm.sh/helm/v3/pkg/repo"
 
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm"
 )
 
 // ChartEntry 表示 Helm Repo index.yaml 中某个 chart 的一条版本记录，
@@ -53,39 +52,16 @@ func NewIndex(index *repo.IndexFile) *Index {
 	return &Index{index: index}
 }
 
-// FetchIndex 根据 HelmRepoConfig 拉取并加载远端仓库的 index.yaml。
-//
-// 实现方式：使用 Helm SDK 的 repo.NewChartRepository + ChartRepository.DownloadIndexFile
-// 下载 index.yaml 到临时文件，再通过 repo.LoadIndexFile 解析。
-// 该方式天然支持带 basic auth 的仓库（如 bkrepo 内建 Helm 仓库），
-// 与 Reader.ReadFile / Reader.ReadChartTree 的下载方式保持一致。
-func FetchIndex(cfg *bkmsapp.HelmRepoConfig) (*Index, error) {
+// FetchIndex 根据 HelmRepoConfig 拉取并加载远端仓库的 index.yaml（支持 basic auth，受出网安全策略限制）。
+func FetchIndex(ctx context.Context, cfg *bkmsapp.HelmRepoConfig) (*Index, error) {
 	if cfg == nil {
 		return nil, errors.New("helm repo config is nil")
 	}
 
-	entry := &repo.Entry{
-		URL:      cfg.RepoURL,
-		Username: cfg.Username,
-		Password: cfg.Password,
-	}
-
-	chartRepo, err := repo.NewChartRepository(entry, getter.All(&cli.EnvSettings{}))
+	indexFile, err := helm.FetchIndex(ctx, cfg.RepoURL, cfg.Username, cfg.Password)
 	if err != nil {
-		return nil, errors.Wrap(err, "creating chart repository")
+		return nil, errors.Wrap(err, "fetching helm repo index")
 	}
-
-	indexFilePath, err := chartRepo.DownloadIndexFile()
-	if err != nil {
-		return nil, errors.Wrap(err, "downloading helm repo index")
-	}
-	defer os.Remove(indexFilePath)
-
-	indexFile, err := repo.LoadIndexFile(indexFilePath)
-	if err != nil {
-		return nil, errors.Wrap(err, "loading helm repo index file")
-	}
-
 	return &Index{index: indexFile}, nil
 }
 

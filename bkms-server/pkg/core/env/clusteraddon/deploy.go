@@ -72,6 +72,7 @@ func InstallOrUpgradeClusterAddon(
 
 	// 1. 从源仓库拉取 Chart 并进行 Lint 校验
 	chart, lintResult, err := helmdeploy.PullChart(
+		ctx,
 		repoURL,
 		addonDef.ChartInfo.ChartName,
 		chartVersion,

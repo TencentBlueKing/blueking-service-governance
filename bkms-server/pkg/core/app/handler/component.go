@@ -73,8 +73,17 @@ func (h *Handler) CreateAppComponent(c *gin.Context) {
 	} else {
 		def, iErr := store.Of(h.registry.DB, component.ComponentDefMeta).
 			Get(ctx, component.ByNameVersion(newComp.Type, newComp.Version),
+				component.UsableInWorkspace(app.WorkspaceID),
 				store.TenantWithPlatform(component.BuiltinShared()))
 		if iErr != nil {
+			if errors.Is(iErr, component.ErrComponentDefNotFound) {
+				bkerrs.AbortWithErr(c, bkerrs.Errorf(
+					bkerrs.ErrCodeNotFound,
+					"component def(%s:%s) not found or not usable in workspace(%s)",
+					newComp.Type, newComp.Version, app.WorkspaceID,
+				))
+				return
+			}
 			bkerrs.AbortWithErr(c, bkerrs.Wrap(iErr, bkerrs.ErrCodeInternalServerError, "get component def"))
 			return
 		}

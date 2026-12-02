@@ -139,6 +139,14 @@ encrypt:
   # 加密密钥（base64 编码）仅用于测试
   secret: 15RQgSBLUfCBjhcGzzFQu5WScClbSVrVzoEkWbJJhB4=
 # ------------------------------ 业务功能配置 ------------------------------
+# Helm 相关配置
+helm:
+  # 测试环境允许访问的内网 Helm 仓库主机
+  repoFetch:
+    allowedInternalHosts:
+      - localhost
+      - 127.0.0.1
+      - chartmuseum
 # 轮询相关配置
 taskPoller:
   # 部署状态

@@ -265,6 +265,14 @@ helm:
   toolchainBaseURL: https://bkrepo.example.com/generic/bkms/public-assets/helm-toolchain
   # Helm 仓库 URL，用于添加为 HelmRepo 供 Helm SDK 下载 Chart 用
   builtinRepoURLTmpl: https://helm.bkrepo.example.com/helm/%s/helm
+  # Helm 仓库拉取安全策略
+  repoFetch:
+    # 允许访问内网/私网地址的仓库主机名或 IP（精确匹配）
+    allowedInternalHosts: []
+    # 额外禁止访问的内网网段（如 CGNAT 或集群网段）
+    deniedCIDRs: []
+    # 跳过 TLS 证书校验的仓库主机名或 IP（精确匹配）
+    insecureSkipTLSVerifyHosts: []
 # 镜像构建相关配置
 imageBuild:
   # 镜像构建工具链下载基础 URL（流水线中使用，需拼接具体工具名称）

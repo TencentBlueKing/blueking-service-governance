@@ -32,6 +32,9 @@ import (
 
 var validIDPattern = regexp.MustCompile("^[a-z](?:[a-z0-9-]*[a-z0-9])?$")
 
+// helmChartNamePattern 限定 Chart 名称为单个路径段：首字符为字母或数字，不允许路径分隔符
+var helmChartNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$`)
+
 func init() {
 	if v, ok := binding.Validator.Engine().(*validator.Validate); ok {
 		if err := v.RegisterValidation("app_id", validateID); err != nil {
@@ -45,6 +48,9 @@ func init() {
 		}
 		if err := v.RegisterValidation("envvar_key", validateEnvVarKey); err != nil {
 			panic("failed to register envvar_key validator: " + err.Error())
+		}
+		if err := v.RegisterValidation("helm_chart_name", validateHelmChartName); err != nil {
+			panic("failed to register helm_chart_name validator: " + err.Error())
 		}
 		// Register struct-level validator for CreateAppInput to enforce
 		// conditional required fields based on app type.
@@ -75,6 +81,10 @@ func validateComponentName(fl validator.FieldLevel) bool {
 		return false
 	}
 	return validIDPattern.MatchString(input)
+}
+
+func validateHelmChartName(fl validator.FieldLevel) bool {
+	return helmChartNamePattern.MatchString(fl.Field().String())
 }
 
 func validateEnvVarKey(fl validator.FieldLevel) bool {

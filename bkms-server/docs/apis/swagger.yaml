@@ -6160,6 +6160,11 @@ definitions:
         description: 应用配置文件内容
         type: string
     type: object
+  serializer.GetWorkspaceImageRegistryCredentialOutput:
+    properties:
+      data:
+        $ref: '#/definitions/serializer.ImageRegistryCredentialOutputObj'
+    type: object
   serializer.GetWorkspaceOutput:
     properties:
       data:
@@ -6377,7 +6382,7 @@ definitions:
         description: 密码（可选）
         type: string
       repoURL:
-        description: 仓库地址
+        description: 仓库地址，仅支持 http / https
         type: string
       username:
         description: 用户名（可选）
@@ -6494,6 +6499,18 @@ definitions:
     type: object
   serializer.ImageEmptyOutput:
     type: object
+  serializer.ImageRegistryCredentialOutputObj:
+    properties:
+      password:
+        description: 镜像仓库密码
+        type: string
+      registry:
+        description: 镜像仓库地址
+        type: string
+      username:
+        description: 镜像仓库用户名
+        type: string
+    type: object
   serializer.ImageRegistryInput:
     properties:
       password:
@@ -6527,9 +6544,6 @@ definitions:
     type: object
   serializer.ImageRegistryOutputObj:
     properties:
-      password:
-        description: 镜像仓库密码
-        type: string
       registry:
         description: 镜像仓库地址
         type: string
@@ -24863,6 +24877,32 @@ paths:
       summary: 设为默认框架配置模板
       tags:
       - framework-config-templates
+  /workspaces/{workspaceID}/image-registry/credential:
+    get:
+      operationId: GetWorkspaceImageRegistryCredential
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.GetWorkspaceImageRegistryCredentialOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 获取工作空间镜像仓库凭据（含密码），需要空间编辑权限
+      tags:
+      - workspace
   /workspaces/{workspaceID}/info:
     put:
       consumes:

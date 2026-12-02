@@ -217,6 +217,7 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 	v1.Use(
 		bkerrs.ErrorHandler(ginutils.GlobalErrorRules...),
 		requiredAuth,
+		ginutils.CrossOriginProtection(),
 		tenant.Required(cfg.Tenant.EnableMultiTenantMode, tenantVerifier),
 	)
 	app.Register(v1, apphandler.New(storereg.G()))

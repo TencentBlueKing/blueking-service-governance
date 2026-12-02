@@ -30,6 +30,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
@@ -83,6 +84,10 @@ func (h *Handler) UpdateHelmSpec(c *gin.Context) {
 		existingHelmRepo = app.HelmSpec.HelmSource.HelmRepoConfig
 	}
 	if helmSource.HelmRepoConfig != nil && input.HelmSpec.HelmSource.HelmRepoConfig != nil {
+		if err = validateHelmRepoURL(helmSource.HelmRepoConfig.RepoURL); err != nil {
+			bkerrs.AbortWithErr(c, err)
+			return
+		}
 		if err = helmSource.HelmRepoConfig.SetUserPass(
 			existingHelmRepo,
 			input.HelmSpec.HelmSource.HelmRepoConfig.Username,
@@ -123,6 +128,14 @@ func (h *Handler) UpdateHelmSpec(c *gin.Context) {
 	)
 
 	ginutils.OK(c, serializer.EmptyOutput{})
+}
+
+// validateHelmRepoURL 在写入阶段校验 Helm 仓库地址是否符合出网安全策略
+func validateHelmRepoURL(repoURL string) error {
+	if err := helm.ValidateRepoURL(repoURL); err != nil {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "invalid helm repoURL")
+	}
+	return nil
 }
 
 // createHelmApp 创建 Helm 类型应用, 包括创建 Values 文件

@@ -25,6 +25,10 @@ tests {
     expect(res.body.data.description).to.equal("updated description")
     expect(res.body.data.imageRegistry.username).to.equal("testuser")
   });
+
+  test("should not expose image registry password", () => {
+    expect(res.body.data.imageRegistry).to.not.have.property('password');
+  });
 }
 
 settings {

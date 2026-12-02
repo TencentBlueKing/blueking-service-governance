@@ -146,7 +146,11 @@ var _ = Describe("Workspace serializer", func() {
 			Expect(output.ImageRegistry).NotTo(BeNil())
 			Expect(output.ImageRegistry.Registry).To(Equal("mirrors.tencent.com/bkpaas"))
 			Expect(output.ImageRegistry.Username).To(Equal("admin"))
-			Expect(output.ImageRegistry.Password).To(Equal("secret"))
+
+			data, err := json.Marshal(output)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(data)).NotTo(ContainSubstring("secret"))
+			Expect(string(data)).NotTo(ContainSubstring(`"password"`))
 		})
 
 		It("handles nil image registry", func() {

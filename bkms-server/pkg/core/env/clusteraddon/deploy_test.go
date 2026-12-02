@@ -167,7 +167,7 @@ var _ = Describe("Deploy", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		// 检查 Helm 仓库是否可达并获取可用 chart 版本
-		repoIndex, err = clusteraddon.FetchRepoIndex()
+		repoIndex, err = clusteraddon.FetchRepoIndex(ctx)
 		if err != nil {
 			Skip("Helm repo not reachable: " + err.Error())
 		}

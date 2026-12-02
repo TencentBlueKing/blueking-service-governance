@@ -152,6 +152,10 @@ func (h *Handler) CreateApp(c *gin.Context) {
 			return
 		}
 		if helmSpec.HelmSource != nil && helmSpec.HelmSource.HelmRepoConfig != nil {
+			if err = validateHelmRepoURL(helmSpec.HelmSource.HelmRepoConfig.RepoURL); err != nil {
+				bkerrs.AbortWithErr(c, err)
+				return
+			}
 			if err = helmSpec.HelmSource.HelmRepoConfig.SetUserPass(
 				nil,
 				input.HelmSpec.HelmSource.HelmRepoConfig.Username,

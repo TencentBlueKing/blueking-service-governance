@@ -94,7 +94,7 @@ func PreviewHelmRelease(
 
 	// 从源仓库拉取 Chart 并进行 Lint 校验
 	chart, lintResult, err := PullChart(
-		sourceRepo.RepoURL, spec.ChartName, chartVersion, sourceRepo.Username, sourceRepo.Password,
+		ctx, sourceRepo.RepoURL, spec.ChartName, chartVersion, sourceRepo.Username, sourceRepo.Password,
 	)
 	if err != nil {
 		return nil, errors.Wrapf(err, "pull chart %s version %s", spec.ChartName, chartVersion)
@@ -170,7 +170,7 @@ func UpgradeOrInstallHelmChart(
 
 	// 从源仓库拉取 Chart 并进行 Lint 校验
 	chart, lintResult, err := PullChart(
-		sourceRepo.RepoURL, spec.ChartName, chartVersion, sourceRepo.Username, sourceRepo.Password,
+		ctx, sourceRepo.RepoURL, spec.ChartName, chartVersion, sourceRepo.Username, sourceRepo.Password,
 	)
 	if err != nil {
 		return nil, errors.Wrapf(err, "pull chart %s version %s", spec.ChartName, chartVersion)

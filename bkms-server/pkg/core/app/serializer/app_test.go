@@ -1062,6 +1062,51 @@ var _ = Describe("App serializers", func() {
 			},
 		}))
 	})
+
+	DescribeTable(
+		"chartName validation",
+		func(chartName string, valid bool) {
+			helmErr := binding.Validator.ValidateStruct(serializer.HelmRepoConfigInput{
+				RepoURL:   "https://example.com/charts",
+				ChartName: chartName,
+			})
+			bcsErr := binding.Validator.ValidateStruct(serializer.BCSRepoConfigInput{
+				ProjectCode: "proj",
+				RepoName:    "repo",
+				ChartName:   chartName,
+			})
+			if valid {
+				Expect(helmErr).NotTo(HaveOccurred())
+				Expect(bcsErr).NotTo(HaveOccurred())
+				return
+			}
+			Expect(helmErr).To(MatchError(ContainSubstring("failed on the 'helm_chart_name' tag")))
+			Expect(bcsErr).To(MatchError(ContainSubstring("failed on the 'helm_chart_name' tag")))
+		},
+		Entry("mixed case, dot and underscore", "My_Chart.v2", true),
+		Entry("dot-dot traversal", "../../etc/passwd", false),
+		Entry("path separator", "a/b", false),
+		Entry("bare dot-dot", "..", false),
+	)
+
+	DescribeTable(
+		"repoURL validation",
+		func(repoURL string, valid bool) {
+			err := binding.Validator.ValidateStruct(serializer.HelmRepoConfigInput{
+				RepoURL:   repoURL,
+				ChartName: "demo",
+			})
+			if valid {
+				Expect(err).NotTo(HaveOccurred())
+				return
+			}
+			Expect(err).To(MatchError(ContainSubstring("failed on the 'http_url' tag")))
+		},
+		Entry("https", "https://example.com/charts", true),
+		Entry("http with port", "http://charts.example.com:8080", true),
+		Entry("file scheme", "file:///etc", false),
+		Entry("gopher scheme", "gopher://127.0.0.1:6379/_INFO", false),
+	)
 })
 
 var _ = Describe("Platform build serializer edge cases", func() {

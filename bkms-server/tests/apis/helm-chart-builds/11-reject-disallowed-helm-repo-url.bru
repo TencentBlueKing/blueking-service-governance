@@ -1,0 +1,46 @@
+meta {
+  name: 11-reject-disallowed-helm-repo-url
+  type: http
+  seq: 11
+}
+
+put {
+  url: {{serviceURL}}/apps/{{helmChartRepoAppID}}/helm-spec
+  body: json
+  auth: inherit
+}
+
+docs {
+  仓库地址指向云厂商元数据地址（链路本地，不在白名单内）时，应在写入阶段直接返回 400 拒绝。
+}
+
+body:json {
+  {
+    "helmSpec": {
+      "helmSource": {
+        "repoType": "HelmRepo",
+        "helmRepoConfig": {
+          "repoURL": "http://169.254.169.254/charts",
+          "chartName": "sample-app"
+        }
+      }
+    }
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body: isJson
+}
+
+tests {
+  test("should reject disallowed repoURL at write time", () => {
+    expect(res.body.error.code).to.equal("INVALID_ARGUMENT");
+    expect(res.body.error.message).to.contain("address not allowed");
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 30000
+}

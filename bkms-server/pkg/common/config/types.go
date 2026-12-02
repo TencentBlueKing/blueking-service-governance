@@ -406,12 +406,24 @@ type ClusterAddonConfig struct {
 	HelmRepoPassword string
 }
 
-// HelmConfig Helm Chart 构建工具链配置
+// HelmConfig Helm Chart 构建工具链与仓库拉取配置
 type HelmConfig struct {
 	// ToolchainBaseURL Helm, Helmify, Kustomize 等二进制下载基础 URL（流水线中使用，需拼接具体二进制名称）
 	ToolchainBaseURL string
 	// BuiltinRepoURLTmpl 内置蓝盾制品库 Helm 仓库地址模板，用于拉取 HelmChart（需拼接具体项目 ID）
 	BuiltinRepoURLTmpl string
+	// RepoFetch Helm 仓库拉取安全策略
+	RepoFetch HelmRepoFetchConfig
+}
+
+// HelmRepoFetchConfig Helm 仓库拉取安全策略
+type HelmRepoFetchConfig struct {
+	// AllowedInternalHosts 允许访问内网/私网地址的仓库主机名或 IP（精确匹配）
+	AllowedInternalHosts []string
+	// DeniedCIDRs 额外禁止访问的内网网段（如 CGNAT 或集群网段）
+	DeniedCIDRs []string `validate:"dive,cidr"`
+	// InsecureSkipTLSVerifyHosts 跳过 TLS 证书校验的仓库主机名或 IP（精确匹配）
+	InsecureSkipTLSVerifyHosts []string
 }
 
 // GenBuiltinRepoURL 获取内置蓝盾制品库 Helm 仓库访问地址，用于拉取 Helm Chart
