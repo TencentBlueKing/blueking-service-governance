@@ -20,7 +20,7 @@ import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
 
 import { type TargetTexts, formatOptionTarget } from './release-preview';
 
-import type { LatestDeployStatus } from '~/@types/v1/deploy';
+import type { BatchReleaseProgressOutputObj, LatestDeployStatus } from '~/@types/v1/deploy';
 import type { BatchOutputObj, ReleaseStrategyOutputObj } from '~/@types/v1/release-strategies';
 
 /**
@@ -58,6 +58,24 @@ export interface CanaryEligibilityInput {
 
 /** 发布方式：一次更新全部实例 / 按策略分批更新（枚举与部署记录共用 ~/common/enums/deploy） */
 export type { ReleaseMode } from '~/common/enums/deploy';
+
+/**
+ * 未结束的分批发布所锁定的发布策略。
+ *
+ * 分批发布进行中或回滚后尚未结束时，集群里的 Rollout 仍带着上一次的批次，
+ * 后端只接受批次完全一致的再次分批部署（否则返回 ErrStrategyChangeNotAllowed），
+ * 因此前端把策略选择提前锁死，避免用户提交后才看到后端拒绝。
+ */
+export interface LockedCanaryStrategy {
+  /** 发起时分批发布下发的批次（快照） */
+  batches: BatchOutputObj[];
+  /** 上次分批发布是否已完成回滚（false 表示仍在进行中 / 回滚中） */
+  rolledBack: boolean;
+  /** 发起时的策略 ID（快照，策略后续可能已被删除） */
+  strategyID: string;
+  /** 发起时的策略名称（快照） */
+  strategyName: string;
+}
 
 /** 发布策略下拉选项 */
 export interface ReleaseStrategyOption {
@@ -129,4 +147,29 @@ export function resolveCanaryBlockReason(input: CanaryEligibilityInput): CanaryB
   // 分批更新不能与修改实例数同时进行；改回当前生效实例数后即可再次选择分批，因此排在最后
   if (input.replicasChanged) return 'replicasChanged';
   return '';
+}
+
+/**
+ * 从分批发布进度解析「未结束的分批发布」及其锁定的发布策略。
+ *
+ * - deploying：发布进行中（含回滚中），本次部署会终止它，仍只能沿用同一策略；
+ * - rolled-back：回滚已完成，但集群中的 Rollout 会保留到下一次发布结束，同样只能沿用；
+ * - deployed / failed 等其它状态：本轮发布已结束，策略可自由选择。
+ *
+ * 历史记录缺少策略快照（strategyID 为空）时返回 null：无法确定该沿用哪个策略，
+ * 交给后端校验兜底，避免前端锁死一个空策略导致无法提交。
+ */
+export function resolveLockedCanaryStrategy(
+  progress: BatchReleaseProgressOutputObj | null | undefined,
+): LockedCanaryStrategy | null {
+  const strategyID = progress?.strategyID?.trim() ?? '';
+  if (!strategyID) return null;
+  const status = progress?.status ?? '';
+  if (status !== APP_DEPLOY_STATUS.DEPLOYING && status !== APP_DEPLOY_STATUS.ROLLED_BACK) return null;
+  return {
+    batches: progress?.batches ?? [],
+    rolledBack: status === APP_DEPLOY_STATUS.ROLLED_BACK,
+    strategyID,
+    strategyName: progress?.strategyName?.trim() ?? '',
+  };
 }

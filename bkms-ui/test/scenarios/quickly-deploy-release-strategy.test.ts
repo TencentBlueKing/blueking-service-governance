@@ -18,7 +18,7 @@
 /**
  * 场景级测试：部署表单发布策略选择（ROUTES 未收录，本头即场景说明）
  *
- * 覆盖二十一条用户可感知路径 → V = 21：
+ * 覆盖二十二条用户可感知路径 → V = 22：
  *   1. 默认「单批发布」提交：部署参数不带 releaseStrategyID
  *   2. 切「分批发布」：展开策略下拉，下拉底部有「新建策略」、右侧有「查看」
  *   3. 分批发布未选策略提交：表单校验拦截，不发起部署
@@ -40,6 +40,7 @@
  *   19. 发布方式展示单批/分批说明：默认单批选中，切换时两项始终互斥
  *   20. 键盘选择：方向键切换焦点与选中状态，Tab 和空格可操作单选项
  *   21. 分批不可用：方向键及 Tab 跳过禁用项，保留单批选中状态
+ *   22. 存在未结束的分批发布（进行中 / 已回滚）：策略自动带入且下拉禁用、隐藏「新建策略」、保留「查看」，提交沿用当前策略
  *
  * 变异验证：固定选择为单批、移除分批禁用、移除方向键选中更新均被捕获（各 1 条失败，bail=1），已精确还原。
  *
@@ -47,7 +48,7 @@
  *   - bkui-vue 真实渲染（Form/Button/Radio/Select/Input/Tag）；嵌套的新建策略抽屉同样真实渲染
  *   - ReleaseStrategiesService.listReleaseStrategies → harness 假数据（4 批：1 个 → 25% 暂停 600s → 50% 永久暂停 → 100%）
  *   - ReleaseStrategiesService.createReleaseStrategy → harness 返回新建结果（含 id，供「自动选中」断言）
- *   - use-deploy 的 useDeployAPIs → harness.createDeployDirectly / buildAndCreateDeploy / listDeployRecords（断言部署参数与主工作负载）/ listLatestDeployRecords（首次部署判定）
+ *   - use-deploy 的 useDeployAPIs → harness.createDeployDirectly / buildAndCreateDeploy / listDeployRecords（断言部署参数与主工作负载）/ listLatestDeployRecords（首次部署判定）/ getBatchReleaseProgress（未结束分批发布判定）
  *   - use-app-repo-ref-select 保持真实实现（仅 stores 打桩）：ref 挂载契约本身是 ⑱ 的验证目标，不能整体 stub
  *   - use-deploy-precheck / use-recommend-tag / use-app-visible-envs / use-leave-confirm / stores → 契约 stub
  *   - vue-router → mock-router 工厂（业务已不直接跳页，保留路由依赖兜底）
@@ -77,6 +78,8 @@ const harness = vi.hoisted(() => ({
   checkDeployEnv: vi.fn().mockReturnValue(true),
   createDeployDirectly: vi.fn().mockResolvedValue({}),
   buildAndCreateDeploy: vi.fn().mockResolvedValue({}),
+  // 分批发布进度：默认最新记录不是分批发布，策略可自由选择
+  getBatchReleaseProgress: vi.fn().mockResolvedValue(null),
   // 最近一条部署记录：默认无记录（主工作负载未知）
   listDeployRecords: vi.fn().mockResolvedValue({ count: 0, results: [] }),
   // 最新部署状态：默认已有部署记录（非首次部署）
@@ -179,6 +182,7 @@ vi.mock('~/pages/application/detail/deploy/use-deploy', async importOriginal => 
   useDeployAPIs: () => ({
     createDeployDirectly: harness.createDeployDirectly,
     buildAndCreateDeploy: harness.buildAndCreateDeploy,
+    getBatchReleaseProgress: harness.getBatchReleaseProgress,
     listDeployRecords: harness.listDeployRecords,
     listLatestDeployRecords: harness.listLatestDeployRecords,
   }),
@@ -394,6 +398,7 @@ beforeEach(() => {
   harness.listReleaseStrategies.mockResolvedValue(strategyList);
   harness.listDeployRecords.mockResolvedValue({ count: 0, results: [] });
   harness.listLatestDeployRecords.mockResolvedValue({ hasDeployRecord: true, status: 'deployed' });
+  harness.getBatchReleaseProgress.mockResolvedValue(null);
 });
 
 describe('部署表单：发布策略选择', () => {
@@ -485,6 +490,38 @@ describe('部署表单：发布策略选择', () => {
     expect(screen.getByText('新建策略')).toBeInTheDocument();
     // 关闭下拉，避免影响后续用例的浮层查询
     await userEvent.click(document.body);
+  });
+
+  it('当存在未结束的分批发布时，应锁定为当前策略并禁止切换', async () => {
+    harness.getBatchReleaseProgress.mockResolvedValue({
+      status: 'rolled-back',
+      strategyID: 'strategy-1',
+      strategyName: '生产谨慎发布',
+      batches: strategyList[0].batches,
+    });
+    await renderForm();
+    await fillBaseForm();
+    await enableCanaryMode();
+
+    // 下拉上方提示限制原因（已回滚），并把当前策略自动带入
+    expect(await screen.findByText(/上次分批发布已回滚/)).toBeInTheDocument();
+    const strategyInput = await screen.findByPlaceholderText('请选择发布策略');
+    expect(strategyInput).toHaveValue('生产谨慎发布(1个,25%,50%,全量)');
+    // 下拉不可切换，也不再提供「新建策略」入口
+    expect(strategyInput.closest('.bk-select')?.classList.contains('is-disabled')).toBe(true);
+    expect(screen.queryByText('新建策略')).not.toBeInTheDocument();
+
+    // 「查看」入口保留，展示的仍是当前策略
+    await userEvent.click(screen.getByRole('button', { name: '查看' }));
+    const header = await screen.findByTestId('strategy-sideslider-header');
+    expect(within(header).getByText('生产谨慎发布')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(screen.queryByTestId('strategy-sideslider-header')).not.toBeInTheDocument());
+
+    // 提交沿用的仍是当前策略
+    await submitForm();
+    await waitFor(() => expect(harness.createDeployDirectly).toHaveBeenCalledTimes(1));
+    expect(harness.createDeployDirectly.mock.calls[0][0]).toMatchObject({ releaseStrategyID: 'strategy-1' });
   });
 
   it('当用户分批发布未选策略就提交时，应被表单校验拦截且不发起部署', async () => {

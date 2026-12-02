@@ -38,6 +38,7 @@ import { useReleaseStrategy } from '~/pages/application/detail/deploy/use-releas
 import type { ReleaseStrategyModel } from '~/pages/application/detail/deploy/use-release-strategy';
 
 const mocks = vi.hoisted(() => ({
+  getBatchReleaseProgress: vi.fn(),
   listDeployRecords: vi.fn(),
   listLatestDeployRecords: vi.fn(),
   listStrategies: vi.fn(),
@@ -66,6 +67,7 @@ vi.mock('~/api/modules/v1/release-strategies', () => ({
 
 vi.mock('~/pages/application/detail/deploy/use-deploy', () => ({
   useDeployAPIs: () => ({
+    getBatchReleaseProgress: mocks.getBatchReleaseProgress,
     listDeployRecords: mocks.listDeployRecords,
     listLatestDeployRecords: mocks.listLatestDeployRecords,
   }),
@@ -134,6 +136,8 @@ describe('useReleaseStrategy：实例数锁定与同步', () => {
     // 主工作负载为 GameDeployment + 已有部署记录：除实例数外的资格条件全部满足
     mocks.listDeployRecords.mockResolvedValue({ count: 1, results: [{ workloadKind: 'GameDeployment' }] });
     mocks.listLatestDeployRecords.mockResolvedValue({ hasDeployRecord: true, status: 'deployed' });
+    // 默认没有未结束的分批发布，策略可自由选择
+    mocks.getBatchReleaseProgress.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -220,5 +224,144 @@ describe('useReleaseStrategy：实例数锁定与同步', () => {
     await flushPromises();
     expect(api.replicasLocked.value).toBe(false);
     expect(api.replicasLockedHint.value).toBe('');
+  });
+});
+
+describe('useReleaseStrategy：未结束的分批发布仅允许沿用当前策略', () => {
+  const wrappers: ReturnType<typeof mount>[] = [];
+
+  /** 发起时分批发布下发的批次快照：1 → 25% → 全量 */
+  const LOCKED_BATCHES = [
+    { pauseMode: 'none', target: '1' },
+    { pauseMode: 'none', target: '25%' },
+    { pauseMode: 'none', target: '100%' },
+  ];
+
+  async function mountWithProgress(progress: unknown, strategies: unknown[] = []) {
+    mocks.getBatchReleaseProgress.mockResolvedValue(progress);
+    mocks.listStrategies.mockResolvedValue(strategies);
+    const result = setup({ currentReplicas: ref(10), replicas: 10 });
+    wrappers.push(result.wrapper);
+    await flushPromises();
+    return result;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.listDeployRecords.mockResolvedValue({ count: 1, results: [{ workloadKind: 'GameDeployment' }] });
+    mocks.listLatestDeployRecords.mockResolvedValue({ hasDeployRecord: true, status: 'deployed' });
+    mocks.getBatchReleaseProgress.mockResolvedValue(null);
+    mocks.listStrategies.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    for (const wrapper of wrappers.splice(0)) wrapper.unmount();
+  });
+
+  it('当分批发布进行中时，分批发布只能选中当前策略并提示会终止本次发布', async () => {
+    const { api, model } = await mountWithProgress({
+      status: 'deploying',
+      strategyID: 's1',
+      strategyName: '策略A',
+      batches: LOCKED_BATCHES,
+    });
+
+    expect(api.strategyLocked.value).toBe(true);
+    // 下拉只剩发起时的策略，批次摘要也来自快照
+    expect(api.strategyOptions.value).toEqual([{ isBuiltin: false, label: '策略A(1个,25%,全量)', value: 's1' }]);
+    // 单批发布不需要发布策略，不应被提前写入
+    expect(model.releaseStrategyID).toBe('');
+
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+
+    expect(model.releaseStrategyID).toBe('s1');
+    expect(api.lockedStrategyHint.value).toContain('进行中');
+    expect(api.lockedStrategyHint.value).toContain('策略A');
+  });
+
+  it('当分批发布已回滚但未结束时，交互与进行中一致', async () => {
+    const { api, model } = await mountWithProgress({
+      status: 'rolled-back',
+      strategyID: 's1',
+      strategyName: '策略A',
+      batches: LOCKED_BATCHES,
+    });
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+
+    expect(api.strategyLocked.value).toBe(true);
+    expect(model.releaseStrategyID).toBe('s1');
+    expect(api.lockedStrategyHint.value).toContain('已回滚');
+    expect(api.lockedStrategyHint.value).toContain('策略A');
+  });
+
+  it('当分批发布已结束（deployed / failed）时，恢复全部策略可选', async () => {
+    const strategies = [{ id: 's2', name: '策略B', batches: [{ pauseMode: 'none', target: '100%' }] }];
+    const { api } = await mountWithProgress(
+      { status: 'deployed', strategyID: 's1', strategyName: '策略A', batches: LOCKED_BATCHES },
+      strategies,
+    );
+
+    expect(api.strategyLocked.value).toBe(false);
+    expect(api.lockedStrategyHint.value).toBe('');
+    expect(api.strategyOptions.value.map(item => item.value)).toEqual(['s2']);
+  });
+
+  it('当进度缺少策略快照时，不应锁定（交由后端校验兜底）', async () => {
+    const { api } = await mountWithProgress({ status: 'deploying', batches: LOCKED_BATCHES });
+
+    expect(api.strategyLocked.value).toBe(false);
+    expect(api.lockedStrategyHint.value).toBe('');
+  });
+
+  it('当进度接口失败时，不应锁定（交给后端兜底）', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.getBatchReleaseProgress.mockRejectedValue(new Error('boom'));
+    const result = setup({ currentReplicas: ref(10), replicas: 10 });
+    wrappers.push(result.wrapper);
+    await flushPromises();
+
+    expect(result.api.strategyLocked.value).toBe(false);
+    errorSpy.mockRestore();
+  });
+
+  it('当锁定策略已被删除时，应使用发起时的快照展示、预览并继续提交', async () => {
+    const { api, model } = await mountWithProgress({
+      status: 'rolled-back',
+      strategyID: 's1',
+      strategyName: '策略A',
+      batches: LOCKED_BATCHES,
+    });
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+
+    // 策略列表为空：下拉项、查看抽屉、发布预览都退回到快照数据
+    expect(api.selectedStrategy.value).toMatchObject({ id: 's1', name: '策略A' });
+    expect(api.selectedStrategy.value?.batches).toHaveLength(3);
+    expect(api.releasePreview.value).not.toBeNull();
+    expect(model.releaseStrategyID).toBe('s1');
+  });
+
+  it('切回单批发布后应释放策略，再次选择分批仍自动带入当前策略', async () => {
+    const { api, model } = await mountWithProgress({
+      status: 'deploying',
+      strategyID: 's1',
+      strategyName: '策略A',
+      batches: LOCKED_BATCHES,
+    });
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+    expect(model.releaseStrategyID).toBe('s1');
+
+    api.handleChangeReleaseMode('all');
+    await flushPromises();
+    expect(model.releaseStrategyID).toBe('');
+    // 未结束的分批发布依然存在，只是单批发布不需要策略
+    expect(api.strategyLocked.value).toBe(true);
+
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+    expect(model.releaseStrategyID).toBe('s1');
   });
 });

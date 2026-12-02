@@ -29,11 +29,13 @@ import { useSpaceStore } from '~/stores/space';
 import { type ReleasePreviewResult, buildReleasePreview, buildStrategyHint } from './release-preview';
 import {
   type CanaryBlockReason,
+  type LockedCanaryStrategy,
   type ReleaseMode,
   type ReleaseStrategyOption,
   buildStrategyOptions,
   isFirstDeployFromLatestStatus,
   resolveCanaryBlockReason,
+  resolveLockedCanaryStrategy,
 } from './release-strategy';
 import { type DeployableAppType, useDeployAPIs } from './use-deploy';
 
@@ -104,6 +106,13 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
   const deployStatusLoading = ref(false);
   /** 环境切换时丢弃上一轮的首次部署检查结果 */
   let deployStatusToken = 0;
+  /**
+   * 未结束的分批发布（进行中 / 已回滚未结束）：非空时只能沿用其发起时的策略。
+   * 策略快照来自分批发布进度接口，策略之后被修改或删除都不影响本次提交。
+   */
+  const lockedStrategy = ref<LockedCanaryStrategy | null>(null);
+  /** 环境切换时丢弃上一轮的锁定策略检查结果 */
+  let lockedStrategyToken = 0;
 
   // 工作空间发布策略列表（含平台内置策略，isBuiltin 标识）
   const releaseStrategies = ref<ReleaseStrategyOutputObj[]>([]);
@@ -151,14 +160,61 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
     return t(CANARY_BLOCK_MESSAGES[reason]);
   });
 
-  const strategyOptions = computed<ReleaseStrategyOption[]>(() =>
-    buildStrategyOptions(releaseStrategies.value, { full: t('全量'), unit: t('个') }),
-  );
+  /** 未结束的分批发布锁定的策略说明；非空时策略下拉不可切换、隐藏新建入口 */
+  const strategyLocked = computed(() => Boolean(lockedStrategy.value));
+
+  /**
+   * 锁定策略的展示对象：
+   * 策略仍存在时取列表中的最新定义（与后端实际下发的批次一致），
+   * 已被删除时回退到发起时分批发布保存的快照，保证仍可查看与提交。
+   */
+  const lockedStrategyDetail = computed<null | ReleaseStrategyOutputObj>(() => {
+    const locked = lockedStrategy.value;
+    if (!locked) return null;
+    const current = releaseStrategies.value.find(item => item.id === locked.strategyID);
+    if (current) return current;
+    return {
+      id: locked.strategyID,
+      name: locked.strategyName,
+      batches: locked.batches,
+      isBuiltin: false,
+    };
+  });
+
+  /** 策略下拉：未结束的分批发布只展示当前策略，其余情况展示全部可用策略 */
+  const strategyOptions = computed<ReleaseStrategyOption[]>(() => {
+    const texts = { full: t('全量'), unit: t('个') };
+    const locked = lockedStrategyDetail.value;
+    if (strategyLocked.value) return locked ? buildStrategyOptions([locked], texts) : [];
+    return buildStrategyOptions(releaseStrategies.value, texts);
+  });
+
+  /** 锁定提示：区分「进行中」与「已回滚但未结束」两种限制来源 */
+  const lockedStrategyHint = computed(() => {
+    const locked = lockedStrategy.value;
+    if (!locked) return '';
+    const name = lockedStrategyDetail.value?.name || locked.strategyName || '--';
+    return locked.rolledBack
+      ? t(
+          '上次分批发布已回滚，再次分批发布只能沿用策略「{0}」从第 1 批重新发布；本轮发布完成或改用单批发布后，可更换策略。',
+          [name],
+        )
+      : t(
+          '当前环境有进行中的分批发布，本次将终止该发布并沿用策略「{0}」从第 1 批重新发布；本轮发布完成或改用单批发布后，可更换策略。',
+          [name],
+        );
+  });
 
   /** 空间内已有策略名称：新建抽屉用于名称唯一性校验 */
   const existingStrategyNames = computed(() => releaseStrategies.value.map(item => item.name ?? ''));
 
-  const selectedStrategy = computed(() => releaseStrategies.value.find(item => item.id === model.releaseStrategyID));
+  const selectedStrategy = computed(() => {
+    const fromList = releaseStrategies.value.find(item => item.id === model.releaseStrategyID);
+    if (fromList) return fromList;
+    // 策略已被删除但仍是锁定的当前策略：用发起时的快照继续展示 / 预览 / 提交
+    const locked = lockedStrategyDetail.value;
+    return locked && locked.id === model.releaseStrategyID ? locked : undefined;
+  });
 
   /** 发布预览：选中策略后按实例数实时换算批次时间线与摘要 */
   const releasePreview = computed<null | ReleasePreviewResult>(() => {
@@ -248,6 +304,41 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
     }
   }
 
+  /**
+   * 检查目标环境 / 泳道是否存在未结束的分批发布。
+   *
+   * 进行中（deploying）与已回滚（rolled-back）都算未结束：Rollout 仍带着上一次的批次，
+   * 后端只接受批次完全一致的再次分批部署，因此这里提前锁定策略选择。
+   * 请求失败不拦截：无法确认时交给后端校验兜底，避免接口抖动把合法入口一起禁用。
+   */
+  async function fetchLockedStrategy() {
+    const envName = toValue(options.envName);
+    if (!toValue(options.isAppModelApp) || !envName) {
+      lockedStrategy.value = null;
+      return;
+    }
+    const token = ++lockedStrategyToken;
+    try {
+      const deployAPIs = useDeployAPIs(appDetailStore.appType as DeployableAppType);
+      // Helm 等应用类型没有该接口（分批发布本身已由 isAppModelApp 拦截），保持可用交由后端校验
+      if (!deployAPIs.getBatchReleaseProgress) {
+        lockedStrategy.value = null;
+        return;
+      }
+      const progress = await deployAPIs.getBatchReleaseProgress({
+        appID: appDetailStore.appID,
+        envName,
+        trafficLaneName: toValue(options.trafficLaneName) || '',
+      });
+      // 环境切换后旧请求可能晚到，不能覆盖新环境的锁定结果
+      if (token !== lockedStrategyToken) return;
+      lockedStrategy.value = resolveLockedCanaryStrategy(progress);
+    } catch (error) {
+      console.error(error);
+      if (token === lockedStrategyToken) lockedStrategy.value = null;
+    }
+  }
+
   /** 拉取工作空间发布策略；两个入口的侧栏都随挂载加载一次 */
   async function refresh() {
     if (!spaceStore.currentSpace) return;
@@ -269,6 +360,14 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
     model.releaseStrategyID = '';
   }
 
+  /** 存在未结束的分批发布时，把锁定策略带入表单（策略已删除也仍提交快照里的 ID） */
+  function applyLockedStrategy() {
+    const locked = lockedStrategy.value;
+    if (!locked || model.releaseMode !== RELEASE_MODE.CANARY) return;
+    if (model.releaseStrategyID === locked.strategyID) return;
+    model.releaseStrategyID = locked.strategyID;
+  }
+
   /** 切换发布方式；切回「一次更新全部」时清空已选策略 */
   function handleChangeReleaseMode(mode: ReleaseMode) {
     if (mode === RELEASE_MODE.ALL) {
@@ -276,6 +375,8 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
       return;
     }
     model.releaseMode = mode;
+    // 有未结束的分批发布时，选中「分批发布」即自动带入当前策略，用户无需也不能改选
+    applyLockedStrategy();
   }
 
   /** 新建策略成功：刷新策略列表并选中新策略，发布预览随选中项自动重算 */
@@ -302,10 +403,14 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
     model.replicas = Number(current);
   });
 
-  /** 两项准入资格检查：主工作负载类型 + 是否首次部署 */
+  // 锁定信息异步返回（含用户在返回前已选分批）：立即把策略切成当前策略，避免提交后才被后端拒绝
+  watch(lockedStrategy, applyLockedStrategy);
+
+  /** 准入资格检查：主工作负载类型 + 是否首次部署 + 是否存在未结束的分批发布 */
   function fetchReleaseEligibility() {
     fetchMainWorkloadKind();
     fetchDeployStatus();
+    fetchLockedStrategy();
   }
 
   // 快速部署侧栏允许在侧栏内切换目标环境，环境变化后必须重跑资格检查，
@@ -322,6 +427,7 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
     existingStrategyNames,
     handleChangeReleaseMode,
     handleStrategyCreated,
+    lockedStrategyHint,
     releasePreview,
     refresh,
     replicasLocked,
@@ -330,6 +436,7 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
     selectedStrategy,
     strategyHintText,
     strategyLoading,
+    strategyLocked,
     strategyOptions,
   };
 }

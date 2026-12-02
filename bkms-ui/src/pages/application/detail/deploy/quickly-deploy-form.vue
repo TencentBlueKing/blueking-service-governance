@@ -113,9 +113,11 @@
       :existing-names="existingStrategyNames"
       :hint-text="strategyHintText"
       :loading="strategyLoading"
+      :locked-hint="lockedStrategyHint"
       :options="strategyOptions"
       :release-mode="formModel.releaseMode"
       :selected-strategy="selectedStrategy"
+      :strategy-locked="strategyLocked"
       @cloned="refreshReleaseStrategies"
       @created="handleStrategyCreated"
       @update:release-mode="handleChangeReleaseMode"
@@ -270,6 +272,7 @@
     existingStrategyNames,
     handleChangeReleaseMode,
     handleStrategyCreated,
+    lockedStrategyHint,
     releasePreview,
     // 查看抽屉里克隆为空间策略成功后刷新列表，成功提示由查看抽屉展示
     refresh: refreshReleaseStrategies,
@@ -279,6 +282,7 @@
     selectedStrategy,
     strategyHintText,
     strategyLoading,
+    strategyLocked,
     strategyOptions,
   } = useReleaseStrategy({
     currentReplicas: () => props.effectiveReplicas,

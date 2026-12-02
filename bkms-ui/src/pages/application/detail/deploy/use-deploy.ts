@@ -18,10 +18,12 @@
 
 import { type BuildRecordOutputObj, type CreateBuildDeployRequest } from '~/@types/v1/build-autodeploy';
 import {
+  type BatchReleaseProgressOutputObj,
   type CreateBKMSAppDeployRequest,
   type DeleteBKMSAppDeployRequest,
   type DeleteHelmDeployRequest,
   type DeployPreCheckOutput,
+  type GetBatchReleaseProgressRequest,
   type GetLatestAppModelDeployStatusOutput,
   type GetLatestBKMSAppDeployStatusRequest,
   type ListAppModelDeployRecordsOutput,
@@ -83,6 +85,14 @@ interface DeployAPIs {
     params?: DeleteBKMSAppDeployRequest | DeleteHelmDeployRequest,
     config?: Config,
   ) => Promise<ExtractData<object>>;
+
+  /**
+   * 获取分批发布进度（最新部署记录不是分批发布时为空）
+   */
+  getBatchReleaseProgress?: (
+    params?: GetBatchReleaseProgressRequest,
+    config?: Config,
+  ) => Promise<BatchReleaseProgressOutputObj | null>;
 
   /**
    * 获取部署记录列表
@@ -161,6 +171,7 @@ export function useDeployAPIs(appType: DeployableAppType): DeployAPIs {
     preCheckDeploy: DeployService.preCheckBKMSAppDeploy,
     listDeployRecords: DeployService.listBKMSAppDeployRecords,
     listLatestDeployRecords: DeployService.getLatestBKMSAppDeployStatus,
+    getBatchReleaseProgress: DeployService.getBatchReleaseProgress,
     createDeployDirectly: DeployService.createBKMSAppDeploy,
     buildAndCreateDeploy: BuildAutodeployService.createBuildDeploy,
     deleteDeploy: DeployService.deleteBKMSAppDeploy,
