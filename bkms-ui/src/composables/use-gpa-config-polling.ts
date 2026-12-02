@@ -242,6 +242,8 @@ function refreshEntry(entry: GPAConfigPollingEntry) {
     })
     .catch(error => {
       console.warn(error);
+      // 瞬时失败保留已确认开启的配置。清空后部署会把自动扩缩容当成关闭，重新带上表单副本数。
+      if (entry.config.value?.enabled) return entry.config.value;
       entry.config.value = null;
       return null;
     })

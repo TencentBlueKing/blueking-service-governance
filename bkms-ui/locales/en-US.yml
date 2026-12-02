@@ -1711,6 +1711,7 @@ Key 不能重复: Key 不能重复
 确认删除该管理员？: Confirm to delete this administrator?
 删除后，将不再具有该平台的相关权限，请谨慎操作！: After deletion, the user will lose all permissions related to this platform. Please proceed with caution!
 自动扩缩容: Auto Scaling
+当前环境已开启自动扩缩容，部署时不能修改实例数。如需调整，请在「扩缩容」中修改。: Autoscaling is enabled for this environment. Instance count cannot be changed during deployment. To adjust it, go to "Scaling".
 扩缩容配置: Scaling Configuration
 当前实例数: Current Instance Count
 扩缩容方式: Scaling Method

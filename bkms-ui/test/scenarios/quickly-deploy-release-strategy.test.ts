@@ -68,6 +68,8 @@ import { bkTooltips } from 'bkui-vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import QuicklyDeployForm from '~/pages/application/detail/deploy/quickly-deploy-form.vue';
 
+import { installVxeShims } from '../helpers/mock-table';
+
 import type { EnvOutput } from '~/@types/v1/env';
 
 /* 场景接线需要多个内联桩组件（ImageSelectStub / CodeRevisionFieldStub / Harness），与 instance-weight.test.ts 同款豁免。 */
@@ -164,6 +166,10 @@ vi.mock('~/api/modules/v1/release-strategies', () => ({
     listReleaseStrategies: harness.listReleaseStrategies,
     createReleaseStrategy: harness.createReleaseStrategy,
   },
+}));
+
+vi.mock('~/api/modules/v1', () => ({
+  GpaService: { getAppEnvGPAConfig: vi.fn().mockResolvedValue(null) },
 }));
 
 vi.mock('vue-router', async () => {
@@ -387,6 +393,10 @@ function translate(key: string, params?: unknown[]) {
   }
   return out;
 }
+
+// 发布策略 Select 弹层依赖文档类型与元素尺寸，复用场景测试的 jsdom 垫片。
+installVxeShims();
+Element.prototype.scrollIntoView = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
