@@ -108,7 +108,7 @@
         >
           <div
             v-if="isAutoScaleEnabled"
-            class="flex h-[32px] cursor-not-allowed items-center gap-[6px] rounded-[2px] border border-solid border-[#DCDEE5] bg-[#F5F7FA] px-[8px] text-[#63656E]"
+            class="flex h-[32px] cursor-not-allowed items-center gap-[6px] rounded-bkms-field border border-solid bkms-line-default bkms-bg-page px-[8px] bkms-text-body"
           >
             <span>{{ autoScaleReplicasText }}</span>
             <AutoScaleTag
