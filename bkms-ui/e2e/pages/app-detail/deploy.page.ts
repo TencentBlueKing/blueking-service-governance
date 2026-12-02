@@ -65,6 +65,37 @@ export default class DeployPage extends AppDetailBase {
     }
   }
 
+  /**
+   * 部署页不再自动选中环境。未选择时「立即部署」保持禁用，实例列表也不会挂载。
+   * 未配置环境时点选第一个可用环境；已配置时按显示名精确匹配，匹配不到则报错。
+   */
+  private async ensureDeployEnvSelected() {
+    const placeholder = this.page.locator('main').getByText('请选择', { exact: true }).first();
+    if (!(await placeholder.isVisible().catch(() => false))) return;
+
+    await placeholder.click();
+    const popover = this.page.locator('.c-env-select-popover').last();
+    await popover.waitFor({ state: 'visible', timeout: 10000 });
+    const options = popover.locator('[class*="cursor-pointer"]:not([class*="cursor-not-allowed"])');
+    const preferred = this.config.env?.trim();
+    if (!preferred) {
+      await options.first().click();
+      await expect(placeholder).toBeHidden({ timeout: 10000 });
+      return;
+    }
+
+    const namePattern = new RegExp(`^${preferred.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+    const matched = options.filter({ has: this.page.locator('span.truncate', { hasText: namePattern }) });
+    if ((await matched.count()) !== 1) {
+      const available = (await options.locator('span.truncate').allTextContents())
+        .map(name => name.trim())
+        .filter(Boolean);
+      throw new Error(`配置的环境「${preferred}」无法精确匹配可见环境，当前可选：${available.join('、') || '（无）'}`);
+    }
+    await matched.click();
+    await expect(placeholder).toBeHidden({ timeout: 10000 });
+  }
+
   private getAutoScaleCpuInput() {
     const slider = this.getScaleSideslider();
     return slider
@@ -219,6 +250,7 @@ export default class DeployPage extends AppDetailBase {
     await this.expectDeploymentTabActive(tab);
     if (tab === 'instance') {
       await this.expectDeploymentInstanceTabVisible();
+      await this.ensureDeployEnvSelected();
     }
   }
 
