@@ -106,7 +106,7 @@
   }
   // 退出登录
   function handleLogout() {
-    // 注销登录只注销当前登录态，清除bk_token，不做登录弹窗
+    // 注销登录只注销当前登录态，清除 bk_token，不做登录弹窗。不能带 is_signin=1，否则登录态清不掉
     window.location.href = `${window.BK_LOGIN_URL}?is_from_logout=1&c_url=${encodeURIComponent(window.location.href)}`;
   }
 </script>
