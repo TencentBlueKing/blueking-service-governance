@@ -38,6 +38,7 @@ import { useReleaseStrategy } from '~/pages/application/detail/deploy/use-releas
 import type { ReleaseStrategyModel } from '~/pages/application/detail/deploy/use-release-strategy';
 
 const mocks = vi.hoisted(() => ({
+  getBatchReleaseProgress: vi.fn(),
   listDeployRecords: vi.fn(),
   listLatestDeployRecords: vi.fn(),
   listStrategies: vi.fn(),
@@ -66,6 +67,7 @@ vi.mock('~/api/modules/v1/release-strategies', () => ({
 
 vi.mock('~/pages/application/detail/deploy/use-deploy', () => ({
   useDeployAPIs: () => ({
+    getBatchReleaseProgress: mocks.getBatchReleaseProgress,
     listDeployRecords: mocks.listDeployRecords,
     listLatestDeployRecords: mocks.listLatestDeployRecords,
   }),
@@ -137,6 +139,8 @@ describe('useReleaseStrategy：实例数锁定与同步', () => {
     // 主工作负载为 GameDeployment + 已有部署记录：除实例数外的资格条件全部满足
     mocks.listDeployRecords.mockResolvedValue({ count: 1, results: [{ workloadKind: 'GameDeployment' }] });
     mocks.listLatestDeployRecords.mockResolvedValue({ hasDeployRecord: true, status: 'deployed' });
+    // 默认没有未结束的分批发布，策略可自由选择
+    mocks.getBatchReleaseProgress.mockResolvedValue(null);
   });
 
   afterEach(() => {
@@ -257,5 +261,216 @@ describe('useReleaseStrategy：实例数锁定与同步', () => {
     await flushPromises();
     expect(api.replicasLocked.value).toBe(false);
     expect(api.replicasLockedHint.value).toBe('');
+  });
+});
+
+describe('useReleaseStrategy：未结束的分批发布仅允许沿用当前策略', () => {
+  const wrappers: ReturnType<typeof mount>[] = [];
+
+  /** 发起时分批发布下发的批次快照：1 → 25% → 全量 */
+  const LOCKED_BATCHES = [
+    { pauseMode: 'none', target: '1' },
+    { pauseMode: 'none', target: '25%' },
+    { pauseMode: 'none', target: '100%' },
+  ];
+  /** 默认策略列表：策略仍存在且批次与快照一致，锁定可正常沿用 */
+  const LOCKED_STRATEGY = { id: 's1', name: '策略A', batches: LOCKED_BATCHES };
+
+  async function mountWithProgress(progress: unknown, strategies: unknown[] = [LOCKED_STRATEGY]) {
+    mocks.getBatchReleaseProgress.mockResolvedValue(progress);
+    mocks.listStrategies.mockResolvedValue(strategies);
+    const result = setup({ currentReplicas: ref(10), replicas: 10 });
+    wrappers.push(result.wrapper);
+    await flushPromises();
+    return result;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.listDeployRecords.mockResolvedValue({ count: 1, results: [{ workloadKind: 'GameDeployment' }] });
+    mocks.listLatestDeployRecords.mockResolvedValue({ hasDeployRecord: true, status: 'deployed' });
+    mocks.getBatchReleaseProgress.mockResolvedValue(null);
+    mocks.listStrategies.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    for (const wrapper of wrappers.splice(0)) wrapper.unmount();
+  });
+
+  it('当分批发布进行中时，分批发布只能选中当前策略并提示会终止本次发布', async () => {
+    const { api, model } = await mountWithProgress({
+      status: 'deploying',
+      strategyID: 's1',
+      strategyName: '策略A',
+      batches: LOCKED_BATCHES,
+    });
+
+    expect(api.strategyLocked.value).toBe(true);
+    // 下拉只剩发起时的策略，批次摘要也来自快照
+    expect(api.strategyOptions.value).toEqual([{ isBuiltin: false, label: '策略A(1个,25%,全量)', value: 's1' }]);
+    // 单批发布不需要发布策略，不应被提前写入
+    expect(model.releaseStrategyID).toBe('');
+
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+
+    expect(model.releaseStrategyID).toBe('s1');
+    expect(api.lockedStrategyHint.value).toContain('进行中');
+    expect(api.lockedStrategyHint.value).toContain('策略A');
+  });
+
+  it('当分批发布已回滚但未结束时，交互与进行中一致', async () => {
+    const { api, model } = await mountWithProgress({
+      status: 'rolled-back',
+      strategyID: 's1',
+      strategyName: '策略A',
+      batches: LOCKED_BATCHES,
+    });
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+
+    expect(api.strategyLocked.value).toBe(true);
+    expect(model.releaseStrategyID).toBe('s1');
+    expect(api.lockedStrategyHint.value).toContain('已回滚');
+    expect(api.lockedStrategyHint.value).toContain('策略A');
+  });
+
+  it('当分批发布已结束（deployed / failed）时，恢复全部策略可选', async () => {
+    const strategies = [{ id: 's2', name: '策略B', batches: [{ pauseMode: 'none', target: '100%' }] }];
+    const { api } = await mountWithProgress(
+      { status: 'deployed', strategyID: 's1', strategyName: '策略A', batches: LOCKED_BATCHES },
+      strategies,
+    );
+
+    expect(api.strategyLocked.value).toBe(false);
+    expect(api.lockedStrategyHint.value).toBe('');
+    expect(api.strategyOptions.value.map(item => item.value)).toEqual(['s2']);
+  });
+
+  it('当进度缺少策略快照时，不应锁定（交由后端校验兜底）', async () => {
+    const { api } = await mountWithProgress({ status: 'deploying', batches: LOCKED_BATCHES });
+
+    expect(api.strategyLocked.value).toBe(false);
+    expect(api.lockedStrategyHint.value).toBe('');
+  });
+
+  it('当进度接口失败时，不应锁定（交给后端兜底）', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.getBatchReleaseProgress.mockRejectedValue(new Error('boom'));
+    const result = setup({ currentReplicas: ref(10), replicas: 10 });
+    wrappers.push(result.wrapper);
+    await flushPromises();
+
+    expect(result.api.strategyLocked.value).toBe(false);
+    errorSpy.mockRestore();
+  });
+
+  it('当锁定策略已被删除时，应禁用分批发布并回落单批，不构造可提交的快照策略', async () => {
+    const { api, model } = await mountWithProgress(
+      {
+        status: 'rolled-back',
+        strategyID: 's1',
+        strategyName: '策略A',
+        batches: LOCKED_BATCHES,
+      },
+      [],
+    );
+
+    // 策略被物理删除后后端按 ID 查不到，快照只能用于提示，不能伪装成可提交选项
+    expect(api.canaryDisabledReason.value).toContain('已删除');
+    expect(api.lockedStrategyHint.value).toContain('已删除');
+    expect(api.lockedStrategyHint.value).toContain('单批发布');
+    expect(api.strategyOptions.value).toEqual([]);
+    expect(api.selectedStrategy.value).toBeUndefined();
+    expect(api.releasePreview.value).toBeNull();
+    expect(model.releaseMode).toBe('all');
+    expect(model.releaseStrategyID).toBe('');
+
+    // 用户尝试切到分批也不带入已删除的 ID
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+    expect(model.releaseStrategyID).toBe('');
+  });
+
+  it('当锁定策略的批次在发布期间被修改时，应禁用分批发布并回落单批', async () => {
+    const { api, model } = await mountWithProgress(
+      {
+        status: 'deploying',
+        strategyID: 's1',
+        strategyName: '策略A',
+        batches: LOCKED_BATCHES,
+      },
+      [
+        {
+          id: 's1',
+          name: '策略A',
+          batches: [
+            { pauseMode: 'none', target: '1' },
+            { pauseMode: 'none', target: '50%' },
+          ],
+        },
+      ],
+    );
+
+    // 后端把新旧批次分别写入 Rollout spec 后做字节级比对，不一致必拒，不能继续展示新批次
+    expect(api.canaryDisabledReason.value).toContain('已被修改');
+    expect(api.lockedStrategyHint.value).toContain('已被修改');
+    expect(api.lockedStrategyHint.value).toContain('单批发布');
+    expect(api.strategyOptions.value).toEqual([]);
+    expect(api.selectedStrategy.value).toBeUndefined();
+    expect(model.releaseMode).toBe('all');
+
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+    expect(model.releaseStrategyID).toBe('');
+  });
+
+  it('切回单批发布后应释放策略，再次选择分批仍自动带入当前策略', async () => {
+    const { api, model } = await mountWithProgress({
+      status: 'deploying',
+      strategyID: 's1',
+      strategyName: '策略A',
+      batches: LOCKED_BATCHES,
+    });
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+    expect(model.releaseStrategyID).toBe('s1');
+
+    api.handleChangeReleaseMode('all');
+    await flushPromises();
+    expect(model.releaseStrategyID).toBe('');
+    // 未结束的分批发布依然存在，只是单批发布不需要策略
+    expect(api.strategyLocked.value).toBe(true);
+
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+    expect(model.releaseStrategyID).toBe('s1');
+  });
+
+  it('当重新打开弹窗重跑资格检查时，应把提示从「进行中」更新为「已回滚」', async () => {
+    const { api, model } = await mountWithProgress({
+      status: 'deploying',
+      strategyID: 's1',
+      strategyName: '策略A',
+      batches: LOCKED_BATCHES,
+    });
+    api.handleChangeReleaseMode('canary');
+    await flushPromises();
+    expect(api.lockedStrategyHint.value).toContain('进行中');
+
+    // 上次打开时仍在回滚，本次打开时回滚已结束：重新检查必须拿到最新状态
+    mocks.getBatchReleaseProgress.mockResolvedValue({
+      status: 'rolled-back',
+      strategyID: 's1',
+      strategyName: '策略A',
+      batches: LOCKED_BATCHES,
+    });
+    await api.refreshEligibility();
+    await flushPromises();
+
+    expect(api.lockedStrategyHint.value).toContain('已回滚');
+    // 仍锁定同一策略，不因刷新打断用户已选内容
+    expect(model.releaseStrategyID).toBe('s1');
+    expect(api.strategyLocked.value).toBe(true);
   });
 });

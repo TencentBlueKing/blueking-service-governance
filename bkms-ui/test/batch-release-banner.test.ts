@@ -536,16 +536,28 @@ describe('进度补查门控', () => {
 });
 
 describe('resolveBatchReleaseSuccessMessage', () => {
-  it('继续发布带当前批次号，失败态复用重试文案', () => {
+  it('继续发布带下一批次号，失败态重试仍落在失败批次', () => {
     const paused = resolveBatchReleaseBanner(buildProgress({ batchPhase: 'manual-paused' }));
+    // 暂停态 batchIndex 是「已完成 / 暂停点」批次，继续发布后进入下一批，提示必须同步 +1
     expect(resolveBatchReleaseSuccessMessage('continue', paused)).toEqual({
       key: '已继续发布，开始执行第 {0} 批',
-      params: [3],
+      params: [4],
     });
     const failed = resolveBatchReleaseBanner(buildProgress({ status: 'failed' }));
+    // 重试是重跑当前失败批，不是推进到下一批
     expect(resolveBatchReleaseSuccessMessage('continue', failed)).toEqual({
       key: '已重试，开始执行第 {0} 批',
       params: [3],
+    });
+  });
+
+  it('批次号未回填时继续发布提示不带具体批次', () => {
+    const paused = resolveBatchReleaseBanner(
+      buildProgress({ batchPhase: 'manual-paused', currentBatchIndex: null }),
+    );
+    expect(resolveBatchReleaseSuccessMessage('continue', paused)).toEqual({
+      key: '已继续发布，开始执行第 {0} 批',
+      params: ['--'],
     });
   });
 

@@ -58,6 +58,14 @@
         </span>
       </Radio>
     </Radio.Group>
+    <!-- 锁定策略已删除 / 被修改时分批不可用：直接把原因显示出来，不依赖 hover tooltip -->
+    <Alert
+      v-if="unavailableHint"
+      class="mt-[8px] leading-[20px]"
+      theme="warning"
+    >
+      {{ unavailableHint }}
+    </Alert>
   </Form.FormItem>
 
   <Form.FormItem
@@ -68,10 +76,19 @@
     :rules="releaseStrategyRules"
   >
     <div class="w-full">
+      <!-- 存在未结束的分批发布：说明为何不能更换策略，避免用户以为下拉坏了 -->
+      <Alert
+        v-if="lockedHint"
+        class="mb-[8px] leading-[20px]"
+        theme="info"
+      >
+        {{ lockedHint }}
+      </Alert>
       <div class="flex items-center gap-[8px]">
         <Select
           ref="strategySelectRef"
           class="flex-1"
+          :disabled="strategyLocked"
           filterable
           :list="options"
           :loading="loading"
@@ -91,7 +108,10 @@
               </span>
             </span>
           </template>
-          <template #extension>
+          <template
+            v-if="!strategyLocked"
+            #extension
+          >
             <div
               class="flex w-full items-center gap-[8px] justify-center cursor-pointer"
               @click="handleCreateStrategy"
@@ -150,7 +170,7 @@
 <script lang="ts" setup>
   import { ref } from 'vue';
 
-  import { Button, Form, Radio, Select } from 'bkui-vue';
+  import { Alert, Button, Form, Radio, Select } from 'bkui-vue';
   import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { RELEASE_MODE } from '~/common/enums/deploy';
@@ -166,10 +186,16 @@
     existingNames: string[];
     hintText: string;
     loading: boolean;
+    /** 未结束的分批发布带来的限制说明；非空时下拉不可切换、隐藏「新建策略」入口 */
+    lockedHint: string;
     options: ReleaseStrategyOption[];
     releaseMode: ReleaseMode;
     selectedStrategy?: ReleaseStrategyOutputObj;
     strategyId: string;
+    /** 是否存在未结束的分批发布（进行中 / 已回滚）：为 true 时策略只展示当前项 */
+    strategyLocked: boolean;
+    /** 分批发布不可用原因（锁定策略已删除 / 被修改）；非空时在发布方式下方直接展示 */
+    unavailableHint: string;
   }>();
 
   const emit = defineEmits<{
