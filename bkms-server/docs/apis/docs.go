@@ -19894,7 +19894,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "校验能否访问仓库，不保存代码库",
+                "description": "校验能否访问仓库，不保存代码库；仅支持 bare_git 代码源",
                 "consumes": [
                     "application/json"
                 ],
@@ -19950,7 +19950,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "查询未保存代码库的分支或 Tag，已保存的使用 bkci-repositories/branches、tags",
+                "description": "查询未保存代码库的分支或 Tag，仅支持 bare_git 代码源；已保存的使用 bkci-repositories/branches、tags",
                 "consumes": [
                     "application/json"
                 ],
@@ -24507,7 +24507,7 @@ const docTemplate = `{
                     "maxLength": 256
                 },
                 "repoURL": {
-                    "description": "仓库 HTTP(S) 地址",
+                    "description": "仓库 HTTP(S) 地址，以 .git 结尾",
                     "type": "string",
                     "maxLength": 512
                 },
@@ -28453,8 +28453,7 @@ const docTemplate = `{
         "serializer.CreateAppModelBuildDeployInput": {
             "type": "object",
             "required": [
-                "imageTag",
-                "replicas"
+                "imageTag"
             ],
             "properties": {
                 "branch": {
@@ -28467,7 +28466,7 @@ const docTemplate = `{
                     "minLength": 1
                 },
                 "replicas": {
-                    "description": "自动部署时的副本数",
+                    "description": "自动部署时的副本数；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。\n环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略",
                     "type": "integer",
                     "minimum": 1
                 },
@@ -28493,8 +28492,7 @@ const docTemplate = `{
         "serializer.CreateAppModelDeployInput": {
             "type": "object",
             "required": [
-                "imageTag",
-                "replicas"
+                "imageTag"
             ],
             "properties": {
                 "imageTag": {
@@ -28506,7 +28504,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "replicas": {
-                    "description": "副本数量",
+                    "description": "副本数量；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。\n环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略",
                     "type": "integer",
                     "minimum": 1
                 },
@@ -30875,6 +30873,13 @@ const docTemplate = `{
                     "description": "是否允许空间自建北极星接入点并按集群绑定。为 false 时前端隐藏接入点管理、集群绑定、组件安装等入口，\n所有集群都使用平台托管接入点",
                     "type": "boolean"
                 },
+                "sourceProviders": {
+                    "description": "已启用的代码源，按配置中的顺序",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.SourceProviderOutput"
+                    }
+                },
                 "workspaceClusterToken": {
                     "description": "集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，\n所有集群都使用平台 Token",
                     "type": "boolean"
@@ -31843,16 +31848,21 @@ const docTemplate = `{
         "serializer.HelmGitRepoConfigInput": {
             "type": "object",
             "required": [
-                "repoAlias",
                 "repoURL",
                 "revision",
                 "sourceDir",
                 "type"
             ],
             "properties": {
+                "password": {
+                    "description": "仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
                 "repoAlias": {
-                    "description": "代码库别名",
-                    "type": "string"
+                    "description": "代码库别名，仅 bkci_git 代码源使用",
+                    "type": "string",
+                    "maxLength": 256
                 },
                 "repoURL": {
                     "description": "代码库地址",
@@ -31867,12 +31877,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
-                    "description": "代码库类型",
+                    "description": "代码源名称，取值见前端开关 sourceProviders",
                     "type": "string",
-                    "enum": [
-                        "TGit",
-                        "GitHub"
-                    ]
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 代码源使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -33344,7 +33356,7 @@ const docTemplate = `{
                     "maxLength": 256
                 },
                 "repoURL": {
-                    "description": "仓库 HTTP(S) 地址",
+                    "description": "仓库 HTTP(S) 地址，以 .git 结尾",
                     "type": "string",
                     "maxLength": 512
                 },
@@ -36198,7 +36210,6 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "defaultBranch",
-                "repoAlias",
                 "repoURL",
                 "type"
             ],
@@ -36229,6 +36240,11 @@ const docTemplate = `{
                         "repositoryDockerfile"
                     ]
                 },
+                "password": {
+                    "description": "仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
                 "platformBuildConfig": {
                     "description": "PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile 是流水线内部中间产物",
                     "allOf": [
@@ -36238,10 +36254,9 @@ const docTemplate = `{
                     ]
                 },
                 "repoAlias": {
-                    "description": "蓝盾侧仓库别名",
+                    "description": "代码库别名，仅 bkci_git 代码源使用",
                     "type": "string",
-                    "maxLength": 256,
-                    "minLength": 1
+                    "maxLength": 256
                 },
                 "repoURL": {
                     "description": "代码仓库地址",
@@ -36255,12 +36270,14 @@ const docTemplate = `{
                     "maxLength": 64
                 },
                 "type": {
-                    "description": "代码仓库类型：TGit 或 GitHub",
+                    "description": "代码源名称，取值见前端开关 sourceProviders",
                     "type": "string",
-                    "enum": [
-                        "TGit",
-                        "GitHub"
-                    ]
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 代码源使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -36316,7 +36333,6 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "defaultBranch",
-                "repoAlias",
                 "repoURL",
                 "type"
             ],
@@ -36347,6 +36363,11 @@ const docTemplate = `{
                         "repositoryDockerfile"
                     ]
                 },
+                "password": {
+                    "description": "仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
                 "platformBuildConfig": {
                     "description": "PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile 是流水线内部中间产物",
                     "allOf": [
@@ -36356,10 +36377,9 @@ const docTemplate = `{
                     ]
                 },
                 "repoAlias": {
-                    "description": "蓝盾侧仓库别名",
+                    "description": "代码库别名，仅 bkci_git 代码源使用",
                     "type": "string",
-                    "maxLength": 256,
-                    "minLength": 1
+                    "maxLength": 256
                 },
                 "repoURL": {
                     "description": "代码仓库地址",
@@ -36373,12 +36393,14 @@ const docTemplate = `{
                     "maxLength": 64
                 },
                 "type": {
-                    "description": "代码仓库类型：TGit 或 GitHub",
+                    "description": "代码源名称，取值见前端开关 sourceProviders",
                     "type": "string",
-                    "enum": [
-                        "TGit",
-                        "GitHub"
-                    ]
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 代码源使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -37311,6 +37333,27 @@ const docTemplate = `{
                 "repoKey": {
                     "description": "仓库实例唯一标识，便于排查问题",
                     "type": "string"
+                }
+            }
+        },
+        "serializer.SourceProviderOutput": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "description": "展示名",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "名称，即代码库配置的 type",
+                    "type": "string"
+                },
+                "spec": {
+                    "description": "托管平台类型：bare_git 任意 Git 仓库（账号密码可选）/ bkci_git 蓝盾 OAuth 授权的 Git 仓库",
+                    "type": "string",
+                    "enum": [
+                        "bare_git",
+                        "bkci_git"
+                    ]
                 }
             }
         },

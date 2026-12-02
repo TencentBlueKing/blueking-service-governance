@@ -112,7 +112,7 @@ func NewClient(repoURL string, cred Credential) (*Client, error) {
 	return &Client{URL: repoURL, Credential: cred}, nil
 }
 
-// ValidateRepoURL 校验地址为 HTTP(S) 且不含账号密码
+// ValidateRepoURL 校验地址为不含账号密码、以 .git 结尾的 HTTP(S) 地址
 func ValidateRepoURL(repoURL string) error {
 	u, err := url.Parse(repoURL)
 	if err != nil {
@@ -127,6 +127,9 @@ func ValidateRepoURL(repoURL string) error {
 	if u.User != nil {
 		return errors.Wrapf(ErrInvalidRepoURL, "%q must not embed credentials", repoURL)
 	}
+	if path := strings.ToLower(u.Path); !strings.HasSuffix(path, ".git") || path == "/.git" {
+		return errors.Wrapf(ErrInvalidRepoURL, "path of %q must end with .git", repoURL)
+	}
 	return nil
 }
 
@@ -138,8 +141,7 @@ func (c *Client) Touch(ctx context.Context) error {
 
 // ListRefs 列出分支与 Tag
 func (c *Client) ListRefs(ctx context.Context) (*Refs, error) {
-	// 去掉末尾的 /，避免拼出 repo.git//info/refs
-	endpoint, err := transport.NewEndpoint(strings.TrimRight(c.URL, "/"))
+	endpoint, err := transport.NewEndpoint(c.URL)
 	if err != nil {
 		return nil, errors.Wrapf(ErrInvalidRepoURL, "parse %q: %v", c.URL, err)
 	}

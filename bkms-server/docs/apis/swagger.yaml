@@ -1254,7 +1254,7 @@ definitions:
         maxLength: 256
         type: string
       repoURL:
-        description: 仓库 HTTP(S) 地址
+        description: 仓库 HTTP(S) 地址，以 .git 结尾
         maxLength: 512
         type: string
       type:
@@ -3937,7 +3937,9 @@ definitions:
         minLength: 1
         type: string
       replicas:
-        description: 自动部署时的副本数
+        description: |-
+          自动部署时的副本数；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。
+          环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略
         minimum: 1
         type: integer
       revision:
@@ -3955,7 +3957,6 @@ definitions:
         type: string
     required:
     - imageTag
-    - replicas
     type: object
   serializer.CreateAppModelDeployInput:
     properties:
@@ -3966,7 +3967,9 @@ definitions:
         description: 发布策略 ID：指定时按该策略分批更新实例（仅支持非联邦集群），不指定时一次更新全部实例
         type: string
       replicas:
-        description: 副本数量
+        description: |-
+          副本数量；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。
+          环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略
         minimum: 1
         type: integer
       trafficLaneName:
@@ -3974,7 +3977,6 @@ definitions:
         type: string
     required:
     - imageTag
-    - replicas
     type: object
   serializer.CreateAppOutput:
     properties:
@@ -5635,6 +5637,11 @@ definitions:
           是否允许空间自建北极星接入点并按集群绑定。为 false 时前端隐藏接入点管理、集群绑定、组件安装等入口，
           所有集群都使用平台托管接入点
         type: boolean
+      sourceProviders:
+        description: 已启用的代码源，按配置中的顺序
+        items:
+          $ref: '#/definitions/serializer.SourceProviderOutput'
+        type: array
       workspaceClusterToken:
         description: |-
           集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，
@@ -6312,8 +6319,13 @@ definitions:
     type: object
   serializer.HelmGitRepoConfigInput:
     properties:
+      password:
+        description: 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
+        maxLength: 256
+        type: string
       repoAlias:
-        description: 代码库别名
+        description: 代码库别名，仅 bkci_git 代码源使用
+        maxLength: 256
         type: string
       repoURL:
         description: 代码库地址
@@ -6325,13 +6337,14 @@ definitions:
         description: Helm Chart 目录
         type: string
       type:
-        description: 代码库类型
-        enum:
-        - TGit
-        - GitHub
+        description: 代码源名称，取值见前端开关 sourceProviders
+        maxLength: 32
+        type: string
+      username:
+        description: 仓库账号，仅 bare_git 代码源使用，公开仓库不填
+        maxLength: 128
         type: string
     required:
-    - repoAlias
     - repoURL
     - revision
     - sourceDir
@@ -7293,7 +7306,7 @@ definitions:
         maxLength: 256
         type: string
       repoURL:
-        description: 仓库 HTTP(S) 地址
+        description: 仓库 HTTP(S) 地址，以 .git 结尾
         maxLength: 512
         type: string
       search:
@@ -9302,15 +9315,18 @@ definitions:
         - platform
         - repositoryDockerfile
         type: string
+      password:
+        description: 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
+        maxLength: 256
+        type: string
       platformBuildConfig:
         allOf:
         - $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.PlatformBuildConfigInput'
         description: PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile
           是流水线内部中间产物
       repoAlias:
-        description: 蓝盾侧仓库别名
+        description: 代码库别名，仅 bkci_git 代码源使用
         maxLength: 256
-        minLength: 1
         type: string
       repoURL:
         description: 代码仓库地址
@@ -9322,14 +9338,15 @@ definitions:
         maxLength: 64
         type: string
       type:
-        description: 代码仓库类型：TGit 或 GitHub
-        enum:
-        - TGit
-        - GitHub
+        description: 代码源名称，取值见前端开关 sourceProviders
+        maxLength: 32
+        type: string
+      username:
+        description: 仓库账号，仅 bare_git 代码源使用，公开仓库不填
+        maxLength: 128
         type: string
     required:
     - defaultBranch
-    - repoAlias
     - repoURL
     - type
     type: object
@@ -9390,15 +9407,18 @@ definitions:
         - platform
         - repositoryDockerfile
         type: string
+      password:
+        description: 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
+        maxLength: 256
+        type: string
       platformBuildConfig:
         allOf:
         - $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.PlatformBuildConfigInput'
         description: PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile
           是流水线内部中间产物
       repoAlias:
-        description: 蓝盾侧仓库别名
+        description: 代码库别名，仅 bkci_git 代码源使用
         maxLength: 256
-        minLength: 1
         type: string
       repoURL:
         description: 代码仓库地址
@@ -9410,14 +9430,15 @@ definitions:
         maxLength: 64
         type: string
       type:
-        description: 代码仓库类型：TGit 或 GitHub
-        enum:
-        - TGit
-        - GitHub
+        description: 代码源名称，取值见前端开关 sourceProviders
+        maxLength: 32
+        type: string
+      username:
+        description: 仓库账号，仅 bare_git 代码源使用，公开仓库不填
+        maxLength: 128
         type: string
     required:
     - defaultBranch
-    - repoAlias
     - repoURL
     - type
     type: object
@@ -10041,6 +10062,22 @@ definitions:
         type: string
       repoKey:
         description: 仓库实例唯一标识，便于排查问题
+        type: string
+    type: object
+  serializer.SourceProviderOutput:
+    properties:
+      displayName:
+        description: 展示名
+        type: string
+      name:
+        description: 名称，即代码库配置的 type
+        type: string
+      spec:
+        description: 托管平台类型：bare_git 任意 Git 仓库（账号密码可选）/ bkci_git 蓝盾 OAuth 授权的 Git
+          仓库
+        enum:
+        - bare_git
+        - bkci_git
         type: string
     type: object
   serializer.SubnetOutput:
@@ -24048,7 +24085,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: 校验能否访问仓库，不保存代码库
+      description: 校验能否访问仓库，不保存代码库；仅支持 bare_git 代码源
       operationId: TestCodeRepositoryConnectivity
       parameters:
       - description: 工作空间 ID
@@ -24083,7 +24120,7 @@ paths:
     post:
       consumes:
       - application/json
-      description: 查询未保存代码库的分支或 Tag，已保存的使用 bkci-repositories/branches、tags
+      description: 查询未保存代码库的分支或 Tag，仅支持 bare_git 代码源；已保存的使用 bkci-repositories/branches、tags
       operationId: ListCodeRepositoryRefs
       parameters:
       - description: 工作空间 ID

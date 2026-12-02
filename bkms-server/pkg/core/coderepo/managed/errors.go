@@ -16,7 +16,18 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package coderepo
+package managed
 
-// 导出凭证合并规则供单测使用
-var MergeBasicAuth = mergeBasicAuth
+import "github.com/pkg/errors"
+
+// 账密代码库错误
+var (
+	// ErrRepositoryNotFound 代码库不存在
+	ErrRepositoryNotFound = errors.New("code repository not found")
+	// ErrAliasInvalid 无法由仓库地址生成别名
+	ErrAliasInvalid = errors.New("cannot derive code repository alias from url")
+	// ErrUsernameRequired 填写了密码但未填写账号
+	ErrUsernameRequired = errors.New("repository username is required when password is given")
+	// ErrPasswordRequired 填写或修改账号时未填写密码
+	ErrPasswordRequired = errors.New("repository password is required when username is given or changed")
+)

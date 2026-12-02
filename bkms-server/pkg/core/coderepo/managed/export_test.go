@@ -16,25 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package coderepo
+package managed
 
-// mergeBasicAuth 由传入的账号密码与已保存的凭证确定新凭证，返回 nil 表示匿名访问：
-//   - 账号密码都为空：匿名
-//   - 只填账号且与已保存的相同：沿用已保存的凭证
-//   - 只填账号且未保存过或已修改：需要填写密码
-//   - 填写了密码：使用传入的账号密码，账号不能为空
-func mergeBasicAuth(saved *BasicAuth, username, password string) (*BasicAuth, error) {
-	switch {
-	case password != "":
-		if username == "" {
-			return nil, ErrUsernameRequired
-		}
-		return &BasicAuth{Username: username, Password: password}, nil
-	case username == "":
-		return nil, nil
-	case saved != nil && saved.Username == username:
-		return saved, nil
-	default:
-		return nil, ErrPasswordRequired
-	}
-}
+// 导出凭证合并规则供单测使用
+var MergeCredential = mergeCredential

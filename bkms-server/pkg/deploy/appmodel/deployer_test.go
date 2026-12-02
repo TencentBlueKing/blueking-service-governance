@@ -28,6 +28,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	corev1 "k8s.io/api/core/v1"
@@ -251,7 +252,7 @@ var _ = Describe("Deploy tracks app in env", func() {
 	})
 
 	deploy := func() error {
-		_, err := deployer.Deploy(ctx, &appmodel.AppModel{}, env, nil, "", "v1", "", 1, nil, nil)
+		_, err := deployer.Deploy(ctx, &appmodel.AppModel{}, env, nil, "", "v1", "", lo.ToPtr(int32(1)), nil, nil)
 		return err
 	}
 	trackedAppIDs := func() []string {

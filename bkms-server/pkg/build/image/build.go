@@ -38,6 +38,7 @@ import (
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/capability/platformbuild"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	bkciapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
@@ -75,12 +76,15 @@ func ExecuteBKCIPipelineBuild(
 		if cfg.CodeRepo == nil {
 			return nil, nil, errors.Errorf("code repo config not found")
 		}
-		// 构建来源是代码库时，需要在蓝盾上初始化代码仓库
-		_, err := bkci.NewRepositoryManager(db, app.WorkspaceID).Initialize(
-			ctx, cfg.CodeRepo.RepoURL, cfg.CodeRepo.RepoAlias,
-		)
+		// 确保代码库已登记到蓝盾
+		_, err := coderepo.EnsureBkCIRepository(ctx, db, coderepo.RepoRef{
+			WorkspaceID: app.WorkspaceID,
+			Provider:    string(cfg.CodeRepo.Type),
+			URL:         cfg.CodeRepo.RepoURL,
+			Alias:       cfg.CodeRepo.RepoAlias,
+		})
 		if err != nil {
-			return nil, nil, errors.Wrapf(err, "ensure bkci repository")
+			return nil, nil, errors.Wrapf(err, "ensure bkci repository %s", cfg.CodeRepo.RepoAlias)
 		}
 		// 虽然工作空间创建时候就会初始化 dockerfile 通用构建流水线，但是这里还是需要重新初始化，因为可能会有模板版本更新
 		_, err = bkci.NewPipelineManager(db, app.WorkspaceID).Initialize(ctx, string(bkci.PipelineTypeDockerfile))

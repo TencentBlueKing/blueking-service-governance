@@ -48,11 +48,12 @@ import (
 
 // DeployParams appmodel 部署动作所需参数
 type DeployParams struct {
-	EnvName             string
-	TrafficLaneName     string
-	ImageTag            string
-	UpdateStrategy      string
-	Replicas            int32
+	EnvName         string
+	TrafficLaneName string
+	ImageTag        string
+	UpdateStrategy  string
+	// Replicas 副本数，为 nil 时保持当前副本数
+	Replicas            *int32
 	BuildAutoDeployInfo *deployappmodel.BuildAutoDeployInfo
 	// ReleaseStrategy 按该发布策略分批更新；为 nil 时一次更新全部实例
 	ReleaseStrategy *releasestrategy.ReleaseStrategy

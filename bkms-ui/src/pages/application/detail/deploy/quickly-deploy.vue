@@ -70,6 +70,7 @@
       <QuicklyDeployForm
         :key="targetEnv?.name || '__pending__'"
         ref="deployFormRef"
+        :active="!!isShow"
         :effective-replicas="targetEffectiveReplicas"
         :env-name="targetEnv?.name"
         :env-type="targetEnv?.type"

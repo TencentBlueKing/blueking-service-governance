@@ -46,9 +46,10 @@ export interface CreateAppModelBuildDeployInput {
    */
   imageTag: string;
   /**
-   * 自动部署时的副本数
+   * 自动部署时的副本数；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。
+   * 环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略
    */
-  replicas: number;
+  replicas?: number;
   /**
    * 代码修订：分支名、Tag 名或 CommitID（7–40 位十六进制）
    */

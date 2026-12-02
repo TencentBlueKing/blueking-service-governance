@@ -140,8 +140,9 @@ type CreateAppModelDeployInput struct {
 	TrafficLaneName string `json:"trafficLaneName"`
 	// 部署的镜像版本
 	ImageTag string `json:"imageTag" binding:"required"`
-	// 副本数量
-	Replicas int32 `json:"replicas" binding:"required,gte=1"`
+	// 副本数量；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。
+	// 环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略
+	Replicas *int32 `json:"replicas" binding:"omitempty,gte=1"`
 	// 发布策略 ID：指定时按该策略分批更新实例（仅支持非联邦集群），不指定时一次更新全部实例
 	ReleaseStrategyID string `json:"releaseStrategyID"`
 }

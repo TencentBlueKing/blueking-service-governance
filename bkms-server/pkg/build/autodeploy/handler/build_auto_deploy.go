@@ -31,6 +31,7 @@ import (
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
@@ -262,7 +263,7 @@ func buildAutoDeployErrCode(err error) bkerrs.ErrCode {
 	switch {
 	case build.IsImageReferenceInvalid(err) || errors.Is(err, build.ErrWorkspaceImageCredentialMissing):
 		return bkerrs.ErrCodeInvalidArgument
-	case errors.Is(err, revision.ErrRequired):
+	case errors.Is(err, revision.ErrRequired), errors.Is(err, coderepo.ErrRepositoryCredentialRequired):
 		return bkerrs.ErrCodeInvalidRequest
 	default:
 		return bkerrs.ErrCodeInternalServerError

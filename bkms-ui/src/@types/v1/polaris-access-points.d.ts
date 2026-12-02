@@ -46,6 +46,17 @@ export type UpdatePolarisAccessPointRequest = AccessPointUpdateInput & {
   accessPointID: string;
 };
 
+export type ReplacePolarisAccessPointClustersRequest = AccessPointClustersInput & {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+  /**
+   * 接入点 ID
+   */
+  accessPointID: string;
+};
+
 export interface ListPolarisAccessPointNamespacesRequest {
   /**
    * 工作空间 ID
@@ -63,6 +74,17 @@ export interface ListPolarisClustersRequest {
    */
   workspaceID: string;
 }
+
+export type BindPolarisClusterRequest = PolarisClusterBindInput & {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+  /**
+   * 集群 ID
+   */
+  clusterID: string;
+};
 
 export interface ListPolarisOperatorValuesRequest {
   /**
@@ -84,10 +106,6 @@ export interface AccessPointCreateInput {
    * 客户端地址，IP 或域名，1 ~ 10 个；OpenAPI 端口固定为 8090，SDK 端口固定为 8091
    */
   clientHosts: string[];
-  /**
-   * 绑定到该接入点的集群 ID；缺省表示不绑定集群
-   */
-  clusterIDs?: string[];
   /**
    * 北极星控制台地址，IP:Port 或域名，缺省协议时补 http://
    */
@@ -138,10 +156,6 @@ export interface AccessPointUpdateInput {
    */
   clientHosts?: string[];
   /**
-   * 绑定到该接入点的集群 ID，全量替换；显式传空数组表示解除全部绑定
-   */
-  clusterIDs?: string[];
-  /**
    * 北极星控制台地址
    */
   consoleURL?: string;
@@ -155,12 +169,34 @@ export interface AccessPointUpdateInput {
   token?: string;
 }
 
+export interface AccessPointClustersInput {
+  /**
+   * 绑定到该接入点的集群 ID，须为空间 BCS 项目下的非共享集群；传空数组表示解除全部绑定
+   */
+  clusterIDs: string[];
+}
+
+export interface AccessPointClustersResponse {
+  data?: AccessPointClustersOutput;
+}
+
 export interface NamespacesResponse {
   data?: string[];
 }
 
 export interface PolarisClusterListResponse {
   data?: PolarisClusterOutput[];
+}
+
+export interface PolarisClusterBindInput {
+  /**
+   * 集群绑定的自建接入点 ID，已绑定其他接入点时换绑；必须传入，传空字符串表示解绑
+   */
+  accessPointID: string;
+}
+
+export interface PolarisClusterBindResponse {
+  data?: PolarisClusterBindOutput;
 }
 
 export interface PolarisOperatorValuesListResponse {
@@ -173,7 +209,7 @@ export interface PolarisOperatorValuesListOutput {
    */
   addonName?: string;
   /**
-   * 已绑定接入点的集群
+   * 已绑定接入点的集群，按集群 ID 排序
    */
   clusters?: PolarisOperatorValuesOutput[];
 }
@@ -195,6 +231,17 @@ export interface PolarisOperatorValuesOutput {
    * 由接入点推导出安装北极星组件的期望 values
    */
   values?: Record<string, unknown>;
+}
+
+export interface PolarisClusterBindOutput {
+  /**
+   * 集群绑定的自建接入点 ID，解绑后为空
+   */
+  accessPointID?: string;
+  /**
+   * 集群 ID
+   */
+  clusterID?: string;
 }
 
 export interface PolarisClusterOutput {
@@ -241,6 +288,13 @@ export interface PolarisClusterEnvOutput {
    * 环境名称
    */
   name?: string;
+}
+
+export interface AccessPointClustersOutput {
+  /**
+   * 绑定到该接入点的集群 ID，按集群 ID 排序
+   */
+  clusterIDs?: string[];
 }
 
 export interface ConnectivityTestOutput {

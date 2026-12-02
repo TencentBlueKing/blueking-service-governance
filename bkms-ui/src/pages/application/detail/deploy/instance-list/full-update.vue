@@ -103,25 +103,42 @@
           v-if="formModel.updateContent !== 'image'"
           :label="$t('实例数')"
           property="replicas"
-          required
+          :required="!isAutoScaleEnabled"
           :rules="replicasRules"
         >
+          <div
+            v-if="isAutoScaleEnabled"
+            class="flex h-[32px] cursor-not-allowed items-center gap-[6px] rounded-[2px] border border-solid border-[#DCDEE5] bg-[#F5F7FA] px-[8px] text-[#63656E]"
+          >
+            <span>{{ autoScaleReplicasText }}</span>
+            <AutoScaleTag
+              :enabled="isAutoScaleEnabled"
+              :status="autoScaleConfig?.status"
+            />
+          </div>
           <Input
+            v-else
             v-model.number="formModel.replicas"
-            :disabled="replicasLocked"
+            :disabled="replicasLocked || autoScaleLoading"
             :min="1"
             :precision="0"
             type="number"
           />
           <div
-            v-if="hasInvalidEffectiveReplicas"
+            v-if="isAutoScaleEnabled"
+            class="mt-[4px] text-[12px] leading-[18px] bkms-text-secondary"
+          >
+            {{ $t('当前环境已开启自动扩缩容，部署时不能修改实例数。如需调整，请在「扩缩容」中修改。') }}
+          </div>
+          <div
+            v-else-if="hasInvalidEffectiveReplicas"
             class="mt-[4px] text-[12px] leading-[20px] bkms-text-secondary"
           >
             {{ $t('实例删除后副本数已变为 0，请填写期望实例数后重新部署') }}
           </div>
           <!-- 分批更新与修改实例数互斥：已选择分批时锁定实例数，并说明如何调整 -->
           <div
-            v-if="replicasLockedHint"
+            v-if="!isAutoScaleEnabled && replicasLockedHint"
             class="mt-[4px] text-[12px] leading-[20px] bkms-text-secondary"
           >
             {{ replicasLockedHint }}
@@ -231,7 +248,7 @@
     >
       <Button
         class="mr-[10px]"
-        :loading="loading"
+        :loading="loading || (formModel.updateContent !== 'image' && autoScaleLoading)"
         theme="primary"
         @click="handleDeploy"
       >
@@ -259,10 +276,12 @@
   import { isAppModelAppType } from '~/composables/app-type';
   import { useAppRepoRefSelect } from '~/composables/use-app-repo-ref-select';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
+  import { useGPAConfigPolling } from '~/composables/use-gpa-config-polling';
   import useIsFederationEnv from '~/composables/use-is-federation-env';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { useRecommendTag } from '~/composables/use-recommend-tag';
   import ImageSelect from '~/pages/application/components/image-select.vue';
+  import AutoScaleTag from '~/pages/application/detail/components/auto-scale-tag.vue';
   import BuildLogPanel from '~/pages/application/detail/components/view-build-log/build-log-panel.vue';
   import { useAppDetail } from '~/stores/app-detail';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
@@ -333,6 +352,20 @@
   });
   // 切换为“仅配置”时会保留之前的镜像来源，因此只有“镜像+配置”选择源码时才触发构建。
   const shouldBuildFromSource = computed(() => formModel.updateContent === 'both' && imageSource.value === 'code');
+  const {
+    config: autoScaleConfig,
+    enabled: isAutoScaleEnabled,
+    isLoading: autoScaleLoading,
+  } = useGPAConfigPolling({
+    active: () => !!isShow.value && formModel.updateContent !== 'image',
+    appID: () => appDetailStore.appID,
+    envName: () => trpcDeployStore.curEnvItem?.name,
+  });
+  const autoScaleReplicasText = computed(() => {
+    const { minReplicas, maxReplicas } = autoScaleConfig.value || {};
+    if (typeof minReplicas !== 'number' || typeof maxReplicas !== 'number') return '--';
+    return `${minReplicas} ～ ${maxReplicas}`;
+  });
   const { getDefaultBranch, fetchRecommendTag } = useRecommendTag(
     () => ({ revisionType: formModel.revisionType, revision: formModel.revision }),
     {
@@ -370,6 +403,8 @@
     strategyOptions,
   } = useReleaseStrategy({
     currentReplicas: () => props.effectiveReplicas,
+    // 自动扩缩容时请求省略副本数，隐藏的表单旧值不能拦截分批发布
+    replicasManagedByRequest: () => !isAutoScaleEnabled.value,
     envName: () => trpcDeployStore.curEnvItem?.name ?? '',
     isAppModelApp: () => isAppModelAppType(appDetailStore.appType),
     isFederationEnv,
@@ -386,7 +421,7 @@
 
   const replicasRules = [
     {
-      validator: isValidReplicas,
+      validator: (value: number | string | undefined) => isAutoScaleEnabled.value || isValidReplicas(value),
       message: t('请输入大于或等于 1 的整数'),
       trigger: 'blur',
     },
@@ -434,6 +469,7 @@
     if (formModel.releaseMode === RELEASE_MODE.CANARY) {
       return t('部署任务已提交，开始第 1 批灰度发布');
     }
+    if (isAutoScaleEnabled.value) return t('操作成功');
     const replicas = Number(formModel.replicas) || props.effectiveReplicas || 0;
     return replicas > 0 ? t('部署任务已提交，正在更新全部 {0} 个实例', [replicas]) : t('操作成功');
   }
@@ -520,7 +556,7 @@
         appID: appDetailStore.appID,
         envName: env.name,
         imageTag: formModel.imageTag,
-        replicas: Number(formModel.replicas),
+        ...(!isAutoScaleEnabled.value ? { replicas: Number(formModel.replicas) } : {}),
       };
       if (shouldBuildFromSource.value) {
         Object.assign(params, revisionRequestFields(showCodeSource.value, formModel.revisionType, formModel.revision));
@@ -556,6 +592,8 @@
 
   // 部署
   async function handleDeploy() {
+    // 配置还在加载时不提交，避免尚未确认开启就带上副本数。原地重启不使用这份配置。
+    if (formModel.updateContent !== 'image' && autoScaleLoading.value) return;
     const valid = await formRef.value?.validate().catch(() => false);
     if (!valid) return;
 

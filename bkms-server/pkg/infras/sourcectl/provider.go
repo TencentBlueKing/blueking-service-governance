@@ -16,7 +16,8 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package sourcectl 代码源接入：按代码源的托管平台类型访问代码仓库，不涉及代码库的存储与工作空间
+// Package sourcectl 代码源接入：按代码源的托管平台类型访问代码仓库，不涉及代码库的存储与工作空间。
+// 所有访问仓库的操作（直连 Git、经蓝盾代理等）都由这里的 RepoController 完成
 package sourcectl
 
 import (
