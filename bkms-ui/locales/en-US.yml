@@ -658,7 +658,12 @@ yaml 文件路径已更改: yaml FilePath has been changed
 镜像账号不能为空: Mirror account cannot be empty
 关联的 CMDB 业务不能为空: The associated CMDB business cannot be empty
 关联 CMDB 业务: Associate with CMDB Business Services
-空间创建成功: Space creation successful
+初始化中: Initializing
+空间还在初始化: The space is still initializing
+完成后即可进入: You can enter once it is ready
+'空间还在初始化，完成后即可进入': The space is still initializing. You can enter once it is ready
+'空间已创建，正在初始化，完成后即可进入': The space has been created and is initializing. You can enter once it is ready
+'{0} 已完成初始化，可以开始使用': '{0} has finished initializing and is ready to use'
 空间创建失败: Space creation failed
 选择实例: Select instance
 请先完善组件配置: Please complete the component configuration first

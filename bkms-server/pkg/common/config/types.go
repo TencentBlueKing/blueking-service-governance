@@ -122,6 +122,23 @@ type BCSConfig struct {
 	// WeTermEnvID BCS 侧为当前部署环境分配的 WeTerm 环境 ID（bkBcsEnvID），用于生成 WeTerm 登录容器链接。
 	// 为空表示不启用 WeTerm。
 	WeTermEnvID string
+	// ClusterTokenSource 集群 API 使用的 Token 来源，二选一，默认为 "platform"：
+	// - platform：所有集群使用平台 Token（Token 字段）
+	// - workspace：使用空间登记的集群 Token，未接入空间的集群不可用，不回退到平台 Token
+	ClusterTokenSource string `validate:"omitempty,oneof=platform workspace"`
+}
+
+// BCSConfig.ClusterTokenSource 的可选值
+const (
+	// ClusterTokenSourcePlatform 所有集群使用平台 Token
+	ClusterTokenSourcePlatform = "platform"
+	// ClusterTokenSourceWorkspace 使用空间登记的集群 Token
+	ClusterTokenSourceWorkspace = "workspace"
+)
+
+// UseWorkspaceClusterTokens 集群 API 是否使用空间登记的集群 Token
+func (c BCSConfig) UseWorkspaceClusterTokens() bool {
+	return c.ClusterTokenSource == ClusterTokenSourceWorkspace
 }
 
 // BKCIProjInitConfig 蓝盾项目初始化默认配置

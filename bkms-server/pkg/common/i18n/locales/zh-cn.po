@@ -495,3 +495,55 @@ msgstr ""
 #: pkg/core/workspace/store.go
 msgid "workspace id or bcs project already used"
 msgstr ""
+
+#: pkg/core/workspace/cluster/apierrs/apierrs.go
+msgid "cluster does not belong to the BCS project of the workspace"
+msgstr "集群不属于工作空间关联的 BCS 项目"
+
+#: pkg/core/workspace/cluster/store.go
+msgid "cluster is already registered in the workspace"
+msgstr "集群已接入该工作空间"
+
+#: pkg/core/workspace/cluster/apierrs/apierrs.go
+msgid "cluster is not registered in the workspace, register it in cluster management first"
+msgstr "集群未接入该工作空间，请先在集群管理中接入"
+
+#: pkg/core/workspace/cluster/apierrs/apierrs.go
+msgid "cluster is used by environments or bound to a polaris access point, cannot remove"
+msgstr "集群仍被环境使用或绑定了北极星接入点，不能移除"
+
+#: pkg/core/workspace/cluster/store.go
+msgid "cluster token already exists"
+msgstr "集群 Token 已存在"
+
+#: pkg/core/workspace/cluster/apierrs/apierrs.go
+msgid "cluster token is rejected by BCS, it is invalid or its owner has no permission on the cluster"
+msgstr "BCS 拒绝了集群 Token：Token 无效，或 Token 所属用户没有该集群的权限"
+
+#: pkg/core/workspace/cluster/apierrs/apierrs.go
+msgid "cluster token is used by %d clusters, cannot delete"
+msgstr "集群 Token 仍被 %d 个集群使用，不能删除"
+
+#: pkg/core/workspace/cluster/store.go
+msgid "cluster token not found"
+msgstr "集群 Token 不存在"
+
+#: pkg/core/coderepo/store.go
+msgid "code repository not found"
+msgstr "代码仓库不存在"
+
+#: pkg/core/workspace/cluster/apierrs/apierrs.go
+msgid "default cluster token was changed concurrently, please retry"
+msgstr "默认集群 Token 已被其他操作修改，请重试"
+
+#: pkg/core/workspace/cluster/apierrs/apierrs.go
+msgid "exactly one of tokenID and token is required"
+msgstr "tokenID 与 token 必须且只能填写一个"
+
+#: pkg/core/workspace/cluster/apierrs/apierrs.go
+msgid "invalid cluster token"
+msgstr "集群 Token 格式不合法"
+
+#: pkg/core/workspace/cluster/store.go
+msgid "workspace cluster not found"
+msgstr "集群未接入该工作空间"

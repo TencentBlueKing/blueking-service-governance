@@ -391,7 +391,7 @@
   };
   const workspaceStatusTextMap = computed(() => ({
     Ready: t('启用中'),
-    Processing: t('处理中'),
+    Processing: t('初始化中'),
     Disabled: t('已停用'),
   }));
   const imageRegistryTypeText = computed(() =>
