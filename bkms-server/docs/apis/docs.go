@@ -21290,7 +21290,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/workspaces/{workspaceID}/linked-projects": {
+        "/workspaces/{workspaceID}/linked-resources": {
             "get": {
                 "security": [
                     {
@@ -21306,8 +21306,8 @@ const docTemplate = `{
                 "tags": [
                     "workspace"
                 ],
-                "summary": "获取工作空间的关联项目",
-                "operationId": "ListWorkspaceLinkedProjects",
+                "summary": "获取工作空间的关联资源",
+                "operationId": "ListWorkspaceLinkedResources",
                 "parameters": [
                     {
                         "type": "string",
@@ -21321,7 +21321,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serializer.ListWorkspaceLinkedProjectsOutput"
+                            "$ref": "#/definitions/serializer.ListWorkspaceLinkedResourcesOutput"
                         }
                     },
                     "400": {
@@ -21333,7 +21333,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/workspaces/{workspaceID}/linked-projects/disable": {
+        "/workspaces/{workspaceID}/linked-resources/disable": {
             "post": {
                 "security": [
                     {
@@ -21352,8 +21352,8 @@ const docTemplate = `{
                 "tags": [
                     "workspace"
                 ],
-                "summary": "停用已停用工作空间的关联项目",
-                "operationId": "DisableWorkspaceLinkedProjects",
+                "summary": "停用已停用工作空间的关联资源",
+                "operationId": "DisableWorkspaceLinkedResources",
                 "parameters": [
                     {
                         "type": "string",
@@ -21363,12 +21363,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "停用关联项目请求",
+                        "description": "停用关联资源请求",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/serializer.DisableWorkspaceLinkedProjectsInput"
+                            "$ref": "#/definitions/serializer.DisableWorkspaceLinkedResourcesInput"
                         }
                     }
                 ],
@@ -21376,7 +21376,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serializer.DisableWorkspaceLinkedProjectsOutput"
+                            "$ref": "#/definitions/serializer.DisableWorkspaceLinkedResourcesOutput"
                         }
                     },
                     "400": {
@@ -30164,14 +30164,14 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.DisableWorkspaceLinkedProjectsInput": {
+        "serializer.DisableWorkspaceLinkedResourcesInput": {
             "type": "object",
             "required": [
-                "linkedProjects"
+                "linkedResources"
             ],
             "properties": {
-                "linkedProjects": {
-                    "description": "要停用的关联项目所属平台，可选值：bkci、bkmonitor",
+                "linkedResources": {
+                    "description": "要停用的关联资源所属平台，可选值：bkci、bkmonitor",
                     "type": "array",
                     "minItems": 1,
                     "uniqueItems": true,
@@ -30181,22 +30181,22 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.DisableWorkspaceLinkedProjectsOutput": {
+        "serializer.DisableWorkspaceLinkedResourcesOutput": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/serializer.DisableWorkspaceLinkedProjectsOutputObj"
+                    "$ref": "#/definitions/serializer.DisableWorkspaceLinkedResourcesOutputObj"
                 }
             }
         },
-        "serializer.DisableWorkspaceLinkedProjectsOutputObj": {
+        "serializer.DisableWorkspaceLinkedResourcesOutputObj": {
             "type": "object",
             "properties": {
-                "linkedProjects": {
-                    "description": "关联项目停用结果",
+                "linkedResources": {
+                    "description": "关联资源停用结果",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/serializer.LinkedProjectResultOutputObj"
+                        "$ref": "#/definitions/serializer.LinkedResourceResultOutputObj"
                     }
                 }
             }
@@ -32906,23 +32906,23 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.LinkedProjectOutputObj": {
+        "serializer.LinkedResourceOutputObj": {
             "type": "object",
             "properties": {
                 "blockedReason": {
-                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有项目管理权限）",
+                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "资源在平台的名称，查询平台失败时为资源 ID",
                     "type": "string"
                 },
                 "origin": {
-                    "description": "来源，可选值：created（随空间创建）、bound（绑定的已有项目）",
-                    "type": "string"
-                },
-                "projectID": {
-                    "description": "平台项目 ID：蓝盾、容器为项目 Code，监控为空间 ID",
-                    "type": "string"
-                },
-                "projectName": {
-                    "description": "平台项目名称，查询平台失败时为项目 ID",
+                    "description": "来源，可选值：created（随空间创建）、bound（绑定的已有资源）",
                     "type": "string"
                 },
                 "state": {
@@ -32930,24 +32930,24 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "system": {
-                    "description": "所属平台，可选值：bkci（蓝盾）、bkmonitor（监控）、bcs（容器服务）",
+                    "description": "所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）",
                     "type": "string"
                 }
             }
         },
-        "serializer.LinkedProjectResultOutputObj": {
+        "serializer.LinkedResourceResultOutputObj": {
             "type": "object",
             "properties": {
                 "detail": {
                     "description": "平台返回的原始错误信息，仅用于排查",
                     "type": "string"
                 },
-                "projectID": {
-                    "description": "平台项目 ID",
+                "id": {
+                    "description": "资源在平台的 ID",
                     "type": "string"
                 },
-                "projectName": {
-                    "description": "平台项目名称",
+                "name": {
+                    "description": "资源在平台的名称",
                     "type": "string"
                 },
                 "reason": {
@@ -33967,13 +33967,13 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.ListWorkspaceLinkedProjectsOutput": {
+        "serializer.ListWorkspaceLinkedResourcesOutput": {
             "type": "object",
             "properties": {
                 "data": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/serializer.LinkedProjectOutputObj"
+                        "$ref": "#/definitions/serializer.LinkedResourceOutputObj"
                     }
                 }
             }
@@ -37726,8 +37726,8 @@ const docTemplate = `{
                 "state"
             ],
             "properties": {
-                "linkedProjects": {
-                    "description": "停用空间时一并停用的关联项目所属平台，可选值：bkci、bkmonitor。\n启用空间时忽略该字段，已停用的关联项目会全部一并启用",
+                "linkedResources": {
+                    "description": "停用空间时一并停用的关联资源所属平台，可选值：bkci、bkmonitor。\n启用空间时忽略该字段，已停用的关联资源会全部一并启用",
                     "type": "array",
                     "uniqueItems": true,
                     "items": {
@@ -37755,11 +37755,11 @@ const docTemplate = `{
         "serializer.SetWorkspaceStateOutputObj": {
             "type": "object",
             "properties": {
-                "linkedProjects": {
-                    "description": "本次一并启停的关联项目结果。启用时任一项目启用失败会返回错误，不会返回该结果",
+                "linkedResources": {
+                    "description": "本次一并启停的关联资源结果。启用时任一资源启用失败会返回错误，不会返回该结果",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/serializer.LinkedProjectResultOutputObj"
+                        "$ref": "#/definitions/serializer.LinkedResourceResultOutputObj"
                     }
                 },
                 "state": {
