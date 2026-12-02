@@ -28,7 +28,7 @@ import (
 
 // RepositoryMeta 账密代码库存储元数据
 //
-// 索引（由 golang-migrate 维护，见 000032_code_repositories_idx）：
+// 索引（由 golang-migrate 维护，见 000033_code_repositories_idx）：
 // - 唯一：workspaceID + alias
 // - 普通：tenantID
 var RepositoryMeta = store.Meta[Repository]{

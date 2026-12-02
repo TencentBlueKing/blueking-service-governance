@@ -127,7 +127,7 @@ func ValidateRepoURL(repoURL string) error {
 	if u.User != nil {
 		return errors.Wrapf(ErrInvalidRepoURL, "%q must not embed credentials", repoURL)
 	}
-	if !strings.HasSuffix(strings.ToLower(u.Path), ".git") {
+	if path := strings.ToLower(u.Path); !strings.HasSuffix(path, ".git") || path == "/.git" {
 		return errors.Wrapf(ErrInvalidRepoURL, "path of %q must end with .git", repoURL)
 	}
 	return nil
@@ -141,8 +141,7 @@ func (c *Client) Touch(ctx context.Context) error {
 
 // ListRefs 列出分支与 Tag
 func (c *Client) ListRefs(ctx context.Context) (*Refs, error) {
-	// 去掉末尾的 /，避免拼出 repo.git//info/refs
-	endpoint, err := transport.NewEndpoint(strings.TrimRight(c.URL, "/"))
+	endpoint, err := transport.NewEndpoint(c.URL)
 	if err != nil {
 		return nil, errors.Wrapf(ErrInvalidRepoURL, "parse %q: %v", c.URL, err)
 	}
