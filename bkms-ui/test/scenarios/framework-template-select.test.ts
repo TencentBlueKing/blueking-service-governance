@@ -19,12 +19,14 @@
 /**
  * 场景级测试：创建 tRPC 应用的配置模板选择（ROUTES 未单独收录）
  *
- * V = 10（判定节点：默认模板选择、无默认模板回退、内置模板排序、TAF 参数、切换确认、取消/详情失败回滚、旧详情请求隔离、恢复场景不覆盖、恢复模板已删除回退）
+ * V = 13（判定节点：默认模板选择、无默认模板回退、内置模板排序、TAF 参数、切换确认、取消/详情失败回滚、旧详情请求隔离、恢复场景不覆盖、恢复模板已删除回退、刷新保留选中项、刷新失败保留旧列表、刷新后选中项被删除回退）
  * 路径：① 有默认模板时优先默认且内置排前 ② 无默认模板时使用排序后的首项
  * ③ TAF 使用默认 Select trigger ④ 确认切换后带入新内容 ⑤ 取消切换恢复旧选项和内容
  * ⑥ 新详情加载失败恢复旧选项和内容 ⑦ 重新加载后忽略迟到的旧详情
  * ⑧ 无远端模板时通知宿主隐藏选择区域 ⑨ 外部传入已选模板 id 时仅回显不覆盖
  * ⑩ 已选模板不存在时回退默认模板并套用内容
+ * ⑪ 刷新时选中项仍存在则保留（不静默切默认模板） ⑫ 刷新接口失败时保留旧列表与选中项
+ * ⑬ 刷新后选中模板被删除时回退为默认模板
  * stub/mock：仅替换 bkui-vue 的 Select 为原生可交互 select，InfoBox 为可触发确认/取消回调；模板 API 返回真实 TemplateOutputObj 形状。
  * backlog：请求失败提示由组件统一消息反馈处理，本文件只断言选项回滚和宿主可用性状态。
  */
@@ -259,6 +261,118 @@ describe('配置模板选择', () => {
     });
     expect(openSpy).toHaveBeenCalledWith('#/space/basic/frameworkTemplates', '_blank', 'noopener,noreferrer');
     openSpy.mockRestore();
+  });
+
+  it('点击刷新后保留旧列表，接口返回后替换列表', async () => {
+    await renderTemplateSelect([templates.customA]);
+    const requestCount = mocks.listTemplates.mock.calls.length;
+    let resolveRefresh!: (items: Template[]) => void;
+    mocks.listTemplates.mockImplementationOnce(
+      () =>
+        new Promise<Template[]>(resolve => {
+          resolveRefresh = resolve;
+        }),
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+    await waitFor(() => expect(mocks.listTemplates).toHaveBeenCalledTimes(requestCount + 1));
+    expect(
+      within(screen.getByRole('combobox', { name: '配置模板' })).getByRole('option', { name: '模板 A' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '刷新' }).querySelector('svg')).toBeInTheDocument();
+
+    resolveRefresh([templates.customA, { ...templates.customB, isDefault: true }]);
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('combobox', { name: '配置模板' })).getByRole('option', { name: '模板 B' }),
+      ).toBeInTheDocument();
+      // 刷新后当前选中项仍存在于列表中，保留选中项与已编辑内容，不静默切换到新默认模板
+      expect(screen.getByRole('combobox', { name: '配置模板' })).toHaveValue('custom-a');
+      expect(screen.getByTestId('selected-content')).toHaveTextContent('content-custom-a');
+      expect(screen.getByTestId('template-loading')).toHaveTextContent('ready');
+    });
+  });
+
+  it('手动选中非默认模板后刷新，选中项与内容保持不变', async () => {
+    // 初始列表：customA(默认) + customB(非默认)，进入后选中 custom-a
+    await renderTemplateSelect([{ ...templates.customA, isDefault: true }, templates.customB]);
+
+    // 手动切换到非默认模板 custom-b（走确认弹窗）
+    await chooseTemplate('custom-b');
+    activeInfoBox?.onConfirm?.();
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: '配置模板' })).toHaveValue('custom-b');
+      expect(screen.getByTestId('selected-content')).toHaveTextContent('content-custom-b');
+    });
+
+    const detailRequestCount = mocks.getTemplate.mock.calls.length;
+    const requestCount = mocks.listTemplates.mock.calls.length;
+    // 刷新：返回的列表仍包含当前选中的 custom-b
+    mocks.listTemplates.mockResolvedValueOnce([{ ...templates.customA, isDefault: true }, templates.customB]);
+
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+    await waitFor(() => expect(mocks.listTemplates).toHaveBeenCalledTimes(requestCount + 1));
+    await waitFor(() => expect(screen.getByTestId('template-loading')).toHaveTextContent('ready'));
+    // 刷新后选中项与内容保持不变，未被默认模板静默覆盖
+    expect(screen.getByRole('combobox', { name: '配置模板' })).toHaveValue('custom-b');
+    expect(screen.getByTestId('selected-content')).toHaveTextContent('content-custom-b');
+    // 选中项未变化，不重复请求详情
+    expect(mocks.getTemplate).toHaveBeenCalledTimes(detailRequestCount);
+  });
+
+  it('刷新后默认模板未变化时保留当前选中项', async () => {
+    await renderTemplateSelect([templates.customA]);
+    const detailRequestCount = mocks.getTemplate.mock.calls.length;
+    const requestCount = mocks.listTemplates.mock.calls.length;
+    mocks.listTemplates.mockResolvedValueOnce([templates.customA, templates.customB]);
+
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+    await waitFor(() => expect(mocks.listTemplates).toHaveBeenCalledTimes(requestCount + 1));
+    await waitFor(() => expect(screen.getByTestId('template-loading')).toHaveTextContent('ready'));
+    expect(screen.getByRole('combobox', { name: '配置模板' })).toHaveValue('custom-a');
+    expect(screen.getByTestId('selected-content')).toHaveTextContent('content-custom-a');
+    expect(mocks.getTemplate).toHaveBeenCalledTimes(detailRequestCount);
+  });
+
+  it('刷新接口失败时保留旧列表与选中项', async () => {
+    await renderTemplateSelect([{ ...templates.customA, isDefault: true }, templates.customB]);
+    const requestCount = mocks.listTemplates.mock.calls.length;
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    mocks.listTemplates.mockRejectedValueOnce(new Error('list unavailable'));
+
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+    await waitFor(() => expect(mocks.listTemplates).toHaveBeenCalledTimes(requestCount + 1));
+    await waitFor(() => expect(screen.getByTestId('template-loading')).toHaveTextContent('ready'));
+    // 接口失败后旧列表与选中项均保留，不被清空
+    expect(
+      within(screen.getByRole('combobox', { name: '配置模板' })).getByRole('option', { name: '模板 A' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '配置模板' })).toHaveValue('custom-a');
+    expect(screen.getByTestId('selected-content')).toHaveTextContent('content-custom-a');
+    expect(screen.getByTestId('template-availability')).toHaveTextContent('available');
+  });
+
+  it('当前选中模板在刷新后被删除时回退为默认模板', async () => {
+    await renderTemplateSelect([{ ...templates.customA, isDefault: true }, templates.customB]);
+    expect(screen.getByRole('combobox', { name: '配置模板' })).toHaveValue('custom-a');
+
+    const requestCount = mocks.listTemplates.mock.calls.length;
+    // 刷新后 custom-a 已被删除，仅剩 custom-b（且为默认模板）
+    mocks.listTemplates.mockResolvedValueOnce([{ ...templates.customB, isDefault: true }]);
+
+    await userEvent.click(screen.getByRole('button', { name: '刷新' }));
+
+    await waitFor(() => expect(mocks.listTemplates).toHaveBeenCalledTimes(requestCount + 1));
+    await waitFor(() => {
+      // 选中模板被删除后回退到新默认模板 custom-b 并套用其内容
+      expect(screen.getByRole('combobox', { name: '配置模板' })).toHaveValue('custom-b');
+      expect(screen.getByTestId('selected-content')).toHaveTextContent('content-custom-b');
+      expect(screen.getByTestId('template-loading')).toHaveTextContent('ready');
+    });
   });
 
   it('无远端模板时通知宿主隐藏模板选择区域', async () => {
