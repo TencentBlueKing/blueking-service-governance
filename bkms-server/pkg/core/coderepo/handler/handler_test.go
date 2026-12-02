@@ -79,6 +79,14 @@ var _ = Describe("CodeRepo Handler", func() {
 		return rec
 	}
 
+	get := func(path string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req = req.WithContext(auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "tester"}))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
 	BeforeEach(func() {
 		testutil.UseSourceProviders(GinkgoT(), testutil.BkCIGitSourceProvider(), testutil.BareGitSourceProvider())
 		Expect(testutil.CleanupMetaColl(managed.RepositoryMeta)).To(Succeed())
@@ -97,6 +105,21 @@ var _ = Describe("CodeRepo Handler", func() {
 		).
 			Build()
 		DeferCleanup(mockey.UnPatchAll)
+	})
+
+	Describe("List", func() {
+		It("lists an empty workspace and checks the view permission", func() {
+			rec := get("/workspaces/ws-1/code-repositories?page=1&pageSize=10")
+			Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
+			Expect(rec.Body.String()).To(ContainSubstring(`"total":0`))
+			Expect(permType).To(Equal(ginperm.TypeView))
+		})
+
+		It("requires a valid page size", func() {
+			Expect(get("/workspaces/ws-1/code-repositories").Code).To(Equal(http.StatusBadRequest))
+			Expect(get("/workspaces/ws-1/code-repositories?page=1&pageSize=7").Code).
+				To(Equal(http.StatusBadRequest))
+		})
 	})
 
 	Describe("TestConnectivity", func() {

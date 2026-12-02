@@ -24,6 +24,7 @@ import (
 	"github.com/bytedance/mockey"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
@@ -317,6 +318,104 @@ var _ = Describe("Service", func() {
 		It("does not support bkci repositories", func() {
 			_, err := coderepo.DraftRepoController(ctx, db, bkciSpec)
 			Expect(err).To(MatchError(sourcectl.ErrUnsupported))
+		})
+	})
+
+	Describe("List", func() {
+		listAll := func() *coderepo.ListResult {
+			GinkgoHelper()
+			result, err := coderepo.List(ctx, db, coderepo.ListSpec{
+				WorkspaceID: testWorkspaceID, Page: 1, PageSize: 50,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			return result
+		}
+		find := func(result *coderepo.ListResult, alias string) *coderepo.ListedRepository {
+			GinkgoHelper()
+			item, ok := lo.Find(result.Items, func(i *coderepo.ListedRepository) bool { return i.Alias == alias })
+			Expect(ok).To(BeTrue(), "alias %s not found", alias)
+			return item
+		}
+
+		It("merges a managed repository with its bkci registration and returns the username", func() {
+			Expect(coderepo.Save(ctx, db, basicAuthSpec("alice", "secret"))).To(Succeed())
+
+			result := listAll()
+			Expect(result.Total).To(Equal(1))
+			item := find(result, gitAlias())
+			Expect(item.Kind).To(Equal(coderepo.KindManaged))
+			Expect(item.HasCredential).To(BeTrue())
+			Expect(item.Username).To(Equal("alice"))
+			Expect(item.BkCIID).NotTo(BeEmpty())
+			Expect(item.BkCIType).NotTo(BeEmpty())
+		})
+
+		It("lists a bkci repository that is not in bkms", func() {
+			Expect(coderepo.Save(ctx, db, bkciSpec)).To(Succeed())
+
+			item := find(listAll(), bkciRepoAlias)
+			Expect(item.Kind).To(Equal(coderepo.KindBkCI))
+			Expect(item.Provider).To(Equal(config.LegacySourceProviderName))
+			Expect(item.HasCredential).To(BeFalse())
+			Expect(item.Username).To(BeEmpty())
+			Expect(item.BkCIID).NotTo(BeEmpty())
+		})
+
+		It("reports a public managed repository without a credential", func() {
+			Expect(coderepo.Save(ctx, db, basicAuthSpec("", ""))).To(Succeed())
+
+			item := find(listAll(), gitAlias())
+			Expect(item.HasCredential).To(BeFalse())
+			Expect(item.BkCIID).To(BeEmpty())
+		})
+
+		It("treats a legacy repository saved with a bkci provider as a bkci repository", func() {
+			Expect(store.Of(db, managed.RepositoryMeta).Create(ctx, &managed.Repository{
+				WorkspaceID: testWorkspaceID, Alias: "legacy/app", URL: bkciRepoURL,
+				Provider: config.LegacySourceProviderName,
+			})).To(Succeed())
+
+			item := find(listAll(), "legacy/app")
+			Expect(item.Kind).To(Equal(coderepo.KindBkCI))
+			Expect(item.HasCredential).To(BeFalse())
+		})
+
+		It("filters by kind and keyword", func() {
+			Expect(coderepo.Save(ctx, db, basicAuthSpec("alice", "secret"))).To(Succeed())
+			Expect(coderepo.Save(ctx, db, bkciSpec)).To(Succeed())
+
+			byKind, err := coderepo.List(ctx, db, coderepo.ListSpec{
+				WorkspaceID: testWorkspaceID, Kind: coderepo.KindBkCI, Page: 1, PageSize: 50,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(byKind.Total).To(Equal(1))
+			Expect(byKind.Items[0].Alias).To(Equal(bkciRepoAlias))
+
+			byKeyword, err := coderepo.List(ctx, db, coderepo.ListSpec{
+				WorkspaceID: testWorkspaceID, Keyword: "GROUP/APP", Page: 1, PageSize: 50,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(byKeyword.Total).To(Equal(1))
+			Expect(byKeyword.Items[0].Alias).To(Equal(bkciRepoAlias))
+		})
+
+		It("paginates the filtered list", func() {
+			Expect(coderepo.Save(ctx, db, basicAuthSpec("alice", "secret"))).To(Succeed())
+			Expect(coderepo.Save(ctx, db, bkciSpec)).To(Succeed())
+
+			page, err := coderepo.List(ctx, db, coderepo.ListSpec{
+				WorkspaceID: testWorkspaceID, Page: 1, PageSize: 10,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(page.Total).To(Equal(2))
+			Expect(page.Items).To(HaveLen(2))
+
+			outOfRange, err := coderepo.List(ctx, db, coderepo.ListSpec{
+				WorkspaceID: testWorkspaceID, Page: 2, PageSize: 10,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(outOfRange.Total).To(Equal(2))
+			Expect(outOfRange.Items).To(BeEmpty())
 		})
 	})
 })

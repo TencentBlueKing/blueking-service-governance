@@ -26,10 +26,13 @@ type Handler interface {
 	TestConnectivity(c *gin.Context)
 	// ListRefs 查询未保存代码库的分支或 Tag
 	ListRefs(c *gin.Context)
+	// List 列出已登记的代码库
+	List(c *gin.Context)
 }
 
 // Register 注册代码库路由
 func Register(rg *gin.RouterGroup, h Handler) {
 	rg.POST("/workspaces/:workspaceID/code-repositories/connectivity-test", h.TestConnectivity)
 	rg.POST("/workspaces/:workspaceID/code-repositories/refs", h.ListRefs)
+	rg.GET("/workspaces/:workspaceID/code-repositories", h.List)
 }

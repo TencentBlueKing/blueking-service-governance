@@ -21,6 +21,7 @@ package serializer
 
 import (
 	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
@@ -121,3 +122,90 @@ func NewListRefsOutput(refs []sourcectl.Ref) *ListRefsOutput {
 
 // EmptyOutput 空响应
 type EmptyOutput struct{}
+
+// ListCodeRepositoriesInput 列出代码库请求
+type ListCodeRepositoriesInput struct {
+	// 别名或地址关键字，忽略大小写
+	Keyword string `form:"keyword" binding:"omitempty,max=128"`
+	// 代码库类别：managed 账密代码库 / bkci 蓝盾代码库，不传返回全部
+	Kind string `form:"kind" binding:"omitempty,oneof=managed bkci"`
+	// 页码，最小为 1
+	Page int64 `form:"page" binding:"required,min=1"`
+	// 每页数量
+	PageSize int64 `form:"pageSize" binding:"required,oneof=5 10 20 50 100"`
+}
+
+// ToSpec 转为查询参数
+func (in ListCodeRepositoriesInput) ToSpec(workspaceID string) coderepo.ListSpec {
+	return coderepo.ListSpec{
+		WorkspaceID: workspaceID,
+		Keyword:     in.Keyword,
+		Kind:        coderepo.Kind(in.Kind),
+		Page:        in.Page,
+		PageSize:    in.PageSize,
+	}
+}
+
+// BkCIRegistrationOutput 代码库在蓝盾的登记信息
+type BkCIRegistrationOutput struct {
+	// 蓝盾代码库 Hash ID
+	ID string `json:"id"`
+	// 蓝盾代码库类型
+	Type string `json:"type"`
+}
+
+// CodeRepositoryOutput 代码库
+type CodeRepositoryOutput struct {
+	Alias string `json:"alias"`
+	URL   string `json:"url"`
+	// Type 代码源名称
+	Type string `json:"type"`
+	// Kind 代码库类别
+	Kind string `json:"kind" enums:"managed,bkci"`
+	// HasCredential 是否配置了仓库账号密码
+	HasCredential bool `json:"hasCredential"`
+	// Username 仓库账号，密码不返回
+	Username string `json:"username"`
+	// BkCI 蓝盾登记信息，未登记时为 null
+	BkCI      *BkCIRegistrationOutput `json:"bkci"`
+	Creator   string                  `json:"creator"`
+	CreatedAt time.Time               `json:"createdAt"`
+	UpdatedAt time.Time               `json:"updatedAt"`
+}
+
+// ListCodeRepositoriesData 代码库列表
+type ListCodeRepositoriesData struct {
+	// Total 过滤后的总条数
+	Total int `json:"total"`
+	// Items 当前页的代码库
+	Items []*CodeRepositoryOutput `json:"items"`
+}
+
+// ListCodeRepositoriesOutput 列出代码库响应
+type ListCodeRepositoriesOutput struct {
+	Data *ListCodeRepositoriesData `json:"data"`
+}
+
+// NewListCodeRepositoriesOutput 生成响应
+func NewListCodeRepositoriesOutput(result *coderepo.ListResult) *ListCodeRepositoriesOutput {
+	items := lo.Map(result.Items, func(item *coderepo.ListedRepository, _ int) *CodeRepositoryOutput {
+		out := &CodeRepositoryOutput{
+			Alias:         item.Alias,
+			URL:           item.URL,
+			Type:          item.Provider,
+			Kind:          string(item.Kind),
+			HasCredential: item.HasCredential,
+			Username:      item.Username,
+			Creator:       item.Creator,
+			CreatedAt:     item.CreatedAt,
+			UpdatedAt:     item.UpdatedAt,
+		}
+		if item.BkCIID != "" {
+			out.BkCI = &BkCIRegistrationOutput{ID: item.BkCIID, Type: item.BkCIType}
+		}
+		return out
+	})
+	return &ListCodeRepositoriesOutput{
+		Data: &ListCodeRepositoriesData{Total: result.Total, Items: items},
+	}
+}
