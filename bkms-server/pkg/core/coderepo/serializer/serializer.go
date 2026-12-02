@@ -52,7 +52,7 @@ type WorkspaceURIInput struct {
 type RepositoryInput struct {
 	// 代码源名称，即配置 sourceProviders 中的 name
 	Type string `json:"type" binding:"required,max=32"`
-	// 仓库 HTTP(S) 地址
+	// 仓库 HTTP(S) 地址，以 .git 结尾
 	RepoURL string `json:"repoURL" binding:"required,max=512,url"`
 	// 代码库别名，仅bkci_git 方式使用
 	RepoAlias string `json:"repoAlias" binding:"omitempty,max=256"`

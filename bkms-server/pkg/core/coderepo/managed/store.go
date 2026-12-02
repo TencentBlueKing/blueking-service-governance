@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package coderepo
+package managed
 
 import (
 	"github.com/pkg/errors"
@@ -26,17 +26,17 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
-// CodeRepositoryMeta 代码库存储元数据
+// RepositoryMeta 账密代码库存储元数据
 //
-// 索引（由 golang-migrate 维护）：
+// 索引（由 golang-migrate 维护，见 000033_code_repositories_idx）：
 // - 唯一：workspaceID + alias
 // - 普通：tenantID
-var CodeRepositoryMeta = store.Meta[CodeRepository]{
+var RepositoryMeta = store.Meta[Repository]{
 	Collection:   "code_repositories",
 	TenantScoped: true,
 	NotFound:     ErrRepositoryNotFound,
-	Encode:       []func(*CodeRepository) error{encryptPassword},
-	Decode:       []func(*CodeRepository) error{decryptPassword},
+	Encode:       []func(*Repository) error{encryptPassword},
+	Decode:       []func(*Repository) error{decryptPassword},
 }
 
 // ByWorkspace 按工作空间 ID 匹配
@@ -49,25 +49,25 @@ func ByWorkspaceAndAlias(workspaceID, alias string) store.Opt {
 	return store.Combine(ByWorkspace(workspaceID), store.Where("alias", alias))
 }
 
-// 复制 BasicAuth 后再改写，避免修改调用方的对象
-func encryptPassword(r *CodeRepository) error {
+// 复制 Credential 后再改写，避免修改调用方的对象
+func encryptPassword(r *Repository) error {
 	return transformPassword(r, crypto.AESEncrypt, "encrypt")
 }
 
-func decryptPassword(r *CodeRepository) error {
+func decryptPassword(r *Repository) error {
 	return transformPassword(r, crypto.AESDecrypt, "decrypt")
 }
 
-func transformPassword(r *CodeRepository, fn func(key, data string) (string, error), action string) error {
-	if r.BasicAuth == nil {
+func transformPassword(r *Repository, fn func(key, data string) (string, error), action string) error {
+	if r.Credential == nil {
 		return nil
 	}
-	basicAuth := *r.BasicAuth
-	password, err := crypto.OnDemand(config.G.Encrypt.Secret, fn, basicAuth.Password)
+	credential := *r.Credential
+	password, err := crypto.OnDemand(config.G.Encrypt.Secret, fn, credential.Password)
 	if err != nil {
 		return errors.Wrapf(err, "%s repository password", action)
 	}
-	basicAuth.Password = password
-	r.BasicAuth = &basicAuth
+	credential.Password = password
+	r.Credential = &credential
 	return nil
 }

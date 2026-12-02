@@ -16,39 +16,15 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package bkci
+// Package controllers 各代码源的 RepoController 实现，按 spec 在 init 中注册
+package controllers
 
 import (
-	"context"
-
-	"go.mongodb.org/mongo-driver/v2/mongo"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 )
 
-// RepositoryInitSpec carries the repository URL/alias pair required to
-// initialize a BKCI repository binding.
-type RepositoryInitSpec struct {
-	URL   string
-	Alias string
-}
-
-// EnsureWorkspaceRepositories initializes each distinct repository binding for
-// a workspace at most once per request.
-func EnsureWorkspaceRepositories(
-	ctx context.Context, db *mongo.Database, workspaceID string, specs []RepositoryInitSpec,
-) error {
-	initializer := NewRepositoryManager(db, workspaceID)
-	seen := make(map[RepositoryInitSpec]struct{}, len(specs))
-	for _, spec := range specs {
-		if spec.URL == "" || spec.Alias == "" {
-			continue
-		}
-		if _, ok := seen[spec]; ok {
-			continue
-		}
-		if _, err := initializer.Initialize(ctx, spec.URL, spec.Alias); err != nil {
-			return err
-		}
-		seen[spec] = struct{}{}
-	}
-	return nil
+func init() {
+	sourcectl.RegisterRepoController(config.SourceProviderSpecBareGit, NewBareGitRepoController)
+	sourcectl.RegisterRepoController(config.SourceProviderSpecBkCIGit, NewBkCIGitRepoController)
 }

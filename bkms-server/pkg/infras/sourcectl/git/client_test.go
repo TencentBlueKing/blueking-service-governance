@@ -43,6 +43,9 @@ var _ = Describe("Client", func() {
 			Entry("ftp scheme", "ftp://example.com/group/repo.git"),
 			Entry("empty host", "https:///group/repo.git"),
 			Entry("embedded credentials", "https://user:pass@example.com/group/repo.git"),
+			Entry("without .git suffix", "https://example.com/group/repo"),
+			Entry("only .git", "https://example.com/.git"),
+			Entry("trailing slash", "https://example.com/group/repo.git/"),
 		)
 	})
 
@@ -66,13 +69,6 @@ var _ = Describe("Client", func() {
 			Expect(refs.Tags[0].Name).To(Equal("v1.0.0"))
 			// Tag 指向默认分支的提交
 			Expect(refs.Tags[0].SHA).To(Equal(refs.Branches[1].SHA))
-		})
-
-		It("tolerates a trailing slash in the repository url", func() {
-			repo := testutil.NewGitRepo(GinkgoT())
-			client, err := git.NewClient(repo.URL+"/", cred)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(client.Touch(ctx)).To(Succeed())
 		})
 
 		It("returns ErrAuthFailed for a wrong password", func() {

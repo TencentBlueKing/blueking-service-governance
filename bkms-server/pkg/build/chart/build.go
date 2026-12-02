@@ -33,6 +33,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	bkciapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -93,10 +94,13 @@ func (s *ChartBuildService) prepare(ctx context.Context, app *bkmsapp.Applicatio
 		return errors.Wrapf(err, "ensure helm-git-build pipeline for workspace %s", app.WorkspaceID)
 	}
 
-	// 2. 确保代码库已关联到蓝盾
-	if _, err := bkci.NewRepositoryManager(s.db, app.WorkspaceID).Initialize(
-		ctx, gitRepoConfig.RepoURL, gitRepoConfig.RepoAlias,
-	); err != nil {
+	// 2. 确保代码库已登记到蓝盾
+	if _, err := coderepo.EnsureBkCIRepository(ctx, s.db, coderepo.RepoRef{
+		WorkspaceID: app.WorkspaceID,
+		Provider:    string(gitRepoConfig.Type),
+		URL:         gitRepoConfig.RepoURL,
+		Alias:       gitRepoConfig.RepoAlias,
+	}); err != nil {
 		return errors.Wrapf(err, "ensure bkci repository for app %s", appInfo)
 	}
 

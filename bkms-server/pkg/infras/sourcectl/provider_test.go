@@ -94,9 +94,9 @@ var _ = Describe("BasicTypeOf", func() {
 })
 
 var _ = Describe("ValidateURL", func() {
-	It("accepts an http(s) url", func() {
+	It("accepts an http(s) url ending with .git", func() {
 		Expect(sourcectl.ValidateURL(gitRepo, "https://git.example.com/group/app.git")).To(Succeed())
-		Expect(sourcectl.ValidateURL(gitRepo, "http://git.example.com/group/app")).To(Succeed())
+		Expect(sourcectl.ValidateURL(gitRepo, "http://git.example.com/group/app.GIT")).To(Succeed())
 	})
 
 	DescribeTable("rejects invalid urls",
@@ -107,6 +107,7 @@ var _ = Describe("ValidateURL", func() {
 		Entry("ftp scheme", "ftp://git.example.com/group/app.git"),
 		Entry("empty host", "https:///group/app.git"),
 		Entry("embedded credentials", "https://u:p@git.example.com/group/app.git"),
+		Entry("without .git suffix", "https://git.example.com/group/app"),
 	)
 
 	It("returns ErrUnsupported for an unknown spec", func() {

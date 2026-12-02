@@ -25,12 +25,11 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/managed"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 	// 注册各代码源的 RepoController
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl/controllers"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
 // SaveSpec 保存代码库的参数
@@ -41,105 +40,190 @@ type SaveSpec struct {
 	Provider string
 	// URL 仓库地址
 	URL string
-	// Alias 别名，仅bkci_git 方式使用
+	// Alias 别名，仅蓝盾代码库使用，账密代码库由仓库地址生成
 	Alias string
-	// Username 仓库账号，仅 bare_git 方式使用
+	// Username 仓库账号，仅账密代码库使用
 	Username string
-	// Password 仓库密码，仅 bare_git 方式使用，账号不变时为空则沿用已保存的
+	// Password 仓库密码，仅账密代码库使用，账号不变时为空则沿用已保存的
 	Password string
 }
 
-// Draft 按参数生成尚未保存的代码库，凭证规则见 mergeBasicAuth
-func Draft(ctx context.Context, db *mongo.Database, spec SaveSpec) (*CodeRepository, error) {
-	target, _, err := draft(ctx, db, spec)
-	return target, err
+// RepoRef 构建配置引用的代码库
+type RepoRef struct {
+	// WorkspaceID 工作空间 ID
+	WorkspaceID string
+	// Provider 代码源名称，为空或历史取值时取默认代码源
+	Provider string
+	// URL 仓库地址
+	URL string
+	// Alias 代码库别名
+	Alias string
 }
 
-// Save 创建或更新代码库，不校验能否访问
-func Save(ctx context.Context, db *mongo.Database, spec SaveSpec) (*CodeRepository, error) {
-	target, existing, err := draft(ctx, db, spec)
-	if err != nil {
-		return nil, err
-	}
-
-	repos := store.Of(db, CodeRepositoryMeta)
-	if existing == nil {
-		if user, userErr := auth.GetUser(ctx); userErr == nil {
-			target.Creator = user.ID
+// SaveAll 按代码库类别保存代码库，跳过地址为空的与重复的，见 Save
+func SaveAll(ctx context.Context, db *mongo.Database, specs []SaveSpec) error {
+	specs = lo.Uniq(lo.Filter(specs, func(spec SaveSpec, _ int) bool { return spec.URL != "" }))
+	for _, spec := range specs {
+		if err := Save(ctx, db, spec); err != nil {
+			return errors.Wrapf(err, "save repository %s", spec.URL)
 		}
-		if err = repos.Create(ctx, target); err != nil {
-			return nil, errors.Wrapf(err, "create workspace %s repository %s", spec.WorkspaceID, target.Alias)
-		}
-		return target, nil
 	}
-
-	if existing.URL == target.URL && existing.Provider == target.Provider &&
-		lo.FromPtr(existing.BasicAuth) == lo.FromPtr(target.BasicAuth) {
-		return existing, nil
-	}
-	target.Creator, target.CreatedAt = existing.Creator, existing.CreatedAt
-	if err = repos.Update(
-		ctx, target, store.UpdateSelected("url", "provider", "basicAuth"),
-		ByWorkspaceAndAlias(spec.WorkspaceID, target.Alias),
-	); err != nil {
-		return nil, errors.Wrapf(err, "update workspace %s repository %s", spec.WorkspaceID, target.Alias)
-	}
-	return target, nil
+	return nil
 }
 
-// Get 获取代码库
-func Get(ctx context.Context, db *mongo.Database, workspaceID, alias string) (*CodeRepository, error) {
-	repo, err := store.Of(db, CodeRepositoryMeta).Get(ctx, ByWorkspaceAndAlias(workspaceID, alias))
+// Save 按代码库类别保存代码库，不校验能否访问：
+//   - 账密代码库：保存到 code_repositories；有凭证时先同步登记到蓝盾，凭证有变化时更新蓝盾凭证
+//   - 蓝盾代码库：以 OAuth 登记到蓝盾，只保存到 bkci_repositories
+//
+// 涉及 code_repositories、bkci_repositories、bkci_projects
+func Save(ctx context.Context, db *mongo.Database, spec SaveSpec) error {
+	provider, kind, err := resolveProvider(spec.Provider)
 	if err != nil {
-		return nil, errors.Wrapf(err, "get workspace %s repository %s", workspaceID, alias)
+		return errors.Wrapf(err, "save repository %s", spec.URL)
 	}
-	return repo, nil
+	switch kind {
+	case KindManaged:
+		return saveManaged(ctx, db, provider, spec)
+	case KindBkCI:
+		return saveBkCI(ctx, db, provider, spec)
+	default:
+		return errors.Wrapf(sourcectl.ErrUnsupported, "save %s repository", kind)
+	}
 }
 
-// NewRepoController 创建访问代码库的 RepoController，代码库可以尚未保存
-func NewRepoController(ctx context.Context, repo *CodeRepository) (sourcectl.RepoController, error) {
-	provider, err := sourcectl.Resolve(repo.Provider)
+// EnsureBkCIRepository 构建前确保代码库已登记到蓝盾，返回蓝盾侧的登记记录：
+//   - 账密代码库：须已保存且有凭证，否则返回 ErrRepositoryCredentialRequired
+//   - 蓝盾代码库：未登记时以 OAuth 登记（兼容历史数据）
+//
+// 涉及 code_repositories、bkci_repositories、bkci_projects
+func EnsureBkCIRepository(ctx context.Context, db *mongo.Database, ref RepoRef) (*bkci.Repository, error) {
+	_, kind, err := resolveProvider(ref.Provider)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrapf(err, "ensure bkci repository %s", ref.Alias)
 	}
-	var basicAuth *sourcectl.BasicAuth
-	if repo.BasicAuth != nil {
-		basicAuth = &sourcectl.BasicAuth{Username: repo.BasicAuth.Username, Password: repo.BasicAuth.Password}
+	switch kind {
+	case KindManaged:
+		repo, err := managed.Get(ctx, db, ref.WorkspaceID, ref.Alias)
+		if err != nil {
+			return nil, errors.Wrap(err, "get basic auth repository to build")
+		}
+		if repo.Credential == nil {
+			return nil, errors.Wrapf(ErrRepositoryCredentialRequired, "repository %s", repo.Alias)
+		}
+		return registerManagedToBkCI(ctx, db, repo, false)
+	case KindBkCI:
+		record, err := bkci.NewRepositoryManager(db, ref.WorkspaceID).Initialize(ctx, ref.URL, ref.Alias)
+		if err != nil {
+			return nil, errors.Wrapf(err, "register repository %s to bkci", ref.Alias)
+		}
+		return record, nil
+	default:
+		return nil, errors.Wrapf(sourcectl.ErrUnsupported, "build %s repository with bkci", kind)
 	}
-	return sourcectl.NewRepoController(ctx, sourcectl.Repo{Provider: provider, URL: repo.URL, Auth: basicAuth})
 }
 
-// draft 生成尚未保存的代码库，同时返回已保存的同名代码库，不存在时为 nil
-func draft(ctx context.Context, db *mongo.Database, spec SaveSpec) (target, existing *CodeRepository, err error) {
-	provider, err := sourcectl.Resolve(spec.Provider)
+// DraftRepoController 按尚未保存的代码库配置创建 RepoController，只支持账密代码库
+func DraftRepoController(
+	ctx context.Context, db *mongo.Database, spec SaveSpec,
+) (sourcectl.RepoController, error) {
+	provider, kind, err := resolveProvider(spec.Provider)
 	if err != nil {
-		return nil, nil, err
+		return nil, errors.Wrapf(err, "access unsaved repository %s", spec.URL)
 	}
-	if err = sourcectl.ValidateURL(provider, spec.URL); err != nil {
-		return nil, nil, err
+	if kind != KindManaged {
+		return nil, errors.Wrapf(sourcectl.ErrUnsupported, "access unsaved %s repository", kind)
 	}
-	alias, err := ResolveAlias(provider, spec.URL, spec.Alias)
+	target, _, err := managed.Draft(ctx, db, toManagedSpec(provider, spec))
 	if err != nil {
-		return nil, nil, err
+		return nil, errors.Wrapf(err, "draft repository %s", spec.URL)
 	}
+	controller, err := managed.NewRepoController(ctx, target)
+	if err != nil {
+		return nil, errors.Wrapf(err, "access unsaved repository %s", spec.URL)
+	}
+	return controller, nil
+}
 
-	existing, err = store.Of(db, CodeRepositoryMeta).Get(ctx, ByWorkspaceAndAlias(spec.WorkspaceID, alias))
-	switch {
-	case errors.Is(err, ErrRepositoryNotFound):
-		existing = nil
-	case err != nil:
-		return nil, nil, errors.Wrapf(err, "get workspace %s repository %s", spec.WorkspaceID, alias)
+// ListRefs 列出工作空间已保存代码库的分支或 Tag，代码库由蓝盾代码库 Hash ID 或别名指定：
+//   - 账密代码库（按别名，或按同步到蓝盾后的 Hash ID）：用 bkms 保存的凭证直接访问仓库
+//   - 其余：通过蓝盾接口访问
+//
+// 涉及 code_repositories、bkci_repositories、bkci_projects
+func ListRefs(
+	ctx context.Context,
+	db *mongo.Database,
+	workspaceID, repositoryID string,
+	idType sourcectl.BkCIRepoIDType,
+	query sourcectl.RefsQuery,
+) ([]sourcectl.Ref, error) {
+	controller, err := lookupRepoController(ctx, db, workspaceID, repositoryID, idType)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list %s of repository %s", query.Kind, repositoryID)
 	}
+	refs, err := controller.ListRefs(ctx, query)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list %s of repository %s", query.Kind, repositoryID)
+	}
+	return refs, nil
+}
 
-	target = &CodeRepository{WorkspaceID: spec.WorkspaceID, Alias: alias, URL: spec.URL, Provider: provider.Name}
-	if provider.Spec == config.SourceProviderSpecBareGit {
-		var saved *BasicAuth
-		if existing != nil && existing.Provider == provider.Name {
-			saved = existing.BasicAuth
-		}
-		if target.BasicAuth, err = mergeBasicAuth(saved, spec.Username, spec.Password); err != nil {
-			return nil, nil, errors.Wrapf(err, "repository %s", alias)
+// lookupRepoController 按蓝盾代码库 Hash ID 或别名找到代码库，创建对应的 RepoController
+func lookupRepoController(
+	ctx context.Context, db *mongo.Database, workspaceID, repositoryID string, idType sourcectl.BkCIRepoIDType,
+) (sourcectl.RepoController, error) {
+	alias, err := managedAliasOf(ctx, db, workspaceID, repositoryID, idType)
+	if err != nil {
+		return nil, errors.Wrapf(err, "lookup repository %s", repositoryID)
+	}
+	if alias != "" {
+		repo, err := managed.Get(ctx, db, workspaceID, alias)
+		switch {
+		case err == nil:
+			return managed.NewRepoController(ctx, repo)
+		case !errors.Is(err, managed.ErrRepositoryNotFound):
+			return nil, errors.Wrapf(err, "lookup repository %s", repositoryID)
 		}
 	}
-	return target, existing, nil
+	return newBkCIRepoController(ctx, db, workspaceID, repositoryID, idType)
+}
+
+// saveManaged 保存账密代码库：有凭证时先同步登记到蓝盾，成功后再保存，同步失败时不改动已保存的代码库
+func saveManaged(ctx context.Context, db *mongo.Database, provider sourcectl.Provider, spec SaveSpec) error {
+	target, existing, err := managed.Draft(ctx, db, toManagedSpec(provider, spec))
+	if err != nil {
+		return errors.Wrapf(err, "draft repository %s", spec.URL)
+	}
+	if target.Credential != nil {
+		if _, err = registerManagedToBkCI(ctx, db, target, managed.CredentialChanged(target, existing)); err != nil {
+			return errors.Wrapf(err, "sync repository %s to bkci", target.Alias)
+		}
+	}
+	if _, err = managed.Save(ctx, db, target, existing); err != nil {
+		return errors.Wrapf(err, "save repository %s", target.Alias)
+	}
+	return nil
+}
+
+// saveBkCI 以 OAuth 登记蓝盾代码库，已登记时跳过
+func saveBkCI(ctx context.Context, db *mongo.Database, provider sourcectl.Provider, spec SaveSpec) error {
+	if err := sourcectl.ValidateURL(provider, spec.URL); err != nil {
+		return errors.Wrapf(err, "validate url of repository %s", spec.URL)
+	}
+	if spec.Alias == "" {
+		return errors.Wrapf(ErrAliasRequired, "repository %s", spec.URL)
+	}
+	if _, err := bkci.NewRepositoryManager(db, spec.WorkspaceID).Initialize(ctx, spec.URL, spec.Alias); err != nil {
+		return errors.Wrapf(err, "register repository %s to bkci", spec.Alias)
+	}
+	return nil
+}
+
+func toManagedSpec(provider sourcectl.Provider, spec SaveSpec) managed.Spec {
+	return managed.Spec{
+		WorkspaceID: spec.WorkspaceID,
+		Provider:    provider,
+		URL:         spec.URL,
+		Username:    spec.Username,
+		Password:    spec.Password,
+	}
 }
