@@ -46,7 +46,7 @@ import {
 } from './internal/baseline.mjs';
 import { readCache, signatureOf, writeCache } from './internal/cache.mjs';
 import { buildCatalog, collectUsageSources, writeCatalog } from './internal/catalog.mjs';
-import { API_MOCK_OUTPUT, API_MODULES_DIR, OUTPUT, ROOT } from './internal/paths.mjs';
+import { API_MOCK_OUTPUT, API_MODULES_DIR, CACHE, OUTPUT, ROOT } from './internal/paths.mjs';
 
 const cliArgs = process.argv.slice(2);
 
@@ -150,6 +150,12 @@ export function runBuild() {
   } catch (error) {
     // 设计器只是内部工具：生成失败不能卡住生产构建。写空产物让 design 预览空白，但主业务照常发布。
     console.warn(`[component-preview] 生成失败，写入空产物继续构建: ${errorMessage(error)}`);
+    // 旧缓存会让下次启动命中「无变更，跳过生成」，空产物就再也回不来了
+    try {
+      fs.rmSync(CACHE, { force: true });
+    } catch (cacheError) {
+      console.warn(`[component-preview] 缓存清理失败，跳过: ${errorMessage(cacheError)}`);
+    }
     // 兜底写盘本身也可能失败（权限 / 磁盘满）：仅告警，不再二次抛错阻断上层 &&
     try {
       writeCatalog([]);

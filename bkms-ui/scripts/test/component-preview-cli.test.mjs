@@ -21,9 +21,17 @@
  * 拼错 flag / --only 缺值 / --prune 不带 --baseline / --check 与 --baseline 互斥 等，
  * 这些以前都会落到日常生成，把 flag 静默吞掉。
  */
+import fs from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { parseArgs, runBuild } from '../component-preview/index.mjs';
+import { CACHE } from '../component-preview/internal/paths.mjs';
+
+vi.mock('node:fs', async importOriginal => {
+  const actual = await importOriginal();
+  const rmSync = vi.fn();
+  return { ...actual, default: { ...actual.default, rmSync }, rmSync };
+});
 
 // 注入 buildCatalog 抛错：验证「生成失败写空产物 + 零退出不阻断构建」，而不是断言源码文本
 vi.mock('../component-preview/internal/catalog.mjs', async importOriginal => {
@@ -150,6 +158,7 @@ describe('生成失败时的产物策略', () => {
     runBuild();
     expect(writeCatalog).toHaveBeenCalledWith([]);
     expect(writeApiMock).toHaveBeenCalledWith([], expect.any(String));
+    expect(fs.rmSync).toHaveBeenCalledWith(CACHE, { force: true });
     expect(process.exitCode).toBe(0);
   });
 
