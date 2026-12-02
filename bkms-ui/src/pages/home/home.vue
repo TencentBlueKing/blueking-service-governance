@@ -186,10 +186,10 @@
                   class="flex min-h-[150px] flex-1 flex-col px-[16px] pb-[16px]"
                 >
                   <div
-                    class="flex flex-1 flex-col items-center justify-center rounded-[2px] bg-[#fafbfd] text-[12px] leading-[20px]"
+                    class="flex flex-1 flex-col items-center justify-center rounded-bkms-card bg-bkms-neutral-8 text-[12px] leading-[20px]"
                   >
-                    <span class="text-[#63656e] text-[14px]">{{ $t('空间还在初始化') }}</span>
-                    <span class="text-[#979BA5] mt-[4px]">{{ $t('完成后即可进入') }}</span>
+                    <span class="bkms-text-body text-[14px]">{{ $t('空间还在初始化') }}</span>
+                    <span class="bkms-text-secondary mt-[4px]">{{ $t('完成后即可进入') }}</span>
                   </div>
                 </div>
                 <div
