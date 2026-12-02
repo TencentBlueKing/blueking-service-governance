@@ -38,9 +38,11 @@
 <script lang="ts" setup>
   import { computed, ref, watch } from 'vue';
 
+  import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { getBasicMenuList } from '~/composables/use-router-menu';
 
+  const { t } = useI18n();
   const router = useRouter();
 
   const menuList = computed(getBasicMenuList);
@@ -59,7 +61,7 @@
   const headerTitle = computed(() => {
     const items = menuList.value.flatMap(item => ('children' in item ? item.children : [item]));
     const current = items.find(item => item.key === activeKey.value);
-    return current && 'name' in current ? current.name : '';
+    return current && 'name' in current ? t(current.name) : '';
   });
 
   watch(activeKey, key => {

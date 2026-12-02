@@ -17,6 +17,8 @@
  */
 
 import { createI18n } from 'vue-i18n';
+import { syncBkuiLocale } from '~/common/bkui-locale';
+import { syncBluekingTableLocale } from '~/common/blueking-table-locale';
 import { syncDayjsLocale } from '~/common/dayjs-locale';
 import { readBluekingLanguage, resolveLocale, toBluekingLanguageTag } from '~/common/language';
 
@@ -60,6 +62,10 @@ function setI18nLanguage(lang: Locale) {
     document.querySelector('html')?.setAttribute('lang', toBluekingLanguageTag(lang));
   }
   syncDayjsLocale(lang);
+  // 同步 bkui-vue 内置文案（请选择 / 请输入 / 暂无数据 等）
+  syncBkuiLocale(lang);
+  // 同步 @blueking/table 设置面板硬编码中文（字段设置 / 行高等）
+  syncBluekingTableLocale(lang);
   return lang;
 }
 

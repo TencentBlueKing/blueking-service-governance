@@ -104,7 +104,7 @@
             <TableColumn
               field="resourceType"
               :filters="filterOptions.resourceType"
-              label="资源类型"
+              :label="$t('资源类型')"
               width="150"
             >
               <template #default="{ row }">
@@ -115,7 +115,7 @@
               field="operationType"
               :filters="filterOptions.operationType"
               :label="$t('操作类型')"
-              width="120"
+              :width="isEnglish ? 140 : 120"
             >
               <template #default="{ row }">
                 <span>
@@ -151,7 +151,7 @@
               field="result"
               :filters="filterOptions.result"
               :label="$t('操作结果')"
-              width="120"
+              :width="isEnglish ? 140 : 120"
             >
               <template #default="{ row }">
                 <span>{{ getResultDisplayName(row.result) }}</span>
@@ -218,10 +218,14 @@
       >
         <template #title>
           <div class="grid grid-cols-2 gap-[18px] text-[12px] text-center leading-[22px]">
-            <div class="w-[52px] h-[22px] bg-bkms-navy-3 rounded-bkms-menu">
+            <div
+              class="justify-self-start inline-flex items-center justify-center w-fit min-w-[52px] h-[22px] px-[8px] whitespace-nowrap bg-bkms-navy-3 rounded-bkms-menu"
+            >
               {{ $t('操作前') }}
             </div>
-            <div class="w-[52px] h-[22px] bg-bkms-diff-after rounded-bkms-base text-bkms-success-2">
+            <div
+              class="justify-self-start inline-flex items-center justify-center w-fit min-w-[52px] h-[22px] px-[8px] whitespace-nowrap bg-bkms-diff-after rounded-bkms-base text-bkms-success-2"
+            >
               {{ $t('操作后') }}
             </div>
           </div>
@@ -242,6 +246,7 @@
   import MsEditor from '~/components/monaco-editor/ms-editor.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
+  import { useLanguage } from '~/composables/use-language';
   import { getOperationEnvDisplayName } from '~/composables/use-operation-audit';
   import useSearchFilter from '~/composables/use-search-filter';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
@@ -260,6 +265,7 @@
 
   // 引入国际化
   const { t } = useI18n();
+  const { isEnglish } = useLanguage();
   const { createPlaceholder } = useSearchPlaceholder();
   const spaceStore = useSpaceStore();
 

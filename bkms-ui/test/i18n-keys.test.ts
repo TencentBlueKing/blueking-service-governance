@@ -36,14 +36,7 @@ function diffKeys(a: Set<string>, b: Set<string>): string[] {
  * 导致实际文案里的引导符号不一致，属于既有问题，不在本测试的守护范围。
  */
 const KNOWN_KEY_MISMATCHES = {
-  missingInEnUS: [
-    '接下来你可以直接 “查看应用” 或 继续 “创建应用”',
-    '会同步停用 “启动探针” 请确认',
-    '该镜像尚未部署到任何测试环境，请确认是否仍要晋级。',
-    'Value 必填',
-    '管理员能查看并执行“平台管理”导航下所有操作。',
-    '环境管理 / 环境配置',
-  ].sort(),
+  missingInEnUS: [].sort(),
   missingInZhCN: [
     '接下来你可以直接 "查看应用" 或 继续 "创建应用"',
     '会同步停用 "启动探针" 请确认',

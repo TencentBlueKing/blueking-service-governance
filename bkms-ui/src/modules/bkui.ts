@@ -16,14 +16,18 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import bkui from 'bkui-vue';
+import bkui, { provideGlobalConfig } from 'bkui-vue';
+import { bkuiGlobalConfig, syncBkuiLocale } from '~/common/bkui-locale';
+import { readBluekingLanguage } from '~/common/language';
 
 import type { UserModule } from '~/types';
 
 import 'bkui-vue/dist/style.variable.css';
 import '~/styles/theme/variables.css';
 
-// Setup BKUI
+// Setup BKUI，并按蓝鲸语言 cookie 注入组件库 locale（Select/Input 默认 placeholder 等）
 export const install: UserModule = ({ app }) => {
   app.use(bkui);
+  syncBkuiLocale(readBluekingLanguage());
+  provideGlobalConfig(bkuiGlobalConfig, app);
 };
