@@ -24,6 +24,6 @@ stderr 'only https url is supported'
 ! exec $BKMS_CLI_BIN app rainbow set --app $BKMS_APP_ID --url https://user:pass@rainbow.example.com/app
 stderr 'must not contain user info'
 
-# disable 缺 --app
-! exec $BKMS_CLI_BIN app rainbow disable
+# unset 缺 --app
+! exec $BKMS_CLI_BIN app rainbow unset
 stderr 'required flag\(s\) "app" not set'

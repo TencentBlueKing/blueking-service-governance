@@ -4,7 +4,7 @@
 
 - `view`：查看应用当前的七彩石页面地址。
 - `set`：首次配置或修改应用的七彩石页面地址。
-- `disable`：删除应用的七彩石入口，应用回到未配置状态。
+- `unset`：删除应用的七彩石入口，应用回到未配置状态。
 
 七彩石入口是应用级别的配置，通过 `--app` 指定应用，不提供 `--env` 参数。
 
@@ -14,7 +14,7 @@
 - URL 常含 `&`、`?` 等 shell 特殊字符，请用单引号或双引号把 URL 括起来，避免被 shell 截断成多条命令。
 - 应用所在空间需已开启七彩石开关，否则命令失败（需联系平台管理员）。
 - 需要应用的编辑权限，无权限时需申请成为开发者或联系空间管理员。
-- 未配置时 `view` 返回的 `url` 为空；`disable` 对未配置的应用同样成功（幂等）。
+- 未配置时 `view` 返回的 `url` 为空；`unset` 对未配置的应用同样成功（幂等）。
 
 ## view
 
@@ -73,21 +73,21 @@ bkms-cli app rainbow set --app my-app --url 'https://rainbow.example.com/app?gro
 | `--app` | 是 | 应用 ID 或名称 |
 | `--url` | 是 | 七彩石页面地址，仅支持 https、不带用户名/密码、长度不超过 2048 |
 
-## disable
+## unset
 
-`disable` 命令删除应用的七彩石入口，应用回到未配置状态。未配置时再执行同样成功（幂等）。
+`unset` 命令删除应用的七彩石入口，应用回到未配置状态。未配置时再执行同样成功（幂等）。
 
 删除成功后输出：
 
 ```
-✓ Rainbow tconf disabled successfully
+✓ Rainbow tconf unset successfully
 ```
 
 ### 常用场景
 
 ```bash
 # 删除应用的七彩石入口
-bkms-cli app rainbow disable --app my-app
+bkms-cli app rainbow unset --app my-app
 ```
 
 ### 参数说明

@@ -36,6 +36,9 @@ const maxURLLength = 2048
 var ErrInvalidURL = errors.New("invalid rainbow tconf url")
 
 // NormalizeURL 校验并规范化七彩石页面地址：仅支持 https、不带用户信息、长度不超过 2048。
+// 规则镜像服务端 rainbowtconf 的 NormalizeURL（bkms-server/pkg/extension/rainbowtconf/service.go），
+// 以便在发请求前本地给出友好报错。强要求的原因：入口页面会以 iframe 嵌入，https 避免混合内容；
+// 禁止 userinfo 是因为 URL 不应内嵌用户名/密码凭据。
 func NormalizeURL(raw string) (string, error) {
 	u := strings.TrimSpace(raw)
 	if u == "" {

@@ -29,7 +29,7 @@ func NewCmd() *cobra.Command {
 		Long: `Manage the rainbow tconf entry (page URL) for applications.
 
 The rainbow tconf entry is the page URL embedded in the app's "业务配置" page.
-Use this command to view, set or disable the rainbow tconf entry.`,
+Use this command to view, set or unset the rainbow tconf entry.`,
 		DisableFlagsInUseLine: true,
 	}
 
@@ -37,8 +37,8 @@ Use this command to view, set or disable the rainbow tconf entry.`,
 	cmd.AddCommand(NewViewCmd())
 	// 设置应用七彩石入口
 	cmd.AddCommand(NewSetCmd())
-	// 关闭（删除）应用七彩石入口
-	cmd.AddCommand(NewDisableCmd())
+	// 取消（删除）应用七彩石入口
+	cmd.AddCommand(NewUnsetCmd())
 
 	return cmd
 }

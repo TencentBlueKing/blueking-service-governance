@@ -82,8 +82,8 @@ func (c *SvcBasedClient) SetRainbowTConf(ctx context.Context, appID, rawURL stri
 	return respData.Data, nil
 }
 
-// DisableRainbowTConf 删除应用的七彩石入口，应用回到未配置状态（幂等）。
-func (c *SvcBasedClient) DisableRainbowTConf(ctx context.Context, appID string) error {
+// UnsetRainbowTConf 删除应用的七彩石入口，应用回到未配置状态（幂等）。
+func (c *SvcBasedClient) UnsetRainbowTConf(ctx context.Context, appID string) error {
 	path := fmt.Sprintf("/bkms/v1/bkms-server/apps/%s/rainbow-tconf", url.PathEscape(appID))
 
 	resp, err := c.cli.R().SetContext(ctx).Delete(path)
@@ -91,7 +91,7 @@ func (c *SvcBasedClient) DisableRainbowTConf(ctx context.Context, appID string) 
 		return err
 	}
 	if resp.StatusCode() != http.StatusOK && resp.StatusCode() != http.StatusNoContent {
-		return formatAPIError(resp, "disable rainbow tconf")
+		return formatAPIError(resp, "unset rainbow tconf")
 	}
 
 	return nil

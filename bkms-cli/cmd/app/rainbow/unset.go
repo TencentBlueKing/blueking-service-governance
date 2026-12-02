@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package rainbow provides rainbow disable command
+// Package rainbow provides rainbow unset command
 package rainbow
 
 import (
@@ -29,26 +29,26 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/console"
 )
 
-// NewDisableCmd returns a Command instance for 'app rainbow disable' sub command
-func NewDisableCmd() *cobra.Command {
+// NewUnsetCmd returns a Command instance for 'app rainbow unset' sub command
+func NewUnsetCmd() *cobra.Command {
 	var appID string
 
 	cmd := &cobra.Command{
-		Use:   "disable",
-		Short: "Disable the rainbow tconf entry for an application",
-		Long: `Disable the rainbow tconf entry (page URL) for the specified application.
+		Use:   "unset",
+		Short: "Unset the rainbow tconf entry for an application",
+		Long: `Unset the rainbow tconf entry (page URL) for the specified application.
 
-The application returns to the not-configured state after disabling.
-Disabling an application that is already not configured also succeeds.`,
-		Example: `  # Disable the rainbow tconf entry for an application
-  bkms-cli app rainbow disable --app my-app`,
+The application returns to the not-configured state after unsetting.
+Unsetting an application that is already not configured also succeeds.`,
+		Example: `  # Unset the rainbow tconf entry for an application
+  bkms-cli app rainbow unset --app my-app`,
 		PreRunE: cmdutil.ResolveAppPreRunE,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := rainbowhandler.Disable(cmd.Context(), client.New(), appID); err != nil {
-				return errors.Wrap(err, "disable rainbow tconf")
+			if err := rainbowhandler.Unset(cmd.Context(), client.New(), appID); err != nil {
+				return errors.Wrap(err, "unset rainbow tconf")
 			}
 
-			console.Info("✓ Rainbow tconf disabled successfully")
+			console.Info("✓ Rainbow tconf unset successfully")
 			return nil
 		},
 	}

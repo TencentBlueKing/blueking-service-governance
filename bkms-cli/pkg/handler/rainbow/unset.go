@@ -24,7 +24,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
 )
 
-// Disable 删除应用的七彩石入口，应用回到未配置状态（幂等）。
-func Disable(ctx context.Context, cli client.Client, appID string) error {
-	return cli.DisableRainbowTConf(ctx, appID)
+// Unset 删除应用的七彩石入口，应用回到未配置状态（幂等）。
+func Unset(ctx context.Context, cli client.Client, appID string) error {
+	return cli.UnsetRainbowTConf(ctx, appID)
 }

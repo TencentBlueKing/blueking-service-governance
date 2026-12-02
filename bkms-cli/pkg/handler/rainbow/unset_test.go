@@ -28,7 +28,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client/mocks"
 )
 
-var _ = Describe("Disable", func() {
+var _ = Describe("Unset", func() {
 	const appID = "demo"
 
 	var (
@@ -41,10 +41,10 @@ var _ = Describe("Disable", func() {
 		cli = mocks.NewMockClient(GinkgoT())
 	})
 
-	It("disables the rainbow tconf entry", func() {
-		cli.EXPECT().DisableRainbowTConf(mock.Anything, appID).Return(nil)
+	It("unsets the rainbow tconf entry", func() {
+		cli.EXPECT().UnsetRainbowTConf(mock.Anything, appID).Return(nil)
 
-		err := Disable(ctx, cli, appID)
+		err := Unset(ctx, cli, appID)
 
 		Expect(err).NotTo(HaveOccurred())
 	})
