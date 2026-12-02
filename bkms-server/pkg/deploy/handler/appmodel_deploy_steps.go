@@ -524,7 +524,8 @@ func toAppModelDeployAPIError(
 	}
 	deployInfo := genDeployInfo(app.WorkspaceID, app.ID, env.Name, trafficLaneName)
 	if errors.Is(err, batchrelease.ErrWorkloadNotSupported) ||
-		errors.Is(err, batchrelease.ErrRolloutNotInstalled) {
+		errors.Is(err, batchrelease.ErrRolloutNotInstalled) ||
+		errors.Is(err, batchrelease.ErrStrategyChangeNotAllowed) {
 		return batchrelease.APIError(err, "batch release app model app: "+deployInfo)
 	}
 	return wrapDeployErr(err, "deploy app model app: "+deployInfo)

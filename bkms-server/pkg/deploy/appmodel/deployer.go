@@ -99,6 +99,7 @@ func NewDeployer(
 
 // Deploy 执行部署操作，返回部署 ID，执行错误。
 // strategy 不为 nil 时按发布策略分批更新（下发 Rollout CR），为 nil 时一次更新全部实例（先清理遗留的 Rollout）。
+// 上一次分批发布未结束（发布中、回滚后）时，分批更新只能沿用它的批次，否则返回 ErrStrategyChangeNotAllowed。
 func (d *Deployer) Deploy(
 	ctx context.Context,
 	appModel *appmodel.AppModel,
@@ -129,6 +130,10 @@ func (d *Deployer) Deploy(
 	// 同名对象属于其他环境或应用时，在创建部署记录、下发任何资源之前拒绝
 	if err = d.claimOwnership(ctx, env, buildResult, rollout); err != nil {
 		return "", errors.Wrap(err, "claim ownership of objects")
+	}
+	// 上一次分批发布未结束时修改批次，在创建部署记录之前拒绝
+	if err = rollout.CheckStrategy(ctx); err != nil {
+		return "", errors.Wrap(err, "check release strategy")
 	}
 
 	// 找出之前部署中下发、本次不再需要的资源；以已有的部署记录为准，必须在创建本次部署记录之前计算
