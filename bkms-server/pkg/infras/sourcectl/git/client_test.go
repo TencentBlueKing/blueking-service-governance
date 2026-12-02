@@ -43,6 +43,8 @@ var _ = Describe("Client", func() {
 			Entry("ftp scheme", "ftp://example.com/group/repo.git"),
 			Entry("empty host", "https:///group/repo.git"),
 			Entry("embedded credentials", "https://user:pass@example.com/group/repo.git"),
+			Entry("without .git suffix", "https://example.com/group/repo"),
+			Entry("only .git", "https://example.com/.git"),
 		)
 	})
 

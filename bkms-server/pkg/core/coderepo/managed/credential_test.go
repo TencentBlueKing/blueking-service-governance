@@ -16,22 +16,22 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package basicauth_test
+package managed_test
 
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/managed"
 )
 
 var _ = Describe("mergeCredential", func() {
-	saved := &basicauth.Credential{Username: "alice", Password: "secret"}
+	saved := &managed.Credential{Username: "alice", Password: "secret"}
 
 	DescribeTable(
 		"merges the given credential with the saved one",
-		func(saved *basicauth.Credential, username, password string, expected *basicauth.Credential) {
-			merged, err := basicauth.MergeCredential(saved, username, password)
+		func(saved *managed.Credential, username, password string, expected *managed.Credential) {
+			merged, err := managed.MergeCredential(saved, username, password)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(merged).To(Equal(expected))
 		},
@@ -43,24 +43,24 @@ var _ = Describe("mergeCredential", func() {
 			nil,
 			"bob",
 			"pass",
-			&basicauth.Credential{Username: "bob", Password: "pass"},
+			&managed.Credential{Username: "bob", Password: "pass"},
 		),
 		Entry(
 			"replaces the saved credential",
 			saved,
 			"alice",
 			"new",
-			&basicauth.Credential{Username: "alice", Password: "new"},
+			&managed.Credential{Username: "alice", Password: "new"},
 		),
 	)
 
 	DescribeTable("rejects incomplete credentials",
-		func(saved *basicauth.Credential, username, password string, expected error) {
-			_, err := basicauth.MergeCredential(saved, username, password)
+		func(saved *managed.Credential, username, password string, expected error) {
+			_, err := managed.MergeCredential(saved, username, password)
 			Expect(err).To(MatchError(expected))
 		},
-		Entry("password without username", nil, "", "pass", basicauth.ErrUsernameRequired),
-		Entry("username without password for the first time", nil, "alice", "", basicauth.ErrPasswordRequired),
-		Entry("changed username without password", saved, "bob", "", basicauth.ErrPasswordRequired),
+		Entry("password without username", nil, "", "pass", managed.ErrUsernameRequired),
+		Entry("username without password for the first time", nil, "alice", "", managed.ErrPasswordRequired),
+		Entry("changed username without password", saved, "bob", "", managed.ErrPasswordRequired),
 	)
 })

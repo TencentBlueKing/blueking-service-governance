@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package basicauth
+package managed
 
 // 导出凭证合并规则供单测使用
 var MergeCredential = mergeCredential

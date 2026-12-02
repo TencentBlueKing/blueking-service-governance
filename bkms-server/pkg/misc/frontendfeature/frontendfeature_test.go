@@ -65,6 +65,7 @@ var _ = Describe("GetFrontendFeatures", func() {
 		Expect(getFeatures(config.Config{})).To(Equal(&slz.FrontendFeaturesOutput{
 			EnableBSCP:        true,
 			EnableKubeInsight: true,
+			SourceProviders:   []*slz.SourceProviderOutput{},
 		}))
 	})
 
@@ -84,10 +85,11 @@ var _ = Describe("GetFrontendFeatures", func() {
 			EnableIndependentBkRepo:    true,
 			EnableWeTerm:               true,
 			EnableGoProxyBuildArgsTips: true,
+			SourceProviders:            []*slz.SourceProviderOutput{},
 		}))
 	})
 
-	It("should return enabled source providers with the default one first", func() {
+	It("should return enabled source providers in the configured order", func() {
 		bkciGit, bareGit := testutil.BkCIGitSourceProvider(), testutil.BareGitSourceProvider()
 		disabled := bareGit
 		disabled.Name, disabled.Enabled = "Disabled", false
@@ -95,8 +97,8 @@ var _ = Describe("GetFrontendFeatures", func() {
 			SourceProviders: []config.SourceProviderConfig{bareGit, disabled, bkciGit},
 		})
 		Expect(features.SourceProviders).To(Equal([]*slz.SourceProviderOutput{
-			{Name: bkciGit.Name, Spec: bkciGit.Spec, Label: bkciGit.Label},
-			{Name: bareGit.Name, Spec: bareGit.Spec, Label: bareGit.Label},
+			{Name: bareGit.Name, Spec: bareGit.Spec, DisplayName: bareGit.Label},
+			{Name: bkciGit.Name, Spec: bkciGit.Spec, DisplayName: bkciGit.Label},
 		}))
 	})
 })

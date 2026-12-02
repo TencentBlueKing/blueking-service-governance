@@ -31,9 +31,9 @@ import (
 type Kind string
 
 const (
-	// KindBasicAuth bkms 登记的账密代码库：凭证由 bkms 持有，保存在 code_repositories；
+	// KindManaged bkms 登记的账密代码库：凭证由 bkms 持有，保存在 code_repositories；
 	// 有凭证时同步登记到蓝盾（bkci_repositories），供蓝盾流水线构建
-	KindBasicAuth Kind = "basic_auth"
+	KindManaged Kind = "basic_auth"
 	// KindBkCI 蓝盾登记的代码库：以 OAuth 关联，凭证由蓝盾持有，只保存在 bkci_repositories
 	KindBkCI Kind = "bkci"
 	// KindOAuth bkms 自己 OAuth 授权的代码库，预留，尚未支持
@@ -42,7 +42,7 @@ const (
 
 // kindsBySpec 代码源 spec -> 代码库类别
 var kindsBySpec = map[string]Kind{
-	config.SourceProviderSpecBareGit: KindBasicAuth,
+	config.SourceProviderSpecBareGit: KindManaged,
 	config.SourceProviderSpecBkCIGit: KindBkCI,
 }
 
@@ -63,7 +63,7 @@ func resolveProvider(name string) (sourcectl.Provider, Kind, error) {
 	}
 	kind, err := KindOf(provider)
 	if err != nil {
-		return sourcectl.Provider{}, "", err
+		return sourcectl.Provider{}, "", errors.Wrapf(err, "source provider %s", provider.Name)
 	}
 	return provider, kind, nil
 }

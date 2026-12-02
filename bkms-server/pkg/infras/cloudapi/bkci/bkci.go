@@ -177,7 +177,7 @@ func (c *ApiClient) GetProject(ctx context.Context, projectCode string) (*Projec
 }
 
 // CreateProject 创建蓝盾项目
-// 注意：obsProductID & obsProductName 为可选参数
+// 注意：社区版不需要 obsProductID & obsProductName
 func (c *ApiClient) CreateProject(
 	ctx context.Context,
 	projectCode, obsProductID, obsProductName string,
@@ -192,7 +192,7 @@ func (c *ApiClient) CreateProject(
 		"projectType": "5",
 		"description": "蓝鲸服务治理",
 	}
-	// 仅当运营产品 ID 与名称均非空时才设置
+	// 仅当运营产品 ID 与名称均非空时才设置（社区版无这些信息）
 	if obsProductID != "" && obsProductName != "" {
 		body["productId"] = obsProductID
 		body["productName"] = obsProductName
@@ -219,7 +219,7 @@ func (c *ApiClient) CreateProject(
 
 // ------------------------------------------ 蓝盾代码库 & OAuth API ------------------------------------------
 
-// ListOAuthGitProjects 获取用户有 OAuth 授权给蓝盾的 Git 项目列表。
+// ListOAuthGitProjects 获取用户有 OAuth 授权给蓝盾的 Git 项目列表
 func (c *ApiClient) ListOAuthGitProjects(ctx context.Context, projectCode, keyword string) ([]GitProject, error) {
 	params := map[string]string{"projectId": projectCode}
 	if keyword != "" {
@@ -254,7 +254,7 @@ func (c *ApiClient) ListOAuthGitProjects(ctx context.Context, projectCode, keywo
 	return projects, nil
 }
 
-// GetOAuthUrl 获取用户授权 Git 项目给蓝盾的 OAuth 授权地址。
+// GetOAuthUrl 获取用户授权 Git 项目给蓝盾的 OAuth 授权地址
 func (c *ApiClient) GetOAuthUrl(ctx context.Context, projectCode string) (string, error) {
 	apiOperation := c.NewOperation(
 		// 与 ListOAuthGitProjects 共用一个 API，但是获取的不同数据字段（当 Git 项目列表为空时，会提示用户进行授权）
@@ -301,6 +301,30 @@ func (c *ApiClient) CreateCredential(
 	)
 
 	return c.handleOperationWithoutResult(ctx, apiOperation)
+}
+
+// CredentialExists 蓝盾凭证是否存在：凭证不存在时蓝盾返回 404
+func (c *ApiClient) CredentialExists(ctx context.Context, projectCode, credentialID string) (bool, error) {
+	apiOperation := c.NewOperation(
+		bkapi.OperationConfig{
+			Name:   "v4_user_credential_get",
+			Method: "GET",
+			Path:   "v4/apigw-user/projects/{projectId}/credentials/credential",
+		},
+		bkapi.OptSetRequestPathParams(
+			map[string]string{"projectId": projectCode},
+		),
+	).SetQueryParams(map[string]string{"credentialId": credentialID})
+
+	err := c.handleOperationWithoutResult(ctx, apiOperation)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, ObjectNotFound):
+		return false, nil
+	default:
+		return false, errors.Wrapf(err, "get bkci credential %s in project %s", credentialID, projectCode)
+	}
 }
 
 // UpdateCredential 更新蓝盾凭证（USERNAME_PASSWORD 类型）
@@ -801,7 +825,7 @@ func (c *ApiClient) ListRepository(
 	return total, repositories, nil
 }
 
-// GetRepository 获取蓝盾代码库详情。
+// GetRepository 获取蓝盾代码库详情
 func (c *ApiClient) GetRepository(
 	ctx context.Context, projectCode, repoHashID string,
 ) (*Repository, error) {
@@ -832,7 +856,7 @@ func (c *ApiClient) GetRepository(
 	}, nil
 }
 
-// CreateRepository 创建蓝盾代码库，返回代码库 Hash ID。
+// CreateRepository 创建蓝盾代码库，返回代码库 Hash ID
 func (c *ApiClient) CreateRepository(
 	ctx context.Context, projectCode string, opts CreateRepositoryOptions,
 ) (string, error) {
@@ -844,7 +868,7 @@ func (c *ApiClient) CreateRepository(
 		"userName":    c.user.ID,
 		"authType":    repoAuthTypeOf(opts),
 		"scmCode":     opts.RepoType,
-		// OAUTH 不需要指定凭证，但蓝盾 API 有做检查
+		// OAUTH 是不需要指定凭证的，但是蓝盾 API 有做检查
 		"credentialId": opts.CredentialID,
 	}
 
@@ -870,7 +894,7 @@ func (c *ApiClient) CreateRepository(
 	return repoID, nil
 }
 
-// ListRepositoryBranches 获取代码库分支列表。
+// ListRepositoryBranches 获取代码库分支列表
 func (c *ApiClient) ListRepositoryBranches(
 	ctx context.Context, projectCode, repositoryID, repositoryType, search string, page, pageSize int64,
 ) ([]RepositoryRef, error) {
@@ -903,7 +927,7 @@ func (c *ApiClient) ListRepositoryBranches(
 	return parseRepositoryRefs(mapx.GetList(result, "data"))
 }
 
-// ListRepositoryTags 获取代码库标签列表。
+// ListRepositoryTags 获取代码库标签列表
 func (c *ApiClient) ListRepositoryTags(
 	ctx context.Context, projectCode, repositoryID, repositoryType, search string, page, pageSize int64,
 ) ([]RepositoryRef, error) {

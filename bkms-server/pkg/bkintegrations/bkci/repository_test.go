@@ -50,6 +50,11 @@ func newRecordingBkCIClient() *recordingBkCIClient {
 	}
 }
 
+func (c *recordingBkCIClient) CredentialExists(_ context.Context, _, credentialID string) (bool, error) {
+	_, ok := c.credentials[credentialID]
+	return ok, nil
+}
+
 // CreateCredential 凭证已存在时报错，与蓝盾一致
 func (c *recordingBkCIClient) CreateCredential(_ context.Context, _, credentialID, _, _, password string) error {
 	c.credentialOps = append(c.credentialOps, "create")
@@ -144,7 +149,7 @@ var _ = Describe("RepositoryManager", func() {
 
 		_, err := manager.Ensure(ctx, credentialSpec("secret", false))
 		Expect(err).NotTo(HaveOccurred())
-		Expect(client.credentialOps).To(Equal([]string{"create", "update"}))
+		Expect(client.credentialOps).To(Equal([]string{"update"}))
 		Expect(client.credentials[credentialID]).To(Equal("secret"))
 	})
 
@@ -167,7 +172,7 @@ var _ = Describe("RepositoryManager", func() {
 			delete(client.credentials, repositoryCredentialID("git:group/app"))
 			_, err := manager.Ensure(ctx, credentialSpec("rotated", true))
 			Expect(err).NotTo(HaveOccurred())
-			Expect(client.credentialOps).To(Equal([]string{"update", "create"}))
+			Expect(client.credentialOps).To(Equal([]string{"create"}))
 			Expect(client.credentials[repositoryCredentialID("git:group/app")]).To(Equal("rotated"))
 		})
 

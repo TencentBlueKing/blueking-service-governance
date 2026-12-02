@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package basicauth
+package managed
 
 import (
 	"context"
@@ -54,7 +54,7 @@ func Draft(ctx context.Context, db *mongo.Database, spec Spec) (target, existing
 	}
 	alias, err := DeriveAlias(spec.Provider.Name, spec.URL)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, errors.Wrapf(err, "derive alias of repository %s", spec.URL)
 	}
 
 	existing, err = Get(ctx, db, spec.WorkspaceID, alias)
@@ -62,7 +62,7 @@ func Draft(ctx context.Context, db *mongo.Database, spec Spec) (target, existing
 	case errors.Is(err, ErrRepositoryNotFound):
 		existing = nil
 	case err != nil:
-		return nil, nil, err
+		return nil, nil, errors.Wrapf(err, "draft repository %s", alias)
 	}
 
 	var saved *Credential

@@ -44,8 +44,10 @@ func NewBkCIGitRepoController(_ context.Context, repo sourcectl.Repo) (sourcectl
 
 // Touch 通过列出分支校验能否访问
 func (c *BkCIGitRepoController) Touch(ctx context.Context) error {
-	_, err := c.ListRefs(ctx, sourcectl.RefsQuery{Kind: sourcectl.RefKindBranch, Page: 1, PageSize: 1})
-	return err
+	if _, err := c.ListRefs(ctx, sourcectl.RefsQuery{Kind: sourcectl.RefKindBranch, Page: 1, PageSize: 1}); err != nil {
+		return errors.Wrap(err, "touch bkci repository")
+	}
+	return nil
 }
 
 // ListRefs 通过蓝盾接口列出分支或 Tag

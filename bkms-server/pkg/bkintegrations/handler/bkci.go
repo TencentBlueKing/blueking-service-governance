@@ -19,6 +19,8 @@
 package handler
 
 import (
+	"fmt"
+
 	"github.com/gin-gonic/gin"
 	"github.com/samber/lo"
 
@@ -326,7 +328,7 @@ func (h *Handler) listRepositoryRefs(c *gin.Context, kind sourcectl.RefKind) {
 		},
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, coderepo.ToBkErr(err, "list repository "+string(kind)+"s"))
+		bkerrs.AbortWithErr(c, coderepo.ToBkErr(err, fmt.Sprintf("list repository %ss", kind)))
 		return
 	}
 

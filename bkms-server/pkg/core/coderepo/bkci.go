@@ -26,7 +26,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/managed"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -34,9 +34,9 @@ import (
 // bkciGitProvider 访问蓝盾代码库的代码源：已登记到蓝盾的代码库不论是否启用 bkci_git 代码源都可访问
 var bkciGitProvider = sourcectl.Provider{Spec: config.SourceProviderSpecBkCIGit}
 
-// registerBasicAuthToBkCI 用账密代码库的凭证将其登记到蓝盾，updateCredential 为 true 时同时更新已有的蓝盾凭证
-func registerBasicAuthToBkCI(
-	ctx context.Context, db *mongo.Database, repo *basicauth.Repository, updateCredential bool,
+// registerManagedToBkCI 用账密代码库的凭证将其登记到蓝盾，updateCredential 为 true 时同时更新已有的蓝盾凭证
+func registerManagedToBkCI(
+	ctx context.Context, db *mongo.Database, repo *managed.Repository, updateCredential bool,
 ) (*bkci.Repository, error) {
 	record, err := bkci.NewRepositoryManager(db, repo.WorkspaceID).Ensure(ctx, bkci.RepositorySpec{
 		URL:   repo.URL,
@@ -52,9 +52,9 @@ func registerBasicAuthToBkCI(
 	return record, nil
 }
 
-// basicAuthAliasOf 可能是账密代码库时返回其别名，否则返回空：
+// managedAliasOf 可能是账密代码库时返回其别名，否则返回空：
 // 按别名查询时即为别名；按 Hash ID 查询时，蓝盾登记记录带凭证说明是从账密代码库同步的
-func basicAuthAliasOf(
+func managedAliasOf(
 	ctx context.Context, db *mongo.Database, workspaceID, repositoryID string, idType sourcectl.BkCIRepoIDType,
 ) (string, error) {
 	if idType != sourcectl.BkCIRepoIDTypeID {

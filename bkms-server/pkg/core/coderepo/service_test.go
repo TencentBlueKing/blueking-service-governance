@@ -30,7 +30,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/managed"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	cloudbkci "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
@@ -48,13 +48,19 @@ const (
 type recordingBkCIClient struct {
 	*cloudbkci.StubApiClient
 
+	credentials    map[string]bool
 	credentialOps  []string
 	createRepoOpts []cloudbkci.CreateRepositoryOptions
 	refQueries     []string
 }
 
-func (c *recordingBkCIClient) CreateCredential(_ context.Context, _, _, _, _, _ string) error {
+func (c *recordingBkCIClient) CredentialExists(_ context.Context, _, credentialID string) (bool, error) {
+	return c.credentials[credentialID], nil
+}
+
+func (c *recordingBkCIClient) CreateCredential(_ context.Context, _, credentialID, _, _, _ string) error {
 	c.credentialOps = append(c.credentialOps, "create")
+	c.credentials[credentialID] = true
 	return nil
 }
 
@@ -101,7 +107,7 @@ var _ = Describe("Service", func() {
 	}
 	gitAlias := func() string {
 		GinkgoHelper()
-		alias, err := basicauth.DeriveAlias(testutil.BareGitSourceProviderName, gitURL)
+		alias, err := managed.DeriveAlias(testutil.BareGitSourceProviderName, gitURL)
 		Expect(err).NotTo(HaveOccurred())
 		return alias
 	}
@@ -111,9 +117,9 @@ var _ = Describe("Service", func() {
 		Expect(err).NotTo(HaveOccurred())
 		return n
 	}
-	countBasicAuthRepos := func() int64 {
+	countManagedRepos := func() int64 {
 		GinkgoHelper()
-		n, err := store.Of(db, basicauth.RepositoryMeta).Count(ctx, basicauth.ByWorkspace(testWorkspaceID))
+		n, err := store.Of(db, managed.RepositoryMeta).Count(ctx, managed.ByWorkspace(testWorkspaceID))
 		Expect(err).NotTo(HaveOccurred())
 		return n
 	}
@@ -122,7 +128,7 @@ var _ = Describe("Service", func() {
 		testutil.UseSourceProviders(GinkgoT(), testutil.BkCIGitSourceProvider(), testutil.BareGitSourceProvider())
 		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), user)
 		db = testutil.NewDB(GinkgoT())
-		Expect(testutil.CleanupMetaColl(basicauth.RepositoryMeta)).To(Succeed())
+		Expect(testutil.CleanupMetaColl(managed.RepositoryMeta)).To(Succeed())
 		Expect(testutil.CleanupMetaColl(bkci.RepositoryMeta)).To(Succeed())
 		Expect(testutil.CleanupMetaColl(bkci.ProjectMeta)).To(Succeed())
 		Expect(store.Of(db, bkci.ProjectMeta).Create(ctx, &bkci.Project{
@@ -130,7 +136,7 @@ var _ = Describe("Service", func() {
 		})).To(Succeed())
 
 		gitURL = testutil.NewGitRepo(GinkgoT(), "v1.0.0").URL
-		client = &recordingBkCIClient{StubApiClient: cloudbkci.NewStub(user)}
+		client = &recordingBkCIClient{StubApiClient: cloudbkci.NewStub(user), credentials: map[string]bool{}}
 		mockey.Mock(cloudbkci.New).Return(client, nil).Build()
 		DeferCleanup(mockey.UnPatchAll)
 	})
@@ -139,7 +145,7 @@ var _ = Describe("Service", func() {
 		It("saves a bkci repository only to bkci_repositories", func() {
 			Expect(coderepo.Save(ctx, db, bkciSpec)).To(Succeed())
 			Expect(countBkCIRepos()).To(BeEquivalentTo(1))
-			Expect(countBasicAuthRepos()).To(BeZero())
+			Expect(countManagedRepos()).To(BeZero())
 			Expect(client.createRepoOpts).To(Equal([]cloudbkci.CreateRepositoryOptions{{
 				RepoType: cloudbkci.RepoTypeCodeGit, URL: bkciRepoURL, Alias: bkciRepoAlias,
 			}}))
@@ -153,7 +159,7 @@ var _ = Describe("Service", func() {
 
 		It("syncs a basic auth repository with a credential to bkci", func() {
 			Expect(coderepo.Save(ctx, db, basicAuthSpec("alice", "secret"))).To(Succeed())
-			Expect(countBasicAuthRepos()).To(BeEquivalentTo(1))
+			Expect(countManagedRepos()).To(BeEquivalentTo(1))
 			record, err := store.Of(db, bkci.RepositoryMeta).
 				Get(ctx, bkci.ByWorkspaceAndAlias(testWorkspaceID, gitAlias()))
 			Expect(err).NotTo(HaveOccurred())
@@ -173,7 +179,7 @@ var _ = Describe("Service", func() {
 
 		It("saves a basic auth repository without a credential only to bkms", func() {
 			Expect(coderepo.Save(ctx, db, basicAuthSpec("", ""))).To(Succeed())
-			Expect(countBasicAuthRepos()).To(BeEquivalentTo(1))
+			Expect(countManagedRepos()).To(BeEquivalentTo(1))
 			Expect(countBkCIRepos()).To(BeZero())
 			Expect(client.createRepoOpts).To(BeEmpty())
 		})
@@ -181,7 +187,7 @@ var _ = Describe("Service", func() {
 		It("leaves bkms untouched when syncing to bkci fails", func() {
 			Expect(testutil.CleanupMetaColl(bkci.ProjectMeta)).To(Succeed())
 			Expect(coderepo.Save(ctx, db, basicAuthSpec("alice", "secret"))).NotTo(Succeed())
-			Expect(countBasicAuthRepos()).To(BeZero())
+			Expect(countManagedRepos()).To(BeZero())
 		})
 
 		It("rejects unknown source providers", func() {
@@ -213,7 +219,7 @@ var _ = Describe("Service", func() {
 			record, err := coderepo.EnsureBkCIRepository(ctx, db, ref(bkciSpec, bkciRepoAlias))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(record.Alias).To(Equal(bkciRepoAlias))
-			Expect(countBasicAuthRepos()).To(BeZero())
+			Expect(countManagedRepos()).To(BeZero())
 		})
 
 		It("returns the bkci record of a basic auth repository", func() {
@@ -232,7 +238,7 @@ var _ = Describe("Service", func() {
 
 		It("requires the basic auth repository to be saved", func() {
 			_, err := coderepo.EnsureBkCIRepository(ctx, db, ref(basicAuthSpec("", ""), gitAlias()))
-			Expect(err).To(MatchError(basicauth.ErrRepositoryNotFound))
+			Expect(err).To(MatchError(managed.ErrRepositoryNotFound))
 		})
 	})
 
@@ -305,7 +311,7 @@ var _ = Describe("Service", func() {
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(controller.Touch(ctx)).To(Succeed())
-			Expect(countBasicAuthRepos()).To(BeZero())
+			Expect(countManagedRepos()).To(BeZero())
 		})
 
 		It("does not support bkci repositories", func() {

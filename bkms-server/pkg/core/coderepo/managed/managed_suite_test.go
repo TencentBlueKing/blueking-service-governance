@@ -16,25 +16,30 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package basicauth
+package managed_test
 
-// mergeCredential 由传入的账号密码与已保存的凭证确定新凭证，返回 nil 表示匿名访问：
-//   - 账号密码都为空：匿名
-//   - 只填账号且与已保存的相同：沿用已保存的凭证
-//   - 只填账号且未保存过或已修改：需要填写密码
-//   - 填写了密码：使用传入的账号密码，账号不能为空
-func mergeCredential(saved *Credential, username, password string) (*Credential, error) {
-	switch {
-	case password != "":
-		if username == "" {
-			return nil, ErrUsernameRequired
-		}
-		return &Credential{Username: username, Password: password}, nil
-	case username == "":
-		return nil, nil
-	case saved != nil && saved.Username == username:
-		return saved, nil
-	default:
-		return nil, ErrPasswordRequired
-	}
+import (
+	"testing"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
+)
+
+func TestManaged(t *testing.T) {
+	RegisterFailHandler(Fail)
+	RunSpecs(t, "CodeRepo Managed Suite")
 }
+
+var _ = BeforeSuite(func() {
+	if err := testutil.SetUpGlobalDatabase(); err != nil {
+		panic("failed to set up global database: " + err.Error())
+	}
+})
+
+var _ = AfterSuite(func() {
+	if err := testutil.TeardownGlobalDatabase(); err != nil {
+		panic("failed to teardown global database: " + err.Error())
+	}
+})

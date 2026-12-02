@@ -16,8 +16,8 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package basicauth bkms 登记的账密代码库：代码库与账号密码由 bkms 持有，保存在 code_repositories
-package basicauth
+// Package managed bkms 登记的账密代码库：代码库与账号密码由 bkms 持有，保存在 code_repositories
+package managed
 
 import "time"
 

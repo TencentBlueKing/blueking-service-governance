@@ -26,7 +26,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/managed"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 	// 注册各代码源的 RepoController
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl/controllers"
@@ -79,11 +79,11 @@ func SaveAll(ctx context.Context, db *mongo.Database, specs []SaveSpec) error {
 func Save(ctx context.Context, db *mongo.Database, spec SaveSpec) error {
 	provider, kind, err := resolveProvider(spec.Provider)
 	if err != nil {
-		return err
+		return errors.Wrapf(err, "save repository %s", spec.URL)
 	}
 	switch kind {
-	case KindBasicAuth:
-		return saveBasicAuth(ctx, db, provider, spec)
+	case KindManaged:
+		return saveManaged(ctx, db, provider, spec)
 	case KindBkCI:
 		return saveBkCI(ctx, db, provider, spec)
 	default:
@@ -99,18 +99,18 @@ func Save(ctx context.Context, db *mongo.Database, spec SaveSpec) error {
 func EnsureBkCIRepository(ctx context.Context, db *mongo.Database, ref RepoRef) (*bkci.Repository, error) {
 	_, kind, err := resolveProvider(ref.Provider)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrapf(err, "ensure bkci repository %s", ref.Alias)
 	}
 	switch kind {
-	case KindBasicAuth:
-		repo, err := basicauth.Get(ctx, db, ref.WorkspaceID, ref.Alias)
+	case KindManaged:
+		repo, err := managed.Get(ctx, db, ref.WorkspaceID, ref.Alias)
 		if err != nil {
-			return nil, err
+			return nil, errors.Wrap(err, "get basic auth repository to build")
 		}
 		if repo.Credential == nil {
 			return nil, errors.Wrapf(ErrRepositoryCredentialRequired, "repository %s", repo.Alias)
 		}
-		return registerBasicAuthToBkCI(ctx, db, repo, false)
+		return registerManagedToBkCI(ctx, db, repo, false)
 	case KindBkCI:
 		record, err := bkci.NewRepositoryManager(db, ref.WorkspaceID).Initialize(ctx, ref.URL, ref.Alias)
 		if err != nil {
@@ -128,16 +128,20 @@ func DraftRepoController(
 ) (sourcectl.RepoController, error) {
 	provider, kind, err := resolveProvider(spec.Provider)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrapf(err, "access unsaved repository %s", spec.URL)
 	}
-	if kind != KindBasicAuth {
+	if kind != KindManaged {
 		return nil, errors.Wrapf(sourcectl.ErrUnsupported, "access unsaved %s repository", kind)
 	}
-	target, _, err := basicauth.Draft(ctx, db, toBasicAuthSpec(provider, spec))
+	target, _, err := managed.Draft(ctx, db, toManagedSpec(provider, spec))
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrapf(err, "draft repository %s", spec.URL)
 	}
-	return basicauth.NewRepoController(ctx, target)
+	controller, err := managed.NewRepoController(ctx, target)
+	if err != nil {
+		return nil, errors.Wrapf(err, "access unsaved repository %s", spec.URL)
+	}
+	return controller, nil
 }
 
 // ListRefs 列出工作空间已保存代码库的分支或 Tag，代码库由蓝盾代码库 Hash ID 或别名指定：
@@ -154,7 +158,7 @@ func ListRefs(
 ) ([]sourcectl.Ref, error) {
 	controller, err := lookupRepoController(ctx, db, workspaceID, repositoryID, idType)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrapf(err, "list %s of repository %s", query.Kind, repositoryID)
 	}
 	refs, err := controller.ListRefs(ctx, query)
 	if err != nil {
@@ -167,35 +171,37 @@ func ListRefs(
 func lookupRepoController(
 	ctx context.Context, db *mongo.Database, workspaceID, repositoryID string, idType sourcectl.BkCIRepoIDType,
 ) (sourcectl.RepoController, error) {
-	alias, err := basicAuthAliasOf(ctx, db, workspaceID, repositoryID, idType)
+	alias, err := managedAliasOf(ctx, db, workspaceID, repositoryID, idType)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrapf(err, "lookup repository %s", repositoryID)
 	}
 	if alias != "" {
-		repo, err := basicauth.Get(ctx, db, workspaceID, alias)
+		repo, err := managed.Get(ctx, db, workspaceID, alias)
 		switch {
 		case err == nil:
-			return basicauth.NewRepoController(ctx, repo)
-		case !errors.Is(err, basicauth.ErrRepositoryNotFound):
-			return nil, err
+			return managed.NewRepoController(ctx, repo)
+		case !errors.Is(err, managed.ErrRepositoryNotFound):
+			return nil, errors.Wrapf(err, "lookup repository %s", repositoryID)
 		}
 	}
 	return newBkCIRepoController(ctx, db, workspaceID, repositoryID, idType)
 }
 
-// saveBasicAuth 保存账密代码库：有凭证时先同步登记到蓝盾，成功后再保存，同步失败时不改动已保存的代码库
-func saveBasicAuth(ctx context.Context, db *mongo.Database, provider sourcectl.Provider, spec SaveSpec) error {
-	target, existing, err := basicauth.Draft(ctx, db, toBasicAuthSpec(provider, spec))
+// saveManaged 保存账密代码库：有凭证时先同步登记到蓝盾，成功后再保存，同步失败时不改动已保存的代码库
+func saveManaged(ctx context.Context, db *mongo.Database, provider sourcectl.Provider, spec SaveSpec) error {
+	target, existing, err := managed.Draft(ctx, db, toManagedSpec(provider, spec))
 	if err != nil {
-		return err
+		return errors.Wrapf(err, "draft repository %s", spec.URL)
 	}
 	if target.Credential != nil {
-		if _, err = registerBasicAuthToBkCI(ctx, db, target, basicauth.CredentialChanged(target, existing)); err != nil {
-			return err
+		if _, err = registerManagedToBkCI(ctx, db, target, managed.CredentialChanged(target, existing)); err != nil {
+			return errors.Wrapf(err, "sync repository %s to bkci", target.Alias)
 		}
 	}
-	_, err = basicauth.Save(ctx, db, target, existing)
-	return err
+	if _, err = managed.Save(ctx, db, target, existing); err != nil {
+		return errors.Wrapf(err, "save repository %s", target.Alias)
+	}
+	return nil
 }
 
 // saveBkCI 以 OAuth 登记蓝盾代码库，已登记时跳过
@@ -212,8 +218,8 @@ func saveBkCI(ctx context.Context, db *mongo.Database, provider sourcectl.Provid
 	return nil
 }
 
-func toBasicAuthSpec(provider sourcectl.Provider, spec SaveSpec) basicauth.Spec {
-	return basicauth.Spec{
+func toManagedSpec(provider sourcectl.Provider, spec SaveSpec) managed.Spec {
+	return managed.Spec{
 		WorkspaceID: spec.WorkspaceID,
 		Provider:    provider,
 		URL:         spec.URL,

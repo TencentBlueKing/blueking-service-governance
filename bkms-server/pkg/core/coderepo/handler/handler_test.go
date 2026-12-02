@@ -35,8 +35,8 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/handler"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/managed"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
@@ -81,7 +81,7 @@ var _ = Describe("CodeRepo Handler", func() {
 
 	BeforeEach(func() {
 		testutil.UseSourceProviders(GinkgoT(), testutil.BkCIGitSourceProvider(), testutil.BareGitSourceProvider())
-		Expect(testutil.CleanupMetaColl(basicauth.RepositoryMeta)).To(Succeed())
+		Expect(testutil.CleanupMetaColl(managed.RepositoryMeta)).To(Succeed())
 
 		repo = testutil.NewGitRepo(GinkgoT(), "v1.0.0")
 		gin.SetMode(gin.TestMode)

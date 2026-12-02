@@ -21,7 +21,7 @@ package coderepo
 import (
 	"github.com/pkg/errors"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/managed"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 )
 
@@ -29,7 +29,7 @@ import (
 func ResolveAlias(provider sourcectl.Provider, repoURL, alias string) (string, error) {
 	kind, err := KindOf(provider)
 	if err != nil {
-		return "", err
+		return "", errors.Wrapf(err, "resolve alias of repository %s", repoURL)
 	}
 	switch kind {
 	case KindBkCI:
@@ -37,8 +37,8 @@ func ResolveAlias(provider sourcectl.Provider, repoURL, alias string) (string, e
 			return "", errors.Wrapf(ErrAliasRequired, "repository %s", repoURL)
 		}
 		return alias, nil
-	case KindBasicAuth:
-		return basicauth.DeriveAlias(provider.Name, repoURL)
+	case KindManaged:
+		return managed.DeriveAlias(provider.Name, repoURL)
 	default:
 		return "", errors.Wrapf(sourcectl.ErrUnsupported, "resolve alias of %s repository", kind)
 	}

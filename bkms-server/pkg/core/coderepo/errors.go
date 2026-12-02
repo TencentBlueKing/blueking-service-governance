@@ -22,7 +22,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/basicauth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/managed"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 )
 
@@ -37,19 +37,19 @@ var (
 // ToBkErr 转为接口错误：用户可修正的返回可读提示，其余为内部错误
 func ToBkErr(err error, action string) error {
 	switch {
-	case errors.Is(err, basicauth.ErrRepositoryNotFound):
+	case errors.Is(err, managed.ErrRepositoryNotFound):
 		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "代码库不存在")
 	case errors.Is(err, sourcectl.ErrProviderNotFound):
 		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "不支持该代码库类型")
 	case errors.Is(err, sourcectl.ErrInvalidURL):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "仓库地址须为不含账号密码的 HTTP(S) 地址")
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "仓库地址须为不含账号密码、以 .git 结尾的 HTTP(S) 地址")
 	case errors.Is(err, ErrAliasRequired):
 		return bkerrs.New(bkerrs.ErrCodeInvalidRequest, "代码库别名不能为空")
-	case errors.Is(err, basicauth.ErrAliasInvalid):
+	case errors.Is(err, managed.ErrAliasInvalid):
 		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "无法由仓库地址生成代码库别名，请检查仓库地址")
-	case errors.Is(err, basicauth.ErrUsernameRequired):
+	case errors.Is(err, managed.ErrUsernameRequired):
 		return bkerrs.New(bkerrs.ErrCodeInvalidRequest, "填写仓库密码时需要填写仓库账号")
-	case errors.Is(err, basicauth.ErrPasswordRequired):
+	case errors.Is(err, managed.ErrPasswordRequired):
 		return bkerrs.New(bkerrs.ErrCodeInvalidRequest, "填写或修改仓库账号时需要填写仓库密码")
 	case errors.Is(err, ErrRepositoryCredentialRequired):
 		return bkerrs.New(bkerrs.ErrCodeInvalidRequest, "使用蓝盾构建时，代码库需要填写仓库账号和密码")
