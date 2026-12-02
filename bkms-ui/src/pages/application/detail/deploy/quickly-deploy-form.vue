@@ -130,9 +130,12 @@
       :existing-names="existingStrategyNames"
       :hint-text="strategyHintText"
       :loading="strategyLoading"
+      :locked-hint="lockedStrategyHint"
       :options="strategyOptions"
       :release-mode="formModel.releaseMode"
       :selected-strategy="selectedStrategy"
+      :strategy-locked="strategyLocked"
+      :unavailable-hint="lockedStrategyUnavailableHint"
       @cloned="refreshReleaseStrategies"
       @created="handleStrategyCreated"
       @update:release-mode="handleChangeReleaseMode"
@@ -307,15 +310,19 @@
     existingStrategyNames,
     handleChangeReleaseMode,
     handleStrategyCreated,
+    lockedStrategyHint,
+    lockedStrategyUnavailableHint,
     releasePreview,
     // 查看抽屉里克隆为空间策略成功后刷新列表，成功提示由查看抽屉展示
     refresh: refreshReleaseStrategies,
+    refreshEligibility,
     replicasLocked,
     replicasLockedHint,
     resetToAllInstances,
     selectedStrategy,
     strategyHintText,
     strategyLoading,
+    strategyLocked,
     strategyOptions,
   } = useReleaseStrategy({
     currentReplicas: () => props.effectiveReplicas,
@@ -453,6 +460,8 @@
   // 暴露业务级方法供父组件调用
   defineExpose({
     confirmLeave,
+    // 侧栏复用不重挂组件，打开 / 切环境时由父组件触发重跑资格检查（含未结束分批发布）
+    refreshEligibility,
     reset,
     submit,
     validate,
