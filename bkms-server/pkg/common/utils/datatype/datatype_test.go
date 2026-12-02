@@ -71,3 +71,25 @@ var _ = Describe("CloneMap", func() {
 		Expect(datatype.CloneMap(map[string]any{})).To(BeEmpty())
 	})
 })
+
+var _ = Describe("CloneViaJSON", func() {
+	It("deep-copies and normalizes nested BSON containers to native Go types", func() {
+		src := []map[string]any{{
+			"nested": bson.D{{Key: "ok", Value: true}},
+			"tags":   bson.A{"x"},
+		}}
+
+		cloned, err := datatype.CloneViaJSON(src)
+		Expect(err).NotTo(HaveOccurred())
+
+		cloned[0]["nested"].(map[string]any)["ok"] = false
+		cloned[0]["tags"].([]any)[0] = "y"
+
+		Expect(src[0]["nested"].(bson.D)[0].Value).To(Equal(true))
+		Expect(src[0]["tags"].(bson.A)[0]).To(Equal("x"))
+
+		nilCloned, err := datatype.CloneViaJSON([]map[string]any(nil))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(nilCloned).To(BeNil())
+	})
+})

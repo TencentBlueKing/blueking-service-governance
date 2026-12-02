@@ -19,6 +19,7 @@
 package bkci
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -70,31 +71,56 @@ type TriggerPipelineManager struct {
 // NewTriggerPipelineManager 按工作空间创建触发流水线管理器，使用全局数据库连接
 // （签名是构建触发策略侧依赖的契约，见 design_notes/build_trigger_contract.md）
 func NewTriggerPipelineManager(workspaceID string) *TriggerPipelineManager {
-	return &TriggerPipelineManager{db: database.DB(), workspaceID: workspaceID}
+	return newTriggerPipelineManager(database.DB(), workspaceID)
 }
 
-// Ensure 确保指定应用的触发专用流水线存在（幂等 create-if-missing）
+// newTriggerPipelineManager 使用显式数据库连接创建触发流水线管理器，供同包协作方复用
+func newTriggerPipelineManager(db *mongo.Database, workspaceID string) *TriggerPipelineManager {
+	return &TriggerPipelineManager{db: db, workspaceID: workspaceID}
+}
+
+// Ensure 确保指定应用的触发专用流水线存在且构建机调度段与工作空间当前绑定一致
 //
+// 读写模型：读取 Pipeline、BuildNodeBinding、PipelineTemplate、Project，创建或更新 Pipeline
 // 策略管理侧应在应用首条触发策略创建前同步调用；失败时调用方不得落库策略
 //
-// 本地已存在时直接返回，不做模板 semver 升级：共享流水线的
-// ensureBuiltinPipelineTemplateVersion 会用模板 name/stages 全量覆盖蓝盾侧，
-// 会冲掉本方法注入的显示名与回调脚本，以及触发器同步子需求写入的 Git 条件
-// （不是循环依赖，而是多写入方共存下不能整模板覆盖；若需滚动模板应另做合并式 Sync）
-// 与 PipelineManager.Initialize 对 build-trigger-* 的分叉理由一致，详见该函数注释
+// 本地已存在时：不因模板 semver 变化自动覆盖；仅当已应用的构建机与当前工作空间绑定不一致时，
+// 按本地模板、实例参数与当前构建机全量渲染后覆盖蓝盾（触发流水线由 bkms 托管，不保留蓝盾侧手工修改）
 func (m *TriggerPipelineManager) Ensure(ctx context.Context, appID string) (*Pipeline, error) {
 	// 本地以 workspaceID + build-trigger-{appID} 唯一索引幂等判定
 	pipelineType := string(BuildTriggerPipelineType(appID))
 	pipelineStore := store.Of(m.db, PipelineMeta)
 	existing, err := pipelineStore.Get(ctx, ByWorkspaceAndType(m.workspaceID, pipelineType))
-	if err == nil {
-		// 幂等命中：有意跳过模板版本检查，理由见方法注释
-		return existing, nil
-	}
-	if !errors.Is(err, ErrPipelineNotFound) {
+	if err != nil && !errors.Is(err, ErrPipelineNotFound) {
 		return nil, errors.Wrapf(err, "get workspace %s pipeline %s", m.workspaceID, pipelineType)
 	}
 
+	// 读取工作空间构建机绑定失败时严格失败关闭，避免把有绑定的空间下发到公共构建机
+	agentHashID, err := NewBuildNodeManager(m.db, m.workspaceID).getBoundAgentHashID(ctx)
+	if err != nil {
+		return nil, errors.Wrapf(
+			err, "ensure build-trigger pipeline for app %s in workspace %s", appID, m.workspaceID,
+		)
+	}
+
+	if existing != nil {
+		// 构建机一致时跳过模板版本滚动，理由见方法注释
+		if existing.AppliedBuildAgentHashID == agentHashID {
+			return existing, nil
+		}
+		return m.syncExistingBuildAgent(ctx, pipelineStore, existing, appID, agentHashID)
+	}
+
+	return m.createWithCallbackCredential(ctx, pipelineStore, appID, pipelineType, agentHashID)
+}
+
+// createWithCallbackCredential 为尚无本地记录的应用创建回调凭证和触发流水线
+// 先清同名残留凭证，避免上次创建失败留下的孤儿凭证冲突；流水线创建失败则回滚刚建的凭证，删凭证失败只告警
+func (m *TriggerPipelineManager) createWithCallbackCredential(
+	ctx context.Context,
+	pipelineStore *PipelineStore,
+	appID, pipelineType, agentHashID string,
+) (*Pipeline, error) {
 	callbackURL, err := m.buildCallbackURL(appID)
 	if err != nil {
 		return nil, err
@@ -118,7 +144,6 @@ func (m *TriggerPipelineManager) Ensure(ctx context.Context, appID string) (*Pip
 		return nil, errors.Wrap(err, "generate build-trigger callback token")
 	}
 
-	// 本地无流水线记录时，先清理可能残留的同名凭证，避免上次创建失败留下的孤儿凭证导致冲突
 	if delErr := client.DeleteCredential(ctx, project.Code, credentialID); delErr != nil &&
 		!errors.Is(delErr, cloudbkci.ObjectNotFound) {
 		log.Warnf(
@@ -131,18 +156,10 @@ func (m *TriggerPipelineManager) Ensure(ctx context.Context, appID string) (*Pip
 		return nil, errors.Wrapf(err, "create access token credential %s", credentialID)
 	}
 
-	// create 失败（含蓝盾创建失败、本地落库失败）时回滚刚建的凭证；
-	// 若蓝盾流水线已创建，create 内部会先删远程流水线，避免留下孤儿实例。
-	// 凭证删除失败只告警，错误仍返回 createErr
+	// create 失败（含蓝盾创建失败、本地落库失败）时回滚刚建的凭证
+	// 若蓝盾流水线已创建，create 内部会先删远程流水线，避免留下孤儿实例
 	pipeline, createErr := m.create(
-		ctx,
-		client,
-		pipelineStore,
-		project,
-		appID,
-		pipelineType,
-		credentialID,
-		callbackURL,
+		ctx, client, pipelineStore, project, appID, pipelineType, credentialID, callbackURL, agentHashID,
 	)
 	if createErr != nil {
 		if delErr := client.DeleteCredential(ctx, project.Code, credentialID); delErr != nil {
@@ -153,6 +170,7 @@ func (m *TriggerPipelineManager) Ensure(ctx context.Context, appID string) (*Pip
 		}
 		return nil, createErr
 	}
+
 	return pipeline, nil
 }
 
@@ -206,37 +224,25 @@ func (m *TriggerPipelineManager) Cleanup(ctx context.Context, appID string) erro
 	return nil
 }
 
-// create 渲染模板实例字段、创建蓝盾流水线，并写入本地 bkci_pipelines
+// create 渲染模板实例字段、套用构建机调度段、创建蓝盾流水线，并写入本地 bkci_pipelines
 //
-// 调用方须已创建回调凭证；本方法失败时由 Ensure 负责回滚凭证。
+// 调用方须已创建回调凭证；本方法失败时由 Ensure 负责回滚凭证
 // 若蓝盾 CreatePipeline 已成功但本地落库失败，本方法会尽力 DeletePipeline，
-// 避免蓝盾侧留下无本地记录、Cleanup 也无法回收的孤儿流水线（删失败只告警）。
+// 避免蓝盾侧留下无本地记录、Cleanup 也无法回收的孤儿流水线（删失败只告警）
 // name/stages 经 [[ ]] 注入 appID、callbackURL、credentialID；description 直接用模板文案
 func (m *TriggerPipelineManager) create(
 	ctx context.Context,
 	client cloudbkci.Client,
 	pipelineStore *PipelineStore,
 	project *Project,
-	appID, pipelineType, credentialID, callbackURL string,
+	appID, pipelineType, credentialID, callbackURL, agentHashID string,
 ) (*Pipeline, error) {
-	// 查模板类型为 build-trigger（非复合 type）；复用 PipelineManager 的加载逻辑
-	tmpl, err := NewPipelineManager(m.db, m.workspaceID).getPipelineTemplate(
-		ctx, string(PipelineTypeBuildTrigger),
-	)
+	tmpl, err := store.Of(m.db, PipelineTemplateMeta).Get(ctx, ByType(string(PipelineTypeBuildTrigger)))
 	if err != nil {
 		return nil, errors.Wrap(err, "get build-trigger pipeline template")
 	}
 
-	renderCtx := map[string]any{
-		pipelineTmplCtxKeyAppID:        appID,
-		pipelineTmplCtxKeyCallbackURL:  callbackURL,
-		pipelineTmplCtxKeyCredentialID: credentialID,
-	}
-	name, err := renderBuildTriggerText(tmpl.Name, renderCtx)
-	if err != nil {
-		return nil, err
-	}
-	stages, err := renderBuildTriggerStages(tmpl.Stages, renderCtx)
+	name, stages, err := m.renderInstance(tmpl, appID, callbackURL, credentialID, agentHashID)
 	if err != nil {
 		return nil, err
 	}
@@ -247,15 +253,16 @@ func (m *TriggerPipelineManager) create(
 	}
 
 	pipeline := &Pipeline{
-		ID:                   pipelineID,
-		Type:                 pipelineType,
-		WorkspaceID:          m.workspaceID,
-		ProjectCode:          project.Code,
-		Name:                 name,
-		Description:          tmpl.Description,
-		TemplateVersion:      tmpl.Version,
-		CallbackCredentialID: credentialID,
-		Creator:              auth.MustGetUser(ctx).ID,
+		ID:                      pipelineID,
+		Type:                    pipelineType,
+		WorkspaceID:             m.workspaceID,
+		ProjectCode:             project.Code,
+		Name:                    name,
+		Description:             tmpl.Description,
+		TemplateVersion:         tmpl.Version,
+		AppliedBuildAgentHashID: agentHashID,
+		CallbackCredentialID:    credentialID,
+		Creator:                 auth.MustGetUser(ctx).ID,
 	}
 	if err = pipelineStore.Create(ctx, pipeline); err != nil {
 		// 本地未落库则远程也必须回收，否则下次 Ensure 会再建一条且 Cleanup 对不上账
@@ -269,6 +276,103 @@ func (m *TriggerPipelineManager) create(
 		return nil, errors.Wrap(err, "insert build-trigger pipeline to db")
 	}
 	return pipeline, nil
+}
+
+// syncExistingBuildAgent 将已存在的触发流水线按当前构建机绑定重新渲染并覆盖蓝盾
+func (m *TriggerPipelineManager) syncExistingBuildAgent(
+	ctx context.Context,
+	pipelineStore *PipelineStore,
+	pipeline *Pipeline,
+	appID, agentHashID string,
+) (*Pipeline, error) {
+	client, err := cloudbkci.New(auth.MustGetUser(ctx))
+	if err != nil {
+		return nil, errors.Wrap(err, "create bkci client")
+	}
+	return m.syncExistingWithClient(ctx, client, pipelineStore, pipeline, nil, appID, agentHashID)
+}
+
+// syncExistingWithClient 按本地模板与实例参数重新渲染触发流水线并直接覆盖蓝盾，
+// 成功后回写本地显示字段、模板版本及已应用构建机标识；tmpl 为 nil 时按需查库加载
+func (m *TriggerPipelineManager) syncExistingWithClient(
+	ctx context.Context,
+	client cloudbkci.Client,
+	pipelineStore *PipelineStore,
+	pipeline *Pipeline,
+	tmpl *PipelineTemplate,
+	appID, agentHashID string,
+) (*Pipeline, error) {
+	if tmpl == nil {
+		loaded, err := store.Of(m.db, PipelineTemplateMeta).Get(ctx, ByType(string(PipelineTypeBuildTrigger)))
+		if err != nil {
+			return nil, errors.Wrapf(err, "get build-trigger pipeline template for app %s", appID)
+		}
+		tmpl = loaded
+	}
+
+	callbackURL, err := m.buildCallbackURL(appID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "build callback URL for app %s", appID)
+	}
+	credentialID := cmp.Or(pipeline.CallbackCredentialID, m.buildCredentialID(appID))
+
+	name, stages, err := m.renderInstance(tmpl, appID, callbackURL, credentialID, agentHashID)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = client.UpdatePipeline(
+		ctx, pipeline.ProjectCode, pipeline.ID, name, tmpl.Description, stages,
+	); err != nil {
+		return nil, errors.Wrapf(
+			err, "update bkci build-trigger pipeline %s for app %s (agent %q -> %q)",
+			pipeline.ID, appID, pipeline.AppliedBuildAgentHashID, agentHashID,
+		)
+	}
+
+	pipeline.Name = name
+	pipeline.Description = tmpl.Description
+	pipeline.TemplateVersion = tmpl.Version
+	pipeline.AppliedBuildAgentHashID = agentHashID
+	if err = pipelineStore.Update(
+		ctx,
+		pipeline,
+		store.UpdateSelected("name", "description", "templateVersion", "appliedBuildAgentHashID"),
+		ByWorkspaceAndType(m.workspaceID, pipeline.Type),
+	); err != nil {
+		return nil, errors.Wrapf(
+			err, "update build-trigger pipeline %s in workspace %s", pipeline.Type, m.workspaceID,
+		)
+	}
+	return pipeline, nil
+}
+
+// renderInstance 按实例期上下文渲染触发流水线的显示名与 stages，并套用构建机调度段
+//
+// 触发流水线以 bkms 本地数据为唯一事实源全量覆盖，不回拉蓝盾远端做 patch
+// TODO(触发器同步子需求): 策略同步落地后，需在此一并按本地 build_trigger_policies 填充 trigger stage 的 elements，
+// 避免构建机变更同步时用模板默认空数组覆盖已下发的 Git 触发器
+func (m *TriggerPipelineManager) renderInstance(
+	tmpl *PipelineTemplate, appID, callbackURL, credentialID, agentHashID string,
+) (string, []map[string]any, error) {
+	renderCtx := map[string]any{
+		pipelineTmplCtxKeyAppID:        appID,
+		pipelineTmplCtxKeyCallbackURL:  callbackURL,
+		pipelineTmplCtxKeyCredentialID: credentialID,
+	}
+	name, err := renderBuildTriggerText(tmpl.Name, renderCtx)
+	if err != nil {
+		return "", nil, errors.Wrapf(err, "render build-trigger pipeline name for app %s", appID)
+	}
+	stages, err := renderBuildTriggerStages(tmpl.Stages, renderCtx)
+	if err != nil {
+		return "", nil, errors.Wrapf(err, "render build-trigger pipeline stages for app %s", appID)
+	}
+	stages, err = applyAgentDispatchToStages(stages, agentHashID)
+	if err != nil {
+		return "", nil, errors.Wrapf(err, "apply build agent dispatch to build-trigger pipeline for app %s", appID)
+	}
+	return name, stages, nil
 }
 
 // buildCallbackURL 从 httpServer.publicBaseURL 拼装应用触发回调完整 URL

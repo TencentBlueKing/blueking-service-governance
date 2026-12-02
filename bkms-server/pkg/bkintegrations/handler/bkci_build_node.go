@@ -28,10 +28,12 @@ import (
 	bkciproject "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/bkcibuildnodesync"
 )
 
 // ListBkCIBuildNodes 获取工作空间蓝盾项目下可关联的第三方构建机
@@ -141,7 +143,7 @@ func (h *Handler) BindBuildNode(c *gin.Context) {
 		return
 	}
 
-	// 重复提交同一台时没有变更，不写操作记录
+	// 重复提交同一台时没有变更，不写操作记录也不触发流水线同步
 	if res.Changed {
 		opts := []audit.Option{
 			audit.WithDataAfter(slz.NewBuildNodeAuditSnapshot(res.After)),
@@ -153,6 +155,7 @@ func (h *Handler) BindBuildNode(c *gin.Context) {
 		go audit.AddOperationRecordAsync(
 			ctx, audit.OperationTypeUpdate, audit.ResourceTypeBuildNode, res.After.NodeHashID, opts...,
 		)
+		h.enqueueBuildNodePipelineSync(ctx, uriInput.WorkspaceID)
 	}
 
 	ginutils.NoContent(c)
@@ -189,16 +192,25 @@ func (h *Handler) UnbindBuildNode(c *gin.Context) {
 		return
 	}
 
-	// 本来就没有关联时没有变更，不写操作记录
+	// 本来就没有关联时没有变更，不写操作记录也不触发流水线同步
 	if removed != nil {
 		go audit.AddOperationRecordAsync(
 			ctx, audit.OperationTypeDelete, audit.ResourceTypeBuildNode, removed.NodeHashID,
 			audit.WithDataBefore(slz.NewBuildNodeAuditSnapshot(removed)),
 			audit.WithWorkspaceID(uriInput.WorkspaceID),
 		)
+		h.enqueueBuildNodePipelineSync(ctx, uriInput.WorkspaceID)
 	}
 
 	ginutils.OK(c, slz.EmptyOutput{})
+}
+
+// enqueueBuildNodePipelineSync 投递内置流水线构建机同步任务；投递失败仅记录错误日志，
+// 共享内置流水线由后续构建下发兜底对齐，触发专用流水线在下次 Ensure 时对齐
+func (h *Handler) enqueueBuildNodePipelineSync(ctx context.Context, workspaceID string) {
+	if err := bkcibuildnodesync.Enqueue(ctx, bkcibuildnodesync.Args{WorkspaceID: workspaceID}); err != nil {
+		log.Errorf(ctx, "enqueue build node pipeline sync task failed: %v", err)
+	}
 }
 
 // canEditWorkspace 当前用户能否修改构建机关联（与写接口一样以 edit_workspace 为准，只授予空间管理员）。

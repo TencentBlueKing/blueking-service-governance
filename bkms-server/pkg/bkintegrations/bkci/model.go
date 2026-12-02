@@ -70,6 +70,8 @@ type Pipeline struct {
 	Description string `bson:"description"`
 	// TemplateVersion 已应用的内置流水线模板版本，格式为 semver
 	TemplateVersion string `bson:"templateVersion,omitempty"`
+	// AppliedBuildAgentHashID 已写入蓝盾调度段的构建机 AgentHashID，使用公共构建机时为空
+	AppliedBuildAgentHashID string `bson:"appliedBuildAgentHashID,omitempty"`
 	// CallbackCredentialID 触发专用流水线关联的蓝盾回调凭证 ID；仅 build-trigger-* 类型有值
 	CallbackCredentialID string `bson:"callbackCredentialID,omitempty"`
 	// Creator 流水线创建人
