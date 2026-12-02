@@ -226,7 +226,13 @@ const ResizeLayout = defineComponent({
   },
 });
 export const Select = Object.assign(createEmptyStub(), { Group: createEmptyStub(), Option: createEmptyStub() });
-export { Input, ResizeLayout };
+const Loading = defineComponent({
+  name: 'LoadingStub',
+  setup(_, { slots }) {
+    return () => h('span', [h('svg', { 'data-testid': 'loading-stub' }), slots.default?.()]);
+  },
+});
+export { Input, Loading, ResizeLayout };
 export { Popover, Sideslider };
 export { OverflowTitle };
 export const Tag = createEmptyStub();
