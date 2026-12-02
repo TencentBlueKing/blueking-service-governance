@@ -18,7 +18,7 @@
 
 <template>
   <div
-    class="card-item flex p-[16px] flex-col justify-center items-start gap-[16px] flex-[1_0_0] rounded-[4px] bg-[var(--Neutral-11,#FFF)] shadow-[0_2px_4px_0_#0000000d]"
+    class="card-item flex p-[16px] flex-col justify-center items-start gap-[16px] flex-[1_0_0] rounded-bkms-card bg-[var(--Neutral-11,var(--bkms-neutral-10))] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
   >
     <!-- 卡片头部：名称 + Tag -->
     <div class="flex flex-col gap-[6px]">
@@ -51,7 +51,7 @@
       </div>
     </div>
     <!-- 描述 -->
-    <div class="text-[#4D4F56] text-warp break-all max-h-[200px] overflow-y-auto">
+    <div class="bkms-text-body text-warp break-all max-h-[200px] overflow-y-auto">
       {{ item.description || '--' }}
     </div>
     <Divider
@@ -87,13 +87,13 @@
     </div>
     <div
       v-else-if="footerType === 'builtin'"
-      class="text-[#C4C6CC]"
+      class="text-bkms-navy-5"
     >
       {{ t('内置组件，不可编辑') }}
     </div>
     <div
       v-else-if="footerType === 'shared'"
-      class="text-[#C4C6CC]"
+      class="text-bkms-navy-5"
     >
       {{ t('来自「{space}」', { space: item.managedByWorkspaceIDs?.join('、') ?? '' }) }}
     </div>
@@ -121,6 +121,6 @@
 </script>
 <style scoped>
   .card-item:hover {
-    box-shadow: 0 6px 16px 0 rgba(0, 0, 0, 0.12);
+    box-shadow: 0 6px 16px 0 var(--bkms-shadow-hover);
   }
 </style>

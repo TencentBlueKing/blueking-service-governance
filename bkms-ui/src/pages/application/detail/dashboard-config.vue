@@ -27,7 +27,7 @@
         :title="$t('配置仪表盘')"
         :title-size="16"
       >
-        <span class="truncate text-[#979BA5]">{{ appDetailStore.app || '--' }}</span>
+        <span class="truncate bkms-text-secondary">{{ appDetailStore.app || '--' }}</span>
       </DividerHeader>
     </template>
 
@@ -138,27 +138,19 @@
                 </OverflowTitle>
                 <span
                   v-if="isUidTaken(item.uid)"
-                  class="shrink-0 text-[12px] text-[#979BA5]"
+                  class="shrink-0 text-[12px] bkms-text-secondary"
                 >
                   {{ $t('已添加到本应用') }}
                 </span>
               </div>
             </Select.Option>
             <template #extension>
-              <Button
-                class="w-full"
-                text
-                theme="primary"
-                @click="handleCreateInMonitor"
-              >
-                <Plus
-                  class="mr-[4px]"
-                  :height="16"
-                  :width="16"
-                />
-                {{ $t('前往监控平台新建') }}
-                <Share class="ml-[4px]" />
-              </Button>
+              <SelectBottomAction>
+                <SelectBottomActionItem @click="handleCreateInMonitor">
+                  <template #create>{{ $t('前往监控平台新建') }}</template>
+                  <Share />
+                </SelectBottomActionItem>
+              </SelectBottomAction>
             </template>
           </Select>
           <Button
@@ -177,7 +169,7 @@
             ></i>
           </Button>
         </div>
-        <div class="mt-[4px] text-[12px] text-[#979BA5]">
+        <div class="mt-[4px] text-[12px] bkms-text-secondary">
           {{ $t('从监控平台已有仪表盘中选择，新建后可刷新列表') }}
         </div>
       </Form.FormItem>
@@ -290,7 +282,9 @@
       confirmText: t('删除'),
       content: h('div', { class: 'text-left' }, [
         h('div', [t('仪表盘名称: {name}', { name: row.title || row.uid })]),
-        h('div', { class: 'mt-[14px] bg-[#F5F7FA] py-[12px] px-[16px]' }, [t('删除后，将不可恢复，请谨慎操作！')]),
+        h('div', { class: 'mt-[14px] bkms-bg-page rounded-bkms-card py-[12px] px-[16px]' }, [
+          t('删除后，将不可恢复，请谨慎操作！'),
+        ]),
       ]),
       footerAlign: 'center',
       headerAlign: 'center',

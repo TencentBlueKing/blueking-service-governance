@@ -5,14 +5,14 @@
   />
   <div
     v-if="showGoProxyGuide"
-    class="flex items-center justify-between gap-[24px] bg-[#f5f7fa] mt-[16px] p-[16px]"
+    class="flex items-center justify-between gap-[24px] bkms-bg-page rounded-bkms-card mt-[16px] p-[16px]"
   >
     <div class="flex flex-wrap gap-x-[4px] text-[13px] leading-[22px]">
       <i18n-t keypath="若 go.mod 有使用工蜂私有仓库依赖包，构建参数中需要添加 {0}，取值见：">
         <span class="font-mono font-bold">GOPROXY、GOPRIVATE、GOSUMDB</span>
       </i18n-t>
       <a
-        class="text-[#3a84ff]"
+        class="bkms-text-brand"
         :href="golangProxyUrl"
         rel="noopener noreferrer"
         target="_blank"

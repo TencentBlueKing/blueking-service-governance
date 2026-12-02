@@ -29,7 +29,7 @@
     >
       <div
         v-if="isAutoScaleEnabled"
-        class="flex h-[32px] cursor-not-allowed items-center gap-[6px] rounded-[2px] border border-solid border-[#DCDEE5] bg-[#F5F7FA] px-[8px] text-[#63656E]"
+        class="flex h-[32px] cursor-not-allowed items-center gap-[6px] rounded-bkms-field border border-solid bkms-line-default bkms-bg-page px-[8px] bkms-text-body"
       >
         <span>{{ autoScaleReplicasText }}</span>
         <AutoScaleTag
@@ -47,14 +47,14 @@
       />
       <div
         v-if="isAutoScaleEnabled"
-        class="mt-[4px] text-[12px] leading-[18px] text-[#979BA5]"
+        class="mt-[4px] text-[12px] leading-[18px] bkms-text-secondary"
       >
         {{ $t('当前环境已开启自动扩缩容，部署时不能修改实例数。如需调整，请在「扩缩容」中修改。') }}
       </div>
       <!-- 分批更新与修改实例数互斥：已选择分批时锁定实例数，并说明如何调整 -->
       <div
         v-else-if="replicasLockedHint"
-        class="mt-[4px] text-[12px] leading-[20px] text-[#979BA5]"
+        class="mt-[4px] text-[12px] leading-[20px] bkms-text-secondary"
       >
         {{ replicasLockedHint }}
       </div>

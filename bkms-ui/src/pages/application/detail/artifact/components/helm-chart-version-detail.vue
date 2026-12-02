@@ -28,7 +28,7 @@
         :title="t('版本详情')"
         :title-size="16"
       >
-        <span class="text-[14px] text-[#979BA5]">{{ `${t('版本号')}: ${chartVersion}` }}</span>
+        <span class="text-[14px] bkms-text-secondary">{{ `${t('版本号')}: ${chartVersion}` }}</span>
       </DividerHeader>
     </template>
     <Loading
@@ -54,10 +54,10 @@
           >
             <template #nodeType="node">
               <template v-if="node.isDir">
-                <i class="bkms-icon bkms-icon-folder text-[#c4c6cc] text-[16px] mr-[12px]"></i>
+                <i class="bkms-icon bkms-icon-folder text-bkms-navy-5 text-[16px] mr-[12px]"></i>
               </template>
               <template v-else>
-                <i class="bkms-icon bkms-icon-file text-[#c4c6cc] text-[16px] mr-[12px]"></i>
+                <i class="bkms-icon bkms-icon-file text-bkms-navy-5 text-[16px] mr-[12px]"></i>
               </template>
             </template>
           </Tree>
@@ -73,7 +73,7 @@
           />
         </div>
       </div>
-      <Exception
+      <BkmsException
         v-else
         :description="$t('暂无数据')"
         scene="part"
@@ -86,7 +86,7 @@
 <script lang="ts" setup>
   import { nextTick, ref, watch } from 'vue';
 
-  import { Exception, Loading, Sideslider, Tree } from 'bkui-vue';
+  import { Loading, Sideslider, Tree } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { HelmChartFileNode } from '~/@types/v1/helm-charts';
   import { HelmChartsService } from '~/api/modules/v1';
@@ -219,12 +219,14 @@
     padding: 0 12px;
     font-size: 12px;
     transition: all 0.3s ease;
+
     &.is-selected {
-      color: #3a84ff;
-      background-color: #e1ecff;
+      color: var(--bkms-brand-2);
+      background-color: var(--bkms-brand-6);
     }
+
     &:hover {
-      background-color: #e1ecff;
+      background-color: var(--bkms-brand-6);
     }
 
     .bk-node-content {

@@ -23,12 +23,14 @@
     :class="{ 'ms-editor-readonly': readonly }"
   >
     <!-- 工具栏 -->
-    <div :class="['h-[40px] px-[16px] rounded-t-sm ms-editor', lightTheme ? 'bg-[#DCDEE5]' : 'bg-[#2E2E2E]']">
+    <div
+      :class="['h-[40px] px-[16px] rounded-t-bkms-card ms-editor', lightTheme ? 'bkms-bg-title' : 'bg-bkms-neutral-1']"
+    >
       <div class="flex items-center justify-between h-full">
         <div
           :class="[
             'flex-1 min-w-0 ms-editor-title text-[14px] leading-none',
-            lightTheme ? 'text-[#313238]' : 'text-[#C4C6CC]',
+            lightTheme ? 'bkms-text-title' : 'text-bkms-navy-5',
           ]"
         >
           <slot name="title">
@@ -57,7 +59,7 @@
           >
             <template #icon>
               <Copy
-                color="#979BA5"
+                fill="var(--bkms-neutral-3)"
                 height="16"
                 :title="$t('复制')"
                 width="16"
@@ -75,7 +77,7 @@
     </div>
     <div
       ref="editorContentRef"
-      class="h-[calc(100%-40px)] rounded-b-sm"
+      class="h-[calc(100%-40px)] rounded-b-bkms-card"
     ></div>
   </div>
 </template>
@@ -91,6 +93,8 @@
   import jsonWorker from 'monaco-editor/esm/vs/language/json/json.worker.js?worker';
   import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker.js?worker';
   import { copyText, validateYAML } from '~/common/util';
+
+  import { registerBkmsMonacoTheme, resolveMonacoTheme } from './monaco-theme';
 
   import type { IMonacoEditorErrorMarkerItem } from '~/common/util';
 
@@ -262,11 +266,12 @@
     }
     destroyMonaco();
 
+    registerBkmsMonacoTheme();
     initAutoCompletion();
     const opt: monaco.editor.IStandaloneEditorConstructionOptions = {
       value: props.modelValue,
       language: props.lang,
-      theme: props.theme,
+      theme: resolveMonacoTheme(props.theme),
       minimap: {
         enabled: false,
       },
@@ -480,6 +485,14 @@
     () => props.options,
     val => {
       editor?.updateOptions(val);
+    },
+  );
+
+  watch(
+    () => props.theme,
+    val => {
+      registerBkmsMonacoTheme();
+      monaco.editor.setTheme(resolveMonacoTheme(val));
     },
   );
 

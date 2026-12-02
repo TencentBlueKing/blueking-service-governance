@@ -29,10 +29,12 @@
           icon="bkms-icon-tishi"
           :width="42"
         />
-        <span class="text-[#313238] text-[20px] leading-[32px] text-center mt-[18px]"> {{ $t('确定删除应用') }}? </span>
+        <span class="bkms-text-title text-[20px] leading-[32px] text-center mt-[18px]">
+          {{ $t('确定删除应用') }}?
+        </span>
       </div>
     </template>
-    <div class="bg-[#F5F7FA] mb-[10px] py-[12px] px-[14px] text-[12px]">
+    <div class="bkms-bg-page rounded-bkms-card mb-[10px] py-[12px] px-[14px] text-[12px]">
       {{ $t('删除应用后，所有相关的配置、部署信息和操作记录将永久丢失') }}
     </div>
     <i18n-t
@@ -41,7 +43,7 @@
     >
       <span
         v-bk-tooltips="$t('点击复制')"
-        class="font-bold text-[#EA3636] cursor-pointer rounded-[2px] px-[4px] hover:bg-[#FFEBEB]"
+        class="font-bold text-bkms-danger-2 cursor-pointer rounded-bkms-overlay px-[4px] hover:bkms-bg-danger"
         @click="copyText(appDetailStore.app)"
       >
         {{ appDetailStore.app }}
@@ -133,12 +135,13 @@
         padding-top: 48px;
       }
     }
+
     .bk-modal-footer {
       .bk-dialog-footer {
-        border: none;
-        background-color: unset;
         padding-top: 0;
         padding-bottom: 24px;
+        background-color: unset;
+        border: none;
       }
     }
   }

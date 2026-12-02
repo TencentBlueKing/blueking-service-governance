@@ -25,7 +25,9 @@
     <template #loading>
       <div class="flex flex-col gap-[16px]">
         <!-- 环境概览 -->
-        <div class="flex items-start p-[24px] bg-[#fff] rounded-[2px] shadow-[0_2px_4px_0_#1919290d]">
+        <div
+          class="flex items-start p-[24px] bkms-bg-card rounded-bkms-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
+        >
           <Layout.shape
             :height="72"
             :width="72"
@@ -71,9 +73,9 @@
         </div>
 
         <!-- 集群资源 -->
-        <div class="overflow-hidden rounded-[2px] shadow-[0_2px_4px_0_#1919290d]">
-          <div class="h-[32px] bg-[#EAEBF0]"></div>
-          <div class="overflow-x-auto p-[24px] bg-[#fff]">
+        <div class="overflow-hidden rounded-bkms-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
+          <div class="h-[32px] bg-bkms-neutral-6"></div>
+          <div class="overflow-x-auto p-[24px] bkms-bg-card">
             <div class="flex min-w-max items-center gap-[40px]">
               <div class="flex shrink-0 items-center gap-[40px]">
                 <Layout.formItem
@@ -113,9 +115,9 @@
         </div>
 
         <!-- 集群组件 -->
-        <div class="overflow-hidden rounded-[2px] shadow-[0_2px_4px_0_#1919290d]">
-          <div class="h-[32px] bg-[#EAEBF0]"></div>
-          <div class="min-h-[200px] p-[16px] bg-[#fff]">
+        <div class="overflow-hidden rounded-bkms-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
+          <div class="h-[32px] bg-bkms-neutral-6"></div>
+          <div class="min-h-[200px] p-[16px] bkms-bg-card">
             <Layout.shape
               v-for="index in 3"
               :key="index"
@@ -141,18 +143,18 @@
     </template>
     <div class="flex flex-col gap-[16px]">
       <!-- 环境概览 -->
-      <div class="bg-[#fff] shadow-[0_2px_4px_0_#1919290d] rounded-[2px]">
+      <div class="bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)] rounded-bkms-card">
         <template v-if="!isBasicInfoEditing">
           <div class="flex items-start p-[24px]">
             <div
-              class="relative flex shrink-0 items-center justify-center w-[72px] h-[72px] text-[32px] font-bold text-white rounded-[8px]"
+              class="relative flex shrink-0 items-center justify-center w-[72px] h-[72px] text-[32px] font-bold bkms-text-inverse rounded-bkms-base"
               :style="{ backgroundColor: envAvatarColor }"
             >
               {{ envInitial }}
             </div>
             <div class="min-w-0 flex-1 ml-[20px]">
               <div class="flex items-center min-h-[24px]">
-                <span class="text-[16px] leading-[24px] font-bold text-[#313238] truncate">
+                <span class="text-[16px] leading-[24px] font-bold bkms-text-title truncate">
                   {{ envData?.displayName || envData?.name || '--' }}
                 </span>
                 <Tag
@@ -177,7 +179,7 @@
                   :field-value="$t('环境名称')"
                   field-width="auto"
                   :value="envData?.name"
-                  value-color="#313238"
+                  value-color="var(--bkms-text-title)"
                 />
                 <FieldItem
                   class="!w-auto"
@@ -188,7 +190,7 @@
                 >
                   <template #value>
                     <OverflowTitle
-                      class="max-w-[220px] text-[12px] text-[#313238]"
+                      class="max-w-[220px] text-[12px] bkms-text-title"
                       type="tips"
                     >
                       <UserDisplay :value="envData.creator" />
@@ -202,7 +204,7 @@
                   :field-value="$t('创建时间')"
                   field-width="auto"
                   :value="formatTimeByTimezone(envData?.createdAt?.toString() || '')"
-                  value-color="#313238"
+                  value-color="var(--bkms-text-title)"
                 />
               </div>
             </div>
@@ -263,7 +265,7 @@
               </Select>
             </Form.FormItem>
             <Form.FormItem :label="$t('创建人')">
-              <div class="flex items-center h-[32px] w-[400px] px-[8px] border border-[#c4c6cc] rounded-[2px]">
+              <div class="flex items-center h-[32px] w-[400px] px-[8px] border border-bkms-navy-5 rounded-bkms-base">
                 <OverflowTitle type="tips">
                   <UserDisplay
                     empty-text=""
@@ -299,7 +301,7 @@
 
       <!-- 集群资源 -->
       <BkmsContent
-        class="info-title shadow-[0_2px_4px_0_#1919290d]"
+        class="info-title shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
         collapsible
         :editing="clusterResources.isEdit"
         :show-edit-icon="!clusterResources.isEdit"
@@ -308,7 +310,7 @@
       >
         <div
           v-show="!clusterResources.isEdit"
-          class="overflow-x-auto p-[24px] bg-[#fff]"
+          class="overflow-x-auto p-[24px] bkms-bg-card"
         >
           <div class="flex min-w-max items-center gap-[40px]">
             <div class="flex shrink-0 items-center gap-[40px]">
@@ -319,7 +321,7 @@
                 :field-value="$t('容器项目')"
                 field-width="auto"
                 :value="envData?.cluster?.projectCode"
-                value-color="#313238"
+                value-color="var(--bkms-text-title)"
                 :value-max-width="220"
               />
               <FieldItem
@@ -329,7 +331,7 @@
                 :field-value="$t('集群')"
                 field-width="auto"
                 :value="envData?.cluster?.clusterID"
-                value-color="#313238"
+                value-color="var(--bkms-text-title)"
                 :value-max-width="220"
               />
               <FieldItem
@@ -339,7 +341,7 @@
                 :field-value="$t('命名空间')"
                 field-width="auto"
                 :value="envData?.cluster?.namespace"
-                value-color="#313238"
+                value-color="var(--bkms-text-title)"
                 :value-max-width="220"
               />
             </div>
@@ -356,22 +358,22 @@
                 :width="208"
               />
               <template v-else-if="clusterHealthCounts">
-                <span class="text-[#979BA5]">{{ $t('集群诊断') }}</span>
+                <span class="bkms-text-secondary">{{ $t('集群诊断') }}</span>
                 <template v-if="hasClusterAlerts">
-                  <span class="inline-flex items-center gap-[6px] text-[#EA3636]">
-                    <span class="w-[6px] h-[6px] rounded-full bg-[#EA3636]"></span>
+                  <span class="inline-flex items-center gap-[6px] text-bkms-danger-2">
+                    <span class="w-[6px] h-[6px] rounded-bkms-full bg-bkms-danger-2"></span>
                     {{ $t('致命') }} {{ clusterHealthCounts.RISK }}
                   </span>
-                  <span class="inline-flex items-center gap-[6px] text-[#F59500]">
-                    <span class="w-[6px] h-[6px] rounded-full bg-[#F59500]"></span>
+                  <span class="inline-flex items-center gap-[6px] text-bkms-warning-2">
+                    <span class="w-[6px] h-[6px] rounded-bkms-full bg-bkms-warning-2"></span>
                     {{ $t('预警') }} {{ clusterHealthCounts.WARN }}
                   </span>
                 </template>
                 <span
                   v-else
-                  class="inline-flex items-center gap-[6px] text-[#2DCB56]"
+                  class="inline-flex items-center gap-[6px] text-bkms-success-2"
                 >
-                  <span class="w-[6px] h-[6px] rounded-full bg-[#2DCB56]"></span>
+                  <span class="w-[6px] h-[6px] rounded-bkms-full bg-bkms-success-2"></span>
                   {{ $t('未发现异常') }}
                 </span>
                 <Button
@@ -387,7 +389,7 @@
         </div>
         <div
           v-if="clusterResources.isEdit"
-          class="p-[24px] bg-[#fff]"
+          class="p-[24px] bkms-bg-card"
         >
           <Form
             ref="clusterResourcesFormRef"
@@ -452,11 +454,11 @@
 
       <!-- 集群组件 -->
       <BkmsContent
-        class="info-title shadow-[0_2px_4px_0_#1919290d]"
+        class="info-title shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
         collapsible
         :title="$t('集群组件')"
       >
-        <div class="px-[16px] py-[16px] bg-[#fff]">
+        <div class="px-[16px] py-[16px] bkms-bg-card">
           <ClusterComponents
             :auto-expand-app-type="focusedAppType"
             :env-id="envId"
@@ -474,8 +476,8 @@
           {{ $t('删除环境') }}
         </Button>
         <div class="flex items-center gap-[4px] text-[12px] min-w-0">
-          <ExclamationCircleShape class="text-[14px] text-[#F59500] shrink-0" />
-          <span class="text-[#4D4F56]">
+          <ExclamationCircleShape class="text-[14px] text-bkms-warning-2 shrink-0" />
+          <span class="bkms-text-body">
             {{ $t('删除环境后，所有配置、环境变量和操作记录将永久删除') }}
           </span>
         </div>
@@ -570,7 +572,7 @@
 
   // 环境中文名称
   const selectedEnvName = computed(() => envTypeList.find(item => item.id === envData.value?.type)?.name || '');
-  const envAvatarColor = computed(() => envTypeAvatarColorMap[envData.value?.type || ''] || '#3A84FF');
+  const envAvatarColor = computed(() => envTypeAvatarColorMap[envData.value?.type || ''] || 'var(--bkms-brand-2)');
   const envInitial = computed(() => {
     const label = envData.value?.displayName || envData.value?.name || '';
     return label.slice(0, 1) || '-';
@@ -848,6 +850,6 @@
 
 <style lang="postcss" scoped>
   .info-title :deep(.bkms-content-title) {
-    background-color: #eaebf0;
+    background-color: var(--bkms-neutral-6);
   }
 </style>

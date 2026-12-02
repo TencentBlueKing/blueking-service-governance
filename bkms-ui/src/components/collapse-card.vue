@@ -26,7 +26,7 @@
       <slot name="icon">
         <RightShape
           :class="['mr-[8px] transition duration-300', collapseStatus ? 'rotate-90' : '']"
-          fill="#313238"
+          fill="var(--bkms-neutral-1)"
           :height="12"
           :width="12"
           @click.stop="collapseStatus = !collapseStatus"
@@ -63,16 +63,18 @@
 
 <style lang="postcss" scoped>
   .collapse-card {
+    padding-bottom: 0;
+
     & :deep(.bk-card-head) {
-      margin: 0 16px;
-      padding: unset;
       width: calc(100% - 32px);
-      border-color: #dcdee5;
+      padding: unset;
+      margin: 0 16px;
       cursor: auto;
+      border-color: var(--bkms-line-default);
     }
+
     & :deep(.bk-card-body) {
       padding: 12px 16px;
     }
-    padding-bottom: 0px;
   }
 </style>

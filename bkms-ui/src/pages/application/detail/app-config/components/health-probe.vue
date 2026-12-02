@@ -27,7 +27,7 @@
         <EnvScopeTag :current-env="currentEnv" />
       </div>
     </template>
-    <div class="bg-[#FFF] p-[16px]">
+    <div class="bkms-bg-card p-[16px] rounded-bkms-card">
       <div :class="['flex gap-[16px]', editingProbe === null ? 'items-stretch' : 'items-start']">
         <template
           v-for="item in probeItems"
@@ -527,6 +527,6 @@
 
 <style lang="postcss" scoped>
   :deep(.bkms-content-title) {
-    background-color: #eaebf0;
+    background-color: var(--bkms-neutral-6);
   }
 </style>

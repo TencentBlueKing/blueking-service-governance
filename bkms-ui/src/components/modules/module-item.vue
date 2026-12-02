@@ -17,10 +17,10 @@
 -->
 
 <template>
-  <div class="group border rounded-[2px] text-[#4D4F56] hover:border-[#1562FC]">
+  <div class="group border rounded-bkms-base bkms-text-body hover:bkms-line-active">
     <div
       :class="[
-        'bg-[#FAFBFD] px-[16px] py-[8px] border-b leading-[22px] flex justify-between items-center relative',
+        'bkms-bg-subtle px-[16px] py-[8px] border-b leading-[22px] flex justify-between items-center relative',
         headerClass,
       ]"
     >
@@ -28,7 +28,7 @@
         <span class="font-bold">{{ data?.type || '--' }}</span>
         <span
           v-if="data?.name"
-          class="text-[#979aa3]"
+          class="text-bkms-navy-4"
         >
           ({{ data.name }})</span
         >
@@ -37,7 +37,7 @@
         <Button
           v-if="visibleButtonList.includes('edit')"
           v-bk-tooltips="{ content: $t('编辑') }"
-          class="hover:text-[#3a84ff]"
+          class="hover:bkms-text-brand"
           text
           @click="handleEdit"
         >
@@ -51,12 +51,14 @@
           text
           @click="handleClone"
         >
-          <i :class="['bkms-icon bkms-icon-clone', { 'text-[#979BA5] hover:text-[#3a84ff]': !disabledClone }]"></i>
+          <i
+            :class="['bkms-icon bkms-icon-clone', { 'bkms-text-secondary hover:bkms-text-brand': !disabledClone }]"
+          ></i>
         </Button>
         <Button
           v-if="visibleButtonList.includes('delete')"
           v-bk-tooltips="{ content: delDesc || $t('删除') }"
-          :class="['ml-[16px]', { 'hover:text-[#ea3636]': !disabledDelete }]"
+          :class="['ml-[16px]', { 'hover:text-bkms-danger-2': !disabledDelete }]"
           :disabled="disabledDelete"
           text
           @click="handleDel"

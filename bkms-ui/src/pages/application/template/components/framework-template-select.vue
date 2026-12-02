@@ -33,7 +33,7 @@
         v-if="variant === 'text'"
         #trigger
       >
-        <span class="inline-flex cursor-pointer items-center text-[12px] font-normal leading-[20px] text-[#3A84FF]">
+        <span class="inline-flex cursor-pointer items-center text-[12px] font-normal leading-[20px] bkms-text-brand">
           <span>{{ $t('配置模板') }}：{{ currentLabel || $t('请选择') }}</span>
           <Loading
             v-if="loading"
@@ -55,35 +55,15 @@
         :value="item.id"
       />
       <template #extension>
-        <div class="relative cursor-pointer w-full h-full flex items-center px-[12px] text-[#979BA5]">
-          <div
-            class="w-full h-full flex items-center justify-center"
-            role="button"
-            tabindex="0"
+        <SelectBottomAction>
+          <SelectBottomActionItem
+            :refreshing="loading"
             @click.stop="openTemplateManager"
-            @keydown.enter.stop="openTemplateManager"
+            @refresh="refreshTemplates"
           >
-            <i class="bkms-icon bkms-icon-plus-circle text-[14px] mr-[5px]"></i>
-            <span class="text-[12px] text-[#4D4F56]">{{ $t('新建模板') }}</span>
-          </div>
-          <div class="absolute right-[0px] top-1/2 flex -translate-y-1/2 items-center">
-            <div class="h-[14px] w-px bg-[#DCDEE5]"></div>
-            <div
-              :aria-label="$t('刷新')"
-              class="flex h-[40px] items-center px-[14px] text-[16px]"
-              role="button"
-              tabindex="0"
-              @click.stop="refreshTemplates"
-              @keydown.enter.stop="refreshTemplates"
-            >
-              <Loading
-                v-if="loading"
-                class="animate-spin text-[#3A84FF]"
-              />
-              <RightTurnLine v-else />
-            </div>
-          </div>
-        </div>
+            <template #create>{{ $t('新建模板') }}</template>
+          </SelectBottomActionItem>
+        </SelectBottomAction>
       </template>
     </Select>
   </div>
@@ -93,7 +73,7 @@
   import { computed, h, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
   import { InfoBox, Message, Select } from 'bkui-vue';
-  import { AngleDown, Loading, RightTurnLine } from 'bkui-vue/lib/icon';
+  import { AngleDown, Loading } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { FrameworkConfigTemplatesService } from '~/api/modules/v1';
@@ -346,10 +326,6 @@
     }
   }
 
-  function refreshTemplates() {
-    void load(true);
-  }
-
   function openTemplateManager() {
     const { href } = router.resolve({
       name: 'basicItem',
@@ -359,6 +335,10 @@
       },
     });
     window.open(href, '_blank', 'noopener,noreferrer');
+  }
+
+  function refreshTemplates() {
+    void load(true);
   }
 
   function rollbackSelection() {
@@ -388,8 +368,8 @@
   .framework-template-text-select:deep(.bk-select-trigger) {
     height: auto;
     min-height: 0;
-    border: none;
     background: transparent;
+    border: none;
     box-shadow: none;
   }
 </style>

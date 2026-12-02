@@ -8,7 +8,8 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
-      "~/*": ["src/*"]
+      "~/*": ["src/*"],
+      "@root/*": ["./*"]
     },
     "resolveJsonModule": true,
     "types": [
@@ -32,6 +33,7 @@
   "exclude": ["dist", "node_modules", "cypress"],
   "include": [
     "./node_modules/bkui-vue/lib/volar.components.d.ts",
+    "./uno.config.ts",
     "./src/**/*.js",
     "./src/**/*.ts",
     "./src/**/*.tsx",

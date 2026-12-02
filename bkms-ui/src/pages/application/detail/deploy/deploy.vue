@@ -59,7 +59,7 @@
       <!-- 部署总览是跨环境视角，事件与部署历史只需要环境选择器，两者都不出现顶部栏；用 v-show 保留环境列表请求 -->
       <FlexRow
         v-show="isTopBarVisible"
-        class="mx-[24px] mt-[20px] mb-[16px] shrink-0 bg-[#EAEBF0] shadow-[0_2px_4px_0_#0000001a] px-[12px] py-[8px]"
+        class="mx-[24px] mt-[20px] mb-[16px] shrink-0 bkms-filter-bar shadow-[0_2px_4px_0_var(--bkms-shadow-hover)] px-[12px] py-[8px]"
       >
         <template #left>
           <div class="flex">
@@ -104,7 +104,7 @@
                 :icon="curDeployStatus?.icon || ''"
                 :size="12"
               />
-              <span class="leading-[20px] text-[#4D4F56]">{{ curDeployStatus?.text }}</span>
+              <span class="leading-[20px] bkms-text-body">{{ curDeployStatus?.text }}</span>
               <i
                 v-if="curDeployStatus?.message"
                 v-bk-tooltips="{
@@ -112,7 +112,7 @@
                   theme: 'dark',
                   extCls: 'max-w-[50%]',
                 }"
-                class="bkms-icon bkms-icon-circle-info ml-[4px] cursor-pointer text-[16px] text-[#C4C6CC]"
+                class="bkms-icon bkms-icon-circle-info ml-[4px] cursor-pointer text-[16px] text-bkms-navy-5"
               ></i>
             </KeyValueBadge>
           </div>
@@ -145,8 +145,8 @@
           >
             <i
               :class="[
-                'inline-block bg-[#fff] ml-[6px] size-[32px] leading-[32px]',
-                'border border-[#C4C6CC] rounded-[2px] cursor-pointer',
+                'inline-block bkms-bg-card ml-[6px] size-[32px] leading-[32px]',
+                'border border-bkms-navy-5 rounded-bkms-menu cursor-pointer',
                 'bkms-icon bkms-icon-more-fill',
               ]"
             ></i>
@@ -162,19 +162,19 @@
         </template>
       </FlexRow>
       <!-- 无可用环境空状态 -->
-      <Exception
+      <BkmsException
         v-if="activeTab !== 'overview' && !hasAvailableEnv && !isEnvListLoading"
         class="large-exception px-[24px] py-[20px]"
         scene="part"
         type="empty"
       >
         <template #title>
-          <div class="text-[#313238] text-[20px] leading-[28px]">
+          <div class="text-[20px] leading-[28px] font-medium">
             {{ $t('暂无可用的环境') }}
           </div>
         </template>
         <template #description>
-          <div class="text-[#4D4F56] text-[14px] leading-[22px]">
+          <div class="text-[14px] leading-[22px]">
             {{ $t('环境必须先配置集群资源后才能部署应用') }}
           </div>
         </template>
@@ -185,7 +185,7 @@
         >
           {{ $t('前往配置') }}
         </Button>
-      </Exception>
+      </BkmsException>
       <div
         v-else-if="activeTab === 'topo'"
         class="flex-1 min-h-0 px-[24px] pb-[20px]"
@@ -195,10 +195,13 @@
       <div
         v-else
         :class="[
-          'flex-1 min-h-0 px-[24px] pb-[20px]',
-          isTopBarVisible ? '' : 'pt-[20px]',
-          // 部署总览：操作栏固定，仅表格区域滚动
-          activeTab === 'overview' ? 'flex flex-col overflow-hidden' : 'overflow-auto',
+          'flex-1 min-h-0',
+          activeTab === 'event' || activeTab === 'history' ? '' : 'px-[24px] pb-[20px]',
+          isTopBarVisible ? '' : activeTab === 'event' || activeTab === 'history' ? '' : 'pt-[20px]',
+          // 部署总览、事件和部署历史：内容区域固定，表格内部滚动；其他页面整体滚动
+          activeTab === 'overview' || activeTab === 'event' || activeTab === 'history'
+            ? 'flex flex-col overflow-hidden'
+            : 'overflow-auto',
         ]"
       >
         <DeployOverview
@@ -258,7 +261,7 @@
           <!-- 构建状态提示 -->
           <Alert
             v-if="isBuildAlertVisible"
-            class="mb-[24px]"
+            class="mb-[16px] shrink-0"
             :closable="buildAlertInfo!.closable"
             :theme="buildAlertInfo!.theme"
           >
@@ -270,23 +273,23 @@
               />
               <Success
                 v-else-if="buildAlertInfo!.theme === 'success'"
-                fill="#65C389"
+                fill="var(--bkms-success-3)"
                 height="14px"
                 width="14px"
               />
               <Close
                 v-else-if="buildAlertInfo!.theme === 'error'"
-                fill="#EA3636"
+                fill="var(--bkms-danger-2)"
                 height="14px"
                 width="14px"
               />
               <Warn
                 v-else
-                fill="#FF9C01"
+                fill="var(--bkms-warning-2)"
                 height="14px"
                 width="14px"
               />
-              <span class="text-[#4D4F56] text-[12px] font-bold ml-[8px]">{{ buildAlertInfo!.statusText }}</span>
+              <span class="bkms-text-body text-[12px] font-bold ml-[8px]">{{ buildAlertInfo!.statusText }}</span>
             </template>
             <template #default>
               <div class="flex px-[24px] gap-[36px] text-[12px] h-[18px] leading-[18px]">
@@ -304,69 +307,70 @@
               </div>
             </template>
           </Alert>
-          <template v-if="isMultiEnvMode || isDeployStatusVisible">
-            <!--
-              单环境：进度视图展示时隐藏（保持实例 Watch 活跃与页面状态，返回时零成本还原）。
-              InstanceList 模板是多根片段，v-show 直接挂在组件上不会生效，必须包一层真实元素承载 v-show。
-            -->
-            <div
-              v-if="!isMultiEnvMode"
-              v-show="!isBatchReleaseProgressActive"
-            >
-              <InstanceList
-                :key="curEnv"
-                ref="instanceListRef"
-                :has-deploy-record="instanceListHasDeployRecord"
+          <div class="rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
+            <template v-if="isMultiEnvMode || isDeployStatusVisible">
+              <!--
+                单环境：进度视图展示时隐藏（保持实例 Watch 活跃与页面状态，返回时零成本还原）。
+                InstanceList 模板是多根片段，v-show 直接挂在组件上不会生效，必须包一层真实元素承载 v-show。
+              -->
+              <div
+                v-if="!isMultiEnvMode"
+                v-show="!isBatchReleaseProgressActive"
+              >
+                <InstanceList
+                  :key="curEnv"
+                  ref="instanceListRef"
+                  :has-deploy-record="instanceListHasDeployRecord"
+                  @remove-deploy="handleRemoveDeploy"
+                />
+              </div>
+              <!-- 多环境 -->
+              <MultiEnvInstanceTable
+                v-else
+                :requestable-env-names="requestableMultiEnvNames"
                 @remove-deploy="handleRemoveDeploy"
               />
-            </div>
-            <!-- 多环境 -->
-            <MultiEnvInstanceTable
-              v-else
-              :requestable-env-names="requestableMultiEnvNames"
-              @remove-deploy="handleRemoveDeploy"
-            />
-          </template>
-          <!-- 未部署状态 -->
-          <Skeleton
-            v-else
-            :full-height="false"
-            :loading="initLoading"
-          >
-            <template #loading>
-              <div class="flex items-center justify-between mb-[12px]">
-                <div class="flex items-center gap-[8px]">
-                  <Layout.shape />
-                  <Layout.shape />
-                </div>
-                <Layout.shape :width="348" />
-              </div>
-              <Layout.table />
             </template>
-            <Exception
-              v-if="!initLoading"
-              class="large-exception"
-              scene="part"
-              type="empty"
+            <!-- 未部署状态 -->
+            <Skeleton
+              v-else
+              :full-height="false"
+              :loading="initLoading"
             >
-              <template #type>
-                <img src="/empty.svg" />
+              <template #loading>
+                <div class="flex items-center justify-between mb-[12px]">
+                  <div class="flex items-center gap-[8px]">
+                    <Layout.shape />
+                    <Layout.shape />
+                  </div>
+                  <Layout.shape :width="348" />
+                </div>
+                <Layout.table />
               </template>
-              <template #description>
-                <div class="text-[#4D4F56] text-[14px] leading-[22px]">{{ $t('该环境尚未部署应用') }}</div>
-              </template>
-              <Button
-                v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
-                class="mt-[8px]"
-                :disabled="!curEnv || !!currentEnvDeployDisabledReason"
-                :loading="precheckLoading"
-                theme="primary"
-                @click="handleShowQuicklyDeploy"
+              <BkmsException
+                v-if="!initLoading"
+                class="large-exception"
+                scene="part"
+                type="empty"
               >
-                {{ $t('立即部署') }}
-              </Button>
-            </Exception>
-          </Skeleton>
+                <template #description>
+                  <div class="bkms-text-body text-[14px] leading-[22px]">
+                    {{ $t('该环境尚未部署应用') }}
+                  </div>
+                </template>
+                <Button
+                  v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+                  class="mt-[8px]"
+                  :disabled="!curEnv || !!currentEnvDeployDisabledReason"
+                  :loading="precheckLoading"
+                  theme="primary"
+                  @click="handleShowQuicklyDeploy"
+                >
+                  {{ $t('立即部署') }}
+                </Button>
+              </BkmsException>
+            </Skeleton>
+          </div>
         </template>
         <DeployEvent v-else-if="activeTab === 'event'" />
         <DeployHistory v-else-if="activeTab === 'history'" />
@@ -426,7 +430,7 @@
 <script lang="ts" setup>
   import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
-  import { Alert, Button, Exception, Popover } from 'bkui-vue';
+  import { Alert, Button, Popover } from 'bkui-vue';
   import { Close, Success, Warn } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';

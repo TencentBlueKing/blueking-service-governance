@@ -102,7 +102,7 @@
               <span class="truncate">{{ item.label }}</span>
               <span
                 v-if="item.isBuiltin"
-                class="shrink-0 rounded-[2px] bg-[#F0F1F5] px-[6px] text-[10px] leading-[16px] text-[#4D4F56]"
+                class="shrink-0 rounded-bkms-tag bg-bkms-neutral-6 px-[6px] text-[10px] leading-[16px] text-bkms-neutral-2"
               >
                 {{ $t('平台内置') }}
               </span>
@@ -112,20 +112,11 @@
             v-if="!strategyLocked"
             #extension
           >
-            <div
-              class="flex w-full items-center gap-[8px] justify-center cursor-pointer"
-              @click="handleCreateStrategy"
-            >
-              <Plus
-                class="border-[1px] border-solid rounded-[50%] border-[#979BA5]"
-                fill="#979BA5"
-                height="16px"
-                width="16px"
-              />
-              <span class="text-[#4D4F56] !text-[12px]">
-                {{ $t('新建策略') }}
-              </span>
-            </div>
+            <SelectBottomAction>
+              <SelectBottomActionItem @click="handleCreateStrategy">
+                <template #create>{{ $t('新建策略') }}</template>
+              </SelectBottomActionItem>
+            </SelectBottomAction>
           </template>
         </Select>
         <!-- 查看已选策略详情，可克隆为空间策略；未选中策略时不可点 -->
@@ -141,7 +132,7 @@
       </div>
       <div
         v-if="hintText"
-        class="mt-[8px] text-[12px] leading-[20px] text-[#979BA5]"
+        class="mt-[8px] text-[12px] leading-[20px] text-bkms-neutral-3"
       >
         {{ hintText }}
       </div>
@@ -171,7 +162,6 @@
   import { ref } from 'vue';
 
   import { Alert, Button, Form, Radio, Select } from 'bkui-vue';
-  import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { RELEASE_MODE } from '~/common/enums/deploy';
   import StrategySideslider from '~/pages/basic/release-strategies/components/strategy-sideslider.vue';
@@ -267,8 +257,8 @@
     padding: 12px 16px;
     margin-left: 0;
     white-space: normal;
-    border: 1px solid #dcdee5;
-    border-radius: 2px;
+    border: 1px solid var(--bkms-line-default);
+    border-radius: var(--bkms-radius-control);
   }
 
   .release-mode-option :deep(.bk-radio-input) {
@@ -282,27 +272,27 @@
 
   .release-mode-description {
     margin-left: 12px;
-    color: #979ba5;
+    color: var(--bkms-text-secondary);
   }
 
   .release-mode-group .release-mode-option.is-checked {
-    color: #3a84ff;
-    background: #f0f5ff;
-    border-color: #3a84ff;
+    color: var(--bkms-text-brand);
+    background: var(--bkms-bg-brand-soft);
+    border-color: var(--bkms-line-active);
   }
 
   .release-mode-group .release-mode-option.is-checked .release-mode-description {
-    color: #699df4;
+    color: var(--bkms-brand-3);
   }
 
   .release-mode-group .release-mode-option.is-focused {
-    border-color: #3a84ff;
+    border-color: var(--bkms-line-active);
   }
 
   .release-mode-group .release-mode-option.is-disabled {
-    color: #c4c6cc;
-    background: #fafbfd;
-    border-color: #dcdee5;
+    color: var(--bkms-text-disabled);
+    background: var(--bkms-neutral-8);
+    border-color: var(--bkms-line-default);
   }
 
   .release-mode-group .release-mode-option.is-disabled .release-mode-description {

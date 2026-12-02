@@ -29,6 +29,10 @@ import VueDevTools from 'vite-plugin-vue-devtools';
 import Layouts from 'vite-plugin-vue-layouts';
 import SvgLoader from 'vite-svg-loader';
 
+import { designerBundleBudgetPlugin } from './scripts/designer-bundle-budget.mjs';
+import { designerGeneratedFallbackPlugin } from './scripts/designer-generated-fallback.mjs';
+import layerCss from './scripts/postcss-layer-css.mjs';
+
 export default ({ mode }: { mode: string }) => {
   const env = loadEnv(mode, process.cwd(), 'BK_');
   const isDev = mode === 'development';
@@ -41,6 +45,14 @@ export default ({ mode }: { mode: string }) => {
 
   return defineConfig({
     base: env.BK_STATIC_URL,
+
+    // 第三方样式与 theme 的 generated / manual 入层（层序见 index.html），让 uno 工具类无需 ! 即可压过组件覆写；
+    // tokens / themes / variables.css 保持无层：色值是定义，桥接变量必须压过组件库
+    css: {
+      postcss: {
+        plugins: [layerCss()],
+      },
+    },
 
     server: {
       host: env.BK_APP_HOST,
@@ -130,10 +142,13 @@ export default ({ mode }: { mode: string }) => {
       alias: {
         '~/': `${path.resolve(__dirname, 'src')}/`,
         '@/': `${path.resolve(__dirname, 'src')}/`,
+        '@root/': `${path.resolve(__dirname)}/`,
       },
     },
 
     plugins: [
+      designerGeneratedFallbackPlugin(),
+      designerBundleBudgetPlugin(),
       // https://github.com/vitejs/vite-plugin-vue/tree/main/packages/plugin-vue
       Vue({
         template: {

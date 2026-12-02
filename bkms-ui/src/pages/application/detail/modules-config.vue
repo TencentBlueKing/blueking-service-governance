@@ -17,282 +17,299 @@
 -->
 
 <template>
-  <Skeleton
-    :loading="loading"
-    theme="gray"
+  <div
+    ref="containerRef"
+    class="h-full min-h-0 p-[16px]"
   >
-    <template #loading>
-      <div class="h-full px-[24px] py-[20px]">
-        <Layout.shape width="100%" />
-        <FlexRow
-          average
-          class="my-[16px]"
-        >
-          <template #left>
-            <Layout.shape :width="110" />
-          </template>
-        </FlexRow>
-        <Layout.table />
-      </div>
-    </template>
-    <div class="h-full px-[24px] py-[20px]">
-      <Alert
-        class="mb-[12px]"
-        theme="info"
-        >{{ $t('通过组件可以灵活修改应用的 Kubernetes 资源配置，如调整参数、添加网络策略等。') }}</Alert
+    <div
+      class="max-h-full overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
+    >
+      <Skeleton
+        :loading="loading"
+        theme="gray"
       >
-      <FlexRow>
-        <template #left>
-          <Button
-            theme="primary"
-            @click="handleShowSlider"
-          >
-            <Plus
-              class="mr-[4px]"
-              :height="24"
-              :width="24"
-            />
-            {{ $t('添加组件实例') }}
-          </Button>
-        </template>
-        <template #right>
-          <SearchSelect
-            v-model="searchValue"
-            class="w-[520px] bg-[#fff] relative z-[100]"
-            :data="searchSelectData"
-            :placeholder="
-              createPlaceholder({
-                type: 'searchSelect',
-                labels: ['实例名称', '组件', '可用环境', '来源'],
-              })
-            "
-            unique-select
-            value-behavior="need-key"
-          >
-          </SearchSelect>
-        </template>
-      </FlexRow>
-      <div
-        ref="componentTableContentRef"
-        class="!h-[calc(100%-48px-33px-16px)] flex flex-col gap-[16px] mt-[16px]"
-      >
-        <Table
-          ref="componentTableRef"
-          :data="tableDataMatchSearch"
-          :max-height="componentTableContentHeight"
-          :pagination="pagination"
-          :row-config="{
-            isHover: true,
-            isCurrent: true,
-          }"
-          :show-overflow="false"
-          @checkbox-all="handleCheckboxAll"
-          @checkbox-change="handleCheckboxChange"
-          @filter-change="filterChangeEvent"
-          @page-limit-change="pageSizeChange"
-          @page-value-change="pageChange"
-        >
-          <template #empty>
-            <TableException
-              :type="curExceptionType"
-              @clear="handleClearFilters"
-              @refresh="handleFetchList"
+        <template #loading>
+          <div>
+            <Layout.shape width="100%" />
+            <FlexRow
+              average
+              class="my-[16px]"
             >
-            </TableException>
-          </template>
+              <template #left>
+                <Layout.shape :width="110" />
+              </template>
+            </FlexRow>
+            <Layout.table />
+          </div>
+        </template>
+        <div
+          ref="headerRef"
+          class="shrink-0"
+        >
+          <Alert
+            class="mb-[12px]"
+            theme="info"
+            >{{ $t('通过组件可以灵活修改应用的 Kubernetes 资源配置，如调整参数、添加网络策略等。') }}</Alert
+          >
+          <FlexRow>
+            <template #left>
+              <Button
+                theme="primary"
+                @click="handleShowSlider"
+              >
+                <Plus
+                  class="mr-[4px]"
+                  :height="24"
+                  :width="24"
+                />
+                {{ $t('添加组件实例') }}
+              </Button>
+            </template>
+            <template #right>
+              <SearchSelect
+                v-model="searchValue"
+                class="w-[520px] bkms-bg-card relative z-[100]"
+                :data="searchSelectData"
+                :placeholder="
+                  createPlaceholder({
+                    type: 'searchSelect',
+                    labels: ['实例名称', '组件', '可用环境', '来源'],
+                  })
+                "
+                unique-select
+                value-behavior="need-key"
+              >
+              </SearchSelect>
+            </template>
+          </FlexRow>
+        </div>
+        <div class="mt-[16px]">
+          <Table
+            ref="componentTableRef"
+            :data="tableDataMatchSearch"
+            :max-height="tableMaxHeight"
+            :pagination="Number(pagination.count) > 0 ? pagination : undefined"
+            :row-config="{
+              isHover: true,
+              isCurrent: true,
+            }"
+            :show-overflow="false"
+            @checkbox-all="handleCheckboxAll"
+            @checkbox-change="handleCheckboxChange"
+            @filter-change="filterChangeEvent"
+            @page-limit-change="pageSizeChange"
+            @page-value-change="pageChange"
+          >
+            <template #empty>
+              <TableException
+                :type="curExceptionType"
+                @clear="handleClearFilters"
+                @refresh="handleFetchList"
+              >
+              </TableException>
+            </template>
 
-          <!-- <TableColumn
+            <!-- <TableColumn
             fixed="left"
             type="checkbox"
             width="50"
           /> -->
 
-          <TableColumn
-            field="name"
-            fixed="left"
-            label="实例名称"
-            min-width="150"
-          >
-            <template #default="{ row }">
-              {{ row.name || '--' }}
-            </template>
-          </TableColumn>
+            <TableColumn
+              field="name"
+              fixed="left"
+              label="实例名称"
+              min-width="150"
+            >
+              <template #default="{ row }">
+                {{ row.name || '--' }}
+              </template>
+            </TableColumn>
 
-          <TableColumn
-            field="type"
-            filter-multiple
-            :filters="filterOptions.type"
-            :label="$t('组件')"
-            min-width="150"
-          >
-            <template #header>
-              <CustomFilter
-                field="type"
-                :filters="filterOptions.type"
-                :label="$t('组件')"
-                :table-ref="componentTableRef"
-              />
-            </template>
-            <template #default="{ row }">
-              {{ row.type || '--' }}
-            </template>
-          </TableColumn>
+            <TableColumn
+              field="type"
+              filter-multiple
+              :filters="filterOptions.type"
+              :label="$t('组件')"
+              min-width="150"
+            >
+              <template #header>
+                <CustomFilter
+                  field="type"
+                  :filters="filterOptions.type"
+                  :label="$t('组件')"
+                  :table-ref="componentTableRef"
+                />
+              </template>
+              <template #default="{ row }">
+                {{ row.type || '--' }}
+              </template>
+            </TableColumn>
 
-          <TableColumn
-            field="properties"
-            label="配置内容"
-            min-width="250"
-          >
-            <template #default="{ row }">
-              <div
-                v-if="Object.keys(row.properties || {})?.length"
-                v-bk-tooltips="{
-                  content: propertiesToText(row.properties),
-                  disabled: Object.keys(row.properties || {}).length < 4,
-                  placement: 'left',
-                  delay: 500,
-                }"
-                class="flex flex-col gap-[2px]"
-              >
-                <span
-                  v-for="key in Object.keys(row.properties || {}).slice(0, 3)"
-                  :key="key"
-                  class="text-[12px] text-[#4D4F56] truncate"
+            <TableColumn
+              field="properties"
+              label="配置内容"
+              min-width="250"
+            >
+              <template #default="{ row }">
+                <div
+                  v-if="Object.keys(row.properties || {})?.length"
+                  v-bk-tooltips="{
+                    content: propertiesToText(row.properties),
+                    disabled: Object.keys(row.properties || {}).length < 4,
+                    placement: 'left',
+                    delay: 500,
+                  }"
+                  class="flex flex-col gap-[2px]"
                 >
-                  {{ `${key}: ${formatPropertyValue(row.properties[key])}` }}
-                </span>
-                <span
-                  v-if="Object.keys(row.properties || {})?.length > 3"
-                  class="text-[12px] text-[#979BA5]"
-                >
-                  ...
-                </span>
-              </div>
-              <span v-else>--</span>
-            </template>
-          </TableColumn>
-
-          <TableColumn
-            field="scopeEnvNames"
-            :filters="filterOptions.scopeEnvNames"
-            :label="$t('可用环境')"
-            min-width="180"
-          >
-            <template #header>
-              <CustomFilter
-                field="scopeEnvNames"
-                :filters="filterOptions.scopeEnvNames"
-                :label="$t('可用环境')"
-                :table-ref="componentTableRef"
-              />
-            </template>
-            <template #default="{ row }">
-              <Tag
-                v-if="row.scopeType === 'global'"
-                class="pointer-events-none"
-                theme="danger"
-                >{{ $t('所有环境') }}</Tag
-              >
-              <div
-                v-else-if="row.scopeEnvNames?.length"
-                class="flex items-center gap-[4px] flex-wrap"
-              >
-                <span
-                  v-for="(env, index) in row.scopeEnvNames.slice(0, 2)"
-                  :key="index"
-                  class="inline-flex items-center gap-[4px] pointer-events-none"
-                >
-                  <Tag>{{ getEnvDisplayName(env) }}</Tag>
-                  <Tag
-                    v-if="envByName.get(env)?.kind === 'feature'"
-                    class="shrink-0 bg-[#E2F5F7] text-[#3A9EAA]"
-                    size="small"
+                  <span
+                    v-for="key in Object.keys(row.properties || {}).slice(0, 3)"
+                    :key="key"
+                    class="text-[12px] bkms-text-body truncate"
                   >
-                    {{ $t('特性') }}
-                  </Tag>
-                </span>
-                <Popover theme="light">
-                  <Tag v-if="row.scopeEnvNames?.length > 2"> +{{ row.scopeEnvNames?.length - 2 }} </Tag>
-                  <template #content>
-                    <span
-                      v-for="(env, index) in row.scopeEnvNames.slice(2)"
-                      :key="index"
-                      class="inline-flex items-center gap-[4px] mr-[4px]"
+                    {{ `${key}: ${formatPropertyValue(row.properties[key])}` }}
+                  </span>
+                  <span
+                    v-if="Object.keys(row.properties || {})?.length > 3"
+                    class="text-[12px] bkms-text-secondary"
+                  >
+                    ...
+                  </span>
+                </div>
+                <span v-else>--</span>
+              </template>
+            </TableColumn>
+
+            <TableColumn
+              field="scopeEnvNames"
+              :filters="filterOptions.scopeEnvNames"
+              :label="$t('可用环境')"
+              min-width="180"
+            >
+              <template #header>
+                <CustomFilter
+                  field="scopeEnvNames"
+                  :filters="filterOptions.scopeEnvNames"
+                  :label="$t('可用环境')"
+                  :table-ref="componentTableRef"
+                />
+              </template>
+              <template #default="{ row }">
+                <Tag
+                  v-if="row.scopeType === 'global'"
+                  class="pointer-events-none"
+                  theme="danger"
+                  >{{ $t('所有环境') }}</Tag
+                >
+                <div
+                  v-else-if="row.scopeEnvNames?.length"
+                  class="flex items-center gap-[4px] flex-wrap"
+                >
+                  <span
+                    v-for="(env, index) in row.scopeEnvNames.slice(0, 2)"
+                    :key="index"
+                    class="inline-flex items-center gap-[4px] pointer-events-none"
+                  >
+                    <Tag>{{ getEnvDisplayName(env) }}</Tag>
+                    <Tag
+                      v-if="envByName.get(env)?.kind === 'feature'"
+                      class="shrink-0 bg-bkms-cyan-6 text-bkms-cyan-2"
+                      size="small"
                     >
-                      <Tag>{{ getEnvDisplayName(env) }}</Tag>
-                      <Tag
-                        v-if="envByName.get(env)?.kind === 'feature'"
-                        class="shrink-0 bg-[#E2F5F7] text-[#3A9EAA]"
-                        size="small"
+                      {{ $t('特性') }}
+                    </Tag>
+                  </span>
+                  <Popover theme="light">
+                    <Tag v-if="row.scopeEnvNames?.length > 2"> +{{ row.scopeEnvNames?.length - 2 }} </Tag>
+                    <template #content>
+                      <span
+                        v-for="(env, index) in row.scopeEnvNames.slice(2)"
+                        :key="index"
+                        class="inline-flex items-center gap-[4px] mr-[4px]"
                       >
-                        {{ $t('特性') }}
-                      </Tag>
-                    </span>
-                  </template>
-                </Popover>
-              </div>
-              <span v-else>--</span>
-            </template>
-          </TableColumn>
+                        <Tag>{{ getEnvDisplayName(env) }}</Tag>
+                        <Tag
+                          v-if="envByName.get(env)?.kind === 'feature'"
+                          class="shrink-0 bg-bkms-cyan-6 text-bkms-cyan-2"
+                          size="small"
+                        >
+                          {{ $t('特性') }}
+                        </Tag>
+                      </span>
+                    </template>
+                  </Popover>
+                </div>
+                <span v-else>--</span>
+              </template>
+            </TableColumn>
 
-          <TableColumn
-            field="source"
-            filter-multiple
-            :filters="filterOptions.source"
-            :label="$t('来源')"
-            min-width="150"
-          >
-            <template #default="{ row }">
-              {{ row.refWorkspaceCompName ? $t('引用空间组件实例') : $t('自定义') }}
-            </template>
-          </TableColumn>
+            <TableColumn
+              field="source"
+              filter-multiple
+              :filters="filterOptions.source"
+              :label="$t('来源')"
+              min-width="150"
+            >
+              <template #header>
+                <CustomFilter
+                  field="source"
+                  :filters="filterOptions.source"
+                  :label="$t('来源')"
+                  :table-ref="componentTableRef"
+                />
+              </template>
+              <template #default="{ row }">
+                {{ row.refWorkspaceCompName ? $t('引用空间组件实例') : $t('自定义') }}
+              </template>
+            </TableColumn>
 
-          <!-- 操作列 -->
-          <TableColumn
-            fixed="right"
-            :label="$t('操作')"
-            min-width="120"
-          >
-            <template #default="{ row }">
-              <div class="flex items-center gap-[16px]">
-                <Button
-                  v-bk-tooltips="{
-                    content: $t('引用创建的实例不支持编辑'),
-                    disabled: !row.refWorkspaceCompName,
-                  }"
-                  :disabled="!!row.refWorkspaceCompName"
-                  text
-                  theme="primary"
-                  @click="handleEdit(row)"
-                >
-                  {{ $t('编辑') }}
-                </Button>
-                <Button
-                  v-bk-tooltips="{
-                    content: $t('引用创建的实例不支持克隆'),
-                    disabled: !row.refWorkspaceCompName,
-                  }"
-                  :disabled="!!row.refWorkspaceCompName"
-                  text
-                  theme="primary"
-                  @click="handleClone(row)"
-                >
-                  {{ $t('克隆') }}
-                </Button>
-                <Button
-                  text
-                  theme="primary"
-                  @click="handleDelete(row)"
-                >
-                  {{ $t('删除') }}
-                </Button>
-              </div>
-            </template>
-          </TableColumn>
-        </Table>
-      </div>
+            <!-- 操作列 -->
+            <TableColumn
+              fixed="right"
+              :label="$t('操作')"
+              min-width="120"
+            >
+              <template #default="{ row }">
+                <div class="flex items-center gap-[16px]">
+                  <Button
+                    v-bk-tooltips="{
+                      content: $t('引用创建的实例不支持编辑'),
+                      disabled: !row.refWorkspaceCompName,
+                    }"
+                    :disabled="!!row.refWorkspaceCompName"
+                    text
+                    theme="primary"
+                    @click="handleEdit(row)"
+                  >
+                    {{ $t('编辑') }}
+                  </Button>
+                  <Button
+                    v-bk-tooltips="{
+                      content: $t('引用创建的实例不支持克隆'),
+                      disabled: !row.refWorkspaceCompName,
+                    }"
+                    :disabled="!!row.refWorkspaceCompName"
+                    text
+                    theme="primary"
+                    @click="handleClone(row)"
+                  >
+                    {{ $t('克隆') }}
+                  </Button>
+                  <Button
+                    text
+                    theme="primary"
+                    @click="handleDelete(row)"
+                  >
+                    {{ $t('删除') }}
+                  </Button>
+                </div>
+              </template>
+            </TableColumn>
+          </Table>
+        </div>
+      </Skeleton>
     </div>
-  </Skeleton>
+  </div>
   <ComponentsSideSlider
     v-model="isShow"
     :app-env-list="envList"
@@ -352,7 +369,19 @@
   const editIndex = ref<number>(-1); // 当前更新索引
   const componentType = ref<ComponentType | undefined>('Deploy');
 
-  const componentTableContentRef = ref<HTMLElement>();
+  const containerRef = ref<HTMLElement>();
+  const { height: containerHeight } = useElementHeight(containerRef, {
+    watchSource: loading,
+    defaultHeight: 600,
+  });
+  const headerRef = ref<HTMLElement>();
+  const { height: headerHeight } = useElementHeight(headerRef, {
+    watchSource: loading,
+    defaultHeight: 77,
+  });
+  /** 外层 p-[16px] 与白卡片 p-[16px] 各扣除上下内边距 */
+  const availableHeight = computed(() => Math.max(containerHeight.value - 64, 0));
+  const tableMaxHeight = computed(() => Math.max(availableHeight.value - headerHeight.value - 16, 0));
   const componentTableRef = ref();
   const componentTypeOptions = computed<ITableFilterItem[]>(() => {
     const typeSet = new Set<string>();
@@ -447,12 +476,6 @@
     },
     count,
   );
-
-  // 使用 useElementHeight hook 获取表格容器高度
-  const { height: componentTableContentHeight } = useElementHeight(componentTableContentRef, {
-    watchSource: loading,
-    defaultHeight: 600,
-  });
 
   /**
    * 关闭 Slider
@@ -619,18 +642,24 @@
     }
     const instances = selections.value.map(item => h('div', { class: ['px-[16px] leading-[32px]'] }, [`${item.name}`]));
     return h('div', [
-      h('div', { class: 'bg-[#F5F7FA] py-[12px] px-[16px]' }, [t('删除后，将不可恢复，请谨慎操作！')]),
+      h('div', { class: 'bkms-bg-page rounded-bkms-card py-[12px] px-[16px]' }, [
+        t('删除后，将不可恢复，请谨慎操作！'),
+      ]),
       h(
         'div',
         {
           class:
-            'bg-[#F5F7FA] leading-[32px] px-[16px] mt-[16px] border-1 border-[#EAEBF0] rounded-[2px] border-b-transparent',
+            'bkms-bg-page leading-[32px] px-[16px] mt-[16px] border-1 bkms-line-light rounded-bkms-base border-b-transparent',
         },
         [h('span', [t('已选择以下 {0} 个实例', [selections.value.length])])],
       ),
-      h('div', { class: 'max-h-[160px] overflow-auto border-1 border-t-transparent border-[#EAEBF0] rounded-[2px]' }, [
-        ...instances,
-      ]),
+      h(
+        'div',
+        {
+          class: 'max-h-[160px] overflow-auto border-1 border-t-transparent bkms-line-light rounded-bkms-base',
+        },
+        [...instances],
+      ),
     ]);
   }
 
@@ -642,23 +671,23 @@
 
 <style lang="less" scoped>
   .info-title :deep(.bkms-content-title) {
-    background-color: #eaebf0;
-    border-radius: 2px;
+    background-color: var(--bkms-neutral-6);
+    border-radius: var(--bkms-radius-card);
   }
 
-  @media (max-width: 1440px) {
+  @media (width <= 1440px) {
     .grid-container {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
 
-  @media (min-width: 1440px) and (max-width: 1600px) {
+  @media (width >= 1440px) and (width <= 1600px) {
     .grid-container {
       grid-template-columns: repeat(4, minmax(0, 1fr));
     }
   }
 
-  @media (min-width: 1600px) {
+  @media (width >= 1600px) {
     .grid-container {
       grid-template-columns: repeat(5, minmax(0, 1fr));
     }

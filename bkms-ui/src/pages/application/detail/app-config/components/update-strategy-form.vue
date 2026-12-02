@@ -29,7 +29,7 @@
         <EnvScopeTag :current-env="currentEnv" />
       </div>
     </template>
-    <div class="bg-[#FFF] p-[16px]">
+    <div class="bkms-bg-card p-[16px] rounded-bkms-card">
       <Form
         :ref="appSpecSection.formRef"
         form-type="vertical"
@@ -172,8 +172,8 @@
   import type { ExtendedEnv } from './types';
 
   // 查看态字段值样式常量
-  const FIELD_VALUE_BASE_CLASS = 'text-[12px] text-[#313238]';
-  const FIELD_VALUE_MODIFIED_CLASS = 'border-b border-dashed border-b-[#313238]';
+  const FIELD_VALUE_BASE_CLASS = 'text-[12px] bkms-text-title';
+  const FIELD_VALUE_MODIFIED_CLASS = 'border-b border-dashed border-b-bkms-neutral-1';
 
   type FieldKey = 'maxSurge' | 'maxUnavailable';
 
@@ -299,17 +299,17 @@
 
 <style lang="postcss" scoped>
   :deep(.bkms-content-title) {
-    background-color: #eaebf0;
+    background-color: var(--bkms-neutral-6);
   }
 
   :deep(.bk-form-label) {
-    color: #4d4f56;
+    color: var(--bkms-neutral-2);
   }
 
   :deep(.field-diff-highlight) {
     .bk-form-label {
-      border-left: 3px solid #ff9c01 !important;
       padding-left: 6px !important;
+      border-left: 3px solid var(--bkms-warning-2) !important;
     }
   }
 </style>

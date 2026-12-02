@@ -80,20 +80,22 @@
 
             <!-- 顶部问候栏 -->
             <div
-              class="flex items-center justify-between p-[16px] mb-[24px] rounded-[8px] bg-[#FFF] shadow-[0_2px_4px_0_#1919290d]"
+              class="flex items-center justify-between p-[16px] mb-[24px] rounded-bkms-card bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
             >
               <div class="flex items-center">
-                <div class="w-[60px] h-[60px] rounded-[12px] bg-[#F0F5FF] flex items-center justify-center mr-[16px]">
+                <div
+                  class="w-[60px] h-[60px] rounded-bkms-base bkms-bg-brand-soft flex items-center justify-center mr-[16px]"
+                >
                   <Coffee class="w-[28px] h-[28px] animate-bounce-coffee" />
                 </div>
                 <div>
-                  <div class="text-[20px] font-bold text-[#313238]">
+                  <div class="text-[20px] font-bold bkms-text-title">
                     {{ greetingText }}，
-                    <span class="bg-clip-text text-transparent bg-gradient-to-r from-[#614BFA] to-[#3A84FF]">
+                    <span class="bg-clip-text text-transparent bg-gradient-to-r from-bkms-purple-2 to-bkms-brand-2">
                       <UserDisplay :value="userStore.userInfo.user_id" /> ~
                     </span>
                   </div>
-                  <div class="text-[14px] text-[#979BA5] mt-[4px]">{{ $t('欢迎回到蓝鲸服务治理平台') }} ~</div>
+                  <div class="text-[14px] bkms-text-secondary mt-[4px]">{{ $t('欢迎回到蓝鲸服务治理平台') }} ~</div>
                 </div>
               </div>
               <Button
@@ -110,14 +112,14 @@
 
             <!-- 最近操作区域 -->
             <div class="flex items-center justify-between mb-[16px]">
-              <span class="text-[16px] font-bold text-[#313238]">{{ $t('最近操作') }}</span>
+              <span class="text-[16px] font-bold bkms-text-title">{{ $t('最近操作') }}</span>
               <Button
                 text
                 theme="primary"
                 @click="handleGoAllSpaces"
               >
                 {{ $t('启用空间') }}（{{ enableSpaceCount }}）
-                <i class="bkms-icon bkms-icon-expand-small rotate-270 text-[16px] text-[#3a84ff]"></i>
+                <i class="bkms-icon bkms-icon-expand-small rotate-270 text-[16px] bkms-text-brand"></i>
               </Button>
             </div>
 
@@ -126,7 +128,7 @@
               <div
                 v-for="(space, spaceIndex) in displaySpaces"
                 :key="space.id"
-                class="flex h-full flex-col overflow-hidden rounded-[8px] bg-[#fff] shadow-[0_2px_4px_0_#1919290d]"
+                class="flex h-full flex-col overflow-hidden bkms-bg-card rounded-bkms-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
               >
                 <!-- 卡片头部 -->
                 <div class="flex shrink-0 items-center justify-between p-[16px]">
@@ -136,18 +138,18 @@
                     @click="handleOpenSpace(space)"
                   >
                     <div
-                      class="w-[40px] h-[40px] rounded-[8px] flex items-center justify-center text-[#fff] text-[18px] font-bold mr-[12px] shrink-0"
+                      class="w-[40px] h-[40px] rounded-bkms-base flex items-center justify-center bkms-text-inverse text-[18px] font-bold mr-[12px] shrink-0"
                       :style="{
-                        backgroundColor: isProcessing(space) ? '#C4C6CC' : getSpaceColor(spaceIndex),
+                        backgroundColor: isProcessing(space) ? 'var(--bkms-neutral-4)' : getSpaceColor(spaceIndex),
                       }"
                     >
                       {{ getFirstChar(space?.displayName ?? '') }}
                     </div>
                     <div class="flex flex-col">
-                      <span class="text-[14px] font-bold text-[#313238]">{{ space.displayName }}</span>
+                      <span class="text-[14px] font-bold bkms-text-title">{{ space.displayName }}</span>
                       <span
                         v-if="isProcessing(space)"
-                        class="mt-[2px] flex items-center text-[12px] leading-[20px] text-[#979BA5]"
+                        class="mt-[2px] flex items-center text-[12px] leading-[20px] bkms-text-secondary"
                       >
                         <SvgIcon
                           class="mr-[4px] shrink-0"
@@ -159,7 +161,7 @@
                       </span>
                       <span
                         v-else
-                        class="text-[12px] text-[#979BA5]"
+                        class="text-[12px] bkms-text-secondary"
                       >
                         {{ $t('共 {0} 个应用', [space.apps?.length ?? 0]) }}
                       </span>
@@ -174,7 +176,7 @@
                     {{ $t('进入空间') }}
                     <i
                       class="bkms-icon bkms-icon-expand-small rotate-270 text-[16px]"
-                      :class="isProcessing(space) ? 'text-[#DCDEE5]' : 'text-[#3a84ff]'"
+                      :class="isProcessing(space) ? 'text-bkms-neutral-5' : 'bkms-text-brand'"
                     ></i>
                   </Button>
                 </div>
@@ -184,10 +186,10 @@
                   class="flex min-h-[150px] flex-1 flex-col px-[16px] pb-[16px]"
                 >
                   <div
-                    class="flex flex-1 flex-col items-center justify-center rounded-[2px] bg-[#fafbfd] text-[12px] leading-[20px]"
+                    class="flex flex-1 flex-col items-center justify-center rounded-bkms-card bg-bkms-neutral-8 text-[12px] leading-[20px]"
                   >
-                    <span class="text-[#63656e] text-[14px]">{{ $t('空间还在初始化') }}</span>
-                    <span class="text-[#979BA5] mt-[4px]">{{ $t('完成后即可进入') }}</span>
+                    <span class="bkms-text-body text-[14px]">{{ $t('空间还在初始化') }}</span>
+                    <span class="bkms-text-secondary mt-[4px]">{{ $t('完成后即可进入') }}</span>
                   </div>
                 </div>
                 <div
@@ -265,7 +267,7 @@
                                         :size="12"
                                       />
                                       <span>{{ item.displayName || item.name }}</span>
-                                      <span class="text-[#979BA5]">
+                                      <span class="bkms-text-secondary">
                                         （{{
                                           row.type && item?.deployStatus
                                             ? getDeployStatusInfo(row.type as AppType, item.deployStatus)?.text
@@ -280,7 +282,7 @@
                           </MoreTag>
                           <span
                             v-else
-                            class="text-[#979BA5]"
+                            class="bkms-text-secondary"
                             >--</span
                           >
                         </div>
@@ -297,7 +299,7 @@
                             content: formatRelativeTimeWithTooltip(row.lastOperatedAt).tooltip,
                             disabled: !formatRelativeTimeWithTooltip(row.lastOperatedAt).tooltip,
                           }"
-                          class="text-[#979BA5]"
+                          class="bkms-text-secondary"
                           >{{ formatRelativeTimeWithTooltip(row.lastOperatedAt).text }}</span
                         >
                       </template>
@@ -371,7 +373,14 @@
   );
 
   // 空间 icon 颜色循环
-  const spaceColors = ['#3A84FF', '#2CAF5E', '#F59500', '#6228FF', '#EF6317', '#EA3636'];
+  const spaceColors = [
+    'var(--bkms-brand-2)',
+    'var(--bkms-success-2)',
+    'var(--bkms-warning-2)',
+    'var(--bkms-purple-2)',
+    'var(--bkms-accent-orange)',
+    'var(--bkms-danger-2)',
+  ];
 
   function groupEnvs(envs: AppDeployedEnvOutputObj[]): GroupedEnv[] {
     const standardGroups: Record<string, AppDeployedEnvOutputObj[]> = {};
@@ -392,7 +401,7 @@
       groups.push({
         envs: featureEnvs,
         label: window.i18n.t('特性'),
-        tagClass: 'bg-[#E2F5F7] text-[#3A9EAA]',
+        tagClass: 'bg-bkms-cyan-6 text-bkms-cyan-2',
       });
     }
     return groups;

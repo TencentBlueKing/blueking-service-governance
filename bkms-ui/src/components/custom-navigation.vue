@@ -142,7 +142,7 @@
       theme?: 'dark' | 'light';
     }>(),
     {
-      bg: '#F5F7Fa',
+      bg: 'var(--bkms-bg-page)',
       defaultOpen: () => ({ value: true }),
       needTitle: true,
       theme: 'light',
@@ -203,23 +203,23 @@
 <style lang="postcss" scoped>
   .light :deep(.bk-navigation-wrapper .navigation-nav .nav-slider),
   .light :deep(.bk-menu) {
-    background-color: #fff;
+    background-color: var(--bkms-bg-card);
   }
 
   .light :deep(.bk-navigation-wrapper .navigation-nav .nav-slider) {
-    border-right: 1px solid #dcdee5 !important;
+    border-right: 1px solid var(--bkms-line-default) !important;
   }
 
   .light :deep(.bk-menu-group .group-name) {
-    color: #979ba5 !important;
+    color: var(--bkms-text-secondary) !important;
   }
 
   :deep(.bk-navigation-wrapper .navigation-container .container-header) {
-    justify-content: start;
-    color: #313238;
-    box-shadow: 0 3px 4px 0 #0000000a;
-    border-bottom: none;
     z-index: 1;
+    justify-content: start;
+    color: var(--bkms-text-title);
+    border-bottom: none;
+    box-shadow: 0 3px 4px 0 var(--bkms-shadow-header);
   }
 
   :deep(.bk-navigation-wrapper .navigation-container .container-content) {
@@ -229,27 +229,29 @@
 
   .light :deep(.bk-menu .bk-menu-item) {
     i {
-      color: #979ba5;
+      color: var(--bkms-text-secondary);
     }
+
     .item-content {
-      color: #4d4f56;
+      color: var(--bkms-text-body);
     }
 
     &:not(.is-active):hover {
-      background-color: #f0f1f5 !important;
+      background-color: var(--bkms-neutral-6) !important;
     }
   }
 
   .light :deep(.bk-menu .is-active) {
-    background: #e1ecff;
+    background: linear-gradient(155deg, var(--bkms-brand-7) 0%, var(--bkms-brand-6) 51%, var(--bkms-brand-5) 100%);
+
     i,
     .item-content {
-      color: #3a84ff;
+      color: var(--bkms-text-brand);
     }
   }
 
   .light :deep(.bk-navigation-title) {
-    border-bottom: 1px solid #f0f1f5 !important;
+    border-bottom: 1px solid var(--bkms-line-light) !important;
   }
 
   :deep(.bk-navigation-title) {
@@ -261,14 +263,14 @@
   }
 
   :deep(.bk-navigation-wrapper .navigation-nav .nav-slider-list) {
-    padding: 0;
     position: relative;
+    padding: 0;
   }
 
   .light :deep(.bk-navigation-wrapper .navigation-nav .footer-icon) {
     &:hover {
-      background: #f0f1f5 !important;
-      color: #979ba5 !important;
+      color: var(--bkms-text-secondary) !important;
+      background: var(--bkms-neutral-6) !important;
     }
   }
 

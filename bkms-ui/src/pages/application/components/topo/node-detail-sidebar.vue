@@ -29,7 +29,7 @@
         <div class="flex items-center gap-[8px] min-w-0">
           <!-- 资源图标 -->
           <div
-            class="flex items-center justify-center size-[32px] rounded-[4px] shrink-0"
+            class="flex items-center justify-center size-[32px] rounded-bkms-menu shrink-0"
             :style="{ background: statusConfig.iconBgColor, color: statusConfig.color }"
           >
             <component
@@ -39,19 +39,19 @@
             />
             <span
               v-else
-              class="text-[16px] font-600 text-[#fff]"
+              class="text-[16px] font-600 bkms-text-inverse"
             >
               {{ nodeData?.kind?.charAt(0) || '?' }}
             </span>
           </div>
           <div class="flex flex-col">
             <span
-              class="text-[12px] text-[#000000] fw-[500]"
+              class="text-[12px] bkms-text-title fw-[500]"
               :title="nodeData?.name"
             >
               {{ nodeData?.name }}
             </span>
-            <div class="flex items-center gap-[16px] text-[12px] text-[#8E9BB3]">
+            <div class="flex items-center gap-[16px] text-[12px] text-bkms-navy-4">
               <span> {{ $t('类型') }}：{{ nodeData?.kind }} </span>
               <div class="flex items-center gap-[4px]">
                 <span>{{ $t('状态') }}：</span>
@@ -291,22 +291,26 @@
 
   :deep(.bk-tab-header) {
     padding: 0 24px;
-    background-color: #fff;
+    background-color: var(--bkms-bg-card);
   }
+
   :deep(.bk-modal-content) {
     overflow: hidden !important;
     scrollbar-gutter: auto !important;
   }
+
   :deep(.bk-tab-header-nav .bk-tab-header-item) {
     padding: 0 !important;
     margin-right: 24px !important;
     font-size: 14px;
   }
+
   :deep(.bk-sideslider-content) {
     height: calc(100vh - 53px);
   }
+
   :deep(.bk-tab-content) {
-    padding: 0 !important;
     height: calc(100% - 42px);
+    padding: 0 !important;
   }
 </style>

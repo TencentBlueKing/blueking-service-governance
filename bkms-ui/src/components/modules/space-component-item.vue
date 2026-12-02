@@ -19,14 +19,14 @@
 <template>
   <div
     :class="[
-      'p-[12px] border border-[#DCDEE5] rounded-[2px] text-[#4D4F56] hover:bg-[#F0F5FF] hover:border-[#3A84FF] group',
-      { 'bg-[#FAFBFD] border-[#DCDEE5]': disabled },
-      active ? '!border-[#3A84FF]' : 'border-[#C4C6CC]',
+      'p-[12px] border bkms-line-default rounded-bkms-base bkms-text-body hover:bkms-bg-brand-soft hover:bkms-line-active group',
+      { 'bkms-bg-subtle bkms-line-default': disabled },
+      active ? '!bkms-line-active' : 'bkms-line-default',
     ]"
   >
     <FlexRow class="mb-[4px]">
       <template #left>
-        <span class="font-bold text-[#000000]">{{ curCom?.displayName || curCom?.name || '--' }}</span>
+        <span class="font-bold bkms-text-title">{{ curCom?.displayName || curCom?.name || '--' }}</span>
       </template>
       <template #right>
         <span
@@ -36,7 +36,7 @@
           }"
         >
           <Button
-            :class="{ 'bg-[#fff]': !disabled }"
+            :class="{ 'bkms-bg-card': !disabled }"
             :disabled="active || disabled"
             size="small"
             @click="handleClick"
@@ -47,20 +47,20 @@
       </template>
     </FlexRow>
     <div class="flex">
-      <span class="text-[#979BA5] mr-[4px] shrink-0">{{ $t('描述') }} : </span>
-      <div class="text-[#313238]">{{ curCom?.description || '--' }}</div>
+      <span class="bkms-text-secondary mr-[4px] shrink-0">{{ $t('描述') }} : </span>
+      <div class="bkms-text-title">{{ curCom?.description || '--' }}</div>
     </div>
     <div class="h-[24px] flex items-center">
-      <span class="text-[#979BA5] mr-[4px] shrink-0">{{ $t('更新人') }} : </span>
+      <span class="bkms-text-secondary mr-[4px] shrink-0">{{ $t('更新人') }} : </span>
       <UserDisplay
-        class="text-[#313238]"
+        class="bkms-text-title"
         :plain="curCom?.isBuiltin"
         :value="curCom?.updater"
       />
     </div>
     <div class="h-[24px] flex items-center">
-      <span class="text-[#979BA5] mr-[4px] shrink-0">{{ $t('已添加实例') }} : </span>
-      <span class="text-[#313238]">--</span>
+      <span class="bkms-text-secondary mr-[4px] shrink-0">{{ $t('已添加实例') }} : </span>
+      <span class="bkms-text-title">--</span>
     </div>
   </div>
 </template>

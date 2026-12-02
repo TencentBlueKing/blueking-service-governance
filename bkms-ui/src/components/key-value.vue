@@ -63,8 +63,8 @@
         <slot name="middle">
           <div
             :class="[
-              'size-[30px] flex justify-center items-center text-[#979BA5] text-[12px]',
-              'border-1 border-[#c4c6cc] mx-[8px] radius-[2px] shrink-0',
+              'size-[30px] flex justify-center items-center bkms-text-secondary text-[12px]',
+              'border-1 bkms-line-input mx-[8px] rounded-bkms-field shrink-0',
             ]"
           >
             =
@@ -110,8 +110,8 @@
             :class="[
               'ml-[8px]',
               disabled || (minRows > 0 && validValue.length <= minRows)
-                ? 'text-[#DCDEE5]'
-                : 'text-[#979BA5] hover:text-[#4D4F56]',
+                ? 'text-bkms-neutral-5'
+                : 'bkms-text-secondary hover:bkms-text-body',
             ]"
             height="14px"
             width="14px"
@@ -374,15 +374,16 @@
 <style lang="postcss" scoped>
   .hover-expand-textarea {
     position: absolute;
-    transition: all 0.2s ease;
-    height: 30px;
-    min-height: 30px;
     top: 0;
     left: 0;
+    height: 30px;
+    min-height: 30px;
+    transition: all 0.2s ease;
+
     &.is-focused {
+      z-index: 9;
       height: auto;
       max-height: 80px;
-      z-index: 9;
     }
   }
 

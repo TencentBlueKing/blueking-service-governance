@@ -37,17 +37,17 @@
         <EnvScopeTag :current-env="currentEnv" />
       </div>
     </template>
-    <div class="bg-[#fff] p-[16px]">
+    <div class="bkms-bg-card p-[16px] rounded-bkms-card">
       <div class="grid grid-cols-3 gap-[16px]">
         <div
           v-for="section in sectionItems"
           :key="section.key"
-          class="metadata-card border border-[#EAEBF0] rounded-[8px] min-w-0 overflow-hidden"
+          class="metadata-card border bkms-line-light rounded-bkms-card min-w-0 overflow-hidden"
         >
-          <div class="flex items-center gap-[10px] h-[32px] px-[12px] bg-[#F5F7FA] border-b border-[#EAEBF0]">
+          <div class="flex items-center gap-[10px] h-[32px] px-[12px] bkms-bg-page border-b border-b-bkms-neutral-6">
             <span
               :class="[
-                'text-[12px] font-bold text-[#4D4F56]',
+                'text-[12px] font-bold bkms-text-body',
                 { 'section-modified-label': controllers[section.key].hasOverride.value },
               ]"
             >
@@ -55,7 +55,7 @@
             </span>
             <Button
               v-if="!editingSection"
-              class="!hover:text-[#3A84FF]"
+              class="!hover:bkms-text-brand"
               text
               @click="handleEdit(section.key)"
             >
@@ -81,7 +81,7 @@
 
                 <Copy
                   v-if="inputModes[section.key] === 'text'"
-                  class="text-[#979BA5] text-[16px] hover:text-[#3A84FF] cursor-pointer"
+                  class="bkms-text-secondary text-[16px] hover:bkms-text-brand cursor-pointer"
                   :title="$t('复制')"
                   @click="handleCopy"
                 />
@@ -155,18 +155,13 @@
                   {{ value ?? '--' }}
                 </ProbeDetailItem>
               </div>
-              <Exception
+              <BkmsException
                 v-else
                 class="normal-exception"
+                img-class="h-[100px]"
                 scene="part"
                 type="empty"
               >
-                <template #type>
-                  <img
-                    class="h-[100px]"
-                    src="/empty.svg"
-                  />
-                </template>
                 <template #description>
                   <span>{{ $t('尚未配置') }}，</span>
                   <Button
@@ -177,7 +172,7 @@
                     {{ $t('立即配置') }}
                   </Button>
                 </template>
-              </Exception>
+              </BkmsException>
             </template>
           </div>
         </div>
@@ -189,7 +184,7 @@
 <script setup lang="ts">
   import { computed, reactive, ref, watch } from 'vue';
 
-  import { Button, Exception, Form, Input, Message, Radio } from 'bkui-vue';
+  import { Button, Form, Input, Message, Radio } from 'bkui-vue';
   import { Copy, EditLine } from 'bkui-vue/lib/icon';
   import { PlacementEnum } from 'bkui-vue/lib/shared';
   import { cloneDeep } from 'lodash-es';
@@ -834,20 +829,20 @@
 
 <style lang="postcss" scoped>
   :deep(.bkms-content-title) {
-    background-color: #eaebf0;
+    background-color: var(--bkms-neutral-6);
   }
 
   :deep(.bk-form-label) {
-    color: #4d4f56;
+    color: var(--bkms-neutral-2);
   }
 
   :deep(.metadata-card .bk-radio-group) {
-    background-color: #eaebf0;
+    background-color: var(--bkms-neutral-6);
   }
 
   .section-modified-label {
-    border-left: 3px solid #ff9c01;
     padding-left: 6px;
+    border-left: 3px solid var(--bkms-warning-2);
   }
 
   :deep(.bk-form-error) {

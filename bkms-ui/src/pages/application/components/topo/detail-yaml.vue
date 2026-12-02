@@ -28,7 +28,7 @@
       >
         <div
           v-if="manifest.truncated"
-          class="px-[24px] py-[8px] bg-[#FFF8E6] text-[12px] text-[#FF9C01] shrink-0"
+          class="px-[24px] py-[8px] bkms-bg-warning-soft text-[12px] text-bkms-warning-2 shrink-0 rounded-bkms-base"
         >
           {{ $t('内容已被截断，仅展示部分 Manifest') }}
         </div>
@@ -40,13 +40,13 @@
           />
         </div>
       </div>
-      <Exception
+      <BkmsException
         v-else-if="!loading"
         scene="empty"
         type="empty"
       >
         {{ $t('暂无数据') }}
-      </Exception>
+      </BkmsException>
     </Loading>
   </div>
 </template>
@@ -54,7 +54,7 @@
 <script lang="ts" setup>
   import { onMounted, ref, watch } from 'vue';
 
-  import { Exception, Loading } from 'bkui-vue';
+  import { Loading } from 'bkui-vue';
   import { TopologyNodeManifestOutputObj } from '~/@types/v1/topology';
   import { ApiServerService } from '~/api/modules/bkmsserver';
   import MsEditor from '~/components/monaco-editor/ms-editor.vue';

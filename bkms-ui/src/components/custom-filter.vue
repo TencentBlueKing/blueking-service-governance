@@ -28,8 +28,8 @@
       <span>
         <span class="bkms-custom-filter-title">{{ label }}</span>
         <i
-          class="cursor-pointer hover:text-[#606266] relative text-[#c0c4cc] top-[1px] left-[4px] vxe-filter--btn vxe-table-icon-funnel"
-          :class="appliedFilters.length > 0 ? '!text-[#3a84ff]' : ''"
+          class="cursor-pointer hover:text-bkms-muted relative text-bkms-navy-5 top-[1px] left-[4px] vxe-filter--btn vxe-table-icon-funnel"
+          :class="appliedFilters.length > 0 ? '!bkms-text-brand' : ''"
         ></i>
       </span>
     </slot>
@@ -52,13 +52,13 @@
           @click.stop
         >
           <Checkbox.Group
-            v-model="activeFilters"
             class="flex flex-col w-full h-full"
+            :model-value="activeFilters"
           >
             <RecycleScroller
               :buffer="10"
               class="w-full"
-              :item-size="36"
+              :item-size="32"
               :items="filteredData"
               key-field="value"
               :style="{ maxHeight: `${maxHeight}px` }"
@@ -66,10 +66,12 @@
               <template #default="{ item }">
                 <Checkbox
                   :key="getFilterItem(item).value"
-                  :checked="getFilterItem(item).checked"
-                  class="!ml-0 w-full text-[12px] text-[#63656e]"
+                  :checked="activeFilters.includes(getFilterItem(item).value)"
+                  class="w-full text-[12px] bkms-text-body"
+                  :immediate-emit-change="false"
                   :indeterminate="getFilterItem(item).value === 'all' ? isIndeterminate : false"
                   :label="getFilterItem(item).value"
+                  @change="handleToggle(getFilterItem(item).value)"
                 >
                   <span :title="String(getFilterItem(item).title ?? getFilterItem(item).label)">
                     {{ getFilterItem(item).label }}
@@ -79,7 +81,7 @@
             </RecycleScroller>
           </Checkbox.Group>
         </div>
-        <div class="flex items-center justify-end h-[42px] border-t px-[8px] border-[#dcdee5]">
+        <div class="flex items-center justify-end h-[42px] border-t px-[8px] border-t-bkms-neutral-5">
           <Button
             class="mr-[8px]"
             :disabled="activeFilters.length === 0"
@@ -136,7 +138,8 @@
     label: string;
     maxHeight?: number;
     showAll?: boolean;
-    tableRef: TableRef;
+    // 必填：漏传会导致筛选静默失效；类型含 undefined 是因为调用方 ref 在表格挂载前为空
+    tableRef: TableRef | undefined;
   }
 
   interface TableRef {
@@ -204,7 +207,7 @@
     }));
 
     syncFilterData();
-    props.tableRef.getVxeTableInstance?.()?.setFilter?.(props.field, updatedFilters, true);
+    props.tableRef?.getVxeTableInstance?.()?.setFilter?.(props.field, updatedFilters, true);
     popoverRef.value?.hide();
   }
 
@@ -217,8 +220,19 @@
       checked: false,
     }));
     syncFilterData();
-    props.tableRef.getVxeTableInstance?.()?.setFilter?.(props.field, updatedFilters, true);
+    props.tableRef?.getVxeTableInstance?.()?.setFilter?.(props.field, updatedFilters, true);
     popoverRef.value?.hide();
+  }
+
+  /**
+   * 勾选状态由组件自己维护：bkui CheckboxGroup 的 v-model 只汇总「已挂载」的 checkbox，
+   * 虚拟滚动下未渲染的选项会被丢掉——全选只能选到当前几行，再勾一次还会抹掉滚出视野的已选项。
+   * 这里按全量 filters 重算，再经 model-value 单向推回组件，让已渲染行的状态跟着同步。
+   */
+  function handleToggle(value: number | string) {
+    activeFilters.value = activeFilters.value.includes(value)
+      ? activeFilters.value.filter(item => item !== value)
+      : [...activeFilters.value, value];
   }
 
   // 初始化：根据 filters 的 checked 属性设置选中项
@@ -295,56 +309,47 @@
   :deep(.bk-input.is-simplicity) {
     &.is-focused {
       .custom-filter-search-icon {
-        color: #3a84ff;
+        color: var(--bkms-text-brand);
       }
     }
+
     &:hover:not(.is-disabled) {
       background-color: unset;
     }
+
     .bk-input--text {
-      background-color: unset;
-      &:hover,
-      &:focus {
-        background-color: unset;
-      }
+      background-color: unset !important;
     }
+
     .bk-input--suffix-icon {
       background-color: unset !important;
+
       &:hover {
         background-color: unset !important;
       }
     }
   }
+
+  /* 行高由 RecycleScroller 的 item-size 内联驱动，必须与之一致，否则虚拟滚动会错位重叠 */
   :deep(.bk-checkbox) {
-    height: 36px;
-    padding: 8px 10px 8px 12px;
-    display: inline-block;
+    height: 32px;
+    padding: 0 12px;
+
     &:hover {
-      background-color: #f5f7fa;
-      .bk-checkbox-input {
-        border-color: #3a84ff;
-        box-shadow: 0 0 0 1px #699df4;
-      }
-    }
-    align-self: start;
-    .bk-checkbox-input {
-      width: 14px;
-      height: 14px;
-      border-radius: 3px;
-      border-color: #dcdee5;
-      box-shadow: 0 0 0 1px #dcdee5;
-    }
-    .bk-checkbox-label {
-      width: calc(100% - 22px);
-      white-space: nowrap;
-      text-overflow: ellipsis;
-      overflow: hidden;
+      background-color: var(--bkms-neutral-7);
     }
   }
-  :deep(.bk-checkbox.is-checked) {
-    .bk-checkbox-label {
-      color: #3a84ff;
-    }
+
+  :deep(.bk-checkbox.is-checked .bk-checkbox-label) {
+    color: var(--bkms-brand-2);
+  }
+
+  /* 弹层宽 150px，长选项必须截断，否则换行把行高撑破、虚拟滚动错位 */
+  :deep(.bk-checkbox-label) {
+    width: calc(100% - 22px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>
 

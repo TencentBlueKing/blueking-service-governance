@@ -42,16 +42,16 @@
     >
       <Success
         class="mb-[36px]"
-        fill="#2CAF5E"
+        fill="var(--bkms-success-2)"
         height="64px"
         width="64px"
       />
-      <span class="mb-[16px] text-[24px] leading-[32px] text-[#313238]">
+      <span class="mb-[16px] text-[24px] leading-[32px] bkms-text-title">
         {{ $t('环境创建成功') }}
       </span>
       <i18n-t
         v-if="createdContext?.hasComponentRisk"
-        class="mb-[28px] max-w-[480px] text-center text-[14px] leading-[22px] text-[#4D4F56]"
+        class="mb-[28px] max-w-[480px] text-center text-[14px] leading-[22px] bkms-text-body"
         :keypath="
           createdContext.isFederation
             ? '应用使用了组件，沿用来源环境的特性环境将无法部署。可前往「{0}」确认是否都需要；来源环境是联邦集群，暂不能「独立创建」。'
@@ -70,28 +70,30 @@
       </i18n-t>
       <p
         v-else
-        class="mb-[28px] max-w-[480px] text-center text-[14px] leading-[22px] text-[#4D4F56]"
+        class="mb-[28px] max-w-[480px] text-center text-[14px] leading-[22px] bkms-text-body"
       >
         {{ $t('特性环境使用独立的配置文件、环境变量，不继承来源环境的配置。') }}
       </p>
-      <div class="mb-[28px] w-full max-w-[480px] bg-[#F5F7FA] px-[16px] py-[12px] text-left text-[14px] leading-[22px]">
+      <div
+        class="mb-[28px] w-full max-w-[480px] rounded-bkms-card bkms-bg-page px-[16px] py-[12px] text-left text-[14px] leading-[22px]"
+      >
         <div>
-          <span class="text-[#63656E]">{{ $t('环境展示名称') }}：</span>
-          <span class="text-[#313238]">{{ createdEnv.displayName || createdEnv.name }}</span>
+          <span class="bkms-text-body">{{ $t('环境展示名称') }}：</span>
+          <span class="bkms-text-title">{{ createdEnv.displayName || createdEnv.name }}</span>
         </div>
         <div>
-          <span class="text-[#63656E]">{{ $t('命名空间') }}：</span>
-          <span class="text-[#313238]">{{ createdEnv.cluster?.namespace || '--' }}</span>
+          <span class="bkms-text-body">{{ $t('命名空间') }}：</span>
+          <span class="bkms-text-title">{{ createdEnv.cluster?.namespace || '--' }}</span>
           <span
             v-if="createdContext?.nsType === 'shared'"
-            class="ml-[8px] text-[#979BA5]"
+            class="ml-[8px] bkms-text-secondary"
           >
             {{ $t('（与来源环境共用）') }}
           </span>
         </div>
         <div>
-          <span class="text-[#63656E]">{{ $t('来源环境') }}：</span>
-          <span class="text-[#313238]">{{ createdContext?.sourceEnvDisplayName || '--' }}</span>
+          <span class="bkms-text-body">{{ $t('来源环境') }}：</span>
+          <span class="bkms-text-title">{{ createdContext?.sourceEnvDisplayName || '--' }}</span>
         </div>
       </div>
       <div>
@@ -169,14 +171,14 @@
             @update:env-list="handleSourceEnvListChange"
             @update:item="handleSourceEnvChange"
           />
-          <div class="mt-[8px] text-[12px] leading-[20px] text-[#979BA5]">
+          <div class="mt-[8px] text-[12px] leading-[20px] bkms-text-secondary">
             {{ $t('沿用来源环境的集群和环境分类。应用配置不会复制，新环境使用应用的默认配置。') }}
           </div>
         </Form.FormItem>
 
         <div
           v-if="componentLoadState === 'loading'"
-          class="mb-[12px] text-[12px] leading-[20px] text-[#979BA5]"
+          class="mb-[12px] text-[12px] leading-[20px] bkms-text-secondary"
           role="status"
         >
           {{ $t('正在获取应用组件信息...') }}
@@ -219,23 +221,23 @@
             <AngleDownLine
               class="ml-[4px] transition-transform duration-200"
               :class="{ 'rotate-180': !showAdvancedSettings }"
-              fill="#3A84FF"
+              fill="var(--bkms-brand-2)"
               height="12px"
               width="12px"
             />
           </Button>
           <span
             v-if="!showAdvancedSettings"
-            class="ml-[12px] text-[12px] text-[#979BA5]"
+            class="ml-[12px] text-[12px] bkms-text-secondary"
           >
             {{ $t('命名空间') }}：{{ namespaceTypeText }}
           </span>
         </div>
         <div
           v-if="showAdvancedSettings"
-          class="mt-[12px] rounded-[2px] bg-[#F5F7FA] px-[16px] py-[12px]"
+          class="mt-[12px] rounded-bkms-card bkms-bg-page px-[16px] py-[12px]"
         >
-          <div class="mb-[10px] text-[12px] text-[#313238]">{{ $t('命名空间') }}</div>
+          <div class="mb-[10px] text-[12px] bkms-text-title">{{ $t('命名空间') }}</div>
           <Radio.Group
             v-model="formModel.nsType"
             class="flex w-full flex-col gap-[8px]"
@@ -248,51 +250,55 @@
               class="block w-full"
             >
               <Radio
-                class="namespace-option !m-0 !h-auto !flex w-full items-start rounded-[2px] border border-solid px-[16px] py-[8px]"
+                class="namespace-option !m-0 !h-auto !flex w-full items-start rounded-bkms-control border border-solid px-[16px] py-[8px]"
                 :class="[
-                  formModel.nsType === 'independent' ? 'border-[#3A84FF] bg-[#F0F5FF]' : 'border-[#DCDEE5] bg-white',
+                  formModel.nsType === 'independent'
+                    ? 'bkms-line-active bkms-bg-brand-soft'
+                    : 'bkms-line-default bkms-bg-card',
                   { 'cursor-not-allowed opacity-60': isSourceFederationEnv },
                 ]"
                 :disabled="isSourceFederationEnv"
                 label="independent"
               >
                 <span class="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-[8px] leading-[20px]">
-                  <span class="shrink-0 text-[#4D4F56]">{{ $t('独立创建') }}</span>
-                  <span class="text-[12px] leading-[20px] text-[#979BA5]">
+                  <span class="shrink-0 bkms-text-body">{{ $t('独立创建') }}</span>
+                  <span class="text-[12px] leading-[20px] bkms-text-secondary">
                     {{ $t('独占命名空间，资源完全隔离，适合使用组件等场景。') }}
                   </span>
                 </span>
               </Radio>
             </div>
             <Radio
-              class="namespace-option !m-0 !h-auto !flex w-full items-start rounded-[2px] border border-solid px-[16px] py-[8px]"
-              :class="formModel.nsType === 'shared' ? 'border-[#3A84FF] bg-[#F0F5FF]' : 'border-[#DCDEE5] bg-white'"
+              class="namespace-option !m-0 !h-auto !flex w-full items-start rounded-bkms-control border border-solid px-[16px] py-[8px]"
+              :class="
+                formModel.nsType === 'shared' ? 'bkms-line-active bkms-bg-brand-soft' : 'bkms-line-default bkms-bg-card'
+              "
               label="shared"
             >
               <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-[8px] leading-[20px]">
-                <span class="shrink-0 text-[#4D4F56]">
+                <span class="shrink-0 bkms-text-body">
                   {{ $t('沿用来源环境') }}
                 </span>
-                <span class="text-[12px] leading-[20px] text-[#979BA5]">
+                <span class="text-[12px] leading-[20px] bkms-text-secondary">
                   {{ $t('不新建命名空间，与来源环境共用，不支持使用组件。') }}
                 </span>
               </span>
             </Radio>
             <div
               v-if="requiresComponentRiskConfirmation"
-              class="flex items-start gap-[6px] rounded-[2px] border border-solid border-[#FFD2D2] bg-[#FFF2F2] px-[12px] py-[10px]"
+              class="flex items-start gap-[6px] rounded-bkms-base border border-solid border-bkms-danger-5 bkms-bg-danger-soft px-[12px] py-[10px]"
               role="alert"
             >
               <Error
-                class="mt-[2px] h-[16px] w-[16px] shrink-0 rounded-full bg-[#EA3636]"
-                fill="#FFFFFF"
+                class="mt-[2px] h-[16px] w-[16px] shrink-0 rounded-bkms-full bg-bkms-danger-2"
+                fill="var(--bkms-neutral-10)"
                 height="14px"
                 width="14px"
               />
               <div class="min-w-0 flex-1 text-[12px] leading-[20px]">
-                <p class="break-words text-[#EA3636]">{{ componentRiskMessage }}</p>
+                <p class="break-words text-bkms-danger-2">{{ componentRiskMessage }}</p>
                 <i18n-t
-                  class="mt-[4px] text-[#63656E]"
+                  class="mt-[4px] bkms-text-body"
                   :keypath="
                     isSourceFederationEnv
                       ? '组件需要部署在独立的命名空间，共用会与来源环境冲突。可前往「{0}」确认是否都需要；来源环境是联邦集群，暂不能「独立创建」。'
@@ -318,9 +324,9 @@
                     {{ $t('独立创建') }}
                   </Button>
                 </i18n-t>
-                <div class="mt-[10px] border-t border-dashed border-[#FFD2D2] pt-[8px]">
+                <div class="mt-[10px] border-t border-dashed border-bkms-danger-5 pt-[8px]">
                   <Checkbox v-model="formModel.riskAcknowledged">
-                    <span class="whitespace-normal text-[12px] text-[#313238]">
+                    <span class="whitespace-normal text-[12px] bkms-text-title">
                       {{ $t('我已知晓风险，仍要沿用来源环境创建') }}
                     </span>
                   </Checkbox>
@@ -726,7 +732,7 @@
 
 <style scoped>
   .namespace-option:not(.is-disabled):hover {
-    border-color: #3a84ff;
+    border-color: var(--bkms-line-active);
   }
 
   .namespace-option :deep(.bk-radio-input) {

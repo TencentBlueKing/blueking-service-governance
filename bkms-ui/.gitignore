@@ -20,3 +20,16 @@ pre-*-bkcodeai
 .env.tenant
 .env.test
 tsconfig.tsbuildinfo
+
+# 主题工具链产物（theme-codemod / theme-lint 脚本可重建）
+scripts/theme-codemod/reports/*
+scripts/theme-lint/reports/*
+
+# lint 缓存
+.stylelintcache
+.eslintcache
+
+# 组件预览自动生成产物（scripts/component-preview 可重建）；目录内只有同名类型声明需入库
+src/pages/designer/generated/*
+!src/pages/designer/generated/component-catalog.d.ts
+!src/pages/designer/generated/api-mock.json.d.ts

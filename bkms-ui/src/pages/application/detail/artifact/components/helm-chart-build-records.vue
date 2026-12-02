@@ -229,10 +229,10 @@
 
   type statusType = 'FAILED' | 'RUNNING' | 'SUCCED' | 'UNKNOWN';
   const statusColor: Record<statusType, string> = {
-    RUNNING: 'text-[#3d86ff]',
-    SUCCED: 'text-[#30b061]',
-    FAILED: 'text-[#ec4343]',
-    UNKNOWN: 'text-[#ffb848]',
+    RUNNING: 'text-bkms-brand-3',
+    SUCCED: 'text-bkms-success-2',
+    FAILED: 'text-bkms-danger-2',
+    UNKNOWN: 'text-bkms-warning-alt',
   };
   const failedStatus = ['failed', 'pollingBroken'];
 

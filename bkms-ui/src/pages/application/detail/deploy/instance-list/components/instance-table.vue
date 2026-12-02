@@ -23,18 +23,18 @@
     <div
       v-if="showEnvHeader && mode === 'multiEnv'"
       :class="[
-        'env-header flex items-center gap-[8px] h-[42px] px-[16px] bg-[#f5f7fa] cursor-pointer',
+        'env-header flex items-center gap-[8px] h-[42px] px-[16px] bkms-bg-page cursor-pointer',
         { collapsed: isCollapsed },
       ]"
       @click="toggleCollapse"
     >
       <RightShape
-        :class="['text-[#979ba5] text-[14px] transition-transform duration-200', { 'rotate-90': !isCollapsed }]"
+        :class="['bkms-text-secondary text-[14px] transition-transform duration-200', { 'rotate-90': !isCollapsed }]"
       />
-      <span class="font-medium text-[#313238]">{{ envDisplayName }}</span>
+      <span class="font-medium bkms-text-title">{{ envDisplayName }}</span>
       <Tag
         v-if="isFeatureEnv"
-        class="bg-[#E2F5F7] text-[#3A9EAA]"
+        class="bg-bkms-cyan-6 text-bkms-cyan-2"
       >
         {{ $t('特性') }}
       </Tag>
@@ -85,7 +85,7 @@
         <template #prepend>
           <div
             v-if="mode === 'single' && hasSelection"
-            class="flex items-center justify-center h-[30px] bg-[#ebecf0] text-[12px]"
+            class="flex items-center justify-center h-[30px] bg-bkms-neutral-6 text-[12px]"
           >
             <template v-if="isCrossPageSelection">
               <i18n-t keypath="已跨页全选 “{0}” 条，">
@@ -147,7 +147,7 @@
               >
                 <AngleDownLine
                   :class="[
-                    'ml-[8px] mt-[4px] text-[#979ba5] text-[12px] cursor-pointer transition-transform duration-200',
+                    'ml-[8px] mt-[4px] bkms-text-secondary text-[12px] cursor-pointer transition-transform duration-200',
                     { 'rotate-180': isDropdownOpen },
                   ]"
                 />
@@ -246,22 +246,22 @@
                       :icon="isPolarisHealthy(row) ? 'normal' : 'abnormal'"
                       :size="12"
                     />
-                    <span class="!border-b-[1px] !border-[#AFAFAF] !border-dashed">
+                    <span class="!border-b-[1px] !border-bkms-neutral-6 !border-dashed">
                       {{ isPolarisHealthy(row) ? 'Healthy' : 'UnHealthy' }}
                     </span>
                   </div>
                   <template #content>
                     <div class="px-[4px] min-w-[500px]">
                       <div class="mb-[12px] flex items-center text-[14px] whitespace-nowrap">
-                        <span class="font-bold text-[#313238] shrink-0">{{ $t('北极星健康状态') }}</span>
+                        <span class="font-bold bkms-text-title shrink-0">{{ $t('北极星健康状态') }}</span>
                         <span
-                          class="text-[#979BA5] ml-[12px] truncate"
+                          class="bkms-text-secondary ml-[12px] truncate"
                           :title="row.id"
                         >
                           {{ row.id }}
                         </span>
                       </div>
-                      <div class="text-[12px] text-[#4D4F56] mb-[12px]">
+                      <div class="text-[12px] bkms-text-body mb-[12px]">
                         <i class="bkms-icon bkms-icon-circle-info text-[14px] mr-[4px]"></i>
                         {{ $t('数据有 15s 左右延迟') }}
                       </div>
@@ -355,13 +355,13 @@
             <span
               v-else
               v-bk-tooltips="$t('实例是否可以接收流量')"
-              class="border-b border-dashed border-[#979ba5]"
+              class="border-b border-dashed border-b-bkms-neutral-3"
             >
               {{ $t('就绪') }}
             </span>
           </template>
           <template #default="{ row }: { row: AppInstanceOutputObj }">
-            <span :class="row.isHealthy ? 'text-[#2DCB56]' : 'text-[#FF9C01]'">
+            <span :class="row.isHealthy ? 'text-bkms-success-2' : 'text-bkms-warning-2'">
               {{ row.isHealthy ? $t('是') : $t('否') }}
             </span>
           </template>
@@ -416,14 +416,14 @@
               <template #content>
                 <div class="w-full min-w-0 px-[4px]">
                   <div class="mb-[12px] flex items-center text-[14px] whitespace-nowrap">
-                    <span class="font-bold text-[#313238] shrink-0">{{ $t('热更新') }}</span>
+                    <span class="font-bold bkms-text-title shrink-0">{{ $t('热更新') }}</span>
                     <span
-                      class="text-[#979BA5] text-[12px] ml-[10px] truncate"
+                      class="bkms-text-secondary text-[12px] ml-[10px] truncate"
                       :title="row.id"
                       >{{ row.id }}</span
                     >
                   </div>
-                  <div class="text-[12px] text-[#4D4F56] mb-[12px]">
+                  <div class="text-[12px] bkms-text-body mb-[12px]">
                     <i class="bkms-icon bkms-icon-circle-info text-[14px] mr-[4px]"></i>
                     {{ $t('展示该实例最近一次通过 bkms-cli 的热更新概要') }}
                   </div>
@@ -438,7 +438,7 @@
                       >
                         <span>{{ row.latestPublish.binaryName }}</span>
                         <Copy
-                          class="shrink-0 cursor-pointer text-[#3A84FF] opacity-0 transition group-hover:opacity-100"
+                          class="shrink-0 cursor-pointer bkms-text-brand opacity-0 transition group-hover:opacity-100"
                           :title="$t('复制')"
                           @click.stop="copyText(row.latestPublish.binaryName)"
                         />
@@ -457,11 +457,11 @@
                         theme="dark"
                       >
                         <div class="group inline-flex items-center gap-[4px]">
-                          <span class="cursor-pointer border-b border-dashed border-[#979ba5]">
+                          <span class="cursor-pointer border-b border-dashed border-b-bkms-neutral-3">
                             {{ row.latestPublish.md5.slice(0, 8) }}
                           </span>
                           <Copy
-                            class="shrink-0 cursor-pointer text-[#3A84FF] opacity-0 transition group-hover:opacity-100"
+                            class="shrink-0 cursor-pointer bkms-text-brand opacity-0 transition group-hover:opacity-100"
                             :title="$t('复制')"
                             @click.stop="copyText(row.latestPublish.md5)"
                           />
@@ -513,7 +513,7 @@
                         <div class="group flex min-w-0 items-center gap-[4px]">
                           <span class="block min-w-0 truncate">{{ row.latestPublish.message }}</span>
                           <Copy
-                            class="shrink-0 cursor-pointer text-[#3A84FF] opacity-0 transition group-hover:opacity-100"
+                            class="shrink-0 cursor-pointer bkms-text-brand opacity-0 transition group-hover:opacity-100"
                             :title="$t('复制')"
                             @click.stop="copyText(row.latestPublish.message)"
                           />
@@ -542,7 +542,7 @@
               v-if="getResourceText(row.resources)"
               placement="top"
             >
-              <span class="cursor-default border-b border-dashed border-[#979BA5]">{{
+              <span class="cursor-default border-b border-dashed border-b-bkms-neutral-3">{{
                 getResourceText(row.resources)
               }}</span>
               <template #content>
@@ -1020,16 +1020,20 @@
     envName: () => props.envName,
   });
 
-  const displayPagination = computed(() => ({
-    current: paginationInternal.value.current,
-    count: displayTotal.value,
-    limit: paginationInternal.value.limit,
-    remote: true,
-    limitList: [10, 20, 50, 100],
-    showLimit: true,
-    showTotalCount: true,
-    align: 'right' as const,
-  }));
+  const displayPagination = computed(() =>
+    displayTotal.value > 0
+      ? {
+          current: paginationInternal.value.current,
+          count: displayTotal.value,
+          limit: paginationInternal.value.limit,
+          remote: true,
+          limitList: [10, 20, 50, 100],
+          showLimit: true,
+          showTotalCount: true,
+          align: 'right' as const,
+        }
+      : undefined,
+  );
 
   // 空状态处理
   const emptyFilters = ref([]);
@@ -1210,7 +1214,7 @@
 
 <style lang="postcss" scoped>
   :deep(.publish-nested-popover.bk-popover.bk-pop2-content .bk-pop2-arrow) {
-    background-color: #26323d !important;
+    background-color: var(--bkms-mask) !important;
   }
 
   .fail-reason-item :deep(> div:last-child) {
@@ -1224,18 +1228,19 @@
     width: 24px;
     height: 24px;
     font-size: 16px;
-    color: #979ba5;
+    color: var(--bkms-neutral-3);
     cursor: pointer;
-    border-radius: 2px;
+    border-radius: var(--bkms-radius-control);
 
     &:hover {
-      color: #3a84ff;
-      background-color: #f0f1f5;
+      color: var(--bkms-brand-2);
+      background-color: var(--bkms-neutral-6);
     }
   }
 
-  .is-disabled {
-    color: #c4c6cc;
+  /* 只约束下拉禁用项。裸写 .is-disabled 会落到 text Button 根节点，盖掉 Brand/失效规范色 */
+  :deep(.bk-dropdown-item.is-disabled) {
+    color: var(--bkms-text-disabled);
     cursor: not-allowed;
   }
 
@@ -1250,7 +1255,7 @@
     display: none !important;
     margin-left: 4px;
     vertical-align: -3px;
-    color: #3a84ff;
+    color: var(--bkms-brand-2);
     cursor: pointer;
   }
 
@@ -1271,7 +1276,7 @@
     line-height: 20px;
 
     .cell-label {
-      color: #979ba5;
+      color: var(--bkms-neutral-3);
       text-align: right;
     }
 
@@ -1302,25 +1307,26 @@
 
   .publish-status-text {
     line-height: 16px;
-    border-bottom: 1px dashed #979ba5;
+    border-bottom: 1px dashed var(--bkms-neutral-3);
   }
 
-  .env-instance-table:first-child {
-    .env-header {
-      border-top: 1px solid #e8eaec;
-    }
-  }
   .env-header {
-    border: 1px solid #e8eaec;
+    border: 1px solid var(--bkms-line-default);
     border-top: none;
     border-bottom: none;
 
     &.collapsed {
-      border-bottom: 1px solid #e8eaec;
+      border-bottom: 1px solid var(--bkms-line-default);
     }
 
     &:hover {
-      background-color: #eaebf0;
+      background-color: var(--bkms-neutral-6);
+    }
+  }
+
+  .env-instance-table:first-child {
+    .env-header {
+      border-top: 1px solid var(--bkms-line-default);
     }
   }
 
@@ -1350,16 +1356,19 @@
 
     :deep(.bk-table) {
       border: none;
-      border-radius: 0;
+      border-radius: var(--bkms-radius-none);
     }
+
     :deep(.bk-table-head) {
       th {
-        background-color: #fafbfd;
+        background-color: var(--bkms-neutral-8);
       }
     }
+
     :deep(.bk-vxe-table-pagination-wrapper) {
       padding: 5px 16px;
     }
+
     :deep([class~='vxe-table--body-prepend-wrapper']) {
       border: none;
     }

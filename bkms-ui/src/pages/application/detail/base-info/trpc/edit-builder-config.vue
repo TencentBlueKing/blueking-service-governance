@@ -153,7 +153,7 @@
               :label="$t('高级命令')"
             >
               <ToggleCard
-                class="bg-[#fff] rounded-[2px] border-[1px] border-[#e5e5e5]"
+                class="bkms-bg-card rounded-bkms-card border-[1px] bkms-line-light"
                 content-class="p-[16px]"
                 :model-value="false"
                 type="normal"
@@ -164,7 +164,7 @@
                 </template>
                 <div class="mb-[24px] last:mb-0">
                   <div class="flex items-center gap-[8px] mb-[8px]">
-                    <span class="text-[14px] text-[#313238]">{{ $t('编译前置命令') }}</span>
+                    <span class="text-[14px] bkms-text-title">{{ $t('编译前置命令') }}</span>
                     <Tag :theme="requiresBuilderImage ? 'info' : 'success'">{{
                       requiresBuilderImage ? $t('builder 阶段') : $t('runner 阶段')
                     }}</Tag>
@@ -178,7 +178,7 @@
                 </div>
                 <div class="mb-[24px] last:mb-0">
                   <div class="flex items-center gap-[8px] mb-[8px]">
-                    <span class="text-[14px] text-[#313238]">{{ $t('编译命令') }}</span>
+                    <span class="text-[14px] bkms-text-title">{{ $t('编译命令') }}</span>
                     <Tag :theme="requiresBuilderImage ? 'info' : 'success'">{{
                       requiresBuilderImage ? $t('builder 阶段') : $t('runner 阶段')
                     }}</Tag>
@@ -200,7 +200,7 @@
                   class="mb-[24px] last:mb-0"
                 >
                   <div class="flex items-center gap-[8px] mb-[8px]">
-                    <span class="text-[14px] text-[#313238]">{{ $t('打包额外文件') }}</span>
+                    <span class="text-[14px] bkms-text-title">{{ $t('打包额外文件') }}</span>
                     <Tag theme="success">{{ $t('runner 阶段') }}</Tag>
                   </div>
                   <Input
@@ -209,7 +209,7 @@
                     :rows="4"
                     type="textarea"
                   />
-                  <p class="mt-[4px] leading-[20px] text-[#c4c6cc]">
+                  <p class="mt-[4px] leading-[20px] text-bkms-navy-5">
                     {{
                       $t(
                         '文件会按相对路径打包到运行镜像的 /app 目录，例如 data/privatekey.pem 打包后为 /app/data/privatekey.pem。',
@@ -219,7 +219,7 @@
                 </div>
                 <div class="mb-[24px] last:mb-0">
                   <div class="flex items-center gap-[8px] mb-[8px]">
-                    <span class="text-[14px] text-[#313238]">{{ $t('运行环境命令') }}</span>
+                    <span class="text-[14px] bkms-text-title">{{ $t('运行环境命令') }}</span>
                     <Tag theme="success">{{ $t('runner 阶段') }}</Tag>
                   </div>
                   <Input
@@ -231,7 +231,7 @@
                 </div>
                 <div class="mb-[24px] last:mb-0">
                   <div class="flex items-center gap-[8px] mb-[8px]">
-                    <span class="text-[14px] text-[#313238]">{{ $t('镜像入口命令') }}</span>
+                    <span class="text-[14px] bkms-text-title">{{ $t('镜像入口命令') }}</span>
                     <Tag theme="success">{{ $t('runner 阶段') }}</Tag>
                   </div>
                   <Input
@@ -240,7 +240,7 @@
                     :rows="4"
                     type="textarea"
                   />
-                  <p class="mt-[4px] leading-[20px] text-[#c4c6cc]">
+                  <p class="mt-[4px] leading-[20px] text-bkms-navy-5">
                     {{ $t('写入镜像的默认启动方式（ENTRYPOINT），构建时固化到镜像中。部署时可被「运行命令」覆盖') }}
                   </p>
                 </div>
@@ -274,7 +274,7 @@
               :workspace="spaceStore.currentSpace"
               @update:model-value="getParamsData"
             />
-            <div class="text-[12px] text-[#979ba5]">
+            <div class="text-[12px] bkms-text-secondary">
               {{ $t('需要保证流水线会将构建的镜像推送到当前空间的镜像仓库下') }}
               <Button
                 text
@@ -293,7 +293,7 @@
           >
             <div
               v-bkloading="{ loading: paramsLoading }"
-              class="bg-[#F5F7FA] px-[24px] pt-[16px]"
+              class="bkms-bg-page rounded-bkms-card px-[24px] pt-[16px]"
             >
               <PipelineParamsForm
                 ref="pipelineParamsRef"
@@ -301,13 +301,13 @@
               />
             </div>
           </Form.FormItem>
-          <Exception
+          <BkmsException
             v-else
             :description="builderData.pipelineBuildConfig?.pipelineID ? $t('流水线无参数配置') : $t('请先选择流水线')"
             scene="part"
             type="empty"
           >
-          </Exception>
+          </BkmsException>
           <!-- 流水线-推荐版本号 -->
           <TagConfigForm
             v-model="tagConfig"
@@ -345,7 +345,7 @@
 <script lang="ts" setup>
   import { computed, nextTick, ref, watch } from 'vue';
 
-  import { Button, Exception, Form, Input, Sideslider, Tag } from 'bkui-vue';
+  import { Button, Form, Input, Sideslider, Tag } from 'bkui-vue';
   import { Share } from 'bkui-vue/lib/icon';
   import { cloneDeep } from 'lodash-es';
   import { useI18n } from 'vue-i18n';

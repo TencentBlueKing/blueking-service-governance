@@ -17,7 +17,7 @@
 -->
 
 <template>
-  <div :class="['leading-[22px] text-[12px] rounded-[2px] border-[1px] px-[5px] w-fit', theme]">
+  <div :class="['leading-[22px] text-[12px] rounded-bkms-tag border-[1px] px-[5px] w-fit', theme]">
     <slot></slot>
   </div>
 </template>
@@ -35,28 +35,32 @@
 
 <style lang="postcss" scoped>
   .default {
-    background-color: #fafbfd;
-    color: #4d4f56;
-    border-color: #dcdee5;
+    color: var(--bkms-text-body);
+    background-color: var(--bkms-bg-subtle);
+    border-color: var(--bkms-line-default);
   }
+
   .success {
-    background-color: #daf6e5;
-    color: #299e56;
-    border-color: #a1e3ba;
+    color: var(--bkms-success-2);
+    background-color: var(--bkms-bg-success);
+    border-color: var(--bkms-success-4);
   }
+
   .danger {
-    background-color: #fbe9e7;
-    color: #e02020;
-    border-color: #e02020;
+    color: var(--bkms-danger-2);
+    background-color: var(--bkms-bg-danger);
+    border-color: var(--bkms-line-danger);
   }
+
   .warning {
-    background-color: #fdf6e5;
-    color: #e02020;
-    border-color: #e02020;
+    color: var(--bkms-danger-2);
+    background-color: var(--bkms-bg-warning-soft);
+    border-color: var(--bkms-line-danger);
   }
+
   .info {
-    background-color: #e8f8ff;
-    color: #0052d9;
-    border-color: #a1e3ba;
+    color: var(--bkms-text-brand);
+    background-color: var(--bkms-bg-active);
+    border-color: var(--bkms-success-4);
   }
 </style>

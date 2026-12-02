@@ -53,18 +53,18 @@
           <div
             v-for="group in 2"
             :key="group"
-            class="overflow-hidden rounded-[2px] bg-[#fff] shadow-[0_2px_4px_0_#1919290d]"
+            class="overflow-hidden rounded-bkms-card bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
           >
-            <div class="flex h-[42px] items-center bg-[#f0f1f5] px-[16px]">
+            <div class="flex h-[42px] items-center bg-bkms-neutral-6 px-[16px]">
               <Layout.shape
                 height="20px"
                 type="rect"
                 width="96px"
               />
             </div>
-            <div class="bg-[#fff] px-[16px]">
+            <div class="bkms-bg-card px-[16px]">
               <div
-                class="grid min-h-[44px] items-center gap-[24px] border-b border-[#f0f1f5]"
+                class="grid min-h-[44px] items-center gap-[24px] border-b bkms-line-light"
                 :style="skeletonTableStyle"
               >
                 <Layout.shape
@@ -78,7 +78,7 @@
               <div
                 v-for="(row, rowIndex) in skeletonRowWidths"
                 :key="`row-${group}-${rowIndex}`"
-                class="grid min-h-[42px] items-center gap-[24px] border-b border-[#f0f1f5]"
+                class="grid min-h-[42px] items-center gap-[24px] border-b bkms-line-light"
                 :style="skeletonTableStyle"
               >
                 <Layout.shape
@@ -135,11 +135,11 @@
           :is="group.label ? BkmsContent : 'div'"
           v-for="group in templateGroups"
           :key="group.key"
-          class="framework-template-card rounded-[2px] bg-[#fff]"
+          class="framework-template-card rounded-bkms-card bkms-bg-card"
           :collapsible="Boolean(group.label)"
           :title="group.label"
         >
-          <div class="bg-[#fff]">
+          <div class="bkms-bg-card">
             <Table
               v-bkloading="{ loading, zIndex: 8 }"
               :class="{ 'framework-template-table': Boolean(group.label) }"
@@ -170,7 +170,7 @@
                     </span>
                     <Tag
                       v-if="row.source === 'platform'"
-                      class="!bg-[#F0F1F5] !text-[#63656E] shrink-0"
+                      class="!bg-bkms-neutral-6 !text-bkms-neutral-2 shrink-0"
                       size="small"
                     >
                       {{ $t('内置') }}
@@ -544,22 +544,22 @@
 
 <style lang="postcss" scoped>
   .framework-template-card {
-    box-shadow: 0 2px 4px 0 #1919290d;
+    box-shadow: 0 2px 4px 0 var(--bkms-shadow-card);
   }
 
   :deep(.bkms-content-title) {
     height: 42px;
-    background-color: #eaebf0;
+    background-color: var(--bkms-bg-title);
   }
 
   /* 表头：背景白色 + 默认文字颜色（与「应用默认配置」卡片表格一致） */
   :deep(.framework-template-table .vxe-header--column) {
-    color: #4d4f56;
-    background-color: #fff;
+    color: var(--bkms-text-body);
+    background-color: var(--bkms-bg-card);
   }
 
   /* 表格正文：默认文字颜色 */
   :deep(.framework-template-table .vxe-body--column .vxe-cell) {
-    color: #4d4f56;
+    color: var(--bkms-text-body);
   }
 </style>

@@ -19,7 +19,7 @@
 <template>
   <div class="flex h-full min-h-0 flex-col">
     <FlexRow
-      class="mb-[16px] flex-shrink-0 bg-[#EAEBF0] px-[12px] py-[8px] shadow-[0_2px_4px_0_#0000001a]"
+      class="mb-[16px] flex-shrink-0 bkms-filter-bar px-[12px] py-[8px] shadow-[0_2px_4px_0_var(--bkms-shadow-hover)]"
       rclass="flex items-center gap-[8px]"
     >
       <template #left>
@@ -34,13 +34,13 @@
       </template>
       <template #right>
         <i
-          class="bkms-icon bkms-icon-full-screen text-[16px] bg-[#fafbfd] cursor-pointer p-[4px] rounded-[4px] hover:text-[#3A84FF]"
+          class="bkms-icon bkms-icon-full-screen text-[16px] bkms-bg-subtle cursor-pointer p-[4px] rounded-bkms-base hover:bkms-text-brand"
           @click="handleFullScreen"
         ></i>
         <a
           v-if="standaloneMonitorUrl"
           :aria-label="$t('在新标签页打开')"
-          class="bkms-icon bkms-icon-jump-link text-[16px] bg-[#fafbfd] cursor-pointer p-[4px] rounded-[4px] hover:text-[#3A84FF]"
+          class="bkms-icon bkms-icon-jump-link text-[16px] bg-bkms-neutral-8 cursor-pointer p-[4px] rounded-bkms-base hover:bkms-text-brand"
           :href="standaloneMonitorUrl"
           rel="noopener noreferrer"
           target="_blank"
@@ -49,7 +49,7 @@
     </FlexRow>
     <div
       ref="iframeContainerRef"
-      class="min-h-0 flex-1 bg-white"
+      class="min-h-0 flex-1 bkms-bg-card"
     >
       <MonitorIframe
         v-if="isIframeMounted"
@@ -57,18 +57,15 @@
         :url="iframeUrl"
         @route-change="handleRouteChange"
       />
-      <Exception
+      <BkmsException
         v-else-if="apmConfigMissing"
         class="large-exception"
         scene="part"
         type="empty"
       >
-        <template #type>
-          <img src="/empty.svg" />
-        </template>
         <template #description>
-          <div class="text-[#313238] text-[24px]">{{ $t('尚未开启观测功能') }}</div>
-          <div class="text-[#4D4F56] text-[14px] leading-[22px] mt-[16px]">
+          <div class="bkms-text-title text-[24px]">{{ $t('尚未开启观测功能') }}</div>
+          <div class="bkms-text-body text-[14px] leading-[22px] mt-[16px]">
             {{
               $t(
                 appDetailStore.appDetail?.framework === 'blank'
@@ -84,18 +81,15 @@
         >
           {{ $t('查看配置指引') }}
         </Button>
-      </Exception>
-      <Exception
+      </BkmsException>
+      <BkmsException
         v-else
         class="large-exception"
         scene="part"
         type="empty"
       >
-        <template #type>
-          <img src="/empty.svg" />
-        </template>
         <template #description>
-          <div class="text-[#4D4F56] text-[14px] leading-[22px]">{{ $t('当前环境未创建 APM 实例') }}</div>
+          <div class="bkms-text-body text-[14px] leading-[22px]">{{ $t('当前环境未创建 APM 实例') }}</div>
         </template>
         <Button
           theme="primary"
@@ -103,14 +97,14 @@
         >
           {{ $t('去创建') }}
         </Button>
-      </Exception>
+      </BkmsException>
     </div>
   </div>
 </template>
 <script lang="ts" setup>
   import { computed, nextTick, ref, watch } from 'vue';
 
-  import { Button, Exception } from 'bkui-vue';
+  import { Button } from 'bkui-vue';
   import { useRoute, useRouter } from 'vue-router';
   import { GetEnvApmOutput } from '~/@types/v1/bkintegrations-bkmonitor';
   import { ApiServerService } from '~/api/modules/bkmsserver';

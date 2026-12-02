@@ -63,12 +63,12 @@
         <!-- Trpc 应用 -->
         <div
           v-if="isTrpcApp"
-          class="flex-1 flex select-group rounded-[2px] overflow-hidden"
+          class="flex-1 flex select-group rounded-bkms-field overflow-hidden"
         >
           <Select
             ref="commandMethodSelectRef"
             v-model="commandMethod"
-            class="w-[180px] rounded-none"
+            class="w-[180px] rounded-bkms-none"
             :clearable="false"
           >
             <Select.Option
@@ -144,8 +144,8 @@
                 @click="handleFormat(editor)"
               >
                 <template #icon>
-                  <span class="bkms-icon bkms-icon-angle-left text-[12px] text-[#979BA5]"></span>
-                  <span class="bkms-icon bkms-icon-angle-right text-[12px] text-[#979BA5]"></span>
+                  <span class="bkms-icon bkms-icon-angle-left text-[12px] bkms-text-secondary"></span>
+                  <span class="bkms-icon bkms-icon-angle-right text-[12px] bkms-text-secondary"></span>
                 </template>
               </IconButton>
             </template>
@@ -198,7 +198,7 @@
                 <span v-if="row.key">{{ row.key }}</span>
                 <span
                   v-else
-                  class="text-[#C4C6CC]"
+                  class="text-bkms-navy-5"
                   >{{ $t('请输入') }}</span
                 >
               </template>
@@ -218,7 +218,7 @@
                 <span v-if="row.value">{{ row.value }}</span>
                 <span
                   v-else
-                  class="text-[#C4C6CC]"
+                  class="text-bkms-navy-5"
                   >{{ $t('请输入') }}</span
                 >
               </template>
@@ -233,7 +233,7 @@
                   text
                   @click="handleAdd()"
                 >
-                  <i class="bkms-icon bkms-icon-plus-circle-shape text-[#979BA5] text-[14px] mr-[10px]"></i>
+                  <i class="bkms-icon bkms-icon-plus-circle-shape bkms-text-secondary text-[14px] mr-[10px]"></i>
                 </Button>
                 <Button
                   :disabled="tableData.length === 1"
@@ -244,7 +244,7 @@
                   <i
                     :class="[
                       'bkms-icon bkms-icon-minus-circle-shape text-[14px]',
-                      { 'text-[#979BA5]': tableData.length !== 1 },
+                      { 'bkms-text-secondary': tableData.length !== 1 },
                     ]"
                   >
                   </i>
@@ -279,8 +279,7 @@
           <template #label>
             {{ $t('执行成功') }}
             <Tag
-              class="px-[8px]"
-              radius="8px"
+              class="px-[8px] rounded-bkms-tag"
               size="small"
               :theme="responseType === 'success' ? 'info' : ''"
             >
@@ -295,8 +294,7 @@
           <template #label>
             {{ $t('执行失败') }}
             <Tag
-              class="px-[8px]"
-              radius="8px"
+              class="px-[8px] rounded-bkms-tag"
               size="small"
               :theme="responseType === 'failed' ? 'danger' : ''"
             >
@@ -315,7 +313,7 @@
           @collapse-change="handleCollapse"
         >
           <template #aside>
-            <div class="h-full bg-[#F5F7FA] py-[8px] flex flex-col w-[160px]">
+            <div class="h-full bkms-bg-page py-[8px] flex flex-col w-[160px]">
               <div class="font-bold h-[32px] leading-[32px] shrink-0 px-[12px]">
                 {{ `${$t('实例列表')}( ${executeResult.length} )` }}
               </div>
@@ -325,8 +323,8 @@
                   :key="`${index}-${item.instanceID}`"
                   :class="[
                     'h-[32px] leading-[32px] px-[12px]',
-                    'hover:bg-[#f0f1f5] cursor-pointer',
-                    { '!bg-[#d1e8ff] text-[#3a84ff]': curInstance?.instanceID === item.instanceID },
+                    'hover:bg-bkms-neutral-6 cursor-pointer',
+                    { '!bkms-bg-active bkms-text-brand': curInstance?.instanceID === item.instanceID },
                   ]"
                   @click="handleClickInstance(item)"
                 >
@@ -349,8 +347,8 @@
                   @click="handleFormat(editor)"
                 >
                   <template #icon>
-                    <span class="bkms-icon bkms-icon-angle-left text-[12px] text-[#979BA5]"></span>
-                    <span class="bkms-icon bkms-icon-angle-right text-[12px] text-[#979BA5]"></span>
+                    <span class="bkms-icon bkms-icon-angle-left text-[12px] bkms-text-secondary"></span>
+                    <span class="bkms-icon bkms-icon-angle-right text-[12px] bkms-text-secondary"></span>
                   </template>
                 </IconButton>
               </template>
@@ -358,13 +356,13 @@
                 <div class="flex items-center">
                   <Success
                     v-if="responseType === 'success'"
-                    fill="#2CAF5E"
+                    fill="var(--bkms-success-2)"
                     height="16"
                     width="16"
                   />
                   <Close
                     v-else
-                    fill="#EA3636"
+                    fill="var(--bkms-danger-2)"
                     height="16"
                     width="16"
                   />
@@ -374,7 +372,7 @@
             </MsEditor>
           </template>
         </ResizeLayout>
-        <Exception
+        <BkmsException
           v-else
           class="mb-[50px]"
           type="empty"
@@ -382,31 +380,31 @@
           <template #title>
             <span
               v-if="responseType === 'success'"
-              class="text-[#4D4F56] text-[14px]"
+              class="bkms-text-body text-[14px]"
               >{{ $t('无执行成功的结果') }}</span
             >
             <span
               v-else
-              class="text-[#4D4F56] text-[14px]"
+              class="bkms-text-body text-[14px]"
               >{{ $t('无执行失败的结果') }}</span
             >
           </template>
-        </Exception>
+        </BkmsException>
       </Tab>
-      <Exception
+      <BkmsException
         v-else
         class="mb-[50px]"
         type="empty"
       >
         <template #title>
-          <span class="text-[#4D4F56] text-[14px]">{{ $t('执行结果为空') }}</span>
+          <span class="bkms-text-body text-[14px]">{{ $t('执行结果为空') }}</span>
         </template>
         <template #description>
-          <span class="text-[#979BA5] text-[12px]">{{
+          <span class="bkms-text-secondary text-[12px]">{{
             $t('请先选择命令，填写相应的参数，然后点击执行按钮发送请求')
           }}</span>
         </template>
-      </Exception>
+      </BkmsException>
     </ToggleCard>
     <Alert
       v-if="requestFailed"
@@ -414,8 +412,8 @@
       theme="danger"
     >
       <template #title>
-        <p class="font-bold text-[#4D4F56] mb-[4px]">{{ $t('API 请求失败') }}:</p>
-        <p class="text-[#4D4F56]">{{ `${$t('状态')}: ${requestFailed.status}` }}</p>
+        <p class="font-bold bkms-text-body mb-[4px]">{{ $t('API 请求失败') }}:</p>
+        <p class="bkms-text-body">{{ `${$t('状态')}: ${requestFailed.status}` }}</p>
         <p>{{ `${JSON.stringify(requestFailed?.error || {}, null, 2)}` }}</p>
       </template>
     </Alert>
@@ -425,7 +423,7 @@
   import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
-  import { Alert, Button, Exception, Input, OverflowTitle, Radio, ResizeLayout, Select, Tab, Tag } from 'bkui-vue';
+  import { Alert, Button, Input, OverflowTitle, Radio, ResizeLayout, Select, Tab, Tag } from 'bkui-vue';
   import { Close, Success } from 'bkui-vue/lib/icon';
   import * as monaco from 'monaco-editor';
   import {
@@ -841,13 +839,16 @@
   :deep(.bk-tab-content) {
     padding: 8px 0 !important;
   }
+
   :deep(.bk-resize-layout-aside) {
     border: 0;
   }
+
   :deep(.is-collapsed .bk-resize-layout-main) {
     padding-left: 20px;
   }
+
   :deep(.select-group .bk-input) {
-    border-radius: 0;
+    border-radius: var(--bkms-radius-none);
   }
 </style>

@@ -17,20 +17,20 @@
 -->
 
 <template>
-  <div class="rounded-[2px] border border-[#F9D090] bg-[#FDF4E8] px-[12px]">
+  <div class="rounded-bkms-card border border-bkms-warning-4 bkms-bg-warning-soft px-[12px]">
     <!-- Header -->
     <div
       class="flex cursor-pointer items-center justify-between py-[8px]"
       @click="collapsed = !collapsed"
     >
       <div class="flex items-center">
-        <i class="bkms-icon bkms-icon-triangle-warning text-[12px] text-[#F59500]" />
+        <i class="bkms-icon bkms-icon-triangle-warning text-[12px] text-bkms-warning-2" />
 
-        <span class="mx-[8px] text-base font-bold text-[#F59500]">
+        <span class="mx-[8px] text-base font-bold text-bkms-warning-2">
           {{ title }}
         </span>
 
-        <span class="rounded-[2px] bg-[#FCE5C0] px-[8px] py-[2px] text-[12px] text-[#E38B02]">
+        <span class="rounded-bkms-tag bg-bkms-warning-5 px-[8px] py-[2px] text-[12px] text-bkms-warning-1">
           <i18n-t keypath="{0} 个变量">
             <span class="pl-[2px]">{{ data.length }}</span>
           </i18n-t>
@@ -38,7 +38,7 @@
       </div>
 
       <div
-        class="flex items-center text-[#979BA5] transition-transform duration-200"
+        class="flex items-center bkms-text-secondary transition-transform duration-200"
         :class="{ 'rotate-180': !collapsed }"
       >
         <AngleDown class="text-[22px]" />
@@ -49,7 +49,7 @@
     <transition name="collapse">
       <div
         v-show="!collapsed"
-        class="border-t border-[#F9D090] py-[8px]"
+        class="border-t border-bkms-warning-4 py-[8px]"
       >
         <!-- description -->
         <slot />
@@ -134,16 +134,16 @@
 <style scoped lang="postcss">
   /* 表格边框色 */
   :deep(.missing-var-panel__table) {
-    --vxe-ui-table-border-color: #dcdee5;
+    --vxe-ui-table-border-color: var(--bkms-neutral-5);
   }
 
   /* 表头背景色 */
   :deep(.missing-var-panel__table .vxe-header--column) {
-    background-color: #fafbfd;
+    background-color: var(--bkms-neutral-8);
   }
 
   /* 表格正文文字色 */
   :deep(.missing-var-panel__table .vxe-body--column .vxe-cell) {
-    color: #4d4f56;
+    color: var(--bkms-neutral-2);
   }
 </style>

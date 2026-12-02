@@ -17,7 +17,12 @@
 -->
 
 <template>
-  <div class="flex flex-col h-full flex-nowrap">
+  <!-- 设计工具 iframe：跳过全局导航与通知条，避免双层 header -->
+  <RouterView v-if="isDesignerFrame" />
+  <div
+    v-else
+    class="flex flex-col h-full flex-nowrap"
+  >
     <NoticeComponent
       :api-url="bkNoticeApiUrl"
       @show-alert-change="handleShowAlertChange"
@@ -37,14 +42,14 @@
           @click="handleGotoHome"
         />
         <span
-          class="text-[16px] text-[#eaebf0] font-bold cursor-pointer"
+          class="text-[16px] bkms-text-inverse font-bold cursor-pointer"
           @click="handleGotoHome"
           >{{ t('蓝鲸服务治理') }}</span
         >
         <template v-if="!isGlobalRoute">
           <Divider
             class="h-[14px] !mx-[12px]"
-            color="#4D4F56"
+            color="var(--bkms-neutral-2)"
             direction="vertical"
             type="solid"
           />
@@ -52,7 +57,7 @@
         </template>
       </template>
       <template #header>
-        <FlexRow class="w-full text-[#96A2B9] text-[14px]">
+        <FlexRow class="w-full text-bkms-navy-4 text-[14px]">
           <template #left>
             <span
               v-if="!isGlobalRoute"
@@ -62,10 +67,9 @@
                 v-for="item in navList"
                 :key="item.name"
                 :class="[
-                  'px-[16px] text-[#96A2B9]',
+                  'bkms-nav-item',
                   {
                     'bkms-active-nav': item.id === route.meta.menuId,
-                    'hover:text-[#C2CEE5]': item.id !== route.meta.menuId,
                   },
                 ]"
                 :to="{ name: item.name, params: item.params }"
@@ -97,6 +101,7 @@
   import ApplyPerm from '~/components/apply-perm.vue';
   import { useEventBus } from '~/composables/use-event-bus';
   import usePlatform from '~/composables/use-platform';
+  // import { useTheme } from '~/composables/use-theme';
   import { useFrontendFeaturesStore } from '~/stores/frontend-features';
   import { useUserStore } from '~/stores/user';
 
@@ -107,6 +112,9 @@
   import '@blueking/notice-component/dist/style.css';
 
   const { t } = useI18n();
+
+  // 多主题：顶栏切换入口已移除，切换逻辑暂不启用
+  // const { isDark, toggleTheme } = useTheme();
 
   // 路由信息
   const route = useRoute();
@@ -135,9 +143,17 @@
   const { platformConfig, getPlatformInfo } = usePlatform();
   const appName = computed(() => platformConfig.i18n.productName);
 
-  // 首页和平台管理不展示空间选择器及空间导航
+  // iframe 首次加载时 route.name 尚未 resolve，先按 router history 的同步位置判断，避免全局 header 一闪而过。
+  // 用 history.location 而非 window.location.hash：SSR/memory history 下同样可用，语义也跟路由一致。
+  const isDesignerFrameLocation = () => /^\/__designer-frame(?:[/?]|$)/.test(router.options.history.location);
+  const isDesignerFrame = computed(() => isDesignerFrameLocation() || route?.name === 'designerFrame');
+  // 首页、平台管理和设计工具不展示空间选择器及空间导航
   const isGlobalRoute = computed(
-    () => route?.name === 'home' || route?.name === 'spaceList' || route.meta.menuId === 'PLATFORM',
+    () =>
+      route?.name === 'home' ||
+      route?.name === 'spaceList' ||
+      route?.name === 'designer' ||
+      route.meta.menuId === 'PLATFORM',
   );
 
   // 一级导航列表
@@ -196,6 +212,11 @@
   });
 
   onBeforeMount(() => {
+    // 只有 iframe 跳过启动期请求：frame 的请求已由 main.ts 提前打桩，且无真实 user/角色。
+    // 外壳仍渲染完整 header（logo / 用户菜单），必须保留真实请求——onBeforeMount 只在 App
+    // 挂载时跑一次，若外壳也跳过，点 logo 或浏览器前进/后退回到业务页后，
+    // 平台配置 / 角色 / 工作空间列表就永远不会补发（标题不更新、hasPlatformRole 恒 false）。
+    if (isDesignerFrame.value) return;
     spaceStore.handleGetWorkspaceList();
     getPlatformInfo();
     userStore.getRoleInfo();
@@ -205,8 +226,5 @@
 <style lang="postcss" scoped>
   :deep(.bk-navigation-title) {
     flex: 0 0 360px;
-  }
-  .bkms-active-nav {
-    color: #fff;
   }
 </style>

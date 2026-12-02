@@ -21,20 +21,20 @@
     <!-- 骨架屏 -->
     <template v-if="loading">
       <Layout.shape
-        class="mb-[16px] !block w-full rounded-[2px]"
+        class="mb-[16px] !block w-full rounded-bkms-base"
         height="40px"
         type="rect"
         width="100%"
       />
-      <div class="overflow-hidden rounded-[2px] shadow-[0_2px_4px_0_#1919290d]">
-        <div class="flex h-[32px] items-center bg-[#eaebf0] px-[16px]">
+      <div class="overflow-hidden rounded-bkms-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
+        <div class="flex h-[32px] items-center bg-bkms-neutral-6 px-[16px]">
           <Layout.shape
             height="16px"
             type="rect"
             width="64px"
           />
         </div>
-        <div class="bg-[#FFF] p-[16px]">
+        <div class="bkms-bg-card p-[16px]">
           <div class="host-port-panel">
             <!-- 左侧表格区域：表头 + 2 行 -->
             <div class="min-w-0 flex-1">
@@ -94,25 +94,20 @@
     <!-- 没有联邦集群环境时整个功能用不上，不给表单 -->
     <div
       v-else-if="showEmptyGuide"
-      class="host-port-empty-guide bg-[#FFF] rounded-[2px] py-[60px]"
+      class="host-port-empty-guide bkms-bg-card rounded-bkms-card py-[60px]"
     >
-      <Exception
+      <BkmsException
+        img-class="h-[140px]"
         scene="part"
         type="empty"
       >
-        <template #type>
-          <img
-            class="h-[140px]"
-            src="/empty.svg"
-          />
-        </template>
         <template #description>
-          <p class="text-[16px] text-[#313238]">{{ $t('当前空间没有绑定联邦集群的环境') }}</p>
-          <p class="mt-[8px] text-[12px] text-[#979BA5]">
+          <p class="text-[16px] bkms-text-title">{{ $t('当前空间没有绑定联邦集群的环境') }}</p>
+          <p class="mt-[8px] text-[12px] bkms-text-secondary">
             {{ $t('HostPort 目前仅对绑定联邦集群的环境生效') }}
           </p>
         </template>
-      </Exception>
+      </BkmsException>
     </div>
 
     <template v-else>
@@ -139,26 +134,21 @@
       </Alert>
 
       <BkmsContent
-        class="info-title shadow-[0_2px_4px_0_#1919290d]"
+        class="info-title shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
         :show-edit-icon="!isEditing"
         :title="$t('端口声明')"
         @edit="handleEdit"
       >
-        <div class="bg-[#FFF] p-[16px]">
+        <div class="bkms-bg-card p-[16px]">
           <!-- 查看态：无端口且无待部署用空态；清空端口但仍待部署时展示「未配置」行 + 生效范围 -->
           <template v-if="!isEditing">
-            <Exception
+            <BkmsException
               v-if="!showPortTable"
               class="normal-exception py-[24px]"
+              img-class="h-[100px]"
               scene="part"
               type="empty"
             >
-              <template #type>
-                <img
-                  class="h-[100px]"
-                  src="/empty.svg"
-                />
-              </template>
               <template #description>
                 <span>{{ $t('尚未配置') }}，</span>
                 <Button
@@ -169,14 +159,14 @@
                   {{ $t('立即配置') }}
                 </Button>
               </template>
-            </Exception>
+            </BkmsException>
             <div
               v-else
               class="host-port-panel text-[12px]"
             >
               <table class="min-w-0 flex-1 border-collapse">
                 <thead>
-                  <tr class="host-port-row--head border-b border-[var(--host-port-border)] text-[#313238]">
+                  <tr class="host-port-row--head border-b border-[var(--host-port-border)] bkms-text-title">
                     <th class="host-port-cell w-[120px] text-left font-normal">{{ $t('容器端口') }}</th>
                     <th class="host-port-cell text-left font-normal">{{ $t('节点端口的环境变量') }}</th>
                   </tr>
@@ -187,7 +177,7 @@
                     v-if="declaredPorts.length === 0"
                     class="border-b border-[var(--host-port-border)] last:border-b-0"
                   >
-                    <td class="host-port-cell text-[#979BA5]">{{ $t('未配置') }}</td>
+                    <td class="host-port-cell bkms-text-secondary">{{ $t('未配置') }}</td>
                     <td class="host-port-cell"></td>
                   </tr>
                   <tr
@@ -195,12 +185,12 @@
                     :key="row.port"
                     class="border-b border-[var(--host-port-border)] last:border-b-0"
                   >
-                    <td class="host-port-cell text-[#313238]">{{ row.port }}</td>
+                    <td class="host-port-cell bkms-text-title">{{ row.port }}</td>
                     <td class="host-port-cell">
                       <div class="flex items-center flex-nowrap">
                         <span class="host-port-env-tag">{{ row.envName }}</span>
                         <Copy
-                          class="ml-[4px] shrink-0 cursor-pointer text-[#979BA5] hover:text-[#3A84FF]"
+                          class="ml-[4px] shrink-0 cursor-pointer bkms-text-secondary hover:bkms-text-brand"
                           @click="handleCopy(row.envName)"
                         />
                       </div>
@@ -209,11 +199,11 @@
                 </tbody>
               </table>
               <div class="host-port-scope">
-                <div class="host-port-row host-port-row--head text-[#313238]">
+                <div class="host-port-row host-port-row--head bkms-text-title">
                   {{ $t('生效范围')
                   }}<span
                     v-if="pendingEnvCount > 0"
-                    class="text-[#979BA5]"
+                    class="bkms-text-secondary"
                     >（{{ $t('{count} 个环境待部署生效', { count: pendingEnvCount }) }}）</span
                   >
                 </div>
@@ -236,7 +226,7 @@
             :model="formModel"
           >
             <!-- 列标题：所有端口行共用 -->
-            <div class="mb-[8px] flex items-center min-w-0 text-[12px] leading-[20px] text-[#63656E]">
+            <div class="mb-[8px] flex items-center min-w-0 text-[12px] leading-[20px] bkms-text-body">
               <span class="w-[160px] shrink-0">{{ $t('容器端口') }}</span>
               <span class="ml-[12px]">{{ $t('节点端口的环境变量') }}</span>
             </div>
@@ -272,7 +262,7 @@
                     @click="handleCopy(hostPortEnvName(portRow.port))"
                   >
                     <Copy
-                      class="text-[#979BA5] hover:text-[#3A84FF]"
+                      class="bkms-text-secondary hover:bkms-text-brand"
                       height="12px"
                       width="12px"
                     />
@@ -281,7 +271,7 @@
 
                 <span
                   v-else
-                  class="text-[#C4C6CC]"
+                  class="text-bkms-navy-5"
                 >
                   {{ $t('填写容器端口后自动生成') }}
                 </span>
@@ -292,7 +282,7 @@
                 @click="handleRemovePort(portIndex)"
               >
                 <Del
-                  class="text-[#979BA5] hover:text-[#4D4F56]"
+                  class="bkms-text-secondary hover:bkms-text-body"
                   height="14px"
                   width="14px"
                 />
@@ -310,10 +300,12 @@
 
             <div class="mt-[16px] pt-[16px] border-t border-[var(--host-port-border)]">
               <div class="flex items-center gap-[8px] mb-[8px]">
-                <span class="text-[14px] leading-[22px] text-[#313238]">{{ $t('生效范围') }}</span>
-                <span class="text-[12px] leading-[20px] text-[#979BA5]">{{ $t('对所有绑定联邦集群的环境生效') }}</span>
+                <span class="text-[14px] leading-[22px] bkms-text-title">{{ $t('生效范围') }}</span>
+                <span class="text-[12px] leading-[20px] bkms-text-secondary">{{
+                  $t('对所有绑定联邦集群的环境生效')
+                }}</span>
               </div>
-              <div class="bg-[#F5F7FA] rounded-[2px] px-[16px] py-[12px]">
+              <div class="bkms-bg-page rounded-bkms-base px-[16px] py-[12px]">
                 <ScopeEnvList
                   :env-states="envStates"
                   :envs="scopeEnvs"
@@ -347,7 +339,7 @@
 <script lang="ts" setup>
   import { computed, reactive, ref, watch } from 'vue';
 
-  import { Alert, Button, Exception, Form, Input, Message } from 'bkui-vue';
+  import { Alert, Button, Form, Input, Message } from 'bkui-vue';
   import { Copy, Del, Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { EnvService, HostportService } from '~/api/modules/v1';
@@ -604,11 +596,11 @@
     /* 查看态 / 骨架屏共用：行高、生效范围列宽、边框色 */
     --host-port-row-height: 42px;
     --host-port-scope-width: 280px;
-    --host-port-border: #dcdee5;
+    --host-port-border: var(--bkms-neutral-5);
   }
 
   .info-title :deep(.bkms-content-title) {
-    background-color: #eaebf0;
+    background-color: var(--bkms-neutral-6);
   }
 
   /* 左侧端口表 + 右侧生效范围 */
@@ -616,12 +608,12 @@
     display: flex;
     overflow: hidden;
     border: 1px solid var(--host-port-border);
-    border-radius: 2px;
+    border-radius: var(--bkms-radius-card);
   }
 
   .host-port-scope {
-    width: var(--host-port-scope-width);
     flex-shrink: 0;
+    width: var(--host-port-scope-width);
     border-left: 1px solid var(--host-port-border);
   }
 
@@ -633,7 +625,7 @@
   }
 
   .host-port-row--head {
-    background: #f5f7fa;
+    background: var(--bkms-neutral-7);
     border-bottom: 1px solid var(--host-port-border);
   }
 
@@ -644,19 +636,19 @@
 
   /* 用 span 模拟 Tag 外观，避免深层覆盖 bk-tag 内部结构 */
   .host-port-env-tag {
+    box-sizing: border-box;
     display: inline-flex;
     flex: 0 0 auto;
     align-items: center;
-    box-sizing: border-box;
     max-width: none;
     padding: 0 8px;
     overflow: visible;
-    color: #63656e;
     font-size: 12px;
     line-height: 22px;
+    color: var(--bkms-neutral-2);
     white-space: nowrap;
-    background: #f0f1f5;
-    border-radius: 2px;
+    background: var(--bkms-neutral-6);
+    border-radius: var(--bkms-radius-tag);
   }
 
   .host-port-env-tag--edit {

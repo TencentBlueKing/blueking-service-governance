@@ -118,7 +118,7 @@
       </div>
       <p
         v-if="contentError"
-        class="mt-[8px] text-[12px] text-[#EA3636]"
+        class="mt-[8px] text-[12px] text-bkms-danger-2"
       >
         {{ t('请输入配置文件内容') }}
       </p>

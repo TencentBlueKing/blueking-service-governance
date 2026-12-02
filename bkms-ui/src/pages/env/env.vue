@@ -63,7 +63,7 @@
           <div class="flex items-center justify-end">
             <SearchSelect
               v-model="searchValue"
-              class="w-[520px] bg-[#fff] relative z-[10]"
+              class="w-[520px] bkms-bg-card relative z-[10]"
               :data="envSearchData"
               :placeholder="
                 createPlaceholder({
@@ -103,7 +103,7 @@
       class="!h-[calc(100%-48px)]"
     >
       <Table
-        ref="EnvTableRef"
+        ref="envTableRef"
         class="env-table"
         :data="tableDataMatchSearch"
         :filter-config="{ remote: true }"
@@ -148,7 +148,7 @@
                 @click.stop="handleShowEnvDetail(row)"
                 >{{ row.displayName }}</Button
               >
-              <div class="text-[#979BA5]">{{ row.name }}</div>
+              <div class="bkms-text-secondary">{{ row.name }}</div>
             </div>
           </template>
         </TableColumn>
@@ -160,14 +160,19 @@
           show-overflow="tooltip"
         >
           <template #header>
-            <span class="inline-flex items-center gap-[4px] mr-[4px]">
-              {{ $t('环境分类') }}
+            <span class="inline-flex items-center gap-[4px]">
+              <CustomFilter
+                field="type"
+                :filters="filterOptions.type"
+                :label="$t('环境分类')"
+                :table-ref="envTableRef"
+              />
               <EnvCategoryDescription />
             </span>
           </template>
           <template #default="{ row }">
             <span
-              class="env-normal inline-flex items-center justify-center min-w-[40px] px-[8px] rounded-[2px]"
+              class="env-normal inline-flex items-center justify-center min-w-[40px] px-[8px] rounded-bkms-base"
               :class="envTypeTagClassMap[row.type]"
             >
               {{ envTypeMap(row.type) || '--' }}
@@ -185,10 +190,10 @@
               v-if="row?.status === 'Ready'"
               class="flex items-center gap-[8px]"
             >
-              <div class="bg-[#CBF0DA] rounded-[50%] flex items-center justify-center w-[14px] h-[14px]">
+              <div class="bg-bkms-success-5 rounded-bkms-full flex items-center justify-center w-[14px] h-[14px]">
                 <Done
+                  fill="var(--bkms-success-2)"
                   :height="12"
-                  text="#2CAF5E"
                   :width="12"
                 />
               </div>
@@ -198,7 +203,7 @@
               v-else
               class="flex items-center gap-[8px]"
             >
-              <i class="bkms-icon bkms-icon-time-circle-fill text-[#C4C6CC] text-[14px]"></i>
+              <i class="bkms-icon bkms-icon-time-circle-fill text-bkms-navy-5 text-[14px]"></i>
               {{ $t('未配置') }}
             </div>
           </template>
@@ -243,6 +248,7 @@
   import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
   import { EnvOutput } from '~/@types/v1/env';
   import { EnvService } from '~/api/modules/v1';
+  import CustomFilter from '~/components/custom-filter.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
   import { envDetailLocation, envTypeTagClassMap } from '~/composables/use-env-manager';
@@ -258,6 +264,7 @@
   import PublicEnvVarsSideslider from './public-env-vars/public-env-vars-sideslider.vue';
 
   import type { VxeTableDefines } from '@blueking/vxe-table';
+  import type { FilterItem } from '~/components/custom-filter.vue';
 
   interface IProps {
     space: string;
@@ -308,8 +315,11 @@
 
   // ref
   const envTableContentRef = ref<HTMLElement>();
-  const EnvTableRef = ref<{
-    getVxeTableInstance: () => { scrollTo: (left: number, top: number) => Promise<unknown> };
+  const envTableRef = ref<{
+    getVxeTableInstance: () => {
+      scrollTo: (left: number, top: number) => Promise<unknown>;
+      setFilter?: (field: string, filters: FilterItem[], checked?: boolean) => void;
+    };
   }>();
 
   // 使用 useElementHeight hook 获取表格容器高度
@@ -375,7 +385,7 @@
     tableDataMatchSearch: rawTableDataMatchSearch,
     filterOptions,
   } = useTableSearchSelect(envList, envSearchData, {
-    tableRef: EnvTableRef,
+    tableRef: envTableRef,
   });
 
   // 应用排序后的表格数据
@@ -537,7 +547,7 @@
 
   // Skeleton 动画结束后表格才挂载；在真实表格可用时恢复滚动。
   watch(
-    [EnvTableRef, isLoading],
+    [envTableRef, isLoading],
     async ([table, loading]) => {
       if (!table || loading || !restoring) return;
       await nextTick();
@@ -576,11 +586,12 @@
     }
 
     .row--current .env-normal.env-tag-development {
-      background-color: #cddffe !important;
+      background-color: var(--bkms-bg-active-hover) !important;
     }
   }
+
   .env-normal {
-    color: #63656e;
-    background-color: #f0f1f5;
+    color: var(--bkms-text-body);
+    background-color: var(--bkms-neutral-6);
   }
 </style>

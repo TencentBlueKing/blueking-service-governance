@@ -30,7 +30,7 @@
         :name="TAB_NAMES.space"
       >
         <template #label>
-          <span class="text-[14px] text-[#4D4F56]">
+          <span class="text-[14px] bkms-text-body">
             {{ t('空间组件') }}
           </span>
         </template>
@@ -41,11 +41,11 @@
         :name="TAB_NAMES.marketplace"
       >
         <template #label>
-          <span class="text-[14px] text-[#4D4F56]"> {{ t('市场组件') }}</span>
+          <span class="text-[14px] bkms-text-body"> {{ t('市场组件') }}</span>
         </template>
       </Tab.TabPanel>
       <!-- tab背景 -->
-      <div class="absolute w-[calc(100%+48px)] h-[54px] top-[-14px] left-[-24px] bg-[#EAEBF0] z-[-1]"></div>
+      <div class="absolute w-[calc(100%+48px)] h-[54px] top-[-14px] left-[-24px] bg-bkms-neutral-6 z-[-1]"></div>
     </Tab>
     <Skeleton :loading="isLoading">
       <template #loading>
@@ -82,7 +82,7 @@
           <div class="flex items-center justify-end">
             <SearchSelect
               v-model="searchValue"
-              class="w-[520px] bg-[#fff] relative z-[100]"
+              class="w-[520px] bkms-bg-card relative z-[100]"
               :data="componentSearchData"
               :placeholder="
                 createPlaceholder({
@@ -102,7 +102,7 @@
         class="flex-1 overflow-auto"
       >
         <Table
-          ref="ComponentTableRef"
+          ref="componentTableRef"
           auto-resize
           :data="tableDataMatchSearch"
           :filter-config="{ remote: true }"
@@ -144,10 +144,18 @@
             v-if="activeTab === TAB_NAMES.space"
             field="public"
             filter-multiple
-            :filters="isPublicOptions"
+            :filters="filterOptions.public"
             :label="t('是否公开')"
             width="150"
           >
+            <template #header>
+              <CustomFilter
+                field="public"
+                :filters="filterOptions.public"
+                :label="t('是否公开')"
+                :table-ref="componentTableRef"
+              />
+            </template>
             <template #default="{ row }">
               <CustomTag :theme="row.public ? 'success' : 'default'">
                 {{ row.public ? t('公开') : t('不公开') }}
@@ -256,6 +264,7 @@
   import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { ApiServerService } from '~/api/modules/bkmsserver';
+  import CustomFilter from '~/components/custom-filter.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
   import useInterval from '~/composables/use-interval';
@@ -314,7 +323,7 @@
   interface ITableRef {
     getVxeTableInstance?: () => { clearFilter?: () => void; setFilter?: (...args: unknown[]) => void };
   }
-  const ComponentTableRef = ref<ITableRef>();
+  const componentTableRef = ref<ITableRef>();
   const CreateComponentRef = ref<InstanceType<typeof ComponentManagement>>();
   const marketplaceTableContentRef = ref<HTMLElement>();
 
@@ -335,7 +344,7 @@
     },
     {
       name: t('是否公开'),
-      id: t('是否公开'),
+      id: 'public',
       multiple: true,
       placeholder: t('请选择是否公开'),
       children: isPublicOptions.value.map(item => ({ name: item.label, id: item.value })),
@@ -350,11 +359,11 @@
       fuzzy: true,
     },
   ]);
-  const { filterChangeEvent, searchValue, tableDataMatchSearch } = useTableSearchSelect(
+  const { filterChangeEvent, filterOptions, searchValue, tableDataMatchSearch } = useTableSearchSelect(
     componentList,
     componentSearchData,
     {
-      tableRef: ComponentTableRef,
+      tableRef: componentTableRef,
     },
   );
   const { setTypeToError, clearErrorType, curExceptionType } = useTableEmpty({
@@ -456,11 +465,11 @@
 
   :deep(.bk-tab-header--active) {
     span {
-      color: #3a84ff;
+      color: var(--bkms-text-brand);
     }
   }
 
   :deep(.bk-tab-header-item:not(.bk-tab-header--active)) {
-    background-color: #dcdee5;
+    background-color: var(--bkms-bg-title);
   }
 </style>

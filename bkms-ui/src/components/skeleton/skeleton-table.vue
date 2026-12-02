@@ -36,12 +36,12 @@
 </script>
 <template>
   <div v-if="loading">
-    <div class="grid w-full bg-[#ffffff]">
+    <div class="grid w-full bkms-bg-card">
       <div class="grid grid-cols-1 gap-[26px]">
         <Layout.shape
           v-for="(_, index) in rows"
           :key="index"
-          class="rounded-sm"
+          class="rounded-bkms-base"
           :height="index === 0 ? '44px' : '20px'"
           type="rect"
           width="100%"
