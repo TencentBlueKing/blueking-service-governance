@@ -18,7 +18,7 @@
 
 // Package serializer 集群 Token 与空间集群相关 API 的请求与响应结构。
 //
-// 这里只用 binding 校验必填；Token 格式、重复、集群归属等校验由领域逻辑完成
+// 这里只用 binding 校验必填与长度上限；Token 格式、重复、集群归属等校验由领域逻辑完成
 package serializer
 
 import (
@@ -59,7 +59,7 @@ type ClusterURIInput struct {
 // TokenInput 新建或更换 Token 的请求
 type TokenInput struct {
 	// Token 明文，只能包含可见 ASCII 字符，最长 1024
-	Token string `json:"token" binding:"required"`
+	Token string `json:"token" binding:"required,max=1024"`
 }
 
 // TokenRefInput 引用 Token：tokenID 为已有 Token，token 为新 Token，必须且只能填一个；
@@ -67,8 +67,8 @@ type TokenInput struct {
 type TokenRefInput struct {
 	// 已有 Token 的 ID
 	TokenID string `json:"tokenID"`
-	// 新 Token 的明文
-	Token string `json:"token"`
+	// 新 Token 的明文，只能包含可见 ASCII 字符，最长 1024
+	Token string `json:"token" binding:"omitempty,max=1024"`
 }
 
 // ToRef 转换为领域参数
@@ -244,5 +244,5 @@ type WorkspaceClusterResponse struct {
 	Data *WorkspaceClusterOutput `json:"data"`
 }
 
-// ClusterTokenEmptyResponse 无数据的响应
-type ClusterTokenEmptyResponse struct{}
+// ClusterEmptyResponse 无数据的响应，集群 Token 与空间集群的接口共用
+type ClusterEmptyResponse struct{}

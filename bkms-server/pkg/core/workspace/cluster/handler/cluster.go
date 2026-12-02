@@ -20,6 +20,8 @@
 package handler
 
 import (
+	"context"
+
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
 
@@ -131,12 +133,7 @@ func (h *Handler) CreateToken(c *gin.Context) {
 		return
 	}
 
-	go audit.AddOperationRecordAsync(
-		ctx, audit.OperationTypeCreate, audit.ResourceTypeWorkspace, uri.WorkspaceID,
-		audit.WithAttribute(audit.AttributeClusterToken),
-		audit.WithDataAfter(tokenAuditData(t)),
-		audit.WithWorkspaceID(uri.WorkspaceID),
-	)
+	go auditTokenCreated(ctx, uri.WorkspaceID, t)
 	ginutils.OK(c, slz.ClusterTokenResponse{Data: slz.NewClusterTokenOutput(t, 0)})
 }
 
@@ -170,6 +167,12 @@ func (h *Handler) ReplaceToken(c *gin.Context) {
 	}
 
 	mgr := h.tokenMgr(uri.WorkspaceID)
+	// 更换不改变使用 Token 的集群，先统计：写入后再统计失败，会把已生效的修改报成失败
+	clusterCount, err := mgr.CountClusters(ctx, uri.TokenID)
+	if err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "count clusters using cluster token"))
+		return
+	}
 	before, after, err := mgr.Replace(ctx, uri.TokenID, input.Token)
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "replace cluster token"),
@@ -184,7 +187,7 @@ func (h *Handler) ReplaceToken(c *gin.Context) {
 		audit.WithDataAfter(tokenAuditData(after)),
 		audit.WithWorkspaceID(uri.WorkspaceID),
 	)
-	h.respondToken(c, mgr, after)
+	ginutils.OK(c, slz.ClusterTokenResponse{Data: slz.NewClusterTokenOutput(after, clusterCount)})
 }
 
 // SetDefaultToken 把集群 Token 设为空间的默认 Token。
@@ -214,6 +217,12 @@ func (h *Handler) SetDefaultToken(c *gin.Context) {
 	}
 
 	mgr := h.tokenMgr(uri.WorkspaceID)
+	// 设为默认不改变使用 Token 的集群，先统计：写入后再统计失败，会把已生效的修改报成失败
+	clusterCount, err := mgr.CountClusters(ctx, uri.TokenID)
+	if err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "count clusters using cluster token"))
+		return
+	}
 	t, err := mgr.SetDefault(ctx, uri.TokenID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "set default cluster token"),
@@ -227,7 +236,7 @@ func (h *Handler) SetDefaultToken(c *gin.Context) {
 		audit.WithDataAfter(tokenAuditData(t)),
 		audit.WithWorkspaceID(uri.WorkspaceID),
 	)
-	h.respondToken(c, mgr, t)
+	ginutils.OK(c, slz.ClusterTokenResponse{Data: slz.NewClusterTokenOutput(t, clusterCount)})
 }
 
 // DeleteToken 删除集群 Token。
@@ -241,7 +250,7 @@ func (h *Handler) SetDefaultToken(c *gin.Context) {
 //	@Security		BkUserCredential
 //	@Param			workspaceID	path		string	true	"工作空间 ID"
 //	@Param			tokenID		path		string	true	"Token ID"
-//	@Success		200			{object}	slz.ClusterTokenEmptyResponse
+//	@Success		200			{object}	slz.ClusterEmptyResponse
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
 //	@Router			/workspaces/{workspaceID}/cluster-tokens/{tokenID} [delete]
 func (h *Handler) DeleteToken(c *gin.Context) {
@@ -269,7 +278,7 @@ func (h *Handler) DeleteToken(c *gin.Context) {
 		audit.WithDataBefore(tokenAuditData(t)),
 		audit.WithWorkspaceID(uri.WorkspaceID),
 	)
-	ginutils.OK(c, slz.ClusterTokenEmptyResponse{})
+	ginutils.OK(c, slz.ClusterEmptyResponse{})
 }
 
 // ListCandidates 获取空间可接入的集群。
@@ -395,6 +404,9 @@ func (h *Handler) RegisterClusters(c *gin.Context) {
 		return
 	}
 
+	if result.TokenCreated {
+		go auditTokenCreated(ctx, uri.WorkspaceID, result.Token)
+	}
 	outputs := make([]*slz.WorkspaceClusterOutput, 0, len(result.Clusters))
 	for i := range result.Clusters {
 		a := &result.Clusters[i]
@@ -404,7 +416,7 @@ func (h *Handler) RegisterClusters(c *gin.Context) {
 			audit.WithDataAfter(clusterAuditData(a, result.Token)),
 			audit.WithWorkspaceID(uri.WorkspaceID),
 		)
-		outputs = append(outputs, slz.NewWorkspaceClusterOutput(a, result.Token, 0))
+		outputs = append(outputs, slz.NewWorkspaceClusterOutput(a, result.Token, result.EnvCounts[a.ClusterID]))
 	}
 	ginutils.OK(c, slz.WorkspaceClusterListResponse{Data: outputs})
 }
@@ -439,27 +451,33 @@ func (h *Handler) SwitchClusterToken(c *gin.Context) {
 	}
 
 	mgr := h.clusterMgr(uri.WorkspaceID)
-	before, after, token, err := mgr.SwitchToken(ctx, uri.ClusterID, input.ToRef())
-	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrap(err, "switch cluster token"), tokenRefRules)
-		return
-	}
-
-	if before.TokenID != after.TokenID {
-		go audit.AddOperationRecordAsync(
-			ctx, audit.OperationTypeUpdate, audit.ResourceTypeWorkspace, uri.WorkspaceID,
-			audit.WithAttribute(audit.AttributeWorkspaceCluster),
-			audit.WithDataBefore(clusterAuditData(before, nil)),
-			audit.WithDataAfter(clusterAuditData(after, token)),
-			audit.WithWorkspaceID(uri.WorkspaceID),
-		)
-	}
+	// 更换 Token 不改变使用集群的环境，先统计：写入后再统计失败，会把已生效的修改报成失败
 	envCount, err := mgr.CountEnvs(ctx, uri.ClusterID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "count envs on cluster"))
 		return
 	}
-	ginutils.OK(c, slz.WorkspaceClusterResponse{Data: slz.NewWorkspaceClusterOutput(after, token, envCount)})
+	result, err := mgr.SwitchToken(ctx, uri.ClusterID, input.ToRef())
+	if err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "switch cluster token"), tokenRefRules)
+		return
+	}
+
+	if result.TokenCreated {
+		go auditTokenCreated(ctx, uri.WorkspaceID, result.Token)
+	}
+	if result.Before.TokenID != result.After.TokenID {
+		go audit.AddOperationRecordAsync(
+			ctx, audit.OperationTypeUpdate, audit.ResourceTypeWorkspace, uri.WorkspaceID,
+			audit.WithAttribute(audit.AttributeWorkspaceCluster),
+			audit.WithDataBefore(clusterAuditData(result.Before, nil)),
+			audit.WithDataAfter(clusterAuditData(result.After, result.Token)),
+			audit.WithWorkspaceID(uri.WorkspaceID),
+		)
+	}
+	ginutils.OK(c, slz.WorkspaceClusterResponse{
+		Data: slz.NewWorkspaceClusterOutput(result.After, result.Token, envCount),
+	})
 }
 
 // RemoveCluster 移除空间接入的集群。
@@ -474,7 +492,7 @@ func (h *Handler) SwitchClusterToken(c *gin.Context) {
 //	@Security		BkUserCredential
 //	@Param			workspaceID	path		string	true	"工作空间 ID"
 //	@Param			clusterID	path		string	true	"集群 ID"
-//	@Success		200			{object}	slz.ClusterTokenEmptyResponse
+//	@Success		200			{object}	slz.ClusterEmptyResponse
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
 //	@Router			/workspaces/{workspaceID}/clusters/{clusterID} [delete]
 func (h *Handler) RemoveCluster(c *gin.Context) {
@@ -501,17 +519,17 @@ func (h *Handler) RemoveCluster(c *gin.Context) {
 		audit.WithDataBefore(clusterAuditData(wc, nil)),
 		audit.WithWorkspaceID(uri.WorkspaceID),
 	)
-	ginutils.OK(c, slz.ClusterTokenEmptyResponse{})
+	ginutils.OK(c, slz.ClusterEmptyResponse{})
 }
 
-// respondToken 返回单个 Token 及使用它的集群数量
-func (h *Handler) respondToken(c *gin.Context, mgr *cluster.WorkspaceTokenMgr, t *cluster.ClusterToken) {
-	result, err := mgr.List(c.Request.Context())
-	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrap(err, "count clusters using cluster token"))
-		return
-	}
-	ginutils.OK(c, slz.ClusterTokenResponse{Data: slz.NewClusterTokenOutput(t, result.ClusterCounts[t.ID.Hex()])})
+// auditTokenCreated 记录新建 Token 的审计，包括接入集群或更换 Token 时随之新建的 Token
+func auditTokenCreated(ctx context.Context, workspaceID string, t *cluster.ClusterToken) {
+	audit.AddOperationRecordAsync(
+		ctx, audit.OperationTypeCreate, audit.ResourceTypeWorkspace, workspaceID,
+		audit.WithAttribute(audit.AttributeClusterToken),
+		audit.WithDataAfter(tokenAuditData(t)),
+		audit.WithWorkspaceID(workspaceID),
+	)
 }
 
 // tokenAuditData 审计记录中的 Token，不包含明文

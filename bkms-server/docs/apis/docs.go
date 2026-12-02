@@ -19479,7 +19479,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serializer.ClusterTokenEmptyResponse"
+                            "$ref": "#/definitions/serializer.ClusterEmptyResponse"
                         }
                     },
                     "400": {
@@ -19685,7 +19685,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serializer.ClusterTokenEmptyResponse"
+                            "$ref": "#/definitions/serializer.ClusterEmptyResponse"
                         }
                     },
                     "400": {
@@ -27694,6 +27694,9 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ClusterEmptyResponse": {
+            "type": "object"
+        },
         "serializer.ClusterInfoOutput": {
             "type": "object",
             "properties": {
@@ -27826,9 +27829,6 @@ const docTemplate = `{
                     "type": "string"
                 }
             }
-        },
-        "serializer.ClusterTokenEmptyResponse": {
-            "type": "object"
         },
         "serializer.ClusterTokenListResponse": {
             "type": "object",
@@ -37639,7 +37639,8 @@ const docTemplate = `{
             "properties": {
                 "token": {
                     "description": "Token 明文，只能包含可见 ASCII 字符，最长 1024",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 1024
                 }
             }
         },
@@ -37647,8 +37648,9 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "token": {
-                    "description": "新 Token 的明文",
-                    "type": "string"
+                    "description": "新 Token 的明文，只能包含可见 ASCII 字符，最长 1024",
+                    "type": "string",
+                    "maxLength": 1024
                 },
                 "tokenID": {
                     "description": "已有 Token 的 ID",
@@ -38946,8 +38948,9 @@ const docTemplate = `{
                     }
                 },
                 "token": {
-                    "description": "新 Token 的明文",
-                    "type": "string"
+                    "description": "新 Token 的明文，只能包含可见 ASCII 字符，最长 1024",
+                    "type": "string",
+                    "maxLength": 1024
                 },
                 "tokenID": {
                     "description": "已有 Token 的 ID",

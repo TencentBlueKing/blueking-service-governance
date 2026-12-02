@@ -19476,7 +19476,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serializer.ClusterTokenEmptyResponse"
+                            "$ref": "#/definitions/serializer.ClusterEmptyResponse"
                         }
                     },
                     "400": {
@@ -19682,7 +19682,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serializer.ClusterTokenEmptyResponse"
+                            "$ref": "#/definitions/serializer.ClusterEmptyResponse"
                         }
                     },
                     "400": {
@@ -27691,6 +27691,9 @@
                 }
             }
         },
+        "serializer.ClusterEmptyResponse": {
+            "type": "object"
+        },
         "serializer.ClusterInfoOutput": {
             "type": "object",
             "properties": {
@@ -27823,9 +27826,6 @@
                     "type": "string"
                 }
             }
-        },
-        "serializer.ClusterTokenEmptyResponse": {
-            "type": "object"
         },
         "serializer.ClusterTokenListResponse": {
             "type": "object",
@@ -37636,7 +37636,8 @@
             "properties": {
                 "token": {
                     "description": "Token 明文，只能包含可见 ASCII 字符，最长 1024",
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 1024
                 }
             }
         },
@@ -37644,8 +37645,9 @@
             "type": "object",
             "properties": {
                 "token": {
-                    "description": "新 Token 的明文",
-                    "type": "string"
+                    "description": "新 Token 的明文，只能包含可见 ASCII 字符，最长 1024",
+                    "type": "string",
+                    "maxLength": 1024
                 },
                 "tokenID": {
                     "description": "已有 Token 的 ID",
@@ -38943,8 +38945,9 @@
                     }
                 },
                 "token": {
-                    "description": "新 Token 的明文",
-                    "type": "string"
+                    "description": "新 Token 的明文，只能包含可见 ASCII 字符，最长 1024",
+                    "type": "string",
+                    "maxLength": 1024
                 },
                 "tokenID": {
                     "description": "已有 Token 的 ID",

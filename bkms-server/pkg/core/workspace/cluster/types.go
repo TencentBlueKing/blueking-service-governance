@@ -60,4 +60,21 @@ type RegisterResult struct {
 	Clusters []WorkspaceCluster
 	// Token 接入使用的 Token
 	Token *ClusterToken
+	// TokenCreated Token 是否为本次接入新建的
+	TokenCreated bool
+	// EnvCounts 集群 ID 到使用它的环境数量（含特性环境）的映射。
+	// 开关打开前环境可以建在未接入的集群上，所以新接入的集群也可能已有环境
+	EnvCounts map[string]int
+}
+
+// SwitchTokenResult 更换集群 Token 的结果
+type SwitchTokenResult struct {
+	// Before 更换前的空间集群
+	Before *WorkspaceCluster
+	// After 更换后的空间集群；新旧 Token 相同时与 Before 一致
+	After *WorkspaceCluster
+	// Token 更换后使用的 Token
+	Token *ClusterToken
+	// TokenCreated Token 是否为本次更换新建的
+	TokenCreated bool
 }

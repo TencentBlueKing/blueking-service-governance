@@ -298,11 +298,24 @@ var _ = Describe("Workspace cluster", func() {
 		})
 	})
 
+	Describe("WorkspaceTokenMgr.CountClusters", func() {
+		It("should count clusters using the token regardless of id case", func() {
+			t := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001", "BCS-K8S-00002").Token
+			mustRegister(cluster.TokenRef{Token: tokenB}, "BCS-K8S-00003")
+
+			n, err := tokenMgr.CountClusters(ctx, strings.ToUpper(t.ID.Hex()))
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(n).To(Equal(2))
+		})
+	})
+
 	Describe("WorkspaceClusterMgr.Register", func() {
 		It("should register clusters with a new token, including shared clusters", func() {
 			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001", "BCS-K8S-00003")
 
 			Expect(result.Token.IsDefault).To(BeTrue())
+			Expect(result.TokenCreated).To(BeTrue())
 			Expect(result.Clusters).To(HaveLen(2))
 			shared, err := wcStore.Get(ctx, cluster.ByCluster(workspaceID, "BCS-K8S-00003"))
 			Expect(err).NotTo(HaveOccurred())
@@ -317,6 +330,32 @@ var _ = Describe("Workspace cluster", func() {
 			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 
 			Expect(result.Token.ID).To(Equal(t.ID))
+			Expect(result.TokenCreated).To(BeFalse())
+			n, err := tokenStore.Count(ctx, cluster.InWorkspace(workspaceID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(n).To(BeEquivalentTo(1))
+		})
+
+		It("should discard the new token when creating clusters fails", func() {
+			mockey.Mock((*cluster.WorkspaceClusterStore).CreateMany, mockey.OptGeneric).
+				Return(errors.New("db down")).Build()
+
+			_, err := clusterMgr.Register(ctx, projectID, []string{"BCS-K8S-00001"}, cluster.TokenRef{Token: tokenA})
+
+			Expect(err).To(HaveOccurred())
+			n, err := tokenStore.Count(ctx, cluster.InWorkspace(workspaceID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(n).To(BeZero())
+		})
+
+		It("should keep an existing token when creating clusters fails", func() {
+			mustCreateToken(tokenA)
+			mockey.Mock((*cluster.WorkspaceClusterStore).CreateMany, mockey.OptGeneric).
+				Return(errors.New("db down")).Build()
+
+			_, err := clusterMgr.Register(ctx, projectID, []string{"BCS-K8S-00001"}, cluster.TokenRef{Token: tokenA})
+
+			Expect(err).To(HaveOccurred())
 			n, err := tokenStore.Count(ctx, cluster.InWorkspace(workspaceID))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(n).To(BeEquivalentTo(1))
@@ -386,19 +425,44 @@ var _ = Describe("Workspace cluster", func() {
 		It("should switch to another token", func() {
 			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 
-			before, after, token, err := clusterMgr.SwitchToken(ctx, "BCS-K8S-00001",
+			switched, err := clusterMgr.SwitchToken(ctx, "BCS-K8S-00001",
 				cluster.TokenRef{Token: tokenB})
 
 			Expect(err).NotTo(HaveOccurred())
-			Expect(before.TokenID).To(Equal(result.Token.ID.Hex()))
-			Expect(after.TokenID).To(Equal(token.ID.Hex()))
+			Expect(switched.TokenCreated).To(BeTrue())
+			Expect(switched.Before.TokenID).To(Equal(result.Token.ID.Hex()))
+			Expect(switched.After.TokenID).To(Equal(switched.Token.ID.Hex()))
 			got, err := wcStore.Get(ctx, cluster.ByCluster(workspaceID, "BCS-K8S-00001"))
 			Expect(err).NotTo(HaveOccurred())
-			Expect(got.TokenID).To(Equal(token.ID.Hex()))
+			Expect(got.TokenID).To(Equal(switched.Token.ID.Hex()))
+		})
+
+		It("should not mark an existing token as created", func() {
+			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
+			t := mustCreateToken(tokenB)
+
+			switched, err := clusterMgr.SwitchToken(ctx, "BCS-K8S-00001", cluster.TokenRef{Token: tokenB})
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(switched.TokenCreated).To(BeFalse())
+			Expect(switched.Token.ID).To(Equal(t.ID))
+		})
+
+		It("should discard the new token when switching fails", func() {
+			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
+			mockey.Mock((*cluster.WorkspaceClusterStore).Update, mockey.OptGeneric).
+				Return(errors.New("db down")).Build()
+
+			_, err := clusterMgr.SwitchToken(ctx, "BCS-K8S-00001", cluster.TokenRef{Token: tokenB})
+
+			Expect(err).To(HaveOccurred())
+			n, err := tokenStore.Count(ctx, cluster.InWorkspace(workspaceID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(n).To(BeEquivalentTo(1))
 		})
 
 		It("should reject a cluster not registered", func() {
-			_, _, _, err := clusterMgr.SwitchToken(
+			_, err := clusterMgr.SwitchToken(
 				ctx,
 				"BCS-K8S-00001",
 				cluster.TokenRef{Token: tokenB},
@@ -430,6 +494,15 @@ var _ = Describe("Workspace cluster", func() {
 			Expect(result.EnvCounts).To(HaveKeyWithValue("BCS-K8S-00001", 2))
 			Expect(result.EnvCounts).NotTo(HaveKey("BCS-K8S-00002"))
 			Expect(result.Tokens).To(HaveLen(1))
+		})
+
+		It("should count envs created before the cluster was registered", func() {
+			createEnvOn("BCS-K8S-00001")
+			createEnvOn("BCS-K8S-00003")
+
+			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001", "BCS-K8S-00002")
+
+			Expect(result.EnvCounts).To(Equal(map[string]int{"BCS-K8S-00001": 1}))
 		})
 
 		It("should list only clusters using the given token", func() {

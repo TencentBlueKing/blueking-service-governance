@@ -3419,6 +3419,8 @@ definitions:
         enum:
         - unchecked
     type: object
+  serializer.ClusterEmptyResponse:
+    type: object
   serializer.ClusterInfoOutput:
     properties:
       businessID:
@@ -3507,8 +3509,6 @@ definitions:
         type: integer
       startTime:
         type: string
-    type: object
-  serializer.ClusterTokenEmptyResponse:
     type: object
   serializer.ClusterTokenListResponse:
     properties:
@@ -10271,6 +10271,7 @@ definitions:
     properties:
       token:
         description: Token 明文，只能包含可见 ASCII 字符，最长 1024
+        maxLength: 1024
         type: string
     required:
     - token
@@ -10278,7 +10279,8 @@ definitions:
   serializer.TokenRefInput:
     properties:
       token:
-        description: 新 Token 的明文
+        description: 新 Token 的明文，只能包含可见 ASCII 字符，最长 1024
+        maxLength: 1024
         type: string
       tokenID:
         description: 已有 Token 的 ID
@@ -11183,7 +11185,8 @@ definitions:
         minItems: 1
         type: array
       token:
-        description: 新 Token 的明文
+        description: 新 Token 的明文，只能包含可见 ASCII 字符，最长 1024
+        maxLength: 1024
         type: string
       tokenID:
         description: 已有 Token 的 ID
@@ -23732,7 +23735,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/serializer.ClusterTokenEmptyResponse'
+            $ref: '#/definitions/serializer.ClusterEmptyResponse'
         "400":
           description: Bad Request
           schema:
@@ -23906,7 +23909,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/serializer.ClusterTokenEmptyResponse'
+            $ref: '#/definitions/serializer.ClusterEmptyResponse'
         "400":
           description: Bad Request
           schema:
