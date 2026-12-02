@@ -23,7 +23,7 @@ import "github.com/pkg/errors"
 // 账密代码库错误
 var (
 	// ErrRepositoryNotFound 代码库不存在
-	ErrRepositoryNotFound = errors.New("basic auth code repository not found")
+	ErrRepositoryNotFound = errors.New("code repository not found")
 	// ErrAliasInvalid 无法由仓库地址生成别名
 	ErrAliasInvalid = errors.New("cannot derive code repository alias from url")
 	// ErrUsernameRequired 填写了密码但未填写账号
