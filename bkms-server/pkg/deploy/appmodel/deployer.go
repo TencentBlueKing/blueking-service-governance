@@ -100,16 +100,21 @@ func NewDeployer(
 // Deploy 执行部署操作，返回部署 ID，执行错误。
 // strategy 不为 nil 时按发布策略分批更新（下发 Rollout CR），为 nil 时一次更新全部实例（先清理遗留的 Rollout）。
 // 上一次分批发布未结束（发布中、回滚后）时，分批更新只能沿用它的批次，否则返回 ErrStrategyChangeNotAllowed。
+// requestedReplicas 为 nil 时保持当前副本数；实际下发的副本数见 resolveReplicas，不一定等于 requestedReplicas。
 func (d *Deployer) Deploy(
 	ctx context.Context,
 	appModel *appmodel.AppModel,
 	env *bkmsenv.Environment,
 	imageRegistry *registry.ImageRegistry,
 	trafficLaneName, imageTag, updateStrategy string,
-	replicas int32,
+	requestedReplicas *int32,
 	buildAutoDeployInfo *BuildAutoDeployInfo,
 	strategy *releasestrategy.ReleaseStrategy,
 ) (deployID string, retErr error) {
+	replicas, err := d.resolveReplicas(ctx, env, trafficLaneName, requestedReplicas)
+	if err != nil {
+		return "", errors.Wrap(err, "resolve replicas")
+	}
 	// 获取待下发的主工作负载 & 额外 k8s 资源
 	buildResult, err := d.buildWorkload(
 		ctx, appModel, env, imageRegistry, trafficLaneName, imageTag, updateStrategy, replicas,
@@ -176,17 +181,14 @@ func (d *Deployer) Deploy(
 		rollout.SnapshotObjects(extraObjs),
 		buildResult.SensitiveEnvVarValues,
 	)
-
 	// 删除之前部署中下发的，现在已经不再需要的资源
 	if err = d.deleteDeployedResources(ctx, clusterID, namespace, expiredResources); err != nil {
 		return "", errors.Wrap(err, "delete expired resources")
 	}
-
 	// 更新应用模型部署组件
 	if err = appmodel.UpdateAppModel(ctx, d.db, appModel); err != nil {
 		return "", errors.Wrap(err, "update app model")
 	}
-
 	d.reconcileEnvStates(ctx, env, buildResult)
 	return deployID, nil
 }
