@@ -274,6 +274,10 @@ export interface EnvOutput {
    */
   ownerAppID?: string;
   /**
+   * 环境所在集群使用的北极星接入点 ID：未开启空间自建接入点时固定为 platform；开启后为集群绑定的接入点 ID，未绑定则为空
+   */
+  polarisAccessPointID?: string;
+  /**
    * 特性环境来源环境 ID，仅特性环境返回
    */
   sourceEnvID?: string;
@@ -376,6 +380,10 @@ export interface EnvDetailOutput {
    * 环境名称
    */
   name?: string;
+  /**
+   * 环境所在集群使用的北极星接入点 ID：未开启空间自建接入点时固定为 platform；开启后为集群绑定的接入点 ID，未绑定则为空
+   */
+  polarisAccessPointID?: string;
   /**
    * 环境状态, 取值: Ready(就绪), NotReady(未就绪)
    */

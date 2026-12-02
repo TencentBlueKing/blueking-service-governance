@@ -103,6 +103,8 @@ export const EnvService = {
   /**
    * 更新部署环境集群配置
    *
+   * 环境被北极星配置使用时，新集群须绑定与配置相同的北极星接入点，否则拒绝修改
+   *
    * @method PUT
    * @path /envs/{envID}/cluster
    * @tag env
