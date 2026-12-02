@@ -426,6 +426,12 @@
   border-color: var(--bkms-line-hover);
 }
 
+/* 生成器对齐当前 bkui dist 后把下拉/浮层滚动条阴影收成 0 0，与已走查的 2px 下偏移不一致；重跑会还原，故在此补偿 */
+.bkms-themed .bk-dropdown-popover .bk-dropdown-menu::-webkit-scrollbar-thumb,
+.bkms-themed .bk-popover.bk-pop2-content.bk-select-popover .bk-select-content-wrapper .bk-select-dropdown::-webkit-scrollbar-thumb {
+  box-shadow: inset 0 2px 6px var(--bkms-shadow-inset);
+}
+
 /* light 浮层阴影按 Figma 带 2px 下偏移（生成值为 0 2px 6px） */
 .bkms-themed .bk-popover.bk-pop2-content[data-theme^='light'] {
   box-shadow: 0 2px 6px var(--bkms-shadow-popover);
