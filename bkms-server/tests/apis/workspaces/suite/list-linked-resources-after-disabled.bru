@@ -1,11 +1,11 @@
 meta {
-  name: list-linked-projects-after-disabled
+  name: list-linked-resources-after-disabled
   type: http
   seq: 10
 }
 
 get {
-  url: {{serviceURL}}/workspaces/{{imageRegistryWsID}}/linked-projects
+  url: {{serviceURL}}/workspaces/{{imageRegistryWsID}}/linked-resources
   body: none
   auth: inherit
 }
@@ -16,7 +16,7 @@ assert {
 }
 
 tests {
-  test("should report disabled bkci project", () => {
+  test("should report disabled bkci resource", () => {
     const bkci = res.body.data.find((p) => p.system === "bkci");
     expect(bkci.state).to.equal("Disabled");
   });

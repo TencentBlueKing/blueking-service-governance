@@ -5013,29 +5013,29 @@ definitions:
       enabled:
         type: boolean
     type: object
-  serializer.DisableWorkspaceLinkedProjectsInput:
+  serializer.DisableWorkspaceLinkedResourcesInput:
     properties:
-      linkedProjects:
-        description: 要停用的关联项目所属平台，可选值：bkci、bkmonitor
+      linkedResources:
+        description: 要停用的关联资源所属平台，可选值：bkci、bkmonitor
         items:
           type: string
         minItems: 1
         type: array
         uniqueItems: true
     required:
-    - linkedProjects
+    - linkedResources
     type: object
-  serializer.DisableWorkspaceLinkedProjectsOutput:
+  serializer.DisableWorkspaceLinkedResourcesOutput:
     properties:
       data:
-        $ref: '#/definitions/serializer.DisableWorkspaceLinkedProjectsOutputObj'
+        $ref: '#/definitions/serializer.DisableWorkspaceLinkedResourcesOutputObj'
     type: object
-  serializer.DisableWorkspaceLinkedProjectsOutputObj:
+  serializer.DisableWorkspaceLinkedResourcesOutputObj:
     properties:
-      linkedProjects:
-        description: 关联项目停用结果
+      linkedResources:
+        description: 关联资源停用结果
         items:
-          $ref: '#/definitions/serializer.LinkedProjectResultOutputObj'
+          $ref: '#/definitions/serializer.LinkedResourceResultOutputObj'
         type: array
     type: object
   serializer.EdgeReasonOutputObj:
@@ -6886,37 +6886,37 @@ definitions:
         description: 处理器类型：EXEC 或 HTTP
         type: string
     type: object
-  serializer.LinkedProjectOutputObj:
+  serializer.LinkedResourceOutputObj:
     properties:
       blockedReason:
-        description: 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有项目管理权限）
+        description: 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）
+        type: string
+      id:
+        description: 资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID
+        type: string
+      name:
+        description: 资源在平台的名称，查询平台失败时为资源 ID
         type: string
       origin:
-        description: 来源，可选值：created（随空间创建）、bound（绑定的已有项目）
-        type: string
-      projectID:
-        description: 平台项目 ID：蓝盾、容器为项目 Code，监控为空间 ID
-        type: string
-      projectName:
-        description: 平台项目名称，查询平台失败时为项目 ID
+        description: 来源，可选值：created（随空间创建）、bound（绑定的已有资源）
         type: string
       state:
         description: 平台侧状态，可选值：Ready（启用中）、Disabled（已停用）、Unknown（查询平台失败）
         type: string
       system:
-        description: 所属平台，可选值：bkci（蓝盾）、bkmonitor（监控）、bcs（容器服务）
+        description: 所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）
         type: string
     type: object
-  serializer.LinkedProjectResultOutputObj:
+  serializer.LinkedResourceResultOutputObj:
     properties:
       detail:
         description: 平台返回的原始错误信息，仅用于排查
         type: string
-      projectID:
-        description: 平台项目 ID
+      id:
+        description: 资源在平台的 ID
         type: string
-      projectName:
-        description: 平台项目名称
+      name:
+        description: 资源在平台的名称
         type: string
       reason:
         description: 失败原因，可选值：notFound、permission、unavailable、unknown；成功时为空
@@ -7573,11 +7573,11 @@ definitions:
           $ref: '#/definitions/serializer.WorkspaceComponentOutputObj'
         type: array
     type: object
-  serializer.ListWorkspaceLinkedProjectsOutput:
+  serializer.ListWorkspaceLinkedResourcesOutput:
     properties:
       data:
         items:
-          $ref: '#/definitions/serializer.LinkedProjectOutputObj'
+          $ref: '#/definitions/serializer.LinkedResourceOutputObj'
         type: array
     type: object
   serializer.ListWorkspaceRoleMemberGroupsOutput:
@@ -10167,10 +10167,10 @@ definitions:
     type: object
   serializer.SetWorkspaceStateInput:
     properties:
-      linkedProjects:
+      linkedResources:
         description: |-
-          停用空间时一并停用的关联项目所属平台，可选值：bkci、bkmonitor。
-          启用空间时忽略该字段，已停用的关联项目会全部一并启用
+          停用空间时一并停用的关联资源所属平台，可选值：bkci、bkmonitor。
+          启用空间时忽略该字段，已停用的关联资源会全部一并启用
         items:
           type: string
         type: array
@@ -10191,10 +10191,10 @@ definitions:
     type: object
   serializer.SetWorkspaceStateOutputObj:
     properties:
-      linkedProjects:
-        description: 本次一并启停的关联项目结果。启用时任一项目启用失败会返回错误，不会返回该结果
+      linkedResources:
+        description: 本次一并启停的关联资源结果。启用时任一资源启用失败会返回错误，不会返回该结果
         items:
-          $ref: '#/definitions/serializer.LinkedProjectResultOutputObj'
+          $ref: '#/definitions/serializer.LinkedResourceResultOutputObj'
         type: array
       state:
         description: 操作后的工作空间状态
@@ -25104,9 +25104,9 @@ paths:
       summary: 更新工作空间信息
       tags:
       - workspace
-  /workspaces/{workspaceID}/linked-projects:
+  /workspaces/{workspaceID}/linked-resources:
     get:
-      operationId: ListWorkspaceLinkedProjects
+      operationId: ListWorkspaceLinkedResources
       parameters:
       - description: 工作空间 ID
         in: path
@@ -25119,7 +25119,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/serializer.ListWorkspaceLinkedProjectsOutput'
+            $ref: '#/definitions/serializer.ListWorkspaceLinkedResourcesOutput'
         "400":
           description: Bad Request
           schema:
@@ -25127,33 +25127,33 @@ paths:
       security:
       - BkUserInfo: []
       - BkUserCredential: []
-      summary: 获取工作空间的关联项目
+      summary: 获取工作空间的关联资源
       tags:
       - workspace
-  /workspaces/{workspaceID}/linked-projects/disable:
+  /workspaces/{workspaceID}/linked-resources/disable:
     post:
       consumes:
       - application/json
-      operationId: DisableWorkspaceLinkedProjects
+      operationId: DisableWorkspaceLinkedResources
       parameters:
       - description: 工作空间 ID
         in: path
         name: workspaceID
         required: true
         type: string
-      - description: 停用关联项目请求
+      - description: 停用关联资源请求
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/serializer.DisableWorkspaceLinkedProjectsInput'
+          $ref: '#/definitions/serializer.DisableWorkspaceLinkedResourcesInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/serializer.DisableWorkspaceLinkedProjectsOutput'
+            $ref: '#/definitions/serializer.DisableWorkspaceLinkedResourcesOutput'
         "400":
           description: Bad Request
           schema:
@@ -25161,7 +25161,7 @@ paths:
       security:
       - BkUserInfo: []
       - BkUserCredential: []
-      summary: 停用已停用工作空间的关联项目
+      summary: 停用已停用工作空间的关联资源
       tags:
       - workspace
   /workspaces/{workspaceID}/operation-records:

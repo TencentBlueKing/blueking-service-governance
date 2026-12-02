@@ -26,11 +26,11 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/serializer"
 )
 
-var _ = Describe("Linked project serializer", func() {
-	DescribeTable("DisableWorkspaceLinkedProjectsInput validation",
+var _ = Describe("Linked resource serializer", func() {
+	DescribeTable("DisableWorkspaceLinkedResourcesInput validation",
 		func(systems []string, valid bool) {
-			err := binding.Validator.ValidateStruct(serializer.DisableWorkspaceLinkedProjectsInput{
-				LinkedProjects: systems,
+			err := binding.Validator.ValidateStruct(serializer.DisableWorkspaceLinkedResourcesInput{
+				LinkedResources: systems,
 			})
 			Expect(err == nil).To(Equal(valid))
 		},
@@ -43,11 +43,11 @@ var _ = Describe("Linked project serializer", func() {
 	DescribeTable("SetWorkspaceStateInput validation",
 		func(systems []string, valid bool) {
 			err := binding.Validator.ValidateStruct(serializer.SetWorkspaceStateInput{
-				State: "Disabled", LinkedProjects: systems,
+				State: "Disabled", LinkedResources: systems,
 			})
 			Expect(err == nil).To(Equal(valid))
 		},
-		Entry("without linked projects", nil, true),
+		Entry("without linked resources", nil, true),
 		Entry("with bkmonitor", []string{"bkmonitor"}, true),
 		Entry("with unknown system", []string{"bcs"}, false),
 	)
