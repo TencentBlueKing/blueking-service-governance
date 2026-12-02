@@ -10,8 +10,8 @@
     trigger="hover"
   >
     <Help
+      fill="var(--bkms-text-secondary)"
       :height="16"
-      text="var(--bkms-text-secondary)"
       :width="16"
     />
     <template #content>
@@ -95,15 +95,15 @@
                 <Done
                   v-if="row.type === 'nonProduction'"
                   class="mr-[4px]"
+                  fill="var(--bkms-success-2)"
                   :height="20"
-                  text="var(--bkms-success-2)"
                   :width="20"
                 />
                 <Error
                   v-else
                   class="mr-[8px]"
+                  fill="var(--bkms-danger-2)"
                   :height="16"
-                  text="var(--bkms-danger-2)"
                   :width="16"
                 />
                 <span>{{ row.type === 'nonProduction' ? $t('允许') : $t('禁止') }}</span>

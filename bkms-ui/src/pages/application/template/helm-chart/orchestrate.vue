@@ -258,7 +258,7 @@
                     >
                       <template #icon>
                         <Upload
-                          color="var(--bkms-neutral-3)"
+                          fill="var(--bkms-neutral-3)"
                           height="16"
                           width="16"
                         />

@@ -59,7 +59,7 @@
           >
             <template #icon>
               <Copy
-                color="var(--bkms-neutral-3)"
+                fill="var(--bkms-neutral-3)"
                 height="16"
                 :title="$t('复制')"
                 width="16"

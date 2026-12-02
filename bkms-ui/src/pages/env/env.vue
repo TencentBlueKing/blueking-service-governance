@@ -192,8 +192,8 @@
             >
               <div class="bg-bkms-success-5 rounded-bkms-full flex items-center justify-center w-[14px] h-[14px]">
                 <Done
+                  fill="var(--bkms-success-2)"
                   :height="12"
-                  text="var(--bkms-success-2)"
                   :width="12"
                 />
               </div>
