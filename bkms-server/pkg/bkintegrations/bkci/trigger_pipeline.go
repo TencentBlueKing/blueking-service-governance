@@ -111,6 +111,16 @@ func (m *TriggerPipelineManager) Ensure(ctx context.Context, appID string) (*Pip
 		return m.syncExistingBuildAgent(ctx, pipelineStore, existing, appID, agentHashID)
 	}
 
+	return m.createWithCallbackCredential(ctx, pipelineStore, appID, pipelineType, agentHashID)
+}
+
+// createWithCallbackCredential 为尚无本地记录的应用创建回调凭证和触发流水线
+// 先清同名残留凭证，避免上次创建失败留下的孤儿凭证冲突；流水线创建失败则回滚刚建的凭证，删凭证失败只告警
+func (m *TriggerPipelineManager) createWithCallbackCredential(
+	ctx context.Context,
+	pipelineStore *PipelineStore,
+	appID, pipelineType, agentHashID string,
+) (*Pipeline, error) {
 	callbackURL, err := m.buildCallbackURL(appID)
 	if err != nil {
 		return nil, err
@@ -134,7 +144,6 @@ func (m *TriggerPipelineManager) Ensure(ctx context.Context, appID string) (*Pip
 		return nil, errors.Wrap(err, "generate build-trigger callback token")
 	}
 
-	// 本地无流水线记录时，先清理可能残留的同名凭证，避免上次创建失败留下的孤儿凭证导致冲突
 	if delErr := client.DeleteCredential(ctx, project.Code, credentialID); delErr != nil &&
 		!errors.Is(delErr, cloudbkci.ObjectNotFound) {
 		log.Warnf(
@@ -147,19 +156,10 @@ func (m *TriggerPipelineManager) Ensure(ctx context.Context, appID string) (*Pip
 		return nil, errors.Wrapf(err, "create access token credential %s", credentialID)
 	}
 
-	// create 失败（含蓝盾创建失败、本地落库失败）时回滚刚建的凭证；
+	// create 失败（含蓝盾创建失败、本地落库失败）时回滚刚建的凭证
 	// 若蓝盾流水线已创建，create 内部会先删远程流水线，避免留下孤儿实例
-	// 凭证删除失败只告警，错误仍返回 createErr
 	pipeline, createErr := m.create(
-		ctx,
-		client,
-		pipelineStore,
-		project,
-		appID,
-		pipelineType,
-		credentialID,
-		callbackURL,
-		agentHashID,
+		ctx, client, pipelineStore, project, appID, pipelineType, credentialID, callbackURL, agentHashID,
 	)
 	if createErr != nil {
 		if delErr := client.DeleteCredential(ctx, project.Code, credentialID); delErr != nil {
@@ -170,6 +170,7 @@ func (m *TriggerPipelineManager) Ensure(ctx context.Context, appID string) (*Pip
 		}
 		return nil, createErr
 	}
+
 	return pipeline, nil
 }
 

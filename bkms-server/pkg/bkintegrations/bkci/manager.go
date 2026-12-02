@@ -403,24 +403,10 @@ func (m *PipelineManager) SyncBuildAgent(ctx context.Context) error {
 			client = c
 		}
 
-		var syncErr error
-		if appID, isTrigger := ParseBuildTriggerPipelineType(p.Type); isTrigger {
-			_, syncErr = triggerMgr.syncExistingWithClient(ctx, client, pipelineStore, p, tmpl, appID, agentHashID)
-		} else {
-			_, syncErr = m.updateBuiltinPipeline(ctx, client, pipelineStore, p, tmpl, agentHashID)
-		}
-
-		if syncErr != nil {
-			// 远端流水线已被人为删除时重试无法恢复，在此吞掉错误并打告警，不阻塞其余流水线
-			if errors.Is(syncErr, bkci.ObjectNotFound) {
-				log.Warnf(
-					ctx,
-					"skip syncing workspace %s pipeline %s (%s): remote pipeline not found in bkci",
-					m.workspaceID, p.Type, p.ID,
-				)
-				continue
-			}
-			errs = append(errs, errors.Wrapf(syncErr, "pipeline %s (%s)", p.Type, p.ID))
+		if syncErr := m.syncBuiltinPipeline(
+			ctx, client, triggerMgr, pipelineStore, p, tmpl, agentHashID,
+		); syncErr != nil {
+			errs = append(errs, syncErr)
 		}
 	}
 
@@ -432,6 +418,41 @@ func (m *PipelineManager) SyncBuildAgent(ctx context.Context) error {
 		)
 	}
 	return nil
+}
+
+// syncBuiltinPipeline 将单条内置流水线同步到目标构建机；远端已删除（404）时打告警跳过
+func (m *PipelineManager) syncBuiltinPipeline(
+	ctx context.Context,
+	client bkci.Client,
+	triggerMgr *TriggerPipelineManager,
+	pipelineStore *PipelineStore,
+	pipeline *Pipeline,
+	tmpl *PipelineTemplate,
+	agentHashID string,
+) error {
+	var syncErr error
+	if appID, isTrigger := ParseBuildTriggerPipelineType(pipeline.Type); isTrigger {
+		_, syncErr = triggerMgr.syncExistingWithClient(
+			ctx, client, pipelineStore, pipeline, tmpl, appID, agentHashID,
+		)
+	} else {
+		_, syncErr = m.updateBuiltinPipeline(ctx, client, pipelineStore, pipeline, tmpl, agentHashID)
+	}
+	if syncErr == nil {
+		return nil
+	}
+
+	// 远端流水线已被人为删除时重试无法恢复，在此吞掉错误并打告警，不阻塞其余流水线
+	if errors.Is(syncErr, bkci.ObjectNotFound) {
+		log.Warnf(
+			ctx,
+			"skip syncing workspace %s pipeline %s (%s): remote pipeline not found in bkci",
+			m.workspaceID, pipeline.Type, pipeline.ID,
+		)
+		return nil
+	}
+
+	return errors.Wrapf(syncErr, "pipeline %s (%s)", pipeline.Type, pipeline.ID)
 }
 
 // createPipeline 创建或校验蓝盾流水线并写入本地数据库
