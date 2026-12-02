@@ -478,7 +478,7 @@
           emit('confirm');
           Message({
             theme: 'success',
-            message: t('空间创建成功'),
+            message: t('空间已创建，正在初始化，完成后即可进入'),
           });
         });
       }

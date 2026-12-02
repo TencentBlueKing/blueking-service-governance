@@ -122,7 +122,7 @@
                   <Button
                     v-bk-tooltips="{
                       disabled: row?.state === spaceStore.spaceState.Ready,
-                      content: $t('停用的空间无法访问'),
+                      content: workspaceAccessTip(row?.state),
                     }"
                     :disabled="row?.state !== spaceStore.spaceState.Ready"
                     text
@@ -203,7 +203,23 @@
               width="150"
             >
               <template #default="{ row }: { row: WorkspaceInfoOutputObj }">
-                <div class="flex">
+                <span
+                  v-if="row?.state === spaceStore.spaceState.Processing"
+                  v-bk-tooltips="{ content: $t('空间还在初始化，完成后即可进入') }"
+                  class="inline-flex items-center"
+                >
+                  <SvgIcon
+                    class="mr-[4px] shrink-0"
+                    height="14px"
+                    icon="bkms-icon-loading"
+                    width="14px"
+                  />
+                  {{ $t('初始化中') }}
+                </span>
+                <div
+                  v-else
+                  class="flex"
+                >
                   <PopConfirm
                     :confirm-text="row?.state === spaceStore.spaceState.Ready ? $t('停用') : $t('启用')"
                     :content="
@@ -292,6 +308,7 @@
   import { useSpaceStore } from '~/stores/space';
 
   import TeamSpace from './team-space.vue';
+  import { useProcessingWorkspacePoll } from './use-processing-workspace-poll';
 
   import type { ISearchValue } from 'bkui-vue/lib/search-select/utils';
   import type {
@@ -344,10 +361,26 @@
   // 是否显示新建空间
   const isShowCreateSpace = ref(false);
 
-  // 空间筛选
-  const curPageData = computed<WorkspaceInfoOutputObj[]>(() =>
-    spaceStore.list.filter(item => !spaceStore.statusTab || item.state === spaceStore.statusTab),
-  );
+  // 空间筛选。「启用中」同时包含初始化中的空间，并排在前面。
+  const curPageData = computed<WorkspaceInfoOutputObj[]>(() => {
+    const { Ready, Processing } = spaceStore.spaceState;
+    const tab = spaceStore.statusTab;
+    const filtered = spaceStore.list.filter(item => {
+      if (!tab) return true;
+      if (tab === Ready) return item.state === Ready || item.state === Processing;
+      return item.state === tab;
+    });
+    if (tab !== Ready) return filtered;
+    return filtered.slice().sort((left, right) => {
+      const rank = (state?: string) => (state === Processing ? 0 : 1);
+      return rank(left.state) - rank(right.state);
+    });
+  });
+
+  function workspaceAccessTip(state?: string) {
+    if (state === spaceStore.spaceState.Processing) return t('空间还在初始化，完成后即可进入');
+    return t('停用的空间无法访问');
+  }
 
   // 启用中空间的统计数据
   const enabledSpaceStatistics = computed(() => {
@@ -394,7 +427,7 @@
   // 获取空间列表
   async function getWorkspaceList() {
     try {
-      await spaceStore.handleGetWorkspaceList({
+      await spaceStore.refreshWorkspaceList({
         keyword: debounceSearch.value,
       });
       clearErrorType();
@@ -405,6 +438,17 @@
       setTypeToError();
     }
   }
+
+  useProcessingWorkspacePoll({
+    // 轮询走独立刷新：失败时由 store 保留列表、由 poll 吞错续约，避免把表格切到错误空态。
+    reload: async () => {
+      await spaceStore.refreshWorkspaceList({
+        keyword: debounceSearch.value,
+      });
+      clearErrorType();
+      pagination.value.count = curPageData.value.length;
+    },
+  });
 
   // 切换空间
   function handleChangeSpace(row: WorkspaceInfoOutputObj, routeName = 'app') {

@@ -159,7 +159,23 @@
         :width="120"
       >
         <template #default="{ row }: { row: WorkspaceWithStatsOutput }">
-          <span class="inline-flex gap-[10px] items-center">
+          <span
+            v-if="row.state === 'Processing'"
+            v-bk-tooltips="{ content: t('空间还在初始化，完成后即可进入') }"
+            class="inline-flex items-center"
+          >
+            <SvgIcon
+              class="mr-[4px] shrink-0"
+              height="14px"
+              icon="bkms-icon-loading"
+              width="14px"
+            />
+            {{ t('初始化中') }}
+          </span>
+          <span
+            v-else
+            class="inline-flex gap-[10px] items-center"
+          >
             <span
               class="w-[8px] h-[8px] rounded-full shadow-[0_0_0_3px_#f0f1f5]"
               :style="{ backgroundColor: getStateColor(row.state) }"
@@ -227,6 +243,7 @@
   type WorkspaceStateOption = 'all' | 'Disabled' | 'Ready';
 
   const ICON_COLORS = ['#3A84FF', '#2CAF5E', '#F59500', '#6228FF', '#EF6317', '#EA3636'];
+  const MERGED_PAGE_SIZE = 100;
   const STATUS_COLORS: Record<string, string> = {
     Ready: '#2CAF5E',
     Processing: '#F59500',
@@ -287,38 +304,90 @@
     filters: [searchValue, stateFilter],
   });
 
+  function buildListParams(): ListPlatWorkspacesRequest {
+    const keyword = debouncedSearchValue.value.trim();
+    return {
+      ...(keyword ? { keyword } : {}),
+      ...(stateFilter.value ? { state: stateFilter.value } : {}),
+      ...(sortBy.value && sortOrder.value ? { sortBy: sortBy.value, sortOrder: sortOrder.value } : {}),
+      page: pagination.value.current,
+      pageSize: pagination.value.limit,
+    };
+  }
+
+  function compareWorkspaceUpdatedAt(left: WorkspaceWithStatsOutput, right: WorkspaceWithStatsOutput, order?: string) {
+    const timeDiff = (Date.parse(left.updatedAt || '') || 0) - (Date.parse(right.updatedAt || '') || 0);
+    const idDiff = (left.id || '') < (right.id || '') ? -1 : (left.id || '') > (right.id || '') ? 1 : 0;
+    return (order === 'asc' ? timeDiff : -timeDiff) || idDiff;
+  }
+
   async function fetchWorkspaceList() {
     const currentSequence = ++requestSequence.value;
+    const params = buildListParams();
+    let pending = true;
+    const isCurrent = () => pending && currentSequence === requestSequence.value;
     isLoading.value = true;
 
     try {
-      const keyword = debouncedSearchValue.value.trim();
-      const params: ListPlatWorkspacesRequest = {
-        ...(keyword ? { keyword } : {}),
-        ...(stateFilter.value ? { state: stateFilter.value } : {}),
-        ...(sortBy.value && sortOrder.value ? { sortBy: sortBy.value, sortOrder: sortOrder.value } : {}),
-        page: pagination.value.current,
-        pageSize: pagination.value.limit,
-      };
-      const response = await PlatmgtService.listPlatWorkspaces(params);
-      if (currentSequence !== requestSequence.value) return;
+      const res = await PlatmgtService.listPlatWorkspaces(params);
+      if (!isCurrent()) return;
 
-      workspaceList.value = response.results || [];
-      const count = Number(response.count) || 0;
+      let list = res.results || [];
+      let count = Number(res.count) || 0;
+      const processingCount = Number(res.statistics?.processingCount) || 0;
+      if (params.state === 'Ready' && processingCount > 0) {
+        const end = params.page * params.pageSize;
+        const [readyList, processingList] = await Promise.all([
+          params.page === 1 || count === 0 ? Promise.resolve(list) : fetchWorkspacePrefix(params, end, isCurrent),
+          fetchWorkspacePrefix({ ...params, state: 'Processing' }, end, isCurrent),
+        ]);
+        if (!isCurrent()) return;
+
+        // 跨批次和状态去重，优先采用已就绪的数据，再统一排序截取当前页。
+        const mergedList = new Map<WorkspaceWithStatsOutput['id'], WorkspaceWithStatsOutput>(
+          [...processingList, ...readyList].map(item => [item.id, item]),
+        );
+        list = [...mergedList.values()]
+          .sort((left, right) => compareWorkspaceUpdatedAt(left, right, params.sortOrder))
+          .slice(end - params.pageSize, end);
+        count = (Number(res.statistics?.readyCount) || 0) + processingCount;
+      }
+
+      workspaceList.value = list;
       pagination.value.count = count;
-      updateStatusCounts(response.statistics);
+      updateStatusCounts(res.statistics);
       clearErrorType();
     } catch {
-      if (currentSequence !== requestSequence.value) return;
+      if (!isCurrent()) return;
 
       workspaceList.value = [];
       pagination.value.count = 0;
       setTypeToError();
     } finally {
+      pending = false;
       if (currentSequence === requestSequence.value) {
         isLoading.value = false;
       }
     }
+  }
+
+  async function fetchWorkspacePrefix(params: ListPlatWorkspacesRequest, end: number, isCurrent: () => boolean) {
+    const items = new Map<WorkspaceWithStatsOutput['id'], WorkspaceWithStatsOutput>();
+    let pageCount = 1;
+    let targetCount = end;
+    for (let page = 1; page <= pageCount && items.size < targetCount; page++) {
+      if (!isCurrent()) return [];
+      const res = await PlatmgtService.listPlatWorkspaces({ ...params, page, pageSize: MERGED_PAGE_SIZE });
+      if (!isCurrent()) return [];
+      if (page === 1) {
+        const count = Number(res.count) || 0;
+        pageCount = Math.ceil(count / MERGED_PAGE_SIZE);
+        targetCount = Math.min(count, end);
+      }
+      if (!res.results?.length) break;
+      res.results.forEach(item => items.set(item.id, item));
+    }
+    return [...items.values()];
   }
 
   function formatCount(count: null | number) {
@@ -341,7 +410,7 @@
   function getStateLabel(state?: string) {
     const stateLabels: Record<string, string> = {
       Ready: t('启用中'),
-      Processing: t('处理中'),
+      Processing: t('初始化中'),
       Disabled: t('已停用'),
     };
     return stateLabels[state || ''] || state || '--';
@@ -403,7 +472,10 @@
 
   function updateStatusCounts(stats?: WorkspaceStatsOutput) {
     statusCounts.all = toCount(stats?.totalCount);
-    statusCounts.ready = toCount(stats?.readyCount);
+    // 「启用中」与空间列表一致：Ready + Processing
+    const ready = toCount(stats?.readyCount);
+    const processing = toCount(stats?.processingCount);
+    statusCounts.ready = ready === null && processing === null ? null : (ready ?? 0) + (processing ?? 0);
     statusCounts.disabled = toCount(stats?.disabledCount);
   }
 

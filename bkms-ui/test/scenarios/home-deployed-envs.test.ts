@@ -41,7 +41,11 @@ vi.mock('vue-router', async importOriginal => ({
 }));
 vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => ({}) }));
 vi.mock('~/stores/space', () => ({
-  useSpaceStore: () => ({ list: [], handleGetWorkspaceList: vi.fn() }),
+  useSpaceStore: () => ({
+    list: [],
+    spaceState: { Ready: 'Ready', Processing: 'Processing', Disabled: 'Disabled' },
+    handleGetWorkspaceList: vi.fn(),
+  }),
 }));
 vi.mock('~/stores/user', () => ({ useUserStore: () => ({ userInfo: {} }) }));
 vi.mock('bkui-vue', async importOriginal => ({
