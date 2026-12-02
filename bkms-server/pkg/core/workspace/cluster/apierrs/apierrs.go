@@ -18,7 +18,8 @@
 
 // Package apierrs 把空间集群与集群 Token 的领域错误映射为 API 错误的规则，供集群管理以及会访问空间集群的 handler 共用。
 //
-// Token / 空间集群不存在、已存在由 store 声明错误类别、错误出口统一转换为 404 / 409，这里无需重复映射
+// store 返回的 Token / 空间集群不存在、已存在由错误出口按类别转换为 404 / 409；
+// 管理器在写入前预检查、校验 ID 格式时直接返回的同名哨兵错误不带类别，由 TokenNotFound 等规则映射
 package apierrs
 
 import (
@@ -44,6 +45,25 @@ var (
 		cluster.ErrTokenRefInvalid,
 		bkerrs.ErrCodeInvalidArgument,
 		i18n.Msg("exactly one of tokenID and token is required"),
+	)
+
+	// TokenNotFound Token 不存在，或 Token ID 格式不合法
+	TokenNotFound = bkerrs.WhenIs(
+		cluster.ErrTokenNotFound,
+		bkerrs.ErrCodeNotFound,
+		i18n.Msg("cluster token not found"),
+	)
+
+	// TokenExists 空间内已有相同的 Token
+	TokenExists = bkerrs.WhenIs(
+		cluster.ErrTokenExists, bkerrs.ErrCodeAlreadyExists, i18n.Msg("cluster token already exists"),
+	)
+
+	// WorkspaceClusterExists 集群已接入空间
+	WorkspaceClusterExists = bkerrs.WhenIs(
+		cluster.ErrWorkspaceClusterExists,
+		bkerrs.ErrCodeAlreadyExists,
+		i18n.Msg("cluster is already registered in the workspace"),
 	)
 
 	// ClusterNotInProject 集群不属于空间关联的 BCS 项目

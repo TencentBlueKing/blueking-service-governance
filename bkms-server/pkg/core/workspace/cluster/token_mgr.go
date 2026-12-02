@@ -207,27 +207,52 @@ func (m *WorkspaceTokenMgr) insert(ctx context.Context, token string) (*ClusterT
 	return t, nil
 }
 
-// getOrCreate 返回 Token 引用指向的 Token，新 Token 与已有 Token 相同时复用已有 Token；ref 须已经过 normalizeRef
-func (m *WorkspaceTokenMgr) getOrCreate(ctx context.Context, ref TokenRef) (*ClusterToken, error) {
+// CountClusters 返回使用 Token 的空间集群数量
+func (m *WorkspaceTokenMgr) CountClusters(ctx context.Context, id string) (int, error) {
+	n, err := m.clusters.Count(ctx, ByToken(m.workspaceID, id))
+	if err != nil {
+		return 0, errors.Wrapf(err, "count clusters using cluster token %s", id)
+	}
+	return int(n), nil
+}
+
+// getOrCreate 返回 Token 引用指向的 Token，新 Token 与已有 Token 相同时复用已有 Token；
+// created 表示 Token 是否为本次新建的。ref 须已经过 normalizeRef
+func (m *WorkspaceTokenMgr) getOrCreate(ctx context.Context, ref TokenRef) (t *ClusterToken, created bool, err error) {
 	if ref.TokenID != "" {
-		return m.Get(ctx, ref.TokenID)
+		t, err = m.Get(ctx, ref.TokenID)
+		return t, false, err
 	}
 	byFingerprint := ByFingerprint(m.workspaceID, fingerprintOf(ref.Token))
-	t, err := m.tokens.Get(ctx, byFingerprint)
+	t, err = m.tokens.Get(ctx, byFingerprint)
 	if err == nil {
-		return t, nil
+		return t, false, nil
 	}
 	if !errors.Is(err, ErrTokenNotFound) {
-		return nil, errors.Wrapf(err, "get cluster token by fingerprint in workspace %s", m.workspaceID)
+		return nil, false, errors.Wrapf(err, "get cluster token by fingerprint in workspace %s", m.workspaceID)
 	}
 	t, err = m.insert(ctx, ref.Token)
 	if errors.Is(err, ErrTokenExists) {
 		// 并发登记了相同的 Token
 		if t, err = m.tokens.Get(ctx, byFingerprint); err != nil {
-			return nil, errors.Wrapf(err, "get cluster token by fingerprint in workspace %s", m.workspaceID)
+			return nil, false, errors.Wrapf(err, "get cluster token by fingerprint in workspace %s", m.workspaceID)
 		}
+		return t, false, nil
 	}
-	return t, err
+	if err != nil {
+		return nil, false, err
+	}
+	return t, true, nil
+}
+
+// discard 删除接入或更换失败时新建的 Token；Token 已被并发请求复用时保留。失败只记录日志
+func (m *WorkspaceTokenMgr) discard(ctx context.Context, t *ClusterToken) {
+	_, err := m.Delete(ctx, t.ID.Hex())
+	var inUse *TokenInUseError
+	if err == nil || errors.As(err, &inUse) || errors.Is(err, ErrTokenNotFound) {
+		return
+	}
+	log.Errorf(ctx, "discard cluster token %s of workspace %s: %v", t.ID.Hex(), m.workspaceID, err)
 }
 
 // ensureExists 校验 Token 仍然存在，与删除 Token 并发时返回 ErrTokenNotFound

@@ -71,9 +71,9 @@ func (m *WorkspaceClusterMgr) List(ctx context.Context, tokenID string) (*Worksp
 	if err != nil {
 		return nil, errors.Wrapf(err, "list cluster tokens of workspace %s", m.workspaceID)
 	}
-	envs, err := m.envs.List(ctx, envmodel.InWorkspace(m.workspaceID), store.SelectFields("cluster"))
+	envCounts, err := m.countEnvsByCluster(ctx)
 	if err != nil {
-		return nil, errors.Wrapf(err, "list envs of workspace %s", m.workspaceID)
+		return nil, err
 	}
 	return &WorkspaceClusterListResult{
 		Clusters: wcs,
@@ -81,10 +81,7 @@ func (m *WorkspaceClusterMgr) List(ctx context.Context, tokenID string) (*Worksp
 			tokenResult.Tokens,
 			func(t ClusterToken) (string, ClusterToken) { return t.ID.Hex(), t },
 		),
-		EnvCounts: lo.CountValuesBy(
-			lo.Filter(envs, func(e envmodel.Environment, _ int) bool { return e.Cluster.ClusterID != "" }),
-			func(e envmodel.Environment) string { return e.Cluster.ClusterID },
-		),
+		EnvCounts: envCounts,
 	}, nil
 }
 
@@ -133,7 +130,12 @@ func (m *WorkspaceClusterMgr) Register(
 			lo.Map(existing, func(a WorkspaceCluster, _ int) string { return a.ClusterID }), m.workspaceID)
 	}
 
-	token, err := m.tokenMgr.getOrCreate(ctx, ref)
+	envCounts, err := m.countEnvsByCluster(ctx, store.Filter(bson.M{"cluster.clusterID": bson.M{"$in": clusterIDs}}))
+	if err != nil {
+		return nil, err
+	}
+
+	token, tokenCreated, err := m.tokenMgr.getOrCreate(ctx, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -152,6 +154,9 @@ func (m *WorkspaceClusterMgr) Register(
 	if err = m.clusters.CreateMany(ctx, docs); err != nil {
 		// 唯一键冲突前的文档已写入，回滚本次写入的记录，避免部分接入
 		m.deleteClusters(ctx, docs)
+		if tokenCreated {
+			m.tokenMgr.discard(ctx, token)
+		}
 		return nil, errors.Wrapf(err, "create workspace clusters in workspace %s", m.workspaceID)
 	}
 	// 与删除 Token 并发时，写入期间 Token 可能已被删除，此时撤销本次接入
@@ -159,39 +164,50 @@ func (m *WorkspaceClusterMgr) Register(
 		m.deleteClusters(ctx, docs)
 		return nil, err
 	}
-	return &RegisterResult{Clusters: lo.FromSlicePtr(docs), Token: token}, nil
+	return &RegisterResult{
+		Clusters:     lo.FromSlicePtr(docs),
+		Token:        token,
+		TokenCreated: tokenCreated,
+		EnvCounts:    envCounts,
+	}, nil
 }
 
-// SwitchToken 更换集群使用的 Token，返回更换前后的空间集群与新 Token
+// SwitchToken 更换集群使用的 Token
 func (m *WorkspaceClusterMgr) SwitchToken(
 	ctx context.Context, clusterID string, ref TokenRef,
-) (before, after *WorkspaceCluster, token *ClusterToken, err error) {
-	if ref, err = normalizeRef(ref); err != nil {
-		return nil, nil, nil, err
-	}
-	if before, err = m.clusters.Get(ctx, ByCluster(m.workspaceID, clusterID)); err != nil {
-		return nil, nil, nil, errors.Wrapf(err, "get workspace cluster %s in workspace %s", clusterID, m.workspaceID)
-	}
-	if token, err = m.tokenMgr.getOrCreate(ctx, ref); err != nil {
-		return nil, nil, nil, err
-	}
-	after = lo.ToPtr(*before)
-	if after.TokenID == token.ID.Hex() {
-		return before, after, token, nil
-	}
-	after.TokenID, after.Updater = token.ID.Hex(), auth.MustGetUser(ctx).ID
-	err = m.clusters.Update(ctx, after, store.ByID(before.ID), store.UpdateSelected("tokenID", "updater"))
+) (*SwitchTokenResult, error) {
+	ref, err := normalizeRef(ref)
 	if err != nil {
-		return nil, nil, nil, errors.Wrapf(err, "switch token of cluster %s in workspace %s", clusterID, m.workspaceID)
+		return nil, err
+	}
+	before, err := m.clusters.Get(ctx, ByCluster(m.workspaceID, clusterID))
+	if err != nil {
+		return nil, errors.Wrapf(err, "get workspace cluster %s in workspace %s", clusterID, m.workspaceID)
+	}
+	token, tokenCreated, err := m.tokenMgr.getOrCreate(ctx, ref)
+	if err != nil {
+		return nil, err
+	}
+	result := &SwitchTokenResult{Before: before, After: lo.ToPtr(*before), Token: token, TokenCreated: tokenCreated}
+	if before.TokenID == token.ID.Hex() {
+		return result, nil
+	}
+	result.After.TokenID, result.After.Updater = token.ID.Hex(), auth.MustGetUser(ctx).ID
+	err = m.clusters.Update(ctx, result.After, store.ByID(before.ID), store.UpdateSelected("tokenID", "updater"))
+	if err != nil {
+		if tokenCreated {
+			m.tokenMgr.discard(ctx, token)
+		}
+		return nil, errors.Wrapf(err, "switch token of cluster %s in workspace %s", clusterID, m.workspaceID)
 	}
 	if err = m.tokenMgr.ensureExists(ctx, token.ID); err != nil {
 		if rollbackErr := m.clusters.Update(ctx, before, store.ByID(before.ID),
 			store.UpdateSelected("tokenID", "updater")); rollbackErr != nil {
 			log.Errorf(ctx, "rollback token of cluster %s in workspace %s: %v", clusterID, m.workspaceID, rollbackErr)
 		}
-		return nil, nil, nil, err
+		return nil, err
 	}
-	return before, after, token, nil
+	return result, nil
 }
 
 // Remove 移除空间接入的集群。集群仍被环境（含特性环境）使用时返回 ClusterInUseError；
@@ -252,6 +268,19 @@ func (m *WorkspaceClusterMgr) MapByClusterID(ctx context.Context) (map[string]Wo
 		return nil, errors.Wrapf(err, "list workspace clusters of workspace %s", m.workspaceID)
 	}
 	return lo.KeyBy(wcs, func(a WorkspaceCluster) string { return a.ClusterID }), nil
+}
+
+// countEnvsByCluster 返回空间内各集群被环境（含特性环境）使用的数量，opts 用于进一步筛选环境
+func (m *WorkspaceClusterMgr) countEnvsByCluster(ctx context.Context, opts ...store.Opt) (map[string]int, error) {
+	envs, err := m.envs.List(ctx,
+		append([]store.Opt{envmodel.InWorkspace(m.workspaceID), store.SelectFields("cluster")}, opts...)...)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list envs of workspace %s", m.workspaceID)
+	}
+	return lo.CountValuesBy(
+		lo.Filter(envs, func(e envmodel.Environment, _ int) bool { return e.Cluster.ClusterID != "" }),
+		func(e envmodel.Environment) string { return e.Cluster.ClusterID },
+	), nil
 }
 
 func (m *WorkspaceClusterMgr) envsOnCluster(clusterID string) store.Opt {

@@ -56,6 +56,23 @@ var _ = Describe("Token rules", func() {
 			"cluster does not belong to the BCS project of the workspace"),
 	)
 
+	DescribeTable("should map sentinel errors returned without a store category",
+		func(rule bkerrs.Rule, cause error, code bkerrs.ErrCode, wantMsg string) {
+			apiErr := rule(errors.Wrap(cause, "workspace bkmsstage"))
+
+			Expect(apiErr).NotTo(BeNil())
+			Expect(apiErr.Code()).To(Equal(code))
+			Expect(apiErr.Error()).To(HavePrefix(wantMsg))
+			Expect(stderrors.Is(apiErr, cause)).To(BeTrue())
+		},
+		Entry("token not found", clusterapierrs.TokenNotFound, cluster.ErrTokenNotFound,
+			bkerrs.ErrCodeNotFound, "cluster token not found"),
+		Entry("token exists", clusterapierrs.TokenExists, cluster.ErrTokenExists,
+			bkerrs.ErrCodeAlreadyExists, "cluster token already exists"),
+		Entry("cluster registered", clusterapierrs.WorkspaceClusterExists, cluster.ErrWorkspaceClusterExists,
+			bkerrs.ErrCodeAlreadyExists, "cluster is already registered in the workspace"),
+	)
+
 	It("should map concurrent default token changes to aborted", func() {
 		apiErr := clusterapierrs.DefaultTokenConflict(errors.Wrap(cluster.ErrDefaultTokenConflict, "set default"))
 

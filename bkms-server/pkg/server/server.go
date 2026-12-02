@@ -54,6 +54,8 @@ import (
 	clusteraddonhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon/handler"
 	envhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
+	wsclusterhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/handler"
 	workspacehandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy"
 	deployhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/handler"
@@ -253,6 +255,9 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 		),
 	)
 	clusteraddon.Register(v1, clusteraddonhandler.New(storereg.G()))
+	if cfg.BCS.UseWorkspaceClusterTokens() {
+		cluster.Register(v1, wsclusterhandler.New(storereg.G()))
+	}
 	polaris.Register(v1, polarishandler.New(storereg.G()))
 	if cfg.Polaris.AllowWorkspaceAccessPoints {
 		polarisaccesspoint.Register(v1, polarisaccesspointhandler.New(storereg.G()))
