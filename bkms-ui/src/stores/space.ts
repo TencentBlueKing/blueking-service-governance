@@ -96,16 +96,18 @@ export const useSpaceStore = defineStore('space', () => {
     return '--';
   }
 
-  // 获取空间列表
-  async function handleGetWorkspaceList(params?: Partial<ListWorkspacesRequest>) {
+  // 兼容既有调用方：获取失败时返回空数组，并保留上一次成功的列表。
+  function handleGetWorkspaceList(params?: Partial<ListWorkspacesRequest>) {
+    return refreshWorkspaceList(params).catch(() => []);
+  }
+
+  // 显式刷新入口：失败时保留列表并抛错，供错误空态和轮询判断请求结果。
+  async function refreshWorkspaceList(params?: Partial<ListWorkspacesRequest>) {
     isLoading.value = true;
     try {
       list.value = await WorkspaceService.listWorkspaces(params);
       validateSpace();
       return list.value;
-    } catch (error) {
-      // 保留上一次成功的列表，避免轮询失败时卡片消失；错误仍抛出给调用方处理。
-      throw error;
     } finally {
       isLoading.value = false;
     }
@@ -191,6 +193,7 @@ export const useSpaceStore = defineStore('space', () => {
     validateSpace,
     updateCurrentSpace,
     handleGetWorkspaceList,
+    refreshWorkspaceList,
     handleCreateWorkspace,
     handleUpdateWorkspace,
     handleDeleteWorkspace,

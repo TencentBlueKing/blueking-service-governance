@@ -427,7 +427,7 @@
   // 获取空间列表
   async function getWorkspaceList() {
     try {
-      await spaceStore.handleGetWorkspaceList({
+      await spaceStore.refreshWorkspaceList({
         keyword: debounceSearch.value,
       });
       clearErrorType();
@@ -442,7 +442,7 @@
   useProcessingWorkspacePoll({
     // 轮询走独立刷新：失败时由 store 保留列表、由 poll 吞错续约，避免把表格切到错误空态。
     reload: async () => {
-      await spaceStore.handleGetWorkspaceList({
+      await spaceStore.refreshWorkspaceList({
         keyword: debounceSearch.value,
       });
       clearErrorType();

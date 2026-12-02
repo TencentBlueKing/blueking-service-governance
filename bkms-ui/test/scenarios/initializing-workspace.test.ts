@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { fireEvent, render, screen } from '@testing-library/vue';
+import { fireEvent, render, screen, waitFor } from '@testing-library/vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '~/modules/i18n';
 import Home from '~/pages/home/home.vue';
@@ -32,6 +32,7 @@ const holder = vi.hoisted(() => ({
     listWorkspacesOverview: vi.fn(),
     getUserStatistics: vi.fn(),
     handleGetWorkspaceList: vi.fn(),
+    refreshWorkspaceList: vi.fn(),
     updateCurrentSpace: vi.fn(),
     push: vi.fn(),
     message: vi.fn(),
@@ -41,6 +42,7 @@ const holder = vi.hoisted(() => ({
     handleChangeStatusTab: (type: string) => void;
     handleGetWorkspaceList: ReturnType<typeof vi.fn>;
     list: WorkspaceInfoOutputObj[];
+    refreshWorkspaceList: ReturnType<typeof vi.fn>;
     spaceState: { Disabled: string; Processing: string; Ready: string };
     statusTab: string;
     updateCurrentSpace: ReturnType<typeof vi.fn>;
@@ -61,6 +63,7 @@ vi.mock('~/stores/space', async () => {
       spaceStore.statusTab = type;
     },
     handleGetWorkspaceList: holder.mocks.handleGetWorkspaceList,
+    refreshWorkspaceList: holder.mocks.refreshWorkspaceList,
     updateCurrentSpace: holder.mocks.updateCurrentSpace,
   });
   holder.spaceStore = spaceStore;
@@ -140,7 +143,8 @@ beforeEach(() => {
     workspaceCount: '0',
     workspaceStatistics: [],
   });
-  holder.mocks.handleGetWorkspaceList.mockImplementation(async () => spaceStore().list);
+  holder.mocks.refreshWorkspaceList.mockImplementation(async () => spaceStore().list);
+  holder.mocks.handleGetWorkspaceList.mockImplementation(() => holder.mocks.refreshWorkspaceList().catch(() => []));
   holder.mocks.onReady.mockResolvedValue(undefined);
 });
 
@@ -211,7 +215,7 @@ describe('初始化中的空间', () => {
     vi.useFakeTimers();
     spaceStore().list = [newerProcessing];
     let listCalls = 0;
-    holder.mocks.handleGetWorkspaceList.mockImplementation(async () => {
+    holder.mocks.refreshWorkspaceList.mockImplementation(async () => {
       listCalls += 1;
       if (listCalls > 1) spaceStore().list = [{ ...newerProcessing, state: 'Ready' }];
       return spaceStore().list;
@@ -255,7 +259,7 @@ describe('初始化中的空间', () => {
     vi.useFakeTimers();
     spaceStore().list = [newerProcessing];
     let listCalls = 0;
-    holder.mocks.handleGetWorkspaceList.mockImplementation(async () => {
+    holder.mocks.refreshWorkspaceList.mockImplementation(async () => {
       listCalls += 1;
       if (listCalls > 1) spaceStore().list = [{ ...newerProcessing, state: 'Ready' }];
       return spaceStore().list;
@@ -308,6 +312,41 @@ describe('初始化中的空间', () => {
     expect(rows[2]).toHaveTextContent('启用中');
   });
 
+  it('空间列表首次请求失败展示错误态，重试成功后展示空间', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    holder.mocks.refreshWorkspaceList.mockRejectedValueOnce(new Error('network'));
+
+    render(SpaceList, {
+      global: {
+        components: { 'i18n-t': I18nTStub },
+        directives: { 'bk-tooltips': {} },
+        mocks: i18nGlobalMocks,
+        stubs: {
+          TeamSpace: true,
+          Skeleton: { template: '<div><slot /></div>' },
+          TableException: {
+            props: ['type'],
+            emits: ['refresh'],
+            template:
+              '<div data-testid="workspace-list-error">{{ type }}<button @click="$emit(\'refresh\')">重试空间列表</button></div>',
+          },
+        },
+      },
+    });
+
+    await waitFor(() => expect(screen.getByTestId('workspace-list-error')).toHaveTextContent('error'));
+    expect(holder.mocks.handleGetWorkspaceList).not.toHaveBeenCalled();
+
+    holder.mocks.refreshWorkspaceList.mockImplementation(async () => {
+      spaceStore().list = [readySpace];
+      return spaceStore().list;
+    });
+    await fireEvent.click(screen.getByRole('button', { name: '重试空间列表' }));
+
+    expect(await screen.findByText('就绪空间')).toBeInTheDocument();
+    expect(screen.queryByTestId('workspace-list-error')).not.toBeInTheDocument();
+  });
+
   it('初始化完成后提示可以开始使用并停止刷新', async () => {
     vi.useFakeTimers();
     vi.spyOn(i18n.global, 't').mockImplementation((key, values) => {
@@ -315,7 +354,7 @@ describe('初始化中的空间', () => {
       return typeof key === 'string' ? key : '';
     });
     spaceStore().list = [newerProcessing];
-    holder.mocks.handleGetWorkspaceList.mockImplementation(async () => {
+    holder.mocks.refreshWorkspaceList.mockImplementation(async () => {
       spaceStore().list = [{ ...newerProcessing, state: 'Ready' }];
       return spaceStore().list;
     });
@@ -323,7 +362,7 @@ describe('初始化中的空间', () => {
     render({
       setup() {
         useProcessingWorkspacePoll({
-          reload: () => spaceStore().handleGetWorkspaceList(),
+          reload: () => spaceStore().refreshWorkspaceList(),
           onReady: holder.mocks.onReady,
         });
         return () => null;
@@ -332,7 +371,7 @@ describe('初始化中的空间', () => {
 
     await vi.advanceTimersByTimeAsync(5000);
 
-    expect(holder.mocks.handleGetWorkspaceList).toHaveBeenCalledTimes(1);
+    expect(holder.mocks.refreshWorkspaceList).toHaveBeenCalledTimes(1);
     expect(holder.mocks.message).toHaveBeenCalledWith(
       expect.objectContaining({
         theme: 'success',
@@ -342,7 +381,7 @@ describe('初始化中的空间', () => {
     expect(holder.mocks.onReady).toHaveBeenCalledWith(['ws-new']);
 
     await vi.advanceTimersByTimeAsync(5000);
-    expect(holder.mocks.handleGetWorkspaceList).toHaveBeenCalledTimes(1);
+    expect(holder.mocks.refreshWorkspaceList).toHaveBeenCalledTimes(1);
   });
 
   it('轮询拉取失败时保留列表并继续下一轮', async () => {
@@ -352,17 +391,15 @@ describe('初始化中的空间', () => {
       return typeof key === 'string' ? key : '';
     });
     spaceStore().list = [newerProcessing];
-    holder.mocks.handleGetWorkspaceList
-      .mockRejectedValueOnce(new Error('network'))
-      .mockImplementation(async () => {
-        spaceStore().list = [{ ...newerProcessing, state: 'Ready' }];
-        return spaceStore().list;
-      });
+    holder.mocks.refreshWorkspaceList.mockRejectedValueOnce(new Error('network')).mockImplementation(async () => {
+      spaceStore().list = [{ ...newerProcessing, state: 'Ready' }];
+      return spaceStore().list;
+    });
 
     render({
       setup() {
         useProcessingWorkspacePoll({
-          reload: () => spaceStore().handleGetWorkspaceList(),
+          reload: () => spaceStore().refreshWorkspaceList(),
           onReady: holder.mocks.onReady,
         });
         return () => null;
@@ -370,12 +407,12 @@ describe('初始化中的空间', () => {
     });
 
     await vi.advanceTimersByTimeAsync(5000);
-    expect(holder.mocks.handleGetWorkspaceList).toHaveBeenCalledTimes(1);
+    expect(holder.mocks.refreshWorkspaceList).toHaveBeenCalledTimes(1);
     expect(spaceStore().list[0]?.state).toBe('Processing');
     expect(holder.mocks.message).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(5000);
-    expect(holder.mocks.handleGetWorkspaceList).toHaveBeenCalledTimes(2);
+    expect(holder.mocks.refreshWorkspaceList).toHaveBeenCalledTimes(2);
     expect(holder.mocks.message).toHaveBeenCalledWith(
       expect.objectContaining({
         theme: 'success',
@@ -389,7 +426,7 @@ describe('初始化中的空间', () => {
     vi.useFakeTimers();
     spaceStore().list = [newerProcessing];
     let releaseReload: (value: unknown) => void = () => {};
-    holder.mocks.handleGetWorkspaceList.mockImplementation(
+    holder.mocks.refreshWorkspaceList.mockImplementation(
       () =>
         new Promise(resolve => {
           releaseReload = resolve;
@@ -399,18 +436,18 @@ describe('初始化中的空间', () => {
     const view = render({
       setup() {
         useProcessingWorkspacePoll({
-          reload: () => spaceStore().handleGetWorkspaceList(),
+          reload: () => spaceStore().refreshWorkspaceList(),
         });
         return () => null;
       },
     });
 
     await vi.advanceTimersByTimeAsync(5000);
-    expect(holder.mocks.handleGetWorkspaceList).toHaveBeenCalledTimes(1);
+    expect(holder.mocks.refreshWorkspaceList).toHaveBeenCalledTimes(1);
 
     view.unmount();
     releaseReload(spaceStore().list);
     await vi.advanceTimersByTimeAsync(5000);
-    expect(holder.mocks.handleGetWorkspaceList).toHaveBeenCalledTimes(1);
+    expect(holder.mocks.refreshWorkspaceList).toHaveBeenCalledTimes(1);
   });
 });

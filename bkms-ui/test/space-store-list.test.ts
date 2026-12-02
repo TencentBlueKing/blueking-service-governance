@@ -35,14 +35,37 @@ describe('空间列表刷新', () => {
     listWorkspaces.mockReset();
   });
 
-  it('拉取失败时保留上一次的空间列表，并把错误抛给调用方', async () => {
+  it('既有入口拉取失败时返回空数组，并保留上一次的空间列表', async () => {
     const store = useSpaceStore();
     const existing = [{ id: 'ws', displayName: '初始化空间', state: 'Processing' }];
     listWorkspaces.mockResolvedValueOnce(existing);
     await store.handleGetWorkspaceList();
 
     listWorkspaces.mockRejectedValueOnce(new Error('network'));
-    await expect(store.handleGetWorkspaceList()).rejects.toThrow('network');
+    await expect(store.handleGetWorkspaceList()).resolves.toEqual([]);
+
+    expect(store.list).toEqual(existing);
+    expect(store.isLoading).toBe(false);
+  });
+
+  it('既有入口首次拉取失败时不抛错，并结束加载', async () => {
+    const store = useSpaceStore();
+    listWorkspaces.mockRejectedValueOnce(new Error('network'));
+
+    await expect(store.handleGetWorkspaceList()).resolves.toEqual([]);
+
+    expect(store.list).toEqual([]);
+    expect(store.isLoading).toBe(false);
+  });
+
+  it('显式刷新失败时保留列表，并把错误抛给调用方', async () => {
+    const store = useSpaceStore();
+    const existing = [{ id: 'ws', displayName: '初始化空间', state: 'Processing' }];
+    listWorkspaces.mockResolvedValueOnce(existing);
+    await store.refreshWorkspaceList();
+
+    listWorkspaces.mockRejectedValueOnce(new Error('network'));
+    await expect(store.refreshWorkspaceList()).rejects.toThrow('network');
 
     expect(store.list).toEqual(existing);
     expect(store.isLoading).toBe(false);

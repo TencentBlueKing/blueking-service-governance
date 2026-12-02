@@ -464,9 +464,9 @@
     window.open(`${import.meta.env.BK_DOC_URL}${DOC_LINKS.ACCESS_GUIDE}`, '_blank');
   }
 
-  // 刷新：新建空间后重新拉取（兼容 mock/非 Promise 返回，失败时保留已有列表）
+  // 刷新：新建空间后重新拉取
   async function handleRefresh() {
-    await Promise.all([Promise.resolve(spaceStore.handleGetWorkspaceList()).catch(() => undefined), loadOverview()]);
+    await Promise.all([spaceStore.handleGetWorkspaceList(), loadOverview()]);
   }
 
   // 进入应用详情
@@ -528,14 +528,14 @@
   }
 
   useProcessingWorkspacePoll({
-    reload: () => spaceStore.handleGetWorkspaceList(),
+    reload: () => spaceStore.refreshWorkspaceList(),
     onReady: revealReadySpaces,
   });
 
   onMounted(async () => {
     skeletonLoading.value = true;
     try {
-      await Promise.all([Promise.resolve(spaceStore.handleGetWorkspaceList()).catch(() => undefined), loadOverview()]);
+      await Promise.all([spaceStore.handleGetWorkspaceList(), loadOverview()]);
     } finally {
       skeletonLoading.value = false;
     }
