@@ -77,6 +77,12 @@ export interface UseReleaseStrategyOptions {
   isInplaceRestart?: MaybeRefOrGetter<boolean>;
   /** 表单模型：直接读写 releaseMode / releaseStrategyID / replicas */
   model: ReleaseStrategyModel;
+  /**
+   * 本次部署请求是否由本表单提交副本数。
+   * 自动扩缩容开启时请求省略 replicas，表单里留下的旧副本数不能再当作「本次修改了实例数」。
+   * 不传视为由本表单提交。
+   */
+  replicasManagedByRequest?: MaybeRefOrGetter<boolean>;
   /** 目标泳道名；不传表示不使用泳道 */
   trafficLaneName?: MaybeRefOrGetter<string | undefined>;
 }
@@ -111,12 +117,18 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
 
   /** 当前生效实例数；未知（环境未部署 / 未取到期望副本数）时不参与判定 */
   const currentReplicas = computed(() => toValue(options.currentReplicas ?? undefined));
+  /** 本次请求是否提交副本数；自动扩缩容时为 false，隐藏字段不再参与分批准入 */
+  const requestManagesReplicas = computed(() =>
+    options.replicasManagedByRequest === undefined ? true : toValue(options.replicasManagedByRequest),
+  );
 
   /**
    * 实例数是否已被改成与当前生效值不同。
    * 分批更新按现有实例数灰度，与扩缩容互斥：改过实例数时不允许选择分批，改回后恢复可选。
+   * 本次请求不提交副本数时，表单里的旧值不会进入部署请求，不能据此拦截分批。
    */
   const replicasChanged = computed(() => {
+    if (!requestManagesReplicas.value) return false;
     const current = currentReplicas.value;
     if (!isValidReplicas(current)) return false;
     return Number(model.replicas) !== Number(current);
@@ -160,10 +172,21 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
 
   const selectedStrategy = computed(() => releaseStrategies.value.find(item => item.id === model.releaseStrategyID));
 
+  /**
+   * 发布预览使用的实例数。
+   * 本次请求不提交副本数时按当前生效值换算，避免表单里的旧副本数把时间线算错。
+   */
+  const previewReplicas = computed(() => {
+    if (!requestManagesReplicas.value && isValidReplicas(currentReplicas.value)) {
+      return Number(currentReplicas.value);
+    }
+    return Number(model.replicas);
+  });
+
   /** 发布预览：选中策略后按实例数实时换算批次时间线与摘要 */
   const releasePreview = computed<null | ReleasePreviewResult>(() => {
     if (model.releaseMode !== RELEASE_MODE.CANARY || !selectedStrategy.value) return null;
-    return buildReleasePreview(selectedStrategy.value.batches, Number(model.replicas));
+    return buildReleasePreview(selectedStrategy.value.batches, previewReplicas.value);
   });
 
   /**
@@ -297,8 +320,9 @@ export function useReleaseStrategy(options: UseReleaseStrategyOptions) {
   });
 
   // 分批更新期间实例数固定为当前生效值：表单重置 / 环境切换留下的旧值不允许被一起提交。
-  watch([replicasLocked, currentReplicas], ([locked, current]) => {
-    if (!locked || !isValidReplicas(current)) return;
+  // 本次请求不提交副本数时不回写表单，避免把轮询到的新副本数记成用户修改。
+  watch([replicasLocked, currentReplicas, requestManagesReplicas], ([locked, current, managesReplicas]) => {
+    if (!managesReplicas || !locked || !isValidReplicas(current)) return;
     model.replicas = Number(current);
   });
 

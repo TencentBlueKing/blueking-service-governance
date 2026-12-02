@@ -85,6 +85,8 @@ interface SetupOptions {
   isBuildFromSource?: MaybeRefOrGetter<boolean>;
   /** 表单里的实例数初始值 */
   replicas?: number;
+  /** 本次请求是否提交副本数；不传视为提交 */
+  replicasManagedByRequest?: MaybeRefOrGetter<boolean>;
 }
 
 /** 在真实组件实例内运行 composable（onMounted / watch 都需要活跃实例），返回其对外 API 与表单模型。 */
@@ -105,6 +107,7 @@ function setup(options: SetupOptions = {}) {
         isBuildFromSource: options.isBuildFromSource ?? false,
         isFederationEnv: false,
         model,
+        replicasManagedByRequest: options.replicasManagedByRequest,
       });
       return () => null;
     },
@@ -205,6 +208,40 @@ describe('useReleaseStrategy：实例数锁定与同步', () => {
     expect(model.releaseMode).toBe('all');
     expect(model.releaseStrategyID).toBe('');
     expect(mocks.message).toHaveBeenCalledWith({ theme: 'warning', message: ENV_UNSUPPORTED_MESSAGE });
+  });
+
+  it('当本次请求不提交副本数时，表单旧副本数不拦截分批，预览按当前生效值换算', async () => {
+    mocks.listStrategies.mockResolvedValue([
+      { id: 'strategy-1', name: '灰度', batches: [{ target: '100%', pauseMode: 'none' }] },
+    ]);
+    const currentReplicas = ref(4);
+    const { api, model } = await mountStrategy({
+      currentReplicas,
+      replicas: 4,
+      replicasManagedByRequest: false,
+    });
+
+    // 打开后生效副本数变化，表单仍停在初始化值
+    currentReplicas.value = 5;
+    await nextTick();
+
+    expect(api.canaryDisabledReason.value).toBe('');
+    expect(model.replicas).toBe(4);
+
+    api.handleChangeReleaseMode('canary');
+    model.releaseStrategyID = 'strategy-1';
+    await nextTick();
+
+    // 不回写表单，避免把轮询到的新副本数记成用户修改
+    expect(model.releaseMode).toBe('canary');
+    expect(model.replicas).toBe(4);
+    expect(api.releasePreview.value?.summary.totalReplicas).toBe(5);
+
+    currentReplicas.value = 6;
+    await nextTick();
+    expect(model.replicas).toBe(4);
+    expect(api.canaryDisabledReason.value).toBe('');
+    expect(api.releasePreview.value?.summary.totalReplicas).toBe(6);
   });
 
   it('当发布方式切换时，实例数输入框的锁定说明应同步出现与消失', async () => {

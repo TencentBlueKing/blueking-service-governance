@@ -18,7 +18,7 @@
 /**
  * 场景级测试：自动扩缩容下部署不提交副本数。
  * 覆盖快速部署和实例页部署的开启 / 关闭 / 无配置 / 请求失败、镜像和源码请求、
- * 零副本、加载完成前不提交、切换环境、分批策略，以及仅配置和原地重启回归。
+ * 零副本、加载完成前不提交、切换环境、分批策略、生效副本数随后变化，以及仅配置和原地重启回归。
  * GPA 轮询、发布策略逻辑及 bkui Form/Input 真实运行；API 与镜像/代码选择器、构建日志打桩。
  */
 import { defineComponent, onMounted, ref } from 'vue';
@@ -339,6 +339,34 @@ describe.each<Entry>(['快速部署', '实例页部署'])('%s：自动扩缩容�
       .querySelector('.bk-select')!;
     await userEvent.click(strategy);
     await userEvent.click(await screen.findByText(/^灰度策略/));
+    await clickSubmit(entry);
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({
+        appID: 'app-a',
+        envName: 'stag',
+        imageTag: 'new-tag',
+        releaseStrategyID: 'strategy-1',
+      }),
+    );
+    expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('replicas');
+  });
+
+  it('生效副本数在打开后变化时仍可选择分批策略，预览按新值换算且请求不含 replicas', async () => {
+    mocks.gpa.mockResolvedValue(GPA_ENABLED);
+    const view = await mountForm(entry, 4);
+    await screen.findByText('2 ～ 8');
+    await view.rerender({ effectiveReplicas: 5 });
+    await fillImageTag();
+    const canary = screen.getByRole('radio', { name: /^分批发布/ });
+    await waitFor(() => expect(canary).toBeEnabled());
+    await userEvent.click(canary);
+    const strategy = screen
+      .getByText('发布策略', { exact: true })
+      .closest('.bk-form-item')!
+      .querySelector('.bk-select')!;
+    await userEvent.click(strategy);
+    await userEvent.click(await screen.findByText(/^灰度策略/));
+    expect(screen.getByText('按所选环境的 5 个实例换算')).toBeVisible();
     await clickSubmit(entry);
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith({

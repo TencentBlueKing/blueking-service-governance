@@ -319,6 +319,8 @@
     strategyOptions,
   } = useReleaseStrategy({
     currentReplicas: () => props.effectiveReplicas,
+    // 自动扩缩容时请求省略副本数，隐藏的表单旧值不能拦截分批发布
+    replicasManagedByRequest: () => !isAutoScaleEnabled.value,
     envName,
     isAppModelApp: () => isAppModelAppType(appDetailStore.appType),
     isFederationEnv: () => Boolean(props.isFederationEnv),
