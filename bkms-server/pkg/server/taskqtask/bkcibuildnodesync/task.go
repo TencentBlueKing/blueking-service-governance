@@ -80,7 +80,8 @@ func handle(ctx context.Context, args Args) error {
 	return nil
 }
 
-// onExhausted 在重试耗尽后仅记录最终失败日志，不回滚构建机绑定（后续流水线下发仍会兜底对齐）
+// onExhausted 在重试耗尽后仅记录最终失败日志，不回滚构建机绑定
+// （共享内置流水线由后续构建下发兜底对齐，触发专用流水线在下次 Ensure 时对齐）
 func onExhausted(ctx context.Context, args Args, lastErr error) {
 	log.Errorf(ctx, "bkci build node pipeline sync exhausted, giving up: %s err=%v", args, lastErr)
 }

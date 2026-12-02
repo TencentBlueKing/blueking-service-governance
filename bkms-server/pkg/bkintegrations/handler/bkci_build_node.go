@@ -205,7 +205,8 @@ func (h *Handler) UnbindBuildNode(c *gin.Context) {
 	ginutils.OK(c, slz.EmptyOutput{})
 }
 
-// enqueueBuildNodePipelineSync 投递内置流水线构建机同步任务；投递失败仅记录错误日志，由后续流水线下发兜底对齐
+// enqueueBuildNodePipelineSync 投递内置流水线构建机同步任务；投递失败仅记录错误日志，
+// 共享内置流水线由后续构建下发兜底对齐，触发专用流水线在下次 Ensure 时对齐
 func (h *Handler) enqueueBuildNodePipelineSync(ctx context.Context, workspaceID string) {
 	if err := bkcibuildnodesync.Enqueue(ctx, bkcibuildnodesync.Args{WorkspaceID: workspaceID}); err != nil {
 		log.Errorf(ctx, "enqueue build node pipeline sync task failed: %v", err)

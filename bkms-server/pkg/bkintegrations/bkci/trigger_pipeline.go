@@ -85,7 +85,7 @@ func newTriggerPipelineManager(db *mongo.Database, workspaceID string) *TriggerP
 // 策略管理侧应在应用首条触发策略创建前同步调用；失败时调用方不得落库策略
 //
 // 本地已存在时：不因模板 semver 变化自动覆盖；仅当已应用的构建机与当前工作空间绑定不一致时，
-// 按本地模板与实例参数重新渲染调度段后直接覆盖蓝盾
+// 按本地模板、实例参数与当前构建机全量渲染后覆盖蓝盾（触发流水线由 bkms 托管，不保留蓝盾侧手工修改）
 func (m *TriggerPipelineManager) Ensure(ctx context.Context, appID string) (*Pipeline, error) {
 	// 本地以 workspaceID + build-trigger-{appID} 唯一索引幂等判定
 	pipelineType := string(BuildTriggerPipelineType(appID))
@@ -347,6 +347,10 @@ func (m *TriggerPipelineManager) syncExistingWithClient(
 }
 
 // renderInstance 按实例期上下文渲染触发流水线的显示名与 stages，并套用构建机调度段
+//
+// 触发流水线以 bkms 本地数据为唯一事实源全量覆盖，不回拉蓝盾远端做 patch
+// TODO(触发器同步子需求): 策略同步落地后，需在此一并按本地 build_trigger_policies 填充 trigger stage 的 elements，
+// 避免构建机变更同步时用模板默认空数组覆盖已下发的 Git 触发器
 func (m *TriggerPipelineManager) renderInstance(
 	tmpl *PipelineTemplate, appID, callbackURL, credentialID, agentHashID string,
 ) (string, []map[string]any, error) {
