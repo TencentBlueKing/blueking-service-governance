@@ -181,17 +181,14 @@ func (d *Deployer) Deploy(
 		rollout.SnapshotObjects(extraObjs),
 		buildResult.SensitiveEnvVarValues,
 	)
-
 	// 删除之前部署中下发的，现在已经不再需要的资源
 	if err = d.deleteDeployedResources(ctx, clusterID, namespace, expiredResources); err != nil {
 		return "", errors.Wrap(err, "delete expired resources")
 	}
-
 	// 更新应用模型部署组件
 	if err = appmodel.UpdateAppModel(ctx, d.db, appModel); err != nil {
 		return "", errors.Wrap(err, "update app model")
 	}
-
 	d.reconcileEnvStates(ctx, env, buildResult)
 	return deployID, nil
 }

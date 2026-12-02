@@ -233,7 +233,7 @@ var _ = Describe("Poller RunTick", func() {
 		})).To(Succeed())
 
 		stubFetch(build.StatusSuccess)
-		args.AutoDeploy = &AutoDeployArgs{EnvName: "dev", Replicas: 1}
+		args.AutoDeploy = &AutoDeployArgs{EnvName: "dev"}
 		deployCalled := false
 		deployHook = func() error {
 			deployCalled = true
