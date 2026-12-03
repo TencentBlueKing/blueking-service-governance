@@ -21,47 +21,69 @@ package httpcli
 import (
 	"net"
 	"net/http"
+	"net/netip"
+	"slices"
 	"syscall"
 
 	"github.com/pkg/errors"
 )
 
-// ErrForbiddenAddress 目标地址是不允许访问的地址，见 IsForbiddenIP
-var ErrForbiddenAddress = errors.New("loopback, link-local and unspecified addresses are not allowed")
+var (
+	// ErrForbiddenAddress 目标是回环、链路本地等地址，见 AddressPolicy
+	ErrForbiddenAddress = errors.New("loopback, link-local, unspecified and multicast addresses are not allowed")
+	// ErrPrivateAddress 目标是内网私有地址，见 AddressPolicy.DenyPrivate
+	ErrPrivateAddress = errors.New("private addresses are not allowed")
+)
+
+// AddressPolicy 访问用户填写的地址时允许连接的目标 IP。
+//
+// 零值拒绝回环、链路本地（169.254.0.0/16 含云元数据地址、fe80::/10）、未指定与组播地址，放行内网私有地址
+type AddressPolicy struct {
+	// DenyPrivate 同时拒绝内网私有地址（10.0.0.0/8、172.16.0.0/12、192.168.0.0/16、fc00::/7）
+	DenyPrivate bool
+	// Allow 命中的地址直接放行，优先于其他规则。
+	// 只支持 IP 段：按域名放行时，域名可以被解析到任意地址
+	Allow []netip.Prefix
+}
+
+// check 检查目标 IP 是否允许连接
+func (p AddressPolicy) check(ip netip.Addr) error {
+	ip = ip.Unmap()
+	if slices.ContainsFunc(p.Allow, func(prefix netip.Prefix) bool { return prefix.Contains(ip) }) {
+		return nil
+	}
+	if !ip.IsValid() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
+		ip.IsUnspecified() || ip.IsMulticast() {
+		return ErrForbiddenAddress
+	}
+	if p.DenyPrivate && ip.IsPrivate() {
+		return ErrPrivateAddress
+	}
+	return nil
+}
 
 // NewUntrustedClient 访问用户填写地址（如自建北极星）的 HTTP 客户端，超时由调用方的 ctx 或 Client.Timeout 控制。
 //
 // 不跟随重定向：重定向可以把请求引到任意主机、端口与路径，Go 还会把鉴权请求头带到重定向后的主机；
 // 收到 3xx 时按非预期响应处理。
-// 建立连接前按解析后的 IP 拒绝回环、链路本地（含云元数据地址）等地址，域名解析到这些地址同样拒绝；
-// 不拒绝内网私有地址，用户自建的服务通常就部署在内网
-func NewUntrustedClient() *http.Client {
+// 建立连接前按 policy 检查解析后的 IP，域名解析到不允许的地址同样拒绝
+func NewUntrustedClient(policy AddressPolicy) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
-	// 必须直连：经过代理时，CheckDialAddress 校验的是代理的地址
+	// 必须直连：经过代理时，检查的是代理的地址
 	transport.Proxy = nil
-	transport.DialContext = (&net.Dialer{Control: CheckDialAddress}).DialContext
+	// address 是解析后的 ip:port
+	checkAddress := func(_, address string, _ syscall.RawConn) error {
+		addrPort, err := netip.ParseAddrPort(address)
+		if err != nil {
+			return errors.Wrapf(err, "parse dial address %q", address)
+		}
+		return policy.check(addrPort.Addr())
+	}
+	transport.DialContext = (&net.Dialer{Control: checkAddress}).DialContext
 	return &http.Client{
 		Transport: NewTransportWith(transport),
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-}
-
-// CheckDialAddress 在建立连接前检查解析后的目标 IP，address 形如 ip:port
-func CheckDialAddress(_, address string, _ syscall.RawConn) error {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return errors.Wrapf(err, "parse dial address %q", address)
-	}
-	if ip := net.ParseIP(host); ip == nil || IsForbiddenIP(ip) {
-		return ErrForbiddenAddress
-	}
-	return nil
-}
-
-// IsForbiddenIP 不允许访问的地址：回环、链路本地（169.254.0.0/16 含云元数据地址、fe80::/10）、未指定地址与组播地址
-func IsForbiddenIP(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() ||
-		ip.IsUnspecified() || ip.IsMulticast()
 }

@@ -135,11 +135,12 @@ type openAPIClient struct {
 }
 
 func newOpenAPIClient(baseURL, token string) *openAPIClient {
-	// 超时由调用方的 ctx 控制；北极星 OpenAPI 本身不会重定向，收到 3xx 按非预期响应处理
+	// 超时由调用方的 ctx 控制；北极星 OpenAPI 本身不会重定向，收到 3xx 按非预期响应处理。
+	// 自建北极星通常部署在内网，放行内网私有地址
 	return &openAPIClient{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		token:   token,
-		httpCli: httpcli.NewUntrustedClient(),
+		httpCli: httpcli.NewUntrustedClient(httpcli.AddressPolicy{}),
 	}
 }
 

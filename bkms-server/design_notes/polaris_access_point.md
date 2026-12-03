@@ -23,7 +23,7 @@
 
 自建接入点只登记 `clientHosts`（IP 或域名，1–10 个），端口固定：OpenAPI 为 `8090`，SDK 为 `8091`。
 OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用全部地址（`host:8091`）。
-地址由用户填写、平台主动访问，为避免 SSRF：不允许回环、链路本地（含云元数据地址）与未指定地址，域名解析到这些地址时在建立连接前拒绝；
+地址由用户填写、平台主动访问，为避免 SSRF：建立连接前按解析后的 IP 拒绝回环、链路本地（含云元数据地址）与未指定地址；
 不跟随重定向；非北极星的响应不回显响应体。内网私有地址不限制，自建北极星通常就部署在内网。
 
 两类接入点的差异全部表达为能力字段（`accesspoint.Capabilities`，`CapabilitiesOf(kind)`）。**后端只看能力，不判断接入点类型或版本**。
@@ -128,7 +128,7 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
   生效范围为空时使用平台托管接入点，不可用时返回 `ErrScopeEnvRequired`。结果写入 `PolarisConfig.accessPointID`。
   修改生效范围时只校验新加入的环境，它们的集群必须绑定到配置固定的接入点。
 - **OpenAPI 路由**：`PolarisPlatformManager` 用 `depservice.WithPlanConfig` 在单次调用内覆盖 `polaris/default` 方案的
-  `baseUrl`，并带上接入点 Token（`X-Polaris-Token`）与 `untrusted` 标记，不修改库中的方案。
+  `baseUrl`，并带上接入点 Token（`X-Polaris-Token`）与 `isUntrusted` 标记，不修改库中的方案。
   创建时 provider 把 `accessPointID` 写入依赖服务实例的配置，更新与删除按实例记录解析接入点；
   导入已有服务的接口带可选的 `accessPointID`，为空表示平台托管接入点。解析失败返回错误，不回退平台托管接入点。
 - **能力落地**：

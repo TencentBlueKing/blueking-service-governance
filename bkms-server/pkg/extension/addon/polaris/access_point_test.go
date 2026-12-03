@@ -24,6 +24,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 
@@ -235,7 +236,11 @@ var _ = Describe("Polaris config on workspace access points", func() {
 		srv := httptest.NewServer(fakePolaris)
 		DeferCleanup(srv.Close)
 		mockey.Mock(accesspoint.OpenAPIBaseURL).To(func(host string) string { return srv.URL + "/" + host }).Build()
-		mockey.Mock(httpcli.CheckDialAddress).Return(nil).Build()
+		var newClient func(httpcli.AddressPolicy) *http.Client
+		mockey.Mock(httpcli.NewUntrustedClient).Origin(&newClient).
+			To(func(httpcli.AddressPolicy) *http.Client {
+				return newClient(httpcli.AddressPolicy{Allow: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
+			}).Build()
 	})
 
 	AfterEach(func() {

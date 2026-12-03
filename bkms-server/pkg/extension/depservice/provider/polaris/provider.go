@@ -67,15 +67,15 @@ type Config struct {
 	Token string `mapstructure:"token"`
 	// Untrusted 地址由用户填写（如空间自建接入点）：使用 httpcli.NewUntrustedClient 访问，
 	// 限制响应体大小，错误信息不回显非北极星的响应
-	Untrusted bool `mapstructure:"untrusted"`
+	Untrusted bool `mapstructure:"isUntrusted"`
 }
 
 // ToMap 转换为方案配置的形式，供 depservice.WithPlanConfig 覆盖方案配置
 func (c *Config) ToMap() map[string]any {
 	return map[string]any{
-		"baseUrl":   c.BaseURL,
-		"token":     c.Token,
-		"untrusted": c.Untrusted,
+		"baseUrl":     c.BaseURL,
+		"token":       c.Token,
+		"isUntrusted": c.Untrusted,
 	}
 }
 
@@ -119,7 +119,7 @@ func NewProvider(planConfig map[string]any) (*Provider, error) {
 
 	httpCli := &http.Client{Transport: httpcli.NewTransport()}
 	if cfg.Untrusted {
-		httpCli = httpcli.NewUntrustedClient()
+		httpCli = httpcli.NewUntrustedClient(httpcli.AddressPolicy{})
 	}
 	httpCli.Timeout = 30 * time.Second
 	return &Provider{httpCli: httpCli, config: cfg}, nil

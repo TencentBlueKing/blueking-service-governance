@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -132,8 +133,8 @@ var _ = Describe("Manager", func() {
 		polarisURL string
 		// deadURL 一个已关闭、不可达的地址
 		deadURL string
-		// dialCheckMocker 放行回环地址，让被测代码能访问本机的 fake
-		dialCheckMocker *mockey.Mocker
+		// clientMocker 让被测代码的 HTTP 客户端放行回环地址，以访问本机的 fake
+		clientMocker *mockey.Mocker
 	)
 
 	createParams := func(name string) accesspoint.CreateParams {
@@ -176,7 +177,11 @@ var _ = Describe("Manager", func() {
 		polarisURL, deadURL = srv.URL, dead.URL
 
 		mockey.Mock(accesspoint.OpenAPIBaseURL).To(func(string) string { return polarisURL }).Build()
-		dialCheckMocker = mockey.Mock(httpcli.CheckDialAddress).Return(nil).Build()
+		var newClient func(httpcli.AddressPolicy) *http.Client
+		clientMocker = mockey.Mock(httpcli.NewUntrustedClient).Origin(&newClient).
+			To(func(httpcli.AddressPolicy) *http.Client {
+				return newClient(httpcli.AddressPolicy{Allow: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
+			}).Build()
 	})
 
 	AfterEach(func() {
@@ -271,7 +276,7 @@ var _ = Describe("Manager", func() {
 		)
 
 		It("should refuse to connect when the host resolves to a loopback address", func() {
-			dialCheckMocker.UnPatch()
+			clientMocker.UnPatch()
 			polarisURL = strings.Replace(polarisURL, "127.0.0.1", "localhost", 1)
 
 			report := test(lo.ToPtr(validToken))
@@ -475,10 +480,6 @@ var _ = Describe("Manager", func() {
 			}),
 			Entry("client host with scheme", func(p *accesspoint.CreateParams) {
 				p.ClientHosts = []string{"http://10.0.0.1"}
-			}),
-			Entry("loopback client host", func(p *accesspoint.CreateParams) { p.ClientHosts = []string{"127.0.0.1"} }),
-			Entry("cloud metadata client host", func(p *accesspoint.CreateParams) {
-				p.ClientHosts = []string{"169.254.169.254"}
 			}),
 			Entry("too many client hosts", func(p *accesspoint.CreateParams) {
 				p.ClientHosts = nil

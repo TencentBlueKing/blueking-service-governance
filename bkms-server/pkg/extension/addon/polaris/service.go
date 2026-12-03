@@ -105,7 +105,7 @@ func (s *PolarisConfigService) Create(
 	if err = checkResourceNamesInEnvs(app, config.Name, envs); err != nil {
 		return err
 	}
-	ap, err := s.resolveCreateAccessPoint(ctx, app, envs)
+	ap, err := s.resolveAccessPointByScope(ctx, app, envs)
 	if err != nil {
 		return err
 	}
@@ -150,9 +150,9 @@ func (s *PolarisConfigService) Create(
 	return s.applyImmediately(ctx, app, config, config.ScopeEnvNames)
 }
 
-// resolveCreateAccessPoint 推导新建配置使用的接入点：生效范围内的环境必须解析出同一个接入点；
+// resolveAccessPointByScope 推导新建配置使用的接入点：生效范围内的环境必须解析出同一个接入点；
 // 生效范围为空时只能使用平台托管接入点，不可用（只允许空间自建接入点）时返回 ErrScopeEnvRequired
-func (s *PolarisConfigService) resolveCreateAccessPoint(
+func (s *PolarisConfigService) resolveAccessPointByScope(
 	ctx context.Context, app *bkmsapp.Application, envs []bkmsenv.Environment,
 ) (*accesspoint.AccessPoint, error) {
 	ap, err := s.resolveEnvsAccessPoint(ctx, app.WorkspaceID, envs)
