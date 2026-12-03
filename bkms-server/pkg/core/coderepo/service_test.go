@@ -93,7 +93,7 @@ var _ = Describe("Service", func() {
 		client *recordingBkCIClient
 		gitURL string
 	)
-	user := auth.User{ID: "creator"}
+	user := auth.NewUserByID("creator")
 	branchQuery := sourcectl.RefsQuery{Kind: sourcectl.RefKindBranch, Page: 1, PageSize: 10}
 	tagQuery := sourcectl.RefsQuery{Kind: sourcectl.RefKindTag, Page: 1, PageSize: 10}
 

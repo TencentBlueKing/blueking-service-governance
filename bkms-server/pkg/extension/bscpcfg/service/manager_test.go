@@ -47,7 +47,7 @@ var _ = Describe("Manager", func() {
 		testAppID = "test-app-" + stringx.Random(5)
 
 		var err error
-		mgr, err = service.NewManager(auth.User{ID: "test-user"}, testutil.NewDB(GinkgoT()))
+		mgr, err = service.NewManager(auth.NewUserByID("test-user"), testutil.NewDB(GinkgoT()))
 		Expect(err).NotTo(HaveOccurred())
 	})
 

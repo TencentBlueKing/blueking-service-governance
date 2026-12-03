@@ -27,13 +27,16 @@ import (
 	"net/http/httptest"
 	"strings"
 
+	"github.com/TencentBlueKing/gopkg/stringx"
 	"github.com/gin-gonic/gin"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/userprofile"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/apitracking"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
 type trackingHandler struct{}
@@ -47,7 +50,6 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 		basePath  = "/bkms/v1/bkms-server"
 		cliUA     = "bkms-cli/1.0.7 (linux/amd64)"
 		browserUA = "Mozilla/5.0"
-		userValue = `{"userId":"admin"}`
 	)
 	deviceID := strings.Repeat("0f", 32)
 
@@ -55,6 +57,8 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 		engine   *gin.Engine
 		logBuf   *bytes.Buffer
 		prevSlog *slog.Logger
+		profiles *userprofile.Store
+		username string
 	)
 
 	type request struct {
@@ -66,6 +70,17 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 	}
 
 	BeforeEach(func() {
+		db := testutil.NewDB(GinkgoT())
+		profiles = testutil.NewStore(GinkgoT(), userprofile.Meta)
+		username = "apm-user-" + stringx.Random(6)
+
+		authenticator, err := auth.NewAuthenticator(
+			context.Background(),
+			auth.Config{AllowSetUserInHeader: true},
+			db,
+		)
+		Expect(err).NotTo(HaveOccurred())
+
 		prevSlog = slog.Default()
 		logBuf = &bytes.Buffer{}
 		slog.SetDefault(slog.New(slog.NewJSONHandler(logBuf, nil)))
@@ -76,16 +91,15 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 		engine.Use(HTTPLogMiddleware(names))
 		engine.GET("/user_token/validate", trackingHandler{}.ValidateToken)
 
-		requiredAuth, err := auth.Required(auth.Config{AllowSetUserInHeader: true}, nil)
-		Expect(err).NotTo(HaveOccurred())
 		v1 := engine.Group(basePath)
-		v1.Use(requiredAuth, tenant.Required(false, nil))
+		v1.Use(authenticator.Required())
 		v1.GET("/apps/:appID", trackingHandler{}.GetApp)
 		v1.GET("/closure", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 		names.Load(context.Background(), engine.Routes())
 	})
 
 	AfterEach(func() {
+		_ = profiles.DeleteIfExists(context.Background(), userprofile.ByUsername(username), store.TenantAll())
 		slog.SetDefault(prevSlog)
 	})
 
@@ -98,7 +112,7 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 			req.Header.Set("Authorization", r.authorized)
 		}
 		if r.authed {
-			req.Header.Set(auth.BKAuthKey, userValue)
+			req.Header.Set(auth.BKAuthKey, `{"userId":"`+username+`"}`)
 		}
 		if r.credential != "" {
 			req.Header.Set(auth.BKCredentialKey, r.credential)
@@ -137,7 +151,7 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 			HaveKeyWithValue("arch", "amd64"),
 			HaveKeyWithValue("device_id", deviceID),
 			HaveKeyWithValue("user_agent", cliUA),
-			HaveKeyWithValue("username", "admin"),
+			HaveKeyWithValue("username", username),
 			HaveKeyWithValue("tenant_id", "default"),
 			HaveKeyWithValue("client_ip", "10.0.0.1"),
 			HaveKeyWithValue("handler", "GetApp"),
@@ -194,7 +208,7 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 			HaveKeyWithValue("cli_version", ""),
 			HaveKeyWithValue("device_id", ""),
 			HaveKeyWithValue("user_agent", browserUA),
-			HaveKeyWithValue("username", "admin"),
+			HaveKeyWithValue("username", username),
 		)))
 	})
 

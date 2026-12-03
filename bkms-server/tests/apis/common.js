@@ -23,21 +23,13 @@ const {userInfo} = require('./helpers/tenancy');
  * Authentication headers shared by all API-test helpers. The API-test config
  * allows these headers to directly set the authenticated user.
  *
- * Helpers send requests with axios, which skips the collection pre-request
- * script, so the tenant header set there must be added here as well.
- *
  * @returns {Object<string, string>}
  */
 function authHeaders() {
-  const headers = {
+  return {
     'X-Bk-Authed-User-Info': userInfo('api-test-user'),
     'X-Bk-Authed-User-Credential': '{"bkTicket": "xxx"}'
   };
-  const tenantID = bru.getVar('apiTestTenantID');
-  if (tenantID) {
-    headers['X-Bk-Tenant-Id'] = tenantID;
-  }
-  return headers;
 }
 
 /**

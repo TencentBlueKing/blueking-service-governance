@@ -210,6 +210,7 @@ var _ = Describe("Test tenant scope", func() {
 			expectTenantRequired := func(err error) {
 				GinkgoHelper()
 				Expect(errors.Is(err, store.ErrTenantIDRequired)).To(BeTrue(), "got %v", err)
+				Expect(errors.Is(err, tenant.ErrTenantIDRequired)).To(BeTrue(), "got %v", err)
 			}
 
 			_, err := f.tickets.Get(f.ctx, f.byName("t1"))

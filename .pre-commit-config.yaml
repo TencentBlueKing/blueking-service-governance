@@ -8,19 +8,23 @@ repos:
         name: run make fmt for "bkms-server"
         entry: bash -c "cd bkms-server && make fmt"
         files: '^bkms-server/'
+        pass_filenames: false
       - id: bkms-server-lint
         language: system
         name: run make lint for "bkms-server"
         entry: bash -c "cd bkms-server && make lint"
         files: '^bkms-server/'
+        pass_filenames: false
       # bkms-cli
       - id: bkms-cli-format
         language: system
         name: run make fmt for "bkms-cli"
         entry: bash -c "cd bkms-cli && make fmt"
         files: '^bkms-cli/'
+        pass_filenames: false
       - id: bkms-cli-lint
         language: system
         name: run make lint for "bkms-cli"
         entry: bash -c "cd bkms-cli && make lint"
         files: '^bkms-cli/'
+        pass_filenames: false

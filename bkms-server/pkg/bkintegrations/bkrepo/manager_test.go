@@ -291,7 +291,7 @@ var _ = Describe("initImageRegistryCredentials", func() {
 				cfg.Development.UseStubBkRepo = true
 			})
 
-			mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
+			mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
 
 			err := manager.initImageRegistryCredentials(ctx, "test-project")
 			Expect(err).NotTo(HaveOccurred())
@@ -322,7 +322,7 @@ var _ = Describe("initHelmRepoCredentials", func() {
 	It("should initialize and record helm repo credentials", func() {
 		mockey.PatchConvey("test", GinkgoT(), func() {
 			overrideConfig(func(cfg *config.Config) { cfg.Development.UseStubBkCI = true })
-			mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
+			mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
 
 			err := manager.initHelmRepoCredentials(ctx, "test-project")
 			Expect(err).NotTo(HaveOccurred())
@@ -366,7 +366,7 @@ var _ = Describe("Initialize", func() {
 			})
 			bkciProj := seedBkciProject(ctx, manager.workspaceID)
 			seedImageRegistry(ctx, manager)
-			mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
+			mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
 
 			err := manager.Initialize(ctx)
 			Expect(err).NotTo(HaveOccurred())
@@ -444,7 +444,7 @@ var _ = Describe("Initialize", func() {
 			})
 			seedBkciProject(ctx, manager.workspaceID)
 			seedImageRegistry(ctx, manager)
-			mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
+			mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
 			mockey.Mock((*bkciapi.StubApiClient).CreateCredential).
 				Return(errors.New("helm credential api error")).
 				Build()

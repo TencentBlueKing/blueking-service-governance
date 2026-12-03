@@ -157,8 +157,8 @@ just up-multi-tenant
 
 与 `just up` 的区别：
 
-- 服务端改用由 `configs/config.yaml` 生成的 `configs/config.multi-tenant.generated.yaml`，只打开 `tenant.enableMultiTenantMode` 并把 `featureIntegrations.disableBkUserTenantVerify` 置为 false，生成文件不入库。
-- 全部用例以 `BKMS_API_TEST_TENANT_ID` 指定的普通租户运行（请求头带上用户所属租户与 `X-Bk-Tenant-Id`），用于发现隐含"平台租户就是请求租户"的问题。
+- 服务端改用由 `configs/config.yaml` 生成的 `configs/config.multi-tenant.generated.yaml`，只打开 `tenant.enableMultiTenantMode` 开关，生成文件不入库。
+- 全部用例以 `BKMS_API_TEST_TENANT_ID` 指定的普通租户运行（`X-Bk-Authed-User-Info` 中携带用户所属租户，请求无需传递 `X-Bk-Tenant-Id`），用于发现隐含"平台租户就是请求租户"的问题。
 - 启用 `apis/tenancy` 跨租户隔离用例：租户 A 创建的数据，租户 B 看不到、改不了、删不掉。
 
 两种模式使用同一个 compose project，不能同时运行，切换前先 `just down`。

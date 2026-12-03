@@ -78,6 +78,10 @@ func Load(ctx context.Context, cfgFile string) (*Config, error) {
 		cfg.Encrypt.Secret = string(bytes)
 	}
 
+	if err := validate.Struct(cfg.BkApp); err != nil {
+		return nil, errors.Wrap(err, "validate BkAppConfig")
+	}
+
 	if err := validate.Struct(cfg.Metrics); err != nil {
 		return nil, errors.Wrap(err, "validate MetricsConfig")
 	}
@@ -98,10 +102,6 @@ func Load(ctx context.Context, cfgFile string) (*Config, error) {
 		return nil, errors.Wrap(err, "validate AccountConfig")
 	}
 
-	if !cfg.Account.UseSSMTokenService() && cfg.Account.AuthBaseURL == "" {
-		return nil, errors.New("account.authBaseURL is required unless backendType is bk_token and ssmBaseURL is set")
-	}
-
 	if err := validate.Struct(cfg.FeatureIntegrations); err != nil {
 		return nil, errors.Wrap(err, "validate FeatureIntegrationsConfig")
 	}
@@ -111,10 +111,14 @@ func Load(ctx context.Context, cfgFile string) (*Config, error) {
 		return nil, errors.Wrap(err, "validate BCSConfig")
 	}
 
-	if err := validateBkLoginDependencies(&cfg); err != nil {
+	// 先校验多租户强约束（backendType / ssmBaseURL），避免多租户缺 ssmBaseURL 时被下方的 authBaseURL 兜底校验误导
+	if err := validateTenantDependencies(&cfg); err != nil {
 		return nil, err
 	}
-	if err := validateTenantDependencies(&cfg); err != nil {
+	if !cfg.Account.UseSSMTokenService() && cfg.Account.AuthBaseURL == "" {
+		return nil, errors.New("account.authBaseURL is required unless backendType is bk_token and ssmBaseURL is set")
+	}
+	if err := validateBkLoginDependencies(&cfg); err != nil {
 		return nil, err
 	}
 	if err := ValidateSourceProviders(cfg.SourceProviders); err != nil {
@@ -195,11 +199,6 @@ func validateBkLoginDependencies(cfg *Config) error {
 			"bkPlatUrls.bkApiUrlTmpl is required unless featureIntegrations.disableBkLoginUserinfoAuth is true",
 		)
 	}
-	if cfg.BkApp.Code == "" || cfg.BkApp.Secret == "" {
-		return errors.New(
-			"bkApp.code and bkApp.secret are required unless featureIntegrations.disableBkLoginUserinfoAuth is true",
-		)
-	}
 	return nil
 }
 
@@ -207,10 +206,15 @@ func validateTenantDependencies(cfg *Config) error {
 	if !cfg.Tenant.EnableMultiTenantMode {
 		return nil
 	}
-	if cfg.FeatureIntegrations.DisableBkUserTenantVerify {
-		return errors.New(
-			"featureIntegrations.disableBkUserTenantVerify must be false when tenant.enableMultiTenantMode is enabled",
+	if cfg.Account.BackendType != AuthBackendBkToken {
+		return errors.Errorf(
+			"account.backendType must be %q when tenant.enableMultiTenantMode is enabled, got %q",
+			AuthBackendBkToken,
+			cfg.Account.BackendType,
 		)
+	}
+	if cfg.Account.SSMBaseURL == "" {
+		return errors.New("account.ssmBaseURL is required when tenant.enableMultiTenantMode is enabled")
 	}
 	if cfg.BkPlatUrls.BkApiUrlTmpl == "" {
 		return errors.New("bkPlatUrls.bkApiUrlTmpl is required when tenant.enableMultiTenantMode is enabled")

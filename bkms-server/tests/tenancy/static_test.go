@@ -166,7 +166,7 @@ var _ = Describe("Tenant isolation source rules", func() {
 	})
 
 	// 测的是：业务代码不直接覆盖 ctx 中的租户。
-	// 请求租户只能由中间件根据请求头写入，异步任务由 taskq 从消息中恢复；
+	// 请求租户只能由认证中间件根据已认证用户写入，异步任务由 taskq 从消息中恢复；
 	// 其余代码需要切换租户时（平台管理、迁移遍历），统一使用 store.ScopeToTenant，方便审计所有切换点
 	It("forbids setting the tenant on ctx outside the middleware, taskq and store", func() {
 		expectRule(sourceRule{

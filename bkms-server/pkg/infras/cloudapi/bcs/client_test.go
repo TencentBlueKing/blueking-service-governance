@@ -47,7 +47,7 @@ var _ = Describe("BCS API Client", func() {
 			BkApp: config.BkAppConfig{Code: "foo", Secret: "bar"},
 		}
 
-		cli, _ = New(auth.User{ID: "foo"})
+		cli, _ = New(auth.NewUserByID("foo"))
 	})
 
 	AfterEach(func() {

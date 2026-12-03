@@ -71,7 +71,7 @@ var _ = Describe("Usergroup Handler", func() {
 		if body != nil {
 			req.Header.Set("Content-Type", "application/json")
 		}
-		req = req.WithContext(auth.WithUser(req.Context(), auth.User{ID: "tester"}))
+		req = req.WithContext(auth.WithUser(req.Context(), auth.NewUserByID("tester")))
 		return req
 	}
 

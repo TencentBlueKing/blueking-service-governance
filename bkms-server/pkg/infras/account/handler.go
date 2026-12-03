@@ -43,6 +43,11 @@ const (
 	langCookieMaxAge = 365 * 24 * 60 * 60
 )
 
+// LoginAuthenticator 基于短期浏览器登录态认证当前用户并持久化其 Profile（由 *auth.Authenticator 实现）。
+type LoginAuthenticator interface {
+	AuthenticateLogin(ctx context.Context, request *http.Request) (auth.User, bool, error)
+}
+
 // Config contains account API runtime configuration.
 type Config struct {
 	// AuthEnvName 是用户 token 签发时使用的环境
@@ -57,17 +62,28 @@ type Config struct {
 	BkUserURL string
 	// CookieDomain 是语言偏好 cookie 写入的域，为空时只写在当前访问域名下
 	CookieDomain string
+	// EnableMultiTenantMode 开启多租户模式后，签发 access_token 时会通过 loginAuth 认证用户并落库 Profile
+	EnableMultiTenantMode bool
 }
 
 // APIHandler implements the account Gin APIs.
 type APIHandler struct {
 	cfg         Config
 	tokenClient usertoken.TokenClient
+	loginAuth   LoginAuthenticator
 }
 
 // NewHandler creates an account API handler.
-func NewHandler(cfg Config, tokenClient usertoken.TokenClient) *APIHandler {
-	return &APIHandler{cfg: cfg, tokenClient: tokenClient}
+func NewHandler(
+	cfg Config,
+	tokenClient usertoken.TokenClient,
+	loginAuth LoginAuthenticator,
+) *APIHandler {
+	return &APIHandler{
+		cfg:         cfg,
+		tokenClient: tokenClient,
+		loginAuth:   loginAuth,
+	}
 }
 
 // CreateToken gets an access token for the currently logged-in user.
@@ -78,33 +94,31 @@ func NewHandler(cfg Config, tokenClient usertoken.TokenClient) *APIHandler {
 //	@Produce	json
 //	@Router		/user_token/token [get]
 func (h *APIHandler) CreateToken(c *gin.Context) {
-	credentialName := h.tokenClient.CredentialName()
-	username, _ := c.Cookie("bk_uid")
-	credential, _ := c.Cookie(credentialName)
-	if credential == "" || (h.tokenClient.RequiresUsername() && username == "") {
-		if c.Query("redirect_login") != "true" {
-			writeLegacyError(c, "no user credentials found in cookie, please login first.")
-			return
-		}
-		if h.cfg.LoginURL == "" {
-			writeLegacyError(c, `plugin config "bk_login_url" is required when redirect_login is true.`)
-			return
-		}
-		if h.cfg.PublicBaseURL == "" {
-			writeLegacyError(c, `config "httpServer.publicBaseURL" is required when redirect_login is true.`)
-			return
-		}
-		loginURL, err := h.loginRedirectURL(c.Request)
-		if err != nil {
-			writeLegacyError(c, "build login redirect url error: "+err.Error())
-			return
-		}
-		c.Redirect(http.StatusFound, loginURL)
-		return
-	}
-
 	ctx, cancel := context.WithTimeout(c.Request.Context(), tokenRequestTimeout)
 	defer cancel()
+
+	credentialName := h.tokenClient.CredentialName()
+	var (
+		username   string
+		credential string
+	)
+	// 多租户模式下长期 access_token 校验仅能返回 username、不携带租户信息，必须先借短期登录态完成认证并落库用户所属租户，
+	// 再复用同一份已校验身份签发令牌；单租户模式下租户固定为 default，保持直连令牌服务的轻量路径。
+	if h.cfg.EnableMultiTenantMode {
+		var ok bool
+		username, credential, ok = h.resolveMultiTenantTokenSubject(ctx, c, credentialName)
+		if !ok {
+			return
+		}
+	} else {
+		username, _ = c.Cookie("bk_uid")
+		credential = usertoken.ExtractLoginCredential(c.Request, credentialName)
+		if credential == "" || (h.tokenClient.RequiresUsername() && username == "") {
+			h.handleMissingLoginCredential(c)
+			return
+		}
+	}
+
 	token, err := h.tokenClient.GetToken(
 		ctx,
 		username,
@@ -117,6 +131,72 @@ func (h *APIHandler) CreateToken(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, token)
+}
+
+func (h *APIHandler) resolveMultiTenantTokenSubject(
+	ctx context.Context,
+	c *gin.Context,
+	credentialName string,
+) (string, string, bool) {
+	if h.loginAuth == nil {
+		writeLegacyError(c, "multi-tenant token exchange is not properly configured.")
+		return "", "", false
+	}
+	authedUser, matched, err := h.loginAuth.AuthenticateLogin(ctx, c.Request)
+	if err != nil {
+		if errors.Is(err, auth.ErrUserTenantMissing) {
+			writeLegacyError(c, "get user tenant error: "+err.Error())
+			return "", "", false
+		}
+		writeLegacyError(c, "authenticate user error: "+err.Error())
+		return "", "", false
+	}
+	if !matched {
+		h.handleMissingLoginCredential(c)
+		return "", "", false
+	}
+
+	// 多租户下统一使用经服务端校验并已持久化 Profile 的用户名与同一份凭据签发令牌，
+	// 防止请求混带多份凭据或伪造 bk_uid 导致落库用户与签发令牌用户分裂
+	username := authedUser.GetID()
+	credential := credentialFromAuthedUser(authedUser.Credential(), credentialName)
+	if credential == "" || (h.tokenClient.RequiresUsername() && username == "") {
+		writeLegacyError(c, "authenticated user credential does not match token service requirement.")
+		return "", "", false
+	}
+	return username, credential, true
+}
+
+func (h *APIHandler) handleMissingLoginCredential(c *gin.Context) {
+	if c.Query("redirect_login") != "true" {
+		writeLegacyError(c, "no user credentials found in cookie, please login first.")
+		return
+	}
+	if h.cfg.LoginURL == "" {
+		writeLegacyError(c, `plugin config "bk_login_url" is required when redirect_login is true.`)
+		return
+	}
+	if h.cfg.PublicBaseURL == "" {
+		writeLegacyError(c, `config "httpServer.publicBaseURL" is required when redirect_login is true.`)
+		return
+	}
+	loginURL, err := h.loginRedirectURL(c.Request)
+	if err != nil {
+		writeLegacyError(c, "build login redirect url error: "+err.Error())
+		return
+	}
+	c.Redirect(http.StatusFound, loginURL)
+}
+
+func credentialFromAuthedUser(cred auth.UserCredential, credentialName string) string {
+	switch credentialName {
+	case usertoken.CredentialBkToken:
+		return cred.BkToken
+	case usertoken.CredentialBkTicket:
+		return cred.BkTicket
+	default:
+		return ""
+	}
 }
 
 // RefreshToken refreshes an access token.
@@ -183,7 +263,7 @@ func (h *APIHandler) ValidateToken(c *gin.Context) {
 //	@Failure		400	{object}	LegacyErrorOutput
 //	@Router			/simple_account/info [get]
 func (h *APIHandler) GetCurrentUser(c *gin.Context) {
-	// 直接从上下文中获取用户信息，信息由中间件注入
+	// 直接从上下文中获取认证结果与已认证用户的可用 Profile
 	result, ok := auth.GetResult(c.Request.Context())
 	if !ok {
 		writeLegacyError(c, "failed to get the authenticated user info, check the middleware config")
@@ -193,12 +273,11 @@ func (h *APIHandler) GetCurrentUser(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"loginURL": result.LoginURL, "code": "1000"})
 		return
 	}
-	// tenantID 为空表示认证上游未返回租户（如单租户环境的 bk-login）；
-	// 仅 bk-login 网关 userinfo 认证路径能拿到用户时区，其余路径返回默认时区
+	profile := auth.MustGetProfile(c.Request.Context())
 	c.JSON(http.StatusOK, CurrentUserOutput{
-		UserID:   result.RequestUser.GetID(),
-		TenantID: result.RequestUser.GetTenantID(),
-		TimeZone: lo.CoalesceOrEmpty(result.RequestUser.GetTimeZone(), defaultTimeZone),
+		UserID:   profile.Username,
+		TenantID: profile.TenantID,
+		TimeZone: lo.CoalesceOrEmpty(profile.TimeZone, defaultTimeZone),
 		// 未配置用户管理地址时为空，前端据此隐藏个人中心入口
 		PersonalCenterURL: h.personalCenterURL(),
 	})

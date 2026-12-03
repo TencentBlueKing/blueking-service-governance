@@ -45,7 +45,7 @@ var _ = Describe("validateBSCPConfig when bscp is disabled", func() {
 	BeforeEach(func() {
 		originalCfg = config.G
 		config.G = &config.Config{}
-		ctx = auth.WithUser(context.Background(), auth.User{ID: "admin"})
+		ctx = auth.WithUser(context.Background(), auth.NewUserByID("admin"))
 		h = &Handler{}
 	})
 
@@ -76,7 +76,7 @@ var _ = Describe("validateBSCPConfig", func() {
 	input := &BSCPConfigInput{BizID: "123", ServiceID: "456", ID: "666"}
 
 	BeforeEach(func() {
-		ctx = auth.WithUser(context.Background(), auth.User{ID: "admin"})
+		ctx = auth.WithUser(context.Background(), auth.NewUserByID("admin"))
 		h = &Handler{}
 	})
 

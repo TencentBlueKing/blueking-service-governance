@@ -12,6 +12,8 @@ account:
   authBaseURL: http://auth.example.com
   # LoginURL 是登录页根地址（可带路径，协议按配置使用），用于拼接 /plain/
   loginURL: http://login.example.com
+  # SSMBaseURL 是蓝鲸 SSM 服务地址；多租户模式下启动校验要求必填（API 测试不发起真实调用）
+  ssmBaseURL: http://bkssm.example.com
 # 蓝鲸平台地址配置
 bkPlatUrls:
   # 蓝鲸网关 API 地址模板
@@ -196,8 +198,7 @@ tenant:
   enableMultiTenantMode: false
 # 可选平台集成与功能特性开关
 featureIntegrations:
-  disableBkLoginUserinfoAuth: true   # bk_token 直连 loginURL 校验，不走 bk-login 网关 userinfo
-  disableBkUserTenantVerify: true    # 不用 bk-user 校验用户所属租户/状态
+  disableBkLoginUserinfoAuth: true   # 单租户下 bk_token 直连 loginURL 校验，不走 bk-login 网关 userinfo；多租户模式下自动启用
   disableIndependentBkRepo: true     # 制品库接入权限中心
   # 测试配置显式开启：创建空间时 BCS 复用蓝盾项目，不单独创建 BCS 项目。
   disableIndependentBCSProject: true

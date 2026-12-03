@@ -83,7 +83,7 @@ var _ = Describe("fetchCMDBInfo", func() {
 
 	BeforeEach(func() {
 		ctx = context.Background()
-		user = auth.User{ID: "tester"}
+		user = auth.NewUserByID("tester")
 		queriedID = 0
 	})
 
@@ -160,7 +160,7 @@ var _ = Describe("ensureIndependentBCSProject", func() {
 
 	BeforeEach(func() {
 		ctx = testutil.NewDefaultTenantContext()
-		user = auth.User{ID: "tester"}
+		user = auth.NewUserByID("tester")
 	})
 
 	It("reuses the existing BCS project with the same code before creating a new one", func() {
@@ -331,7 +331,7 @@ var _ = Describe("prepareIndependentBCSBinding", func() {
 
 	BeforeEach(func() {
 		ctx = testutil.NewDefaultTenantContext()
-		user = auth.User{ID: "tester"}
+		user = auth.NewUserByID("tester")
 	})
 
 	It("rejects auto create when the BCS project with the same code belongs to another biz", func() {

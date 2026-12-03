@@ -149,7 +149,7 @@ var _ = Describe("BSCP Provider", func() {
 		It("should return base content info for normal file with overlay content", func() {
 			mockey.PatchConvey("test", GinkgoT(), func() {
 				mockey.Mock(auth.MustGetUser).Return(
-					auth.User{ID: "test-user"},
+					auth.NewUserByID("test-user"),
 				).Build()
 				mockey.Mock(bscp.New).Return(&bscp.ApiClient{}, nil).Build()
 				mockey.Mock((*bscp.ApiClient).ListServiceVersions).Return(
