@@ -616,15 +616,15 @@ var _ = Describe("Workspace cluster", func() {
 		It("should not check cluster registration when the switch is off", func() {
 			setBCSConfig(bcsConfig(config.ClusterTokenSourcePlatform))
 
-			Expect(cluster.CheckRegisteredIfRequired(ctx, clusterMgr, "BCS-K8S-00001")).To(Succeed())
+			Expect(clusterMgr.CheckRegisteredIfRequired(ctx, "BCS-K8S-00001")).To(Succeed())
 		})
 
 		It("should check cluster registration when the switch is on", func() {
 			setBCSConfig(bcsConfig(config.ClusterTokenSourceWorkspace))
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 
-			Expect(cluster.CheckRegisteredIfRequired(ctx, clusterMgr, "BCS-K8S-00001")).To(Succeed())
-			err := cluster.CheckRegisteredIfRequired(ctx, clusterMgr, "BCS-K8S-00002")
+			Expect(clusterMgr.CheckRegisteredIfRequired(ctx, "BCS-K8S-00001")).To(Succeed())
+			err := clusterMgr.CheckRegisteredIfRequired(ctx, "BCS-K8S-00002")
 			Expect(errors.Is(err, cluster.ErrClusterNotRegistered)).To(BeTrue())
 		})
 	})
