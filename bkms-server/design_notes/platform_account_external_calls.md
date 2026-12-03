@@ -167,7 +167,7 @@ BKMS 中 BSCP 有两种用法，身份不同：
 
 | 调用点 | 位置 | 触发场景 | 身份 | 状态 |
 | --- | --- | --- | --- | --- |
-| 读取配置内容：列服务版本、取配置 | `core/app/appcfg/models.go` `BSCPConfig.FetchContent`，经 `appcfg` 编辑器的 `GetCompiledContent` 调用 | 查看配置文件详情；修改配置文件内容或覆盖内容、预览覆盖合并；部署预检、部署（tRPC、TAF、bkmsapp、Helm）、Helm 部署预览；查询 APM 服务名；查看、校验北极星配置（检查服务名）；后台任务：构建后自动部署（身份为构建触发者），部署成功后同步 APM 服务配置（身份为部署人） | 本人 | 保持：引用的服务由用户自己带入，平台不代为授权 |
+| 读取配置内容：列服务版本、取配置 | `core/app/appcfg/bscp.go` `BSCPConfig.FetchContent`，经 `appcfg` 编辑器的 `GetCompiledContent` 调用 | 查看配置文件详情；修改配置文件内容或覆盖内容、预览覆盖合并；部署预检、部署（tRPC、TAF、bkmsapp、Helm）、Helm 部署预览；查询 APM 服务名；查看、校验北极星配置（检查服务名）；后台任务：构建后自动部署（身份为构建触发者），部署成功后同步 APM 服务配置（身份为部署人） | 本人 | 保持：引用的服务由用户自己带入，平台不代为授权 |
 | 读取配置内容：下载文件 | `infras/cloudapi/bscp/types.go` `File.Content` | 同上，文件型配置 | 与获取该文件的客户端相同 | 已改：`File` 保存获取它的客户端，下载沿用其身份，不再在内部从 ctx 取用户 |
 | 业务、服务、配置的列表和详情 | `bkintegrations/handler/bscp.go` | 前端未调用（供选择 BSCP 配置使用） | 本人 | 保持：业务 ID 由前端传入 |
 | 保存时校验配置 | `core/app/appcfg/handler/app_config_file_validation.go`、`core/app/appcfg/appcfgfiledef/validation.go` `validateBSCPConfig` | 创建、修改配置文件（含 Helm values 文件）且来源为 BSCP | 本人 | 保持：同上 |
@@ -184,7 +184,7 @@ BKMS 中 BSCP 有两种用法，身份不同：
 | 拓扑节点事件 | `workload/topology/service.go` `ListNodeEvents` | 查看拓扑节点事件（检查应用环境） | 虚拟账号；项目编码取自环境记录 | 已改 |
 | 部署总览中的集群名称 | `deploy/overview/cluster_names.go` `queryClusterNames` | 查看应用部署总览 | 应用凭证 + 虚拟账号用户名 | 已改；取不到时只是不显示集群名称 |
 | 空间可接入的集群 | `core/workspace/cluster/bcs_clusters.go` `listProjectClusters` | 空间设置中查看可接入的集群、接入集群（分别检查查看、编辑空间） | 应用凭证 + 虚拟账号用户名；项目取自空间记录 | 已改 |
-| 可安装集群插件的集群 | `core/env/clusteraddon/cluster.go` `ListClusters`、`GetCluster` | 空间级集群插件的查看、安装、删除（先检查空间权限） | 应用凭证 + 虚拟账号用户名；项目取自空间记录，集群须属于该项目 | 已改 |
+| 可安装集群插件的集群 | `core/env/clusteraddon/cluster.go` `ListClusters`、`GetCluster` | 空间级集群插件的查看、安装、删除；北极星接入点的集群绑定视图、绑定集群（均先检查空间权限） | 应用凭证 + 虚拟账号用户名；项目取自空间记录，集群须属于该项目 | 已改 |
 | Web 终端 | `workload/instance/handler/webconsole.go` `CreateAppInstanceWebConsole` | 打开实例终端 | 应用凭证 + 本人用户名 | 保持：终端服务只检查应用白名单，用户名仅用于记录 |
 | 授权项目列表 | `bkintegrations/handler/bcs.go` `ListBCSAuthorizedProjects` | 创建空间、创建或编辑环境时选择容器项目 | 应用凭证 + 本人用户名 | 保持：BKMS 侧没有资源检查，必须按本人查 |
 | 项目详情、集群、命名空间列表 | `bkintegrations/handler/bcs.go` `GetBCSProject`、`ListClustersByProject`、`ListNamespacesByCluster` | 前端未调用 | 应用凭证 + 本人用户名 | 保持：同上 |

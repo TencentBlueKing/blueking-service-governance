@@ -653,6 +653,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 platformAccount:
 ` + platformAccount
 				Expect(os.WriteFile(configFile, []byte(configContent), 0o644)).To(Succeed())
