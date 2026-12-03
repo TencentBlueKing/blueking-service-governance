@@ -45,70 +45,6 @@
 
 .bkms-themed .nav-slider-list {
   margin: 0 8px;
-  container-type: inline-size;
-}
-
-/* 对齐 design-visual（圆角留边、hover/选中渐变底、选中图标渐变字） */
-.bkms-themed .bk-menu {
-  /* 撑满容器宽（而非 bkui 写死的 260px），两种状态下高亮块两侧留边都在、圆角完整；
-     去掉宽度过渡，否则 hover 收回时菜单宽度缓动、图标列已撑满会把图标甩出可视区 */
-  width: 100%;
-  transition: none;
-
-  .bk-menu-item {
-    width: auto;
-    transition: none;
-
-    /* 折叠态图标列撑满容器，图标自然居中（展开态保留 60px 列宽对齐文字） */
-    @container (max-width: 60px) {
-      .item-icon {
-        flex: 0 0 100%;
-      }
-    }
-
-    &:hover {
-      background-image: linear-gradient(
-        155deg,
-        var(--bkms-neutral-7) 0%,
-        var(--bkms-neutral-6) 51%,
-        var(--bkms-neutral-5) 100%
-      );
-    }
-
-    &.is-active {
-      background-image: linear-gradient(
-        155deg,
-        var(--bkms-brand-7) 0%,
-        var(--bkms-brand-6) 51%,
-        var(--bkms-brand-5) 100%
-      );
-
-      .item-icon i {
-        color: transparent;
-        background-image: linear-gradient(180deg, var(--bkms-brand-3) 0%, var(--bkms-brand-1) 100%);
-        background-clip: text;
-      }
-    }
-  }
-
-  .bk-menu-submenu .submenu-header {
-    overflow: hidden;
-
-    .submenu-header-icon {
-      flex: 0 0 48px;
-    }
-  }
-
-  /* 分组标题和图标同列：左右 margin 8 + 宽 48，文字居中。收起展开几何不变，不跳动 */
-  .bk-menu-group .group-name {
-    box-sizing: border-box;
-    width: 48px;
-    margin: 0 8px;
-    padding: 0;
-    justify-content: center;
-    overflow: hidden;
-    text-align: center;
-  }
 }
 
 .bk-navigation-wrapper .navigation-nav .nav-slider {
@@ -122,42 +58,25 @@
   position: static;
 }
 
-.normal-exception {
-  .bk-exception-img {
-    width: 220px;
-    height: 100px;
-  }
-}
-
-.large-exception {
-  .bk-exception-img {
-    width: 440px;
-    height: 200px;
-  }
-
-  .bk-exception-description {
-    margin-top: 11px;
-  }
-}
-
 /* 深色 tooltip 不需要边框；generated/popper.css 的 .bkms-themed .bk-popper 会重新加上，需同层更高 specific 覆掉 */
 .bkms-themed .bk-popper:not(.light) {
   border: none;
 }
 
-/* 深色半透明主题：与默认深色 Tooltip 同用 mask；尖角裁剪见本文件末尾「深色 Tooltip」段 */
+/* 深色半透明主题气泡底色；尖角裁剪见本文件末尾「深色 Tooltip」段 */
 .popover-dark-translucent {
   background: var(--bkms-mask) !important;
+}
+
+/* 气泡去内边距（模板 theme="light no-padding-popover"） */
+.no-padding-popover {
+  padding: 0 !important;
 }
 
 .popover-dark-translucent .bk-pop2-arrow,
 .bk-popover.bk-pop2-content.popover-dark-translucent .bk-pop2-arrow {
   background: var(--bkms-mask) !important;
   border-color: transparent !important;
-}
-
-.no-padding-popover {
-  padding: 0 !important;
 }
 
 .bk-popover.bk-pop2-content.no-border-popover,

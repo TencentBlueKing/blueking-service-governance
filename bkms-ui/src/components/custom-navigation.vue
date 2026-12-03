@@ -21,13 +21,14 @@
     :class="['h-full', theme, { 'hide-title': !needTitle, 'no-header-page': !showDefaultHeader }]"
     :default-open="navigationDefaultOpen"
     v-bind="$attrs"
-    @toggle-click="navigationState.setOpen"
+    @toggle-click="setOpen"
   >
     <template #menu>
       <Menu
         v-model:active-key="activeKey"
         v-bkloading="{ loading }"
         class="min-h-[50vh] mt-[6px]"
+        :collapse="!navigationOpen"
         :opened-keys="openedKeys"
       >
         <template v-for="item in list">
@@ -152,10 +153,10 @@
 
   // 使用导航存储hooks，支持持久化展开状态
   const { useNavigation } = usePersistentStorage();
-  const navigationState = useNavigation(props.defaultOpen, true);
+  const { isOpen: navigationOpen, setOpen } = useNavigation(props.defaultOpen, true);
 
   const navigationDefaultOpen = computed(() => {
-    return props.defaultOpen?.force ? props.defaultOpen?.value : navigationState.isOpen.value;
+    return props.defaultOpen?.force ? props.defaultOpen?.value : navigationOpen.value;
   });
 
   const loading = ref(true);
@@ -201,6 +202,66 @@
 </script>
 
 <style lang="postcss" scoped>
+  /* 对齐 design-visual（圆角留边、hover/选中渐变底、选中图标渐变字） */
+  :deep(.bk-menu) {
+    /* 列宽取自 bkui 折叠宽 60 - nav-slider-list 左右 margin 8×2；bkui 改折叠宽时只需改这一处 */
+    --bkms-nav-icon-col: 44px;
+    --bkms-nav-icon-size: 18px;
+
+    /* 撑满容器宽（而非 bkui 写死的 260px），两种状态下高亮块两侧留边都在、圆角完整；
+       只取消宽度过渡，否则 hover 收回时菜单宽度缓动、图标列已撑满会把图标甩出可视区 */
+    width: 100%;
+    transition: width 0s;
+
+    .bk-menu-item {
+      width: auto;
+      transition: width 0s;
+
+      /* 两态共用同一列宽，避免折叠时图标横向弹跳 */
+      .item-icon {
+        flex: 0 0 var(--bkms-nav-icon-col);
+      }
+
+      &:hover {
+        background-image: linear-gradient(
+          155deg,
+          var(--bkms-neutral-7) 0%,
+          var(--bkms-neutral-6) 51%,
+          var(--bkms-neutral-5) 100%
+        );
+      }
+
+      &.is-active {
+        background-image: linear-gradient(
+          155deg,
+          var(--bkms-brand-7) 0%,
+          var(--bkms-brand-6) 51%,
+          var(--bkms-brand-5) 100%
+        );
+      }
+    }
+
+    .bk-menu-submenu .submenu-header {
+      overflow: hidden;
+
+      .submenu-header-icon {
+        flex: 0 0 var(--bkms-nav-icon-col);
+      }
+    }
+
+    /* 分组标题以图标本身为左对齐起点：图标在列内居中，左偏移由列宽与图标尺寸推导。
+       宽度跟随容器，展开显示全名、折叠由 bkui 改用 foldName 短名，两态左边缘同在 x=21 不跳 */
+    .bk-menu-group .group-name {
+      box-sizing: border-box;
+      justify-content: flex-start;
+      width: 100%;
+      padding: 0 0 0 calc((var(--bkms-nav-icon-col) - var(--bkms-nav-icon-size)) / 2);
+      margin: 0;
+      overflow: hidden;
+      text-align: left;
+    }
+  }
+
   .light :deep(.bk-navigation-wrapper .navigation-nav .nav-slider),
   .light :deep(.bk-menu) {
     background-color: var(--bkms-bg-card);
@@ -235,19 +296,20 @@
     .item-content {
       color: var(--bkms-text-body);
     }
-
-    &:not(.is-active):hover {
-      background-color: var(--bkms-neutral-6) !important;
-    }
   }
 
   .light :deep(.bk-menu .is-active) {
-    background: linear-gradient(155deg, var(--bkms-brand-7) 0%, var(--bkms-brand-6) 51%, var(--bkms-brand-5) 100%);
-
     i,
     .item-content {
       color: var(--bkms-text-brand);
     }
+  }
+
+  /* 选中态图标渐变字，原 bkui.css 规则，特异性高于上面的 light 纯色 i */
+  :deep(.bk-menu .bk-menu-item.is-active .item-icon i) {
+    color: transparent;
+    background-image: linear-gradient(180deg, var(--bkms-brand-3) 0%, var(--bkms-brand-1) 100%);
+    background-clip: text;
   }
 
   .light :deep(.bk-navigation-title) {
