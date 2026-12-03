@@ -24,7 +24,7 @@
     <!-- 分组标题（仅 AllData 模式下显示） -->
     <ToggleCard
       v-if="group.title && group.items.length"
-      class="mt-[16px]"
+      class="mt-[16px] bg-transparent"
       content-class="!pt-0 mt-[16px] overflow-visible"
       :name="`${group.title}（${group.items.length}）`"
       normal-bg-color="var(--bkms-bg-title)"

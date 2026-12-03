@@ -239,7 +239,7 @@
                           {{ $t('高级设置') }}
                           <AngleDownLine
                             class="ml-[4px] transition-transform duration-200"
-                            :class="showAdvancedFileSettings ? '' : 'rotate-180'"
+                            :class="showAdvancedFileSettings ? 'rotate-180' : ''"
                             fill="var(--bkms-brand-2)"
                             :height="12"
                             :width="12"

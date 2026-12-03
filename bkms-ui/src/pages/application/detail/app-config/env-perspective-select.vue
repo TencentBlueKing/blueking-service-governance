@@ -147,7 +147,7 @@
               {{ group.label }}
             </div>
             <!-- 环境项列表 -->
-            <div class="env-list-scroll max-h-[420px] overflow-y-auto">
+            <div class="env-list-scroll max-h-[clamp(160px,32vh,420px)] overflow-y-auto">
               <div
                 v-for="env in group.envs"
                 :key="env.name"
@@ -466,6 +466,7 @@
 </style>
 <style lang="postcss">
   .c-env-select-v2-popover {
+    max-width: calc(100vw - 32px) !important;
     padding: 0 8px 8px !important;
     border: none;
     border-radius: var(--bkms-radius-overlay) !important;

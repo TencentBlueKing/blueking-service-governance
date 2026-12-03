@@ -23,7 +23,7 @@
     <!-- 卡片头部：名称 + Tag -->
     <div class="flex flex-col gap-[6px]">
       <div class="flex items-center">
-        <span class="text-[14px] font-bold mr-[8px]">{{ item.name }}</span>
+        <span class="text-[14px] font-bold mr-[8px] bkms-text-title">{{ item.name }}</span>
         <Tag
           size="small"
           :theme="item.scopeType === 'global' ? 'success' : ''"

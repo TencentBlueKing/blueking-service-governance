@@ -347,7 +347,7 @@
           v-for="(group, index) in metricGroups"
           v-show="isMetricGroupVisible(group.key)"
           :key="group.name"
-          :class="['mb-[24px]', { '!mb-0': index === metricGroups.length - 1 }]"
+          :class="['mb-[24px] bg-transparent', { '!mb-0': index === metricGroups.length - 1 }]"
           content-class="grid grid-cols-1 gap-[16px] pt-[6px]"
           :name="group.name"
           normal-bg-color="var(--bkms-neutral-6)"

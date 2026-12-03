@@ -203,4 +203,24 @@
   --bkms-viz-series-8: #6366F1;
 
   /* @endgroup */
+
+  /**
+   * @group 日志组件
+   * @layer semantic
+   * @note @blueking/task-log 的原生配色。设计师要求日志区不跟随 UI 主题换色，保持组件库原貌，因此单独建 viz 令牌承载库字面量，不复用任何 --bkms-* 令牌（值相同也不复用）
+   */
+
+  /** 日志行文字；库 .bk-task-log-scroll 的 text-[#C4C6CC] */
+  --bkms-viz-log-text: #C4C6CC;
+
+  /** 日志行 hover 底色；库 hover:bg-[#292929] */
+  --bkms-viz-log-hover-bg: #292929;
+
+  /** 日志内链接蓝；库 .log-item a 的 #699df4 */
+  --bkms-viz-log-link: #699DF4;
+
+  /** 工具栏分隔线；库 .split-border 的 #292929 */
+  --bkms-viz-log-divider: #292929;
+
+  /* @endgroup */
 }

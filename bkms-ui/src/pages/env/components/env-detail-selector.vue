@@ -29,10 +29,10 @@
     @after-show="handlePopoverShown"
   >
     <div
-      class="env-detail-selector flex items-center justify-between w-full h-full bg-bkms-neutral-6 overflow-hidden group bkms-text-body text-[12px] cursor-pointer rounded-bkms-field hover:bg-bkms-neutral-6"
+      class="env-detail-selector flex items-center justify-between w-full h-full bg-bkms-neutral-6 overflow-hidden group bkms-text-body text-[12px] cursor-pointer rounded-bkms-field pr-[8px] hover:bg-bkms-neutral-5"
     >
       <div class="flex min-w-0 items-center">
-        <div class="flex px-[10px] shrink-0 items-center justify-center">
+        <div class="flex w-[43px] shrink-0 items-center justify-center">
           <!-- 首字母 -->
           <div
             class="flex shrink-0 items-center justify-center w-[20px] h-[20px] text-[12px] font-bold bkms-text-inverse rounded-bkms-field"
@@ -56,7 +56,7 @@
       </div>
       <AngleDownFill
         :class="[
-          'env-detail-selector-arrow text-[14px] mr-[5px] text-bkms-navy-5 group-hover:bkms-text-secondary',
+          'env-detail-selector-arrow text-[14px] text-bkms-navy-5 group-hover:bkms-text-secondary',
           isPopoverVisible ? '' : 'rotate-180',
         ]"
       />

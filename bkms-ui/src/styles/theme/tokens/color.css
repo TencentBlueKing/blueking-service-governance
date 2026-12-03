@@ -182,6 +182,9 @@
   /** 深一档的灰：拓扑工具栏 Divider、筛选图标 hover、暗色下的占位字 */
   --bkms-muted: #737987;
 
+  /** Monaco 编辑器深色模式的工具栏底 */
+  --bkms-editor-toolbar: #2E2E2E;
+
   /** iconcool 图标 HelmCharts 深蓝（色值内置在字体 SVG，CSS 侧暂无消费） */
   --bkms-icon-helm: #0F1689;
 

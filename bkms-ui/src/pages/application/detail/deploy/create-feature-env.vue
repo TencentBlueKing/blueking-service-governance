@@ -220,7 +220,7 @@
             {{ $t('高级设置') }}
             <AngleDownLine
               class="ml-[4px] transition-transform duration-200"
-              :class="{ 'rotate-180': !showAdvancedSettings }"
+              :class="{ 'rotate-180': showAdvancedSettings }"
               fill="var(--bkms-brand-2)"
               height="12px"
               width="12px"

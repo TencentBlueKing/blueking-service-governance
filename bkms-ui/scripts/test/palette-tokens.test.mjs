@@ -28,7 +28,7 @@ const vizGroups = parse(readFileSync(new URL('viz.css', tokensDir), 'utf8'), 'vi
 const radiusGroups = parse(readFileSync(new URL('radius.css', tokensDir), 'utf8'), 'rad').groups;
 
 describe('palette viz 解析', () => {
-  it('viz.css 按语义分七组，token 全是 viz kind', () => {
+  it('viz.css 按语义分八组，token 全是 viz kind', () => {
     expect(vizGroups.map(group => group.label)).toEqual([
       '连线',
       '底色',
@@ -37,6 +37,7 @@ describe('palette viz 解析', () => {
       '图表结构',
       '选中高亮',
       '曲线配色',
+      '日志组件',
     ]);
     expect(vizGroups.every(group => group.tokens.every(token => token.kind === 'viz'))).toBe(true);
   });

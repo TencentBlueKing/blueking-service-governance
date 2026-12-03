@@ -140,7 +140,8 @@
   }
 }
 
-.bk-popper {
+/* 深色 tooltip 不需要边框；generated/popper.css 的 .bkms-themed .bk-popper 会重新加上，需同层更高 specific 覆掉 */
+.bkms-themed .bk-popper:not(.light) {
   border: none;
 }
 
@@ -241,14 +242,19 @@
 
 /* ══════════ bkui：Alert ══════════ */
 
-/* 规范信息条：Figma Alert 无描边，高由内容撑开，内边距上下 6、左右 8。
+/* 规范信息条：Figma Alert 无描边，单行高 32、内边距上下 6、左右 8；多行内容撑开。
    关闭按钮原来用负外边距抵消 8px 10px 的内边距，跟着改成 6px 8px。 */
 .bkms-themed .bk-alert {
+  display: flex;
   box-sizing: border-box;
   border: none;
+  min-height: 32px;
 }
 
 .bkms-themed .bk-alert-wraper {
+  display: flex;
+  flex: 1;
+  align-items: center;
   padding: 6px 8px;
 }
 
@@ -289,11 +295,16 @@
   overflow: hidden;
 }
 
-.bkms-themed .bk-dialog-footer,
-.bkms-themed .bk-sideslider .bk-sideslider-footer {
+.bkms-themed .bk-dialog-footer {
   border-radius: var(--bkms-radius-overlay);
   border-start-start-radius: var(--bkms-radius-none);
   border-start-end-radius: var(--bkms-radius-none);
+}
+
+/* Sideslider 主体与底栏都不保留圆角，覆写 dialog 族生成到 .bk-modal-body 的 overlay 圆角 */
+.bkms-themed .bk-sideslider .bk-modal-body,
+.bkms-themed .bk-sideslider .bk-sideslider-footer {
+  border-radius: var(--bkms-radius-none);
 }
 
 /* 下拉、日期面板同样裁进 overlay 圆角。箭头在面板外的气泡不要加 overflow */
