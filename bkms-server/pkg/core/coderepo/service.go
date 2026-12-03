@@ -184,7 +184,10 @@ func lookupRepoController(
 		repo, err := managed.Get(ctx, db, workspaceID, alias)
 		switch {
 		case err == nil:
-			return managed.NewRepoController(ctx, repo)
+			// 历史数据可能把蓝盾代码库保存在 code_repositories 中，这类代码库仍按蓝盾接口访问
+			if KindOfStoredProvider(repo.Provider) == KindManaged {
+				return managed.NewRepoController(ctx, repo)
+			}
 		case !errors.Is(err, managed.ErrRepositoryNotFound):
 			return nil, errors.Wrapf(err, "lookup repository %s", repositoryID)
 		}

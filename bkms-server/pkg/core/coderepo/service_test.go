@@ -282,6 +282,20 @@ var _ = Describe("Service", func() {
 			Expect(client.refQueries).To(Equal([]string{testProjectCode + "/NAME:" + bkciRepoAlias}))
 		})
 
+		It("falls back to bkci for a repository saved with a bkci provider in bkms", func() {
+			Expect(store.Of(db, managed.RepositoryMeta).Create(ctx, &managed.Repository{
+				WorkspaceID: testWorkspaceID, Alias: bkciRepoAlias, URL: bkciRepoURL,
+				Provider: config.LegacySourceProviderName,
+			})).To(Succeed())
+
+			refs, err := coderepo.ListRefs(
+				ctx, db, testWorkspaceID, bkciRepoAlias, sourcectl.BkCIRepoIDTypeName, branchQuery,
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(refs).NotTo(BeEmpty())
+			Expect(client.refQueries).To(Equal([]string{testProjectCode + "/NAME:" + bkciRepoAlias}))
+		})
+
 		It("lists refs of a bkci repository via bkci by hash id, even if unknown to bkms", func() {
 			Expect(coderepo.Save(ctx, db, bkciSpec)).To(Succeed())
 			record, err := store.Of(db, bkci.RepositoryMeta).
