@@ -34,9 +34,9 @@
 }
 
 .bkms-themed .bk-popper.light {
-  color: var(--bkms-viz-log-popper-text);
-  background-color: var(--bkms-viz-log-popper-bg);
-  border-color: var(--bkms-viz-log-popper-border);
+  color: var(--bkms-text-body);
+  background-color: var(--bkms-bg-card);
+  border-color: var(--bkms-line-input);
 }
 
 /* 原生 2px 圆角 → 语义令牌 */
