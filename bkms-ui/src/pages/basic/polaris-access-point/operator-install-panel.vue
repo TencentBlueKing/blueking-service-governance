@@ -18,6 +18,12 @@
 
 <template>
   <div class="text-[12px] leading-[20px]">
+    <div
+      v-if="loadFailed"
+      class="mb-[12px] text-bkms-danger-2"
+    >
+      {{ $t('组件状态加载失败，请刷新后重试') }}
+    </div>
     <Exception
       v-if="!rows.length"
       class="py-[40px]"
@@ -166,11 +172,7 @@
             v-if="row.state === 'outdated'"
             class="mt-[8px] rounded-bkms-base bkms-bg-warning-soft px-[12px] py-[6px] bkms-text-body"
           >
-            {{
-              row.operator?.accessPointID === accessPoint.id
-                ? $t('地址已变化，更新后组件才会连到新地址')
-                : $t('当前连接「{0}」', [getAccessPointName(row.operator?.accessPointID)])
-            }}
+            {{ $t('地址已变化，更新后组件才会连到新地址') }}
           </div>
           <div
             v-if="row.state === 'failed' && row.operator?.message"
@@ -204,12 +206,18 @@
   import { Alert, Button, Exception, Message, Radio, Select } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
+  import {
+    PolarisServiceError,
+    formatPolarisSDKAddresses,
+    getPolarisOpenAPIURL,
+    getPolarisOperatorState,
+  } from '~/common/polaris-operator';
   import StatusDotIcon from '~/components/status-dot-icon.vue';
-  import usePolarisAccessPoints from '~/composables/use-polaris-access-points';
 
   import type { PolarisAccessPoint, PolarisClusterOperator } from '~/@types/polaris-access-point';
+  import type { PolarisOperatorState } from '~/common/polaris-operator';
 
-  type RowState = 'failed' | 'installing' | 'notInstalled' | 'outdated' | 'ready';
+  type RowState = PolarisOperatorState;
 
   const props = defineProps<{
     accessPoint: PolarisAccessPoint;
@@ -224,8 +232,8 @@
   const POLL_INTERVAL = 2000;
 
   const { t } = useI18n();
-  const { getAccessPointName } = usePolarisAccessPoints(() => props.workspaceID);
   const operators = ref<PolarisClusterOperator[]>([]);
+  const loadFailed = ref(false);
   const versions = reactive<Record<string, string>>({});
   const installingCluster = ref('');
   const stateFilter = ref<'all' | RowState>('all');
@@ -256,15 +264,15 @@
   }));
 
   const params = computed(() => [
-    { key: 'polaris.serverAddress', value: (props.accessPoint?.sdkAddresses || []).join(',') },
-    { key: 'polaris.openAPI', value: props.accessPoint?.openAPIURL || '--' },
-    { key: 'polaris.token', value: '******' },
+    { key: t('客户端访问地址'), value: formatPolarisSDKAddresses(props.accessPoint?.clientHosts).join(',') },
+    { key: t('OpenAPI 地址'), value: getPolarisOpenAPIURL(props.accessPoint?.clientHosts) || '--' },
+    { key: t('Token'), value: '******' },
   ]);
 
   const rows = computed(() =>
     (props.accessPoint?.boundClusters || []).map(({ clusterID, clusterName }) => {
       const operator = operators.value.find(item => item.clusterID === clusterID);
-      const state = getState(operator);
+      const state = getPolarisOperatorState(operator, props.accessPoint.id);
       const action = { failed: 'retry', notInstalled: 'install', outdated: 'update' }[state as string] as
         'install' | 'retry' | 'update' | undefined;
       return {
@@ -299,27 +307,6 @@
   }
   const hasInstalling = computed(() => rows.value.some(row => row.state === 'installing'));
 
-  function connectionStale(operator?: PolarisClusterOperator) {
-    if (!operator?.installed || operator.accessPointID !== props.accessPoint.id || !operator.installedOpenAPIURL) {
-      return false;
-    }
-    return (
-      operator.installedOpenAPIURL !== props.accessPoint.openAPIURL ||
-      (operator.installedSdkAddresses || []).join(',') !== (props.accessPoint?.sdkAddresses || []).join(',')
-    );
-  }
-
-  function getState(operator?: PolarisClusterOperator): RowState {
-    // 安装中 / 失败只认当前接入点，避免上一步保存后误显示别的接入点的安装进度
-    if (operator?.status === 'installing' && operator.accessPointID === props.accessPoint.id) {
-      return 'installing';
-    }
-    if (operator?.status === 'failed' && operator.accessPointID === props.accessPoint.id) return 'failed';
-    if (!operator?.installed) return 'notInstalled';
-    if (operator.accessPointID !== props.accessPoint.id || connectionStale(operator)) return 'outdated';
-    return 'ready';
-  }
-
   function clustersMissingChartVersion(clusterIDs: string[]) {
     return clusterIDs.filter(id => !versions[id]);
   }
@@ -342,6 +329,8 @@
     installingCluster.value = clusterID;
     const current = operators.value.find(item => item.clusterID === clusterID);
     if (current) {
+      current.accessPointID = props.accessPoint.id;
+      current.configMatches = false;
       current.status = 'installing';
       current.installed = false;
       publishOperators();
@@ -354,6 +343,15 @@
         chartVersion: versions[clusterID],
       });
       await loadOperators();
+    } catch (error) {
+      Message({
+        theme: 'error',
+        message:
+          error instanceof PolarisServiceError && error.code === 'PRECHECK_FAILED'
+            ? t('集群绑定关系或期望配置查询失败，请刷新后重试安装')
+            : t('安装失败，请重试'),
+      });
+      await loadOperators().catch(() => undefined);
     } finally {
       installingCluster.value = '';
     }
@@ -383,23 +381,20 @@
   });
 
   async function loadOperators() {
-    operators.value = await PolarisAccessPointService.listClusterOperators({ workspaceID: props.workspaceID }).catch(
-      () => operators.value,
-    );
-    operators.value.forEach(item => {
-      versions[item.clusterID] ||= item.defaultChartVersion || item.availableVersions?.[0] || '';
-    });
-    publishOperators();
+    try {
+      operators.value = await PolarisAccessPointService.listClusterOperators({ workspaceID: props.workspaceID });
+      loadFailed.value = false;
+      operators.value.forEach(item => {
+        versions[item.clusterID] ||= item.defaultChartVersion || item.availableVersions?.[0] || '';
+      });
+      publishOperators();
+    } catch {
+      loadFailed.value = true;
+    }
   }
 
   function publishOperators() {
-    emit(
-      'operators-change',
-      operators.value.map(item => ({
-        ...item,
-        installedSdkAddresses: item.installedSdkAddresses ? [...item.installedSdkAddresses] : undefined,
-      })),
-    );
+    emit('operators-change', operators.value.map(item => ({ ...item })));
   }
 
   function schedulePoll() {

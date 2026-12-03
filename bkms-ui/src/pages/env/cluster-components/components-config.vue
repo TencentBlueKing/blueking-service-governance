@@ -50,6 +50,7 @@
 
   import { merge } from 'lodash-es';
   import { ClusterAddonInfoOutput } from '~/@types/v1/cluster-addon';
+  import { POLARIS_ADDON_NAME } from '~/common/polaris-operator';
 
   import AgonesConfigForm from './config-forms/agones-config-form.vue';
   import AgonesPerfForm from './config-forms/agones-perf-form.vue';
@@ -85,7 +86,7 @@
   // 组件映射表：新增组件只需在这里注册，无需改动模板和方法
   const componentMap: Record<string, Component> = {
     'bcs-ingress-controller': IngressConfigForm,
-    'bcs-polaris-operator': PolarisOperatorConfigForm,
+    [POLARIS_ADDON_NAME]: PolarisOperatorConfigForm,
     agones: AgonesConfigForm,
   };
 

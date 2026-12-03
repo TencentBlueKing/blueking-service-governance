@@ -23,12 +23,19 @@
 import { ClusterAddonService } from '~/api/modules/v1/cluster-addon';
 import { EnvService } from '~/api/modules/v1/env';
 import { PolarisAccessPointsService } from '~/api/modules/v1/polaris-access-points';
+import {
+  POLARIS_ADDON_NAME,
+  POLARIS_TOKEN_MASK,
+  PolarisServiceError,
+  comparePolarisValues,
+  formatPolarisSDKAddresses,
+  mergePolarisOperatorValues,
+} from '~/common/polaris-operator';
 import { parseYamlValues } from '~/common/util';
 import type { Config } from '~/api/interceptors';
 import type { ClusterAddonInfoOutput } from '~/@types/v1/cluster-addon';
 import type {
   FailureReason,
-  PolarisOperatorValuesListOutput,
   PolarisOperatorValuesOutput,
   UpdatePolarisAccessPointRequest,
 } from '~/@types/v1/polaris-access-points';
@@ -46,14 +53,6 @@ import type {
   TestPolarisAccessPointOutput,
 } from '~/@types/polaris-access-point';
 
-/** OpenAPI 固定端口 */
-const OPENAPI_PORT = 8090;
-/** SDK（gRPC）固定端口 */
-const SDK_PORT = 8091;
-/** 接口只返回是否填写 Token，编辑时用等长圆点回显 */
-const TOKEN_MASK = '•'.repeat(32);
-/** 集群插件名称兜底值；正常由 operator-values 接口返回 */
-const DEFAULT_ADDON_NAME = 'bcs-polaris-operator';
 const DEFAULT_NAMESPACE = 'bcs-system';
 
 type WorkspaceParams = { workspaceID: string };
@@ -63,40 +62,12 @@ function withConfig(config?: Config): Config {
   return { interceptorErr: false, ...config };
 }
 
-/** 客户端地址（IP/域名）→ 带 SDK 端口的地址 */
-function clientHostsToSdkAddresses(hosts: string[] = []): string[] {
-  return hosts.map(host => `${host}:${SDK_PORT}`);
-}
-
-/** 带端口的地址 → 客户端地址 */
-function sdkAddressesToClientHosts(addresses: string[] = []): string[] {
-  return addresses
-    .map(address => address.replace(/:\d+$/, ''))
-    .filter(Boolean);
-}
-
-/** 客户端地址 → OpenAPI 地址，取第一个地址 */
-function clientHostsToOpenAPIURL(hosts: string[] = []): string {
-  return hosts[0] ? `http://${hosts[0]}:${OPENAPI_PORT}` : '';
-}
-
-/** OpenAPI 地址 → 客户端地址；组件改造后一般直接传 clientHosts，这里仅作兜底 */
-function openAPIURLToClientHosts(url?: string): string[] {
-  if (!url) return [];
-  const host = url
-    .replace(/^https?:\/\//i, '')
-    .split('/')[0]
-    .split(':')[0]
-    .trim();
-  return host ? [host] : [];
-}
-
 function toAccessPoint(output: AccessPointOutput, boundClusters: PolarisSpaceCluster[] = []): PolarisAccessPoint {
-  const clientHosts = output.clientHosts || [];
   const connectivity = output.lastConnectivity;
   return {
-    accessToken: output.hasToken ? TOKEN_MASK : '',
+    accessToken: output.hasToken ? POLARIS_TOKEN_MASK : '',
     boundClusters,
+    clientHosts: output.clientHosts || [],
     consoleURL: output.consoleURL || '',
     enableClientAuth: !!connectivity?.consoleAuth,
     id: output.id || '',
@@ -104,9 +75,6 @@ function toAccessPoint(output: AccessPointOutput, boundClusters: PolarisSpaceClu
     lastCheckMessage: connectivity?.message,
     lastCheckStatus: !connectivity ? undefined : connectivity.ok ? 'success' : 'failed',
     name: output.name || '',
-    openAPIURL: clientHostsToOpenAPIURL(clientHosts),
-    sdkAddresses: clientHostsToSdkAddresses(clientHosts),
-    tokenUpdatedAt: undefined,
     updatedAt: output.updatedAt,
     updater: output.updater,
   };
@@ -141,12 +109,8 @@ function groupByAccessPoint(clusters: PolarisSpaceCluster[]) {
 }
 
 async function fetchClusters(workspaceID: string, config?: Config): Promise<PolarisSpaceCluster[]> {
-  try {
-    const clusters = await PolarisAccessPointsService.listPolarisClusters({ workspaceID }, config);
-    return (clusters || []).map(toSpaceCluster);
-  } catch {
-    return [];
-  }
+  const clusters = await PolarisAccessPointsService.listPolarisClusters({ workspaceID }, config);
+  return (clusters || []).map(toSpaceCluster);
 }
 
 async function fetchAccessPoints(params: WorkspaceParams, config?: Config): Promise<PolarisAccessPoint[]> {
@@ -159,6 +123,20 @@ async function fetchAccessPoints(params: WorkspaceParams, config?: Config): Prom
   return (points || []).map(point => toAccessPoint(point, grouped.get(point.id || '') || []));
 }
 
+/** 保存本身的后续步骤失败时保留接入点 ID，供页面切换为重试绑定 */
+function toFollowUpError(error: unknown, accessPointID: string, created: boolean) {
+  if (error instanceof PolarisServiceError) {
+    error.created = created;
+    return error;
+  }
+  return new PolarisServiceError(
+    'SAVE_FOLLOW_UP_FAILED',
+    error instanceof Error ? error.message : String(error),
+    accessPointID,
+    created,
+  );
+}
+
 /** 写操作后重新拉取接入点，保证 boundClusters 是真实绑定关系 */
 async function refreshAccessPoint(
   workspaceID: string,
@@ -167,17 +145,8 @@ async function refreshAccessPoint(
 ): Promise<PolarisAccessPoint> {
   const points = await fetchAccessPoints({ workspaceID }, config);
   const found = points.find(point => point.id === accessPointID);
-  if (found) return found;
-  // 列表尚未同步时兜底，至少保证组件能拿到 id 进入安装步骤
-  return {
-    boundClusters: [],
-    consoleURL: '',
-    enableClientAuth: false,
-    id: accessPointID,
-    name: '',
-    openAPIURL: '',
-    sdkAddresses: [],
-  };
+  if (!found) throw new PolarisServiceError('SAVE_FOLLOW_UP_FAILED', 'access point not found after save', accessPointID);
+  return found;
 }
 
 function mapFailureReason(reason?: FailureReason): TestPolarisAccessPointOutput['failedStep'] {
@@ -194,53 +163,23 @@ function mapOperatorStatus(status?: string): PolarisClusterOperator['status'] {
   return undefined;
 }
 
-/** args 按 name 合并，避免覆盖插件原有的其他参数 */
-function mergeNamedArray(base: unknown[], override: unknown[]): unknown[] {
-  const merged = new Map<string, unknown>();
-  for (const item of [...base, ...override]) {
-    if (item && typeof item === 'object' && 'name' in item) {
-      merged.set(String((item as { name: unknown }).name), item);
-    }
-  }
-  return [...merged.values()];
-}
-
-/** 期望 values 覆盖 currentValues；args 按 name 合并 */
-function mergeValues(base: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> {
-  const result: Record<string, unknown> = { ...base };
-  for (const [key, value] of Object.entries(override)) {
-    if (key === 'args' && Array.isArray(value) && Array.isArray(result.args)) {
-      result.args = mergeNamedArray(result.args, value);
-    } else {
-      result[key] = value;
-    }
-  }
-  return result;
-}
-
 function toOperator(
   item: PolarisOperatorValuesOutput,
   addon?: ClusterAddonInfoOutput,
 ): PolarisClusterOperator {
   const installInfo = addon?.installInfo;
-  const currentValues = parseYamlValues(installInfo?.currentValues);
-  const polaris =
-    currentValues.polaris && typeof currentValues.polaris === 'object'
-      ? (currentValues.polaris as Record<string, unknown>)
-      : {};
-  const installedSdkAddresses = polaris.serverAddress;
+  const installed = !!installInfo?.status && installInfo.status !== 'uninstalled';
+  // accessPointID 是期望绑定；实际指向只能从 release 的北极星 values 比对得出
+  const configMatches = installed && comparePolarisValues(item.values, parseYamlValues(installInfo?.currentValues)).matched;
   return {
     accessPointID: item.accessPointID,
     availableVersions: addon?.chartInfo?.availableVersions || [],
     chartVersion: installInfo?.currentChartVersion,
     clusterID: item.clusterID || '',
+    configMatches,
     defaultChartVersion: addon?.chartInfo?.defaultChartVersion || '',
-    installed: !!installInfo?.status && installInfo.status !== 'uninstalled',
-    installedOpenAPIURL: typeof polaris.openAPI === 'string' ? polaris.openAPI : undefined,
-    installedSdkAddresses:
-      typeof installedSdkAddresses === 'string' && installedSdkAddresses
-        ? installedSdkAddresses.split(',').map(address => address.trim()).filter(Boolean)
-        : undefined,
+    installed,
+    installedAccessPointID: configMatches ? item.accessPointID : undefined,
     message: installInfo?.message,
     namespace: installInfo?.namespace || DEFAULT_NAMESPACE,
     status: mapOperatorStatus(installInfo?.status),
@@ -257,10 +196,10 @@ export const PolarisAccessPointService = {
     config?: Config,
   ): Promise<PolarisAccessPoint> => {
     const cfg = withConfig(config);
-    const { accessToken, consoleURL, name, sdkAddresses, workspaceID } = params;
+    const { accessToken, clientHosts, consoleURL, name, workspaceID } = params;
     const created = await PolarisAccessPointsService.createPolarisAccessPoint(
       {
-        clientHosts: sdkAddressesToClientHosts(sdkAddresses),
+        clientHosts,
         consoleURL,
         name,
         token: accessToken || undefined,
@@ -270,13 +209,18 @@ export const PolarisAccessPointService = {
     );
     const createdID = created.id || '';
     if (!createdID) throw new Error('create access point returned no id');
-    if (params.clusterIDs.length) {
-      await PolarisAccessPointsService.replacePolarisAccessPointClusters(
-        { accessPointID: createdID, clusterIDs: params.clusterIDs, workspaceID },
-        cfg,
-      );
+    // POST 已成功：后续失败必须把 ID 抛给页面，否则重试会重复创建
+    try {
+      if (params.clusterIDs.length) {
+        await PolarisAccessPointsService.replacePolarisAccessPointClusters(
+          { accessPointID: createdID, clusterIDs: params.clusterIDs, workspaceID },
+          cfg,
+        );
+      }
+      return await refreshAccessPoint(workspaceID, createdID, cfg);
+    } catch (error) {
+      throw toFollowUpError(error, createdID, true);
     }
-    return refreshAccessPoint(workspaceID, createdID, cfg);
   },
 
   /**
@@ -288,22 +232,26 @@ export const PolarisAccessPointService = {
     config?: Config,
   ): Promise<PolarisAccessPoint> => {
     const cfg = withConfig(config);
-    const { accessPointID, accessToken, clusterIDs, consoleURL, name, sdkAddresses, workspaceID } = params;
+    const { accessPointID, accessToken, clientHosts, clusterIDs, consoleURL, name, workspaceID } = params;
     const updateInput: UpdatePolarisAccessPointRequest = { accessPointID, workspaceID };
     if (name !== undefined) updateInput.name = name;
     if (consoleURL !== undefined) updateInput.consoleURL = consoleURL;
-    if (sdkAddresses?.length) updateInput.clientHosts = sdkAddressesToClientHosts(sdkAddresses);
+    if (clientHosts?.length) updateInput.clientHosts = clientHosts;
     if (accessToken !== undefined) updateInput.token = accessToken;
 
     const hasBasicUpdate = Object.keys(updateInput).some(key => key !== 'accessPointID' && key !== 'workspaceID');
     if (hasBasicUpdate) await PolarisAccessPointsService.updatePolarisAccessPoint(updateInput, cfg);
-    if (clusterIDs !== undefined) {
-      await PolarisAccessPointsService.replacePolarisAccessPointClusters(
-        { accessPointID, clusterIDs, workspaceID },
-        cfg,
-      );
+    try {
+      if (clusterIDs !== undefined) {
+        await PolarisAccessPointsService.replacePolarisAccessPointClusters(
+          { accessPointID, clusterIDs, workspaceID },
+          cfg,
+        );
+      }
+      return await refreshAccessPoint(workspaceID, accessPointID, cfg);
+    } catch (error) {
+      throw toFollowUpError(error, accessPointID, false);
     }
-    return refreshAccessPoint(workspaceID, accessPointID, cfg);
   },
 
   deleteAccessPoint: async (params: AccessPointParams, config?: Config) =>
@@ -320,10 +268,10 @@ export const PolarisAccessPointService = {
     params: TestPolarisAccessPointInput & WorkspaceParams,
     config?: Config,
   ): Promise<TestPolarisAccessPointOutput> => {
-    const { accessPointID, accessToken, clientHosts, consoleURL, openAPIURL, workspaceID } = params;
+    const { accessPointID, accessToken, clientHosts, consoleURL, workspaceID } = params;
     const result = await PolarisAccessPointsService.testPolarisAccessPointConnectivity(
       {
-        clientHosts: clientHosts?.length ? clientHosts : openAPIURLToClientHosts(openAPIURL),
+        clientHosts: clientHosts || [],
         consoleURL: consoleURL || '',
         id: accessPointID,
         token: accessToken,
@@ -355,26 +303,21 @@ export const PolarisAccessPointService = {
     config?: Config,
   ): Promise<PolarisClusterOperator[]> => {
     const cfg = withConfig(config);
-    let valuesResult: PolarisOperatorValuesListOutput | undefined;
-    try {
-      valuesResult = await PolarisAccessPointsService.listPolarisOperatorValues({ workspaceID: params.workspaceID }, cfg);
-    } catch {
-      return [];
-    }
-    const addonName = valuesResult?.addonName || DEFAULT_ADDON_NAME;
-    const clusterValues = valuesResult?.clusters || [];
+    // 查询失败必须让页面看到，不能静默返回 [] 冒充「未安装」
+    const valuesResult = await PolarisAccessPointsService.listPolarisOperatorValues(
+      { workspaceID: params.workspaceID },
+      cfg,
+    );
+    const addonName = valuesResult.addonName || POLARIS_ADDON_NAME;
+    const clusterValues = valuesResult.clusters || [];
     const addons = await Promise.all(
       clusterValues.map(async item => {
         if (!item.clusterID) return undefined;
-        try {
-          const result = await ClusterAddonService.listClusterAddons(
-            { clusterID: item.clusterID, workspaceID: params.workspaceID },
-            cfg,
-          );
-          return (result?.addons || []).find(addon => addon.name === addonName);
-        } catch {
-          return undefined;
-        }
+        const result = await ClusterAddonService.listClusterAddons(
+          { clusterID: item.clusterID, workspaceID: params.workspaceID },
+          cfg,
+        );
+        return (result?.addons || []).find(addon => addon.name === addonName);
       }),
     );
     return clusterValues.map((item, index) => toOperator(item, addons[index]));
@@ -387,18 +330,24 @@ export const PolarisAccessPointService = {
   ): Promise<void> => {
     const cfg = withConfig(config);
     const { accessPointID, chartVersion, clusterID, workspaceID } = params;
+    // 写操作前置查询失败必须终止，不能拿空配置去 upsert
     const [valuesResult, addonResult] = await Promise.all([
-      PolarisAccessPointsService.listPolarisOperatorValues({ accessPointID, workspaceID }, cfg).catch(
-        () => undefined,
-      ),
-      ClusterAddonService.listClusterAddons({ clusterID, workspaceID }, cfg).catch(() => undefined),
+      PolarisAccessPointsService.listPolarisOperatorValues({ accessPointID, workspaceID }, cfg),
+      ClusterAddonService.listClusterAddons({ clusterID, workspaceID }, cfg),
     ]);
-    const addonName = valuesResult?.addonName || DEFAULT_ADDON_NAME;
-    const expected = valuesResult?.clusters?.find(item => item.clusterID === clusterID)?.values || {};
+    const target = valuesResult.clusters?.find(item => item.clusterID === clusterID);
+    if (!target?.values || !Object.keys(target.values).length) {
+      throw new PolarisServiceError(
+        'PRECHECK_FAILED',
+        `cluster ${clusterID} is no longer bound to access point ${accessPointID} or has no expected values`,
+        accessPointID,
+      );
+    }
+    const addonName = valuesResult.addonName || POLARIS_ADDON_NAME;
     const addon = (addonResult?.addons || []).find(item => item.name === addonName);
     // 已安装以 currentValues 为基础，未安装以示例 values 为基础，再用期望 values 覆盖
     const baseValues = parseYamlValues(addon?.installInfo?.currentValues || addon?.chartInfo?.exampleValues);
-    const values = mergeValues(baseValues, expected);
+    const values = mergePolarisOperatorValues(baseValues, target.values);
     // 已安装时沿用原命名空间；未安装交由后端取插件默认命名空间
     const namespace = addon?.installInfo?.namespace;
     await ClusterAddonService.upsertClusterAddon(
@@ -408,21 +357,30 @@ export const PolarisAccessPointService = {
   },
 
   /**
-   * 环境上 operator 的实际指向。真实接口无对应端点，用环境详情的期望接入点 ID
-   * 叠加集群插件 currentValues 里的 polaris.accessPointID / serverAddress 推导。
+   * 环境上 operator 的实际指向。用集群插件 currentValues 与服务端期望 values 比对得出，
+   * 不能拿环境绑定的期望接入点 ID 当作组件实际指向；无法识别时按不一致返回。
    */
   getEnvOperator: async (
     params: WorkspaceParams & { envID: string },
     config?: Config,
   ): Promise<EnvPolarisOperatorOutput> => {
     const cfg = withConfig(config);
-    const [env, points] = await Promise.all([
-      EnvService.getEnv({ envID: params.envID }, cfg).catch(() => undefined),
-      fetchAccessPoints({ workspaceID: params.workspaceID }, cfg),
-    ]);
+    let loadFailed = false;
+    let env: { polarisAccessPointID?: string; cluster?: { clusterID?: string } } | undefined;
+    let points: PolarisAccessPoint[] = [];
+    try {
+      env = (await EnvService.getEnv({ envID: params.envID }, cfg)) as typeof env;
+    } catch {
+      loadFailed = true;
+    }
+    try {
+      points = await fetchAccessPoints({ workspaceID: params.workspaceID }, cfg);
+    } catch {
+      loadFailed = true;
+    }
     const expectedAccessPointID = env?.polarisAccessPointID || '';
     const expectedAccessPoint = points.find(point => point.id === expectedAccessPointID);
-    const expectedServer = expectedAccessPoint?.sdkAddresses.join(',') || '';
+    const expectedServer = formatPolarisSDKAddresses(expectedAccessPoint?.clientHosts).join(',');
 
     const clusterID = env?.cluster?.clusterID;
     let addon: ClusterAddonInfoOutput | undefined;
@@ -432,31 +390,48 @@ export const PolarisAccessPointService = {
           { clusterID, workspaceID: params.workspaceID },
           cfg,
         );
-        addon = (result?.addons || []).find(item => item.name === 'bcs-polaris-operator');
+        addon = (result?.addons || []).find(item => item.name === POLARIS_ADDON_NAME);
       } catch {
-        addon = undefined;
+        loadFailed = true;
       }
     }
 
     const installInfo = addon?.installInfo;
-    const values = parseYamlValues(installInfo?.currentValues);
-    const polaris = values.polaris && typeof values.polaris === 'object'
-      ? (values.polaris as Record<string, unknown>)
-      : {};
-    const actualAccessPointID = typeof polaris.accessPointID === 'string' ? polaris.accessPointID : '';
-    const actualServer = typeof polaris.serverAddress === 'string' ? polaris.serverAddress : '';
     const installed = !!installInfo?.status && installInfo.status !== 'uninstalled';
+    let configMatches = true;
+    let actualAccessPointID: string | undefined;
+    let actualServer = '';
+    // 平台默认北极星没有自建接入点的期望 values，不参与比对
+    if (expectedAccessPoint) {
+      let expectedValues: Record<string, unknown> | undefined;
+      try {
+        const valuesResult = await PolarisAccessPointsService.listPolarisOperatorValues(
+          { accessPointID: expectedAccessPointID, workspaceID: params.workspaceID },
+          cfg,
+        );
+        expectedValues = valuesResult?.clusters?.find(item => item.clusterID === clusterID)?.values;
+      } catch {
+        loadFailed = true;
+      }
+      configMatches = comparePolarisValues(expectedValues, parseYamlValues(installInfo?.currentValues)).matched;
+      if (configMatches) {
+        actualAccessPointID = expectedAccessPointID;
+        actualServer = expectedServer;
+      }
+    }
 
     return {
-      actualAccessPointID: installed ? actualAccessPointID : undefined,
-      actualServer: installed ? actualServer : undefined,
+      actualAccessPointID,
+      actualServer,
+      configMatches,
+      loadFailed,
       expectedAccessPointID,
       expectedServer,
       installed,
     };
   },
 
-  /** 真实接口无对应端点；降级为空列表，网络提示退化为通用文案 */
+  /** TODO: 真实接口尚无出口 IP 端点，后端补齐后删除这个桩 */
   getNetworkInfo: async (_params: WorkspaceParams, _config?: Config): Promise<PolarisNetworkInfoOutput> => ({
     egressIPs: [],
   }),

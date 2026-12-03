@@ -200,6 +200,7 @@
   import { useRouter } from 'vue-router';
   import { ClusterAddonInfoOutput, ListClusterAddonsOutput } from '~/@types/v1/cluster-addon';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
+  import { POLARIS_ADDON_NAME } from '~/common/polaris-operator';
   import { ClusterAddonService, PortPoolService } from '~/api/modules/v1';
   import { isAppModelAppType } from '~/composables/app-type';
   import usePolarisAccessPoints from '~/composables/use-polaris-access-points';
@@ -236,7 +237,7 @@
   const { getAccessPointName } = usePolarisAccessPoints(() => spaceStore.currentSpace);
   const { t } = useI18n();
 
-  const POLARIS_OPERATOR = 'bcs-polaris-operator';
+  const POLARIS_OPERATOR = POLARIS_ADDON_NAME;
   provide('clusterAddonEnvID', toRef(props, 'envId'));
   /** operator 实际连接的北极星与环境绑定不一致时的说明，一致时为空 */
   const polarisOperatorMismatch = ref('');
@@ -433,15 +434,10 @@
         { interceptorErr: false },
       );
       polarisOperatorMismatch.value =
-        status.installed && status.actualAccessPointID !== status.expectedAccessPointID
+        status.installed && !status.configMatches && !status.loadFailed
           ? t(
-              '集群绑定的是「{0}」（{1}），集群上的 operator 连接的是「{2}」（{3}）。点击「更新」会按集群绑定的接入点重新下发参数',
-              [
-                getAccessPointName(status.expectedAccessPointID),
-                status.expectedServer,
-                getAccessPointName(status.actualAccessPointID),
-                status.actualServer || '--',
-              ],
+              '集群绑定的是「{0}」（{1}），但 operator 的实际配置与期望不一致或无法读取。点击「更新」会按集群绑定的接入点重新下发参数',
+              [getAccessPointName(status.expectedAccessPointID), status.expectedServer],
             )
           : '';
     } catch {

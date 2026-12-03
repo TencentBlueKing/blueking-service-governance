@@ -709,6 +709,7 @@
   import { EnvvarsService, PolarisConfigService } from '~/api/modules/v1';
   import { WorkspaceService } from '~/api/modules/v1/workspace';
   import { BKMS_REGEX, DOC_LINKS } from '~/common/const';
+  import { POLARIS_MENU_NAME, POLARIS_SYSTEM_NAMESPACE } from '~/common/polaris-operator';
   import { copyText } from '~/common/util';
   import EnvGroupSelector from '~/components/env-group-selector.vue';
   import KeyValue from '~/components/key-value.vue';
@@ -717,6 +718,8 @@
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import usePolarisAccessPoints, {
     DEFAULT_POLARIS_NAMESPACES,
+    PLATFORM_DEFAULT_SELECT_VALUE,
+    getConfigAccessPointID,
     getEnvAccessPointID,
   } from '~/composables/use-polaris-access-points';
   import { useAppDetail } from '~/stores/app-detail';
@@ -812,7 +815,7 @@
     () =>
       router.resolve({
         name: 'basicItem',
-        params: { space: appDetailStore.appDetail?.workspaceID, menuName: 'polarisAccessPoint' },
+        params: { space: appDetailStore.appDetail?.workspaceID, menuName: POLARIS_MENU_NAME },
       }).href,
   );
   const currentAccessPoint = computed(() => getAccessPoint(formModel.value.polarisAccessPointID));
@@ -1080,7 +1083,7 @@
     return [...byAccessPoint]
       .map(([id, envs]) => ({
         envs,
-        key: id || 'platform-default',
+        key: id || PLATFORM_DEFAULT_SELECT_VALUE,
         selectedCount: envs.filter(env => !!env.name && selected.has(env.name)).length,
         title: getAccessPointName(id),
       }));
@@ -1154,29 +1157,39 @@
 
   watch(
     [isSpaceMode, () => formModel.value.polarisAccessPointID] as const,
-    async ([spaceMode, accessPointID]) => {
+    async ([spaceMode, accessPointID], _oldValue, onCleanup) => {
+      let stale = false;
+      onCleanup(() => {
+        stale = true;
+      });
       liveNamespaces.value = [];
       if (!spaceMode || !accessPointID) return;
       namespacesLoading.value = true;
       try {
-        const namespaces = await PolarisAccessPointService.listNamespaces({
-          workspaceID: appDetailStore.appDetail?.workspaceID || '',
-          accessPointID,
-        }, { interceptorErr: false });
-        // Polaris 是北极星自身服务所在的系统命名空间
-        liveNamespaces.value = namespaces.filter(ns => ns !== 'Polaris');
+        const namespaces = await PolarisAccessPointService.listNamespaces(
+          {
+            workspaceID: appDetailStore.appDetail?.workspaceID || '',
+            accessPointID,
+          },
+          { interceptorErr: false },
+        );
+        if (stale) return;
+        // 北极星自身服务所在的系统命名空间不作为可选环境
+        liveNamespaces.value = namespaces.filter(ns => ns !== POLARIS_SYSTEM_NAMESPACE);
       } catch {
-        liveNamespaces.value = [];
+        if (!stale) liveNamespaces.value = [];
       } finally {
-        namespacesLoading.value = false;
+        if (!stale) namespacesLoading.value = false;
       }
       if (
-        !isEditMode.value &&
-        formModel.value.polarisNamespace &&
-        !liveNamespaces.value.includes(formModel.value.polarisNamespace)
+        stale ||
+        !isEditMode.value ||
+        !formModel.value.polarisNamespace ||
+        liveNamespaces.value.includes(formModel.value.polarisNamespace)
       ) {
-        formModel.value.polarisNamespace = '' as CreateAppPolarisConfigInput['polarisNamespace'];
+        return;
       }
+      formModel.value.polarisNamespace = '' as CreateAppPolarisConfigInput['polarisNamespace'];
     },
     { immediate: true },
   );
@@ -1253,7 +1266,7 @@
         polarisNamespace: props.editData?.polarisNamespace as CreateAppPolarisConfigInput['polarisNamespace'],
         serviceLabels: props.editData?.serviceLabels,
         operator: props.editData?.operator?.split(',') || [],
-        polarisAccessPointID: getEnvAccessPointID(props.editData),
+        polarisAccessPointID: getConfigAccessPointID(props.editData, props.envList),
       };
     } else {
       formModel.value = { ...defaultFormValue.value };

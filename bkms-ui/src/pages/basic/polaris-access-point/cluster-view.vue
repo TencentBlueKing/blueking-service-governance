@@ -18,205 +18,222 @@
 
 <template>
   <div class="overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
-    <div class="mb-[16px] flex items-center">
-      <Radio.Group
-        v-model="filter"
-        class="cluster-bind-filter"
-        type="capsule"
-      >
-        <Radio.Button label="all">
-          <div class="flex items-center justify-center">
-            {{ $t('全部') }}
-            <span :class="countBadgeClass(filter === 'all')">{{ clusters.length }}</span>
-          </div>
-        </Radio.Button>
-        <Radio.Button label="unbound">
-          <div class="flex items-center justify-center">
-            {{ $t('未绑定') }}
-            <span :class="countBadgeClass(filter === 'unbound')">{{ unboundCount }}</span>
-          </div>
-        </Radio.Button>
-        <Radio.Button label="operatorPending">
-          <div class="flex items-center justify-center">
-            {{ $t('待处理') }}
-            <span :class="countBadgeClass(filter === 'operatorPending')">{{ operatorPendingCount }}</span>
-          </div>
-        </Radio.Button>
-      </Radio.Group>
-      <SearchSelect
-        v-model="searchValue"
-        class="ml-auto !w-[520px] bkms-bg-card relative z-[100]"
-        :data="searchSelectData"
-        :placeholder="
-          createPlaceholder({
-            type: 'searchSelect',
-            labels: ['集群 ID', '集群名称', '环境', '北极星接入点', '是否安装组件'],
-          })
-        "
-        unique-select
-        value-behavior="need-key"
-      />
-    </div>
-    <Table
-      v-bkloading="{ loading, zIndex: 8 }"
-      class="bkms-bg-card"
-      :data="filteredClusters"
-      :row-config="{ isHover: true }"
-      :row-height="56"
+    <Skeleton
+      :loading="loading"
+      :once="false"
+      theme="gray"
     >
-      <template #empty>
-        <TableException
-          v-if="hasSearch"
-          type="search"
-          @clear="searchValue = []"
-        />
-        <Exception
-          v-else
-          class="py-[40px]"
-          scene="part"
-          type="empty"
-        >
-          <div class="text-[14px] bkms-text-body">
-            {{
-              filter === 'unbound'
-                ? $t('暂无未绑定的集群')
-                : filter === 'operatorPending'
-                  ? $t('组件都已安装')
-                  : $t('没有符合条件的集群')
-            }}
-          </div>
-        </Exception>
+      <template #loading>
+        <div class="mb-[16px] flex items-center justify-between">
+          <Layout.shape :width="320" />
+          <Layout.shape :width="520" />
+        </div>
+        <Layout.table />
       </template>
-      <TableColumn
-        field="clusterID"
-        :label="$t('集群')"
-        min-width="180"
-      >
-        <template #default="{ row }: { row: PolarisSpaceCluster }">
-          <div class="leading-[20px]">
-            <div class="truncate bkms-text-title">{{ row.clusterID }}</div>
-            <div
-              v-if="row.clusterName"
-              class="truncate bkms-text-secondary"
-            >
-              {{ row.clusterName }}
+      <div class="mb-[16px] flex items-center">
+        <Radio.Group
+          v-model="filter"
+          class="cluster-bind-filter"
+          type="capsule"
+        >
+          <Radio.Button label="all">
+            <div class="flex items-center justify-center">
+              {{ $t('全部') }}
+              <span :class="countBadgeClass(filter === 'all')">{{ clusters.length }}</span>
             </div>
-          </div>
-        </template>
-      </TableColumn>
-      <TableColumn
-        field="envs"
-        :label="$t('环境')"
-        min-width="260"
-        :show-overflow="false"
-      >
-        <template #default="{ row }: { row: PolarisSpaceCluster }">
-          <MoreTag
-            v-if="row.envs.length"
-            :data="row.envs.map(env => env.displayName || env.name)"
-            popover-theme="popover-dark-translucent"
-          />
-          <span
-            v-else
-            class="bkms-text-secondary"
-          >
-            {{ $t('暂无环境') }}
-          </span>
-        </template>
-      </TableColumn>
-      <TableColumn
-        field="accessPointID"
-        :label="$t('北极星接入点')"
-        min-width="180"
-      >
-        <template #default="{ row }: { row: PolarisSpaceCluster }">
-          <span
-            v-if="row.accessPointID"
-            class="bkms-text-title"
-          >
-            {{ getAccessPointName(row.accessPointID) }}
-          </span>
-          <span
-            v-else
-            v-bk-tooltips="{
-              content: $t('集群上的环境连不上北极星：不能添加北极星配置，tRPC 应用部署前检查会失败'),
-              disabled: !row.envs.length,
-            }"
-            class="inline-flex items-center"
-          >
-            <StatusDotIcon
-              icon="warning"
-              :size="12"
-            />
-            <span :class="row.envs.length ? 'border-b border-dashed border-bkms-line-input leading-[20px]' : 'leading-[20px]'">
+          </Radio.Button>
+          <Radio.Button label="unbound">
+            <div class="flex items-center justify-center">
               {{ $t('未绑定') }}
-            </span>
-          </span>
-        </template>
-      </TableColumn>
-      <TableColumn
-        :label="$t('是否安装组件')"
-        width="160"
+              <span :class="countBadgeClass(filter === 'unbound')">{{ unboundCount }}</span>
+            </div>
+          </Radio.Button>
+          <Radio.Button label="operatorPending">
+            <div class="flex items-center justify-center">
+              {{ $t('待处理') }}
+              <span :class="countBadgeClass(filter === 'operatorPending')">{{ operatorPendingCount }}</span>
+            </div>
+          </Radio.Button>
+        </Radio.Group>
+        <SearchSelect
+          v-model="searchValue"
+          class="ml-auto !w-[520px] bkms-bg-card relative z-[100]"
+          :data="searchSelectData"
+          :placeholder="
+            createPlaceholder({
+              type: 'searchSelect',
+              labels: ['集群 ID', '集群名称', '环境', '北极星接入点', '是否安装组件'],
+            })
+          "
+          unique-select
+          value-behavior="need-key"
+        />
+      </div>
+      <Table
+        v-bkloading="{ loading, zIndex: 8 }"
+        class="bkms-bg-card"
+        :data="filteredClusters"
+        :row-config="{ isHover: true }"
+        :row-height="56"
       >
-        <template #default="{ row }: { row: PolarisSpaceCluster }">
-          <OperatorState
-            v-if="getPoint(row)"
-            :state="getOperatorState(getPoint(row)!, row.clusterID).state"
+        <template #empty>
+          <TableException
+            v-if="hasSearch"
+            type="search"
+            @clear="searchValue = []"
           />
-          <span
+          <Exception
             v-else
-            class="bkms-text-disabled"
-            >--</span
+            class="py-[40px]"
+            scene="part"
+            type="empty"
           >
+            <div class="text-[14px] bkms-text-body">
+              {{
+                filter === 'unbound'
+                  ? $t('暂无未绑定的集群')
+                  : filter === 'operatorPending'
+                    ? $t('组件都已安装')
+                    : $t('没有符合条件的集群')
+              }}
+            </div>
+          </Exception>
         </template>
-      </TableColumn>
-      <TableColumn
-        fixed="right"
-        :label="$t('操作')"
-        :show-overflow="false"
-        width="200"
-      >
-        <template #default="{ row }: { row: PolarisSpaceCluster }">
-          <Button
-            v-if="!row.accessPointID"
-            text
-            theme="primary"
-            @click="emit('bind', row)"
-          >
-            {{ $t('绑定接入点') }}
-          </Button>
-          <div
-            v-else
-            class="flex items-center gap-[8px]"
-          >
+        <TableColumn
+          field="clusterID"
+          :label="$t('集群')"
+          min-width="180"
+        >
+          <template #default="{ row }: { row: PolarisSpaceCluster }">
+            <div class="leading-[20px]">
+              <div class="truncate bkms-text-title">{{ row.clusterID }}</div>
+              <div
+                v-if="row.clusterName"
+                class="truncate bkms-text-secondary"
+              >
+                {{ row.clusterName }}
+              </div>
+            </div>
+          </template>
+        </TableColumn>
+        <TableColumn
+          field="envs"
+          :label="$t('环境')"
+          min-width="260"
+          :show-overflow="false"
+        >
+          <template #default="{ row }: { row: PolarisSpaceCluster }">
+            <MoreTag
+              v-if="row.envs.length"
+              :data="row.envs.map(env => env.displayName || env.name)"
+              popover-theme="popover-dark-translucent"
+            />
+            <span
+              v-else
+              class="bkms-text-secondary"
+            >
+              {{ $t('暂无环境') }}
+            </span>
+          </template>
+        </TableColumn>
+        <TableColumn
+          field="accessPointID"
+          :label="$t('北极星接入点')"
+          min-width="180"
+        >
+          <template #default="{ row }: { row: PolarisSpaceCluster }">
+            <span
+              v-if="row.accessPointID"
+              class="bkms-text-title"
+            >
+              {{ getAccessPointName(row.accessPointID) }}
+            </span>
+            <span
+              v-else
+              v-bk-tooltips="{
+                content: $t('集群上的环境连不上北极星：不能添加北极星配置，tRPC 应用部署前检查会失败'),
+                disabled: !row.envs.length,
+              }"
+              class="inline-flex items-center"
+            >
+              <StatusDotIcon
+                icon="warning"
+                :size="12"
+              />
+              <span
+                :class="
+                  row.envs.length ? 'border-b border-dashed border-bkms-line-input leading-[20px]' : 'leading-[20px]'
+                "
+              >
+                {{ $t('未绑定') }}
+              </span>
+            </span>
+          </template>
+        </TableColumn>
+        <TableColumn
+          :label="$t('是否安装组件')"
+          width="160"
+        >
+          <template #default="{ row }: { row: PolarisSpaceCluster }">
+            <OperatorState
+              v-if="getPoint(row)"
+              :state="getOperatorState(getPoint(row)!, row.clusterID).state"
+            />
+            <span
+              v-else
+              class="bkms-text-disabled"
+              >--</span
+            >
+          </template>
+        </TableColumn>
+        <TableColumn
+          fixed="right"
+          :label="$t('操作')"
+          :show-overflow="false"
+          width="200"
+        >
+          <template #default="{ row }: { row: PolarisSpaceCluster }">
             <Button
-              v-if="getOperatorAction(row)"
+              v-if="!row.accessPointID"
               text
               theme="primary"
-              @click="emit('install', getPoint(row)!)"
+              @click="emit('bind', row)"
             >
-              {{ getOperatorAction(row) }}
+              {{ $t('绑定接入点') }}
             </Button>
-            <span
-              v-bk-tooltips="{
-                content: $t('集群上的环境正被北极星配置使用，不能更换接入点'),
-                disabled: !row.inUse,
-              }"
-              class="inline-flex"
+            <div
+              v-else
+              class="flex items-center gap-[8px]"
             >
               <Button
-                :disabled="row.inUse"
+                v-if="getOperatorAction(row)"
                 text
                 theme="primary"
-                @click="emit('bind', row)"
+                @click="emit('install', getPoint(row)!)"
               >
-                {{ $t('更换接入点') }}
+                {{ getOperatorAction(row) }}
               </Button>
-            </span>
-          </div>
-        </template>
-      </TableColumn>
-    </Table>
+              <span
+                v-bk-tooltips="{
+                  content: $t('集群上的环境正被北极星配置使用，不能更换接入点'),
+                  disabled: !row.inUse,
+                }"
+                class="inline-flex"
+              >
+                <Button
+                  :disabled="row.inUse"
+                  text
+                  theme="primary"
+                  @click="emit('bind', row)"
+                >
+                  {{ $t('更换接入点') }}
+                </Button>
+              </span>
+            </div>
+          </template>
+        </TableColumn>
+      </Table>
+    </Skeleton>
   </div>
 </template>
 
@@ -227,7 +244,9 @@
   import { Button, Exception, Radio, SearchSelect } from 'bkui-vue';
   import StatusDotIcon from '~/components/status-dot-icon.vue';
   import { useI18n } from 'vue-i18n';
+  import Layout from '~/components/skeleton/skeleton-layout';
   import MoreTag from '~/components/more-tag.vue';
+  import Skeleton from '~/components/skeleton/skeleton.vue';
   import TableException from '~/components/table-exception.vue';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
 
@@ -267,13 +286,7 @@
     ready: t('已安装'),
   }));
 
-  const OPERATOR_STATE_ORDER: OperatorStateKey[] = [
-    'notInstalled',
-    'installing',
-    'ready',
-    'failed',
-    'outdated',
-  ];
+  const OPERATOR_STATE_ORDER: OperatorStateKey[] = ['notInstalled', 'installing', 'ready', 'failed', 'outdated'];
 
   /** 和接入点列表同一套：多字段 SearchSelect，是否安装组件可多选 */
   const searchSelectData = computed<ISearchItem[]>(() => [
@@ -360,9 +373,7 @@
   }
 
   function seedOrder(clusters: PolarisSpaceCluster[]) {
-    return [...clusters]
-      .sort((a, b) => sortWeight(a) - sortWeight(b))
-      .map(cluster => cluster.clusterID);
+    return [...clusters].sort((a, b) => sortWeight(a) - sortWeight(b)).map(cluster => cluster.clusterID);
   }
 
   watch(

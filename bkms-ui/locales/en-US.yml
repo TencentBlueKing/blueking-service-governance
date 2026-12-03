@@ -3063,23 +3063,18 @@ BSCP: BSCP
 '集群绑定': 'Cluster bindings'
 '还没有北极星接入点': 'No Polaris access points yet'
 '先新建接入点，再把集群绑定到它': 'Create an access point first, then bind clusters to it'
-
-'This operation is irreversible. Please enter the feature environment namespace: {0} to confirm': 'This operation is irreversible. Please enter the feature environment namespace: {0} to confirm'
-
-'The feature environment and its namespace will be permanently deleted, and references in application configuration / Polaris / components will be cleaned up.': 'The feature environment and its namespace will be permanently deleted, and references in application configuration / Polaris / components will be cleaned up.'
-
-'Platform default Polaris': 'Platform default Polaris'
-
-'Access point': 'Access point'
-
-'Polaris connection parameters': 'Polaris connection parameters'
-
-'Generated from "{0}", the access point bound to this cluster. After installation the operator connects to this Polaris': 'Generated from "{0}", the access point bound to this cluster. After installation the operator connects to this Polaris'
-
-'Differs from the access point bound to the cluster': 'Differs from the access point bound to the cluster'
-
-'The cluster is bound to "{0}" ({1}), but its operator connects to "{2}" ({3}). Click Update to reapply parameters from the bound access point': 'The cluster is bound to "{0}" ({1}), but its operator connects to "{2}" ({3}). Click Update to reapply parameters from the bound access point'
-
+'平台默认北极星': 'Platform default Polaris'
+'接入点': 'Access point'
+'北极星接入参数': 'Polaris connection parameters'
+'按集群绑定的接入点「{0}」自动生成，安装后 operator 会连接这套北极星': 'Generated from "{0}", the access point bound to this cluster. After installation the operator connects to this Polaris'
+'与集群绑定的接入点不一致': 'Differs from the access point bound to the cluster'
+'集群绑定的是「{0}」（{1}），集群上的 operator 连接的是「{2}」（{3}）。点击「更新」会按集群绑定的接入点重新下发参数': 'The cluster is bound to "{0}" ({1}), but its operator connects to "{2}" ({3}). Click Update to reapply parameters from the bound access point'
+'集群绑定的是「{0}」（{1}），但 operator 的实际配置与期望不一致或无法读取。点击「更新」会按集群绑定的接入点重新下发参数': 'The cluster is bound to "{0}" ({1}), but the operator configuration is inconsistent with the expected one or cannot be read. Click Update to reapply parameters from the bound access point'
 '集群上的环境正被北极星配置使用，不能更换接入点': 'Environments on this cluster are in use by Polaris configs, so the access point cannot be changed'
-
 '已更换为「{0}」，请更新集群组件': 'Changed to "{0}". Update the cluster component to apply it.'
+'接入点已创建，但绑定或刷新失败，请重试保存绑定': 'The access point was created, but binding or refresh failed. Save again to retry the binding.'
+'接入点数据加载失败，当前状态可能不准确，请刷新页面重试': 'Failed to load access point data. The displayed status may be inaccurate. Refresh the page to retry.'
+'组件状态加载失败，请刷新后重试': 'Failed to load component status. Refresh the page to retry.'
+'集群绑定关系或期望配置查询失败，请刷新后重试安装': 'Failed to check the cluster binding or expected values. Refresh the page before retrying the installation.'
+'安装失败，请重试': 'Installation failed. Try again.'
+'北极星接入状态查询失败，请刷新后重试': 'Failed to check the Polaris access status. Refresh the page to retry.'
