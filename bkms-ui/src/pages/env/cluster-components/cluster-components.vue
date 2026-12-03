@@ -119,6 +119,18 @@
               >
                 {{ item.addon.description }}
               </span>
+              <Tag
+                v-if="item.addon.name === 'bcs-polaris-operator' && polarisOperatorMismatch"
+                size="small"
+                theme="warning"
+              >
+                <span
+                  v-bk-tooltips="{ content: polarisOperatorMismatch, placement: 'top' }"
+                  class="cursor-pointer"
+                >
+                  {{ $t('与集群绑定的接入点不一致') }}
+                </span>
+              </Tag>
             </div>
 
             <!-- 右侧：操作按钮 -->
@@ -180,15 +192,18 @@
 </template>
 
 <script setup lang="ts">
-  import { type Component, type Ref, computed, inject, nextTick, ref, watch } from 'vue';
+  import { type Component, type Ref, computed, inject, nextTick, provide, ref, toRef, watch } from 'vue';
 
   import { Button, InfoBox, Message, Tag } from 'bkui-vue';
   import { Info, Success, Warn } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { ClusterAddonInfoOutput, ListClusterAddonsOutput } from '~/@types/v1/cluster-addon';
+  import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
   import { ClusterAddonService, PortPoolService } from '~/api/modules/v1';
   import { isAppModelAppType } from '~/composables/app-type';
+  import usePolarisAccessPoints from '~/composables/use-polaris-access-points';
+  import { useSpaceStore } from '~/stores/space';
 
   import InstallSideslider from './install-sideslider.vue';
 
@@ -217,7 +232,14 @@
   const props = defineProps<Props>();
   const router = useRouter();
   const injectedEnvName = inject<Ref<string>>('envName', ref(''));
+  const spaceStore = useSpaceStore();
+  const { getAccessPointName } = usePolarisAccessPoints(() => spaceStore.currentSpace);
   const { t } = useI18n();
+
+  const POLARIS_OPERATOR = 'bcs-polaris-operator';
+  provide('clusterAddonEnvID', toRef(props, 'envId'));
+  /** operator 实际连接的北极星与环境绑定不一致时的说明，一致时为空 */
+  const polarisOperatorMismatch = ref('');
 
   // 安装状态映射
   const statusLabelMap: Record<string, string> = {
@@ -390,10 +412,40 @@
       if (ingressController && ingressController.installInfo?.status === 'deployed') {
         fetchPortPoolCount();
       }
+      // operator 已安装时检查实际连接与集群绑定是否一致
+      const polarisOperator = addonList.value.find(a => a.name === POLARIS_OPERATOR);
+      if (polarisOperator?.installInfo?.status === 'deployed') {
+        fetchPolarisOperatorStatus();
+      } else {
+        polarisOperatorMismatch.value = '';
+      }
     } catch {
       addonList.value = [];
     } finally {
       isLoading.value = false;
+    }
+  }
+
+  async function fetchPolarisOperatorStatus() {
+    try {
+      const status = await PolarisAccessPointService.getEnvOperator(
+        { envID: props.envId, workspaceID: spaceStore.currentSpace },
+        { interceptorErr: false },
+      );
+      polarisOperatorMismatch.value =
+        status.installed && status.actualAccessPointID !== status.expectedAccessPointID
+          ? t(
+              '集群绑定的是「{0}」（{1}），集群上的 operator 连接的是「{2}」（{3}）。点击「更新」会按集群绑定的接入点重新下发参数',
+              [
+                getAccessPointName(status.expectedAccessPointID),
+                status.expectedServer,
+                getAccessPointName(status.actualAccessPointID),
+                status.actualServer || '--',
+              ],
+            )
+          : '';
+    } catch {
+      polarisOperatorMismatch.value = '';
     }
   }
 

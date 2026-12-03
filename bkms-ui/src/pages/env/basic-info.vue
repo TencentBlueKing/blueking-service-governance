@@ -206,6 +206,10 @@
                   :value="formatTimeByTimezone(envData?.createdAt?.toString() || '')"
                   value-color="var(--bkms-text-title)"
                 />
+                <EnvPolarisBinding
+                  :env="envData"
+                  :workspace-i-d="workspaceId"
+                />
               </div>
             </div>
           </div>
@@ -517,6 +521,7 @@
   import ClusterComponents from './cluster-components/cluster-components.vue';
   import DeleteEnvAction from './components/delete-env-action.vue';
   import EnvCategoryDescription from './components/env-category-description.vue';
+  import EnvPolarisBinding from './components/env-polaris-binding.vue';
   import DeployedAppsWarning from './components/project-selector/deployed-apps-warning.vue';
   import ProjectSelector from './components/project-selector/project-selector.vue';
 

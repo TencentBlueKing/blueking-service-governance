@@ -3,8 +3,7 @@
 // 来源：apps/bkms-server/docs/apis/swagger.json
 // 模块：frontend-features
 
-export interface GetFrontendFeaturesRequest {
-}
+export interface GetFrontendFeaturesRequest {}
 
 export interface FrontendFeaturesResponse {
   data?: FrontendFeaturesOutput;
@@ -45,4 +44,28 @@ export interface FrontendFeaturesOutput {
    * 所有集群都使用平台托管接入点
    */
   polarisWorkspaceAccessPoint?: boolean;
+  /**
+   * 已启用的代码源，按配置中的顺序
+   */
+  sourceProviders?: SourceProviderOutput[];
+  /**
+   * 集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，
+   * 所有集群都使用平台 Token
+   */
+  workspaceClusterToken?: boolean;
+}
+
+export interface SourceProviderOutput {
+  /**
+   * 展示名
+   */
+  displayName?: string;
+  /**
+   * 名称，即代码库配置的 type
+   */
+  name?: string;
+  /**
+   * 托管平台类型：bare_git 任意 Git 仓库（账号密码可选）/ bkci_git 蓝盾 OAuth 授权的 Git 仓库
+   */
+  spec?: 'bare_git' | 'bkci_git';
 }

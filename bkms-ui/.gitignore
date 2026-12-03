@@ -5,6 +5,7 @@
 dist
 dist-ssr
 node_modules
+prototype
 .idea/
 *.log
 cypress/downloads

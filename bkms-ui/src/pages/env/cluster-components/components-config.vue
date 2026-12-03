@@ -55,6 +55,7 @@
   import AgonesPerfForm from './config-forms/agones-perf-form.vue';
   import CommonConfigForm from './config-forms/common-config-form.vue';
   import IngressConfigForm from './config-forms/ingress-config-form.vue';
+  import PolarisOperatorConfigForm from './config-forms/polaris-operator-config-form.vue';
 
   interface Emits {
     (e: 'update:formData', value: Record<string, unknown>): void;
@@ -84,6 +85,7 @@
   // 组件映射表：新增组件只需在这里注册，无需改动模板和方法
   const componentMap: Record<string, Component> = {
     'bcs-ingress-controller': IngressConfigForm,
+    'bcs-polaris-operator': PolarisOperatorConfigForm,
     agones: AgonesConfigForm,
   };
 
