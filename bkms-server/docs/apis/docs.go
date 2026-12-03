@@ -19884,6 +19884,70 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{workspaceID}/code-repositories": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "返回工作空间已登记的代码库及其蓝盾登记信息，不返回密码",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "code-repositories"
+                ],
+                "summary": "列出已登记的代码库",
+                "operationId": "ListCodeRepositories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "别名或地址关键字，忽略大小写",
+                        "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码，最小为 1",
+                        "name": "page",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页数量，可选值: 5, 10, 20, 50, 100",
+                        "name": "pageSize",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListCodeRepositoriesOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{workspaceID}/code-repositories/connectivity-test": {
             "post": {
                 "security": [
@@ -27041,6 +27105,19 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.BkCIRegistrationOutput": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "description": "蓝盾代码库 Hash ID",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "蓝盾代码库类型",
+                    "type": "string"
+                }
+            }
+        },
         "serializer.BkCIRepositoryRefOutput": {
             "type": "object",
             "properties": {
@@ -27884,6 +27961,54 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/serializer.ClusterTokenOutput"
+                }
+            }
+        },
+        "serializer.CodeRepositoryOutput": {
+            "type": "object",
+            "properties": {
+                "alias": {
+                    "type": "string"
+                },
+                "bkci": {
+                    "description": "BkCI 蓝盾登记信息，未登记时为 null",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.BkCIRegistrationOutput"
+                        }
+                    ]
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "creator": {
+                    "type": "string"
+                },
+                "hasCredential": {
+                    "description": "HasCredential 是否配置了仓库账号密码",
+                    "type": "boolean"
+                },
+                "kind": {
+                    "description": "Kind 代码库类别",
+                    "type": "string",
+                    "enum": [
+                        "managed",
+                        "bkci"
+                    ]
+                },
+                "type": {
+                    "description": "Type 代码源名称",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "username": {
+                    "description": "Username 仓库账号，密码不返回",
+                    "type": "string"
                 }
             }
         },
@@ -33044,6 +33169,30 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/serializer.ClusterOutput"
                     }
+                }
+            }
+        },
+        "serializer.ListCodeRepositoriesData": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "Count 过滤后的总条数",
+                    "type": "integer"
+                },
+                "results": {
+                    "description": "Results 当前页的代码库",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.CodeRepositoryOutput"
+                    }
+                }
+            }
+        },
+        "serializer.ListCodeRepositoriesOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.ListCodeRepositoriesData"
                 }
             }
         },

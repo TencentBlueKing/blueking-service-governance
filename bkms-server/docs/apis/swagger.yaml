@@ -2978,6 +2978,15 @@ definitions:
       type:
         type: string
     type: object
+  serializer.BkCIRegistrationOutput:
+    properties:
+      id:
+        description: 蓝盾代码库 Hash ID
+        type: string
+      type:
+        description: 蓝盾代码库类型
+        type: string
+    type: object
   serializer.BkCIRepositoryRefOutput:
     properties:
       linkUrl:
@@ -3548,6 +3557,38 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/serializer.ClusterTokenOutput'
+    type: object
+  serializer.CodeRepositoryOutput:
+    properties:
+      alias:
+        type: string
+      bkci:
+        allOf:
+        - $ref: '#/definitions/serializer.BkCIRegistrationOutput'
+        description: BkCI 蓝盾登记信息，未登记时为 null
+      createdAt:
+        type: string
+      creator:
+        type: string
+      hasCredential:
+        description: HasCredential 是否配置了仓库账号密码
+        type: boolean
+      kind:
+        description: Kind 代码库类别
+        enum:
+        - managed
+        - bkci
+        type: string
+      type:
+        description: Type 代码源名称
+        type: string
+      updatedAt:
+        type: string
+      url:
+        type: string
+      username:
+        description: Username 仓库账号，密码不返回
+        type: string
     type: object
   serializer.CompareAppConfigFileVersionsInput:
     properties:
@@ -7112,6 +7153,22 @@ definitions:
         items:
           $ref: '#/definitions/serializer.ClusterOutput'
         type: array
+    type: object
+  serializer.ListCodeRepositoriesData:
+    properties:
+      count:
+        description: Count 过滤后的总条数
+        type: integer
+      results:
+        description: Results 当前页的代码库
+        items:
+          $ref: '#/definitions/serializer.CodeRepositoryOutput'
+        type: array
+    type: object
+  serializer.ListCodeRepositoriesOutput:
+    properties:
+      data:
+        $ref: '#/definitions/serializer.ListCodeRepositoriesData'
     type: object
   serializer.ListComponentDefsOutput:
     properties:
@@ -24088,6 +24145,47 @@ paths:
       summary: 更换集群使用的 Token
       tags:
       - workspace-clusters
+  /workspaces/{workspaceID}/code-repositories:
+    get:
+      description: 返回工作空间已登记的代码库及其蓝盾登记信息，不返回密码
+      operationId: ListCodeRepositories
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      - description: 别名或地址关键字，忽略大小写
+        in: query
+        name: keyword
+        type: string
+      - description: 页码，最小为 1
+        in: query
+        name: page
+        required: true
+        type: integer
+      - description: '每页数量，可选值: 5, 10, 20, 50, 100'
+        in: query
+        name: pageSize
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.ListCodeRepositoriesOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 列出已登记的代码库
+      tags:
+      - code-repositories
   /workspaces/{workspaceID}/code-repositories/connectivity-test:
     post:
       consumes:
