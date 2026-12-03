@@ -346,7 +346,6 @@
                   v-if="moduleType === 'space'"
                   class="mt-[24px]"
                   content-class="!p-0 !mt-[12px]"
-                  :gap="12"
                   :name="$t('组件可用环境')"
                   type="normal"
                 >

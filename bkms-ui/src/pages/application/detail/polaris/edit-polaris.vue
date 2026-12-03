@@ -115,7 +115,6 @@
             <ToggleCard
               class="mb-[24px]"
               content-class="!p-0 !mt-[12px]"
-              :gap="12"
               :name="$t('可用环境')"
               type="normal"
             >

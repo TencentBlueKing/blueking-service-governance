@@ -23,7 +23,7 @@
         v-for="(batch, index) in batches"
         :key="batch.key"
         :aria-pressed="batch.key === activeKey"
-        class="group relative flex h-[56px] w-full rounded-bkms-card shrink-0 cursor-pointer flex-col justify-center gap-[2px] border border-solid px-[12px] py-[8px] text-left outline-none transition-colors"
+        class="group relative flex h-[56px] w-full shrink-0 cursor-pointer flex-col justify-center gap-[2px] border border-solid px-[12px] py-[8px] text-left outline-none transition-colors"
         :class="cardClass(batch)"
         :data-batch-key="batch.key"
         data-testid="batch-card"
@@ -143,18 +143,21 @@
     props.batches.some(batch => batch.targetUnit === 'percent' && batch.targetValue === PERCENT_TARGET_MAX),
   );
 
-  /** 卡片三态样式：默认白底、悬停浅灰底、选中浅蓝底带左侧竖条；校验失败统一红框（选中态左侧竖条保持主蓝） */
+  /** 卡片三态样式：默认白底、悬停浅灰底、选中浅蓝底带左侧色条；校验失败统一红框 */
   function cardClass(batch: StrategyBatchForm): string[] {
     const isActive = batch.key === props.activeKey;
     const isError = Boolean(props.errors[batch.key]);
     if (isActive) {
       return [
-        'bg-bkms-brand-7',
-        isError ? 'bkms-line-danger' : 'border-bkms-brand-2',
-        'shadow-[inset_3px_0_0_0_var(--bkms-brand-2)]',
+        'rounded-bkms-control bg-bkms-brand-7',
+        isError ? 'border-bkms-danger-2' : 'border-bkms-brand-2',
+        "before:absolute before:left-0 before:top-0 before:h-full before:w-[4px] before:rounded-l-bkms-control before:bg-bkms-brand-2 before:content-['']",
       ];
     }
-    return ['bkms-bg-card hover:bg-bkms-neutral-7', isError ? 'bkms-line-danger' : 'border-bkms-neutral-5'];
+    return [
+      'rounded-bkms-control bkms-bg-card hover:bg-bkms-neutral-7',
+      isError ? 'border-bkms-danger-2' : 'border-bkms-neutral-5',
+    ];
   }
 
   /** 单个批次是否为累计 100% 的全量批次 */

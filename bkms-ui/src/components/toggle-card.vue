@@ -99,10 +99,10 @@
       type: Boolean,
       default: true,
     },
-    /** header 与内容的间距，0 表示内容紧贴 header（分组头形态），header 只保留上圆角 */
-    gap: {
-      type: Number,
-      default: 16,
+    /** 分组头形态：展开时 header 只保留上圆角 */
+    groupHeader: {
+      type: Boolean,
+      default: false,
     },
     contentClass: {
       type: String,
@@ -167,7 +167,7 @@
 
   const headerRadiusClass = computed(() => {
     if (props.type !== 'normal' || !props.radius) return '';
-    return props.gap === 0 && active.value ? 'rounded-t-bkms-base' : 'rounded-bkms-base';
+    return props.groupHeader && active.value ? 'rounded-t-bkms-base' : 'rounded-bkms-base';
   });
 
   const normalStyle = computed(() => {
