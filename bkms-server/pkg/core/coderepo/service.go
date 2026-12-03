@@ -341,13 +341,13 @@ func mergeRepositories(managedRepos []managed.Repository, bkciRepos []bkci.Repos
 	return items
 }
 
-// filterRepositories 按类别与关键字过滤
+// filterRepositories 按关键字过滤别名与地址
 func filterRepositories(items []*ListedRepository, spec ListSpec) []*ListedRepository {
 	keyword := strings.ToLower(strings.TrimSpace(spec.Keyword))
+	if keyword == "" {
+		return items
+	}
 	return lo.Filter(items, func(item *ListedRepository, _ int) bool {
-		if keyword == "" {
-			return true
-		}
 		return strings.Contains(strings.ToLower(item.Alias), keyword) ||
 			strings.Contains(strings.ToLower(item.URL), keyword)
 	})
