@@ -32,7 +32,7 @@
         }"
       >
         <Button
-          class="!h-[22px] !px-[8px] !text-[12px]"
+          class="!h-[22px] !px-[8px] !text-[12px] bg-bkms-neutral-4"
           :disabled="isAddDisabled"
           outline
           theme="primary"

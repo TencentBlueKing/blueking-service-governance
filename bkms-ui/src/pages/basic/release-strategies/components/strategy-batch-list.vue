@@ -150,7 +150,7 @@
     if (isActive) {
       return [
         'bg-bkms-brand-7',
-        isError ? 'bkms-line-danger' : 'border-bkms-brand-4',
+        isError ? 'bkms-line-danger' : 'border-bkms-brand-2',
         'shadow-[inset_3px_0_0_0_var(--bkms-brand-2)]',
       ];
     }
