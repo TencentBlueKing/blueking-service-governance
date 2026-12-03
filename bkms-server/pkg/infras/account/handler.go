@@ -90,53 +90,27 @@ func NewHandler(
 //	@Produce	json
 //	@Router		/user_token/token [get]
 func (h *APIHandler) CreateToken(c *gin.Context) {
-	credentialName := h.tokenClient.CredentialName()
-	username, _ := c.Cookie("bk_uid")
-	credential, _ := c.Cookie(credentialName)
-	if credential == "" && credentialName == usertoken.CredentialBkToken {
-		credential = c.GetHeader("X-User-Bk-Token")
-	}
-	if credential == "" || (h.tokenClient.RequiresUsername() && username == "") {
-		if c.Query("redirect_login") != "true" {
-			writeLegacyError(c, "no user credentials found in cookie, please login first.")
-			return
-		}
-		if h.cfg.LoginURL == "" {
-			writeLegacyError(c, `plugin config "bk_login_url" is required when redirect_login is true.`)
-			return
-		}
-		if h.cfg.PublicBaseURL == "" {
-			writeLegacyError(c, `config "httpServer.publicBaseURL" is required when redirect_login is true.`)
-			return
-		}
-		loginURL, err := h.loginRedirectURL(c.Request)
-		if err != nil {
-			writeLegacyError(c, "build login redirect url error: "+err.Error())
-			return
-		}
-		c.Redirect(http.StatusFound, loginURL)
-		return
-	}
-
 	ctx, cancel := context.WithTimeout(c.Request.Context(), tokenRequestTimeout)
 	defer cancel()
 
+	credentialName := h.tokenClient.CredentialName()
+	var (
+		username   string
+		credential string
+	)
+	// 多租户模式下长期 access_token 校验仅能返回 username、不携带租户信息，必须先借短期登录态完成认证并落库用户所属租户，
+	// 再复用同一份已校验身份签发令牌；单租户模式下租户固定为 default，保持直连令牌服务的轻量路径。
 	if h.cfg.EnableMultiTenantMode {
-		if h.loginAuth == nil {
-			writeLegacyError(c, "multi-tenant token exchange is not properly configured.")
+		var ok bool
+		username, credential, ok = h.resolveMultiTenantTokenSubject(ctx, c, credentialName)
+		if !ok {
 			return
 		}
-		_, matched, err := h.loginAuth.AuthenticateLogin(ctx, c.Request)
-		if err != nil {
-			if errors.Is(err, tenant.ErrTenantIDRequired) {
-				writeLegacyError(c, "get user tenant error: "+err.Error())
-				return
-			}
-			writeLegacyError(c, "authenticate user error: "+err.Error())
-			return
-		}
-		if !matched {
-			writeLegacyError(c, "authenticate user error: no user credentials found.")
+	} else {
+		username, _ = c.Cookie("bk_uid")
+		credential = usertoken.ExtractLoginCredential(c.Request, credentialName)
+		if credential == "" || (h.tokenClient.RequiresUsername() && username == "") {
+			h.handleMissingLoginCredential(c)
 			return
 		}
 	}
@@ -153,6 +127,72 @@ func (h *APIHandler) CreateToken(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, token)
+}
+
+func (h *APIHandler) resolveMultiTenantTokenSubject(
+	ctx context.Context,
+	c *gin.Context,
+	credentialName string,
+) (string, string, bool) {
+	if h.loginAuth == nil {
+		writeLegacyError(c, "multi-tenant token exchange is not properly configured.")
+		return "", "", false
+	}
+	authedUser, matched, err := h.loginAuth.AuthenticateLogin(ctx, c.Request)
+	if err != nil {
+		if errors.Is(err, tenant.ErrTenantIDRequired) {
+			writeLegacyError(c, "get user tenant error: "+err.Error())
+			return "", "", false
+		}
+		writeLegacyError(c, "authenticate user error: "+err.Error())
+		return "", "", false
+	}
+	if !matched {
+		h.handleMissingLoginCredential(c)
+		return "", "", false
+	}
+
+	// 多租户下统一使用经服务端校验并已持久化 Profile 的用户名与同一份凭据签发令牌，
+	// 防止请求混带多份凭据或伪造 bk_uid 导致落库用户与签发令牌用户分裂
+	username := authedUser.GetID()
+	credential := credentialFromAuthedUser(authedUser.Credential(), credentialName)
+	if credential == "" || (h.tokenClient.RequiresUsername() && username == "") {
+		writeLegacyError(c, "authenticated user credential does not match token service requirement.")
+		return "", "", false
+	}
+	return username, credential, true
+}
+
+func (h *APIHandler) handleMissingLoginCredential(c *gin.Context) {
+	if c.Query("redirect_login") != "true" {
+		writeLegacyError(c, "no user credentials found in cookie, please login first.")
+		return
+	}
+	if h.cfg.LoginURL == "" {
+		writeLegacyError(c, `plugin config "bk_login_url" is required when redirect_login is true.`)
+		return
+	}
+	if h.cfg.PublicBaseURL == "" {
+		writeLegacyError(c, `config "httpServer.publicBaseURL" is required when redirect_login is true.`)
+		return
+	}
+	loginURL, err := h.loginRedirectURL(c.Request)
+	if err != nil {
+		writeLegacyError(c, "build login redirect url error: "+err.Error())
+		return
+	}
+	c.Redirect(http.StatusFound, loginURL)
+}
+
+func credentialFromAuthedUser(cred auth.UserCredential, credentialName string) string {
+	switch credentialName {
+	case usertoken.CredentialBkToken:
+		return cred.BkToken
+	case usertoken.CredentialBkTicket:
+		return cred.BkTicket
+	default:
+		return ""
+	}
 }
 
 // RefreshToken refreshes an access token.

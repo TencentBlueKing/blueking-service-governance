@@ -21,6 +21,7 @@ package userprofile_test
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/TencentBlueKing/gopkg/stringx"
 	"github.com/go-playground/validator/v10"
@@ -96,6 +97,47 @@ var _ = Describe("UserProfile Store", func() {
 
 		_, err = userprofile.Upsert(ctx, db, "tenant-b", username, "")
 		Expect(errors.Is(err, store.ErrDuplicate)).To(BeTrue())
+	})
+
+	Context("Sync", func() {
+		It("skips database write and preserves updatedAt when tenant and time zone are unchanged", func() {
+			first, err := userprofile.Sync(ctx, db, "tenant-a", username, "Asia/Shanghai")
+			Expect(err).NotTo(HaveOccurred())
+
+			// MongoDB BSON 时间戳精度为毫秒，等待超过 1ms 以验证未发生写库刷新 updatedAt
+			time.Sleep(10 * time.Millisecond)
+
+			unchanged, err := userprofile.Sync(ctx, db, "tenant-a", username, "Asia/Shanghai")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(unchanged.ID).To(Equal(first.ID))
+			Expect(unchanged.UpdatedAt).To(Equal(first.UpdatedAt))
+
+			omittedTZ, err := userprofile.Sync(ctx, db, "tenant-a", username, "")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(omittedTZ.UpdatedAt).To(Equal(first.UpdatedAt))
+			Expect(omittedTZ.TimeZone).To(Equal("Asia/Shanghai"))
+
+			changed, err := userprofile.Sync(ctx, db, "tenant-a", username, "Asia/Tokyo")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(changed.ID).To(Equal(first.ID))
+			Expect(changed.TimeZone).To(Equal("Asia/Tokyo"))
+			Expect(changed.UpdatedAt).To(BeTemporally(">", first.UpdatedAt))
+		})
+
+		It("returns ErrUsernameBoundToOtherTenant when username already belongs to another tenant", func() {
+			_, err := userprofile.Sync(ctx, db, "tenant-a", username, "")
+			Expect(err).NotTo(HaveOccurred())
+
+			_, err = userprofile.Sync(ctx, db, "tenant-b", username, "")
+			Expect(errors.Is(err, userprofile.ErrUsernameBoundToOtherTenant)).To(BeTrue())
+			Expect(err.Error()).To(ContainSubstring("belongs to tenant tenant-a"))
+			Expect(err.Error()).To(ContainSubstring("cannot bind to tenant tenant-b"))
+		})
+
+		It("requires non-empty tenant id", func() {
+			_, err := userprofile.Sync(ctx, db, "", username, "")
+			Expect(errors.Is(err, store.ErrTenantIDRequired)).To(BeTrue())
+		})
 	})
 
 	It("returns store.ErrNotFound when username has not been recorded", func() {

@@ -46,6 +46,12 @@ type AuthBackend interface {
 func getBackend(cfg Config) (AuthBackend, string, error) {
 	switch cfg.BackendType {
 	case config.AuthBackendBkTicket:
+		if cfg.EnableMultiTenantMode {
+			return nil, "", errors.Errorf(
+				"auth backend %q does not return user tenant and cannot be used in multi-tenant mode",
+				config.AuthBackendBkTicket,
+			)
+		}
 		return backends.NewBkTicketAuthBackend(cfg.LoginURL), config.AuthBackendBkTicket, nil
 	case config.AuthBackendBkToken, "":
 		// 多租户模式下 bk-login 仅开放网关 v3 userinfo 且必须返回所属租户，自动使用网关认证后端

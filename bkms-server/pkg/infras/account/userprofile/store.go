@@ -30,6 +30,9 @@ import (
 
 var validate = validator.New(validator.WithRequiredStructEnabled())
 
+// ErrUsernameBoundToOtherTenant 表示用户名已归属于其他租户，本地不允许将同一用户名改绑到新租户。
+var ErrUsernameBoundToOtherTenant = errors.New("username already bound to another tenant")
+
 // Store 用户资料存储
 type Store = store.GenericStore[Profile]
 
@@ -39,7 +42,7 @@ type Store = store.GenericStore[Profile]
 // - 唯一：username（idx_username，蓝鲸用户名全局唯一，同时支撑按用户名查询）
 // - 普通：tenantID_1（租户集合标准索引）
 var Meta = store.Meta[Profile]{
-	Collection:   "account_users",
+	Collection:   "account_user_profiles",
 	TenantScoped: true,
 	BeforeSave:   []func(*Profile) error{validateProfile},
 }
@@ -82,6 +85,58 @@ func Upsert(ctx context.Context, db *mongo.Database, tenantID, username, timeZon
 		return nil, errors.Wrapf(err, "get upserted user profile %s in tenant %s", username, tenantID)
 	}
 	return stored, nil
+}
+
+// Sync 将认证上游解析出的用户资料按需同步到本地存储：
+//   - 若本地已有该用户且所属租户不同，返回 ErrUsernameBoundToOtherTenant；
+//   - 若本地已有该用户且租户、时区均无需变更（含上游未返回时区），直接返回已有记录以避免写放大；
+//   - 仅在首次记录或时区发生变更时调用 Upsert 落库。
+func Sync(ctx context.Context, db *mongo.Database, tenantID, username, timeZone string) (*Profile, error) {
+	if tenantID == "" {
+		return nil, errors.Wrapf(store.ErrTenantIDRequired, "sync user profile %s", username)
+	}
+
+	existing, err := GetByUsername(ctx, db, username)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	if err == nil {
+		if existing.TenantID != tenantID {
+			return nil, boundToOtherTenantErr(username, existing.TenantID, tenantID)
+		}
+		if timeZone == "" || existing.TimeZone == timeZone {
+			return existing, nil
+		}
+	}
+
+	profile, err := Upsert(ctx, db, tenantID, username, timeZone)
+	if err != nil {
+		if errors.Is(err, store.ErrDuplicate) {
+			if conflictErr := checkCrossTenantConflict(ctx, db, tenantID, username); conflictErr != nil {
+				return nil, conflictErr
+			}
+		}
+		return nil, err
+	}
+	return profile, nil
+}
+
+func checkCrossTenantConflict(ctx context.Context, db *mongo.Database, targetTenantID, username string) error {
+	existing, err := GetByUsername(ctx, db, username)
+	if err == nil && existing.TenantID != targetTenantID {
+		return boundToOtherTenantErr(username, existing.TenantID, targetTenantID)
+	}
+	return nil
+}
+
+func boundToOtherTenantErr(username, existingTenantID, targetTenantID string) error {
+	return errors.Wrapf(
+		ErrUsernameBoundToOtherTenant,
+		"username %s belongs to tenant %s, cannot bind to tenant %s",
+		username,
+		existingTenantID,
+		targetTenantID,
+	)
 }
 
 // GetByUsername 跨租户按用户名查询用户资料。

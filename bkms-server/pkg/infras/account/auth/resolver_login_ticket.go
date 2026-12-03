@@ -39,6 +39,9 @@ type LoginTicketResolver struct {
 
 // NewLoginTicketResolver 创建基于短期登录票据的用户解析器。
 func NewLoginTicketResolver(backend AuthBackend, backendType string) *LoginTicketResolver {
+	if backend == nil {
+		panic("auth: NewLoginTicketResolver requires non-nil AuthBackend")
+	}
 	return &LoginTicketResolver{
 		backend:     backend,
 		backendType: backendType,
@@ -47,9 +50,6 @@ func NewLoginTicketResolver(backend AuthBackend, backendType string) *LoginTicke
 
 // Resolve 从请求中提取短期登录票据并向认证后端换取原始用户数据。
 func (r *LoginTicketResolver) Resolve(ctx context.Context, req *http.Request) (ResolvedUser, bool, error) {
-	if r.backend == nil {
-		return ResolvedUser{}, false, nil
-	}
 	ticket := r.backend.GetUserCredential(req)
 	if ticket == "" {
 		return ResolvedUser{}, false, nil

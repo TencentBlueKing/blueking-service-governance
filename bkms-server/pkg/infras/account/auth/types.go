@@ -20,6 +20,9 @@ package auth
 
 import (
 	"encoding/json"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/userprofile"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
@@ -65,10 +68,14 @@ func NewUser(profile userprofile.Profile, cred UserCredential) User {
 	}
 }
 
-// NewUserByID 根据用户名（及可选凭据）构造 User，供单测或命令行工具等不经 HTTP 认证链路的场景使用。
+// NewUserByID 根据用户名（及至多一个可选凭据）构造 User，供单测或命令行工具等不经 HTTP 认证链路的场景使用；
+// 传入超过一个凭据时直接 panic。
 func NewUserByID(id string, cred ...UserCredential) User {
+	if len(cred) > 1 {
+		panic("auth: NewUserByID accepts at most one UserCredential")
+	}
 	var c UserCredential
-	if len(cred) > 0 {
+	if len(cred) == 1 {
 		c = cred[0]
 	}
 	return NewUser(userprofile.Profile{Username: id}, c)
@@ -86,11 +93,27 @@ func (u User) Credential() UserCredential { return u.Cred }
 // IsAuthenticated 对 User 恒为 true。
 func (u User) IsAuthenticated() bool { return true }
 
+// userJSON 是 User 在异步任务（taskq envelope）等 JSON 序列化场景下的对外快照投影：
+// 保留历史字段名（id / tenantId / timeZone）并排除 userprofile.Profile 的持久化元数据（_id / createdAt / updatedAt）。
+// 若 userprofile.Profile 新增业务字段，下方 profileFieldsGuard 会在编译期报错，提醒评估是否同步到此结构。
 type userJSON struct {
 	ID       string         `json:"id"`
 	TenantID string         `json:"tenantId,omitempty"`
 	TimeZone string         `json:"timeZone,omitempty"`
 	Cred     UserCredential `json:"credential,omitempty"`
+}
+
+// profileFieldsGuard 在编译期校验 userprofile.Profile 的字段集合是否变更，防止新增字段时遗漏同步 userJSON。
+var _ = func(p userprofile.Profile) {
+	type profileFieldsGuard struct {
+		ID        bson.ObjectID
+		TenantID  string
+		Username  string
+		TimeZone  string
+		CreatedAt time.Time
+		UpdatedAt time.Time
+	}
+	_ = profileFieldsGuard(p)
 }
 
 // MarshalJSON 保持与存量 taskq 异步消息一致的 JSON 结构，避免泄漏 MongoDB 零值 _id / 时间戳字段。

@@ -169,6 +169,15 @@ var _ = Describe("User authentication middleware", func() {
 
 		Expect(optionalRecorder.Code).To(Equal(http.StatusNoContent))
 		Expect(requiredRecorder.Code).To(Equal(http.StatusUnauthorized))
+		Expect(requiredRecorder.Body.String()).To(MatchJSON(`{
+			"error": {
+				"code": "UNAUTHENTICATED",
+				"message": "unauthorized",
+				"system": "bkms",
+				"module": "bkms-server",
+				"details": []
+			}
+		}`))
 	})
 
 	Context("AuthenticateLogin", func() {
@@ -325,7 +334,36 @@ var _ = Describe("User authentication middleware", func() {
 			recorder := serveWithMiddleware(request, authenticator.Required())
 
 			Expect(recorder.Code).To(Equal(http.StatusBadRequest))
-			Expect(recorder.Body.String()).To(ContainSubstring("user tenant cannot be determined"))
+			Expect(recorder.Body.String()).To(MatchJSON(`{
+				"error": {
+					"code": "INVALID_REQUEST",
+					"message": "user tenant cannot be determined from credential, please re-login",
+					"system": "bkms",
+					"module": "bkms-server",
+					"details": []
+				}
+			}`))
+		})
+
+		It("returns 500 standard error envelope when user profile conflicts across tenants", func() {
+			_, err := userprofile.Upsert(context.Background(), db, "tenant-a", username, "")
+			Expect(err).NotTo(HaveOccurred())
+
+			request.Header.Set(BKAuthKey, `{"userId":"`+username+`","tenantId":"tenant-b"}`)
+			authenticator := newTestAuthenticator(usertoken.NewMockTokenClient(GinkgoT()), true, true)
+
+			recorder := serveWithMiddleware(request, authenticator.Required())
+
+			Expect(recorder.Code).To(Equal(http.StatusInternalServerError))
+			Expect(recorder.Body.String()).To(MatchJSON(`{
+				"error": {
+					"code": "INTERNAL_SERVER_ERROR",
+					"message": "internal server error",
+					"system": "bkms",
+					"module": "bkms-server",
+					"details": []
+				}
+			}`))
 		})
 
 		It("rejects authenticated user without tenant in multi-tenant mode", func() {
@@ -389,7 +427,7 @@ var _ = Describe("User authentication middleware", func() {
 			Expect(result.RequestUser.IsAuthenticated()).To(BeFalse())
 		})
 
-		It("preserves the original header parsing error", func() {
+		It("wraps the underlying JSON syntax error in parseHeaderUser", func() {
 			request.Header.Set(BKAuthKey, "{")
 
 			_, err := parseHeaderUser(request)
@@ -397,6 +435,21 @@ var _ = Describe("User authentication middleware", func() {
 			var syntaxError *json.SyntaxError
 			Expect(errors.As(err, &syntaxError)).To(BeTrue())
 		})
+
+		It("treats malformed debug auth header as unmatched in HeaderUserResolver", func() {
+			request.Header.Set(BKAuthKey, "{")
+
+			resolved, matched, err := NewHeaderUserResolver().Resolve(context.Background(), request)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(matched).To(BeFalse())
+			Expect(resolved).To(Equal(ResolvedUser{}))
+		})
+	})
+
+	It("panics when constructing resolvers with nil dependencies", func() {
+		Expect(func() { NewLoginTicketResolver(nil, config.AuthBackendBkToken) }).To(Panic())
+		Expect(func() { NewAccessTokenResolver(nil) }).To(Panic())
 	})
 
 	DescribeTable(
@@ -446,6 +499,17 @@ var _ = Describe("User authentication middleware", func() {
 			true,
 		),
 	)
+
+	It("rejects bk_ticket backend when multi-tenant mode is enabled", func() {
+		_, _, err := getBackend(Config{
+			BackendType:           config.AuthBackendBkTicket,
+			EnableMultiTenantMode: true,
+		})
+
+		Expect(err).To(MatchError(ContainSubstring(
+			`auth backend "bk_ticket" does not return user tenant and cannot be used in multi-tenant mode`,
+		)))
+	})
 })
 
 func serveWithMiddleware(req *http.Request, middlewares ...gin.HandlerFunc) *httptest.ResponseRecorder {

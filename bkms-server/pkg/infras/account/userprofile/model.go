@@ -35,10 +35,11 @@ import (
 //     DisplayName 等更易变的展示类属性暂未纳入，以避免引入更多数据同步一致性问题。
 //
 // 写入与读取时机：
-//   - 认证上层（auth.Authenticator）在短期登录票据或测试头解析通过后调用 Upsert 持久化最新快照；
+//   - 认证上层（auth.Authenticator）在短期登录票据或测试头解析通过后调用 Sync 按需同步最新快照；
 //   - 在仅持有 username 的长期访问令牌认证中调用 GetByUsername 读取已持久化的 Profile（单租户下若尚无记录则初始化）。
 //
 // TODO: 未来可扩展保存 DisplayName 等更多用户资料字段，并增加可靠的数据同步机制。
+// 注意：新增或调整字段时，需同步评估 auth.User 的 JSON 序列化投影（pkg/infras/account/auth/types.go 中的 userJSON）。
 type Profile struct {
 	ID bson.ObjectID `bson:"_id,omitempty"`
 	// TenantID 所属租户（单租户模式下为 default，多租户模式下为真实租户且非空），持久化时由 store 层写入

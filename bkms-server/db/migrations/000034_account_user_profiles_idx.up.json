@@ -1,6 +1,6 @@
 [
   {
-    "createIndexes": "account_users",
+    "createIndexes": "account_user_profiles",
     "indexes": [
       {
         "key": {

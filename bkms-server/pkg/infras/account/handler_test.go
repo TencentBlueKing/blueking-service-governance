@@ -203,6 +203,39 @@ var _ = Describe("APIHandler", func() {
 			Expect(rec.Body.String()).To(MatchJSON(`{"access_token":"new-access","refresh_token":"","expires_in":0}`))
 		})
 
+		It("prefers X-User-Bk-Token header over bk_token cookie", func() {
+			expectCredentialConfig(usertoken.CredentialBkToken)
+			tokenClient.EXPECT().
+				GetToken(mock.Anything, "", map[string]string{"bk_token": "header-token"}, "prod", false).
+				Return(&usertoken.AccessToken{AccessToken: "header-access"}, nil)
+
+			req := newTokenRequest("/user_token/token", &http.Cookie{Name: "bk_token", Value: "cookie-token"})
+			req.Header.Set(usertoken.HeaderUserBkToken, "header-token")
+			rec := serve(req)
+
+			Expect(rec.Code).To(Equal(http.StatusOK))
+			Expect(
+				rec.Body.String(),
+			).To(MatchJSON(`{"access_token":"header-access","refresh_token":"","expires_in":0}`))
+		})
+
+		It("prefers X-User-Bk-Ticket header over bk_ticket cookie", func() {
+			expectCredentialConfig(usertoken.CredentialBkTicket)
+			tokenClient.EXPECT().
+				GetToken(mock.Anything, "admin", map[string]string{"bk_ticket": "header-ticket"}, "prod", false).
+				Return(&usertoken.AccessToken{AccessToken: "ticket-access"}, nil)
+
+			req := newTokenRequest(
+				"/user_token/token",
+				&http.Cookie{Name: "bk_uid", Value: "admin"},
+				&http.Cookie{Name: "bk_ticket", Value: "cookie-ticket"},
+			)
+			req.Header.Set(usertoken.HeaderUserBkTicket, "header-ticket")
+			rec := serve(req)
+
+			Expect(rec.Code).To(Equal(http.StatusOK))
+		})
+
 		It("issues token with bk_ticket cookie and username", func() {
 			expectCredentialConfig(usertoken.CredentialBkTicket)
 			tokenClient.EXPECT().
@@ -263,7 +296,7 @@ var _ = Describe("APIHandler", func() {
 					AuthenticateLogin(mock.Anything, mock.Anything).
 					Return(authedUser, true, nil)
 				tokenClient.EXPECT().
-					GetToken(mock.Anything, "", map[string]string{"bk_token": "browser-bk-token"}, "prod", false).
+					GetToken(mock.Anything, "alice", map[string]string{"bk_token": "browser-bk-token"}, "prod", false).
 					Return(
 						&usertoken.AccessToken{
 							AccessToken:  "issued-access-token",
@@ -275,6 +308,7 @@ var _ = Describe("APIHandler", func() {
 
 				rec := serve(newTokenRequest(
 					"/user_token/token",
+					&http.Cookie{Name: "bk_uid", Value: "spoofed-bob"},
 					&http.Cookie{Name: "bk_token", Value: "browser-bk-token"},
 				))
 
@@ -282,6 +316,119 @@ var _ = Describe("APIHandler", func() {
 				Expect(rec.Body.String()).To(MatchJSON(
 					`{"access_token":"issued-access-token","refresh_token":"ref","expires_in":3600}`,
 				))
+			})
+
+			It(
+				"uses the same authenticated header user and credential when header and cookie carry different users",
+				func() {
+					db := testutil.NewDB(GinkgoT())
+					profiles := testutil.NewStore(GinkgoT(), userprofile.Meta)
+					alice := "mt-alice-" + stringx.Random(6)
+					bob := "mt-bob-" + stringx.Random(6)
+					DeferCleanup(func() {
+						_ = profiles.DeleteIfExists(
+							context.Background(), userprofile.ByUsername(alice), store.TenantAll(),
+						)
+						_ = profiles.DeleteIfExists(
+							context.Background(), userprofile.ByUsername(bob), store.TenantAll(),
+						)
+					})
+
+					bkLoginServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						switch r.URL.Query().Get("bk_token") {
+						case "token-alice":
+							_, _ = w.Write([]byte(
+								`{"data":{"bk_username":"` + alice + `","tenant_id":"tenant-a","time_zone":"Asia/Tokyo"}}`,
+							))
+						case "token-bob":
+							_, _ = w.Write([]byte(
+								`{"data":{"bk_username":"` + bob + `","tenant_id":"tenant-b","time_zone":"UTC"}}`,
+							))
+						default:
+							w.WriteHeader(http.StatusBadRequest)
+						}
+					}))
+					DeferCleanup(bkLoginServer.Close)
+
+					realAuth, err := auth.NewAuthenticator(context.Background(), auth.Config{
+						BackendType:           config.AuthBackendBkToken,
+						LoginURL:              "http://login.example.com",
+						BkApiUrlTmpl:          bkLoginServer.URL,
+						BkAppCode:             "bkms",
+						BkAppSecret:           "secret",
+						EnableMultiTenantMode: true,
+					}, db)
+					Expect(err).NotTo(HaveOccurred())
+
+					expectCredentialConfig(usertoken.CredentialBkToken)
+					tokenClient.EXPECT().
+						GetToken(mock.Anything, alice, map[string]string{"bk_token": "token-alice"}, "prod", false).
+						Return(&usertoken.AccessToken{AccessToken: "alice-access-token"}, nil)
+
+					router := gin.New()
+					Register(router.Group(""), NewHandler(handlerCfg, tokenClient, realAuth), optionalAuth)
+					req := newTokenRequest(
+						"/user_token/token",
+						&http.Cookie{Name: "bk_uid", Value: bob},
+						&http.Cookie{Name: "bk_token", Value: "token-bob"},
+					)
+					req.Header.Set(usertoken.HeaderUserBkToken, "token-alice")
+					rec := httptest.NewRecorder()
+					router.ServeHTTP(rec, req)
+
+					Expect(rec.Code).To(Equal(http.StatusOK))
+					savedAlice, err := userprofile.GetByUsername(context.Background(), db, alice)
+					Expect(err).NotTo(HaveOccurred())
+					Expect(savedAlice.TenantID).To(Equal("tenant-a"))
+					_, err = userprofile.GetByUsername(context.Background(), db, bob)
+					Expect(errors.Is(err, store.ErrNotFound)).To(BeTrue())
+				},
+			)
+
+			It(
+				"supplies authenticated username without requiring bk_uid cookie when token service needs username",
+				func() {
+					expectCredentialConfig(usertoken.CredentialBkTicket)
+					authedUser := auth.NewUser(
+						userprofile.Profile{Username: "alice", TenantID: "tenant-a"},
+						auth.UserCredential{BkTicket: "verified-ticket"},
+					)
+					loginAuth.EXPECT().
+						AuthenticateLogin(mock.Anything, mock.Anything).
+						Return(authedUser, true, nil)
+					tokenClient.EXPECT().
+						GetToken(mock.Anything, "alice", map[string]string{"bk_ticket": "verified-ticket"}, "prod", false).
+						Return(&usertoken.AccessToken{AccessToken: "issued-access-token"}, nil)
+
+					rec := serve(
+						newTokenRequest(
+							"/user_token/token",
+							&http.Cookie{Name: "bk_ticket", Value: "verified-ticket"},
+						),
+					)
+
+					Expect(rec.Code).To(Equal(http.StatusOK))
+				},
+			)
+
+			It("rejects token exchange when authenticated credential type mismatches token service", func() {
+				expectCredentialConfig(usertoken.CredentialBkTicket)
+				authedUser := auth.NewUser(
+					userprofile.Profile{Username: "alice", TenantID: "tenant-a"},
+					auth.UserCredential{BkToken: "browser-bk-token"},
+				)
+				loginAuth.EXPECT().
+					AuthenticateLogin(mock.Anything, mock.Anything).
+					Return(authedUser, true, nil)
+
+				rec := serve(newTokenRequest(
+					"/user_token/token",
+					&http.Cookie{Name: "bk_token", Value: "browser-bk-token"},
+					&http.Cookie{Name: "bk_ticket", Value: "unverified-ticket"},
+				))
+
+				Expect(rec.Code).To(Equal(http.StatusBadRequest))
+				Expect(rec.Body.String()).To(ContainSubstring("does not match token service requirement"))
 			})
 
 			It("rejects token exchange when login authentication fails without calling token service", func() {
@@ -314,11 +461,30 @@ var _ = Describe("APIHandler", func() {
 					AuthenticateLogin(mock.Anything, mock.Anything).
 					Return(auth.User{}, false, nil)
 
-				rec := serve(newTokenRequest("/user_token/token", &http.Cookie{Name: "bk_token", Value: "token"}))
+				rec := serve(newTokenRequest("/user_token/token"))
 
 				Expect(rec.Code).To(Equal(http.StatusBadRequest))
-				Expect(rec.Body.String()).To(ContainSubstring("authenticate user error: no user credentials found."))
+				Expect(
+					rec.Body.String(),
+				).To(ContainSubstring("no user credentials found in cookie, please login first."))
 			})
+
+			It(
+				"redirects to login page when login authenticator matches no credential and redirect_login is true",
+				func() {
+					handlerCfg.LoginURL = "http://login.example.com"
+					handlerCfg.PublicBaseURL = "https://bkms.example.com"
+					expectCredentialConfig(usertoken.CredentialBkToken)
+					loginAuth.EXPECT().
+						AuthenticateLogin(mock.Anything, mock.Anything).
+						Return(auth.User{}, false, nil)
+
+					rec := serve(newTokenRequest("/user_token/token?redirect_login=true"))
+
+					Expect(rec.Code).To(Equal(http.StatusFound))
+					Expect(rec.Header().Get("Location")).To(ContainSubstring("http://login.example.com/plain/?c_url="))
+				},
+			)
 		})
 	})
 

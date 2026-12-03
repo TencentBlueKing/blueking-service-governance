@@ -357,6 +357,40 @@ asynq:
 			))
 		})
 
+		It("should fail when multi-tenant mode is enabled with bk_ticket backend", func() {
+			configContent := `
+bkApp:
+  code: test-app
+  secret: test-secret
+account:
+  authBaseURL: http://auth.example.com
+  loginURL: http://login.example.com
+  backendType: bk_ticket
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.apigw.example.com
+tenant:
+  enableMultiTenantMode: true
+metrics:
+  port: 8081
+httpServer:
+  address: 127.0.0.1
+  port: 32303
+asynq:
+  redis:
+    host: localhost
+    port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
+`
+			Expect(os.WriteFile(configFile, []byte(configContent), 0o644)).To(Succeed())
+
+			_, err := config.Load(ctx, configFile)
+
+			Expect(err).To(MatchError(ContainSubstring(
+				`account.backendType must be "bk_token" when tenant.enableMultiTenantMode is enabled, got "bk_ticket"`,
+			)))
+		})
+
 		DescribeTable("requires authBaseURL only when the API gateway token service is used",
 			func(account, errMsg string) {
 				configContent := `

@@ -38,6 +38,8 @@ import (
 const (
 	// authTimeout 调用认证后端服务的超时时间。
 	authTimeout = 10 * time.Second
+	// missingTenantErrorMsg 是多租户模式下凭据已识别用户但无法确定所属租户时的统一提示文案。
+	missingTenantErrorMsg = "user tenant cannot be determined from credential, please re-login"
 )
 
 // Config 是用户认证器配置。
@@ -104,7 +106,7 @@ func GetResult(ctx context.Context) (Result, bool) {
 //	  │
 //	  ▼ 产出 ResolvedUser（解析器层不涉及 DB / 模式 / Profile）
 //	Authenticator.resolveProfile（上层规整租户并落库/读取 Profile）
-//	  ├─ 短期票据 / 测试头: 规整 TenantID（单租户="default"，多租户要求非空）──> userprofile.Upsert
+//	  ├─ 短期票据 / 测试头: 规整 TenantID（单租户="default"，多租户要求非空）──> userprofile.Sync
 //	  └─ 长期令牌 (UsernameOnly): 单租户读取或初始化 default Profile；多租户 userprofile.GetByUsername
 //	  │
 //	  ▼ 产出 User(Profile)
@@ -113,7 +115,7 @@ func GetResult(ctx context.Context) (Result, bool) {
 // 外部客户端按 Config 选型：
 //
 //	AuthBackend (短期票据):
-//	  ├─ bk_ticket ──> BkTicketAuthBackend (直连 LoginURL)
+//	  ├─ bk_ticket ──> BkTicketAuthBackend (直连 LoginURL，仅单租户模式支持)
 //	  └─ bk_token / ""
 //	       ├─ EnableMultiTenantMode || EnableBkLoginUserinfoAuth ──> BkTokenApigwAuthBackend (网关 userinfo，含租户/时区)
 //	       └─ 其他情况 ──> BkTokenAuthBackend (直连 LoginURL，仅用户名)
@@ -171,12 +173,8 @@ func newAuthenticatorWithDeps(
 		NewAccessTokenResolver(tokenClient),
 	)
 
-	var loginURL string
-	if authBackend != nil {
-		loginURL = authBackend.GetLoginUrl()
-	}
 	return &Authenticator{
-		loginURL:              loginURL,
+		loginURL:              authBackend.GetLoginUrl(),
 		tokenClient:           tokenClient,
 		loginResolver:         ChainUserResolvers(loginChain...),
 		requestResolver:       ChainUserResolvers(requestChain...),
@@ -256,7 +254,7 @@ func (a *Authenticator) authenticate(ctx context.Context, request *http.Request)
 		result.RequestUser = AnonymousUser{Cred: resolved.Cred}
 		if errors.Is(err, tenant.ErrTenantIDRequired) {
 			result.missingTenant = true
-			result.ErrorMsg = "user tenant cannot be determined from credential, please re-login"
+			result.ErrorMsg = missingTenantErrorMsg
 		} else {
 			result.internalErr = err
 			result.ErrorMsg = err.Error()
@@ -277,9 +275,9 @@ func (a *Authenticator) resolveProfile(ctx context.Context, resolved ResolvedUse
 	if err != nil {
 		return nil, err
 	}
-	profile, err := userprofile.Upsert(ctx, a.db, tenantID, resolved.Username, resolved.TimeZone)
+	profile, err := userprofile.Sync(ctx, a.db, tenantID, resolved.Username, resolved.TimeZone)
 	if err != nil {
-		return nil, errors.Wrapf(err, "upsert user profile %s", resolved.Username)
+		return nil, errors.Wrapf(err, "sync user profile %s", resolved.Username)
 	}
 	return profile, nil
 }
@@ -327,24 +325,38 @@ func (a *Authenticator) abortUnauthorized(c *gin.Context, ctx context.Context, r
 	switch {
 	case result.internalErr != nil:
 		log.Errorf(ctx, "authenticate request failed: %v", result.internalErr)
-		abortAuthError(c, http.StatusInternalServerError, "INTERNAL", "internal server error")
+		abortAuthError(
+			c,
+			http.StatusInternalServerError,
+			"INTERNAL_SERVER_ERROR",
+			"internal server error",
+		)
 	case result.missingTenant:
 		abortAuthError(
 			c,
 			http.StatusBadRequest,
 			"INVALID_REQUEST",
-			"user tenant cannot be determined from credential, please re-login",
+			missingTenantErrorMsg,
 		)
 	default:
-		abortAuthError(c, http.StatusUnauthorized, "UNAUTHORIZED", "unauthorized request, please login first")
+		abortAuthError(
+			c,
+			http.StatusUnauthorized,
+			"UNAUTHENTICATED",
+			"unauthorized",
+		)
 	}
 }
 
+// abortAuthError 输出与 bkerrs.GinErrorOutput 一致的错误信封（不直接 import bkerrs 以避免 auth -> bkerrs -> perm -> auth 循环依赖）。
 func abortAuthError(c *gin.Context, status int, code, message string) {
 	c.AbortWithStatusJSON(status, gin.H{
 		"error": gin.H{
 			"code":    code,
 			"message": message,
+			"system":  "bkms",
+			"module":  "bkms-server",
+			"details": []map[string]any{},
 		},
 	})
 }

@@ -177,7 +177,7 @@ store 在 Encode 钩子执行后，按已填好租户的原对象把租户写回
 
 | 入口 | 处理 |
 |---|---|
-| HTTP 业务 API | `/bkms/v1/bkms-server` 路由组挂 `auth.Authenticator.Required()`，写入 ctx。请求无需携带 `X-Bk-Tenant-Id`：单租户模式固定为 `default`；多租户模式取当前凭据解析出的用户所属租户（`bk_token` 取自 `bk-login` 网关 userinfo，`access_token` 取自 `/user_token/token` 换取令牌时记录在 `account_users` 中的用户归属） |
+| HTTP 业务 API | `/bkms/v1/bkms-server` 路由组挂 `auth.Authenticator.Required()`，写入 ctx。请求无需携带 `X-Bk-Tenant-Id`：单租户模式固定为 `default`；多租户模式取当前凭据解析出的用户所属租户（`bk_token` 取自 `bk-login` 网关 userinfo，`access_token` 取自 `/user_token/token` 换取令牌时记录在 `account_user_profiles` 中的用户归属） |
 | 平台管理 API | 同上，另由 `RequirePlatformRole` 打显式范围标记，见 5.2 |
 | 异步任务 | envelope 增加 `_tenantID`：投递时 ctx 无租户直接失败，消费时写回 ctx，详见 4.1；只访问全局集合的任务声明 `Global()`，见 4.2 |
 | `cmd/migration/*` 与命令行 | ctx 无租户，访问租户集合时显式传 `TenantAll()`；后续调用业务函数或投递任务前用 `store.ScopeToTenant` 设置资源所属租户，见 5.1 |

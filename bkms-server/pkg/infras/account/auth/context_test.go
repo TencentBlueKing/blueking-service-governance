@@ -30,6 +30,12 @@ import (
 var _ = Describe("Auth context", func() {
 	Describe("WithUser, NewUserByID and GetProfile", func() {
 		It("stores authenticated user constructed via NewUserByID", func() {
+			plainCtx := WithUser(context.Background(), NewUserByID("bob"))
+			plainUser, err := GetUser(plainCtx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(plainUser.ID).To(Equal("bob"))
+			Expect(plainUser.Cred.IsEmpty()).To(BeTrue())
+
 			ctx := WithUser(context.Background(), NewUserByID("alice", UserCredential{AccessToken: "token"}))
 
 			user, err := GetUser(ctx)
@@ -40,6 +46,10 @@ var _ = Describe("Auth context", func() {
 			profile, err := GetProfile(ctx)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(profile.Username).To(Equal("alice"))
+
+			Expect(func() {
+				NewUserByID("alice", UserCredential{AccessToken: "t1"}, UserCredential{AccessToken: "t2"})
+			}).To(Panic())
 		})
 
 		It("stores and retrieves full Profile via WithProfile / MustGetProfile", func() {

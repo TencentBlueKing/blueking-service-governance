@@ -1,6 +1,6 @@
 [
   {
-    "dropIndexes": "account_users",
+    "dropIndexes": "account_user_profiles",
     "index": [
       "idx_username",
       "tenantID_1"

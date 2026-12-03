@@ -24,6 +24,8 @@ import (
 	"net/http"
 
 	"github.com/pkg/errors"
+
+	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 )
 
 // HeaderUserResolver 从开发测试专用请求头（X-Bk-Authed-User-Info）解析原始用户数据。
@@ -36,13 +38,14 @@ func NewHeaderUserResolver() *HeaderUserResolver {
 }
 
 // Resolve 从请求头解析测试用户数据。
-func (r *HeaderUserResolver) Resolve(_ context.Context, req *http.Request) (ResolvedUser, bool, error) {
+func (r *HeaderUserResolver) Resolve(ctx context.Context, req *http.Request) (ResolvedUser, bool, error) {
 	if req.Header.Get(BKAuthKey) == "" {
 		return ResolvedUser{}, false, nil
 	}
 	resolved, err := parseHeaderUser(req)
 	if err != nil {
-		//nolint:nilerr // 测试请求头格式不合法时视为未命中，回退走常规认证解析器
+		// 测试请求头格式不合法时打印告警并视为未命中，回退走常规认证解析器
+		log.Warnf(ctx, "invalid debug auth header, fallback to normal auth: %v", err)
 		return ResolvedUser{}, false, nil
 	}
 	return resolved, true, nil

@@ -38,13 +38,16 @@ type AccessTokenResolver struct {
 
 // NewAccessTokenResolver 创建基于长期访问令牌的用户解析器。
 func NewAccessTokenResolver(tokenClient usertoken.TokenClient) *AccessTokenResolver {
+	if tokenClient == nil {
+		panic("auth: NewAccessTokenResolver requires non-nil TokenClient")
+	}
 	return &AccessTokenResolver{tokenClient: tokenClient}
 }
 
 // Resolve 从 Authorization 请求头提取 Bearer access_token 并向令牌服务校验用户名。
 func (r *AccessTokenResolver) Resolve(ctx context.Context, req *http.Request) (ResolvedUser, bool, error) {
 	accessToken := extractBearerToken(req)
-	if accessToken == "" || r.tokenClient == nil {
+	if accessToken == "" {
 		return ResolvedUser{}, false, nil
 	}
 
