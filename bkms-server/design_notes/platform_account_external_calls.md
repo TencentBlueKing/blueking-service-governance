@@ -150,7 +150,7 @@ platformAccount:
 | OAuth 代码库列表 | `bkintegrations/handler/bkci.go` `ListBkCIOAuthGitProjects` | 前端未调用，前端直接请求蓝盾，见第 4.5 节 | 本人 | 保持：OAuth 只能是本人 |
 | 流水线详情、变量 | `bkintegrations/handler/bkci.go` `GetBkCIPipeline`、`GetBkCIPipelineVariables` | 配置自定义流水线构建、执行自定义流水线 | 本人 | 保持：与自定义流水线由本人执行一致 |
 | 流水线列表 | `bkintegrations/handler/bkci.go` `ListBkCIPipelines` | 前端未调用 | 本人 | 保持：同上 |
-| 容器项目对应的蓝盾项目 | `bkintegrations/handler/bcs.go` `ListBCSAuthorizedProjects` | 创建空间、创建或编辑环境时选择容器项目 | 本人 | 保持 |
+| 容器项目对应的蓝盾项目 | `bkintegrations/handler/bcs.go` `ListBCSAuthorizedProjects`（BCS 项目与蓝盾解耦时不调用） | 创建空间、创建或编辑环境时选择容器项目 | 本人 | 保持 |
 | 创建镜像仓库凭证 | `core/workspace/dependency.go` `CreateImageCredential` | 创建空间时填写外部镜像仓库；平台管理修改空间镜像仓库 | 本人 | 保持 |
 | 删除镜像仓库凭证 | `platmgt/workspace/imageregistry/manager.go` `deleteCredential` | 平台管理修改空间镜像仓库失败时回滚 | 本人 | 保持：仅平台管理员 |
 | 初始化制品库镜像仓库凭证 | `bkintegrations/bkrepo/manager.go` `initImageRegistryCredentials` | 创建空间 | 本人 | 保持 |
@@ -181,9 +181,11 @@ BKMS 中 BSCP 有两种用法，身份不同：
 | 实例事件 | `workload/instance/handler/event.go` `ListEvents` | 查看实例事件（检查查看应用） | 虚拟账号；集群、命名空间取自部署记录 | 已改 |
 | 拓扑节点事件 | `workload/topology/service.go` `ListNodeEvents` | 查看拓扑节点事件（检查应用环境） | 虚拟账号；项目编码取自环境记录 | 已改 |
 | 部署总览中的集群名称 | `deploy/overview/cluster_names.go` `queryClusterNames` | 查看应用部署总览 | 应用凭证 + 虚拟账号用户名 | 已改；取不到时只是不显示集群名称 |
+| 可安装集群插件的集群 | `core/env/clusteraddon/cluster.go` `ListClusters`、`GetCluster` | 空间级集群插件的查看、安装、删除（先检查空间权限） | 应用凭证 + 虚拟账号用户名；项目取自空间记录，集群须属于该项目 | 已改 |
 | Web 终端 | `workload/instance/handler/webconsole.go` `CreateAppInstanceWebConsole` | 打开实例终端 | 应用凭证 + 本人用户名 | 保持：终端服务只检查应用白名单，用户名仅用于记录 |
 | 授权项目列表 | `bkintegrations/handler/bcs.go` `ListBCSAuthorizedProjects` | 创建空间、创建或编辑环境时选择容器项目 | 应用凭证 + 本人用户名 | 保持：BKMS 侧没有资源检查，必须按本人查 |
 | 项目详情、集群、命名空间列表 | `bkintegrations/handler/bcs.go` `GetBCSProject`、`ListClustersByProject`、`ListNamespacesByCluster` | 前端未调用 | 应用凭证 + 本人用户名 | 保持：同上 |
+| 创建或绑定独立的 BCS 项目 | `bkintegrations/bcs/manager.go` `LoadBoundProject`、`EnsureProject` | 创建空间（BCS 项目与蓝盾解耦时） | 应用凭证 + 本人用户名 | 保持：创建空间用本人 |
 | 查项目关联的业务 | `core/workspace/dependency.go` `fetchCMDBInfo` | 创建空间时绑定已有蓝盾项目且未指定业务 | 本人 | 保持 |
 | 获取用户 BCS token | `infras/account/bcstoken/token.go` | 开发模式发布预检；`/bcs/token` 接口（前端未调用） | 本人 token | 保持：token 交给 CLI 使用 |
 | 开发模式重启 | `server/taskqtask/devmoderestart/task.go`（用本人 BCS token 直连集群） | 后台任务：开发模式重启进程（投递时逐个环境检查部署权限） | 本人 token | 保持，见第六节 |
