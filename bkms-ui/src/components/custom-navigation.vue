@@ -28,6 +28,7 @@
         v-model:active-key="activeKey"
         v-bkloading="{ loading }"
         class="min-h-[50vh] mt-[6px]"
+        :collapse="!navigationState.isOpen"
         :opened-keys="openedKeys"
       >
         <template v-for="item in list">
@@ -201,6 +202,62 @@
 </script>
 
 <style lang="postcss" scoped>
+  /* 对齐 design-visual（圆角留边、hover/选中渐变底、选中图标渐变字） */
+  :deep(.bk-menu) {
+    /* 撑满容器宽（而非 bkui 写死的 260px），两种状态下高亮块两侧留边都在、圆角完整；
+       去掉宽度过渡，否则 hover 收回时菜单宽度缓动、图标列已撑满会把图标甩出可视区 */
+    width: 100%;
+    transition: none;
+
+    .bk-menu-item {
+      width: auto;
+      transition: none;
+
+      /* 图标列宽固定为折叠态容器宽（导航 60 - 左右 margin 8×2），两态不切换，避免折叠时图标横向弹跳 */
+      .item-icon {
+        flex: 0 0 44px;
+      }
+
+      &:hover {
+        background-image: linear-gradient(
+          155deg,
+          var(--bkms-neutral-7) 0%,
+          var(--bkms-neutral-6) 51%,
+          var(--bkms-neutral-5) 100%
+        );
+      }
+
+      &.is-active {
+        background-image: linear-gradient(
+          155deg,
+          var(--bkms-brand-7) 0%,
+          var(--bkms-brand-6) 51%,
+          var(--bkms-brand-5) 100%
+        );
+      }
+    }
+
+    .bk-menu-submenu .submenu-header {
+      overflow: hidden;
+
+      .submenu-header-icon {
+        flex: 0 0 48px;
+      }
+    }
+
+    /* 分组标题以图标本身为左对齐起点：图标列 44px 内 18px 图标居中，左偏移 13px。
+       宽度跟随容器，展开显示全名、折叠靠容器自然截断，两态左边缘同在 x=21 不跳 */
+    .bk-menu-group .group-name {
+      box-sizing: border-box;
+      justify-content: flex-start;
+      width: 100%;
+      padding: 0 0 0 13px;
+      margin: 0;
+      overflow: hidden;
+      text-align: left;
+    }
+  }
+
   .light :deep(.bk-navigation-wrapper .navigation-nav .nav-slider),
   .light :deep(.bk-menu) {
     background-color: var(--bkms-bg-card);
@@ -248,6 +305,13 @@
     .item-content {
       color: var(--bkms-text-brand);
     }
+  }
+
+  /* 选中态图标渐变字，原 bkui.css 规则，特异性高于上面的 light 纯色 i */
+  :deep(.bk-menu .bk-menu-item.is-active .item-icon i) {
+    color: transparent;
+    background-image: linear-gradient(180deg, var(--bkms-brand-3) 0%, var(--bkms-brand-1) 100%);
+    background-clip: text;
   }
 
   .light :deep(.bk-navigation-title) {

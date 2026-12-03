@@ -99,6 +99,35 @@
   }
 }
 
+/* 异常展示尺寸：模板把 .normal-exception / .large-exception 挂在 bkui Exception 上，这里只调内部 img 尺寸 */
+.normal-exception {
+  .bk-exception-img {
+    width: 220px;
+    height: 100px;
+  }
+}
+
+.large-exception {
+  .bk-exception-img {
+    width: 440px;
+    height: 200px;
+  }
+
+  .bk-exception-description {
+    margin-top: 11px;
+  }
+}
+
+/* 深色半透明主题气泡底色（模板 theme="popover-dark-translucent"）；尖角裁剪仍属 bkui 覆写，在 theme/manual/bkui.css */
+.popover-dark-translucent {
+  background: var(--bkms-mask) !important;
+}
+
+/* 气泡去内边距（模板 theme="light no-padding-popover"） */
+.no-padding-popover {
+  padding: 0 !important;
+}
+
 /* 输入/选择控件 prefix 槽内的标签：灰底 + 右侧分隔线，形态与颜色一并收编 */
 .bkms-prefix-label {
   display: inline-flex;
