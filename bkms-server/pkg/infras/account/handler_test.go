@@ -204,13 +204,29 @@ var _ = Describe("APIHandler.CreateToken", func() {
 			return loc.String(), cURL
 		}
 
-		It("redirects to the https login page with an absolute callback url", func() {
+		DescribeTable("redirects to the login page with the configured scheme and an absolute callback url",
+			func(loginURL, expectedLoginPage string) {
+				handlerCfg.LoginURL = loginURL
+
+				w := doRedirect("/user_token/token?redirect_login=true")
+
+				Expect(w.Code).To(Equal(http.StatusFound))
+				loginPage, cURL := parseLocation(w)
+				Expect(loginPage).To(Equal(expectedLoginPage))
+				Expect(cURL).To(Equal("https://bkms.example.com/user_token/token?redirect_login=true"))
+			},
+			Entry("http login url", "http://login.example.com", "http://login.example.com/plain/"),
+			Entry("https login url", "https://login.example.com", "https://login.example.com/plain/"),
+		)
+
+		It("accepts a public base url with a trailing slash", func() {
+			handlerCfg.PublicBaseURL = "https://bkms.example.com/"
+			handlerCfg.PublicPathPrefix = "/api"
+
 			w := doRedirect("/user_token/token?redirect_login=true")
 
-			Expect(w.Code).To(Equal(http.StatusFound))
-			loginPage, cURL := parseLocation(w)
-			Expect(loginPage).To(Equal("https://login.example.com/plain/"))
-			Expect(cURL).To(Equal("https://bkms.example.com/user_token/token?redirect_login=true"))
+			_, cURL := parseLocation(w)
+			Expect(cURL).To(Equal("https://bkms.example.com/api/user_token/token?redirect_login=true"))
 		})
 
 		It("keeps the login url path and other query parameters", func() {

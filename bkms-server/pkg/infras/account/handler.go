@@ -44,7 +44,7 @@ const (
 type Config struct {
 	// AuthEnvName 是用户 token 签发时使用的环境
 	AuthEnvName string
-	// LoginURL 是 bk-login 服务的地址，用于拼接重定向时的登录链接
+	// LoginURL 是 bk-login 服务的地址（可带路径），用于拼接重定向时的登录链接，协议沿用配置
 	LoginURL string
 	// PublicBaseURL 是 bkms 对外访问的基址（scheme + host），用于拼接登录后的回跳地址
 	PublicBaseURL string
@@ -83,6 +83,10 @@ func (h *APIHandler) CreateToken(c *gin.Context) {
 		}
 		if h.cfg.LoginURL == "" {
 			writeLegacyError(c, `plugin config "bk_login_url" is required when redirect_login is true.`)
+			return
+		}
+		if h.cfg.PublicBaseURL == "" {
+			writeLegacyError(c, `config "httpServer.publicBaseURL" is required when redirect_login is true.`)
 			return
 		}
 		loginURL, err := h.loginRedirectURL(c.Request)
@@ -197,17 +201,14 @@ func (h *APIHandler) personalCenterURL() string {
 	return strings.TrimRight(h.cfg.BkUserURL, "/") + "/personal-center"
 }
 
-// loginRedirectURL 返回未登录时跳转的登录页地址：登录页强制 https，c_url 为 bkms 对外的绝对地址。
-// c_url 的站点与前缀只取自配置；网关未剥离前缀时请求路径已带前缀，不再重复拼接
+// loginRedirectURL 返回未登录时跳转的登录页地址，c_url 为 bkms 对外的绝对地址。
+// c_url 的站点与前缀只取自配置；请求路径已带 PublicPathPrefix 时视为网关未剥离前缀，不再重复拼接，
+// 这要求业务路由本身不以 PublicPathPrefix 开头
 func (h *APIHandler) loginRedirectURL(req *http.Request) (string, error) {
-	if h.cfg.PublicBaseURL == "" {
-		return "", errors.New(`config "httpServer.publicBaseURL" is required when redirect_login is true`)
-	}
 	login, err := url.Parse(h.cfg.LoginURL)
 	if err != nil {
 		return "", errors.Wrap(err, "parse login url")
 	}
-	login.Scheme = "https"
 	login = login.JoinPath("plain/")
 
 	reqPath := req.URL.EscapedPath()

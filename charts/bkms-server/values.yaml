@@ -196,7 +196,7 @@ svcConf:
   account:
     # AuthBaseURL 是 auth 服务的基础 URL，通常由蓝鲸网关服务提供，usertoken 令牌相关功能使用
     authBaseURL: http://apigw.example.com
-    # LoginURL 是登录页根地址（不含路径），用于拼接 /plain/
+    # LoginURL 是登录页根地址（可带路径，协议按配置使用），用于拼接 /plain/
     loginURL: https://paas.example.com/login
     # BkUserURL 是用户管理（bk-user）页面根地址（不含路径），用于拼接个人中心地址，不配置则不提供个人中心入口
     # bkUserURL: https://bkuser.example.com
@@ -334,7 +334,7 @@ svcConf:
     # 服务对外可访问的 HTTP 基址（不含路径），用于拼装蓝盾触发回调、未登录获取 token 时的登录回跳等外部可达 URL
     # 例如 https://bkms.example.com；未配置时不影响手动构建，但无法下发触发专用流水线，未登录获取 token 也无法跳转登录
     publicBaseURL: ""
-    # 对外访问的路径前缀（如 /api），用于拼接登录回跳等对外地址：网关剥离了前缀时由后端补上，未剥离时不会重复拼接；
+    # 对外访问的路径前缀（如 /api），目前仅用于拼接登录回跳地址：网关剥离了前缀时由后端补上，未剥离时不会重复拼接；
     # 启用 ingress.sharedHost 时需与 ingress.sharedHost.path 的前缀一致，对外地址没有前缀时留空
     publicPathPrefix: ""
     # Gin 运行模式，支持 release / debug / test，默认为 release
