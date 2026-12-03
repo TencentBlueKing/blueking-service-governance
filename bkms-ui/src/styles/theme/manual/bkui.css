@@ -45,7 +45,6 @@
 
 .bkms-themed .nav-slider-list {
   margin: 0 8px;
-  container-type: inline-size;
 }
 
 .bk-navigation-wrapper .navigation-nav .nav-slider {
@@ -64,7 +63,16 @@
   border: none;
 }
 
-/* 深色半透明主题的尖角裁剪见本文件末尾「深色 Tooltip」段；气泡底色规则在 app.css 的 .popover-dark-translucent */
+/* 深色半透明主题气泡底色；尖角裁剪见本文件末尾「深色 Tooltip」段 */
+.popover-dark-translucent {
+  background: var(--bkms-mask) !important;
+}
+
+/* 气泡去内边距（模板 theme="light no-padding-popover"） */
+.no-padding-popover {
+  padding: 0 !important;
+}
+
 .popover-dark-translucent .bk-pop2-arrow,
 .bk-popover.bk-pop2-content.popover-dark-translucent .bk-pop2-arrow {
   background: var(--bkms-mask) !important;
