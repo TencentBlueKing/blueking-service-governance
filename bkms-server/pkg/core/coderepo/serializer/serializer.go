@@ -127,8 +127,6 @@ type EmptyOutput struct{}
 type ListCodeRepositoriesInput struct {
 	// 别名或地址关键字，忽略大小写
 	Keyword string `form:"keyword" binding:"omitempty,max=128"`
-	// 代码库类别：managed 账密代码库 / bkci 蓝盾代码库，不传返回全部
-	Kind string `form:"kind" binding:"omitempty,oneof=managed bkci"`
 	// 页码，最小为 1
 	Page int64 `form:"page" binding:"required,min=1"`
 	// 每页数量
@@ -140,7 +138,6 @@ func (in ListCodeRepositoriesInput) ToSpec(workspaceID string) coderepo.ListSpec
 	return coderepo.ListSpec{
 		WorkspaceID: workspaceID,
 		Keyword:     in.Keyword,
-		Kind:        coderepo.Kind(in.Kind),
 		Page:        in.Page,
 		PageSize:    in.PageSize,
 	}

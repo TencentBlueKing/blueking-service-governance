@@ -24140,7 +24140,7 @@ paths:
       - workspace-clusters
   /workspaces/{workspaceID}/code-repositories:
     get:
-      description: 返回工作空间已登记的账密代码库与蓝盾代码库，不返回密码
+      description: 返回工作空间已登记的代码库及其蓝盾登记信息，不返回密码
       operationId: ListCodeRepositories
       parameters:
       - description: 工作空间 ID
@@ -24151,10 +24151,6 @@ paths:
       - description: 别名或地址关键字，忽略大小写
         in: query
         name: keyword
-        type: string
-      - description: '代码库类别，可选值: managed, bkci'
-        in: query
-        name: kind
         type: string
       - description: 页码，最小为 1
         in: query

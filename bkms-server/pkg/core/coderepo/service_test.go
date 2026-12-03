@@ -350,15 +350,9 @@ var _ = Describe("Service", func() {
 			Expect(item.BkCIType).NotTo(BeEmpty())
 		})
 
-		It("lists a bkci repository that is not in bkms", func() {
+		It("does not list a repository that only exists in bkci", func() {
 			Expect(coderepo.Save(ctx, db, bkciSpec)).To(Succeed())
-
-			item := find(listAll(), bkciRepoAlias)
-			Expect(item.Kind).To(Equal(coderepo.KindBkCI))
-			Expect(item.Provider).To(Equal(config.LegacySourceProviderName))
-			Expect(item.HasCredential).To(BeFalse())
-			Expect(item.Username).To(BeEmpty())
-			Expect(item.BkCIID).NotTo(BeEmpty())
+			Expect(listAll().Total).To(BeZero())
 		})
 
 		It("reports a public managed repository without a credential", func() {
@@ -380,28 +374,22 @@ var _ = Describe("Service", func() {
 			Expect(item.HasCredential).To(BeFalse())
 		})
 
-		It("filters by kind and keyword", func() {
+		It("filters by keyword", func() {
 			Expect(coderepo.Save(ctx, db, basicAuthSpec("alice", "secret"))).To(Succeed())
 			Expect(coderepo.Save(ctx, db, bkciSpec)).To(Succeed())
-
-			byKind, err := coderepo.List(ctx, db, coderepo.ListSpec{
-				WorkspaceID: testWorkspaceID, Kind: coderepo.KindBkCI, Page: 1, PageSize: 50,
-			})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(byKind.Total).To(Equal(1))
-			Expect(byKind.Items[0].Alias).To(Equal(bkciRepoAlias))
 
 			byKeyword, err := coderepo.List(ctx, db, coderepo.ListSpec{
 				WorkspaceID: testWorkspaceID, Keyword: "GROUP/APP", Page: 1, PageSize: 50,
 			})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(byKeyword.Total).To(Equal(1))
-			Expect(byKeyword.Items[0].Alias).To(Equal(bkciRepoAlias))
+			Expect(byKeyword.Total).To(BeZero())
 		})
 
 		It("paginates the filtered list", func() {
 			Expect(coderepo.Save(ctx, db, basicAuthSpec("alice", "secret"))).To(Succeed())
-			Expect(coderepo.Save(ctx, db, bkciSpec)).To(Succeed())
+			other := basicAuthSpec("", "")
+			other.URL = "https://git.example.com/group/other.git"
+			Expect(coderepo.Save(ctx, db, other)).To(Succeed())
 
 			page, err := coderepo.List(ctx, db, coderepo.ListSpec{
 				WorkspaceID: testWorkspaceID, Page: 1, PageSize: 10,

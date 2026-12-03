@@ -19894,7 +19894,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "返回工作空间已登记的账密代码库与蓝盾代码库，不返回密码",
+                "description": "返回工作空间已登记的代码库及其蓝盾登记信息，不返回密码",
                 "produces": [
                     "application/json"
                 ],
@@ -19915,12 +19915,6 @@ const docTemplate = `{
                         "type": "string",
                         "description": "别名或地址关键字，忽略大小写",
                         "name": "keyword",
-                        "in": "query"
-                    },
-                    {
-                        "type": "string",
-                        "description": "代码库类别，可选值: managed, bkci",
-                        "name": "kind",
                         "in": "query"
                     },
                     {

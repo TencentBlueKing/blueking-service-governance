@@ -239,8 +239,6 @@ type ListSpec struct {
 	WorkspaceID string
 	// Keyword 别名或地址关键字，忽略大小写
 	Keyword string
-	// Kind 只返回某一类代码库，为空时返回全部
-	Kind Kind
 	// Page 页码，从 1 开始
 	Page int64
 	// PageSize 每页数量
@@ -281,8 +279,8 @@ type ListResult struct {
 	Items []*ListedRepository
 }
 
-// List 列出工作空间已登记的代码库：账密代码库以 code_repositories 为准，
-// 并合并其在 bkci_repositories 中的登记信息；只在蓝盾登记的代码库单独列出。
+// List 列出工作空间已登记的代码库：以 code_repositories 为准，
+// 合并其在 bkci_repositories 中的登记信息；只在蓝盾登记的代码库不单独列出，需要时用蓝盾 OAuth 项目接口查询。
 //
 // 涉及 code_repositories、bkci_repositories
 func List(ctx context.Context, db *mongo.Database, spec ListSpec) (*ListResult, error) {
@@ -295,7 +293,7 @@ func List(ctx context.Context, db *mongo.Database, spec ListSpec) (*ListResult, 
 		return nil, errors.Wrapf(err, "list workspace %s bkci repositories", spec.WorkspaceID)
 	}
 
-	items := mergeRepositories(spec.WorkspaceID, managedRepos, bkciRepos)
+	items := mergeRepositories(managedRepos, bkciRepos)
 	items = filterRepositories(items, spec)
 	sort.SliceStable(items, func(i, j int) bool {
 		if !items[i].UpdatedAt.Equal(items[j].UpdatedAt) {
@@ -306,11 +304,9 @@ func List(ctx context.Context, db *mongo.Database, spec ListSpec) (*ListResult, 
 	return &ListResult{Total: len(items), Items: pageRepositories(items, spec.Page, spec.PageSize)}, nil
 }
 
-// mergeRepositories 以账密代码库为主线合并蓝盾登记信息
-func mergeRepositories(
-	workspaceID string, managedRepos []managed.Repository, bkciRepos []bkci.Repository,
-) []*ListedRepository {
-	items := make([]*ListedRepository, 0, len(managedRepos)+len(bkciRepos))
+// mergeRepositories 以账密代码库为主线合并蓝盾登记信息，只在蓝盾登记的代码库不计入列表
+func mergeRepositories(managedRepos []managed.Repository, bkciRepos []bkci.Repository) []*ListedRepository {
+	items := make([]*ListedRepository, 0, len(managedRepos))
 	byAlias := make(map[string]*ListedRepository, len(managedRepos))
 
 	for i := range managedRepos {
@@ -335,21 +331,9 @@ func mergeRepositories(
 
 	for i := range bkciRepos {
 		repo := &bkciRepos[i]
-		item, ok := byAlias[repo.Alias]
-		if !ok {
-			item = &ListedRepository{
-				Kind:      KindBkCI,
-				Alias:     repo.Alias,
-				URL:       repo.URL,
-				Provider:  BkCIProviderName(),
-				Creator:   repo.Creator,
-				CreatedAt: repo.CreatedAt,
-				UpdatedAt: repo.CreatedAt,
-			}
-			items = append(items, item)
-			byAlias[repo.Alias] = item
+		if item, ok := byAlias[repo.Alias]; ok {
+			item.BkCIID, item.BkCIType = repo.ID, repo.Type
 		}
-		item.BkCIID, item.BkCIType = repo.ID, repo.Type
 	}
 	return items
 }
@@ -358,9 +342,6 @@ func mergeRepositories(
 func filterRepositories(items []*ListedRepository, spec ListSpec) []*ListedRepository {
 	keyword := strings.ToLower(strings.TrimSpace(spec.Keyword))
 	return lo.Filter(items, func(item *ListedRepository, _ int) bool {
-		if spec.Kind != "" && item.Kind != spec.Kind {
-			return false
-		}
 		if keyword == "" {
 			return true
 		}
@@ -391,14 +372,4 @@ func KindOfStoredProvider(name string) Kind {
 		return KindBkCI
 	}
 	return KindManaged
-}
-
-// BkCIProviderName 蓝盾代码库对应的代码源名称，优先取配置的 bkci_git 代码源
-func BkCIProviderName() string {
-	if provider, ok := lo.Find(config.G.SourceProviders, func(p config.SourceProviderConfig) bool {
-		return p.Spec == config.SourceProviderSpecBkCIGit
-	}); ok {
-		return provider.Name
-	}
-	return config.LegacySourceProviderName
 }

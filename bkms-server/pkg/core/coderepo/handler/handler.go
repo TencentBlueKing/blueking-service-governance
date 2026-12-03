@@ -126,14 +126,13 @@ func (h *Handler) ListRefs(c *gin.Context) {
 //
 //	@ID				ListCodeRepositories
 //	@Summary		列出已登记的代码库
-//	@Description	返回工作空间已登记的账密代码库与蓝盾代码库，不返回密码
+//	@Description	返回工作空间已登记的代码库及其蓝盾登记信息，不返回密码
 //	@Tags			code-repositories
 //	@Produce		json
 //	@Security		BkUserInfo
 //	@Security		BkUserCredential
 //	@Param			workspaceID	path		string							true	"工作空间 ID"
 //	@Param			keyword		query		string							false	"别名或地址关键字，忽略大小写"
-//	@Param			kind		query		string							false	"代码库类别，可选值: managed, bkci"
 //	@Param			page		query		int								true	"页码，最小为 1"
 //	@Param			pageSize	query		int								true	"每页数量，可选值: 5, 10, 20, 50, 100"
 //	@Success		200			{object}	slz.ListCodeRepositoriesOutput
