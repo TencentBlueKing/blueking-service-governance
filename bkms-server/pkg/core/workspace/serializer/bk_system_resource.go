@@ -25,16 +25,16 @@ import (
 )
 
 // -----------------------------------------------------------------------------
-// ListWorkspaceLinkedResources
+// ListWorkspaceBkSystemResources
 // -----------------------------------------------------------------------------
 
-// ListWorkspaceLinkedResourcesOutput is the JSON response for listing workspace linked resources.
-type ListWorkspaceLinkedResourcesOutput struct {
-	Data []LinkedResourceOutputObj `json:"data"`
+// ListWorkspaceBkSystemResourcesOutput is the JSON response for listing workspace BK system resources.
+type ListWorkspaceBkSystemResourcesOutput struct {
+	Data []BkSystemResourceOutputObj `json:"data"`
 }
 
-// LinkedResourceOutputObj is the JSON representation of a workspace linked resource.
-type LinkedResourceOutputObj struct {
+// BkSystemResourceOutputObj is the JSON representation of a workspace BK system resource.
+type BkSystemResourceOutputObj struct {
 	// 所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）
 	System string `json:"system"`
 	// 资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID
@@ -49,10 +49,10 @@ type LinkedResourceOutputObj struct {
 	BlockedReason string `json:"blockedReason"`
 }
 
-// NewLinkedResourceOutputObjs converts linked resources to output objects.
-func NewLinkedResourceOutputObjs(resources []statechange.LinkedResource) []LinkedResourceOutputObj {
-	return lo.Map(resources, func(r statechange.LinkedResource, _ int) LinkedResourceOutputObj {
-		return LinkedResourceOutputObj{
+// NewBkSystemResourceOutputObjs converts BK system resources to output objects.
+func NewBkSystemResourceOutputObjs(resources []statechange.BkSystemResource) []BkSystemResourceOutputObj {
+	return lo.Map(resources, func(r statechange.BkSystemResource, _ int) BkSystemResourceOutputObj {
+		return BkSystemResourceOutputObj{
 			System:        string(r.System),
 			ID:            r.ID,
 			Name:          r.Name,
@@ -64,32 +64,32 @@ func NewLinkedResourceOutputObjs(resources []statechange.LinkedResource) []Linke
 }
 
 // -----------------------------------------------------------------------------
-// DisableWorkspaceLinkedResources
+// DisableWorkspaceBkSystemResources
 // -----------------------------------------------------------------------------
 
-// DisableWorkspaceLinkedResourcesInput is the JSON body for disabling linked resources of a disabled workspace.
-type DisableWorkspaceLinkedResourcesInput struct {
-	// 要停用的关联资源所属平台，可选值：bkci、bkmonitor
-	LinkedResources []string `json:"linkedResources" binding:"required,min=1,unique,dive,oneof=bkci bkmonitor"`
+// DisableWorkspaceBkSystemResourcesInput is the JSON body for disabling BK system resources of a disabled workspace.
+type DisableWorkspaceBkSystemResourcesInput struct {
+	// 要停用的平台资源所属平台，可选值：bkci、bkmonitor
+	BkSystemResources []statechange.BkSystem `json:"bkSystemResources" binding:"required,min=1,unique,dive,oneof=bkci bkmonitor" swaggertype:"array,string"`
 }
 
-// DisableWorkspaceLinkedResourcesOutput is the JSON response for disabling linked resources.
-type DisableWorkspaceLinkedResourcesOutput struct {
-	Data *DisableWorkspaceLinkedResourcesOutputObj `json:"data"`
+// DisableWorkspaceBkSystemResourcesOutput is the JSON response for disabling BK system resources.
+type DisableWorkspaceBkSystemResourcesOutput struct {
+	Data *DisableWorkspaceBkSystemResourcesOutputObj `json:"data"`
 }
 
-// DisableWorkspaceLinkedResourcesOutputObj is the result of disabling linked resources.
-type DisableWorkspaceLinkedResourcesOutputObj struct {
-	// 关联资源停用结果
-	LinkedResources []LinkedResourceResultOutputObj `json:"linkedResources"`
+// DisableWorkspaceBkSystemResourcesOutputObj is the result of disabling BK system resources.
+type DisableWorkspaceBkSystemResourcesOutputObj struct {
+	// 平台资源停用结果
+	BkSystemResources []BkSystemResourceResultOutputObj `json:"bkSystemResources"`
 }
 
 // -----------------------------------------------------------------------------
-// 关联资源启停结果
+// 平台资源启停结果
 // -----------------------------------------------------------------------------
 
-// LinkedResourceResultOutputObj is the result of enabling or disabling a linked resource.
-type LinkedResourceResultOutputObj struct {
+// BkSystemResourceResultOutputObj is the result of enabling or disabling a BK system resource.
+type BkSystemResourceResultOutputObj struct {
 	// 所属平台
 	System string `json:"system"`
 	// 资源在平台的 ID
@@ -106,10 +106,12 @@ type LinkedResourceResultOutputObj struct {
 	RequestID string `json:"requestID"`
 }
 
-// NewLinkedResourceResultOutputObjs converts linked resource results to output objects.
-func NewLinkedResourceResultOutputObjs(results []statechange.LinkedResourceResult) []LinkedResourceResultOutputObj {
-	return lo.Map(results, func(r statechange.LinkedResourceResult, _ int) LinkedResourceResultOutputObj {
-		return LinkedResourceResultOutputObj{
+// NewBkSystemResourceResultOutputObjs converts BK system resource results to output objects.
+func NewBkSystemResourceResultOutputObjs(
+	results []statechange.BkSystemResourceResult,
+) []BkSystemResourceResultOutputObj {
+	return lo.Map(results, func(r statechange.BkSystemResourceResult, _ int) BkSystemResourceResultOutputObj {
+		return BkSystemResourceResultOutputObj{
 			System:    string(r.System),
 			ID:        r.ID,
 			Name:      r.Name,
@@ -119,9 +121,4 @@ func NewLinkedResourceResultOutputObjs(results []statechange.LinkedResourceResul
 			RequestID: r.RequestID,
 		}
 	})
-}
-
-// ToLinkedSystems converts platform names in request bodies to linked systems.
-func ToLinkedSystems(systems []string) []statechange.LinkedSystem {
-	return lo.Map(systems, func(s string, _ int) statechange.LinkedSystem { return statechange.LinkedSystem(s) })
 }

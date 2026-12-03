@@ -18165,6 +18165,104 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{workspaceID}/bk-system-resources": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace"
+                ],
+                "summary": "获取工作空间的平台资源",
+                "operationId": "ListWorkspaceBkSystemResources",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListWorkspaceBkSystemResourcesOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/bk-system-resources/disable": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace"
+                ],
+                "summary": "停用已停用工作空间的平台资源",
+                "operationId": "DisableWorkspaceBkSystemResources",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "停用平台资源请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.DisableWorkspaceBkSystemResourcesInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.DisableWorkspaceBkSystemResourcesOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{workspaceID}/bkci-build-nodes": {
             "get": {
                 "security": [
@@ -21279,104 +21377,6 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_workspace_serializer.EmptyOutput"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
-                    }
-                }
-            }
-        },
-        "/workspaces/{workspaceID}/linked-resources": {
-            "get": {
-                "security": [
-                    {
-                        "BkUserInfo": []
-                    },
-                    {
-                        "BkUserCredential": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "workspace"
-                ],
-                "summary": "获取工作空间的关联资源",
-                "operationId": "ListWorkspaceLinkedResources",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "工作空间 ID",
-                        "name": "workspaceID",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/serializer.ListWorkspaceLinkedResourcesOutput"
-                        }
-                    },
-                    "400": {
-                        "description": "Bad Request",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
-                    }
-                }
-            }
-        },
-        "/workspaces/{workspaceID}/linked-resources/disable": {
-            "post": {
-                "security": [
-                    {
-                        "BkUserInfo": []
-                    },
-                    {
-                        "BkUserCredential": []
-                    }
-                ],
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "workspace"
-                ],
-                "summary": "停用已停用工作空间的关联资源",
-                "operationId": "DisableWorkspaceLinkedResources",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "工作空间 ID",
-                        "name": "workspaceID",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "停用关联资源请求",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/serializer.DisableWorkspaceLinkedResourcesInput"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/serializer.DisableWorkspaceLinkedResourcesOutput"
                         }
                     },
                     "400": {
@@ -27385,6 +27385,68 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.BkSystemResourceOutputObj": {
+            "type": "object",
+            "properties": {
+                "blockedReason": {
+                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "资源在平台的名称，查询平台失败时为资源 ID",
+                    "type": "string"
+                },
+                "origin": {
+                    "description": "来源，可选值：created（随空间创建）、bound（绑定的已有资源）",
+                    "type": "string"
+                },
+                "state": {
+                    "description": "平台侧状态，可选值：Ready（启用中）、Disabled（已停用）、Unknown（查询平台失败）",
+                    "type": "string"
+                },
+                "system": {
+                    "description": "所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.BkSystemResourceResultOutputObj": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "description": "平台返回的原始错误信息，仅用于排查",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "资源在平台的 ID",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "资源在平台的名称",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "失败原因，可选值：notFound、permission、unavailable、unknown；成功时为空",
+                    "type": "string"
+                },
+                "requestID": {
+                    "description": "平台请求 ID",
+                    "type": "string"
+                },
+                "success": {
+                    "description": "是否成功",
+                    "type": "boolean"
+                },
+                "system": {
+                    "description": "所属平台",
+                    "type": "string"
+                }
+            }
+        },
         "serializer.BkSystemsOutputObj": {
             "type": "object",
             "properties": {
@@ -30164,14 +30226,14 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.DisableWorkspaceLinkedResourcesInput": {
+        "serializer.DisableWorkspaceBkSystemResourcesInput": {
             "type": "object",
             "required": [
-                "linkedResources"
+                "bkSystemResources"
             ],
             "properties": {
-                "linkedResources": {
-                    "description": "要停用的关联资源所属平台，可选值：bkci、bkmonitor",
+                "bkSystemResources": {
+                    "description": "要停用的平台资源所属平台，可选值：bkci、bkmonitor",
                     "type": "array",
                     "minItems": 1,
                     "uniqueItems": true,
@@ -30181,22 +30243,22 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.DisableWorkspaceLinkedResourcesOutput": {
+        "serializer.DisableWorkspaceBkSystemResourcesOutput": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/serializer.DisableWorkspaceLinkedResourcesOutputObj"
+                    "$ref": "#/definitions/serializer.DisableWorkspaceBkSystemResourcesOutputObj"
                 }
             }
         },
-        "serializer.DisableWorkspaceLinkedResourcesOutputObj": {
+        "serializer.DisableWorkspaceBkSystemResourcesOutputObj": {
             "type": "object",
             "properties": {
-                "linkedResources": {
-                    "description": "关联资源停用结果",
+                "bkSystemResources": {
+                    "description": "平台资源停用结果",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/serializer.LinkedResourceResultOutputObj"
+                        "$ref": "#/definitions/serializer.BkSystemResourceResultOutputObj"
                     }
                 }
             }
@@ -32906,68 +32968,6 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.LinkedResourceOutputObj": {
-            "type": "object",
-            "properties": {
-                "blockedReason": {
-                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）",
-                    "type": "string"
-                },
-                "id": {
-                    "description": "资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID",
-                    "type": "string"
-                },
-                "name": {
-                    "description": "资源在平台的名称，查询平台失败时为资源 ID",
-                    "type": "string"
-                },
-                "origin": {
-                    "description": "来源，可选值：created（随空间创建）、bound（绑定的已有资源）",
-                    "type": "string"
-                },
-                "state": {
-                    "description": "平台侧状态，可选值：Ready（启用中）、Disabled（已停用）、Unknown（查询平台失败）",
-                    "type": "string"
-                },
-                "system": {
-                    "description": "所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）",
-                    "type": "string"
-                }
-            }
-        },
-        "serializer.LinkedResourceResultOutputObj": {
-            "type": "object",
-            "properties": {
-                "detail": {
-                    "description": "平台返回的原始错误信息，仅用于排查",
-                    "type": "string"
-                },
-                "id": {
-                    "description": "资源在平台的 ID",
-                    "type": "string"
-                },
-                "name": {
-                    "description": "资源在平台的名称",
-                    "type": "string"
-                },
-                "reason": {
-                    "description": "失败原因，可选值：notFound、permission、unavailable、unknown；成功时为空",
-                    "type": "string"
-                },
-                "requestID": {
-                    "description": "平台请求 ID",
-                    "type": "string"
-                },
-                "success": {
-                    "description": "是否成功",
-                    "type": "boolean"
-                },
-                "system": {
-                    "description": "所属平台",
-                    "type": "string"
-                }
-            }
-        },
         "serializer.ListAlertEventsOutput": {
             "type": "object",
             "properties": {
@@ -33956,6 +33956,17 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ListWorkspaceBkSystemResourcesOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.BkSystemResourceOutputObj"
+                    }
+                }
+            }
+        },
         "serializer.ListWorkspaceComponentsOutput": {
             "type": "object",
             "properties": {
@@ -33963,17 +33974,6 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/serializer.WorkspaceComponentOutputObj"
-                    }
-                }
-            }
-        },
-        "serializer.ListWorkspaceLinkedResourcesOutput": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/serializer.LinkedResourceOutputObj"
                     }
                 }
             }
@@ -37726,8 +37726,8 @@ const docTemplate = `{
                 "state"
             ],
             "properties": {
-                "linkedResources": {
-                    "description": "停用空间时一并停用的关联资源所属平台，可选值：bkci、bkmonitor。\n启用空间时忽略该字段，已停用的关联资源会全部一并启用",
+                "bkSystemResources": {
+                    "description": "停用空间时一并停用的平台资源所属平台，可选值：bkci、bkmonitor。\n启用空间时忽略该字段，已停用的平台资源会全部一并启用",
                     "type": "array",
                     "uniqueItems": true,
                     "items": {
@@ -37755,11 +37755,11 @@ const docTemplate = `{
         "serializer.SetWorkspaceStateOutputObj": {
             "type": "object",
             "properties": {
-                "linkedResources": {
-                    "description": "本次一并启停的关联资源结果。启用时任一资源启用失败会返回错误，不会返回该结果",
+                "bkSystemResources": {
+                    "description": "本次一并启停的平台资源结果。启用时任一资源启用失败会返回错误，不会返回该结果",
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/serializer.LinkedResourceResultOutputObj"
+                        "$ref": "#/definitions/serializer.BkSystemResourceResultOutputObj"
                     }
                 },
                 "state": {

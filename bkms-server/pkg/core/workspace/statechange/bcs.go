@@ -39,11 +39,11 @@ func newBcsProject(sys workspace.BkSystems) (platformResource, bool) {
 	return bcsProject{code: sys.BkBCSProjectCode}, sys.BkBCSProjectCode != ""
 }
 
-func (p bcsProject) system() LinkedSystem { return LinkedSystemBCS }
+func (p bcsProject) system() BkSystem { return BkSystemBCS }
 
 func (p bcsProject) id() string { return p.code }
 
-func (p bcsProject) blockedReason() LinkedResourceBlockedReason { return LinkedResourceUnsupported }
+func (p bcsProject) blockedReason() BkSystemResourceBlockedReason { return BkSystemResourceUnsupported }
 
 func (p bcsProject) get(ctx context.Context) (platformResourceInfo, error) {
 	client, err := bcsapi.New(auth.MustGetUser(ctx))
@@ -58,13 +58,13 @@ func (p bcsProject) get(ctx context.Context) (platformResourceInfo, error) {
 }
 
 func (p bcsProject) updateEnabledState(context.Context, bool) error {
-	return errors.Wrapf(ErrLinkedResourceNotOperable, "bcs project %s", p.code)
+	return errors.Wrapf(ErrBkSystemResourceNotOperable, "bcs project %s", p.code)
 }
 
 func (p bcsProject) classifyError(err error) platformFailure {
 	var netErr net.Error
 	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) {
-		return platformFailure{reason: LinkedResourceFailureUnavailable, detail: err.Error()}
+		return platformFailure{reason: BkSystemResourceFailureUnavailable, detail: err.Error()}
 	}
-	return platformFailure{reason: LinkedResourceFailureUnknown, detail: err.Error()}
+	return platformFailure{reason: BkSystemResourceFailureUnknown, detail: err.Error()}
 }

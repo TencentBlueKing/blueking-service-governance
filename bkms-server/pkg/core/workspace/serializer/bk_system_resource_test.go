@@ -24,31 +24,32 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/serializer"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/statechange"
 )
 
-var _ = Describe("Linked resource serializer", func() {
-	DescribeTable("DisableWorkspaceLinkedResourcesInput validation",
-		func(systems []string, valid bool) {
-			err := binding.Validator.ValidateStruct(serializer.DisableWorkspaceLinkedResourcesInput{
-				LinkedResources: systems,
+var _ = Describe("BK system resource serializer", func() {
+	DescribeTable("DisableWorkspaceBkSystemResourcesInput validation",
+		func(systems []statechange.BkSystem, valid bool) {
+			err := binding.Validator.ValidateStruct(serializer.DisableWorkspaceBkSystemResourcesInput{
+				BkSystemResources: systems,
 			})
 			Expect(err == nil).To(Equal(valid))
 		},
-		Entry("bkci and bkmonitor", []string{"bkci", "bkmonitor"}, true),
-		Entry("empty", []string{}, false),
-		Entry("bcs is not supported", []string{"bcs"}, false),
-		Entry("duplicated", []string{"bkci", "bkci"}, false),
+		Entry("bkci and bkmonitor", []statechange.BkSystem{"bkci", "bkmonitor"}, true),
+		Entry("empty", []statechange.BkSystem{}, false),
+		Entry("bcs is not supported", []statechange.BkSystem{"bcs"}, false),
+		Entry("duplicated", []statechange.BkSystem{"bkci", "bkci"}, false),
 	)
 
 	DescribeTable("SetWorkspaceStateInput validation",
-		func(systems []string, valid bool) {
+		func(systems []statechange.BkSystem, valid bool) {
 			err := binding.Validator.ValidateStruct(serializer.SetWorkspaceStateInput{
-				State: "Disabled", LinkedResources: systems,
+				State: "Disabled", BkSystemResources: systems,
 			})
 			Expect(err == nil).To(Equal(valid))
 		},
-		Entry("without linked resources", nil, true),
-		Entry("with bkmonitor", []string{"bkmonitor"}, true),
-		Entry("with unknown system", []string{"bcs"}, false),
+		Entry("without BK system resources", nil, true),
+		Entry("with bkmonitor", []statechange.BkSystem{"bkmonitor"}, true),
+		Entry("with unknown system", []statechange.BkSystem{"bcs"}, false),
 	)
 })

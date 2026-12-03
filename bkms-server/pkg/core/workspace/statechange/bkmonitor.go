@@ -45,14 +45,14 @@ func newBkmonitorSpace(sys workspace.BkSystems) (platformResource, bool) {
 		sys.BkBCSProjectCode != "" && sys.BkMonitorProjectID != ""
 }
 
-func (s bkmonitorSpace) system() LinkedSystem { return LinkedSystemBKMonitor }
+func (s bkmonitorSpace) system() BkSystem { return BkSystemBKMonitor }
 
 func (s bkmonitorSpace) id() string { return s.spaceID }
 
 // blockedReason 监控平台限制只能启停 bkms 创建的监控空间
-func (s bkmonitorSpace) blockedReason() LinkedResourceBlockedReason {
+func (s bkmonitorSpace) blockedReason() BkSystemResourceBlockedReason {
 	if !strings.HasPrefix(s.bcsProjectCode, bkmonitorapi.BkmsSpaceIDPrefix) {
-		return LinkedResourceUnsupported
+		return BkSystemResourceUnsupported
 	}
 	return ""
 }
@@ -88,15 +88,15 @@ func (s bkmonitorSpace) updateEnabledState(ctx context.Context, enabled bool) er
 func (s bkmonitorSpace) classifyError(err error) platformFailure {
 	var apiErr *bkmonitorapi.APIError
 	if errors.As(err, &apiErr) {
-		reason := LinkedResourceFailureUnknown
+		reason := BkSystemResourceFailureUnknown
 		switch {
 		case apiErr.IsNotFound(), apiErr.HTTPStatus == http.StatusNotFound:
-			reason = LinkedResourceFailureNotFound
+			reason = BkSystemResourceFailureNotFound
 		case apiErr.HTTPStatus == http.StatusTooManyRequests, apiErr.HTTPStatus >= http.StatusInternalServerError:
-			reason = LinkedResourceFailureUnavailable
+			reason = BkSystemResourceFailureUnavailable
 		// 监控接口只做应用鉴权，401/403 说明 BKMS 应用未获授权，用户无法自行处理
 		case apiErr.HTTPStatus == http.StatusUnauthorized, apiErr.HTTPStatus == http.StatusForbidden:
-			reason = LinkedResourceFailureUnknown
+			reason = BkSystemResourceFailureUnknown
 		}
 		return platformFailure{
 			reason:    reason,
@@ -105,11 +105,11 @@ func (s bkmonitorSpace) classifyError(err error) platformFailure {
 		}
 	}
 	if errors.Is(err, bkmonitorapi.ErrSpaceNotFound) {
-		return platformFailure{reason: LinkedResourceFailureNotFound, detail: err.Error()}
+		return platformFailure{reason: BkSystemResourceFailureNotFound, detail: err.Error()}
 	}
 	var netErr net.Error
 	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) {
-		return platformFailure{reason: LinkedResourceFailureUnavailable, detail: err.Error()}
+		return platformFailure{reason: BkSystemResourceFailureUnavailable, detail: err.Error()}
 	}
-	return platformFailure{reason: LinkedResourceFailureUnknown, detail: err.Error()}
+	return platformFailure{reason: BkSystemResourceFailureUnknown, detail: err.Error()}
 }
