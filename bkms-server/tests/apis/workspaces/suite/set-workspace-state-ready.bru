@@ -22,9 +22,9 @@ assert {
 }
 
 tests {
-  test("should enable workspace with its disabled linked resources", () => {
+  test("should enable workspace with its disabled BK system resources", () => {
     expect(res.body.data.state).to.equal("Ready");
-    const bkci = res.body.data.linkedResources.find((p) => p.system === "bkci");
+    const bkci = res.body.data.bkSystemResources.find((p) => p.system === "bkci");
     expect(bkci.success).to.equal(true);
   });
 }

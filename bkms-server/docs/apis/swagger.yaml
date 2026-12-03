@@ -3072,6 +3072,51 @@ definitions:
     required:
     - page
     type: object
+  serializer.BkSystemResourceOutputObj:
+    properties:
+      blockedReason:
+        description: 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）
+        type: string
+      id:
+        description: 资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID
+        type: string
+      name:
+        description: 资源在平台的名称，查询平台失败时为资源 ID
+        type: string
+      origin:
+        description: 来源，可选值：created（随空间创建）、bound（绑定的已有资源）
+        type: string
+      state:
+        description: 平台侧状态，可选值：Ready（启用中）、Disabled（已停用）、Unknown（查询平台失败）
+        type: string
+      system:
+        description: 所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）
+        type: string
+    type: object
+  serializer.BkSystemResourceResultOutputObj:
+    properties:
+      detail:
+        description: 平台返回的原始错误信息，仅用于排查
+        type: string
+      id:
+        description: 资源在平台的 ID
+        type: string
+      name:
+        description: 资源在平台的名称
+        type: string
+      reason:
+        description: 失败原因，可选值：notFound、permission、unavailable、unknown；成功时为空
+        type: string
+      requestID:
+        description: 平台请求 ID
+        type: string
+      success:
+        description: 是否成功
+        type: boolean
+      system:
+        description: 所属平台
+        type: string
+    type: object
   serializer.BkSystemsOutputObj:
     properties:
       bkBCSProjectCode:
@@ -5013,29 +5058,29 @@ definitions:
       enabled:
         type: boolean
     type: object
-  serializer.DisableWorkspaceLinkedResourcesInput:
+  serializer.DisableWorkspaceBkSystemResourcesInput:
     properties:
-      linkedResources:
-        description: 要停用的关联资源所属平台，可选值：bkci、bkmonitor
+      bkSystemResources:
+        description: 要停用的平台资源所属平台，可选值：bkci、bkmonitor
         items:
           type: string
         minItems: 1
         type: array
         uniqueItems: true
     required:
-    - linkedResources
+    - bkSystemResources
     type: object
-  serializer.DisableWorkspaceLinkedResourcesOutput:
+  serializer.DisableWorkspaceBkSystemResourcesOutput:
     properties:
       data:
-        $ref: '#/definitions/serializer.DisableWorkspaceLinkedResourcesOutputObj'
+        $ref: '#/definitions/serializer.DisableWorkspaceBkSystemResourcesOutputObj'
     type: object
-  serializer.DisableWorkspaceLinkedResourcesOutputObj:
+  serializer.DisableWorkspaceBkSystemResourcesOutputObj:
     properties:
-      linkedResources:
-        description: 关联资源停用结果
+      bkSystemResources:
+        description: 平台资源停用结果
         items:
-          $ref: '#/definitions/serializer.LinkedResourceResultOutputObj'
+          $ref: '#/definitions/serializer.BkSystemResourceResultOutputObj'
         type: array
     type: object
   serializer.EdgeReasonOutputObj:
@@ -6886,51 +6931,6 @@ definitions:
         description: 处理器类型：EXEC 或 HTTP
         type: string
     type: object
-  serializer.LinkedResourceOutputObj:
-    properties:
-      blockedReason:
-        description: 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）
-        type: string
-      id:
-        description: 资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID
-        type: string
-      name:
-        description: 资源在平台的名称，查询平台失败时为资源 ID
-        type: string
-      origin:
-        description: 来源，可选值：created（随空间创建）、bound（绑定的已有资源）
-        type: string
-      state:
-        description: 平台侧状态，可选值：Ready（启用中）、Disabled（已停用）、Unknown（查询平台失败）
-        type: string
-      system:
-        description: 所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）
-        type: string
-    type: object
-  serializer.LinkedResourceResultOutputObj:
-    properties:
-      detail:
-        description: 平台返回的原始错误信息，仅用于排查
-        type: string
-      id:
-        description: 资源在平台的 ID
-        type: string
-      name:
-        description: 资源在平台的名称
-        type: string
-      reason:
-        description: 失败原因，可选值：notFound、permission、unavailable、unknown；成功时为空
-        type: string
-      requestID:
-        description: 平台请求 ID
-        type: string
-      success:
-        description: 是否成功
-        type: boolean
-      system:
-        description: 所属平台
-        type: string
-    type: object
   serializer.ListAlertEventsOutput:
     properties:
       count:
@@ -7566,18 +7566,18 @@ definitions:
       data:
         $ref: '#/definitions/serializer.ListUserGroupsOutput'
     type: object
+  serializer.ListWorkspaceBkSystemResourcesOutput:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/serializer.BkSystemResourceOutputObj'
+        type: array
+    type: object
   serializer.ListWorkspaceComponentsOutput:
     properties:
       data:
         items:
           $ref: '#/definitions/serializer.WorkspaceComponentOutputObj'
-        type: array
-    type: object
-  serializer.ListWorkspaceLinkedResourcesOutput:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/serializer.LinkedResourceOutputObj'
         type: array
     type: object
   serializer.ListWorkspaceRoleMemberGroupsOutput:
@@ -10167,10 +10167,10 @@ definitions:
     type: object
   serializer.SetWorkspaceStateInput:
     properties:
-      linkedResources:
+      bkSystemResources:
         description: |-
-          停用空间时一并停用的关联资源所属平台，可选值：bkci、bkmonitor。
-          启用空间时忽略该字段，已停用的关联资源会全部一并启用
+          停用空间时一并停用的平台资源所属平台，可选值：bkci、bkmonitor。
+          启用空间时忽略该字段，已停用的平台资源会全部一并启用
         items:
           type: string
         type: array
@@ -10191,10 +10191,10 @@ definitions:
     type: object
   serializer.SetWorkspaceStateOutputObj:
     properties:
-      linkedResources:
-        description: 本次一并启停的关联资源结果。启用时任一资源启用失败会返回错误，不会返回该结果
+      bkSystemResources:
+        description: 本次一并启停的平台资源结果。启用时任一资源启用失败会返回错误，不会返回该结果
         items:
-          $ref: '#/definitions/serializer.LinkedResourceResultOutputObj'
+          $ref: '#/definitions/serializer.BkSystemResourceResultOutputObj'
         type: array
       state:
         description: 操作后的工作空间状态
@@ -23160,6 +23160,66 @@ paths:
       summary: 通过 ID 或 Name 解析应用
       tags:
       - app
+  /workspaces/{workspaceID}/bk-system-resources:
+    get:
+      operationId: ListWorkspaceBkSystemResources
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.ListWorkspaceBkSystemResourcesOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 获取工作空间的平台资源
+      tags:
+      - workspace
+  /workspaces/{workspaceID}/bk-system-resources/disable:
+    post:
+      consumes:
+      - application/json
+      operationId: DisableWorkspaceBkSystemResources
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      - description: 停用平台资源请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/serializer.DisableWorkspaceBkSystemResourcesInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.DisableWorkspaceBkSystemResourcesOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 停用已停用工作空间的平台资源
+      tags:
+      - workspace
   /workspaces/{workspaceID}/bkci-build-nodes:
     get:
       operationId: ListBkCIBuildNodes
@@ -25102,66 +25162,6 @@ paths:
       - BkUserInfo: []
       - BkUserCredential: []
       summary: 更新工作空间信息
-      tags:
-      - workspace
-  /workspaces/{workspaceID}/linked-resources:
-    get:
-      operationId: ListWorkspaceLinkedResources
-      parameters:
-      - description: 工作空间 ID
-        in: path
-        name: workspaceID
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/serializer.ListWorkspaceLinkedResourcesOutput'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
-      security:
-      - BkUserInfo: []
-      - BkUserCredential: []
-      summary: 获取工作空间的关联资源
-      tags:
-      - workspace
-  /workspaces/{workspaceID}/linked-resources/disable:
-    post:
-      consumes:
-      - application/json
-      operationId: DisableWorkspaceLinkedResources
-      parameters:
-      - description: 工作空间 ID
-        in: path
-        name: workspaceID
-        required: true
-        type: string
-      - description: 停用关联资源请求
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/serializer.DisableWorkspaceLinkedResourcesInput'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/serializer.DisableWorkspaceLinkedResourcesOutput'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
-      security:
-      - BkUserInfo: []
-      - BkUserCredential: []
-      summary: 停用已停用工作空间的关联资源
       tags:
       - workspace
   /workspaces/{workspaceID}/operation-records:

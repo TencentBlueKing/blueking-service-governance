@@ -1,11 +1,11 @@
 meta {
-  name: list-linked-resources-after-disabled
+  name: list-bk-system-resources-after-disabled
   type: http
   seq: 10
 }
 
 get {
-  url: {{serviceURL}}/workspaces/{{imageRegistryWsID}}/linked-resources
+  url: {{serviceURL}}/workspaces/{{imageRegistryWsID}}/bk-system-resources
   body: none
   auth: inherit
 }

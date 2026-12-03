@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/statechange"
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators" // register global validators
 	bkmsreg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
 )
@@ -445,9 +446,9 @@ type AddWorkspaceUserInput struct {
 type SetWorkspaceStateInput struct {
 	// 工作空间状态
 	State string `json:"state" binding:"required,oneof=Ready Disabled"`
-	// 停用空间时一并停用的关联资源所属平台，可选值：bkci、bkmonitor。
-	// 启用空间时忽略该字段，已停用的关联资源会全部一并启用
-	LinkedResources []string `json:"linkedResources" binding:"omitempty,unique,dive,oneof=bkci bkmonitor"`
+	// 停用空间时一并停用的平台资源所属平台，可选值：bkci、bkmonitor。
+	// 启用空间时忽略该字段，已停用的平台资源会全部一并启用
+	BkSystemResources []statechange.BkSystem `json:"bkSystemResources" binding:"omitempty,unique,dive,oneof=bkci bkmonitor" swaggertype:"array,string"`
 }
 
 // SetWorkspaceStateOutput is the JSON response for setting workspace state.
@@ -459,6 +460,6 @@ type SetWorkspaceStateOutput struct {
 type SetWorkspaceStateOutputObj struct {
 	// 操作后的工作空间状态
 	State string `json:"state"`
-	// 本次一并启停的关联资源结果。启用时任一资源启用失败会返回错误，不会返回该结果
-	LinkedResources []LinkedResourceResultOutputObj `json:"linkedResources"`
+	// 本次一并启停的平台资源结果。启用时任一资源启用失败会返回错误，不会返回该结果
+	BkSystemResources []BkSystemResourceResultOutputObj `json:"bkSystemResources"`
 }

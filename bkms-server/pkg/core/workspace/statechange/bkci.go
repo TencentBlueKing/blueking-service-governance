@@ -40,11 +40,11 @@ func newBkciProject(sys workspace.BkSystems) (platformResource, bool) {
 	return bkciProject{code: sys.BkCIProjectID}, sys.BkCIProjectID != ""
 }
 
-func (p bkciProject) system() LinkedSystem { return LinkedSystemBKCI }
+func (p bkciProject) system() BkSystem { return BkSystemBKCI }
 
 func (p bkciProject) id() string { return p.code }
 
-func (p bkciProject) blockedReason() LinkedResourceBlockedReason { return "" }
+func (p bkciProject) blockedReason() BkSystemResourceBlockedReason { return "" }
 
 func (p bkciProject) get(ctx context.Context) (platformResourceInfo, error) {
 	client, err := bkciapi.New(auth.MustGetUser(ctx))
@@ -70,17 +70,18 @@ func (p bkciProject) updateEnabledState(ctx context.Context, enabled bool) error
 	return nil
 }
 
+// classifyError 将 BKCI 返回的错误归类为统一的平台资源失败原因。
 func (p bkciProject) classifyError(err error) platformFailure {
 	var apiErr *bkciapi.APIError
 	if errors.As(err, &apiErr) {
-		reason := LinkedResourceFailureUnknown
+		reason := BkSystemResourceFailureUnknown
 		switch {
 		case apiErr.HTTPStatus == http.StatusUnauthorized, apiErr.HTTPStatus == http.StatusForbidden:
-			reason = LinkedResourceFailurePermission
+			reason = BkSystemResourceFailurePermission
 		case apiErr.HTTPStatus == http.StatusNotFound, apiErr.Status == bkciapi.ProjectNotExistStatus:
-			reason = LinkedResourceFailureNotFound
+			reason = BkSystemResourceFailureNotFound
 		case apiErr.HTTPStatus == http.StatusTooManyRequests, apiErr.HTTPStatus >= http.StatusInternalServerError:
-			reason = LinkedResourceFailureUnavailable
+			reason = BkSystemResourceFailureUnavailable
 		}
 		return platformFailure{
 			reason:    reason,
@@ -89,11 +90,11 @@ func (p bkciProject) classifyError(err error) platformFailure {
 		}
 	}
 	if errors.Is(err, bkciapi.ObjectNotFound) {
-		return platformFailure{reason: LinkedResourceFailureNotFound, detail: err.Error()}
+		return platformFailure{reason: BkSystemResourceFailureNotFound, detail: err.Error()}
 	}
 	var netErr net.Error
 	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) {
-		return platformFailure{reason: LinkedResourceFailureUnavailable, detail: err.Error()}
+		return platformFailure{reason: BkSystemResourceFailureUnavailable, detail: err.Error()}
 	}
-	return platformFailure{reason: LinkedResourceFailureUnknown, detail: err.Error()}
+	return platformFailure{reason: BkSystemResourceFailureUnknown, detail: err.Error()}
 }
