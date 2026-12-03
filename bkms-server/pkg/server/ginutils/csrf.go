@@ -24,6 +24,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 )
 
 // CrossOriginProtection 拒绝跨站页面借用户 cookie 发起的写请求（CSRF）。
@@ -32,7 +33,9 @@ func CrossOriginProtection() gin.HandlerFunc {
 	cop := http.NewCrossOriginProtection()
 	return func(c *gin.Context) {
 		if err := cop.Check(c.Request); err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeNoPermission, err.Error()))
+			bkerrs.AbortWithErr(c, bkerrs.Wrap(
+				err, bkerrs.ErrCodeNoPermission, i18n.Msg("cross-origin write requests are not allowed"),
+			))
 			return
 		}
 		c.Next()

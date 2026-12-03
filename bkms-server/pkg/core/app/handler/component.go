@@ -19,9 +19,8 @@
 package handler
 
 import (
-	"errors"
-
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
@@ -76,15 +75,10 @@ func (h *Handler) CreateAppComponent(c *gin.Context) {
 				component.UsableInWorkspace(app.WorkspaceID),
 				store.TenantWithPlatform(component.BuiltinShared()))
 		if iErr != nil {
-			if errors.Is(iErr, component.ErrComponentDefNotFound) {
-				bkerrs.AbortWithErr(c, bkerrs.Errorf(
-					bkerrs.ErrCodeNotFound,
-					"component def(%s:%s) not found or not usable in workspace(%s)",
-					newComp.Type, newComp.Version, app.WorkspaceID,
-				))
-				return
-			}
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(iErr, bkerrs.ErrCodeInternalServerError, "get component def"))
+			// 定义不存在或在该空间不可用时，由错误出口按 store 类别返回 404
+			bkerrs.AbortWithErr(c, errors.Wrapf(
+				iErr, "get component def %s:%s usable in workspace %s", newComp.Type, newComp.Version, app.WorkspaceID,
+			))
 			return
 		}
 		newComp.Type = def.Name

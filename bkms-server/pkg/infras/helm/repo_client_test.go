@@ -184,6 +184,14 @@ var _ = Describe("Helm repo client", func() {
 			Expect(filepath.Base(chartDir)).To(Equal("demo"))
 		})
 
+		It("should return ErrChartNotFound for a missing chart version", func() {
+			srv := testutil.NewHelmRepoServer("demo", "demo")
+			DeferCleanup(srv.Close)
+
+			_, err := PullChart(ctx, GinkgoT().TempDir(), srv.URL, "", "", "demo", "9.9.9")
+			Expect(errors.Is(err, ErrChartNotFound)).To(BeTrue())
+		})
+
 		It("should block chart urls in index.yaml that point to disallowed hosts", func() {
 			chartHost := testutil.NewHelmRepoServer("demo", "demo")
 			DeferCleanup(chartHost.Close)

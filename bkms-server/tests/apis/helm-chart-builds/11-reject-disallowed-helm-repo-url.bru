@@ -36,7 +36,7 @@ assert {
 tests {
   test("should reject disallowed repoURL at write time", () => {
     expect(res.body.error.code).to.equal("INVALID_ARGUMENT");
-    expect(res.body.error.message).to.contain("address not allowed");
+    expect(res.body.error.message).to.contain("helm repository address is not allowed");
   });
 }
 

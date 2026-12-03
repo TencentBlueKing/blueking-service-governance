@@ -36,6 +36,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	helmdeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/helm"
+	helmapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
@@ -347,10 +348,9 @@ func (h *Handler) GetHelmChartFiles(c *gin.Context) {
 	reader := helmrepo.NewReader(repoConfig)
 	root, err := reader.ReadChartTree(ctx, helmrepo.Version{Name: uriInput.ChartVersion})
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError,
-			"read chart tree for app %s version %s", app.ID, uriInput.ChartVersion,
-		))
+		bkerrs.AbortWithErr(c, errors.Wrapf(
+			err, "read chart tree for app %s version %s", app.ID, uriInput.ChartVersion,
+		), helmapierrs.ChartNotFound)
 		return
 	}
 
@@ -445,7 +445,9 @@ func (h *Handler) GetValuesFile(c *gin.Context) {
 	reader := helmrepo.NewReader(repoConfig)
 	content, err := reader.ReadFile(ctx, helmrepo.Version{Name: uriInput.ChartVersion}, "values.yaml")
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "reading app config file"))
+		bkerrs.AbortWithErr(c, errors.Wrapf(
+			err, "read values.yaml of app %s version %s", app.ID, uriInput.ChartVersion,
+		), helmapierrs.ChartNotFound)
 		return
 	}
 

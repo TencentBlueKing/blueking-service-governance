@@ -21,13 +21,14 @@ package handler
 
 import (
 	"context"
-	"errors"
 	"slices"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
@@ -63,7 +64,7 @@ func (h *Handler) instanceCounts() *component.InstanceCountStore {
 func (h *Handler) validateCompDefWritable(ctx context.Context, defs ...*component.ComponentDef) error {
 	isPlatAdmin, err := platmgtadmin.NewService(h.registry.DB).IsAdmin(ctx, auth.MustGetUser(ctx).ID)
 	if err != nil {
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "check platform administrator permission")
+		return errors.Wrap(err, "check platform administrator permission")
 	}
 	if isPlatAdmin {
 		return nil
@@ -72,10 +73,15 @@ func (h *Handler) validateCompDefWritable(ctx context.Context, defs ...*componen
 	permMgr := perm.NewManager()
 	for _, def := range defs {
 		if def.ScopeType != component.ScopeTypeWorkspace {
-			return bkerrs.New(bkerrs.ErrCodeNoPermission, "only platform administrator can write global component def")
+			return bkerrs.New(
+				bkerrs.ErrCodeNoPermission,
+				i18n.Msg("only platform administrators can create or modify global component definitions"),
+			)
 		}
 		if len(def.ManagedByWorkspaceIDs) == 0 {
-			return bkerrs.New(bkerrs.ErrCodeInvalidRequest, "managedByWorkspaceIDs is required")
+			return bkerrs.New(
+				bkerrs.ErrCodeInvalidRequest, i18n.Msg("workspaces managing the component definition are required"),
+			)
 		}
 		for _, wsID := range lo.Uniq(append(slices.Clone(def.ScopeWorkspaceIDs), def.ManagedByWorkspaceIDs...)) {
 			if err = permMgr.HasEditWorkspacePerm(ctx, wsID); err != nil {

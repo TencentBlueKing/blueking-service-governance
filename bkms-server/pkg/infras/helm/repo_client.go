@@ -43,12 +43,14 @@ import (
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 )
 
-const (
-	repoFetchTimeout = 30 * time.Second
-	repoDialTimeout  = 10 * time.Second
-)
+const repoDialTimeout = 10 * time.Second
 
-var errAddressNotAllowed = errors.New("address not allowed")
+var (
+	// ErrChartNotFound 仓库中不存在指定的 Chart 或版本
+	ErrChartNotFound = errors.New("chart or chart version not found")
+
+	errAddressNotAllowed = errors.New("address not allowed")
+)
 
 // 拉取 Helm 仓库专用的 Transport：不走代理，建连前按解析出的 IP 校验出网策略，
 // 重定向、index.yaml 里指向其它主机的 chart 地址同样会经过这里
@@ -112,7 +114,7 @@ func PullChart(
 	}
 	cv, err := index.Get(chartName, version)
 	if err != nil {
-		return "", errors.Wrapf(err, "finding chart %s version %s", chartName, version)
+		return "", errors.Wrapf(ErrChartNotFound, "chart %s version %s: %v", chartName, version, err)
 	}
 	if len(cv.URLs) == 0 {
 		return "", errors.Errorf("chart %s version %s has no download url", chartName, version)
@@ -166,8 +168,7 @@ func repoGetters(repoURL string) getter.Providers {
 	return getter.Providers{{
 		Schemes: []string{"http", "https"},
 		New: func(opts ...getter.Option) (getter.Getter, error) {
-			opts = append(opts, getter.WithTransport(transport), getter.WithTimeout(repoFetchTimeout))
-			return getter.NewHTTPGetter(opts...)
+			return getter.NewHTTPGetter(append(opts, getter.WithTransport(transport))...)
 		},
 	}}
 }

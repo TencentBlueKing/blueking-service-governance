@@ -20,10 +20,10 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
@@ -69,15 +69,10 @@ func (h *Handler) CreateWorkspaceComponent(c *gin.Context) {
 		Get(ctx, component.ByNameVersion(newComp.Type, newComp.Version),
 			component.UsableInWorkspace(uriInput.WorkspaceID),
 			store.TenantWithPlatform(component.BuiltinShared())); err != nil {
-		if errors.Is(err, component.ErrComponentDefNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound,
-				"component def(%s:%s) not found or not usable in workspace(%s)",
-				newComp.Type, newComp.Version, uriInput.WorkspaceID,
-			))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get component def"))
+		// 定义不存在或在该空间不可用时，由错误出口按 store 类别返回 404
+		bkerrs.AbortWithErr(c, errors.Wrapf(
+			err, "get component def %s:%s usable in workspace %s", newComp.Type, newComp.Version, uriInput.WorkspaceID,
+		))
 		return
 	}
 

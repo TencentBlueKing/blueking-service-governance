@@ -26,6 +26,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
@@ -84,8 +85,8 @@ func (h *Handler) UpdateHelmSpec(c *gin.Context) {
 		existingHelmRepo = app.HelmSpec.HelmSource.HelmRepoConfig
 	}
 	if helmSource.HelmRepoConfig != nil && input.HelmSpec.HelmSource.HelmRepoConfig != nil {
-		if err = validateHelmRepoURL(helmSource.HelmRepoConfig.RepoURL); err != nil {
-			bkerrs.AbortWithErr(c, err)
+		if err = helm.ValidateRepoURL(helmSource.HelmRepoConfig.RepoURL); err != nil {
+			bkerrs.AbortInvalidArg(c, err, i18n.Msg("helm repository address is not allowed"))
 			return
 		}
 		if err = helmSource.HelmRepoConfig.SetUserPass(
@@ -128,14 +129,6 @@ func (h *Handler) UpdateHelmSpec(c *gin.Context) {
 	)
 
 	ginutils.OK(c, serializer.EmptyOutput{})
-}
-
-// validateHelmRepoURL 在写入阶段校验 Helm 仓库地址是否符合出网安全策略
-func validateHelmRepoURL(repoURL string) error {
-	if err := helm.ValidateRepoURL(repoURL); err != nil {
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "invalid helm repoURL")
-	}
-	return nil
 }
 
 // createHelmApp 创建 Helm 类型应用, 包括创建 Values 文件

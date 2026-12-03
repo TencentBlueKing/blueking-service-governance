@@ -33,6 +33,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/cmdb"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
@@ -294,7 +295,7 @@ func (h *Handler) GetWorkspaceImageRegistryCredential(c *gin.Context) {
 		ctx, bkmsreg.ByWorkspaceAndType(ws.ID, ws.ImageRegistryType),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get image registry"))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "get image registry of workspace %s", ws.ID))
 		return
 	}
 
@@ -1054,13 +1055,13 @@ func (h *Handler) DeleteWorkspace(c *gin.Context) {
 func (h *Handler) validateWorkspaceCreatable(ctx context.Context) error {
 	isPlatAdmin, err := platmgtadmin.NewService(h.registry.DB).IsAdmin(ctx, auth.MustGetUser(ctx).ID)
 	if err != nil {
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "check platform administrator permission")
+		return errors.Wrap(err, "check platform administrator permission")
 	}
 	if isPlatAdmin {
 		return nil
 	}
 	if err = perm.NewManager().HasCreateWorkspacePerm(ctx); err != nil {
-		return bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, "check create workspace perm")
+		return bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, i18n.Msg("no permission to create workspaces"))
 	}
 	return nil
 }
