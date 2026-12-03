@@ -1,0 +1,189 @@
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *  http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
+
+import { computed, ref, toValue, watch } from 'vue';
+import type { MaybeRefOrGetter } from 'vue';
+
+import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
+import { EnvService } from '~/api/modules/v1/env';
+import { i18n } from '~/modules/i18n';
+import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+
+import type { PolarisAccessPoint } from '~/@types/polaris-access-point';
+
+/** 未绑定接入点在接口里用空串表示 */
+export const PLATFORM_DEFAULT_ACCESS_POINT_ID = '';
+
+/**
+ * 真实环境接口用 platform 表示平台统一提供北极星（未开启空间自建接入点）。
+ * 它不是一条接入点记录，仅作为哨兵值出现在 env.polarisAccessPointID。
+ */
+export const PLATFORM_ACCESS_POINT_ID = 'platform';
+
+/** bkui Select 把空串当作未选择，下拉框里用这个值代表空串 */
+const PLATFORM_DEFAULT_SELECT_VALUE = '__platform_default__';
+
+export function fromAccessPointSelectValue(value?: string) {
+  return value === PLATFORM_DEFAULT_SELECT_VALUE ? PLATFORM_DEFAULT_ACCESS_POINT_ID : value || '';
+}
+
+export function toAccessPointSelectValue(id?: string) {
+  return id || PLATFORM_DEFAULT_SELECT_VALUE;
+}
+
+/** 北极星环境类型，平台默认北极星固定使用这几个命名空间 */
+export const DEFAULT_POLARIS_NAMESPACES = ['Development', 'Test', 'Pre-release', 'Production'];
+
+interface AccessPointsResult {
+  /** 接口不可用（后端未上线）时为 false */
+  available: boolean;
+  items: PolarisAccessPoint[];
+}
+
+/** 环境接口在接入点上线前不返回该字段，统一按未绑定处理 */
+export function getEnvAccessPointID(env?: null | object) {
+  return (
+    (env as null | undefined | { polarisAccessPointID?: string })?.polarisAccessPointID ||
+    PLATFORM_DEFAULT_ACCESS_POINT_ID
+  );
+}
+
+const cache = new Map<string, Promise<AccessPointsResult>>();
+
+/** 接入点增删改后调用，让其他页面下次读取时拿到新数据 */
+export function invalidatePolarisAccessPoints(workspaceID: string) {
+  cache.delete(workspaceID);
+}
+
+export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<string | undefined>) {
+  const featuresStore = useFrontendFeaturesStore();
+  const list = ref<PolarisAccessPoint[]>([]);
+  const loaded = ref(false);
+  const loading = ref(false);
+  /** 内部版所有环境都用平台默认接入点，社区版由绑定关系统计 */
+  const platformEnvCount = ref(0);
+
+  /** 私有化/社区版：由部署配置的开关决定，开启时空间自建接入点 */
+  const isSpaceMode = computed(() => featuresStore.polarisWorkspaceAccessPoint);
+  /**
+   * 平台默认接入点。社区版没有平台统一北极星，返回空；
+   * 内部版由平台统一提供，真实接口不返回这条记录，前端按部署模式构造。
+   */
+  const platformDefault = computed<PolarisAccessPoint | undefined>(() => {
+    const fromAPI = list.value.find(item => item.isPlatformDefault);
+    if (fromAPI) return fromAPI;
+    if (isSpaceMode.value) return undefined;
+    return {
+      boundClusters: [],
+      consoleURL: import.meta.env.BK_POLARIS_URL || '',
+      enableClientAuth: false,
+      id: PLATFORM_DEFAULT_ACCESS_POINT_ID,
+      isPlatformDefault: true,
+      name: i18n.global.t('平台北极星'),
+      openAPIURL: '',
+      sdkAddresses: [],
+    };
+  });
+  const customAccessPoints = computed(() => list.value.filter(item => !item.isPlatformDefault));
+  const hasCustomAccessPoints = computed(() => customAccessPoints.value.length > 0);
+  /** 是否展示接入点菜单、选择项和列 */
+  const accessPointEnabled = computed(() => isSpaceMode.value || hasCustomAccessPoints.value);
+
+  function getAccessPoint(id?: string) {
+    if (!id) return platformDefault.value;
+    return list.value.find(item => item.id === id);
+  }
+
+  function getAccessPointName(id?: string) {
+    // 未绑定：社区版显示「未绑定」，内部版显示平台默认接入点名称
+    if (!id || id === PLATFORM_ACCESS_POINT_ID) {
+      if (isSpaceMode.value) return i18n.global.t('未绑定');
+      return platformDefault.value?.name || i18n.global.t('平台北极星');
+    }
+    return getAccessPoint(id)?.name || id;
+  }
+
+  async function refresh(force = true) {
+    const id = toValue(workspaceID);
+    // 内部版若已有自建接入点也要能查到（入口按「社区版或已有自建接入点」展示）
+    if (!id) {
+      list.value = [];
+      platformEnvCount.value = 0;
+      loaded.value = true;
+      return list.value;
+    }
+    loading.value = true;
+    try {
+      const [result] = await Promise.all([
+        fetchAccessPoints(id, force),
+        loadPlatformEnvCount(id),
+      ]);
+      list.value = result.items;
+    } finally {
+      loading.value = false;
+      loaded.value = true;
+    }
+    return list.value;
+  }
+
+  /** 内部版没有接入点概念，平台默认接入点覆盖空间内全部环境 */
+  async function loadPlatformEnvCount(id: string) {
+    if (isSpaceMode.value) {
+      platformEnvCount.value = 0;
+      return;
+    }
+    try {
+      const envs = await EnvService.listEnvs({ workspaceID: id }, { interceptorErr: false });
+      platformEnvCount.value = envs?.length || 0;
+    } catch {
+      platformEnvCount.value = 0;
+    }
+  }
+
+  // 开关随部署配置变化时重新加载，避免启动时开关未就绪导致列表空白
+  watch([() => toValue(workspaceID), isSpaceMode], () => refresh(false), { immediate: true });
+
+  return {
+    accessPointEnabled,
+    customAccessPoints,
+    getAccessPoint,
+    getAccessPointName,
+    hasCustomAccessPoints,
+    isSpaceMode,
+    list,
+    loaded,
+    loading,
+    platformDefault,
+    platformEnvCount,
+    refresh,
+  };
+}
+
+function fetchAccessPoints(workspaceID: string, force = false) {
+  let request = cache.get(workspaceID);
+  if (force || !request) {
+    request = PolarisAccessPointService.listAccessPoints({ workspaceID }, { interceptorErr: false })
+      .then(items => ({ available: true, items }))
+      .catch(() => {
+        cache.delete(workspaceID);
+        return { available: false, items: [] };
+      });
+    cache.set(workspaceID, request);
+  }
+  return request;
+}

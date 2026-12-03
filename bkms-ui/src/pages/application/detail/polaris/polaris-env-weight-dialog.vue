@@ -142,7 +142,7 @@
           </p>
         </div>
       </Form.FormItem>
-      <Form.FormItem>
+      <Form.FormItem v-if="!isSpaceMode">
         <template #label>
           <span>{{ $t('动态权重') }}</span>
         </template>
@@ -193,6 +193,8 @@
   import DividerHeader from '~/components/divider-header.vue';
   import FormPrefix from '~/components/form-prefix.vue';
   import { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
+  import usePolarisAccessPoints from '~/composables/use-polaris-access-points';
+  import { useSpaceStore } from '~/stores/space';
 
   interface Props {
     deployed: boolean;
@@ -218,6 +220,10 @@
   const emit = defineEmits<{
     (e: 'confirm', payload: { dynamicWeight?: boolean; weight: number }): void;
   }>();
+
+  const spaceStore = useSpaceStore();
+  /** 空间自建接入点没有权重因子，也就没有动态权重 */
+  const { isSpaceMode } = usePolarisAccessPoints(() => spaceStore.currentSpace);
 
   const draftWeight = ref('0');
   const draftDynamicWeight = ref(false);

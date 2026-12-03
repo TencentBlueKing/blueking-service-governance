@@ -23,7 +23,8 @@ import { isEqual } from 'lodash-es';
 import { PolarisConfigService } from '~/api/modules/v1';
 import { PLATFORM_WEIGHT_FACTOR_CONFIG } from '~/common/const';
 
-import type { GetImportedPolarisServiceRequest, ImportedPolarisServiceOutput } from '~/@types/v1/polaris-config';
+import type { GetImportedPolarisServiceInputWithAccessPoint } from '~/@types/polaris-config-access-point';
+import type { ImportedPolarisServiceOutput } from '~/@types/v1/polaris-config';
 
 /** save 结果：saved 成功；busy 重复提交；cancelled 取消或失效；failed 失败；其余表示需先补连通测试、处理差异或重新确认。 */
 export type SaveResult =
@@ -55,7 +56,7 @@ interface ImportedPolarisOptions {
   /** 仅引入现有服务时走连通测试与远端更新流程。 */
   imported: () => boolean;
   /** 最新连接字段；任一字段变化都使测试结果与处理选择失效。 */
-  target: () => GetImportedPolarisServiceRequest;
+  target: () => GetImportedPolarisServiceInputWithAccessPoint & { appID: string };
 }
 
 /** 关闭时只比对开关；开启时完整比对公式，忽略 JSON 字段顺序。 */
@@ -159,7 +160,7 @@ export function useImportedPolaris(options: ImportedPolarisOptions) {
   }
 
   /** 连通测试与 metadata 读取共用；错误交由页面展示，不触发公共错误弹窗。 */
-  async function readRemote(target: GetImportedPolarisServiceRequest) {
+  async function readRemote(target: GetImportedPolarisServiceInputWithAccessPoint & { appID: string }) {
     // 此接口返回顶层 service，默认拦截器只取 data，需读取完整响应。
     const result = await PolarisConfigService.getImportedPolarisService(target, {
       interceptorErr: false,

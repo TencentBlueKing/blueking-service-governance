@@ -209,6 +209,19 @@
           </template>
         </TableColumn>
         <TableColumn
+          v-if="accessPointEnabled"
+          field="polarisAccessPointID"
+          :label="$t('北极星接入点')"
+          :min-width="160"
+          show-overflow="tooltip"
+        >
+          <template #default="{ row }: { row: EnvOutput }">
+            <span :class="isSpaceMode && !getEnvAccessPointID(row) ? 'bkms-text-secondary' : ''">
+              {{ getAccessPointName(getEnvAccessPointID(row)) }}
+            </span>
+          </template>
+        </TableColumn>
+        <TableColumn
           field="appIDs"
           :label="$t('应用')"
           show-overflow="tooltip"
@@ -252,6 +265,7 @@
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
   import { envDetailLocation, envTypeTagClassMap } from '~/composables/use-env-manager';
+  import usePolarisAccessPoints, { getEnvAccessPointID } from '~/composables/use-polaris-access-points';
   import { useTableSearchSelect } from '~/composables/use-search';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
@@ -275,6 +289,9 @@
   const router = useRouter();
   const route = useRoute();
   const spaceStore = useSpaceStore();
+  const { accessPointEnabled, getAccessPointName, isSpaceMode } = usePolarisAccessPoints(
+    () => spaceStore.currentSpace,
+  );
   const { createPlaceholder } = useSearchPlaceholder();
   const envDetailStore = useEnvDetailStore();
 

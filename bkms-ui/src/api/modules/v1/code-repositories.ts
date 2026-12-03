@@ -12,7 +12,7 @@ export const CodeRepositoriesService = {
   /**
    * 测试代码库连通性
    *
-   * 校验能否访问仓库，不保存代码库
+   * 校验能否访问仓库，不保存代码库；仅支持 bare_git 代码源
    *
    * @method POST
    * @path /workspaces/{workspaceID}/code-repositories/connectivity-test
@@ -29,7 +29,7 @@ export const CodeRepositoriesService = {
   /**
    * 查询代码库分支或 Tag
    *
-   * 查询未保存代码库的分支或 Tag，已保存的使用 bkci-repositories/branches、tags
+   * 查询未保存代码库的分支或 Tag，仅支持 bare_git 代码源；已保存的使用 bkci-repositories/branches、tags
    *
    * @method POST
    * @path /workspaces/{workspaceID}/code-repositories/refs

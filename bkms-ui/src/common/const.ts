@@ -93,6 +93,8 @@ export const DOC_LINKS = {
   POLARIS_HEARTBEAT: '/p/342857543#%E4%B8%8A%E6%8A%A5%E5%BF%83%E8%B7%B3',
   // 北极星动态权重
   POLARIS_DYNAMIC_WEIGHT: '/p/4037433105',
+  // 接入腾讯云北极星（文档中心尚未发布，发布后替换为正式页面）
+  POLARIS_ACCESS_POINT: '/p/polaris-access-point',
   // 北极星实例注册生命周期
   POLARIS_INSTANCE_LIFECYCLE: '/p/4034655971',
   // HostPort 详细文档

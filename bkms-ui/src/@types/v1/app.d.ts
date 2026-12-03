@@ -378,13 +378,17 @@ export interface RepoBuildConfigInput {
    */
   imageBuildMode?: "platform" | "repositoryDockerfile";
   /**
+   * 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
+   */
+  password?: string;
+  /**
    * PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile 是流水线内部中间产物
    */
   platformBuildConfig?: PlatformBuildConfigInput;
   /**
-   * 蓝盾侧仓库别名
+   * 代码库别名，仅 bkci_git 代码源使用
    */
-  repoAlias: string;
+  repoAlias?: string;
   /**
    * 代码仓库地址
    */
@@ -394,9 +398,13 @@ export interface RepoBuildConfigInput {
    */
   sourceDir?: string;
   /**
-   * 代码仓库类型：TGit 或 GitHub
+   * 代码源名称，取值见前端开关 sourceProviders
    */
-  type: "TGit" | "GitHub";
+  type: string;
+  /**
+   * 仓库账号，仅 bare_git 代码源使用，公开仓库不填
+   */
+  username?: string;
 }
 
 export interface PlatformBuildConfigInput {
@@ -567,9 +575,13 @@ export interface BCSRepoConfigInput {
 
 export interface HelmGitRepoConfigInput {
   /**
-   * 代码库别名
+   * 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
    */
-  repoAlias: string;
+  password?: string;
+  /**
+   * 代码库别名，仅 bkci_git 代码源使用
+   */
+  repoAlias?: string;
   /**
    * 代码库地址
    */
@@ -583,9 +595,13 @@ export interface HelmGitRepoConfigInput {
    */
   sourceDir: string;
   /**
-   * 代码库类型
+   * 代码源名称，取值见前端开关 sourceProviders
    */
-  type: "TGit" | "GitHub";
+  type: string;
+  /**
+   * 仓库账号，仅 bare_git 代码源使用，公开仓库不填
+   */
+  username?: string;
 }
 
 export interface HelmRepoConfigInput {

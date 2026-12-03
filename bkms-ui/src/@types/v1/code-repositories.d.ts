@@ -27,7 +27,7 @@ export interface ConnectivityTestInput {
    */
   repoAlias?: string;
   /**
-   * 仓库 HTTP(S) 地址
+   * 仓库 HTTP(S) 地址，以 .git 结尾
    */
   repoURL: string;
   /**
@@ -65,7 +65,7 @@ export interface ListRefsInput {
    */
   repoAlias?: string;
   /**
-   * 仓库 HTTP(S) 地址
+   * 仓库 HTTP(S) 地址，以 .git 结尾
    */
   repoURL: string;
   /**
