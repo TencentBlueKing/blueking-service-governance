@@ -33170,16 +33170,16 @@ const docTemplate = `{
         "serializer.ListCodeRepositoriesData": {
             "type": "object",
             "properties": {
-                "items": {
-                    "description": "Items 当前页的代码库",
+                "count": {
+                    "description": "Count 过滤后的总条数",
+                    "type": "integer"
+                },
+                "results": {
+                    "description": "Results 当前页的代码库",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/serializer.CodeRepositoryOutput"
                     }
-                },
-                "total": {
-                    "description": "Total 过滤后的总条数",
-                    "type": "integer"
                 }
             }
         },

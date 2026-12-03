@@ -172,10 +172,10 @@ type CodeRepositoryOutput struct {
 
 // ListCodeRepositoriesData 代码库列表
 type ListCodeRepositoriesData struct {
-	// Total 过滤后的总条数
-	Total int `json:"total"`
-	// Items 当前页的代码库
-	Items []*CodeRepositoryOutput `json:"items"`
+	// Count 过滤后的总条数
+	Count int64 `json:"count"`
+	// Results 当前页的代码库
+	Results []*CodeRepositoryOutput `json:"results"`
 }
 
 // ListCodeRepositoriesOutput 列出代码库响应
@@ -203,6 +203,6 @@ func NewListCodeRepositoriesOutput(result *coderepo.ListResult) *ListCodeReposit
 		return out
 	})
 	return &ListCodeRepositoriesOutput{
-		Data: &ListCodeRepositoriesData{Total: result.Total, Items: items},
+		Data: &ListCodeRepositoriesData{Count: int64(result.Total), Results: items},
 	}
 }

@@ -111,7 +111,7 @@ var _ = Describe("CodeRepo Handler", func() {
 		It("lists an empty workspace and checks the view permission", func() {
 			rec := get("/workspaces/ws-1/code-repositories?page=1&pageSize=10")
 			Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
-			Expect(rec.Body.String()).To(ContainSubstring(`"total":0`))
+			Expect(rec.Body.String()).To(ContainSubstring(`"count":0`))
 			Expect(permType).To(Equal(ginperm.TypeView))
 		})
 
