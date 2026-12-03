@@ -42,7 +42,7 @@ handler 用 `bkerrs` 决定**错误码**与**给用户看的文案**；`bkerrs.E
 用户文案不要写成开发者上下文那样的半句话：
 
 ```go
-// ✗ 英文下用户看到 "parse version ID: the provided hex string is not a valid ObjectID"，中文下只能显示默认文案"请求参数不合法"
+// ✗ 英文下用户看到 "parse version ID: the provided hex string is not a valid ObjectID"，中文下看到"请求参数不合法：parse version ID: the provided hex string is not a valid ObjectID"
 bkerrs.AbortInvalidArg(c, err, "parse version ID")
 
 // ✓ 用户看到"版本 ID 不合法"，完整错误链仍在错误详情中
@@ -110,8 +110,8 @@ bkerrs.AbortWithErr(c, errors.Wrap(err, "update cfg switch"),
 
 ## 错误出口的行为
 
-- **文案**：内部错误一律返回通用文案。其他错误翻译最外层 `bkerrs.Error` 的原文；没有译文时，中文使用错误码的默认文案，
-  英文沿用完整的错误信息
+- **文案**：内部错误一律返回通用文案。其他错误翻译最外层 `bkerrs.Error` 的原文；没有译文时，中文返回"错误码的默认文案：完整的错误信息"
+  （如"请求不符合业务规则：create app: app foo already exists"），英文沿用完整的错误信息
 - **详情**：`details[].message` 只给开发者看，不翻译，不要用 `i18n.Msg` 标记；前端只按 `details[].code` 判断错误类型，展示用顶层 `message`。
   返回翻译后的文案或默认文案时，完整的错误信息追加为最后一条详情（`code` 为错误码本身），便于排查；已有详情保持在前，前端按 `details[0]` 取值不受影响
 - **日志**：内部错误记录 Error 日志；由 store 类别自动转换的 404 记录 Warn 日志，便于发现漏映射的内部查询

@@ -86,10 +86,12 @@ var _ = Describe("Gin error handling", func() {
 			err = Wrap(inner, ErrCodeInvalidRequest, "untranslated outer")
 		})
 
-		It("should fall back to the default message of the error code instead of translating inner bk errors", func() {
+		It("should combine the default message of the error code with the full error message", func() {
 			out := request(err, "zh")
 
-			Expect(out.Error.Message).To(Equal("请求不符合业务规则"))
+			Expect(out.Error.Message).To(Equal(
+				"请求不符合业务规则：untranslated outer: environment has 2 deployed apps, cannot delete",
+			))
 			Expect(out.Error.Details).To(HaveLen(1))
 			Expect(out.Error.Details[0]["code"]).To(Equal(string(ErrCodeInvalidRequest)))
 			Expect(out.Error.Details[0]["message"]).To(Equal(
@@ -101,7 +103,7 @@ var _ = Describe("Gin error handling", func() {
 			withDetail := New(ErrCodeNoPermission, "untranslated outer").SetDetails(NewDetail("BIZ_CODE", "biz"))
 			out := request(withDetail, "zh")
 
-			Expect(out.Error.Message).To(Equal("无权限执行该操作"))
+			Expect(out.Error.Message).To(Equal("无权限执行该操作：untranslated outer"))
 			Expect(out.Error.Details).To(HaveLen(2))
 			Expect(out.Error.Details[0]["code"]).To(Equal("BIZ_CODE"))
 			Expect(out.Error.Details[1]["message"]).To(Equal("untranslated outer"))

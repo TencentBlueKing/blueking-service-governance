@@ -57,7 +57,7 @@ bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create default env")
 ```
 
 - `i18n.Msg` 是 `string` 的类型别名，`i18n.Msg("...")` 仍是字符串常量，`go vet` 照常检查格式串与参数
-- 未标记的原文没有译文，中文下使用错误码的默认文案，完整错误信息放入详情（见 [`bkerrs` 错误出口](../bkerrs/README.md#错误出口)）
+- 未标记的原文没有译文，中文下返回"错误码的默认文案：完整的错误信息"，完整错误信息放入详情（见 [`bkerrs` 错误出口](../bkerrs/README.md#错误出口)）
 - 本包的 `usage_test.go` 检查 `.po` 中每条已翻译的原文都仍被代码引用
 
 ## 谁来翻译

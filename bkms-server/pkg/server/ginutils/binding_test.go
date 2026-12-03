@@ -123,11 +123,11 @@ var _ = Describe("Bind", func() {
 		Expect(e.Message).To(Equal("参数 id 不符合校验规则：gt=0"))
 	})
 
-	DescribeTable("should fall back to the generic message when the field cannot be located",
+	DescribeTable("should fall back to the generic message with the error chain when the field cannot be located",
 		func(id, body, context string) {
 			e := request(id, body, "zh")
 
-			Expect(e.Message).To(Equal("请求参数不合法"))
+			Expect(e.Message).To(HavePrefix("请求参数不合法：" + context))
 			Expect(detailMessages(e)).To(BeEmpty())
 			Expect(e.Details[len(e.Details)-1]["message"]).To(ContainSubstring(context))
 		},
