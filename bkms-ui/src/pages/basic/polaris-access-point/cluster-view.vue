@@ -20,7 +20,6 @@
   <div class="overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
     <Skeleton
       :loading="loading"
-      :once="false"
       theme="gray"
     >
       <template #loading>
