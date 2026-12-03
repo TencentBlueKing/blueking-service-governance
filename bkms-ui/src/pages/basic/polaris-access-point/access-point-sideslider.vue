@@ -36,105 +36,69 @@
       class="flex h-full flex-col"
       :inert="saving"
     >
-      <div class="sticky top-0 z-[2] flex h-[48px] shrink-0 items-center border-b border-solid border-bkms-line-default bkms-bg-card px-[24px]">
-        <Steps
-          class="mx-auto w-full max-w-[420px]"
-          controllable
-          :cur-step="step"
-          line-type="solid"
-          :steps="stepList"
-          @click="handleStepClick"
-        />
-      </div>
+      <Steps
+        class="mx-auto w-full max-w-[420px]"
+        controllable
+        :cur-step="step"
+        line-type="solid"
+        :steps="stepList"
+        @click="handleStepClick"
+      />
       <div class="p-[24px]">
-      <Alert
-        v-show="step === 1"
-        class="mb-[16px]"
-        theme="info"
-      >
-        <template #title>
-          {{ $t('接入前需要在腾讯云准备好北极星实例的访问地址、放通网络，并为 bkms 创建 Token。') }}
-          <a
-            class="ml-[4px] inline-flex items-center bkms-text-brand"
-            :href="accessDocURL"
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            {{ $t('查看接入文档') }}
-            <Share class="ml-[2px]" />
-          </a>
-        </template>
-      </Alert>
-      <Form
-        ref="formRef"
-        form-type="vertical"
-        :model="formModel"
-        :rules="rules"
-      >
-        <div v-show="step === 1">
-          <ToggleCard
-            class="mb-[24px]"
-            :name="$t('基本信息')"
-            type="normal"
-          >
-            <Form.FormItem
-              :label="$t('名称')"
-              property="name"
-              required
+        <Alert
+          v-show="step === 1"
+          class="mb-[16px]"
+          theme="info"
+        >
+          <template #title>
+            {{ $t('接入前需要在腾讯云准备好北极星实例的访问地址、放通网络，并为 bkms 创建 Token。') }}
+            <!-- <a
+              class="ml-[4px] inline-flex items-center bkms-text-brand"
+              :href="accessDocURL"
+              rel="noopener noreferrer"
+              target="_blank"
             >
-              <Input
-                v-model.trim="formModel.name"
-                :maxlength="32"
-                :placeholder="$t('如：腾讯云北极星-广州，空间内唯一')"
-              />
-            </Form.FormItem>
-            <Form.FormItem
-              class="!mb-0"
-              :label="$t('控制台访问地址')"
-              property="consoleURL"
-              required
+              {{ $t('查看接入文档') }}
+              <Share class="ml-[2px]" />
+            </a> -->
+          </template>
+        </Alert>
+        <Form
+          ref="formRef"
+          form-type="vertical"
+          :model="formModel"
+          :rules="rules"
+        >
+          <div v-show="step === 1">
+            <ToggleCard
+              class="mb-[24px]"
+              :name="$t('基本信息')"
+              type="normal"
             >
-              <Input
-                v-model.trim="formModel.consoleURL"
-                clearable
-                :placeholder="$t('如：186.10.10.10')"
-              />
-              <div class="mt-[4px] text-[12px] leading-[20px] bkms-text-secondary">
-                {{ $t('可在腾讯云-北极星-实例信息页面查看。') }}
-                <a
-                  class="ml-[4px] inline-flex items-center gap-[4px] bkms-text-brand"
-                  :href="instanceInfoDocURL"
-                  rel="noopener noreferrer"
-                  target="_blank"
-                  @click.stop
-                >
-                  <Share />
-                  {{ $t('查看文档') }}
-                </a>
-              </div>
-            </Form.FormItem>
-          </ToggleCard>
-
-          <ToggleCard
-            class="mb-[24px]"
-            :name="$t('连接信息')"
-            type="normal"
-          >
-            <div ref="connectionBlockRef">
               <Form.FormItem
-                :label="$t('客户端访问地址')"
-                property="serverHosts"
+                :label="$t('名称')"
+                property="name"
                 required
               >
-                <RepeatableTagInput
-                  v-model="formModel.serverHosts"
-                  :create-tag-validator="acceptClientHost"
-                  :placeholder="$t('输入 IP 或域名，不带端口，回车添加')"
-                  :tag-tpl="renderClientHostTag"
-                  with-validate
+                <Input
+                  v-model.trim="formModel.name"
+                  :maxlength="32"
+                  :placeholder="$t('如：腾讯云北极星-广州，空间内唯一')"
+                />
+              </Form.FormItem>
+              <Form.FormItem
+                class="!mb-0"
+                :label="$t('控制台访问地址')"
+                property="consoleURL"
+                required
+              >
+                <Input
+                  v-model.trim="formModel.consoleURL"
+                  clearable
+                  :placeholder="$t('如：186.10.10.10')"
                 />
                 <div class="mt-[4px] text-[12px] leading-[20px] bkms-text-secondary">
-                  {{ $t('可在腾讯云-北极星-实例信息页面查看，建议填写内网地址。') }}
+                  {{ $t('可在腾讯云-北极星-实例信息页面查看。') }}
                   <a
                     class="ml-[4px] inline-flex items-center gap-[4px] bkms-text-brand"
                     :href="instanceInfoDocURL"
@@ -147,282 +111,314 @@
                   </a>
                 </div>
               </Form.FormItem>
-              <Form.FormItem
-                class="!mb-[16px]"
-                :label="$t('Token')"
-                property="accessToken"
-                :required="!isEditMode || tokenChanged"
-              >
-                <Input
-                  v-model.trim="formModel.accessToken"
-                  :class="{ 'token-changed': tokenChanged }"
-                  :placeholder="$t('北极星控制台「用户」或「用户组」的 Token，需有所用命名空间的读写权限')"
-                  type="password"
-                  @focus="handleTokenFocus"
-                >
-                  <template
-                    v-if="tokenChanged"
-                    #suffix
-                  >
-                    <div class="flex items-center pr-[8px]">
-                      <i
-                        v-bk-tooltips="$t('恢复')"
-                        class="bkms-icon bkms-icon-redo cursor-pointer text-[16px] bkms-text-secondary hover:bkms-text-brand"
-                        @click.stop.prevent="restoreToken"
-                        @mousedown.stop.prevent
-                      />
-                    </div>
-                  </template>
-                </Input>
-                <!-- 有内容时才提示已修改；清空后只留表单「Token 不能为空」，两条不叠在一起 -->
-                <div
-                  v-if="tokenChanged && formModel.accessToken"
-                  class="mt-[4px] text-[12px] leading-[20px] text-bkms-warning-2"
-                >
-                  {{ $t('Token 已修改，保存后生效') }}
-                </div>
-              </Form.FormItem>
-              <Button
-                :loading="testStatus === 'loading'"
-                outline
-                theme="primary"
-                @click="handleTest"
-              >
-                {{ $t('连通测试') }}
-              </Button>
-              <p
-                v-if="testRequired && testStatus !== 'success'"
-                class="mt-[4px] text-[12px] text-bkms-danger-2"
-              >
-                {{ $t('连通测试通过后才能进入下一步') }}
-              </p>
-              <Alert
-                v-if="testStatus === 'success' || testStatus === 'error'"
-                class="mt-[8px]"
-                :class="{ 'connectivity-result': testStatus === 'success' }"
-                :theme="testStatus === 'success' ? 'success' : 'error'"
-              >
-                <template #title>
-                  <div
-                    v-if="testStatus === 'success'"
-                    class="leading-[22px]"
-                  >
-                    <div class="font-bold">{{ $t('连接成功，北极星版本 {0}', [testResult?.version || '--']) }}</div>
-                    <div class="bkms-text-body">
-                      {{ $t('命名空间') }}：{{ testResult?.namespaces.join('、') || '--' }}
-                    </div>
-                    <div class="bkms-text-body">
-                      <ClientAuthHint :enabled="clientAuthEnabled" />
-                    </div>
-                  </div>
-                  <template v-else>
-                    <div>{{ $t('连接失败') }}：{{ testResult?.message || $t('请求异常') }}</div>
-                    <div
-                      v-if="failureHint"
-                      class="mt-[4px] bkms-text-body"
-                    >
-                      {{ failureHint }}
-                    </div>
-                  </template>
-                </template>
-              </Alert>
-            </div>
-          </ToggleCard>
-          <ToggleCard
-            :name="$t('绑定集群')"
-            type="normal"
-          >
-            <Alert
-              class="mb-[12px]"
-              theme="warning"
-              :title="$t('绑定后，该集群现有和新建的环境都会连到这一套北极星，且一个集群只能绑定一个接入点。')"
-            />
-            <div
-              v-bkloading="{ loading: clusterLoading, size: 'small' }"
-              class="text-[12px] leading-[20px]"
+            </ToggleCard>
+
+            <ToggleCard
+              class="mb-[24px]"
+              :name="$t('连接信息')"
+              type="normal"
             >
-              <Popover
-                v-if="clusters.length"
-                ext-cls="!p-0"
-                placement="bottom-start"
-                theme="light"
-                trigger="click"
-                :width="520"
-              >
-                <button
-                  class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-[12px] bkms-text-brand hover:text-bkms-brand-3"
-                  type="button"
+              <div ref="connectionBlockRef">
+                <Form.FormItem
+                  :label="$t('客户端访问地址')"
+                  property="serverHosts"
+                  required
                 >
-                  <i class="bkms-icon bkms-icon-plus-circle-shape mr-[4px] text-[14px]"></i>
-                  {{ $t('添加集群') }}
-                </button>
-                <template #content>
-                  <div
-                    class="flex max-h-[360px] flex-col text-[12px] leading-[20px]"
-                    @click.stop
+                  <RepeatableTagInput
+                    v-model="formModel.serverHosts"
+                    :create-tag-validator="acceptClientHost"
+                    :placeholder="$t('输入 IP 或域名，不带端口，回车添加')"
+                    :tag-tpl="renderClientHostTag"
+                    with-validate
+                  />
+                  <div class="mt-[4px] text-[12px] leading-[20px] bkms-text-secondary">
+                    {{ $t('可在腾讯云-北极星-实例信息页面查看，建议填写内网地址。') }}
+                    <a
+                      class="ml-[4px] inline-flex items-center gap-[4px] bkms-text-brand"
+                      :href="instanceInfoDocURL"
+                      rel="noopener noreferrer"
+                      target="_blank"
+                      @click.stop
+                    >
+                      <Share />
+                      {{ $t('查看文档') }}
+                    </a>
+                  </div>
+                </Form.FormItem>
+                <Form.FormItem
+                  class="!mb-[16px] !has-[.bk-form-error]:mb-[32px]"
+                  :label="$t('Token')"
+                  property="accessToken"
+                  :required="!isEditMode || tokenChanged"
+                >
+                  <Input
+                    v-model.trim="formModel.accessToken"
+                    :class="{ 'token-changed': tokenChanged }"
+                    :placeholder="$t('北极星控制台「用户」或「用户组」的 Token，需有所用命名空间的读写权限')"
+                    type="password"
+                    @focus="handleTokenFocus"
                   >
-                    <div class="shrink-0 border-b border-solid border-bkms-line-light px-[12px] py-[8px]">
-                      <Input
-                        v-model.trim="pickerKeyword"
-                        clearable
-                        :placeholder="$t('搜索集群 ID、集群名称、环境')"
-                        type="search"
-                      />
-                    </div>
-                    <div class="min-h-0 flex-1 overflow-auto">
-                      <div
-                        v-if="!clusters.length"
-                        class="px-[12px] py-[10px] bkms-text-secondary"
-                      >
-                        {{ $t('没有可添加的集群') }}
-                      </div>
-                      <TableException
-                        v-else-if="!pickerClusters.length && pickerKeyword"
-                        type="search"
-                        @clear="pickerKeyword = ''"
-                      />
-                      <div
-                        v-else-if="!pickerClusters.length"
-                        class="px-[12px] py-[10px] bkms-text-secondary"
-                      >
-                        {{ $t('没有符合条件的集群') }}
-                      </div>
-                      <div
-                        v-for="cluster in pickerClusters"
-                        :key="cluster.clusterID"
-                        v-bk-tooltips="{
-                          content: getClusterDisabledReason(cluster),
-                          disabled: !isPickerDisabled(cluster),
-                          placement: 'right',
-                          width: 360,
-                        }"
-                        class="flex items-start px-[12px] py-[10px]"
-                        :class="
-                          isPickerDisabled(cluster)
-                            ? 'cursor-not-allowed'
-                            : 'cursor-pointer hover:bg-bkms-neutral-7'
-                        "
-                        @click="handleTogglePickerCluster(cluster)"
-                      >
-                        <Checkbox
-                          class="pointer-events-none mr-[8px] mt-[2px] shrink-0"
-                          :disabled="isPickerDisabled(cluster)"
-                          :model-value="formModel.clusterIDs.includes(cluster.clusterID)"
+                    <template
+                      v-if="tokenChanged"
+                      #suffix
+                    >
+                      <div class="flex items-center pr-[8px]">
+                        <i
+                          v-bk-tooltips="$t('恢复')"
+                          class="bkms-icon bkms-icon-redo cursor-pointer text-[16px] bkms-text-secondary hover:bkms-text-brand"
+                          @click.stop.prevent="restoreToken"
+                          @mousedown.stop.prevent
                         />
-                        <div class="min-w-0 flex-1">
-                          <div class="flex items-center">
-                            <span
-                              class="min-w-0 truncate"
-                              :class="isPickerDisabled(cluster) ? 'bkms-text-disabled' : 'bkms-text-title'"
+                      </div>
+                    </template>
+                  </Input>
+                  <!-- 有内容时才提示已修改；清空后只留表单「Token 不能为空」，两条不叠在一起 -->
+                  <div
+                    v-if="tokenChanged && formModel.accessToken"
+                    class="mt-[4px] text-[12px] leading-[20px] text-bkms-warning-2"
+                  >
+                    {{ $t('Token 已修改，保存后生效') }}
+                  </div>
+                </Form.FormItem>
+                <Button
+                  :loading="testStatus === 'loading'"
+                  outline
+                  theme="primary"
+                  @click="handleTest"
+                >
+                  {{ $t('连通测试') }}
+                </Button>
+                <p
+                  v-if="testRequired && testStatus !== 'success'"
+                  class="mt-[4px] text-[12px] text-bkms-danger-2"
+                >
+                  {{ $t('连通测试通过后才能进入下一步') }}
+                </p>
+                <Alert
+                  v-if="testStatus === 'success' || testStatus === 'error'"
+                  class="mt-[8px]"
+                  :class="{ 'connectivity-result': testStatus === 'success' }"
+                  :theme="testStatus === 'success' ? 'success' : 'error'"
+                >
+                  <template #title>
+                    <div
+                      v-if="testStatus === 'success'"
+                      class="leading-[22px]"
+                    >
+                      <div class="font-bold">{{ $t('连接成功，北极星版本 {0}', [testResult?.version || '--']) }}</div>
+                      <div class="bkms-text-body">
+                        {{ $t('命名空间') }}：{{ testResult?.namespaces.join('、') || '--' }}
+                      </div>
+                      <div class="bkms-text-body">
+                        <ClientAuthHint :enabled="clientAuthEnabled" />
+                      </div>
+                    </div>
+                    <template v-else>
+                      <div>{{ $t('连接失败') }}：{{ testResult?.message || $t('请求异常') }}</div>
+                      <div
+                        v-if="failureHint"
+                        class="mt-[4px] bkms-text-body"
+                      >
+                        {{ failureHint }}
+                      </div>
+                    </template>
+                  </template>
+                </Alert>
+              </div>
+            </ToggleCard>
+            <ToggleCard
+              :name="$t('绑定集群')"
+              type="normal"
+            >
+              <Alert
+                class="mb-[12px]"
+                theme="warning"
+                :title="$t('绑定后，该集群现有和新建的环境都会连到这一套北极星，且一个集群只能绑定一个接入点。')"
+              />
+              <div
+                v-bkloading="{ loading: clusterLoading, size: 'small' }"
+                class="text-[12px] leading-[20px]"
+              >
+                <Popover
+                  v-if="clusters.length"
+                  ext-cls="!p-0"
+                  placement="bottom-start"
+                  theme="light"
+                  trigger="click"
+                  :width="520"
+                >
+                  <button
+                    class="inline-flex cursor-pointer items-center border-0 bg-transparent p-0 text-[12px] bkms-text-brand hover:text-bkms-brand-3"
+                    type="button"
+                  >
+                    <i class="bkms-icon bkms-icon-plus-circle-shape mr-[4px] text-[14px]"></i>
+                    {{ $t('添加集群') }}
+                  </button>
+                  <template #content>
+                    <div
+                      class="flex max-h-[360px] flex-col text-[12px] leading-[20px]"
+                      @click.stop
+                    >
+                      <div class="shrink-0 border-b border-solid border-bkms-line-light px-[12px] py-[8px]">
+                        <Input
+                          v-model.trim="pickerKeyword"
+                          clearable
+                          :placeholder="$t('搜索集群 ID、集群名称、环境')"
+                          type="search"
+                        />
+                      </div>
+                      <div class="min-h-0 flex-1 overflow-auto">
+                        <div
+                          v-if="!clusters.length"
+                          class="px-[12px] py-[10px] bkms-text-secondary"
+                        >
+                          {{ $t('没有可添加的集群') }}
+                        </div>
+                        <TableException
+                          v-else-if="!pickerClusters.length && pickerKeyword"
+                          type="search"
+                          @clear="pickerKeyword = ''"
+                        />
+                        <div
+                          v-else-if="!pickerClusters.length"
+                          class="px-[12px] py-[10px] bkms-text-secondary"
+                        >
+                          {{ $t('没有符合条件的集群') }}
+                        </div>
+                        <div
+                          v-for="cluster in pickerClusters"
+                          :key="cluster.clusterID"
+                          v-bk-tooltips="{
+                            content: getClusterDisabledReason(cluster),
+                            disabled: !isPickerDisabled(cluster),
+                            placement: 'right',
+                            width: 360,
+                          }"
+                          class="flex items-start px-[12px] py-[10px]"
+                          :class="
+                            isPickerDisabled(cluster) ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-bkms-neutral-7'
+                          "
+                          @click="handleTogglePickerCluster(cluster)"
+                        >
+                          <Checkbox
+                            class="pointer-events-none mr-[8px] mt-[2px] shrink-0"
+                            :disabled="isPickerDisabled(cluster)"
+                            :model-value="formModel.clusterIDs.includes(cluster.clusterID)"
+                          />
+                          <div class="min-w-0 flex-1">
+                            <div class="flex items-center">
+                              <span
+                                class="min-w-0 truncate"
+                                :class="isPickerDisabled(cluster) ? 'bkms-text-disabled' : 'bkms-text-title'"
+                              >
+                                {{ cluster.clusterID }}
+                              </span>
+                              <span
+                                v-if="isPickerDisabled(cluster)"
+                                class="ml-auto shrink-0 truncate pl-[12px] bkms-text-disabled"
+                              >
+                                {{ getAccessPointName(cluster.accessPointID) }}
+                              </span>
+                            </div>
+                            <div
+                              v-if="cluster.clusterName"
+                              class="truncate"
+                              :class="isPickerDisabled(cluster) ? 'bkms-text-disabled' : 'bkms-text-secondary'"
                             >
-                              {{ cluster.clusterID }}
-                            </span>
-                            <span
-                              v-if="isPickerDisabled(cluster)"
-                              class="ml-auto shrink-0 truncate pl-[12px] bkms-text-disabled"
-                            >
-                              {{ getAccessPointName(cluster.accessPointID) }}
-                            </span>
-                          </div>
-                          <div
-                            v-if="cluster.clusterName"
-                            class="truncate"
-                            :class="isPickerDisabled(cluster) ? 'bkms-text-disabled' : 'bkms-text-secondary'"
-                          >
-                            {{ cluster.clusterName }}
+                              {{ cluster.clusterName }}
+                            </div>
                           </div>
                         </div>
                       </div>
                     </div>
-                  </div>
-                </template>
-              </Popover>
-              <div
-                v-if="selectedClusters.length"
-                class="mt-[12px] rounded-bkms-base border border-solid border-bkms-line-default"
-              >
+                  </template>
+                </Popover>
                 <div
-                  v-for="(cluster, index) in selectedClusters"
-                  :key="cluster.clusterID"
-                  class="group flex items-center px-[16px] py-[10px] hover:bg-bkms-neutral-7"
-                  :class="index ? 'border-t border-solid border-bkms-line-light' : ''"
+                  v-if="selectedClusters.length"
+                  class="mt-[12px] rounded-bkms-base border border-solid border-bkms-line-default"
                 >
-                  <div class="min-w-0 flex-1">
-                    <div class="flex min-w-0 items-center">
-                      <span
-                        class="min-w-0 truncate bkms-text-title"
-                        :title="cluster.clusterID"
-                      >
-                        {{ cluster.clusterID }}
-                      </span>
-                      <Tag
-                        v-if="isNewlyAdded(cluster)"
-                        class="ml-[8px] shrink-0"
-                        size="small"
-                        theme="success"
-                      >
-                        {{ $t('新增') }}
-                      </Tag>
-                    </div>
-                    <div
-                      v-if="cluster.clusterName"
-                      class="truncate bkms-text-secondary"
-                      :title="cluster.clusterName"
-                    >
-                      {{ cluster.clusterName }}
-                    </div>
-                  </div>
-                  <span
-                    v-bk-tooltips="getDeleteTooltip(cluster)"
-                    class="ml-[12px] inline-flex shrink-0"
-                    :class="isRemoveBlocked(cluster) ? '' : 'opacity-0 group-hover:opacity-100'"
+                  <div
+                    v-for="(cluster, index) in selectedClusters"
+                    :key="cluster.clusterID"
+                    class="group flex items-center px-[16px] py-[10px] hover:bg-bkms-neutral-7"
+                    :class="index ? 'border-t border-solid border-bkms-line-light' : ''"
                   >
-                    <button
-                      class="inline-flex items-center border-0 bg-transparent p-0"
-                      :class="
-                        isRemoveBlocked(cluster)
-                          ? 'cursor-not-allowed bkms-text-disabled'
-                          : 'cursor-pointer bkms-text-secondary hover:text-bkms-danger-2'
-                      "
-                      :disabled="isRemoveBlocked(cluster)"
-                      type="button"
-                      @click="handleRemoveCluster(cluster)"
+                    <div class="min-w-0 flex-1">
+                      <div class="flex min-w-0 items-center">
+                        <span
+                          class="min-w-0 truncate bkms-text-title"
+                          :title="cluster.clusterID"
+                        >
+                          {{ cluster.clusterID }}
+                        </span>
+                        <Tag
+                          v-if="isNewlyAdded(cluster)"
+                          class="ml-[8px] shrink-0"
+                          size="small"
+                          theme="success"
+                        >
+                          {{ $t('新增') }}
+                        </Tag>
+                      </div>
+                      <div
+                        v-if="cluster.clusterName"
+                        class="truncate bkms-text-secondary"
+                        :title="cluster.clusterName"
+                      >
+                        {{ cluster.clusterName }}
+                      </div>
+                    </div>
+                    <span
+                      v-bk-tooltips="getDeleteTooltip(cluster)"
+                      class="ml-[12px] inline-flex shrink-0"
+                      :class="isRemoveBlocked(cluster) ? '' : 'opacity-0 group-hover:opacity-100'"
                     >
-                      <Del class="text-[14px]" />
-                    </button>
-                  </span>
+                      <button
+                        class="inline-flex items-center border-0 bg-transparent p-0"
+                        :class="
+                          isRemoveBlocked(cluster)
+                            ? 'cursor-not-allowed bkms-text-disabled'
+                            : 'cursor-pointer bkms-text-secondary hover:text-bkms-danger-2'
+                        "
+                        :disabled="isRemoveBlocked(cluster)"
+                        type="button"
+                        @click="handleRemoveCluster(cluster)"
+                      >
+                        <Del class="text-[14px]" />
+                      </button>
+                    </span>
+                  </div>
                 </div>
+                <Exception
+                  v-else-if="!clusterLoading && clusters.length"
+                  class="py-[24px]"
+                  scene="part"
+                  type="empty"
+                >
+                  <div class="text-[14px] bkms-text-body">{{ $t('还没有绑定集群') }}</div>
+                </Exception>
+                <Exception
+                  v-if="!clusterLoading && !clusters.length"
+                  class="py-[24px]"
+                  scene="part"
+                  type="empty"
+                >
+                  <div class="text-[14px] bkms-text-body">{{ $t('当前空间的容器项目下还没有集群') }}</div>
+                </Exception>
               </div>
-              <Exception
-                v-else-if="!clusterLoading && clusters.length"
-                class="py-[24px]"
-                scene="part"
-                type="empty"
-              >
-                <div class="text-[14px] bkms-text-body">{{ $t('还没有绑定集群') }}</div>
-              </Exception>
-              <Exception
-                v-if="!clusterLoading && !clusters.length"
-                class="py-[24px]"
-                scene="part"
-                type="empty"
-              >
-                <div class="text-[14px] bkms-text-body">{{ $t('当前空间的容器项目下还没有集群') }}</div>
-              </Exception>
-            </div>
-          </ToggleCard>
-        </div>
-        <div v-show="step === 2">
-          <OperatorInstallPanel
-            v-if="step === 2 && basePoint"
-            ref="installPanelRef"
-            :access-point="basePoint"
-            :workspace-i-d="spaceStore.currentSpace"
-            @operators-change="emit('operators-change', $event)"
-            @update:installing="installing = $event"
-          />
-        </div>
-      </Form>
+            </ToggleCard>
+          </div>
+          <div v-show="step === 2">
+            <OperatorInstallPanel
+              v-if="step === 2 && basePoint"
+              ref="installPanelRef"
+              :access-point="basePoint"
+              :workspace-i-d="spaceStore.currentSpace"
+              @operators-change="emit('operators-change', $event)"
+              @update:installing="installing = $event"
+            />
+          </div>
+        </Form>
       </div>
     </div>
     <template #footer>
@@ -506,7 +502,7 @@
   import { Del, Share } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
-  import { DOC_LINKS } from '~/common/const';
+  // import { DOC_LINKS } from '~/common/const';
   import RepeatableTagInput from '~/components/repeatable-tag-input.vue';
   import TableException from '~/components/table-exception.vue';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
@@ -578,7 +574,7 @@
   /** 第一步填写接入信息并绑定集群，第二步为这些集群安装组件 */
   const step = ref(1);
   const stepList = computed(() => [{ title: t('填写接入信息') }, { title: t('安装组件') }]);
-  const accessDocURL = `${window.BK_DOC_URL}${DOC_LINKS.POLARIS_ACCESS_POINT}`;
+  // const accessDocURL = `${window.BK_DOC_URL}${DOC_LINKS.POLARIS_ACCESS_POINT}`;
   /** 腾讯云北极星实例信息说明，控制台/客户端地址提示共用 */
   const instanceInfoDocURL = 'https://cloud.tencent.com/document/product/1364/65866';
   /** 平台访问北极星的出口 IP，网络不通时提示加入白名单 */
@@ -895,12 +891,11 @@
         content: h('div', { class: 'text-[12px] leading-[20px] bkms-text-body' }, [
           h(
             'div',
-            { class: 'rounded-t-[2px] border border-solid border-bkms-line-light border-b-0 bg-bkms-neutral-7 px-[16px] leading-[32px]' },
-            [
-              summaryBefore,
-              h('span', { class: 'font-bold bkms-text-title' }, String(changes.length)),
-              summaryAfter,
-            ],
+            {
+              class:
+                'rounded-t-[2px] border border-solid border-bkms-line-light border-b-0 bg-bkms-neutral-7 px-[16px] leading-[32px]',
+            },
+            [summaryBefore, h('span', { class: 'font-bold bkms-text-title' }, String(changes.length)), summaryAfter],
           ),
           h(
             'div',
@@ -1043,9 +1038,7 @@
         consoleURL: formModel.value.consoleURL,
         openAPIURL: openAPIURL.value,
         workspaceID: spaceStore.currentSpace,
-        ...(useSavedToken
-          ? { accessPointID: basePoint.value!.id }
-          : { accessToken: formModel.value.accessToken }),
+        ...(useSavedToken ? { accessPointID: basePoint.value!.id } : { accessToken: formModel.value.accessToken }),
       });
       testResult.value = result;
       testedKey.value = key;
