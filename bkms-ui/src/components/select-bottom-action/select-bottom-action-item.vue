@@ -73,7 +73,8 @@
     (e: 'refresh'): void;
   }
 
-  defineProps<IProps>();
+  // Boolean prop 缺失时 Vue 会补 false，显式 default: undefined 才能让「不传」与「传 false」区分开
+  withDefaults(defineProps<IProps>(), { refreshing: undefined });
   const emit = defineEmits<IEmits>();
   const { t } = useI18n();
 </script>

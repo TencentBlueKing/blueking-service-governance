@@ -35,6 +35,12 @@ export default {
     'components/select-bottom-action/select-bottom-action-item': 360,
   },
 
+  propOverrides: {
+    // refreshing 推导出的 false 会让「新增操作 / 普通操作」也长出刷新按钮；
+    // 条目级置 undefined，只有「带刷新 / 刷新中」变体显式传值时才渲染。
+    'components/select-bottom-action/select-bottom-action-item': { refreshing: undefined },
+  },
+
   previewVariants: {
     'components/select-bottom-action/select-bottom-action-item': [
       {
