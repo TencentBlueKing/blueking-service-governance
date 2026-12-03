@@ -39,7 +39,7 @@ var _ = Describe("BSCP binding", func() {
 		originalCfg = config.G
 		config.G = &config.Config{}
 		config.G.Development.UseStubBSCP = true
-		ctx = auth.WithUser(context.Background(), auth.User{ID: "admin"})
+		ctx = auth.WithUser(context.Background(), auth.NewUserByID("admin"))
 	})
 
 	AfterEach(func() {

@@ -1,0 +1,26 @@
+docs {
+  测的是：多租户模式下不传任何租户头时，认证中间件直接从用户凭据确定租户，前端功能开关接口正常返回。
+  不依赖 01 号建的数据，可单独运行。
+}
+
+meta {
+  name: 38-frontend-features
+  type: http
+  seq: 38
+}
+
+get {
+  url: {{serviceURL}}/frontend-features
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body.data.enableMultiTenantMode: eq true
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

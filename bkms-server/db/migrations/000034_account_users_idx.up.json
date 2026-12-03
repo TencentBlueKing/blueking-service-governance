@@ -1,0 +1,20 @@
+[
+  {
+    "createIndexes": "account_users",
+    "indexes": [
+      {
+        "key": {
+          "username": 1
+        },
+        "name": "idx_username",
+        "unique": true
+      },
+      {
+        "key": {
+          "tenantID": 1
+        },
+        "name": "tenantID_1"
+      }
+    ]
+  }
+]

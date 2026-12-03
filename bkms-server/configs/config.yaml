@@ -281,14 +281,12 @@ taskPoller:
     interval: 15
 # 多租户配置
 tenant:
-  # 是否开启多租户模式；关闭时仅接受空 tenant 或 default
+  # 是否开启多租户模式；关闭时请求租户统一为 default，开启时由当前凭据所属用户决定请求租户
   enableMultiTenantMode: false
 # 可选平台集成与功能特性开关
 featureIntegrations:
-  # bk_token 走 bk-login 网关 userinfo
+  # 单租户模式下控制 bk_token 是否走 bk-login 网关 userinfo；多租户模式下自动启用
   enableBkLoginUserinfoAuth: false
-  # 用 bk-user 校验用户所属租户/状态
-  enableBkUserTenantVerify: false
   # 制品库为独立部署：不接入权限中心，接口使用制品库账号 Basic 认证，制品库成员需在制品库侧自行管理
   enableIndependentBkRepo: false
   # 是否让 BCS 项目与蓝盾项目解耦。

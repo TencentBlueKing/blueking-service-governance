@@ -72,9 +72,7 @@ func restoreEnvelope(ctx context.Context, name string, payload []byte, global bo
 	if err := json.Unmarshal(payload, &env); err != nil || len(env.Args) == 0 {
 		return ctx, payload
 	}
-	if env.AuthUser.ID != "" {
-		ctx = auth.WithUser(ctx, env.AuthUser)
-	}
+	var resolvedTenant string
 	if !global {
 		if env.TenantID == "" {
 			taskID, _, _ := handlerMeta(ctx)
@@ -82,8 +80,16 @@ func restoreEnvelope(ctx context.Context, name string, payload []byte, global bo
 			logging.Warnf(ctx, "taskq: task type=%s id=%s has no _tenantID, falling back to tenant %s",
 				name, taskID, tenant.DefaultTenantID)
 		}
-		//tenancy:allow set-tenant,default-tenant 从消息恢复投递方的租户，升级前的旧消息没有 _tenantID
-		ctx = tenant.WithTenantID(ctx, lo.CoalesceOrEmpty(env.TenantID, tenant.DefaultTenantID))
+		//tenancy:allow default-tenant 升级前的旧消息没有 _tenantID，回落到默认租户
+		resolvedTenant = lo.CoalesceOrEmpty(env.TenantID, tenant.DefaultTenantID)
+		//tenancy:allow set-tenant 从消息恢复投递方的租户
+		ctx = tenant.WithTenantID(ctx, resolvedTenant)
+	}
+	if env.AuthUser.ID != "" {
+		if env.AuthUser.Profile.TenantID == "" && resolvedTenant != "" {
+			env.AuthUser.Profile.TenantID = resolvedTenant
+		}
+		ctx = auth.WithUser(ctx, env.AuthUser)
 	}
 	return ctx, env.Args
 }

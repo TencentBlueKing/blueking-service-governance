@@ -299,8 +299,6 @@ bkApp:
   secret: test-secret
 bkPlatUrls:
   bkApiUrlTmpl: https://{api_name}.example.com
-featureIntegrations:
-  enableBkUserTenantVerify: true
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -326,16 +324,13 @@ sourceProviders:
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg).NotTo(BeNil())
 			Expect(cfg.Tenant.EnableMultiTenantMode).To(BeTrue())
-			Expect(cfg.FeatureIntegrations.EnableBkUserTenantVerify).To(BeTrue())
 		})
 
-		It("should fail when multi-tenant mode is enabled without enableBkUserTenantVerify", func() {
+		It("should fail when multi-tenant mode is enabled without bkApiUrlTmpl", func() {
 			configContent := `
 bkApp:
   code: test-app
   secret: test-secret
-bkPlatUrls:
-  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -358,7 +353,7 @@ asynq:
 
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring(
-				"featureIntegrations.enableBkUserTenantVerify is required when tenant.enableMultiTenantMode is enabled",
+				"bkPlatUrls.bkApiUrlTmpl is required when tenant.enableMultiTenantMode is enabled",
 			))
 		})
 
@@ -538,7 +533,6 @@ bkPlatUrls:
   bkApiUrlTmpl: https://{api_name}.example.com
 featureIntegrations:
   enableBkLoginUserinfoAuth: true
-  enableBkUserTenantVerify: true
 bkApiStages:
   bkLogin: prod
   bkUser: test
@@ -565,7 +559,6 @@ sourceProviders:
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Account.LoginURL).To(Equal("https://paas.example.com/login"))
 			Expect(cfg.FeatureIntegrations.EnableBkLoginUserinfoAuth).To(BeTrue())
-			Expect(cfg.FeatureIntegrations.EnableBkUserTenantVerify).To(BeTrue())
 			Expect(cfg.FeatureIntegrations.EnableIndependentBCSProject).To(BeFalse())
 			Expect(cfg.BkApiStages.BkLogin).To(Equal("prod"))
 			Expect(cfg.BkApiStages.BkUser).To(Equal("test"))
@@ -602,11 +595,8 @@ asynq:
 			))
 		})
 
-		It("should fail when multi-tenant mode is enabled without enableBkUserTenantVerify", func() {
+		It("should fail when multi-tenant mode is enabled without bkApp credentials", func() {
 			configContent := `
-bkApp:
-  code: test-app
-  secret: test-secret
 bkPlatUrls:
   bkApiUrlTmpl: https://{api_name}.example.com
 account:
@@ -631,7 +621,7 @@ asynq:
 
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring(
-				"featureIntegrations.enableBkUserTenantVerify is required when tenant.enableMultiTenantMode is enabled",
+				"bkApp.code and bkApp.secret are required when tenant.enableMultiTenantMode is enabled",
 			))
 		})
 

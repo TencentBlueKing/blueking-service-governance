@@ -159,7 +159,7 @@ var _ = Describe("Manager", func() {
 	}
 
 	BeforeEach(func() {
-		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "ws-admin"})
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("ws-admin"))
 		app := fxtest.New(GinkgoT(), accesspoint.FxModule, fx.Populate(&manager))
 		app.RequireStart()
 		DeferCleanup(app.RequireStop)

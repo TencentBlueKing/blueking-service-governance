@@ -23,11 +23,14 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/pkg/errors"
+
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth/backends"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
 )
 
-// AuthBackend 是用户认证接口
+// AuthBackend 是短期登录票据（bk_ticket / bk_token）认证后端接口。
 type AuthBackend interface {
 	// GetLoginUrl 方法获取登录地址
 	GetLoginUrl() string
@@ -39,18 +42,19 @@ type AuthBackend interface {
 	GetUserInfo(ctx context.Context, userCred string) (*backends.UserInfo, error)
 }
 
-// getBackend 根据配置创建认证后端实例。
+// getBackend 根据配置创建短期登录票据认证后端实例。
 func getBackend(cfg Config) (AuthBackend, string, error) {
 	switch cfg.BackendType {
 	case config.AuthBackendBkTicket:
 		return backends.NewBkTicketAuthBackend(cfg.LoginURL), config.AuthBackendBkTicket, nil
 	case config.AuthBackendBkToken, "":
-		if cfg.EnableBkLoginUserinfoAuth {
+		// 多租户模式下 bk-login 仅开放网关 v3 userinfo 且必须返回所属租户，自动使用网关认证后端
+		if cfg.EnableBkLoginUserinfoAuth || cfg.EnableMultiTenantMode {
 			backend, err := backends.NewBkTokenApigwAuthBackend(
 				cfg.BkApiUrlTmpl, cfg.BkLoginStage, cfg.BkAppCode, cfg.BkAppSecret, cfg.LoginURL,
 			)
 			if err != nil {
-				return nil, "", err
+				return nil, "", errors.Wrap(err, "new bk-token apigw auth backend")
 			}
 			return backend, config.AuthBackendBkToken, nil
 		}
@@ -58,4 +62,20 @@ func getBackend(cfg Config) (AuthBackend, string, error) {
 	default:
 		return backends.NewBkTokenAuthBackend(cfg.LoginURL), config.AuthBackendBkToken, nil
 	}
+}
+
+// newTokenClient 根据认证配置创建长期访问令牌（access_token）客户端。
+func newTokenClient(ctx context.Context, cfg Config, backendType string) usertoken.TokenClient {
+	return usertoken.NewTokenClient(
+		ctx,
+		config.AccountConfig{
+			AuthBaseURL: cfg.AuthBaseURL,
+			BackendType: backendType,
+			SSMBaseURL:  cfg.SSMBaseURL,
+		},
+		config.BkAppConfig{
+			Code:   cfg.BkAppCode,
+			Secret: cfg.BkAppSecret,
+		},
+	)
 }

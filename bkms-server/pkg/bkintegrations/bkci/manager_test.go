@@ -43,10 +43,7 @@ const (
 
 // mockUser creates a mock user for testing
 func mockUser() auth.User {
-	return auth.User{
-		ID:   "test-user",
-		Cred: auth.UserCredential{AccessToken: "test-token"},
-	}
+	return auth.NewUserByID("test-user", auth.UserCredential{AccessToken: "test-token"})
 }
 
 // mockProject creates a mock bkci project

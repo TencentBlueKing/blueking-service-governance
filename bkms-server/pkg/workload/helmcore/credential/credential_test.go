@@ -49,8 +49,8 @@ var _ = Describe("EnsureCredential", func() {
 
 	It("should create credential on first call", func() {
 		mockey.PatchConvey("test", GinkgoT(), func() {
-			mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
-			stubClient := bkciapi.NewStub(auth.User{ID: "test-user"})
+			mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
+			stubClient := bkciapi.NewStub(auth.NewUserByID("test-user"))
 			mockey.Mock(bkciapi.New).Return(stubClient, nil).Build()
 
 			err := EnsureCredential(ctx, db, workspaceID, "test-project", "admin", "password")
@@ -66,8 +66,8 @@ var _ = Describe("EnsureCredential", func() {
 
 	It("should be idempotent - skip if credential already exists", func() {
 		mockey.PatchConvey("test", GinkgoT(), func() {
-			mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
-			stubClient := bkciapi.NewStub(auth.User{ID: "test-user"})
+			mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
+			stubClient := bkciapi.NewStub(auth.NewUserByID("test-user"))
 			mockey.Mock(bkciapi.New).Return(stubClient, nil).Build()
 
 			// 第一次调用

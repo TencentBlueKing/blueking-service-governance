@@ -33,5 +33,5 @@ func TestBuildLog(t *testing.T) {
 }
 
 func fakeUser() auth.User {
-	return auth.User{ID: "test-user"}
+	return auth.NewUserByID("test-user")
 }

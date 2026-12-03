@@ -66,7 +66,7 @@ var _ = Describe("Build Functions", func() {
 		config.G.ImageBuild.ToolchainBaseURL = "https://bkrepo.example.com/image-build-toolchain"
 
 		// Mock auth.MustGetUser
-		mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
+		mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
 
 		// 创建测试应用对象
 		testApp = &bkmsapp.Application{

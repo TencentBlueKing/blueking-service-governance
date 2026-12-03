@@ -450,10 +450,9 @@ type TenantConfig struct {
 
 // FeatureIntegrationsConfig 控制可选平台集成与功能特性开关。
 type FeatureIntegrationsConfig struct {
-	// EnableBkLoginUserinfoAuth 控制 bk_token 认证是否通过 bk-login 网关 userinfo 链路完成。
+	// EnableBkLoginUserinfoAuth 控制单租户模式下 bk_token 认证是否通过 bk-login 网关 userinfo 链路完成；
+	// 多租户模式下会自动使用网关 userinfo 链路。
 	EnableBkLoginUserinfoAuth bool
-	// EnableBkUserTenantVerify 控制是否通过 bk-user 校验用户所属租户和状态。
-	EnableBkUserTenantVerify bool
 	// EnableIndependentBkRepo 制品库为独立部署：不接入权限中心，
 	// 接口改用制品库账号的 Basic 认证，而非平台账号认证；制品库成员需在制品库侧自行管理。
 	EnableIndependentBkRepo bool

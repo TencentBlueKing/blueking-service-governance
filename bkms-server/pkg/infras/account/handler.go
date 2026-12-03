@@ -32,6 +32,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 )
 
 const (
@@ -39,6 +40,11 @@ const (
 	// defaultTimeZone 是认证上游未返回用户时区时的兜底值
 	defaultTimeZone = "Asia/Shanghai"
 )
+
+// LoginAuthenticator 基于短期浏览器登录态认证当前用户并持久化其 Profile（由 *auth.Authenticator 实现）。
+type LoginAuthenticator interface {
+	AuthenticateLogin(ctx context.Context, request *http.Request) (auth.User, bool, error)
+}
 
 // Config contains account API runtime configuration.
 type Config struct {
@@ -52,17 +58,28 @@ type Config struct {
 	PublicPathPrefix string
 	// BkUserURL 是用户管理页面根地址，用于拼接个人中心地址
 	BkUserURL string
+	// EnableMultiTenantMode 开启多租户模式后，签发 access_token 时会通过 loginAuth 认证用户并落库 Profile
+	EnableMultiTenantMode bool
 }
 
 // APIHandler implements the account Gin APIs.
 type APIHandler struct {
 	cfg         Config
 	tokenClient usertoken.TokenClient
+	loginAuth   LoginAuthenticator
 }
 
 // NewHandler creates an account API handler.
-func NewHandler(cfg Config, tokenClient usertoken.TokenClient) *APIHandler {
-	return &APIHandler{cfg: cfg, tokenClient: tokenClient}
+func NewHandler(
+	cfg Config,
+	tokenClient usertoken.TokenClient,
+	loginAuth LoginAuthenticator,
+) *APIHandler {
+	return &APIHandler{
+		cfg:         cfg,
+		tokenClient: tokenClient,
+		loginAuth:   loginAuth,
+	}
 }
 
 // CreateToken gets an access token for the currently logged-in user.
@@ -76,6 +93,9 @@ func (h *APIHandler) CreateToken(c *gin.Context) {
 	credentialName := h.tokenClient.CredentialName()
 	username, _ := c.Cookie("bk_uid")
 	credential, _ := c.Cookie(credentialName)
+	if credential == "" && credentialName == usertoken.CredentialBkToken {
+		credential = c.GetHeader("X-User-Bk-Token")
+	}
 	if credential == "" || (h.tokenClient.RequiresUsername() && username == "") {
 		if c.Query("redirect_login") != "true" {
 			writeLegacyError(c, "no user credentials found in cookie, please login first.")
@@ -100,6 +120,27 @@ func (h *APIHandler) CreateToken(c *gin.Context) {
 
 	ctx, cancel := context.WithTimeout(c.Request.Context(), tokenRequestTimeout)
 	defer cancel()
+
+	if h.cfg.EnableMultiTenantMode {
+		if h.loginAuth == nil {
+			writeLegacyError(c, "multi-tenant token exchange is not properly configured.")
+			return
+		}
+		_, matched, err := h.loginAuth.AuthenticateLogin(ctx, c.Request)
+		if err != nil {
+			if errors.Is(err, tenant.ErrTenantIDRequired) {
+				writeLegacyError(c, "get user tenant error: "+err.Error())
+				return
+			}
+			writeLegacyError(c, "authenticate user error: "+err.Error())
+			return
+		}
+		if !matched {
+			writeLegacyError(c, "authenticate user error: no user credentials found.")
+			return
+		}
+	}
+
 	token, err := h.tokenClient.GetToken(
 		ctx,
 		username,
@@ -173,7 +214,7 @@ func (h *APIHandler) ValidateToken(c *gin.Context) {
 //	@Failure		400	{object}	LegacyErrorOutput
 //	@Router			/simple_account/info [get]
 func (h *APIHandler) GetCurrentUser(c *gin.Context) {
-	// 直接从上下文中获取用户信息，信息由中间件注入
+	// 直接从上下文中获取认证结果与已认证用户的可用 Profile
 	result, ok := auth.GetResult(c.Request.Context())
 	if !ok {
 		writeLegacyError(c, "failed to get the authenticated user info, check the middleware config")
@@ -183,12 +224,11 @@ func (h *APIHandler) GetCurrentUser(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"loginURL": result.LoginURL, "code": "1000"})
 		return
 	}
-	// tenantID 为空表示认证上游未返回租户（如单租户环境的 bk-login）；
-	// 仅 bk-login 网关 userinfo 认证路径能拿到用户时区，其余路径返回默认时区
+	profile := auth.MustGetProfile(c.Request.Context())
 	c.JSON(http.StatusOK, CurrentUserOutput{
-		UserID:   result.RequestUser.GetID(),
-		TenantID: result.RequestUser.GetTenantID(),
-		TimeZone: lo.CoalesceOrEmpty(result.RequestUser.GetTimeZone(), defaultTimeZone),
+		UserID:   profile.Username,
+		TenantID: profile.TenantID,
+		TimeZone: lo.CoalesceOrEmpty(profile.TimeZone, defaultTimeZone),
 		// 未配置用户管理地址时为空，前端据此隐藏个人中心入口
 		PersonalCenterURL: h.personalCenterURL(),
 	})

@@ -23,21 +23,37 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/userprofile"
 )
 
 var _ = Describe("Auth context", func() {
-	Describe("WithUser", func() {
-		It("should store the authenticated user in context", func() {
-			ctx := WithUser(context.Background(), User{
-				ID:   "alice",
-				Cred: UserCredential{AccessToken: "token"},
-			})
+	Describe("WithUser, NewUserByID and GetProfile", func() {
+		It("stores authenticated user constructed via NewUserByID", func() {
+			ctx := WithUser(context.Background(), NewUserByID("alice", UserCredential{AccessToken: "token"}))
 
 			user, err := GetUser(ctx)
-
 			Expect(err).NotTo(HaveOccurred())
 			Expect(user.ID).To(Equal("alice"))
 			Expect(user.Cred.AccessToken).To(Equal("token"))
+
+			profile, err := GetProfile(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(profile.Username).To(Equal("alice"))
+		})
+
+		It("stores and retrieves full Profile via WithProfile / MustGetProfile", func() {
+			ctx := WithProfile(context.Background(), userprofile.Profile{
+				Username: "bob",
+				TenantID: "tenant-a",
+				TimeZone: "Asia/Tokyo",
+			})
+
+			profile := MustGetProfile(ctx)
+			Expect(profile.Username).To(Equal("bob"))
+			Expect(profile.TenantID).To(Equal("tenant-a"))
+			Expect(profile.TimeZone).To(Equal("Asia/Tokyo"))
+			Expect(MustGetUser(ctx).ID).To(Equal("bob"))
 		})
 	})
 
@@ -49,6 +65,7 @@ var _ = Describe("Auth context", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(user.ID).To(Equal(MaintenanceUserID))
+			Expect(MustGetProfile(ctx).Username).To(Equal(MaintenanceUserID))
 			Expect(user.Cred.IsEmpty()).To(BeTrue())
 		})
 	})

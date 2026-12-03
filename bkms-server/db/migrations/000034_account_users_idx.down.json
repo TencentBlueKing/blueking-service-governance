@@ -1,0 +1,9 @@
+[
+  {
+    "dropIndexes": "account_users",
+    "index": [
+      "idx_username",
+      "tenantID_1"
+    ]
+  }
+]
