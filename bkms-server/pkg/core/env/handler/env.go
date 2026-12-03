@@ -29,11 +29,13 @@ import (
 	"github.com/spf13/cast"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/apierrs"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/serializer"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
@@ -68,10 +70,41 @@ func (h *Handler) newDeployStatusService() *deploystatus.DeployStatusService {
 	return deploystatus.NewDeployStatusService(h.registry.DB)
 }
 
+// checkClusterRegistered 集群 Token 由空间登记时（bcs.clusterTokenSource 为 workspace），环境只能使用已接入空间的集群，
+// 未接入时返回 cluster.ErrClusterNotRegistered
+func (h *Handler) checkClusterRegistered(ctx context.Context, workspaceID, clusterID string) error {
+	if clusterID == "" {
+		return nil
+	}
+	return cluster.NewWorkspaceClusterMgr(h.registry.DB, workspaceID).CheckRegisteredIfRequired(ctx, clusterID)
+}
+
+// newEnvOutputs 构造环境列表输出，polarisAccessPointIDs 为集群 ID 到北极星接入点 ID 的映射；
+// 集群 Token 由空间登记时，按空间集群标记环境所在集群是否为共享集群
+func (h *Handler) newEnvOutputs(
+	ctx context.Context, workspaceID string, envs []envmodel.Environment, polarisAccessPointIDs map[string]string,
+) ([]*serializer.EnvOutput, error) {
+	outputs := lo.Map(envs, func(env envmodel.Environment, _ int) *serializer.EnvOutput {
+		return new(serializer.EnvOutput).FromModel(env, polarisAccessPointIDs[env.Cluster.ClusterID])
+	})
+	if !config.WorkspaceClusterTokensEnabled() || len(outputs) == 0 {
+		return outputs, nil
+	}
+	clusters, err := cluster.NewWorkspaceClusterMgr(h.registry.DB, workspaceID).MapByClusterID(ctx)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list workspace clusters of workspace %s", workspaceID)
+	}
+	for _, output := range outputs {
+		output.Cluster.IsShared = clusters[output.Cluster.ClusterID].IsShared
+	}
+	return outputs, nil
+}
+
 // CreateEnv 创建部署环境。
 //
 //	@ID				CreateEnv
 //	@Summary		创建部署环境
+//	@Description	由空间接入集群时只能使用已接入空间的集群，否则返回详情码 CLUSTER_NOT_REGISTERED。
 //	@Tags			env
 //	@Accept			json
 //	@Produce		json
@@ -101,6 +134,11 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 
 	if err = perm.NewManager().HasCreateEnvPerm(ctx, ws.ID); err != nil {
 		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(err, ws.ID, "check app perm"))
+		return
+	}
+
+	if err = h.checkClusterRegistered(ctx, ws.ID, input.Cluster.ClusterID); err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "check cluster of env"))
 		return
 	}
 
@@ -311,11 +349,12 @@ func (h *Handler) ListEnvs(c *gin.Context) {
 		return
 	}
 
-	ginutils.OK(c, serializer.ListEnvsOutput{
-		Data: lo.Map(envs, func(env envmodel.Environment, _ int) *serializer.EnvOutput {
-			return new(serializer.EnvOutput).FromModel(env, polarisAccessPointIDs[env.Cluster.ClusterID])
-		}),
-	})
+	outputs, err := h.newEnvOutputs(ctx, uriInput.WorkspaceID, envs, polarisAccessPointIDs)
+	if err != nil {
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build env outputs"))
+		return
+	}
+	ginutils.OK(c, serializer.ListEnvsOutput{Data: outputs})
 }
 
 // ListAppEnvs 获取应用可用的环境列表。
@@ -356,11 +395,12 @@ func (h *Handler) ListAppEnvs(c *gin.Context) {
 		return
 	}
 
-	ginutils.OK(c, serializer.ListEnvsOutput{
-		Data: lo.Map(envs, func(env envmodel.Environment, _ int) *serializer.EnvOutput {
-			return new(serializer.EnvOutput).FromModel(env, polarisAccessPointIDs[env.Cluster.ClusterID])
-		}),
-	})
+	outputs, err := h.newEnvOutputs(ctx, app.WorkspaceID, envs, polarisAccessPointIDs)
+	if err != nil {
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build app env outputs"))
+		return
+	}
+	ginutils.OK(c, serializer.ListEnvsOutput{Data: outputs})
 }
 
 // ListFeatureEnvs 获取应用的特性环境管理列表。
@@ -567,7 +607,8 @@ func (h *Handler) UpdateEnvBasicInfo(c *gin.Context) {
 //
 //	@ID				UpdateEnvCluster
 //	@Summary		更新部署环境集群配置
-//	@Description	环境被北极星配置使用时，新集群须绑定与配置相同的北极星接入点，否则拒绝修改
+//	@Description	环境被北极星配置使用时，新集群须绑定与配置相同的北极星接入点，否则拒绝修改。
+//	@Description	由空间接入集群时只能使用已接入空间的集群，否则返回详情码 CLUSTER_NOT_REGISTERED。
 //	@Tags			env
 //	@Accept			json
 //	@Produce		json
@@ -595,6 +636,10 @@ func (h *Handler) UpdateEnvCluster(c *gin.Context) {
 
 	updateData := &envmodel.EnvironmentUpdateData{}
 	if input.ClusterID != "" {
+		if err = h.checkClusterRegistered(ctx, env.WorkspaceID, input.ClusterID); err != nil {
+			bkerrs.AbortWithErr(c, errors.Wrap(err, "check new cluster of env"))
+			return
+		}
 		isFederation := bkmsenv.IsFederationCluster(input.ClusterID)
 		updateData.ClusterID = &input.ClusterID
 		updateData.ClusterType = &input.ClusterType

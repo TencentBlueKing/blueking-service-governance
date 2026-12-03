@@ -29,8 +29,10 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bscp"
 	bscpapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bscp/apierrs"
+	kubecluster "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 )
 
@@ -77,6 +79,21 @@ var _ = Describe("GlobalErrorRules", func() {
 		Expect(out.Error.Message).To(Equal("bscp is disabled in current environment"))
 		Expect(out.Error.Details[0]["code"]).To(Equal(string(bkerrs.ErrDetailCodeBSCPDisabled)))
 	})
+
+	DescribeTable("should map workspace cluster access errors even if the handler wrapped them as internal",
+		func(cause error, code bkerrs.ErrCode, detailCode bkerrs.ErrDetailCode) {
+			_, out := request(func(c *gin.Context) {
+				bkerrs.AbortInternal(c, errors.Wrap(cause, "list instances of cluster BCS-K8S-00001"))
+			})
+
+			Expect(out.Error.Code).To(Equal(code))
+			Expect(out.Error.Details[0]["code"]).To(Equal(string(detailCode)))
+		},
+		Entry("cluster not registered", cluster.ErrClusterNotRegistered,
+			bkerrs.ErrCodeInvalidRequest, bkerrs.ErrDetailCodeClusterNotRegistered),
+		Entry("cluster token unauthorized", kubecluster.ErrUnauthorized,
+			bkerrs.ErrCodeNoPermission, bkerrs.ErrDetailCodeClusterTokenUnauthorized),
+	)
 
 	It("should leave other errors to the handler", func() {
 		status, out := request(func(c *gin.Context) {

@@ -132,7 +132,8 @@ var (
 		))
 	})
 
-	// ClusterAccessRules 按空间集群 Token 访问集群时可能返回的错误，访问空间集群的 handler 都应传入
+	// ClusterAccessRules 按空间集群 Token 访问集群时可能返回的错误，已注册为全局规则（见 ginutils.GlobalErrorRules），
+	// handler 无需传入
 	ClusterAccessRules = bkerrs.Rules(ClusterNotRegistered, TokenUnauthorized)
 )
 

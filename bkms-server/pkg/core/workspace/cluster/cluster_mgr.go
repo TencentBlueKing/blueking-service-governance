@@ -253,7 +253,7 @@ func (m *WorkspaceClusterMgr) Get(ctx context.Context, clusterID string) (*Works
 }
 
 // CheckRegisteredIfRequired 开关打开时校验集群已接入空间，未接入返回 ErrClusterNotRegistered；开关关闭时不校验
-func CheckRegisteredIfRequired(ctx context.Context, m *WorkspaceClusterMgr, clusterID string) error {
+func (m *WorkspaceClusterMgr) CheckRegisteredIfRequired(ctx context.Context, clusterID string) error {
 	if !config.WorkspaceClusterTokensEnabled() {
 		return nil
 	}

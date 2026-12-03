@@ -14877,7 +14877,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "环境被北极星配置使用时，新集群须绑定与配置相同的北极星接入点，否则拒绝修改",
+                "description": "环境被北极星配置使用时，新集群须绑定与配置相同的北极星接入点，否则拒绝修改。\n由空间接入集群时只能使用已接入空间的集群，否则返回详情码 CLUSTER_NOT_REGISTERED。",
                 "consumes": [
                     "application/json"
                 ],
@@ -20644,6 +20644,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "由空间接入集群时只能使用已接入空间的集群，否则返回详情码 CLUSTER_NOT_REGISTERED。",
                 "consumes": [
                     "application/json"
                 ],
@@ -30171,6 +30172,10 @@ const docTemplate = `{
                     "description": "是否为 BCS 联邦 Host 集群",
                     "type": "boolean"
                 },
+                "isShared": {
+                    "description": "是否为共享集群。仅在由空间接入集群时，由环境列表接口按空间的集群接入记录返回，其余情况为 false。\n空间的集群 Token 不能在共享集群上新建命名空间，特性环境只能沿用来源环境的命名空间",
+                    "type": "boolean"
+                },
                 "namespace": {
                     "description": "集群命名空间",
                     "type": "string"
@@ -30869,6 +30874,10 @@ const docTemplate = `{
                     "description": "是否配置了 WeTerm 环境，为 false 时前端隐藏 WeTerm 入口",
                     "type": "boolean"
                 },
+                "enableWorkspaceClusterToken": {
+                    "description": "集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，\n所有集群都使用平台 Token",
+                    "type": "boolean"
+                },
                 "polarisWorkspaceAccessPoint": {
                     "description": "是否允许空间自建北极星接入点并按集群绑定。为 false 时前端隐藏接入点管理、集群绑定、组件安装等入口，\n所有集群都使用平台托管接入点",
                     "type": "boolean"
@@ -30879,10 +30888,6 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/serializer.SourceProviderOutput"
                     }
-                },
-                "workspaceClusterToken": {
-                    "description": "集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，\n所有集群都使用平台 Token",
-                    "type": "boolean"
                 }
             }
         },
