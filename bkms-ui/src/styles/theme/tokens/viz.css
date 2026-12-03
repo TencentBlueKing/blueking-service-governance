@@ -222,14 +222,5 @@
   /** 工具栏分隔线；库 .split-border 的 #292929 */
   --bkms-viz-log-divider: #292929;
 
-  /** light 浮层文字；库 .bk-popper.light 的 #63656e */
-  --bkms-viz-log-popper-text: #63656E;
-
-  /** light 浮层底色；库 .bk-popper.light 的 #fff */
-  --bkms-viz-log-popper-bg: #FFF;
-
-  /** 浮层边框；库 .bk-popper 的 #dcdee5 */
-  --bkms-viz-log-popper-border: #DCDEE5;
-
   /* @endgroup */
 }

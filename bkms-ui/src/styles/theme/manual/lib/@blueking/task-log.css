@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-/* task-log：保持库原生配色，色值收编在 viz.css 的 bkms-viz-log-*；搜索高亮黄保持 @locked */
+/* task-log：日志行/链接/分隔线保持库原生配色，色值收编在 viz.css 的 --bkms-viz-log-*；light 浮层用 UI 语义令牌；搜索高亮黄保持 @locked */
 .bkms-themed .log-item {
   color: var(--bkms-viz-log-text);
 }
