@@ -73,8 +73,7 @@
       class="overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
     >
       <Skeleton
-        :loading="loading"
-        :once="false"
+        :loading="accessPointTabLoading"
         theme="gray"
       >
         <template #loading>
@@ -434,6 +433,9 @@
     nextTick(() => {
       canTeleportHeader.value = !!document.getElementById('space-page-header');
     });
+    // 左侧导航切回时 composable 里的缓存会瞬间命中，loading 来不及渲染；
+    // 这里强制重新请求，并用 enteringLoading 保证骨架屏至少展示到请求完成
+    reload();
   });
   const spaceStore = useSpaceStore();
   const {
@@ -452,8 +454,13 @@
   const operatorsLoadFailed = ref(false);
   const clustersLoading = ref(false);
   const operatorsLoading = ref(false);
+  /** 进入页面时强制刷新，持续到首次 reload 完成，避免缓存命中时骨架屏一闪而过 */
+  const enteringLoading = ref(true);
+  const accessPointTabLoading = computed(() => loading.value || enteringLoading.value);
   /** 集群绑定 Tab 依赖接入点、集群、operator 三份数据，任一在查就显示骨架屏 */
-  const clusterTabLoading = computed(() => loading.value || clustersLoading.value || operatorsLoading.value);
+  const clusterTabLoading = computed(
+    () => loading.value || clustersLoading.value || operatorsLoading.value || enteringLoading.value,
+  );
   const loadFailed = computed(
     () => !accessPointsAvailable.value || clustersLoadFailed.value || operatorsLoadFailed.value,
   );
@@ -743,6 +750,10 @@
 
   async function reload() {
     invalidatePolarisAccessPoints(spaceStore.currentSpace);
-    await Promise.all([loadClusters(), loadOperators(), refresh()]);
+    try {
+      await Promise.all([loadClusters(), loadOperators(), refresh()]);
+    } finally {
+      enteringLoading.value = false;
+    }
   }
 </script>
