@@ -212,6 +212,12 @@
   });
 
   onBeforeMount(() => {
+    // 刷新或直接打开空间页时，路由上的 space 不会再次变化，上面的 watch 不会执行。
+    // 这里只在全局空间还是空时补上，不重建 RouterView，避免把正在填写的页面状态清掉。
+    const space = route.params?.space;
+    if (typeof space === 'string' && space && !spaceStore.currentSpace) {
+      spaceStore.updateCurrentSpace(space);
+    }
     // 只有 iframe 跳过启动期请求：frame 的请求已由 main.ts 提前打桩，且无真实 user/角色。
     // 外壳仍渲染完整 header（logo / 用户菜单），必须保留真实请求——onBeforeMount 只在 App
     // 挂载时跑一次，若外壳也跳过，点 logo 或浏览器前进/后退回到业务页后，

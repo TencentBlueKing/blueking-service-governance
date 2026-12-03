@@ -19,6 +19,7 @@
 import { reactive } from 'vue';
 
 import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils';
+import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CardRadio from '~/components/card-radio.vue';
 import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
@@ -28,7 +29,12 @@ import { i18nGlobalMocks } from '../helpers/mock-i18n';
 
 import type { PublicView } from '~/@types/v1/app';
 
-const mocks = vi.hoisted(() => ({ clearValidate: vi.fn(), validate: vi.fn(), getWorkspace: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  clearValidate: vi.fn(),
+  validate: vi.fn(),
+  getWorkspace: vi.fn(),
+  getFrontendFeatures: vi.fn(),
+}));
 let state: { runtime: null | PublicView };
 
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
@@ -36,6 +42,9 @@ vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => state }));
 vi.mock('~/stores/space', () => ({ useSpaceStore: () => ({ currentSpace: 'workspace' }) }));
 vi.mock('~/api/modules/v1', () => ({ BkintegrationsBkciService: { getBkCIPipelineVariables: vi.fn() } }));
 vi.mock('~/api/modules/v1/workspace', () => ({ WorkspaceService: { getWorkspace: mocks.getWorkspace } }));
+vi.mock('~/api/modules/v1/frontend-features', () => ({
+  FrontendFeaturesService: { getFrontendFeatures: mocks.getFrontendFeatures },
+}));
 vi.mock('~/composables/use-leave-confirm', () => ({
   default: () => ({ confirmBox: vi.fn(), forceCleanDirtyTag: (callback?: () => void) => callback?.() }),
 }));
@@ -46,6 +55,7 @@ beforeEach(() => {
   state = reactive({ runtime: null as null | PublicView });
   mocks.validate.mockResolvedValue(true);
   mocks.getWorkspace.mockResolvedValue({});
+  mocks.getFrontendFeatures.mockResolvedValue({ sourceProviders: [{ name: 'TGit', spec: 'bkci_git' }] });
 });
 
 async function openEditor() {
@@ -53,6 +63,7 @@ async function openEditor() {
   const wrapper = shallowMount(EditBuilderConfig, {
     props: { type: 'codeRepository', builderData, isShow: false },
     global: {
+      plugins: [createPinia()],
       mocks: i18nGlobalMocks,
       renderStubDefaultSlot: true,
       stubs: {
@@ -65,7 +76,10 @@ async function openEditor() {
           props: ['disabled'],
           template: '<button :disabled="disabled"><slot /></button>',
         },
-        GitSelector: true,
+        GitRepositoryForm: {
+          template: '<div />',
+          setup: () => ({ ensureReady: async () => true }),
+        },
       },
       directives: { bkloading: {}, 'bk-tooltips': {} },
     },

@@ -28,6 +28,7 @@
       @change="handleSourceTypeChange"
     >
       <Radio.Button
+        v-if="!features.sourceProvidersUnavailable"
         v-bk-tooltips="{
           content: $t('Agones 应用不支持该功能'),
           disabled: !forceDisableCodeRepo,
@@ -46,18 +47,17 @@
     </Radio.Group>
   </Form.FormItem>
   <!-- 代码仓库 -->
-  <template v-if="buildConfigData.sourceType === 'codeRepository'">
-    <Form.FormItem
-      :label="$t('代码库')"
-      :property="`${prefix}repoBuildConfig.repoURL`"
-      required
-    >
-      <GitSelector
-        v-model="buildConfigData.repoBuildConfig!.repoURL"
+  <template v-if="buildConfigData.sourceType === 'codeRepository' && !features.sourceProvidersUnavailable">
+    <div data-test-id="helm-build-git-repository">
+      <GitRepositoryForm
+        ref="gitRepositoryRef"
+        :baseline="baseline"
+        :config="buildConfigData.repoBuildConfig!"
+        :is-edit-mode="isEditMode"
+        :layout="isEditMode ? 'vertical' : 'horizontal'"
         :workspace="spaceStore.currentSpace"
-        @change="handleRepoURLChange"
       />
-    </Form.FormItem>
+    </div>
     <Form.FormItem
       :label="$t('默认分支')"
       :property="`${prefix}repoBuildConfig.defaultBranch`"
@@ -145,14 +145,20 @@
   </template>
 </template>
 <script lang="ts" setup>
-  import { computed, ref, watch } from 'vue';
+  import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
   import { Form, Input, Radio } from 'bkui-vue';
   import { cloneDeep, isEqual } from 'lodash-es';
+  import {
+    type GitRepositoryConfig,
+    clearGitPasswords,
+    serializeGitRepository,
+  } from '~/composables/use-git-repository-credentials';
+  import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
   import { useSpaceStore } from '~/stores/space';
 
   import type { BuildConfigInput, RepoBuildConfigInput, TagConfigOutputObj } from '~/@types/v1/app';
-  import type { BkCIOAuthGitProjectOutput } from '~/@types/v1/bkintegrations-bkci';
 
   // BuildConfig 扩展类型，包含 tagConfig
   interface BuildConfigWithTagConfig extends BuildConfigInput {
@@ -163,6 +169,7 @@
     (e: 'update:modelValue', data: BuildConfigWithTagConfig): void;
   }
   interface IProps {
+    baseline?: GitRepositoryConfig;
     forceDisableCodeRepo?: boolean;
     isEditMode?: boolean;
     modelValue: BuildConfigWithTagConfig;
@@ -177,8 +184,10 @@
   const emits = defineEmits<IEmit>();
 
   const spaceStore = useSpaceStore();
+  const features = useFrontendFeaturesStore();
 
   const buildConfigData = ref(props.modelValue);
+  const gitRepositoryRef = ref<InstanceType<typeof GitRepositoryForm> | null>(null);
   const passwordModified = defineModel<boolean>('passwordModified', { default: false });
   const prefix = computed(() => (props.validatePrefix ? `${props.validatePrefix}.` : ''));
 
@@ -222,10 +231,11 @@
 
   // 镜像来源
   function handleSourceTypeChange() {
+    clearGitDraft();
     if (buildConfigData.value.sourceType === 'codeRepository') {
       (buildConfigData.value as Partial<BuildConfigInput>).imageBuildConfig = undefined;
       (buildConfigData.value.repoBuildConfig as Partial<RepoBuildConfigInput>) = {
-        type: 'TGit', // todo 目前GitSelector组件只支持TGit
+        type: '',
         dockerBuildArgs: {},
       };
     } else if (buildConfigData.value.sourceType === 'imageRegistry') {
@@ -247,6 +257,27 @@
       value: String(value),
     })),
   );
+  function clearGitDraft() {
+    clearGitPasswords(gitRepositoryRef.value?.invalidate, buildConfigData.value.repoBuildConfig);
+  }
+
+  async function ensureGitReady() {
+    if (buildConfigData.value.sourceType !== 'codeRepository') return true;
+    return Boolean(await gitRepositoryRef.value?.ensureReady());
+  }
+
+  function getValue(): BuildConfigWithTagConfig {
+    const value = cloneDeep(buildConfigData.value);
+    if (value.sourceType === 'codeRepository' && value.repoBuildConfig) {
+      value.repoBuildConfig = serializeGitRepository(
+        value.repoBuildConfig,
+        features.sourceProviders,
+        gitRepositoryRef.value?.username,
+      );
+    }
+    return value;
+  }
+
   function handleDockerBuildArgsChange(value: Record<string, string> | Record<string, string>[]) {
     if (Array.isArray(value)) {
       // 处理数组格式
@@ -256,14 +287,11 @@
           argsObject[arg.key] = arg.value;
         }
       });
-      // todo 目前GitSelector组件只支持TGit
-      buildConfigData.value.repoBuildConfig!.type = 'TGit';
       buildConfigData.value.repoBuildConfig!.dockerBuildArgs = argsObject;
     }
   }
 
-  // 仓库地址变更
-  function handleRepoURLChange(project: BkCIOAuthGitProjectOutput) {
-    buildConfigData.value.repoBuildConfig!.repoAlias = project.alias ?? '';
-  }
+  onBeforeUnmount(clearGitDraft);
+
+  defineExpose({ clearGitDraft, ensureGitReady, getValue });
 </script>

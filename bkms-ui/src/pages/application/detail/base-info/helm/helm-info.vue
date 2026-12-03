@@ -119,7 +119,7 @@
                 :label-width="100"
               >
                 <div class="flex items-center">
-                  <span>{{ appData?.helmSpec?.helmSource?.gitRepoConfig?.repoURL }}</span>
+                  <span>{{ appData?.helmSpec?.helmSource?.gitRepoConfig?.repoURL || $t('未填写') }}</span>
                   <Button
                     class="ml-[6px]"
                     text
@@ -143,6 +143,13 @@
                 :label="$t('路径')"
                 :label-width="100"
                 :value="appData?.helmSpec?.helmSource?.gitRepoConfig?.sourceDir"
+              />
+              <DetailItem
+                v-if="chartGitProvider?.spec === 'bare_git'"
+                class="!h-[20px]"
+                :label="$t('仓库账号')"
+                :label-width="160"
+                :value="savedChartRepository?.hasCredential ? savedChartRepository.username : undefined"
               />
             </template>
             <template v-else-if="appData?.helmSpec?.helmSource?.repoType === 'HelmRepo'">
@@ -211,7 +218,7 @@
                   />
                 </Button>
               </div>
-              <span v-else>--</span>
+              <span v-else>{{ appData?.buildConfig?.sourceType === 'codeRepository' ? $t('未填写') : '--' }}</span>
             </DetailItem>
             <template v-if="appData?.buildConfig?.sourceType === 'codeRepository'">
               <DetailItem
@@ -251,6 +258,13 @@
                   </Tag>
                 </div>
               </DetailItem>
+              <DetailItem
+                v-if="buildGitProvider?.spec === 'bare_git'"
+                class="!h-[20px]"
+                :label="$t('仓库账号')"
+                :label-width="160"
+                :value="savedBuildRepository?.hasCredential ? savedBuildRepository.username : undefined"
+              />
             </template>
             <DetailItem
               v-if="appData?.buildConfig?.sourceType !== 'imageRegistry'"
@@ -306,10 +320,12 @@
   import { copyText } from '~/common/util';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useAgonesFromAppDetail } from '~/composables/use-agones';
+  import { resolveGitRepositoryProvider, useSavedGitRepository } from '~/composables/use-git-repository-credentials';
   import { getTagConfigDisplayText } from '~/composables/use-tag-config';
   import DeleteAppDialog from '~/pages/application/components/delete-app-dialog.vue';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
   import { useAppDetail } from '~/stores/app-detail';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
 
   import HelmBuildConfigSideslider from './helm-build-config.vue';
   import HelmSourceConfigSideslider from './helm-source-config.vue';
@@ -318,6 +334,29 @@
   const appDetailStore = useAppDetail();
 
   const appData = ref<AppDetailOutputObj>({} as AppDetailOutputObj);
+  const features = useFrontendFeaturesStore();
+  const chartGitConfig = computed(() => {
+    const source = appData.value?.helmSpec?.helmSource;
+    return source?.repoType === 'GitRepo' ? source.gitRepoConfig : undefined;
+  });
+  const buildGitConfig = computed(() => {
+    const build = appData.value?.buildConfig;
+    return build?.sourceType === 'codeRepository' ? build.repoBuildConfig : undefined;
+  });
+  const chartGitProvider = computed(() =>
+    resolveGitRepositoryProvider(chartGitConfig.value?.type, features.sourceProviders),
+  );
+  const buildGitProvider = computed(() =>
+    resolveGitRepositoryProvider(buildGitConfig.value?.type, features.sourceProviders),
+  );
+  const { repository: savedChartRepository } = useSavedGitRepository(
+    () => appData.value?.workspaceID,
+    () => chartGitConfig.value,
+  );
+  const { repository: savedBuildRepository } = useSavedGitRepository(
+    () => appData.value?.workspaceID,
+    () => buildGitConfig.value,
+  );
 
   // 使用 Agones Hook 获取应用类型相关信息
   const { isAgones } = useAgonesFromAppDetail(appData);
