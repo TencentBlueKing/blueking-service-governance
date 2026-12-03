@@ -47,7 +47,7 @@ type AccountConfig struct {
 	// AuthBaseURL 是 auth 服务的基础 URL，通常由蓝鲸网关服务提供，usertoken 令牌相关功能使用。
 	// 使用 SSM（见 SSMBaseURL）时不再需要，其余情况必填
 	AuthBaseURL string `validate:"omitempty,url"`
-	// LoginURL 是登录页根地址，不含路径，用于拼接 /plain/ 跳转
+	// LoginURL 是登录页根地址（可带路径，协议按配置使用），用于拼接 /plain/ 跳转
 	LoginURL string `validate:"required,url"`
 	// BkUserURL 是用户管理（bk-user）页面根地址，不含路径，用于拼接个人中心地址；为空时不提供个人中心地址
 	BkUserURL string `validate:"omitempty,url"`
@@ -327,9 +327,12 @@ type HTTPServerConfig struct {
 	// Port HTTP Server 监听端口
 	// 端口上限 65535 对应包内常量 MaxPortNumber，struct tag 受语法限制无法引用常量，此处需与该常量保持一致
 	Port uint `validate:"required,gt=0,lte=65535"`
-	// PublicBaseURL 服务对外可访问的 HTTP 基址（不含路径后缀），供蓝盾等外部系统回调拼装完整 URL
-	// 例如 https://bkms.example.com；未配置时不影响现有构建链路，但触发专用流水线下发会失败
+	// PublicBaseURL 服务对外可访问的 HTTP 基址（不含路径后缀），供蓝盾等外部系统回调、登录回跳拼装完整 URL
+	// 例如 https://bkms.example.com；未配置时不影响现有构建链路，但触发专用流水线下发、未登录获取 token 跳转登录会失败
 	PublicBaseURL string `validate:"omitempty,url"`
+	// PublicPathPrefix 对外访问的路径前缀（如 /api），目前仅用于与 PublicBaseURL 一起拼接登录回跳地址；
+	// 网关剥离了前缀时由后端补上，未剥离时不会重复拼接
+	PublicPathPrefix string `validate:"omitempty,startswith=/"`
 	// Mode Gin 运行模式，支持 release / debug / test，默认为 "release"
 	Mode string `validate:"omitempty,oneof=release debug test"`
 	// ReadHeaderTimeout HTTP Server 读取请求头超时时间，单位：秒

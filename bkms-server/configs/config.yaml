@@ -9,7 +9,7 @@ bkApp:
 account:
   # AuthBaseURL 是 auth 服务的基础 URL，通常由蓝鲸网关服务提供，usertoken 令牌相关功能使用
   authBaseURL: http://apigw.example.com
-  # LoginURL 是登录页根地址（不含路径），用于拼接 /plain/
+  # LoginURL 是登录页根地址（可带路径，协议按配置使用），用于拼接 /plain/
   loginURL: https://paas.example.com/login
   # BkUserURL 是用户管理（bk-user）页面根地址（不含路径），用于拼接个人中心地址，不配置则不提供个人中心入口
   # bkUserURL: https://bkuser.example.com
@@ -196,9 +196,11 @@ httpServer:
   address: 127.0.0.1
   # HTTP Server 监听端口
   port: 8080
-  # 服务对外可访问的 HTTP 基址（不含路径），用于拼装蓝盾触发回调等外部可达 URL
-  # 例如 https://bkms.example.com；未配置时不影响手动构建，但无法下发触发专用流水线
+  # 服务对外可访问的 HTTP 基址（不含路径），用于拼装蓝盾触发回调、未登录获取 token 时的登录回跳等外部可达 URL
+  # 例如 https://bkms.example.com；未配置时不影响手动构建，但无法下发触发专用流水线，未登录获取 token 也无法跳转登录
   # publicBaseURL: https://bkms.example.com
+  # 对外访问的路径前缀（如 /api），目前仅用于拼接登录回跳地址：网关剥离了前缀时由后端补上，未剥离时不会重复拼接
+  # publicPathPrefix: /api
   # 以下超时相关字段均在 config 包内提供默认值，
   # 未显式指定时按默认值生效；如需覆盖，取消对应行注释并填入新值
   # 读取请求头超时时间，单位：秒（默认 10）

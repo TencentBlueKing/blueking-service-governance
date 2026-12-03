@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 
 	"github.com/gin-gonic/gin"
 	. "github.com/onsi/ginkgo/v2"
@@ -166,5 +167,139 @@ var _ = Describe("APIHandler.CreateToken", func() {
 		w := doRequest(usertoken.CredentialBkToken, &http.Cookie{Name: "bk_ticket", Value: "ticket"})
 
 		Expect(w.Code).To(Equal(http.StatusBadRequest))
+	})
+
+	Context("when redirect_login is true and the user is not logged in", func() {
+		var handlerCfg Config
+
+		BeforeEach(func() {
+			handlerCfg = Config{
+				AuthEnvName:   "prod",
+				LoginURL:      "http://login.example.com",
+				PublicBaseURL: "https://bkms.example.com",
+			}
+		})
+
+		doRedirect := func(target string) *httptest.ResponseRecorder {
+			tokenClient.EXPECT().CredentialName().Return(usertoken.CredentialBkToken)
+			tokenClient.EXPECT().RequiresUsername().Return(false).Maybe()
+			r := gin.New()
+			h := NewHandler(handlerCfg, tokenClient)
+			r.GET("/user_token/token", h.CreateToken)
+			// 模拟网关未剥离前缀的部署
+			r.GET("/api/user_token/token", h.CreateToken)
+
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+			return w
+		}
+
+		// parseLocation 返回登录页地址（不含查询串）与解码后的 c_url
+		parseLocation := func(w *httptest.ResponseRecorder) (string, string) {
+			loc, err := url.Parse(w.Header().Get("Location"))
+			Expect(err).NotTo(HaveOccurred())
+			cURL := loc.Query().Get("c_url")
+			loc.RawQuery = ""
+			return loc.String(), cURL
+		}
+
+		DescribeTable("redirects to the login page with the configured scheme and an absolute callback url",
+			func(loginURL, expectedLoginPage string) {
+				handlerCfg.LoginURL = loginURL
+
+				w := doRedirect("/user_token/token?redirect_login=true")
+
+				Expect(w.Code).To(Equal(http.StatusFound))
+				loginPage, cURL := parseLocation(w)
+				Expect(loginPage).To(Equal(expectedLoginPage))
+				Expect(cURL).To(Equal("https://bkms.example.com/user_token/token?redirect_login=true"))
+			},
+			Entry("http login url", "http://login.example.com", "http://login.example.com/plain/"),
+			Entry("https login url", "https://login.example.com", "https://login.example.com/plain/"),
+		)
+
+		It("accepts a public base url with a trailing slash", func() {
+			handlerCfg.PublicBaseURL = "https://bkms.example.com/"
+			handlerCfg.PublicPathPrefix = "/api"
+
+			w := doRedirect("/user_token/token?redirect_login=true")
+
+			_, cURL := parseLocation(w)
+			Expect(cURL).To(Equal("https://bkms.example.com/api/user_token/token?redirect_login=true"))
+		})
+
+		It("keeps the login url path and other query parameters", func() {
+			handlerCfg.LoginURL = "https://paas.example.com/login/"
+
+			w := doRedirect("/user_token/token?redirect_login=true&need_new_token=true")
+
+			Expect(w.Code).To(Equal(http.StatusFound))
+			loginPage, cURL := parseLocation(w)
+			Expect(loginPage).To(Equal("https://paas.example.com/login/plain/"))
+			Expect(cURL).To(Equal("https://bkms.example.com/user_token/token?redirect_login=true&need_new_token=true"))
+		})
+
+		DescribeTable(
+			"joins the configured public path prefix exactly once",
+			func(prefix, target string) {
+				handlerCfg.PublicPathPrefix = prefix
+
+				w := doRedirect(target)
+
+				_, cURL := parseLocation(w)
+				Expect(cURL).To(Equal("https://bkms.example.com/api/user_token/token?redirect_login=true"))
+			},
+			Entry("gateway strips the prefix", "/api", "/user_token/token?redirect_login=true"),
+			Entry(
+				"gateway strips the prefix, prefix with trailing slash",
+				"/api/",
+				"/user_token/token?redirect_login=true",
+			),
+			Entry("gateway keeps the prefix", "/api", "/api/user_token/token?redirect_login=true"),
+			Entry("gateway keeps the prefix, prefix not configured", "", "/api/user_token/token?redirect_login=true"),
+		)
+
+		It("ignores forwarded headers from the request", func() {
+			r := gin.New()
+			tokenClient.EXPECT().CredentialName().Return(usertoken.CredentialBkToken)
+			r.GET("/user_token/token", NewHandler(handlerCfg, tokenClient).CreateToken)
+			req := httptest.NewRequest(http.MethodGet, "/user_token/token?redirect_login=true", nil)
+			req.Header.Set("X-Forwarded-Host", "evil.example.com")
+			req.Header.Set("X-Forwarded-Prefix", "/evil")
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			_, cURL := parseLocation(w)
+			Expect(cURL).To(Equal("https://bkms.example.com/user_token/token?redirect_login=true"))
+		})
+
+		It("does not redirect when redirect_login is not true", func() {
+			w := doRedirect("/user_token/token")
+
+			Expect(w.Code).To(Equal(http.StatusBadRequest))
+			Expect(w.Body.String()).To(MatchJSON(
+				`{"code":"1000","message":"no user credentials found in cookie, please login first."}`,
+			))
+		})
+
+		It("does not redirect when the login url is not configured", func() {
+			handlerCfg.LoginURL = ""
+
+			w := doRedirect("/user_token/token?redirect_login=true")
+
+			Expect(w.Code).To(Equal(http.StatusBadRequest))
+			Expect(w.Body.String()).To(ContainSubstring("bk_login_url"))
+		})
+
+		It("does not redirect when the public base url is not configured", func() {
+			handlerCfg.PublicBaseURL = ""
+
+			w := doRedirect("/user_token/token?redirect_login=true")
+
+			Expect(w.Code).To(Equal(http.StatusBadRequest))
+			Expect(w.Header().Get("Location")).To(BeEmpty())
+			Expect(w.Body.String()).To(ContainSubstring("httpServer.publicBaseURL"))
+		})
 	})
 })
