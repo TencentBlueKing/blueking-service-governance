@@ -28,9 +28,11 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
+	polarisapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/instancestats"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
@@ -99,7 +101,7 @@ func (h *Handler) ListAppPolarisConfigs(c *gin.Context) {
 
 	configValues, err := h.polarisConfigs().List(ctx, polaris.ByApp(app.ID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list polaris configs"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list polaris configs"))
 		return
 	}
 	configs := lo.ToSlicePtr(configValues)
@@ -160,16 +162,15 @@ func (h *Handler) CreateAppPolarisConfig(c *gin.Context) {
 		if errors.Is(createErr, polaris.ErrConfigNameExists) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeInvalidRequest,
-				"polaris config name already exists in app(%s)",
+				i18n.Msg("polaris config name already exists in app %s"),
 				uriInput.AppID,
 			))
 			return
 		}
-		if polaris.IsClientRequestError(createErr) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(createErr, bkerrs.ErrCodeInvalidRequest, createErr.Error()))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(createErr, bkerrs.ErrCodeInternalServerError, "create polaris config"))
+		bkerrs.AbortWithErr(c,
+			bkerrs.Wrap(createErr, bkerrs.ErrCodeInternalServerError, "create polaris config"),
+			polarisapierrs.ClientRules,
+		)
 		return
 	}
 
@@ -185,10 +186,9 @@ func (h *Handler) CreateAppPolarisConfig(c *gin.Context) {
 	)
 
 	if createErr != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			createErr, bkerrs.ErrCodeInternalServerError,
-			"polaris config(%s) saved but registering to polaris failed", config.Name,
-		))
+		bkerrs.AbortInternal(
+			c, errors.Wrapf(createErr, "polaris config %s saved but registering to polaris failed", config.Name),
+		)
 		return
 	}
 
@@ -236,11 +236,11 @@ func (h *Handler) PatchAppPolarisConfig(c *gin.Context) {
 		if errors.Is(err, polaris.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"polaris config(%s) not found in app(%s)", uriInput.ConfigName, uriInput.AppID,
+				i18n.Msg("polaris config %s not found in app %s"), uriInput.ConfigName, uriInput.AppID,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get polaris config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
 		return
 	}
 
@@ -261,15 +261,14 @@ func (h *Handler) PatchAppPolarisConfig(c *gin.Context) {
 		if errors.Is(updateErr, polaris.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"polaris config(%s) not found in app(%s)", uriInput.ConfigName, uriInput.AppID,
+				i18n.Msg("polaris config %s not found in app %s"), uriInput.ConfigName, uriInput.AppID,
 			))
 			return
 		}
-		if polaris.IsClientRequestError(updateErr) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(updateErr, bkerrs.ErrCodeInvalidRequest, updateErr.Error()))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(updateErr, bkerrs.ErrCodeInternalServerError, "update polaris config"))
+		bkerrs.AbortWithErr(c,
+			bkerrs.Wrap(updateErr, bkerrs.ErrCodeInternalServerError, "update polaris config"),
+			polarisapierrs.ClientRules,
+		)
 		return
 	}
 
@@ -285,10 +284,9 @@ func (h *Handler) PatchAppPolarisConfig(c *gin.Context) {
 		audit.WithAppID(app.ID),
 	)
 	if updateErr != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			updateErr, bkerrs.ErrCodeInternalServerError,
-			"polaris config(%s) saved but syncing to polaris failed", uriInput.ConfigName,
-		))
+		bkerrs.AbortInternal(
+			c, errors.Wrapf(updateErr, "polaris config %s saved but syncing to polaris failed", uriInput.ConfigName),
+		)
 		return
 	}
 	output := new(serializer.PatchAppPolarisConfigOutput).FromModel(updatedConfig)
@@ -332,12 +330,12 @@ func (h *Handler) DeleteAppPolarisConfig(c *gin.Context) {
 		if errors.Is(err, polaris.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"polaris config(%s) not found in app(%s)",
+				i18n.Msg("polaris config %s not found in app %s"),
 				uriInput.ConfigName, uriInput.AppID,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get polaris config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
 		return
 	}
 
@@ -345,19 +343,19 @@ func (h *Handler) DeleteAppPolarisConfig(c *gin.Context) {
 		if strings.Contains(err.Error(), "some instances existed in service") {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeAlreadyExists,
-				"some instances existed in service, please delete the instances first",
+				i18n.Msg("the polaris service still has instances, please delete them first"),
 			))
 			return
 		}
 		if errors.Is(err, polaris.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"polaris config(%s) not found in app(%s)",
+				i18n.Msg("polaris config %s not found in app %s"),
 				uriInput.ConfigName, uriInput.AppID,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete polaris config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete polaris config"))
 		return
 	}
 
@@ -408,12 +406,12 @@ func (h *Handler) ListAppPolarisConfigVars(c *gin.Context) {
 		if errors.Is(err, polaris.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"polaris config(%s) not found in app(%s)",
+				i18n.Msg("polaris config %s not found in app %s"),
 				uriInput.ConfigName, uriInput.AppID,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get polaris config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
 		return
 	}
 
@@ -502,11 +500,10 @@ func (h *Handler) GetImportedPolarisService(c *gin.Context) {
 		ctx, app, jsonInput.AccessPointID, jsonInput.PolarisName, jsonInput.PolarisNamespace, jsonInput.PolarisToken,
 	)
 	if err != nil {
-		if polaris.IsClientRequestError(err) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, err.Error()))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get imported polaris service"))
+		bkerrs.AbortWithErr(c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get imported polaris service"),
+			polarisapierrs.ClientRules,
+		)
 		return
 	}
 
@@ -550,11 +547,10 @@ func (h *Handler) UpdateImportedPolaris(c *gin.Context) {
 		ctx, app, jsonInput.AccessPointID, jsonInput.PolarisName, jsonInput.PolarisNamespace,
 		jsonInput.PolarisToken, enabled,
 	); err != nil {
-		if polaris.IsClientRequestError(err) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, err.Error()))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update polaris weight factor"))
+		bkerrs.AbortWithErr(c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update polaris weight factor"),
+			polarisapierrs.ClientRules,
+		)
 		return
 	}
 
@@ -613,12 +609,12 @@ func (h *Handler) PutEnvWeight(c *gin.Context) {
 		if errors.Is(err, polaris.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"polaris config(%s) not found in app(%s)",
+				i18n.Msg("polaris config %s not found in app %s"),
 				uriInput.ConfigName, uriInput.AppID,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get polaris config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
 		return
 	}
 
@@ -628,7 +624,7 @@ func (h *Handler) PutEnvWeight(c *gin.Context) {
 		!config.GetEnvState(uriInput.EnvName).IsDeployed() {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"env(%s) is not in scope of polaris config(%s) and has not been deployed",
+			i18n.Msg("environment %s is not in scope of polaris config %s and has not been deployed"),
 			uriInput.EnvName, uriInput.ConfigName,
 		))
 		return
@@ -639,11 +635,11 @@ func (h *Handler) PutEnvWeight(c *gin.Context) {
 		ctx, app, config, uriInput.EnvName, *jsonInput.Weight, jsonInput.DynamicWeight,
 	)
 	if err != nil {
-		if polaris.IsClientRequestError(err) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, err.Error()))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update env weight"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update env weight"),
+			polarisapierrs.ClientRules,
+		)
 		return
 	}
 
@@ -700,18 +696,18 @@ func (h *Handler) GetEnvInstanceStats(c *gin.Context) {
 		if errors.Is(err, polaris.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"polaris config(%s) not found in app(%s)",
+				i18n.Msg("polaris config %s not found in app %s"),
 				uriInput.ConfigName, uriInput.AppID,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get polaris config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
 		return
 	}
 
 	stats, err := instancestats.NewCollector(h.registry.DB).Collect(ctx, app.ID, config)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "collect env instance stats"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "collect env instance stats"))
 		return
 	}
 

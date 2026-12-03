@@ -21,11 +21,10 @@
 package handler
 
 import (
-	"errors"
-
 	"github.com/go-playground/validator/v10"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmusergroup "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor/usergroup"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 )
@@ -42,12 +41,16 @@ func New(registry *storereg.Registry, service *bkmusergroup.Service) *Handler {
 }
 
 func (h *Handler) wrapServiceError(err error, action string) error {
-	if errors.Is(err, bkmusergroup.ErrUserGroupNotInWorkspace) {
-		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, action)
-	}
-	var validationErrs validator.ValidationErrors
-	if errors.As(err, &validationErrs) {
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, action)
-	}
-	return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, action)
+	return bkerrs.Match(bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, action), serviceErrRules)
 }
+
+var serviceErrRules = bkerrs.Rules(
+	bkerrs.WhenIs(
+		bkmusergroup.ErrUserGroupNotInWorkspace,
+		bkerrs.ErrCodeNotFound,
+		i18n.Msg("user group not found in the workspace"),
+	),
+	bkerrs.WhenAs(func(err error, _ validator.ValidationErrors) *bkerrs.Error {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid user group input"))
+	}),
+)

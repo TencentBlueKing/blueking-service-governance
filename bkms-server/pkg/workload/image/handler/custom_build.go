@@ -25,6 +25,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/metrics"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
@@ -72,8 +73,10 @@ func (h *Handler) ListCustomBuildImages(c *gin.Context) {
 		customruntime.InListOrder(),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError, "list workspace %s custom build images", uriInput.WorkspaceID,
+		bkerrs.AbortInternal(c, errors.Wrapf(
+			err,
+			"list workspace %s custom build images",
+			uriInput.WorkspaceID,
 		))
 		return
 	}
@@ -130,9 +133,11 @@ func (h *Handler) ListCustomBuildImageTags(c *gin.Context) {
 		int(queryInput.PageSize),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, customTagErrCode(err), "list tags of custom build image %s", queryInput.Name,
-		))
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrapf(err, "list tags of custom build image %s", queryInput.Name),
+			customTagRules(queryInput.Name),
+		)
 		return
 	}
 
@@ -193,9 +198,11 @@ func (h *Handler) RefreshCustomBuildImageTags(c *gin.Context) {
 		if errors.Is(err, customruntime.ErrRegistryAccessTimeout) {
 			metricStatus = metrics.StatusTimeout
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, customTagErrCode(err), "refresh tags of custom build image %s", jsonInput.Name,
-		))
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrapf(err, "refresh tags of custom build image %s", jsonInput.Name),
+			customTagRules(jsonInput.Name),
+		)
 		return
 	}
 	if result.Status == snapshot.RefreshResultFailed {
@@ -217,20 +224,35 @@ func (h *Handler) newTagQueryManager() *customruntime.TagQueryManager {
 	)
 }
 
-// customTagErrCode 把自定义镜像 tag 链路的错误映射为对外错误码。
-//
-// 全部复用既有 ErrCode，不新增常量；bkerrs 没有 deadline 语义的错误码，
-// 超时只能归入服务端错误，可识别性由错误信息中的超时字样承担
-func customTagErrCode(err error) bkerrs.ErrCode {
-	switch {
-	case errors.Is(err, customruntime.ErrImageNameNotFound),
-		errors.Is(err, customruntime.ErrCustomRuntimeImageNotFound):
-		return bkerrs.ErrCodeNotFound
-	case errors.Is(err, customruntime.ErrRegistryAccessDenied),
-		errors.Is(err, customruntime.ErrWorkspaceRegistryUnbound),
-		errors.Is(err, customruntime.ErrImageNotInWorkspaceRegistry):
-		return bkerrs.ErrCodeInvalidRequest
-	default:
-		return bkerrs.ErrCodeInternalServerError
-	}
+// customTagRules maps user-correctable custom image errors while leaving platform failures as internal errors.
+func customTagRules(imageName string) bkerrs.Rule {
+	return bkerrs.Rules(
+		bkerrs.WhenIs(
+			customruntime.ErrImageNameNotFound,
+			bkerrs.ErrCodeNotFound,
+			i18n.Msg("custom build image %s not found"),
+			imageName,
+		),
+		bkerrs.WhenIs(
+			customruntime.ErrCustomRuntimeImageNotFound,
+			bkerrs.ErrCodeNotFound,
+			i18n.Msg("custom build image %s not found"),
+			imageName,
+		),
+		bkerrs.WhenIs(
+			customruntime.ErrRegistryAccessDenied,
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("cannot access the image registry, check the workspace image registry credentials"),
+		),
+		bkerrs.WhenIs(
+			customruntime.ErrWorkspaceRegistryUnbound,
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("workspace image registry is not configured"),
+		),
+		bkerrs.WhenIs(
+			customruntime.ErrImageNotInWorkspaceRegistry,
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("image does not belong to the workspace image registry"),
+		),
+	)
 }

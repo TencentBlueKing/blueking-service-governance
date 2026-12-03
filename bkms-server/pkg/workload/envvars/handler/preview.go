@@ -20,11 +20,11 @@
 package handler
 
 import (
-	"errors"
-
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	parserpkg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars/envfile/parser"
@@ -181,7 +181,7 @@ func (h *Handler) PreviewAppDefinedEnvVar(c *gin.Context) {
 // 内容校验错误（parser.ErrInvalidEnvFileContent）返回 HTTP 400，其他错误返回 HTTP 500。
 func wrapPreviewError(err error) error {
 	if errors.Is(err, parserpkg.ErrInvalidEnvFileContent) {
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "env file content validation failed")
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("env file content is invalid"))
 	}
 	return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "env var import preview")
 }

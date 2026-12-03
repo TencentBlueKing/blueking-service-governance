@@ -46,3 +46,10 @@ var BSCPConfigRules = bkerrs.Rules(
 		i18n.Msg("bscp config content is not valid YAML"),
 	),
 )
+
+// InvalidConfigSpec maps invalid user-supplied config file settings to an API error.
+var InvalidConfigSpec = bkerrs.WhenIs(
+	appcfg.ErrInvalidConfigSpec,
+	bkerrs.ErrCodeInvalidArgument,
+	i18n.Msg("invalid config file configuration"),
+)

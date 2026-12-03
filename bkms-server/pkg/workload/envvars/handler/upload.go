@@ -26,6 +26,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 )
 
 const (
@@ -40,39 +41,39 @@ func readUploadedEnvFileContent(c *gin.Context) (string, error) {
 	fileHeader, err := c.FormFile(envFileUploadFormField)
 	if err != nil {
 		if errors.Is(err, http.ErrMissingFile) {
-			return "", bkerrs.New(bkerrs.ErrCodeInvalidRequest, "env file is required")
+			return "", bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("env file is required"))
 		}
-		return "", bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "read uploaded env file")
+		return "", bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, i18n.Msg("failed to read the uploaded env file"))
 	}
 	// 空文件在产品语义上等价于“没有有效导入内容”，提前拦截
 	if fileHeader.Size == 0 {
-		return "", bkerrs.New(bkerrs.ErrCodeInvalidRequest, "env file must not be empty")
+		return "", bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("env file must not be empty"))
 	}
 	// 先利用 multipart header 上报的 Size 做一次快速拒绝。
 	if fileHeader.Size > envFileUploadMaxBytes {
 		return "", bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"env file must not exceed %d bytes",
+			i18n.Msg("env file must not exceed %d bytes"),
 			envFileUploadMaxBytes,
 		)
 	}
 
 	file, err := fileHeader.Open()
 	if err != nil {
-		return "", bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "open uploaded env file")
+		return "", bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "open uploaded env file")
 	}
 	defer file.Close()
 
 	// 再用 LimitReader 兜底，防止 header.Size 与实际内容不一致。
 	contentBytes, err := io.ReadAll(io.LimitReader(file, envFileUploadMaxBytes+1))
 	if err != nil {
-		return "", bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "read uploaded env file")
+		return "", bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "read uploaded env file")
 	}
 	// 如果实际读取结果仍超过上限，在进入解析逻辑前统一返回请求错误。
 	if int64(len(contentBytes)) > envFileUploadMaxBytes {
 		return "", bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"env file must not exceed %d bytes",
+			i18n.Msg("env file must not exceed %d bytes"),
 			envFileUploadMaxBytes,
 		)
 	}

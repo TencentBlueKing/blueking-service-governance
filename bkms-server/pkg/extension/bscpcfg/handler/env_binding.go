@@ -26,6 +26,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	cfgmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/bscpcfg/model"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/bscpcfg/serializer"
@@ -66,11 +67,13 @@ func (h *Handler) CreateEnvBinding(c *gin.Context) {
 
 	ws, err := store.Of(h.registry.DB, workspace.Meta).Get(ctx, workspace.ByWorkspaceID(app.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get workspace"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
 		return
 	}
 	if ws.BkSystems.BkCCBizID == "" {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeNotFound, "workspace missing bizID"))
+		bkerrs.AbortWithErr(
+			c, bkerrs.New(bkerrs.ErrCodeNotFound, i18n.Msg("workspace is not bound to a business")),
+		)
 		return
 	}
 
@@ -90,11 +93,19 @@ func (h *Handler) CreateEnvBinding(c *gin.Context) {
 	})
 	if err != nil {
 		if errors.Is(err, cfgmodel.ErrEnvBindingAlreadyExists) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeAlreadyExists,
-				"bscpcfg env binding already exists for app %s env %s", app.ID, uri.EnvName))
+			bkerrs.AbortWithErr(c, bkerrs.Errorf(
+				bkerrs.ErrCodeAlreadyExists,
+				i18n.Msg("bscp config binding already exists for app %s in environment %s"),
+				app.ID,
+				uri.EnvName,
+			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create bscpcfg env binding"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create bscpcfg env binding"),
+			bscpSetupRules,
+		)
 		return
 	}
 
@@ -138,11 +149,16 @@ func (h *Handler) DeleteEnvBinding(c *gin.Context) {
 	if err = mgr.DeleteEnvBinding(ctx, app.ID, uri.EnvName); err != nil {
 		if errors.Is(err, cfgmodel.ErrEnvBindingNotFound) {
 			bkerrs.AbortWithErr(
-				c, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "bscpcfg env binding not found for env %s", uri.EnvName),
+				c,
+				bkerrs.Errorf(
+					bkerrs.ErrCodeNotFound,
+					i18n.Msg("bscp config binding not found for environment %s"),
+					uri.EnvName,
+				),
 			)
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete bscpcfg env binding"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete bscpcfg env binding"))
 		return
 	}
 
@@ -189,15 +205,21 @@ func (h *Handler) GetEnvBinding(c *gin.Context) {
 		case errors.Is(err, cfgmodel.ErrMetadataNotFound):
 			bkerrs.AbortWithErr(
 				c,
-				bkerrs.Errorf(bkerrs.ErrCodeNotFound, "bscpcfg metadata not found for app %s", uri.AppID),
+				bkerrs.Errorf(
+					bkerrs.ErrCodeNotFound, i18n.Msg("bscp config metadata not found for app %s"), uri.AppID,
+				),
 			)
 		case errors.Is(err, cfgmodel.ErrEnvBindingNotFound):
 			bkerrs.AbortWithErr(
 				c,
-				bkerrs.Errorf(bkerrs.ErrCodeNotFound, "bscpcfg env binding not found for env %s", uri.EnvName),
+				bkerrs.Errorf(
+					bkerrs.ErrCodeNotFound,
+					i18n.Msg("bscp config binding not found for environment %s"),
+					uri.EnvName,
+				),
 			)
 		default:
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get bscpcfg env binding"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "get bscpcfg env binding"))
 		}
 		return
 	}
@@ -242,7 +264,7 @@ func (h *Handler) ListEnvBindings(c *gin.Context) {
 			ginutils.OK(c, &slz.EnvBindingListResponse{Data: []*slz.EnvBindingOutput{}})
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list env bindings"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list env bindings"))
 		return
 	}
 

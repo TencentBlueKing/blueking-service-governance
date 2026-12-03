@@ -33,6 +33,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
@@ -158,7 +159,7 @@ func checkClusterAPIConfigured() error {
 	if config.G.BCS.BaseUrl == "" {
 		return bkerrs.New(
 			bkerrs.ErrCodeInvalidRequest,
-			"publish is not supported: cluster API base URL is not configured",
+			i18n.Msg("publish is not supported because the cluster API is not configured"),
 		)
 	}
 	return nil
@@ -170,7 +171,7 @@ func checkEnvSupported(env *envmodel.Environment) error {
 	if bkmsenv.IsProductionType(bkmsenv.Type(env.Type)) {
 		return bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"environment %s is a production environment, publish is not allowed", env.Name,
+			i18n.Msg("environment %s is a production environment, publish is not allowed"), env.Name,
 		)
 	}
 
@@ -178,7 +179,7 @@ func checkEnvSupported(env *envmodel.Environment) error {
 	if env.Cluster.ClusterID == "" || env.Cluster.Namespace == "" {
 		return bkerrs.New(
 			bkerrs.ErrCodeInvalidRequest,
-			"publish is not supported: cluster configuration is incomplete (clusterID or namespace is empty)",
+			i18n.Msg("publish is not supported because the environment cluster configuration is incomplete"),
 		)
 	}
 	return nil
@@ -200,12 +201,14 @@ func (h *Handler) getEffectiveDevMode(
 	if devModeSpec == nil || devModeSpec.Enabled == nil || !*devModeSpec.Enabled {
 		return nil, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"devmode is not enabled for app %s in environment %s", app.ID, envName,
+			i18n.Msg("development mode is not enabled for app %s in environment %s"), app.ID, envName,
 		)
 	}
 	props, err := devmode.RequireProps(app)
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "dev mode")
+		return nil, bkerrs.Wrap(
+			err, bkerrs.ErrCodeInvalidRequest, i18n.Msg("development mode configuration is invalid"),
+		)
 	}
 	devModeSpec.SetPaths(props.WorkPath, props.MountPath)
 
@@ -225,10 +228,14 @@ func (h *Handler) getBCSProjectCode(ctx context.Context, workspaceID string) (st
 func (h *Handler) fetchActiveToken(ctx context.Context, bcsProjectCode string) (string, error) {
 	token, err := bcstoken.FetchActiveUserToken(ctx, bcsProjectCode)
 	if err != nil {
-		if errors.Is(err, bcstoken.ErrNoActiveUserToken) {
-			return "", bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "fetch active BCS user token")
-		}
-		return "", bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "fetch active BCS user token")
+		return "", bkerrs.Match(
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "fetch active BCS user token"),
+			bkerrs.WhenIs(
+				bcstoken.ErrNoActiveUserToken,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("no active BCS user token found"),
+			),
+		)
 	}
 	return token, nil
 }
@@ -242,7 +249,9 @@ func (h *Handler) resolveInstanceIDs(
 	record, err := appmodeldeploy.GetLatestRecord(ctx, h.registry.DB, appID, envName, "")
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "no deploy record found for this environment")
+			return nil, bkerrs.Wrap(
+				err, bkerrs.ErrCodeNotFound, i18n.Msg("no deployment record found for this environment"),
+			)
 		}
 		return nil, bkerrs.Wrapf(
 			err, bkerrs.ErrCodeInternalServerError, "get latest deploy record of app %s env %s", appID, envName,
@@ -280,7 +289,7 @@ func (h *Handler) getAllRunningInstanceIDs(
 		return name, status == "Running" && name != ""
 	})
 	if len(runningIDs) == 0 {
-		return nil, bkerrs.New(bkerrs.ErrCodeNotFound, "no running instances found")
+		return nil, bkerrs.New(bkerrs.ErrCodeNotFound, i18n.Msg("no running instances found"))
 	}
 	return runningIDs, nil
 }
@@ -292,7 +301,7 @@ func (h *Handler) validateSpecifiedInstanceIDs(
 	if len(instanceIDs) == 0 {
 		return nil, bkerrs.New(
 			bkerrs.ErrCodeInvalidRequest,
-			"instanceIDs is required when not targeting all instances",
+			i18n.Msg("instanceIDs is required when not targeting all instances"),
 		)
 	}
 
@@ -313,7 +322,7 @@ func (h *Handler) validateSpecifiedInstanceIDs(
 	if len(notFound) > 0 {
 		return nil, bkerrs.Errorf(
 			bkerrs.ErrCodeNotFound,
-			"instances not found: %s", fmt.Sprintf("%v", notFound),
+			i18n.Msg("instances not found: %v"), notFound,
 		)
 	}
 

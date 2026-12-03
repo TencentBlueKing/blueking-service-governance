@@ -38,10 +38,12 @@ import (
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
+	appcfgapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
@@ -146,7 +148,7 @@ func (h *Handler) CreateApp(c *gin.Context) {
 		}
 		helmSpec := new(bkmsapp.HelmSpec)
 		if err = mapstructure.Decode(input.HelmSpec, helmSpec); err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "parse helm spec"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "decode helm spec"))
 			return
 		}
 		if err = resolveHelmGitRepo(helmSpec.HelmSource); err != nil {
@@ -163,7 +165,7 @@ func (h *Handler) CreateApp(c *gin.Context) {
 				input.HelmSpec.HelmSource.HelmRepoConfig.Username,
 				input.HelmSpec.HelmSource.HelmRepoConfig.Password,
 			); err != nil {
-				bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "set user pass"))
+				bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid Helm repository credentials"))
 				return
 			}
 		}
@@ -178,7 +180,7 @@ func (h *Handler) CreateApp(c *gin.Context) {
 
 	// 根据应用类型创建特定资源（复用现有逻辑）
 	if err = h.createAppByType(ctx, app, &input); err != nil {
-		bkerrs.AbortWithErr(c, err)
+		bkerrs.AbortWithErr(c, err, appcfgapierrs.InvalidConfigSpec)
 		return
 	}
 
@@ -199,7 +201,7 @@ func (h *Handler) checkAppCreatable(ctx context.Context, workspaceID, name strin
 	// 检查应用是否已存在
 	existingApp, err := h.apps().Get(ctx, bkmsapp.ByName(workspaceID, name))
 	if existingApp != nil {
-		return bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest, "app %s already exists", name)
+		return bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest, i18n.Msg("app %s already exists"), name)
 	}
 	if err != nil && !errors.Is(err, bkmsapp.ErrAppNotFound) {
 		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "check app existence")
@@ -215,26 +217,29 @@ func (h *Handler) createBuildConfig(
 ) (*imagebuild.Config, error) {
 	buildConfig, err := input.ToModel(app.ID)
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "parse build config")
+		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, i18n.Msg("invalid build configuration"))
 	}
 	imageReferenceValidator := workloadruntime.NewImageReferenceValidator(h.registry.DB)
 	if err = build.ValidatePlatformBuildImages(
 		ctx, imageReferenceValidator, h.persistMgr, mods.Of(app).PlatformBuild, buildConfig, app.WorkspaceID,
 	); err != nil {
-		// 镜像源鉴权失败或不可达时改镜像引用也没用，按内部错误上报；其余按参数问题
-		errCode := bkerrs.ErrCodeInvalidArgument
+		// 镜像源鉴权失败或不可达时改镜像引用也没用，按内部错误上报；其余按参数问题。
 		if build.IsImageRegistryFailure(err) {
-			errCode = bkerrs.ErrCodeInternalServerError
+			return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "validate platform build images")
 		}
-		return nil, bkerrs.New(errCode, err.Error())
+		return nil, bkerrs.Wrap(
+			err,
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("invalid platform build image configuration"),
+		)
 	}
 	if err = coderepo.SaveAll(
 		ctx, h.registry.DB, collectRepositoriesForCreateApp(app.WorkspaceID, app.Type, app.HelmSpec, buildConfig),
 	); err != nil {
-		return nil, toRepositoryBkErr(err)
+		return nil, bkerrs.Match(errors.Wrap(err, "save workspace repositories"), coderepoapierrs.Rules)
 	}
 	if err = h.buildConfigs().Create(ctx, buildConfig); err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create build config")
+		return nil, errors.Wrap(err, "create build config")
 	}
 	return buildConfig, nil
 }
@@ -350,17 +355,21 @@ func (h *Handler) ResolveApp(c *gin.Context) {
 
 	app, err := h.apps().Get(ctx, bkmsapp.ByID(input))
 	if err != nil && !errors.Is(err, bkmsapp.ErrAppNotFound) {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve app by id"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve app by ID"))
 		return
 	}
 	if app == nil {
 		app, err = h.apps().Get(ctx, bkmsapp.ByName(uriInput.WorkspaceID, input))
 		if err != nil {
 			if errors.Is(err, bkmsapp.ErrAppNotFound) {
-				bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "app %s not found", input))
+				bkerrs.AbortWithErr(c, bkerrs.Errorf(
+					bkerrs.ErrCodeNotFound,
+					i18n.Msg("app %s not found"),
+					input,
+				))
 				return
 			}
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve app by name"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "resolve app by name"))
 			return
 		}
 	}
@@ -406,7 +415,7 @@ func (h *Handler) GetApp(c *gin.Context) {
 
 	buildConfig, err := h.buildConfigs().Get(ctx, imagebuild.ByApp(app.ID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get build config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get build config"))
 		return
 	}
 
@@ -415,7 +424,7 @@ func (h *Handler) GetApp(c *gin.Context) {
 	if appruntime.IsAppModelType(app.Type) {
 		appModel, err = store.Of(h.registry.DB, appmodel.AppModelMeta).Get(ctx, appmodel.ByApp(app.ID))
 		if err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get app model"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "get app model"))
 			return
 		}
 
@@ -423,14 +432,14 @@ func (h *Handler) GetApp(c *gin.Context) {
 		// 为了前端能够显示引用组件的相关信息，需要额外处理将空间组件的信息填入应用组件后再返回
 		components, err = h.convertAppComponentsForOutput(ctx, app.WorkspaceID, appModel.Components)
 		if err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "convert components"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "convert components"))
 			return
 		}
 	}
 
 	fileName, filePath, err := h.frameworkFileLocation(ctx, app)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "load framework config file"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "load framework config file"))
 		return
 	}
 	outputObj := new(serializer.AppDetailOutputObj).FromModel(
@@ -493,7 +502,7 @@ func (h *Handler) ListApps(c *gin.Context) {
 	}
 	listed, err := h.apps().List(ctx, opts...)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list apps"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list apps"))
 		return
 	}
 	apps := lo.ToSlicePtr(listed)
@@ -511,7 +520,7 @@ func (h *Handler) ListApps(c *gin.Context) {
 
 	hasPermApps, err := perm.NewManager().FilterViewableApps(ctx, uriInput.WorkspaceID, appIDs)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "filter apps perm"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "filter apps permission"))
 		return
 	}
 
@@ -536,7 +545,7 @@ func (h *Handler) ListApps(c *gin.Context) {
 	deployStatusService := deploystatus.NewDeployStatusService(h.registry.DB)
 	deployStatusMap, err := deployStatusService.ListForAppsInWorkspace(ctx, uriInput.WorkspaceID, filteredApps)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list apps deploy statuses"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list apps deploy statuses"))
 		return
 	}
 
@@ -581,24 +590,26 @@ func (h *Handler) DeleteApp(c *gin.Context) {
 	if appruntime.IsAppModelType(app.Type) {
 		hasActive, iErr := appmodeldeploy.HasActiveDeployments(ctx, h.registry.DB, app.ID)
 		if iErr != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(iErr, bkerrs.ErrCodeInternalServerError, "check active deployments"))
+			bkerrs.AbortInternal(c, errors.Wrap(iErr, "check active deployments"))
 			return
 		}
 		if hasActive {
 			bkerrs.AbortWithErr(c, bkerrs.New(
-				bkerrs.ErrCodeInvalidRequest, "app has active deployments, please remove them first",
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("app has active deployments, please remove them first"),
 			))
 			return
 		}
 	} else if appruntime.IsHelmBasedType(app.Type) {
 		hasActive, iErr := helmdeploy.HasActiveDeployments(ctx, h.registry.DB, app.ID)
 		if iErr != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(iErr, bkerrs.ErrCodeInternalServerError, "check active deployments"))
+			bkerrs.AbortInternal(c, errors.Wrap(iErr, "check active deployments"))
 			return
 		}
 		if hasActive {
 			bkerrs.AbortWithErr(c, bkerrs.New(
-				bkerrs.ErrCodeInvalidRequest, "app has active deployments, please remove them first",
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("app has active deployments, please remove them first"),
 			))
 			return
 		}
@@ -606,28 +617,25 @@ func (h *Handler) DeleteApp(c *gin.Context) {
 
 	// 清理应用关联资源
 	if err = h.cleanupAppResources(ctx, app.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "cleanup app resources"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "cleanup app resources"))
 		return
 	}
 	// 根据应用类型删除特定资源
 	if appruntime.IsAppModelType(app.Type) {
 		if err = h.deleteAppModelApp(ctx, app); err != nil {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete appmodel app resources"),
-			)
+			bkerrs.AbortInternal(c, errors.Wrap(err, "delete appmodel app resources"))
 			return
 		}
 	} else if appruntime.IsHelmBasedType(app.Type) {
 		if err = h.deleteHelmApp(ctx, app); err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete helm app resources"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "delete helm app resources"))
 			return
 		}
 	}
 
 	// 删除应用基础数据
 	if err = h.apps().DeleteIfExists(ctx, bkmsapp.ByName(app.WorkspaceID, app.Name)); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete app"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete app"))
 		return
 	}
 	h.cleanupAlertStrategiesAsync(ctx, app, operator)
@@ -676,11 +684,7 @@ func (h *Handler) UpdateAppDisplayName(c *gin.Context) {
 	}
 
 	if err = h.apps().Update(ctx, map[string]any{"displayName": input.DisplayName}, bkmsapp.ByID(app.ID)); err != nil {
-		if errors.Is(err, bkmsapp.ErrAppNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "app %s not found", uriInput.AppID))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update app display name"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "update app display name"))
 		return
 	}
 
@@ -734,7 +738,7 @@ func (h *Handler) UpdateAppVisibleEnvs(c *gin.Context) {
 	envs, err := store.Of(h.registry.DB, envmodel.EnvMeta).
 		List(ctx, envmodel.InWorkspace(app.WorkspaceID), envmodel.AvailableToApp(app.ID), envmodel.NewestFirst())
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list app envs"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list app environments"))
 		return
 	}
 	names := *input.VisibleEnvNames
@@ -744,11 +748,7 @@ func (h *Handler) UpdateAppVisibleEnvs(c *gin.Context) {
 	}
 
 	if err = h.apps().Update(ctx, map[string]any{"visibleEnvNames": names}, bkmsapp.ByID(app.ID)); err != nil {
-		if errors.Is(err, bkmsapp.ErrAppNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "app %s not found", uriInput.AppID))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update app visible envs"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "update app visible envs"))
 		return
 	}
 
@@ -778,20 +778,27 @@ func validateVisibleEnvs(appID string, names []string, envs []envmodel.Environme
 	envByName := lo.SliceToMap(envs, func(env envmodel.Environment) (string, envmodel.Environment) {
 		return env.Name, env
 	})
-	var invalid []string
+	var missingNames, featureNames []string
 	for _, name := range names {
 		env, exists := envByName[name]
 		if !exists {
-			invalid = append(invalid, name+" (environment does not exist)")
+			missingNames = append(missingNames, name)
 		} else if env.IsFeatureEnv() {
-			invalid = append(invalid, name+" (feature environments are not allowed)")
+			featureNames = append(featureNames, name)
 		}
 	}
-	if len(invalid) > 0 {
+	if len(missingNames) > 0 {
 		return bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"invalid visible environment name(s): %s",
-			strings.Join(invalid, ", "),
+			i18n.Msg("visible environments do not exist: %s"),
+			strings.Join(missingNames, ", "),
+		)
+	}
+	if len(featureNames) > 0 {
+		return bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("feature environments cannot be set as visible environments: %s"),
+			strings.Join(featureNames, ", "),
 		)
 	}
 
@@ -804,7 +811,7 @@ func validateVisibleEnvs(appID string, names []string, envs []envmodel.Environme
 		if lo.Contains(env.AppIDs, appID) {
 			return bkerrs.Errorf(
 				bkerrs.ErrCodeInvalidRequest,
-				"environment %q has a deployment and must remain visible",
+				i18n.Msg("environment %q has a deployment and must remain visible"),
 				env.Name,
 			)
 		}
@@ -813,7 +820,7 @@ func validateVisibleEnvs(appID string, names []string, envs []envmodel.Environme
 		}) {
 			return bkerrs.Errorf(
 				bkerrs.ErrCodeInvalidRequest,
-				"environment %q is the parent of a feature environment and must remain visible",
+				i18n.Msg("environment %q is the parent of a feature environment and must remain visible"),
 				env.Name,
 			)
 		}
@@ -854,7 +861,7 @@ func (h *Handler) GetAppDeployStatuses(c *gin.Context) {
 		[]*bkmsapp.Application{app},
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list app deploy statuses"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list app deploy statuses"))
 		return
 	}
 
@@ -897,7 +904,7 @@ func (h *Handler) GetAppDeployOverview(c *gin.Context) {
 	if !appruntime.IsAppModelType(app.Type) {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidArgument,
-			"deploy overview is only supported for trpc/taf apps, got type %q",
+			i18n.Msg("deploy overview is only supported for tRPC and TAF apps, got type %q"),
 			app.Type,
 		))
 		return
@@ -906,7 +913,7 @@ func (h *Handler) GetAppDeployOverview(c *gin.Context) {
 	svc := overview.NewService(h.registry.DB)
 	result, err := svc.GetOverview(ctx, app)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build app deploy overview"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build app deploy overview"))
 		return
 	}
 
@@ -922,19 +929,19 @@ func (h *Handler) createAppByType(
 	switch app.Type {
 	case bkmsapp.AppTypeTRPC:
 		if err := h.createTrpcApp(ctx, app, input.AppModelSpec); err != nil {
-			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create trpc app resources")
+			return errors.Wrap(err, "create trpc app resources")
 		}
 	case bkmsapp.AppTypeTAF:
 		if err := h.createTafApp(ctx, app, input.AppModelSpec); err != nil {
-			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create taf app resources")
+			return errors.Wrap(err, "create taf app resources")
 		}
 	// Helm，Agones 底层实现都是基于 Helm Chart
 	case bkmsapp.AppTypeHelm, bkmsapp.AppTypeAgones:
 		if err := h.createHelmApp(ctx, app); err != nil {
-			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create helm app resources")
+			return errors.Wrap(err, "create helm app resources")
 		}
 	default:
-		return bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest, "unsupported app type: %s", app.Type)
+		return bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest, i18n.Msg("unsupported app type %s"), app.Type)
 	}
 	return nil
 }
@@ -948,7 +955,8 @@ func (h *Handler) deleteAppModelApp(ctx context.Context, app *bkmsapp.Applicatio
 	}
 
 	// 2. 删除所有关联的配置文件、def 及版本记录
-	if _, err := store.Of(h.registry.DB, appcfg.AppConfigFileMeta).DeleteMany(ctx, appcfg.FilesByApp(app.ID)); err != nil {
+	if _, err := store.Of(h.registry.DB, appcfg.AppConfigFileMeta).
+		DeleteMany(ctx, appcfg.FilesByApp(app.ID)); err != nil {
 		return errors.Wrapf(err, "delete app(%s) config files", app.Name)
 	}
 	if _, err := store.Of(h.registry.DB, appcfg.AppConfigFileDefMeta).DeleteMany(

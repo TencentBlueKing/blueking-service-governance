@@ -49,6 +49,7 @@ import (
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	polarisapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/apierrs"
 	polarisenvvars "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/envvars"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice"
 	depenvvars "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/envvars"
@@ -279,7 +280,7 @@ var _ = Describe("Polaris config on workspace access points", func() {
 		It("should reject scope envs on different access points and name the envs", func() {
 			err := service.Create(ctx, app, importConfig("custom-ns", envA.Name, envB.Name), false)
 			Expect(errors.Is(err, polaris.ErrAccessPointMismatch)).To(BeTrue())
-			Expect(polaris.IsClientRequestError(err)).To(BeTrue())
+			Expect(polarisapierrs.ClientRules(err)).NotTo(BeNil())
 			Expect(err.Error()).To(And(ContainSubstring(envA.Name), ContainSubstring(envB.Name)))
 			Expect(configStore.List(ctx, polaris.ByApp(app.ID))).To(BeEmpty())
 		})
@@ -287,14 +288,14 @@ var _ = Describe("Polaris config on workspace access points", func() {
 		It("should reject a scope env whose cluster is not bound and name the env", func() {
 			err := service.Create(ctx, app, importConfig("custom-ns", envA.Name, envUnbound.Name), false)
 			Expect(errors.Is(err, accesspoint.ErrClusterNotBound)).To(BeTrue())
-			Expect(polaris.IsClientRequestError(err)).To(BeTrue())
+			Expect(polarisapierrs.ClientRules(err)).NotTo(BeNil())
 			Expect(err.Error()).To(ContainSubstring(envUnbound.Name))
 		})
 
 		It("should require scope envs when the platform access point is unavailable", func() {
 			err := service.Create(ctx, app, importConfig("custom-ns"), false)
 			Expect(errors.Is(err, polaris.ErrScopeEnvRequired)).To(BeTrue())
-			Expect(polaris.IsClientRequestError(err)).To(BeTrue())
+			Expect(polarisapierrs.ClientRules(err)).NotTo(BeNil())
 		})
 
 		It("should reject the weight factor", func() {
@@ -302,7 +303,7 @@ var _ = Describe("Polaris config on workspace access points", func() {
 			config.EnableWeightFactor = true
 			err := service.Create(ctx, app, config, false)
 			Expect(errors.Is(err, polaris.ErrWeightFactorUnsupported)).To(BeTrue())
-			Expect(polaris.IsClientRequestError(err)).To(BeTrue())
+			Expect(polarisapierrs.ClientRules(err)).NotTo(BeNil())
 		})
 	})
 
@@ -346,7 +347,7 @@ var _ = Describe("Polaris config on workspace access points", func() {
 		It("should reject turning dynamic weight on", func() {
 			_, err := service.UpdateEnvWeight(ctx, app, config, envA.Name, 50, lo.ToPtr(true))
 			Expect(errors.Is(err, polaris.ErrWeightFactorUnsupported)).To(BeTrue())
-			Expect(polaris.IsClientRequestError(err)).To(BeTrue())
+			Expect(polarisapierrs.ClientRules(err)).NotTo(BeNil())
 		})
 	})
 
@@ -389,7 +390,7 @@ var _ = Describe("Polaris config on workspace access points", func() {
 			other := dbfactory.Application(ctx, testutil.NewStore(GinkgoT(), bkmsapp.AppMeta))
 			_, err := service.GetImportedService(ctx, other, apA.ID.Hex(), "svc", "custom-ns", "")
 			Expect(errors.Is(err, accesspoint.ErrAccessPointNotFound)).To(BeTrue())
-			Expect(polaris.IsClientRequestError(err)).To(BeTrue())
+			Expect(polarisapierrs.ClientRules(err)).NotTo(BeNil())
 		})
 	})
 

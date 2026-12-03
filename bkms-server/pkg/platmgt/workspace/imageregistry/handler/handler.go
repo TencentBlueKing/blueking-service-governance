@@ -20,11 +20,11 @@
 package handler
 
 import (
-	"errors"
-
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/workspace/imageregistry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/workspace/imageregistry/serializer"
@@ -66,7 +66,7 @@ func (h *Handler) GetPlatWorkspaceImageRegistry(c *gin.Context) {
 
 	reg, err := h.manager().Get(c.Request.Context(), path.WorkspaceID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, toAPIError(err, "get platform workspace image registry"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get platform workspace image registry"), imageRegistryRules)
 		return
 	}
 
@@ -102,7 +102,7 @@ func (h *Handler) UpdatePlatWorkspaceImageRegistry(c *gin.Context) {
 		Password: input.Password,
 	})
 	if err != nil {
-		bkerrs.AbortWithErr(c, toAPIError(err, "update platform workspace image registry"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "update platform workspace image registry"), imageRegistryRules)
 		return
 	}
 
@@ -113,38 +113,20 @@ func (h *Handler) manager() *imageregistry.Manager {
 	return imageregistry.NewManager(h.registry.DB)
 }
 
-// toAPIError 把 Manager 的错误映射为接口错误。文案使用英文，由前端拦截器直接展示
-func toAPIError(err error, internalMessage string) error {
-	switch {
-	case errors.Is(err, bkmsworkspace.ErrWorkspaceNotFound):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "platform workspace not found")
-	case errors.Is(err, imageregistry.ErrInvalidRegistryAddress):
-		return bkerrs.Wrap(
-			err,
-			bkerrs.ErrCodeInvalidArgument,
-			"invalid image registry address, expected host/namespace without a protocol prefix",
-		)
-	case errors.Is(err, imageregistry.ErrPasswordRequired):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "image registry password is required")
-	case errors.Is(err, imageregistry.ErrBuiltinRegistryNotFound):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "builtin image registry not found")
-	case errors.Is(err, imageregistry.ErrRegistryAuthFailed):
-		return bkerrs.Wrap(
-			err,
-			bkerrs.ErrCodeInvalidRequest,
-			"image registry authentication failed or push permission denied",
-		)
-	case errors.Is(err, imageregistry.ErrRegistryNamespaceInaccessible):
-		return bkerrs.Wrap(
-			err,
-			bkerrs.ErrCodeInvalidRequest,
-			"image registry namespace does not exist or is inaccessible",
-		)
-	case errors.Is(err, imageregistry.ErrRegistryUnreachable):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "image registry is unreachable")
-	case errors.Is(err, imageregistry.ErrBkCICredentialCreateFailed):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "failed to create bkci image credential")
-	default:
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, internalMessage)
-	}
-}
+// imageRegistryRules 把镜像仓库配置的业务错误映射为接口错误，其他错误由错误出口处理。
+var imageRegistryRules = bkerrs.Rules(
+	bkerrs.WhenIs(bkmsworkspace.ErrWorkspaceNotFound, bkerrs.ErrCodeNotFound,
+		i18n.Msg("platform workspace not found")),
+	bkerrs.WhenIs(imageregistry.ErrInvalidRegistryAddress, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("invalid image registry address, expected host/namespace without a protocol prefix")),
+	bkerrs.WhenIs(imageregistry.ErrPasswordRequired, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("image registry password is required")),
+	bkerrs.WhenIs(imageregistry.ErrBuiltinRegistryNotFound, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("builtin image registry not found")),
+	bkerrs.WhenIs(imageregistry.ErrRegistryAuthFailed, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("image registry authentication failed or push permission denied")),
+	bkerrs.WhenIs(imageregistry.ErrRegistryNamespaceInaccessible, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("image registry namespace does not exist or is inaccessible")),
+	bkerrs.WhenIs(imageregistry.ErrRegistryUnreachable, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("image registry is unreachable")),
+)

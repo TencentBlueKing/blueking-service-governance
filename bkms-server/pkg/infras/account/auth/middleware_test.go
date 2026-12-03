@@ -113,7 +113,10 @@ var _ = Describe("User authentication middleware", func() {
 			Expect(
 				user,
 			).To(Equal(User{
-				ID: "blueking", TenantID: "default", TimeZone: "Asia/Tokyo", Cred: UserCredential{BkTicket: "valid-ticket"},
+				ID:       "blueking",
+				TenantID: "default",
+				TimeZone: "Asia/Tokyo",
+				Cred:     UserCredential{BkTicket: "valid-ticket"},
 			}))
 			Expect(result.RequestUser.GetTenantID()).To(Equal("default"))
 			Expect(result.RequestUser.GetTimeZone()).To(Equal("Asia/Tokyo"))

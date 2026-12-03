@@ -24,6 +24,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/gpa"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/gpa/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
@@ -59,11 +60,11 @@ func abortWithGPAApplyError(c *gin.Context, clusterID string, err error) {
 	}
 	switch {
 	case errors.Is(err, gpa.ErrFederationNotSupported):
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "apply gpa CR"))
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("gpa is not supported in federation environments"))
 	case errors.Is(err, gpa.ErrComponentNotInstalled):
 		bkerrs.AbortWithErr(c, bkerrs.WrapComponentsNotInstalled(err, []string{gpa.ClusterAddonName}, clusterID))
 	default:
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "apply gpa CR"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "apply gpa CR"))
 	}
 }
 
@@ -100,12 +101,12 @@ func (h *Handler) GetAppEnvGPAConfig(c *gin.Context) {
 		if errors.Is(err, gpa.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"gpa config not found for app(%s) env(%s)",
+				i18n.Msg("gpa config for app %s in environment %s not found"),
 				uriInput.AppID, uriInput.EnvName,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get gpa config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get gpa config"))
 		return
 	}
 
@@ -113,7 +114,7 @@ func (h *Handler) GetAppEnvGPAConfig(c *gin.Context) {
 	var status *gpa.GPAStatus
 	if s, sErr := h.gpaService().Get(ctx, env, config.Name); sErr != nil {
 		if !errors.Is(sErr, gpa.ErrCRNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(sErr, bkerrs.ErrCodeInternalServerError, "get gpa status"))
+			bkerrs.AbortInternal(c, errors.Wrap(sErr, "get gpa status"))
 			return
 		}
 	} else {
@@ -155,11 +156,9 @@ func (h *Handler) UpsertAppEnvGPAConfig(c *gin.Context) {
 		return
 	}
 	if env.Cluster.IsFederation {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			gpa.ErrFederationNotSupported,
-			bkerrs.ErrCodeInvalidRequest,
-			"gpa is not supported in federation environment",
-		))
+		bkerrs.AbortInvalidRequest(
+			c, gpa.ErrFederationNotSupported, i18n.Msg("gpa is not supported in federation environments"),
+		)
 		return
 	}
 
@@ -168,7 +167,7 @@ func (h *Handler) UpsertAppEnvGPAConfig(c *gin.Context) {
 	if existing, gErr := h.gpaConfigs().Get(ctx, gpa.ByAppAndEnv(uriInput.AppID, uriInput.EnvName)); gErr == nil {
 		before = existing
 	} else if !errors.Is(gErr, gpa.ErrConfigNotFound) {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(gErr, bkerrs.ErrCodeInternalServerError, "get gpa config"))
+		bkerrs.AbortInternal(c, errors.Wrap(gErr, "get gpa config"))
 		return
 	}
 
@@ -197,7 +196,7 @@ func (h *Handler) UpsertAppEnvGPAConfig(c *gin.Context) {
 		err = gpa.UpdateConfig(ctx, h.gpaConfigs(), uriInput.AppID, uriInput.EnvName, jsonInput.ToUpdateData())
 	}
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "save gpa config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "save gpa config"))
 		return
 	}
 
@@ -250,23 +249,23 @@ func (h *Handler) DeleteAppEnvGPAConfig(c *gin.Context) {
 		if errors.Is(err, gpa.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"gpa config not found for app(%s) env(%s)",
+				i18n.Msg("gpa config for app %s in environment %s not found"),
 				uriInput.AppID, uriInput.EnvName,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get gpa config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get gpa config"))
 		return
 	}
 
 	// 清理集群中的 CR（幂等，CR 不存在视为已清理）
 	if dErr := h.gpaService().Delete(ctx, env, before.Name); dErr != nil && !errors.Is(dErr, gpa.ErrCRNotFound) {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(dErr, bkerrs.ErrCodeInternalServerError, "delete gpa CR"))
+		bkerrs.AbortInternal(c, errors.Wrap(dErr, "delete gpa CR"))
 		return
 	}
 
 	if err = h.gpaConfigs().Delete(ctx, gpa.ByAppAndEnv(uriInput.AppID, uriInput.EnvName)); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete gpa config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete gpa config"))
 		return
 	}
 
@@ -321,12 +320,12 @@ func (h *Handler) ToggleAppEnvGPAConfig(c *gin.Context) {
 		if errors.Is(err, gpa.ErrConfigNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeNotFound,
-				"gpa config not found for app(%s) env(%s)",
+				i18n.Msg("gpa config for app %s in environment %s not found"),
 				uriInput.AppID, uriInput.EnvName,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get gpa config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get gpa config"))
 		return
 	}
 
@@ -345,7 +344,7 @@ func (h *Handler) ToggleAppEnvGPAConfig(c *gin.Context) {
 	} else {
 		// 关闭：删除集群中的 CR（不存在视为已清理）
 		if dErr := h.gpaService().Delete(ctx, env, before.Name); dErr != nil && !errors.Is(dErr, gpa.ErrCRNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(dErr, bkerrs.ErrCodeInternalServerError, "delete gpa CR"))
+			bkerrs.AbortInternal(c, errors.Wrap(dErr, "delete gpa CR"))
 			return
 		}
 	}
@@ -354,7 +353,7 @@ func (h *Handler) ToggleAppEnvGPAConfig(c *gin.Context) {
 	if err = gpa.UpdateConfig(ctx, h.gpaConfigs(), uriInput.AppID, uriInput.EnvName, &gpa.ConfigUpdateData{
 		Enabled: &enabled,
 	}); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update gpa config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "update gpa config"))
 		return
 	}
 

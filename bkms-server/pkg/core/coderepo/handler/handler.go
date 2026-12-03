@@ -21,9 +21,11 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
@@ -71,11 +73,11 @@ func (h *Handler) TestConnectivity(c *gin.Context) {
 
 	controller, err := h.draftRepoController(c, input.RepositoryInput, uriInput.WorkspaceID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, err)
+		bkerrs.AbortWithErr(c, err, apierrs.Rules)
 		return
 	}
 	if err = controller.Touch(ctx); err != nil {
-		bkerrs.AbortWithErr(c, coderepo.ToBkErr(err, "test repository connectivity"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "test repository connectivity"), apierrs.Rules)
 		return
 	}
 	ginutils.OK(c, slz.EmptyOutput{})
@@ -111,12 +113,12 @@ func (h *Handler) ListRefs(c *gin.Context) {
 
 	controller, err := h.draftRepoController(c, input.RepositoryInput, uriInput.WorkspaceID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, err)
+		bkerrs.AbortWithErr(c, err, apierrs.Rules)
 		return
 	}
 	refs, err := controller.ListRefs(ctx, input.ToQuery())
 	if err != nil {
-		bkerrs.AbortWithErr(c, coderepo.ToBkErr(err, "list repository refs"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list repository refs"), apierrs.Rules)
 		return
 	}
 	ginutils.OK(c, slz.NewListRefsOutput(refs))
@@ -153,19 +155,19 @@ func (h *Handler) List(c *gin.Context) {
 
 	result, err := coderepo.List(ctx, h.registry.DB, queryInput.ToSpec(uriInput.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, coderepo.ToBkErr(err, "list code repositories"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list code repositories"))
 		return
 	}
 	ginutils.OK(c, slz.NewListCodeRepositoriesOutput(result))
 }
 
-// draftRepoController 按请求中尚未保存的代码库配置创建 RepoController，返回的错误已转为接口错误
+// draftRepoController 按请求中尚未保存的代码库配置创建 RepoController，调用方用 apierrs.Rules 转换返回的错误
 func (h *Handler) draftRepoController(
 	c *gin.Context, input slz.RepositoryInput, workspaceID string,
 ) (sourcectl.RepoController, error) {
 	controller, err := coderepo.DraftRepoController(c.Request.Context(), h.registry.DB, input.ToSpec(workspaceID))
 	if err != nil {
-		return nil, coderepo.ToBkErr(err, "create repo controller")
+		return nil, errors.Wrap(err, "create repo controller")
 	}
 	return controller, nil
 }

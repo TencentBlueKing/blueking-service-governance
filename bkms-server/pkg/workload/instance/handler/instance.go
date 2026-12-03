@@ -26,15 +26,17 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
+	batchreleaseapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/hostport"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
@@ -53,6 +55,12 @@ import (
 )
 
 var _ instanceroute.Handler = (*Handler)(nil)
+
+var deployRecordNotFoundRule = bkerrs.WhenIs(
+	appmodeldeploy.ErrDeployRecordNotFound,
+	bkerrs.ErrCodeNotFound,
+	i18n.Msg("deploy record not found"),
+)
 
 // Handler handles Gin app instance API requests.
 type Handler struct {
@@ -177,7 +185,11 @@ func (h *Handler) UpdateAppInstances(c *gin.Context) {
 	}
 	// 操作实例（Pod）都需要有部署当前 Env 的权限
 	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, "check deploy env perm"))
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(
+			err,
+			bkerrs.ErrCodeNoPermission,
+			i18n.Msg("no permission to perform this operation on the environment"),
+		))
 		return
 	}
 
@@ -192,7 +204,12 @@ func (h *Handler) UpdateAppInstances(c *gin.Context) {
 		input.InstanceIDs,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, batchrelease.APIError(err, "update app "+app.ID+" instances"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update app instances"),
+			deployRecordNotFoundRule,
+			batchreleaseapierrs.Rules,
+		)
 		return
 	}
 
@@ -213,9 +230,7 @@ func (h *Handler) UpdateAppInstances(c *gin.Context) {
 		)
 		if err != nil {
 			h.markDeployPollingBroken(ctx, app.ID, deployID, err)
-			bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-				err, bkerrs.ErrCodeInternalServerError, "enqueue polling deploy %s status task", deployID,
-			))
+			bkerrs.AbortInternal(c, errors.Wrapf(err, "enqueue polling deploy %s status task", deployID))
 			return
 		}
 		ginutils.OK(c, serializer.EmptyOutput{})
@@ -268,7 +283,11 @@ func (h *Handler) ScaleAppInstances(c *gin.Context) {
 	}
 	// 操作实例（Pod）都需要有部署当前 Env 的权限
 	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, "check deploy env perm"))
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(
+			err,
+			bkerrs.ErrCodeNoPermission,
+			i18n.Msg("no permission to perform this operation on the environment"),
+		))
 		return
 	}
 
@@ -280,7 +299,7 @@ func (h *Handler) ScaleAppInstances(c *gin.Context) {
 		uriInput.EnvName,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get env effective app spec"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get environment effective app spec"))
 		return
 	}
 	oldReplicas := *spec.Resources.Replicas
@@ -288,7 +307,12 @@ func (h *Handler) ScaleAppInstances(c *gin.Context) {
 	// 获取应用部署器，执行实例扩缩容操作
 	deployer := h.newDeployer(app)
 	if err = deployer.Scale(ctx, uriInput.EnvName, input.TrafficLaneName, input.TargetReplicas); err != nil {
-		bkerrs.AbortWithErr(c, batchrelease.APIError(err, "scale app "+app.ID+" instances"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "scale app instances"),
+			deployRecordNotFoundRule,
+			batchreleaseapierrs.Rules,
+		)
 		return
 	}
 
@@ -340,7 +364,11 @@ func (h *Handler) BatchDeleteAppInstances(c *gin.Context) {
 	}
 	// 操作实例（Pod）都需要有部署当前 Env 的权限
 	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, "check deploy env perm"))
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(
+			err,
+			bkerrs.ErrCodeNoPermission,
+			i18n.Msg("no permission to perform this operation on the environment"),
+		))
 		return
 	}
 
@@ -348,7 +376,12 @@ func (h *Handler) BatchDeleteAppInstances(c *gin.Context) {
 	deployer := h.newDeployer(app)
 	err = deployer.BatchDeleteInstances(ctx, uriInput.EnvName, input.TrafficLaneName, input.InstanceIDs)
 	if err != nil {
-		bkerrs.AbortWithErr(c, batchrelease.APIError(err, "batch delete app "+app.ID+" instances"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete app instances"),
+			deployRecordNotFoundRule,
+			batchreleaseapierrs.Rules,
+		)
 		return
 	}
 
@@ -398,12 +431,19 @@ func (h *Handler) UpdateAppInstancePolaris(c *gin.Context) {
 	}
 	// 操作实例（Pod）都需要有部署当前 Env 的权限
 	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, "check deploy env perm"))
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(
+			err,
+			bkerrs.ErrCodeNoPermission,
+			i18n.Msg("no permission to perform this operation on the environment"),
+		))
 		return
 	}
 	// weight 和 isolate 至少要设置一个
 	if input.Weight == nil && input.Isolate == nil {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidArgument, "weight and isolate cannot both be empty"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("weight and isolate cannot both be empty"),
+		))
 		return
 	}
 
@@ -417,7 +457,9 @@ func (h *Handler) UpdateAppInstancePolaris(c *gin.Context) {
 		input.Isolate,
 	); err != nil {
 		bkerrs.AbortWithErr(
-			c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update instance polaris annotations"),
+			c,
+			errors.Wrap(err, "update instance polaris annotations"),
+			deployRecordNotFoundRule,
 		)
 		return
 	}
@@ -472,7 +514,11 @@ func (h *Handler) validateEditableAppModel(ctx context.Context, appID string) (*
 	}
 	// 目前只支持操作 AppModel 类型应用实例
 	if !appruntime.IsAppModelType(app.Type) {
-		return nil, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument, "invalid app type: %s", app.Type)
+		return nil, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("app type %s is not supported"),
+			app.Type,
+		)
 	}
 	return app, nil
 }

@@ -23,12 +23,14 @@ import (
 	"strings"
 
 	"github.com/samber/lo"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 )
 
 // WrapComponentsNotInstalled 包装多个组件缺失的错误，每个组件生成独立的详情。
 func WrapComponentsNotInstalled(err error, components []string, clusterID string) error {
 	wrappedErr := Wrapf(err, ErrCodeNotFound,
-		"component %s not installed in cluster: %s", strings.Join(components, ", "), clusterID)
+		i18n.Msg("component %s is not installed in cluster %s"), strings.Join(components, ", "), clusterID)
 	details := lo.Map(components, func(component string, _ int) Detail {
 		return NewDetail(
 			ErrDetailCodeComponentNotInstalled,

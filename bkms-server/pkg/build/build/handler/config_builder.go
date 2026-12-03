@@ -23,6 +23,7 @@ import (
 	buildserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 )
 
 // buildConfigFromInput converts the request payload into a persisted build
@@ -46,14 +47,14 @@ func buildConfigFromInput(
 			if len(opts.Prefix) > imagebuild.MaxCustomTagPrefixLength {
 				return nil, bkerrs.Errorf(
 					bkerrs.ErrCodeInvalidArgument,
-					"custom tag prefix must be at most %d characters",
+					i18n.Msg("custom image tag prefix must be at most %d characters"),
 					imagebuild.MaxCustomTagPrefixLength,
 				)
 			}
 			if !opts.WithRevision && !opts.WithBuildTime && opts.Prefix == "" {
 				return nil, bkerrs.New(
 					bkerrs.ErrCodeInvalidArgument,
-					"custom tag must have at least one of: prefix, withRevision, withBuildTime",
+					i18n.Msg("custom image tag must include a prefix, revision, or build time"),
 				)
 			}
 			cfg.TagConfig.CustomOpts = &imagebuild.CustomTagOpts{
@@ -67,7 +68,7 @@ func buildConfigFromInput(
 	switch cfg.SourceType {
 	case imagebuild.SourceTypeImageRegistry:
 		if input.Image == nil {
-			return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, "image field is required")
+			return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("image configuration is required"))
 		}
 		cfg.Image = &imagebuild.ImageConfig{Name: input.Image.Name}
 		var existingImage *imagebuild.ImageConfig
@@ -75,21 +76,27 @@ func buildConfigFromInput(
 			existingImage = dataBefore.Image
 		}
 		if err := cfg.Image.SetUserPass(existingImage, input.Image.Username, input.Image.Password); err != nil {
-			return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, err.Error())
+			return nil, bkerrs.Wrap(
+				err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid image registry credentials"),
+			)
 		}
 	case imagebuild.SourceTypeCodeRepository:
 		if input.CodeRepo == nil {
-			return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, "code repo field is required")
+			return nil, bkerrs.New(
+				bkerrs.ErrCodeInvalidArgument, i18n.Msg("code repository configuration is required"),
+			)
 		}
 		codeRepo, err := input.CodeRepo.ToModel()
 		if err != nil {
-			return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, err.Error())
+			return nil, bkerrs.Wrap(
+				err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid code repository configuration"),
+			)
 		}
 		cfg.PipelineType = string(bkci.PipelineTypeDockerfile)
 		cfg.CodeRepo = codeRepo
 	case imagebuild.SourceTypePipeline:
 		if input.Pipeline == nil {
-			return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, "pipeline field is required")
+			return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("pipeline configuration is required"))
 		}
 		cfg.PipelineType = input.Pipeline.PipelineID
 		cfg.Pipeline = &imagebuild.PipelineConfig{
@@ -97,7 +104,7 @@ func buildConfigFromInput(
 			Params:     input.Pipeline.Params,
 		}
 	default:
-		return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, "invalid source type")
+		return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid build source type"))
 	}
 
 	return cfg, nil

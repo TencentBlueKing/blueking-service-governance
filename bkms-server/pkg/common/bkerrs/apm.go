@@ -18,11 +18,15 @@
 
 package bkerrs
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+)
 
 // WrapAPMConfigMissing 包装为 APM 配置缺失错误
 func WrapAPMConfigMissing(err error, appID, envName string) error {
-	wrappedErr := Wrapf(err, ErrCodeNotFound, "apm config missing, appID: %s, envName: %s", appID, envName)
+	wrappedErr := Wrapf(err, ErrCodeNotFound, i18n.Msg("apm config is missing for environment %s"), envName)
 	return wrappedErr.SetDetails(
 		NewDetail(
 			ErrDetailCodeAPMConfigMissing,

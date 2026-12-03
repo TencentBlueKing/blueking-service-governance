@@ -25,6 +25,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	clusteraddon "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
@@ -140,8 +141,13 @@ func (h *Handler) validateCluster(
 	}
 	if _, err = clusteraddon.GetCluster(ctx, ws.BkSystems.BkBCSProjectID, clusterID); err != nil {
 		if errors.Is(err, clusteraddon.ErrClusterNotFound) {
-			return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeNotFound, "cluster %s not found in workspace %s",
-				clusterID, workspaceID)
+			return nil, bkerrs.Wrapf(
+				err,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("cluster %s not found in workspace %s"),
+				clusterID,
+				workspaceID,
+			)
 		}
 		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get cluster %s of workspace %s",
 			clusterID, workspaceID)

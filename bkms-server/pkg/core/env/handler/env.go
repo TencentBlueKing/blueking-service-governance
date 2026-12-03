@@ -30,6 +30,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/apierrs"
@@ -38,8 +39,10 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	accesspointapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	bkmapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkmonitor"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/trafficmanager"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
@@ -133,7 +136,9 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 	}
 
 	if err = perm.NewManager().HasCreateEnvPerm(ctx, ws.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(err, ws.ID, "check app perm"))
+		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
+			err, ws.ID, i18n.Msg("no permission to perform this operation on the environment"),
+		))
 		return
 	}
 
@@ -184,7 +189,7 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 					BkmProjectID: bkMonitorProjectID,
 				},
 			); cErr != nil {
-				bkerrs.AbortWithErr(c, bkerrs.Wrap(cErr, bkerrs.ErrCodeInternalError, "create and bind apm to env"))
+				bkerrs.AbortInternal(c, errors.Wrap(cErr, "create and bind apm to env"))
 				return
 			}
 			// APM 创建成功后，异步将 workspace 下 admin/sre 人员同步到新告警组（内部自带重试与延迟）
@@ -199,11 +204,20 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 				BkmProjectID: bkMonitorProjectID,
 			})
 			if cErr != nil {
-				bkerrs.AbortWithErr(c, bkerrs.Wrap(cErr, bkerrs.ErrCodeInternalError, "get or create apm"))
+				bkerrs.AbortWithErr(
+					c,
+					bkerrs.Wrap(cErr, bkerrs.ErrCodeInternalServerError, "get apm"),
+					bkerrs.WhenIs(
+						bkmapi.ErrApmAppNotFound,
+						bkerrs.ErrCodeInvalidArgument,
+						i18n.Msg("APM app %d not found in BK-Monitor"),
+						*input.ApmID,
+					),
+				)
 				return
 			}
 			if cErr = apmSvc.BindToEnv(ctx, apm, envData.ID, input.Name); cErr != nil {
-				bkerrs.AbortWithErr(c, bkerrs.Wrap(cErr, bkerrs.ErrCodeInternalError, "bind apm to env"))
+				bkerrs.AbortInternal(c, errors.Wrap(cErr, "bind apm to env"))
 				return
 			}
 		}
@@ -299,7 +313,7 @@ func (h *Handler) CreateFeatureEnv(c *gin.Context) {
 	// 接入点按集群绑定，新建的环境也可能有北极星接入点
 	polarisAccessPointIDs, err := h.polarisAccessPointIDs(ctx, app.WorkspaceID, *featureEnv)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve polaris access point"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve polaris access point"))
 		return
 	}
 	ginutils.OK(c, serializer.CreateFeatureEnvOutput{
@@ -332,7 +346,9 @@ func (h *Handler) ListEnvs(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	if err := perm.NewManager().HasViewWorkspacePerm(ctx, uriInput.WorkspaceID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(err, uriInput.WorkspaceID, "check workspace perm"))
+		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
+			err, uriInput.WorkspaceID, i18n.Msg("no permission to perform this operation on the workspace"),
+		))
 		return
 	}
 
@@ -340,18 +356,18 @@ func (h *Handler) ListEnvs(c *gin.Context) {
 		ctx, envmodel.StdEnvsIn(uriInput.WorkspaceID), envmodel.NewestFirst(),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "list envs"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list envs"))
 		return
 	}
 	polarisAccessPointIDs, err := h.polarisAccessPointIDs(ctx, uriInput.WorkspaceID, envs...)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve polaris access points"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve polaris access points"))
 		return
 	}
 
 	outputs, err := h.newEnvOutputs(ctx, uriInput.WorkspaceID, envs, polarisAccessPointIDs)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build env outputs"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build env outputs"))
 		return
 	}
 	ginutils.OK(c, serializer.ListEnvsOutput{Data: outputs})
@@ -386,18 +402,18 @@ func (h *Handler) ListAppEnvs(c *gin.Context) {
 	envs, err := h.envs().
 		List(ctx, envmodel.InWorkspace(app.WorkspaceID), envmodel.AvailableToApp(app.ID), envmodel.NewestFirst())
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "list app envs"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list app envs"))
 		return
 	}
 	polarisAccessPointIDs, err := h.polarisAccessPointIDs(ctx, app.WorkspaceID, envs...)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve polaris access points"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve polaris access points"))
 		return
 	}
 
 	outputs, err := h.newEnvOutputs(ctx, app.WorkspaceID, envs, polarisAccessPointIDs)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build app env outputs"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build app env outputs"))
 		return
 	}
 	ginutils.OK(c, serializer.ListEnvsOutput{Data: outputs})
@@ -435,7 +451,7 @@ func (h *Handler) ListFeatureEnvs(c *gin.Context) {
 
 	featureEnvs, sourceEnvByFeatEnvName, err := bkmsenv.ListAppFeatEnvs(ctx, h.registry.DB, app)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "list feature envs"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list feature envs"))
 		return
 	}
 
@@ -444,10 +460,7 @@ func (h *Handler) ListFeatureEnvs(c *gin.Context) {
 	if queryInput.WithDeployStatus && len(featureEnvs) > 0 {
 		deployStatusByFeatEnvName, err = h.newDeployStatusService().ListFeatureEnvsForApp(ctx, app, featureEnvs)
 		if err != nil {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Wrap(err, bkerrs.ErrCodeInternalError, "list feature env deploy statuses"),
-			)
+			bkerrs.AbortInternal(c, errors.Wrap(err, "list feature env deploy statuses"))
 			return
 		}
 	}
@@ -487,12 +500,12 @@ func (h *Handler) GetEnv(c *gin.Context) {
 
 	deployStatuses, err := h.newDeployStatusService().ListForEnvironment(ctx, env)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalError, "list for environment"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list deploy statuses for environment"))
 		return
 	}
 	polarisAccessPointIDs, err := h.polarisAccessPointIDs(ctx, env.WorkspaceID, *env)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve polaris access point"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve polaris access point"))
 		return
 	}
 
@@ -536,7 +549,7 @@ func (h *Handler) GetEnvByName(c *gin.Context) {
 	}
 	polarisAccessPointIDs, err := h.polarisAccessPointIDs(ctx, env.WorkspaceID, *env)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve polaris access point"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve polaris access point"))
 		return
 	}
 
@@ -650,7 +663,11 @@ func (h *Handler) UpdateEnvCluster(c *gin.Context) {
 	}
 	err = binding.NewService(h.registry.DB).ValidateEnvClusterChange(ctx, *env, input.ClusterID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "validate polaris access point of the new cluster"))
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "validate polaris access point of the new cluster"),
+			accesspointapierrs.Rules,
+		)
 		return
 	}
 
@@ -757,15 +774,16 @@ func (h *Handler) ListEnvTrafficLanes(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	if err := perm.NewManager().HasViewWorkspacePerm(ctx, uriInput.WorkspaceID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(err, uriInput.WorkspaceID, "check app perm"))
+		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
+			err, uriInput.WorkspaceID, i18n.Msg("no permission to perform this operation on the workspace"),
+		))
 		return
 	}
 
 	lanes, err := trafficmanager.New().ListTrafficLanes(ctx, uriInput.WorkspaceID, uriInput.EnvName)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError,
-			"list workspace %s env %s traffic lanes", uriInput.WorkspaceID, uriInput.EnvName,
+		bkerrs.AbortInternal(c, errors.Wrapf(
+			err, "list workspace %s env %s traffic lanes", uriInput.WorkspaceID, uriInput.EnvName,
 		))
 		return
 	}

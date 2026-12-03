@@ -22,8 +22,11 @@ import (
 	"context"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
@@ -62,12 +65,12 @@ func (h *Handler) resolveConsoleTarget(
 	workspace, err := store.Of(h.registry.DB, bkmsworkspace.Meta).
 		Get(ctx, bkmsworkspace.ByWorkspaceID(app.WorkspaceID))
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "get workspace failed")
+		return nil, errors.Wrapf(err, "get workspace %s of app %s", app.WorkspaceID, app.ID)
 	}
 	// 获取当前部署对应的集群环境
 	env, err := h.envs().Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, uriInput.EnvName))
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "get env by name")
+		return nil, errors.Wrapf(err, "get environment %s", uriInput.EnvName)
 	}
 
 	containerName := defaults.WorkloadMainContainerName
@@ -80,6 +83,14 @@ func (h *Handler) resolveConsoleTarget(
 		podClient := k8sclient.NewPodClient(clusterCfg)
 		containerName, err = podClient.GetFirstContainerName(ctx, env.Cluster.Namespace, uriInput.InstanceID)
 		if err != nil {
+			if k8serrors.IsNotFound(err) {
+				return nil, bkerrs.Wrapf(
+					err,
+					bkerrs.ErrCodeNotFound,
+					i18n.Msg("instance %s not found"),
+					uriInput.InstanceID,
+				)
+			}
 			return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get first container name")
 		}
 	}
@@ -126,7 +137,7 @@ func (h *Handler) CreateAppInstanceWebConsole(c *gin.Context) {
 	}
 	client, err := bcs.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bcs client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initialize bcs client"))
 		return
 	}
 	webConsoleURL, err := client.CreateWebConsole(
@@ -140,7 +151,7 @@ func (h *Handler) CreateAppInstanceWebConsole(c *gin.Context) {
 		"/bin/sh",
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get web console url"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get web console url"))
 		return
 	}
 

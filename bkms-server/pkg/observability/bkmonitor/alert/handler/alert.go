@@ -25,6 +25,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
@@ -64,7 +65,7 @@ func (h *Handler) ListAlertStrategies(c *gin.Context) {
 
 	rules, err := h.alertStrategyService().ListByApp(ctx, app.WorkspaceID, app.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list alert strategies"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list alert strategies"))
 		return
 	}
 
@@ -109,7 +110,9 @@ func (h *Handler) GetAlertStrategy(c *gin.Context) {
 
 	strategyObjID, err := bson.ObjectIDFromHex(uriInput.StrategyID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest, "invalid strategy ID"))
+		bkerrs.AbortWithErr(c, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidRequest, i18n.Msg("invalid alert strategy ID"),
+		))
 		return
 	}
 
@@ -154,7 +157,7 @@ func (h *Handler) CreateAlertStrategy(c *gin.Context) {
 
 	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(app.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
 		return
 	}
 
@@ -162,7 +165,9 @@ func (h *Handler) CreateAlertStrategy(c *gin.Context) {
 	operator := auth.MustGetUser(ctx).ID
 	createReq, parseErr := body.ToCreateReq(app.WorkspaceID, app.ID, app.Name, operator)
 	if parseErr != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest, "invalid env IDs"))
+		bkerrs.AbortWithErr(c, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidRequest, i18n.Msg("one or more environment IDs are invalid"),
+		))
 		return
 	}
 	rule, err := svc.CreateAndSync(ctx, ws, createReq)
@@ -170,11 +175,11 @@ func (h *Handler) CreateAlertStrategy(c *gin.Context) {
 		if errors.Is(err, alertstrategy.ErrDisplayNameAlreadyExists) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeAlreadyExists,
-				"alert strategy displayName already exists in app",
+				i18n.Msg("an alert strategy with this display name already exists in the app"),
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create alert strategy"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "create alert strategy"))
 		return
 	}
 
@@ -226,7 +231,9 @@ func (h *Handler) UpdateAlertStrategy(c *gin.Context) {
 	operator := auth.MustGetUser(ctx).ID
 	updateReq, parseErr := body.ToUpdateReq(operator)
 	if parseErr != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest, "invalid env IDs"))
+		bkerrs.AbortWithErr(c, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidRequest, i18n.Msg("one or more environment IDs are invalid"),
+		))
 		return
 	}
 
@@ -236,11 +243,11 @@ func (h *Handler) UpdateAlertStrategy(c *gin.Context) {
 		if errors.Is(err, alertstrategy.ErrDisplayNameAlreadyExists) {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
 				bkerrs.ErrCodeAlreadyExists,
-				"alert strategy displayName already exists in app",
+				i18n.Msg("an alert strategy with this display name already exists in the app"),
 			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update alert strategy"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "update alert strategy"))
 		return
 	}
 
@@ -289,7 +296,7 @@ func (h *Handler) DeleteAlertStrategy(c *gin.Context) {
 	}
 
 	if err = h.alertStrategyService().Delete(ctx, ws, strategyObjID, auth.MustGetUser(ctx).ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete alert strategy"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete alert strategy"))
 		return
 	}
 
@@ -337,7 +344,7 @@ func (h *Handler) SyncAlertStrategy(c *gin.Context) {
 
 	operator := auth.MustGetUser(ctx).ID
 	if err = h.alertStrategyService().SyncToRemote(ctx, ws, strategyObjID, operator); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "sync alert strategy"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "sync alert strategy"))
 		return
 	}
 
@@ -383,7 +390,7 @@ func (h *Handler) SwitchAlertStrategy(c *gin.Context) {
 
 	operator := auth.MustGetUser(ctx).ID
 	if err = h.alertStrategyService().SwitchEnabled(ctx, ws, strategyObjID, body.Enabled, operator); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "switch alert strategy"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "switch alert strategy"))
 		return
 	}
 

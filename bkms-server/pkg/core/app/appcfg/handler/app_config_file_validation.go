@@ -27,6 +27,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg/serializer"
@@ -46,11 +47,11 @@ func (h *Handler) validateAndGetAppConfigFile(
 
 	oid, err := bson.ObjectIDFromHex(id)
 	if err != nil {
-		return nil, nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "parsing ID")
+		return nil, nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid config file ID"))
 	}
 	acf, err := h.configFiles().GetByID(ctx, oid)
 	if err != nil {
-		return nil, nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "getting values file")
+		return nil, nil, pkgerrors.Wrap(err, "getting config file")
 	}
 	return app, acf, nil
 }

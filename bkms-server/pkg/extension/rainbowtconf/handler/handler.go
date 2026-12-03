@@ -21,12 +21,13 @@ package handler
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/rainbowtconf"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/rainbowtconf/serializer"
@@ -77,7 +78,7 @@ func (h *Handler) GetRainbowTConf(c *gin.Context) {
 
 	entry, err := rainbowtconf.GetEntry(ctx, h.registry.DB, app.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get rainbow tconf entry"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get rainbow tconf entry"))
 		return
 	}
 
@@ -118,10 +119,10 @@ func (h *Handler) PutRainbowTConf(c *gin.Context) {
 	entry, err := rainbowtconf.SaveURL(ctx, h.registry.DB, app.ID, input.URL, auth.MustGetUser(ctx).ID)
 	if err != nil {
 		if errors.Is(err, rainbowtconf.ErrInvalidURL) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "invalid rainbow tconf url"))
+			bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid rainbow tconf URL"))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "save rainbow tconf entry"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "save rainbow tconf entry"))
 		return
 	}
 
@@ -157,7 +158,7 @@ func (h *Handler) DeleteRainbowTConf(c *gin.Context) {
 	}
 
 	if err = rainbowtconf.DeleteByApp(ctx, h.registry.DB, app.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete rainbow tconf entry"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete rainbow tconf entry"))
 		return
 	}
 
@@ -175,9 +176,9 @@ func (h *Handler) validateApp(ctx context.Context, appID string, permType perm.T
 	}
 	if err = rainbowtconf.RequireEnabled(ctx, h.registry.DB, app.WorkspaceID); err != nil {
 		if errors.Is(err, rainbowtconf.ErrNotEnabled) {
-			return nil, bkerrs.Wrapf(
+			return nil, bkerrs.Wrap(
 				err, bkerrs.ErrCodeNoPermission,
-				"rainbow tconf is not enabled for workspace %s, contact the platform administrator", app.WorkspaceID,
+				i18n.Msg("rainbow tconf is not enabled for this workspace, contact the platform administrator"),
 			)
 		}
 		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "check rainbow tconf cfg switch")

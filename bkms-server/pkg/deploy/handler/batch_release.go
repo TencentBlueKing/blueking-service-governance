@@ -21,9 +21,9 @@ package handler
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/gin-gonic/gin"
+	pkgerrors "github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
@@ -31,6 +31,7 @@ import (
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
+	batchreleaseapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
@@ -74,8 +75,8 @@ func (h *Handler) GetBatchReleaseProgress(c *gin.Context) {
 		return
 	}
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError, "get latest deploy record for %s",
+		bkerrs.AbortInternal(c, pkgerrors.Wrapf(
+			err, "get latest deploy record for %s",
 			genDeployInfo(app.WorkspaceID, app.ID, uriInput.EnvName, input.TrafficLaneName),
 		))
 		return
@@ -141,10 +142,10 @@ func (h *Handler) OperateBatchRelease(c *gin.Context) {
 		ctx, h.registry.DB, app.ID, uriInput.EnvName, input.TrafficLaneName, input.Action,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, batchrelease.APIError(err, fmt.Sprintf(
-			"%s batch release of %s", input.Action,
+		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
+			err, bkerrs.ErrCodeInternalServerError, "%s batch release of %s", input.Action,
 			genDeployInfo(app.WorkspaceID, app.ID, uriInput.EnvName, input.TrafficLaneName),
-		)))
+		), batchreleaseapierrs.Rules)
 		return
 	}
 

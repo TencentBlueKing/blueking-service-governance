@@ -41,6 +41,31 @@ var (
 	ErrBuiltinReadOnly = errors.New("builtin framework config template is read-only")
 )
 
+// 模板参数非法的具体原因，errors.Is 均可匹配 ErrInvalidTemplate。
+var (
+	// ErrGroupUnsupported 框架与语言的组合不支持框架配置文件。
+	ErrGroupUnsupported = invalidTemplateError("framework and language do not support framework config files")
+	// ErrNameRequired 模板名称为空。
+	ErrNameRequired = invalidTemplateError("template name is required")
+	// ErrNameTooLong 模板名称超过 MaxNameLength 个字符。
+	ErrNameTooLong = invalidTemplateError("template name is too long")
+	// ErrNameReserved 模板名称与内置模板重名。
+	ErrNameReserved = invalidTemplateError("template name is reserved for the builtin template")
+	// ErrContentRequired 模板内容为空。
+	ErrContentRequired = invalidTemplateError("template content is required")
+	// ErrContentNotYAML 模板内容不是合法的 YAML。
+	ErrContentNotYAML = invalidTemplateError("template content is not valid YAML")
+	// ErrContentNotTAF 模板内容不是合法的 TAF 配置。
+	ErrContentNotTAF = invalidTemplateError("template content is not valid TAF config")
+)
+
+type invalidTemplateError string
+
+func (e invalidTemplateError) Error() string { return string(e) }
+
+// Is 让 errors.Is(err, ErrInvalidTemplate) 对所有具体原因成立。
+func (e invalidTemplateError) Is(target error) bool { return target == ErrInvalidTemplate }
+
 // Group 模板分组。同一工作空间的每个分组至多有一个默认模板。
 type Group struct {
 	// Framework 框架，如 trpc、taf。

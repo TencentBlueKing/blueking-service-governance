@@ -20,12 +20,13 @@ package handler
 
 import (
 	"context"
-	"errors"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"k8s.io/apimachinery/pkg/labels"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	devmode "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/devmode"
 	k8sclient "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/client"
@@ -102,7 +103,7 @@ func (h *Handler) WatchAppInstances(c *gin.Context) {
 	// 已成流后的集群中断由 Manager 推 ENDED 并收流，这里只处理未成流的失败
 	clusterCfg, err := cluster.NewConfigForWorkspace(ctx, record.WorkspaceID, record.ClusterID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build cluster config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build cluster config"))
 		return
 	}
 	err = h.newWatchManager(clusterCfg, app.ID, record.EnvName).Run(ctx, c.Writer, watch.RunParams{
@@ -115,12 +116,14 @@ func (h *Handler) WatchAppInstances(c *gin.Context) {
 		// 位点过期必须与其他集群故障分开：前端据此重新 List，而不是当 500 重试旧位点
 		if errors.Is(err, watch.ErrResourceVersionGone) {
 			bkerrs.AbortWithErr(c, bkerrs.Wrap(
-				err, bkerrs.ErrCodeAborted, "resourceVersion expired, re-list required",
+				err,
+				bkerrs.ErrCodeAborted,
+				i18n.Msg("resourceVersion has expired, list instances again"),
 			))
 			return
 		}
 
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "watch app instances"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "watch app instances"))
 	}
 }
 

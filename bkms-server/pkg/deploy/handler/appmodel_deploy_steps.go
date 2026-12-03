@@ -22,15 +22,16 @@ package handler
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/hibiken/asynq"
+	pkgerrors "github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
@@ -40,6 +41,7 @@ import (
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
 	appmodeldeploysvc "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel/service"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
+	batchreleaseapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/serializer"
 	deploytypes "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/types"
@@ -84,8 +86,8 @@ func (h *Handler) listAppModelDeployRecords(c *gin.Context) {
 		deploytypes.NewestFirst(),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError, "list deploy records for %s",
+		bkerrs.AbortWithErr(c, pkgerrors.Wrapf(
+			err, "list deploy records for %s",
 			genDeployInfo(app.WorkspaceID, app.ID, uriInput.EnvName, input.TrafficLaneName),
 		))
 		return
@@ -119,9 +121,11 @@ func (h *Handler) preCheckDeploy(c *gin.Context, expectedFramework string) {
 		return
 	}
 	if !appMatchesFramework(app, expectedFramework) {
-		bkerrs.AbortWithErr(c, bkerrs.New(
+		bkerrs.AbortWithErr(c, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			fmt.Sprintf("invalid app type: expected %s, got %s", expectedFramework, app.Type),
+			i18n.Msg("app type %s does not match expected framework %s"),
+			app.Type,
+			expectedFramework,
 		))
 		return
 	}
@@ -179,14 +183,14 @@ func (h *Handler) createAppModelDeploy(c *gin.Context) {
 			ctx, store.Of(h.registry.DB, releasestrategy.Meta), app.WorkspaceID, input.ReleaseStrategyID,
 		)
 		if err != nil {
-			bkerrs.AbortWithErr(c, batchrelease.APIError(err, "get release strategy"))
+			bkerrs.AbortWithErr(c, pkgerrors.Wrap(err, "get release strategy"), batchreleaseapierrs.Rules)
 			return
 		}
 	}
 
 	deployService, err := h.newAppModelDeployService()
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "init appmodel deploy service"))
+		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "init appmodel deploy service"))
 		return
 	}
 	deployID, err := deployService.Deploy(ctx, app, appmodeldeploysvc.DeployParams{
@@ -215,9 +219,7 @@ func (h *Handler) createAppModelDeploy(c *gin.Context) {
 		}), asynq.ProcessIn(appmodeldeploypoll.PollingInterval()),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err, bkerrs.ErrCodeInternalServerError, "enqueue polling deploy status task",
-		))
+		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "enqueue polling deploy status task"))
 		return
 	}
 
@@ -251,7 +253,11 @@ func (h *Handler) deleteAppModelDeploy(c *gin.Context) {
 	if err = deployer.Uninstall(ctx, env, input.TrafficLaneName); err != nil {
 		metricStatus = metrics.StatusErr
 		deployInfo := genDeployInfo(app.WorkspaceID, app.ID, uriInput.EnvName, input.TrafficLaneName)
-		bkerrs.AbortWithErr(c, batchrelease.APIError(err, "uninstall app model app: "+deployInfo))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "uninstall app model app: "+deployInfo),
+			batchreleaseapierrs.Rules,
+		)
 		return
 	}
 
@@ -342,9 +348,7 @@ func (h *Handler) listAppModelResourceSnapshots(c *gin.Context) {
 		ctx, snapshots, app.ID, uriInput.DeployID, input.Page, input.PageSize,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err, bkerrs.ErrCodeInternalServerError, "list app model resource snapshots",
-		))
+		bkerrs.AbortWithErr(c, pkgerrors.Wrap(err, "list app model resource snapshots"))
 		return
 	}
 	outputs := make([]*serializer.AppModelResourceSnapshot, 0, len(page.Items))
@@ -377,12 +381,12 @@ func (h *Handler) getAppModelResourceSnapshot(c *gin.Context) {
 	row, err := appmodeldeploy.GetSnapshot(ctx, snapshots, app.ID, uriInput.DeployID, uriInput.SnapshotID)
 	if err != nil {
 		if errors.Is(err, appmodeldeploy.ErrResourceSnapshotRowNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeNotFound, "resource snapshot not found"))
+			bkerrs.AbortWithErr(c, bkerrs.New(
+				bkerrs.ErrCodeNotFound, i18n.Msg("resource snapshot not found"),
+			))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err, bkerrs.ErrCodeInternalServerError, "get app model resource snapshot",
-		))
+		bkerrs.AbortWithErr(c, pkgerrors.Wrap(err, "get app model resource snapshot"))
 		return
 	}
 	ginutils.OK(c, serializer.GetAppModelResourceSnapshotOutput{
@@ -407,7 +411,9 @@ func (h *Handler) getLatestAppModelDeployStatus(c *gin.Context, expectedFramewor
 		return
 	}
 	if !appMatchesFramework(app, expectedFramework) {
-		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument, "invalid app type: %s", app.Type))
+		bkerrs.AbortWithErr(c, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidArgument, i18n.Msg("app type %s is not supported"), app.Type,
+		))
 		return
 	}
 
@@ -526,7 +532,7 @@ func toAppModelDeployAPIError(
 	if errors.Is(err, batchrelease.ErrWorkloadNotSupported) ||
 		errors.Is(err, batchrelease.ErrRolloutNotInstalled) ||
 		errors.Is(err, batchrelease.ErrStrategyChangeNotAllowed) {
-		return batchrelease.APIError(err, "batch release app model app: "+deployInfo)
+		return bkerrs.Match(pkgerrors.Wrap(err, "batch release app model app: "+deployInfo), batchreleaseapierrs.Rules)
 	}
 	return wrapDeployErr(err, "deploy app model app: "+deployInfo)
 }

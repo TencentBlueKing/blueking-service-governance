@@ -19,8 +19,6 @@
 package handler
 
 import (
-	"errors"
-
 	"github.com/gin-gonic/gin"
 	pkgerrors "github.com/pkg/errors"
 
@@ -132,7 +130,7 @@ func (h *Handler) GetAppConfigFileVersion(c *gin.Context) {
 	)
 	version, err := acfService.GetVersionByAppAndID(ctx, app.ID, id)
 	if err != nil {
-		bkerrs.AbortNotFound(c, err, i18n.Msg("config file version not found"))
+		bkerrs.AbortWithErr(c, pkgerrors.Wrap(err, "get app config file version"))
 		return
 	}
 	ginutils.OK(c, serializer.GetAppConfigFileVersionOutput{
@@ -180,15 +178,20 @@ func (h *Handler) CompareAppConfigFileVersions(c *gin.Context) {
 	)
 	previous, current, err := acfService.CompareVersions(ctx, app.ID, previousID, currentID)
 	if err != nil {
-		if errors.Is(err, appcfg.ErrAppCfgFileVersionNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeNotFound, err.Error()))
-			return
-		}
-		if errors.Is(err, appcfg.ErrComparedVersionsBelongToDifferentFiles) {
-			bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidArgument, err.Error()))
-			return
-		}
-		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "compare app config file versions"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "compare app config file versions"),
+			bkerrs.WhenIs(
+				appcfg.ErrAppCfgFileVersionNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("config file version not found"),
+			),
+			bkerrs.WhenIs(
+				appcfg.ErrComparedVersionsBelongToDifferentFiles,
+				bkerrs.ErrCodeInvalidArgument,
+				i18n.Msg("the selected versions must belong to the same config file"),
+			),
+		)
 		return
 	}
 	ginutils.OK(c, serializer.CompareAppConfigFileVersionsOutput{
@@ -238,7 +241,7 @@ func (h *Handler) RollbackAppConfigFileVersion(c *gin.Context) {
 	)
 	targetVersion, err := acfService.GetVersionByAppAndID(ctx, app.ID, id)
 	if err != nil {
-		bkerrs.AbortNotFound(c, err, i18n.Msg("config file version not found"))
+		bkerrs.AbortWithErr(c, pkgerrors.Wrap(err, "get rollback target config file version"))
 		return
 	}
 	acf, err := h.configFiles().GetByID(ctx, targetVersion.AppConfigFileID)
@@ -261,21 +264,20 @@ func (h *Handler) RollbackAppConfigFileVersion(c *gin.Context) {
 		rollbackDescription,
 		input.CurrentVersion,
 	); err != nil {
-		if errors.Is(err, appcfg.ErrInvalidConfigSpec) {
-			bkerrs.AbortInvalidArg(
-				c,
-				err,
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create rollback version"),
+			bkerrs.WhenIs(
+				appcfg.ErrInvalidConfigSpec,
+				bkerrs.ErrCodeInvalidArgument,
 				i18n.Msg(
 					"the target version has a different file type from the current config file and cannot be rolled back",
 				),
-			)
-			return
-		}
-		if errors.Is(err, appcfg.ErrAppConfigFileVersionConflict) {
-			bkerrs.AbortWithErr(c, bkerrs.WrapAppConfigFileVersionConflict(err, app.ID, id.Hex()))
-			return
-		}
-		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "create rollback version"))
+			),
+			bkerrs.WhenIsFunc(appcfg.ErrAppConfigFileVersionConflict, func(err error) *bkerrs.Error {
+				return bkerrs.WrapAppConfigFileVersionConflict(err, app.ID, id.Hex())
+			}),
+		)
 		return
 	}
 
@@ -331,15 +333,20 @@ func (h *Handler) DeleteAppConfigFileVersion(c *gin.Context) {
 	)
 	version, _, err := acfService.DeleteVersion(ctx, app.ID, id, deleter)
 	if err != nil {
-		if errors.Is(err, appcfg.ErrAppCfgFileVersionNotFound) {
-			bkerrs.AbortNotFound(c, err, i18n.Msg("config file version not found"))
-			return
-		}
-		if errors.Is(err, appcfg.ErrUsingVersionCannotBeDeleted) {
-			bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidArgument, err.Error()))
-			return
-		}
-		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "delete app config file version"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete app config file version"),
+			bkerrs.WhenIs(
+				appcfg.ErrAppCfgFileVersionNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("config file version not found"),
+			),
+			bkerrs.WhenIs(
+				appcfg.ErrUsingVersionCannotBeDeleted,
+				bkerrs.ErrCodeInvalidArgument,
+				i18n.Msg("the current active version cannot be deleted"),
+			),
+		)
 		return
 	}
 

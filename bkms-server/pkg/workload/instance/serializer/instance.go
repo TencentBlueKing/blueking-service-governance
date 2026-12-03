@@ -31,6 +31,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/timex"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	devmode "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/devmode"
@@ -113,25 +114,28 @@ func (q *ListAppInstancesQueryInput) Validate() error {
 		if q.Page != nil || q.PageSize != nil {
 			return bkerrs.New(
 				bkerrs.ErrCodeInvalidArgument,
-				"all=true cannot be used together with page or pageSize",
+				i18n.Msg("all=true cannot be used together with page or pageSize"),
 			)
 		}
 		return nil
 	}
 	if q.Page == nil {
-		return bkerrs.New(bkerrs.ErrCodeInvalidArgument, "page is required")
+		return bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("page is required"))
 	}
 	if q.PageSize == nil {
-		return bkerrs.New(bkerrs.ErrCodeInvalidArgument, "pageSize is required")
+		return bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("pageSize is required"))
 	}
 	if *q.Page < minListAppInstancesPage || *q.Page > maxListAppInstancesPage {
 		return bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidArgument,
-			"page must be between %d and %d", minListAppInstancesPage, maxListAppInstancesPage,
+			i18n.Msg("page must be between %d and %d"), minListAppInstancesPage, maxListAppInstancesPage,
 		)
 	}
 	if !slices.Contains(allowedListAppInstancesPageSizes, *q.PageSize) {
-		return bkerrs.New(bkerrs.ErrCodeInvalidArgument, "pageSize must be one of 5, 10, 20, 50, 100")
+		return bkerrs.New(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("pageSize must be one of 5, 10, 20, 50, 100"),
+		)
 	}
 	return nil
 }
@@ -140,7 +144,12 @@ func (q *ListAppInstancesQueryInput) Validate() error {
 func validateIPs(field string, ips []string) error {
 	for _, ip := range ips {
 		if net.ParseIP(ip) == nil {
-			return bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument, "%s %q is not a valid IP address", field, ip)
+			return bkerrs.Errorf(
+				bkerrs.ErrCodeInvalidArgument,
+				i18n.Msg("%s %q is not a valid IP address"),
+				field,
+				ip,
+			)
 		}
 	}
 	return nil
@@ -197,7 +206,7 @@ type WatchAppInstancesQueryInput struct {
 // Validate 校验 Watch 续传位点必填；缺省时建不成连接，不用 binding 以免错误信息不明确
 func (q *WatchAppInstancesQueryInput) Validate() error {
 	if q.ResourceVersion == "" {
-		return bkerrs.New(bkerrs.ErrCodeInvalidArgument, "resourceVersion is required")
+		return bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("resourceVersion is required"))
 	}
 
 	return nil
