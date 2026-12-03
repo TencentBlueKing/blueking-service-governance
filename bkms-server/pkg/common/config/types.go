@@ -34,16 +34,36 @@ type BkAppConfig struct {
 	Secret string
 }
 
+// AccountConfig.BackendType 的可选值
+const (
+	// AuthBackendBkTicket 使用 bk_ticket 完成用户认证
+	AuthBackendBkTicket = "bk_ticket"
+	// AuthBackendBkToken 使用 bk_token 完成用户认证
+	AuthBackendBkToken = "bk_token"
+)
+
 // AccountConfig 是和用户账号鉴权、用户 Token 获取相关的配置项集合
 type AccountConfig struct {
-	// AuthBaseURL 是 auth 服务的基础 URL，通常由蓝鲸网关服务提供，usertoken 令牌相关功能使用
-	AuthBaseURL string `validate:"required,url"`
-	// LoginURL 是登录页根地址，不含路径，用于拼接 /plain/ 跳转
+	// AuthBaseURL 是 auth 服务的基础 URL，通常由蓝鲸网关服务提供，usertoken 令牌相关功能使用。
+	// 使用 SSM（见 SSMBaseURL）时不再需要，其余情况必填
+	AuthBaseURL string `validate:"omitempty,url"`
+	// LoginURL 是登录页根地址（可带路径，协议按配置使用），用于拼接 /plain/ 跳转
 	LoginURL string `validate:"required,url"`
+	// BkUserURL 是用户管理（bk-user）页面根地址，不含路径，用于拼接个人中心地址；为空时不提供个人中心地址
+	BkUserURL string `validate:"omitempty,url"`
 	// AuthEnvName 是用户 token 使用的环境，不同环境的 token 互相隔离，默认值为 "prod"
 	AuthEnvName string
 	// BackendType 是用户认证使用的后端类型，比如 bk_ticket 或 bk_token，默认值为 "bk_token"
 	BackendType string `validate:"omitempty,oneof=bk_ticket bk_token"`
+	// SSMBaseURL 是蓝鲸 SSM 服务的基础 URL，只能直连、不能经过网关。BackendType 为 bk_token 时，
+	// 配置后 usertoken 令牌相关功能改用 SSM 签发和校验，未配置时仍使用 AuthBaseURL 指向的网关 token 服务。
+	// 两种服务签发的 token 互不认可，切换后之前签发的 access token / refresh token 全部失效，需重新获取
+	SSMBaseURL string `validate:"omitempty,url"`
+}
+
+// UseSSMTokenService 返回 usertoken 令牌相关功能是否使用 SSM，否则使用 AuthBaseURL 指向的网关 token 服务
+func (c AccountConfig) UseSSMTokenService() bool {
+	return c.BackendType == AuthBackendBkToken && c.SSMBaseURL != ""
 }
 
 // BkPlatUrlsConfig 蓝鲸平台地址配置
@@ -54,25 +74,6 @@ type BkPlatUrlsConfig struct {
 	BkApiUrlTmpl string
 	// 组件 API 基础地址，用于调用蓝鲸组件 API（如：cmsi、tof 等）
 	CompApiBaseUrl string
-}
-
-// FeatureIntegrationsConfig 控制可选平台集成链路是否启用。
-type FeatureIntegrationsConfig struct {
-	// EnableBkLoginUserinfoAuth 控制 bk_token 认证是否通过 bk-login 网关 userinfo 链路完成。
-	EnableBkLoginUserinfoAuth bool
-	// EnableBkUserTenantVerify 控制是否通过 bk-user 校验用户所属租户和状态。
-	EnableBkUserTenantVerify bool
-	// EnableIndependentBkRepo 制品库为独立部署：不接入权限中心，
-	// 接口改用制品库账号的 Basic 认证，而非平台账号认证；制品库成员需在制品库侧自行管理。
-	EnableIndependentBkRepo bool
-	// DisableBSCP 关闭 BSCP（服务配置中心）对接，用于未部署 BSCP 的环境。
-	// 开启后创建工作空间不再绑定 BSCP 项目，BSCP 相关接口直接返回未启用错误。
-	// 关闭期间创建的工作空间没有 BSCP 绑定，重新启用 BSCP 后需逐个执行 bind-bscp-project 命令补绑。
-	DisableBSCP bool
-	// EnableIndependentBCSProject 控制 BCS 项目是否与蓝盾项目解耦。
-	// 为 true：蓝盾始终新建；新建容器则创建 BCS 项目，绑定已有容器则绑定已有 BCS 项目。
-	// 为 false：新建/绑定都按蓝盾项目处理，BCS ID/Code 复用蓝盾项目。
-	EnableIndependentBCSProject bool
 }
 
 // BkApiStagesConfig 蓝鲸 API 版本信息，不指定时均默认为 "prod"
@@ -132,6 +133,23 @@ type BCSConfig struct {
 	// WeTermEnvID BCS 侧为当前部署环境分配的 WeTerm 环境 ID（bkBcsEnvID），用于生成 WeTerm 登录容器链接。
 	// 为空表示不启用 WeTerm。
 	WeTermEnvID string
+	// ClusterTokenSource 集群 API 使用的 Token 来源，二选一，默认为 "platform"：
+	// - platform：所有集群使用平台 Token（Token 字段）
+	// - workspace：使用空间登记的集群 Token，未接入空间的集群不可用，不回退到平台 Token
+	ClusterTokenSource string `validate:"omitempty,oneof=platform workspace"`
+}
+
+// BCSConfig.ClusterTokenSource 的可选值
+const (
+	// ClusterTokenSourcePlatform 所有集群使用平台 Token
+	ClusterTokenSourcePlatform = "platform"
+	// ClusterTokenSourceWorkspace 使用空间登记的集群 Token
+	ClusterTokenSourceWorkspace = "workspace"
+)
+
+// UseWorkspaceClusterTokens 集群 API 是否使用空间登记的集群 Token
+func (c BCSConfig) UseWorkspaceClusterTokens() bool {
+	return c.ClusterTokenSource == ClusterTokenSourceWorkspace
 }
 
 // BKCIProjInitConfig 蓝盾项目初始化默认配置
@@ -241,10 +259,28 @@ type PolarisConfig struct {
 	AllowWorkspaceAccessPoints bool
 }
 
-// TenantConfig 多租户相关配置。
-type TenantConfig struct {
-	// EnableMultiTenantMode 控制是否启用多租户模式。
-	EnableMultiTenantMode bool
+// 代码源的托管平台类型（spec），决定协议与认证方式。
+// 以后支持 bare_svn、github、gitlab 等时，平台地址与 OAuth 应用配置在代码源的独立子项中
+const (
+	// SourceProviderSpecBareGit 任意 Git 仓库，账号密码可选，凭证由 bkms 持有
+	SourceProviderSpecBareGit = "bare_git"
+	// SourceProviderSpecBkCIGit 通过蓝盾 OAuth 授权访问的 Git 仓库，凭证由蓝盾持有
+	SourceProviderSpecBkCIGit = "bkci_git"
+)
+
+// LegacySourceProviderName 代码库配置 type 的历史取值，用作bkci_git 方式的名称以兼容旧客户端
+const LegacySourceProviderName = "TGit"
+
+// SourceProviderConfig 代码源：接入的一个代码托管服务
+type SourceProviderConfig struct {
+	// Name 名称，唯一，即代码库配置的 type
+	Name string `validate:"required,max=32,excludesall= /"`
+	// Spec 托管平台类型
+	Spec string `validate:"required,oneof=bare_git bkci_git"`
+	// Label 展示名
+	Label string `validate:"required,max=64"`
+	// Enabled 是否启用
+	Enabled bool
 }
 
 // --------------------------- 基础设施依赖 ---------------------------
@@ -302,9 +338,12 @@ type HTTPServerConfig struct {
 	// Port HTTP Server 监听端口
 	// 端口上限 65535 对应包内常量 MaxPortNumber，struct tag 受语法限制无法引用常量，此处需与该常量保持一致
 	Port uint `validate:"required,gt=0,lte=65535"`
-	// PublicBaseURL 服务对外可访问的 HTTP 基址（不含路径后缀），供蓝盾等外部系统回调拼装完整 URL
-	// 例如 https://bkms.example.com；未配置时不影响现有构建链路，但触发专用流水线下发会失败
+	// PublicBaseURL 服务对外可访问的 HTTP 基址（不含路径后缀），供蓝盾等外部系统回调、登录回跳拼装完整 URL
+	// 例如 https://bkms.example.com；未配置时不影响现有构建链路，但触发专用流水线下发、未登录获取 token 跳转登录会失败
 	PublicBaseURL string `validate:"omitempty,url"`
+	// PublicPathPrefix 对外访问的路径前缀（如 /api），目前仅用于与 PublicBaseURL 一起拼接登录回跳地址；
+	// 网关剥离了前缀时由后端补上，未剥离时不会重复拼接
+	PublicPathPrefix string `validate:"omitempty,startswith=/"`
 	// Mode Gin 运行模式，支持 release / debug / test，默认为 "release"
 	Mode string `validate:"omitempty,oneof=release debug test"`
 	// ReadHeaderTimeout HTTP Server 读取请求头超时时间，单位：秒
@@ -414,6 +453,35 @@ type TaskPollerConfig struct {
 	DeployStatus PollConfig
 }
 
+// TenantConfig 多租户相关配置。
+type TenantConfig struct {
+	// EnableMultiTenantMode 控制是否启用多租户模式。
+	EnableMultiTenantMode bool
+}
+
+// FeatureIntegrationsConfig 控制可选平台集成与功能特性开关。
+type FeatureIntegrationsConfig struct {
+	// EnableBkLoginUserinfoAuth 控制 bk_token 认证是否通过 bk-login 网关 userinfo 链路完成。
+	EnableBkLoginUserinfoAuth bool
+	// EnableBkUserTenantVerify 控制是否通过 bk-user 校验用户所属租户和状态。
+	EnableBkUserTenantVerify bool
+	// EnableIndependentBkRepo 制品库为独立部署：不接入权限中心，
+	// 接口改用制品库账号的 Basic 认证，而非平台账号认证；制品库成员需在制品库侧自行管理。
+	EnableIndependentBkRepo bool
+	// EnableIndependentBCSProject 控制 BCS 项目是否与蓝盾项目解耦。
+	// 为 true：蓝盾始终新建；新建容器则创建 BCS 项目，绑定已有容器则绑定已有 BCS 项目。
+	// 为 false：新建/绑定都按蓝盾项目处理，BCS ID/Code 复用蓝盾项目。
+	EnableIndependentBCSProject bool
+	// EnableGoProxyBuildArgsTips 启用 Go 模块代理（GOPROXY）构建参数提示，缺省为 false，显式开启后前端才展示相关提示与快捷添加入口
+	EnableGoProxyBuildArgsTips bool
+	// DisableBSCP 关闭 BSCP（服务配置中心）对接，用于未部署 BSCP 的环境。
+	// 开启后创建工作空间不再绑定 BSCP 项目，BSCP 相关接口直接返回未启用错误。
+	// 关闭期间创建的工作空间没有 BSCP 绑定，重新启用 BSCP 后需逐个执行 bind-bscp-project 命令补绑。
+	DisableBSCP bool
+	// DisableKubeInsight 关闭 KubeInsight（集群诊断）对接，开启后集群诊断相关接口直接返回未启用错误。
+	DisableKubeInsight bool
+}
+
 // --------------------------- 开发环境专用 ---------------------------
 
 // DevConfig 包含开发相关的配置项
@@ -459,8 +527,6 @@ type Config struct {
 	Account AccountConfig
 	// 蓝鲸平台地址配置
 	BkPlatUrls BkPlatUrlsConfig
-	// FeatureIntegrations 可选平台集成开关
-	FeatureIntegrations FeatureIntegrationsConfig
 	// 蓝鲸 API 版本信息
 	BkApiStages BkApiStagesConfig
 	// BkIAMSystemIDs 接入蓝鲸权限中心（IAM）时使用的各业务系统 ID
@@ -483,6 +549,8 @@ type Config struct {
 	CMDB TxCMDBConfig
 	// 北极星 SDK 配置
 	Polaris PolarisConfig
+	// SourceProviders 代码源，至少启用一个
+	SourceProviders []SourceProviderConfig
 
 	// --------------------------- 基础设施依赖 ---------------------------
 	// 数据库配置
@@ -513,6 +581,8 @@ type Config struct {
 	TaskPoller TaskPollerConfig
 	// Tenant 多租户配置
 	Tenant TenantConfig
+	// FeatureIntegrations 可选平台集成与功能特性开关
+	FeatureIntegrations FeatureIntegrationsConfig
 
 	// --------------------------- 开发环境专用 ---------------------------
 	// Development 包含与项目开发相关的各种配置项，仅供开发时使用

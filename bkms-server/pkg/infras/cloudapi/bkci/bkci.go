@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/TencentBlueKing/bk-apigateway-sdks/core/bkapi"
@@ -302,6 +303,60 @@ func (c *ApiClient) CreateCredential(
 	return c.handleOperationWithoutResult(ctx, apiOperation)
 }
 
+// CredentialExists 蓝盾凭证是否存在：凭证不存在时蓝盾返回 404
+func (c *ApiClient) CredentialExists(ctx context.Context, projectCode, credentialID string) (bool, error) {
+	apiOperation := c.NewOperation(
+		bkapi.OperationConfig{
+			Name:   "v4_user_credential_get",
+			Method: "GET",
+			Path:   "v4/apigw-user/projects/{projectId}/credentials/credential",
+		},
+		bkapi.OptSetRequestPathParams(
+			map[string]string{"projectId": projectCode},
+		),
+	).SetQueryParams(map[string]string{"credentialId": credentialID})
+
+	err := c.handleOperationWithoutResult(ctx, apiOperation)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, ObjectNotFound):
+		return false, nil
+	default:
+		return false, errors.Wrapf(err, "get bkci credential %s in project %s", credentialID, projectCode)
+	}
+}
+
+// UpdateCredential 更新蓝盾凭证（USERNAME_PASSWORD 类型）
+func (c *ApiClient) UpdateCredential(
+	ctx context.Context, projectCode, credentialID, credentialDesc, username, password string,
+) error {
+	body := map[string]string{
+		"credentialType":   "USERNAME_PASSWORD",
+		"credentialName":   credentialID,
+		"credentialRemark": credentialDesc,
+		"v1":               username,
+		"v2":               password,
+	}
+
+	apiOperation := c.NewOperation(
+		bkapi.OperationConfig{
+			Name:   "v4_user_credential_edit",
+			Method: "PUT",
+			Path:   "v4/apigw-user/projects/{projectId}/credentials/credential",
+		},
+		bkapi.OptSetRequestPathParams(
+			map[string]string{"projectId": projectCode},
+		),
+		bkapi.OptSetRequestBody(body),
+	).SetQueryParams(map[string]string{"credentialId": credentialID})
+
+	if err := c.handleOperationWithoutResult(ctx, apiOperation); err != nil {
+		return errors.Wrapf(err, "update bkci credential %s in project %s", credentialID, projectCode)
+	}
+	return nil
+}
+
 // CreateAccessTokenCredential 创建蓝盾 AccessToken 类型凭证（v1 为 token）
 func (c *ApiClient) CreateAccessTokenCredential(
 	ctx context.Context, projectCode, credentialID, credentialDesc, token string,
@@ -330,9 +385,6 @@ func (c *ApiClient) CreateAccessTokenCredential(
 }
 
 // DeleteCredential 删除蓝盾凭证；凭证不存在时返回 ObjectNotFound
-//
-// 对应网关 API：v4_user_credential_delete
-// DELETE .../v4/.../projects/{projectId}/credentials/credential?credentialId=
 func (c *ApiClient) DeleteCredential(ctx context.Context, projectCode, credentialID string) error {
 	apiOperation := c.NewOperation(
 		bkapi.OperationConfig{
@@ -351,6 +403,83 @@ func (c *ApiClient) DeleteCredential(ctx context.Context, projectCode, credentia
 	return nil
 }
 
+// ------------------------------------------ 蓝盾第三方构建机 API ------------------------------------------
+
+// ListThirdPartyAgentNodes 获取项目下的第三方构建机节点列表
+func (c *ApiClient) ListThirdPartyAgentNodes(ctx context.Context, projectCode string) ([]AgentNode, error) {
+	apiOperation := c.NewOperation(
+		bkapi.OperationConfig{
+			Name:   "v4_user_node_list",
+			Method: "GET",
+			Path:   "/v4/apigw-user/projects/{projectId}/environment/third_part_agent_nodes",
+		},
+		bkapi.OptSetRequestPathParams(
+			map[string]string{"projectId": projectCode},
+		),
+	)
+
+	result, err := c.handleOperation(ctx, apiOperation)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list bkci third party agent nodes in project %s", projectCode)
+	}
+
+	var nodes []AgentNode
+	for _, d := range mapx.GetList(result, "data") {
+		n, ok := d.(map[string]any)
+		if !ok {
+			return nil, errors.New("invalid agent node data (not map[string]any type)")
+		}
+		nodes = append(nodes, parseAgentNode(n))
+	}
+	return nodes, nil
+}
+
+// GetThirdPartyAgentNodeStatus 获取第三方构建机节点状态；节点不存在时返回 ObjectNotFound
+func (c *ApiClient) GetThirdPartyAgentNodeStatus(
+	ctx context.Context, projectCode, nodeHashID string,
+) (*AgentNodeStatus, error) {
+	apiOperation := c.NewOperation(
+		bkapi.OperationConfig{
+			Name:   "v4_user_node_status",
+			Method: "GET",
+			Path:   "/v4/apigw-user/projects/{projectId}/environment/third_part_agent_node_status",
+		},
+		bkapi.OptSetRequestPathParams(
+			map[string]string{"projectId": projectCode},
+		),
+	).SetQueryParams(map[string]string{"nodeHashId": nodeHashID})
+
+	result, err := c.handleOperation(ctx, apiOperation)
+	if err != nil {
+		return nil, errors.Wrapf(err, "get bkci agent node %s status in project %s", nodeHashID, projectCode)
+	}
+
+	// 节点不存在时蓝盾不一定返回 404，data 为 null 或缺少 nodeHashId 同样视为不存在。
+	// 不能用 mapx.GetMap，它遇到 null 会 panic
+	data, _ := result["data"].(map[string]any)
+	if mapx.GetStr(data, "nodeHashId") == "" {
+		return nil, errors.Wrapf(ObjectNotFound, "agent node %s in project %s", nodeHashID, projectCode)
+	}
+	return &AgentNodeStatus{
+		AgentNode:   parseAgentNode(data),
+		AgentHashID: mapx.GetStr(data, "agentHashId"),
+		CanUse:      cast.ToBool(mapx.Get(data, "canUse", false)),
+	}, nil
+}
+
+// parseAgentNode 解析列表与状态接口共有的节点字段。
+// 两个接口的 nodeStatus、nodeType 口径不同（状态接口返回中文文案），因此在线只看 agentStatus
+func parseAgentNode(n map[string]any) AgentNode {
+	return AgentNode{
+		NodeHashID:  mapx.GetStr(n, "nodeHashId"),
+		DisplayName: mapx.GetStr(n, "displayName"),
+		Hostname:    mapx.GetStr(n, "name"),
+		IP:          mapx.GetStr(n, "ip"),
+		OSName:      mapx.GetStr(n, "osName"),
+		AgentOnline: cast.ToBool(mapx.Get(n, "agentStatus", false)),
+	}
+}
+
 // ------------------------------------------ 蓝盾流水线 API ------------------------------------------
 
 // ListPipelines 获取流水线列表
@@ -366,6 +495,7 @@ func (c *ApiClient) ListPipelines(
 	if keyword != "" {
 		params["pipelineName"] = keyword
 	}
+
 	apiOperation := c.NewOperation(
 		bkapi.OperationConfig{
 			Name:   "v4_user_pipeline_paging_search_by_name",
@@ -726,19 +856,20 @@ func (c *ApiClient) GetRepository(
 	}, nil
 }
 
-// CreateRepository 创建蓝盾代码库，返回代码库 Hash ID（目前只支持 codeGit + OAuth）
+// CreateRepository 创建蓝盾代码库，返回代码库 Hash ID
 func (c *ApiClient) CreateRepository(
-	ctx context.Context, projectCode, repoURL, repoAlias string,
+	ctx context.Context, projectCode string, opts CreateRepositoryOptions,
 ) (string, error) {
 	body := map[string]any{
-		"@type":       "codeGit",
-		"aliasName":   repoAlias,
-		"url":         repoURL,
-		"authType":    "OAUTH",
-		"projectName": repoAlias,
+		"@type":       opts.RepoType,
+		"aliasName":   opts.Alias,
+		"url":         opts.URL,
+		"projectName": opts.Alias,
 		"userName":    c.user.ID,
+		"authType":    repoAuthTypeOf(opts),
+		"scmCode":     opts.RepoType,
 		// OAUTH 是不需要指定凭证的，但是蓝盾 API 有做检查
-		"credentialId": "",
+		"credentialId": opts.CredentialID,
 	}
 
 	apiOperation := c.NewOperation(
@@ -1057,4 +1188,15 @@ func (c *ApiClient) handleStreamOperation(
 func (c *ApiClient) handleOperationWithoutResult(ctx context.Context, apiOperation define.Operation) error {
 	_, err := c.handleOperation(ctx, apiOperation)
 	return err
+}
+
+// repoAuthTypeOf 无凭证为 OAuth，有凭证按地址协议取 HTTP / HTTPS
+func repoAuthTypeOf(opts CreateRepositoryOptions) string {
+	if opts.CredentialID == "" {
+		return repoAuthTypeOAuth
+	}
+	if strings.HasPrefix(strings.ToLower(opts.URL), "http://") {
+		return repoAuthTypeHTTP
+	}
+	return repoAuthTypeHTTPS
 }

@@ -26,7 +26,7 @@
   >
     <Input
       v-model.trim="value"
-      :class="isShowChange ? '!border-[#F8B64F]' : ''"
+      :class="isShowChange ? '!border-bkms-warning-3' : ''"
       clearable
       :placeholder="inputConfig?.placeholder"
       :style="widthStyle"
@@ -36,15 +36,15 @@
         class="flex justify-between w-[240px] cursor-pointer"
         @click="handleClickDefaultValue"
       >
-        <span class="text-[#4D4F56]">{{ defaultValue }}</span>
-        <span class="text-[#C4C6CC]">&lt;{{ $t('默认值') }}&gt;</span>
+        <span class="bkms-text-body">{{ defaultValue }}</span>
+        <span class="text-bkms-navy-5">&lt;{{ $t('默认值') }}&gt;</span>
       </div>
     </template>
   </Popover>
   <Input
     v-else
     v-model.trim="value"
-    :class="isShowChange ? '!border-[#F8B64F]' : ''"
+    :class="isShowChange ? '!border-bkms-warning-3' : ''"
     clearable
     :placeholder="inputConfig?.placeholder"
     :style="widthStyle"

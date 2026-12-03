@@ -159,7 +159,14 @@ GameDeployment 首次创建时没有旧版本实例，无需分批：仍先下�
 
 一次更新全部的部署只写终态记录，不带 attribute 与 extras，保持原有行为。
 
-**不要在发布进行中重新 Apply 批次不同的 Rollout**：控制器发现 Rollout spec 变化后，会清理灰度资源并从第 0 批重新开始。
+**上一次发布未结束时再次分批部署**：遗留的 Rollout phase 不为空也不是 `Healthy`（发布中、暂停中、`UpdatingPrimary` / `CleaningCanary`、回滚后的 `RollbackCompleted`）时，本次只能沿用它的批次，即 Rollout spec 必须不变，否则返回 `ErrStrategyChangeNotAllowed`（400 `INVALID_REQUEST`），提示沿用相同批次或改为一次更新全部。要换批次，需要先让发布结束（继续或跳过剩余批次），或者做一次全量部署。`RollbackCompleted` 会一直保持到下一次发布，所以回滚后的下一次分批部署也只能沿用原来的批次。
+
+- 原因：此时工作负载的目标版本还是上一次发布的版本，而 Rollout spec 和 Pod 模板不能同时修改。先改 spec，控制器会抢在平台更新工作负载之前，按新批次从第 0 批重新发布上一次的版本（回滚后会重新发布被回滚的版本）；先改工作负载，控制器会按旧批次开始一轮，看到新 spec 后再从第 0 批重来。
+- spec 不变时，照常走上面的顺序：Rollout 原样保留（Apply 只更新部署 ID 注解，generation 不变，不用等 `rolloutRevision`），webhook 照常注入 `partition = replicas` 和主工作负载标记，控制器看到工作负载版本变化后从第 0 批发布本次的版本（见 4.4 第 2 条，回滚后的 `-1` 同样被重置）。
+- 比较的是整个 spec 序列化后的结果，与控制器计算 `rolloutRevision` 时一致。同一个策略 ID 但批次被修改过，同样视为换了批次。
+- `Deployer.Deploy` 在创建部署记录之前调用 `CheckStrategy`，被拒绝的部署不留下记录；`rolloutManager.Apply` 下发前再校验一次，防止两次部署并发。工作负载不存在时按首次创建处理，不限制。
+
+之前的做法是删除 Rollout、平台写入 `partition = replicas`、更新工作负载后再重新下发 Rollout。这条路径绕过了 webhook，工作负载缺少 `io.tencent.bcs.dev/rollout-name` 注解，而带 finalizer 的 Kourse 在删除 Rollout 时还会清掉这个注解，导致发布结束时永久卡在 `CleaningCanary`。删除 Rollout 时 finalizer 还会放开 partition，被回滚的版本可能在平台更新工作负载之前开始发布。现在已经去掉这条路径。
 
 ### 4.3 读取 status
 
@@ -260,7 +267,12 @@ CleaningCanary    清理上一轮灰度资源，workloadRevision 仍为旧值
 3. 按 Rollout 的**实时 status** 调用 `ActionPatch` 校验前置条件。不使用部署记录中的进度：进度由轮询写入，可能落后一个周期（如定时暂停已到期、控制器已进入下一批）；
 4. `UpdateStatus` 修改 status 子资源，Merge Patch 中带上第 2 步读到的 `metadata.resourceVersion`（乐观锁）。读取之后 Rollout 又被修改过（控制器推进了批次、其他用户的操作、对象被删除重建）时 apiserver 返回 409，映射为 `ErrRolloutChanged`（HTTP 409，`ABORTED`），提示刷新后重试。不自动重试：patch 是按读取时的状态算出的，例如回退上一批写入的是绝对序号，控制器已进入下一批时重试会回退两批。Rollout 不存在时返回 `ErrRolloutNotFound`，其他集群错误原样透传。
 
-**Rollout 与部署记录的绑定**：分批发布进行中允许再次部署，而部署记录先于 Rollout 切换——从创建新记录到删除旧 Rollout 之间（同步镜像拉取凭证、下发额外资源、删除并等待），集群中仍是上一次发布的 Rollout。此时如果只看最新记录，会用新发布的批次数去修改旧 Rollout（如 `skip` 写入错误的批次序号），审计也会关联到新发布。因此部署时在 `applyMainWorkload` 中给 Rollout 打上本次的部署 ID（manifest 在创建部署记录之前生成，拿不到 ID），手动操作发现不一致时拒绝，提示稍后重试。上一轮已结束时走直接 Apply 路径，注解先于工作负载更新，但此时 Rollout 尚未进入 `Running`，`ActionPatch` 本就会拒绝，手动操作不产生新的窗口。
+**Rollout 与部署记录的绑定**：分批发布进行中允许再次部署，而部署记录先于 Rollout 切换——从创建新记录到 Apply 新 Rollout 之间（同步镜像拉取凭证、下发额外资源），集群中仍是上一次发布的 Rollout。此时如果只看最新记录，会把操作关联到新发布，审计也会关联到新发布。因此部署时在 `applyMainWorkload` 中给 Rollout 打上本次的部署 ID（manifest 在创建部署记录之前生成，拿不到 ID），手动操作发现不一致时拒绝，提示稍后重试。
+
+部署 ID 注解在 Apply 时就会切换，而工作负载要等控制器调谐后才更新，中间有几秒的窗口：
+
+- 上一轮已结束时，Rollout 尚未进入 `Running`，`ActionPatch` 本就会拒绝。
+- 上一轮未结束时（只能沿用相同批次，见 4.2），手动操作会作用在上一轮的发布上，例如 `continue` 推进的是旧版本。批次数相同，不会写入越界的序号；工作负载更新后控制器从第 0 批重新开始，影响限于这几秒，不另做处理。
 
 读取进度（轮询任务与进度查询接口）则必须覆盖这个窗口：此时 Rollout 已带上新部署 ID，状态仍是上一轮结束后的 `Healthy`，工作负载尚未更新、旧版本实例全部就绪，按 4.5 第 3 条会判为 `completed`，把刚开始的发布误报为已部署。因此读取进度时同时校验主工作负载的部署 ID 注解（`injectDeployID` 写入，`upsertWorkload` 之后才变为新 ID），两者都属于该记录才计算进度，见 5.1、5.2。工作负载更新后、控制器观察到新 generation 前的滞后由 `IsUpdated` 的 generation 判断覆盖。
 
@@ -326,9 +338,9 @@ CleaningCanary    清理上一轮灰度资源，workloadRevision 仍为旧值
 
 环境 / 泳道的最新部署记录处于分批发布中时，拒绝实例更新（灰度和全量）、删除实例、手动扩缩容，返回 `ErrBatchReleaseInProgress`（API 映射为 400 `INVALID_REQUEST`）。拦截只读库，不请求集群。
 
-**新部署不拦截**（与需求原文不同，已确认）：分批发布进行中（包括 Rollout 卡在 `Running` 以外的状态）也允许全量和分批部署。全量部署先删除 Rollout 再整批更新；分批部署按 4.2"上一次发布未结束时再次分批部署"的顺序，先让实例回到最后一次完整发布的版本，再从第 0 批发布本次的版本。进行中的部署记录由轮询任务发现有更新的部署后置为 `canceled`。
+**新部署只限制批次**：分批发布进行中（包括 Rollout 卡在 `Running` 以外的状态）以及回滚后，也允许全量和分批部署。全量部署先删除 Rollout 再整批更新；分批部署只能沿用遗留 Rollout 的批次，保留 Rollout 直接更新工作负载，从第 0 批发布本次的版本，批次不同时返回 `ErrStrategyChangeNotAllowed`，见 4.2"上一次发布未结束时再次分批部署"。这个校验读集群中的 Rollout，不读部署记录：回滚后部署记录已是终态，但 Rollout 仍是 `RollbackCompleted`。进行中的部署记录由轮询任务发现有更新的部署后置为 `canceled`。
 
-**下架不拦截**（与需求 R-010 原文不同，已确认）：下架先删除 Rollout 再删除工作负载，不会与控制器并发修改工作负载；而 Rollout 离开 `Running`（如回滚后 Pod 一直不就绪、`UpdatingPrimary` 卡住）时手动操作全部不可用，记录又不受轮询超时限制会一直停在 `deploying`，下架是平台内唯一的退路。
+**下架不拦截**：下架先删除 Rollout 再删除工作负载，不会与控制器并发修改工作负载；而 Rollout 离开 `Running`（如回滚后 Pod 一直不就绪、`UpdatingPrimary` 卡住）时手动操作全部不可用，记录又不受轮询超时限制会一直停在 `deploying`，下架是平台内唯一的退路。
 
 拦截放在 `Deployer` 的 `UpdateInstances`、`BatchDeleteInstances`、`Scale` 中，在读取最新部署记录后、任何集群操作之前以 `IsBatchReleasing` 判断。
 
@@ -351,6 +363,4 @@ CleaningCanary    清理上一轮灰度资源，workloadRevision 仍为旧值
   待处理：前端状态枚举；全量 / 灰度实例更新仍要求最新记录为 `deployed`，回滚后只能重新部署。
 - **进度写入与其他写操作的竞争**：通用的 `UpdateRecord` 不写 `batchProgress`，进度由 `UpdateBatchProgress` 定向更新。轮询接入时必须走这个函数，不能把进度放进 `UpdateRecord` 的整记录写回。
 - **webhook 缓存竞争**：4.2 的第 2、4 步是对 webhook 缓存未同步的兜底，需要在真实集群验证。
-- **回滚后换策略会重新发布被回滚的版本**：已处理，见 4.2"上一次发布未结束时再次分批部署"。
-- **未模拟的卡住状态**：`UpdatingPrimary` 卡住、回滚后 Pod 一直不就绪时再次部署，未在集群中构造验证。按控制器的检查顺序（工作负载版本变化先于其他检查），预计与发布中途再次部署的行为一致。
 - **轮询中断**：记录置为 `polling-broken` 后不再是"分批发布中"，但集群中的 Rollout 可能仍在进行，兜底方式另行设计。

@@ -40,17 +40,22 @@ import (
 	buildtriggerhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/trigger/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg/appcfgfiledef"
 	appcfghandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg/handler"
 	apphandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/handler"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	coderepohandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
 	clusteraddonhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon/handler"
 	envhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
+	wsclusterhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/handler"
 	workspacehandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy"
 	deployhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/handler"
@@ -110,6 +115,7 @@ import (
 	platworkspaceimageregh "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/workspace/imageregistry/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/basic"
 	basichandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/basic/handler"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appdefaults"
 	appdefaultshandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appdefaults/handler"
@@ -143,6 +149,7 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 		gin.Recovery(),
 		apm.ResponseTraceMiddleware(),
 		metrics.Middleware(),
+		i18n.Middleware(),
 	)
 
 	// Enable the Swagger UI if configured to do so.
@@ -155,10 +162,13 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 
 	// 初始化用户账号 account 相关 API
 	// 这批 API 不要求请求必须携带有效身份信息
-	tokenClient := usertoken.NewAPIGatewayTokenClient(cfg.Account.AuthBaseURL, cfg.BkApp.Code, cfg.BkApp.Secret)
+	tokenClient := usertoken.NewTokenClient(ctx, cfg.Account, cfg.BkApp)
 	accountHandler := account.NewHandler(account.Config{
-		AuthEnvName: cfg.Account.AuthEnvName,
-		LoginURL:    cfg.Account.LoginURL,
+		AuthEnvName:      cfg.Account.AuthEnvName,
+		LoginURL:         cfg.Account.LoginURL,
+		PublicBaseURL:    cfg.HTTPServer.PublicBaseURL,
+		PublicPathPrefix: cfg.HTTPServer.PublicPathPrefix,
+		BkUserURL:        cfg.Account.BkUserURL,
 	}, tokenClient)
 	authConfig := auth.Config{
 		BackendType:               cfg.Account.BackendType,
@@ -196,7 +206,7 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 	// FIXME W1 仅做 header 存在性检查；凭证内容比对与限流由后续子需求实现，合入生产前勿依赖本路由做真实鉴权
 	buildTriggerHandler := buildtriggerhandler.New()
 	callbackGroup := r.Group("/bkms/v1/bkms-server")
-	callbackGroup.Use(bkerrs.ErrorHandler())
+	callbackGroup.Use(bkerrs.ErrorHandler(ginutils.GlobalErrorRules...))
 	buildtrigger.RegisterCallback(callbackGroup, buildTriggerHandler)
 
 	// Register authenticated business APIs under /v1.
@@ -207,7 +217,7 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 		return nil, errors.Wrap(err, "new required auth middleware")
 	}
 	v1.Use(
-		bkerrs.ErrorHandler(),
+		bkerrs.ErrorHandler(ginutils.GlobalErrorRules...),
 		requiredAuth,
 		tenant.Required(cfg.Tenant.EnableMultiTenantMode, tenantVerifier),
 	)
@@ -235,6 +245,7 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 	env.Register(v1, envhandler.New(storereg.G()))
 	audit.Register(v1, audithandler.New(storereg.G()))
 	frontendfeature.Register(v1, frontendfeaturehandler.New())
+	coderepo.Register(v1, coderepohandler.New(storereg.G()))
 	bkintegrations.Register(v1, bkintegrationshandler.New(storereg.G()))
 	bkmusergroup.Register(v1, bkmusergrouphandler.New(storereg.G(), bkmusergroup.New()))
 	bkmalert.Register(v1, bkmalerthandler.New(storereg.G()))
@@ -246,6 +257,9 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 		),
 	)
 	clusteraddon.Register(v1, clusteraddonhandler.New(storereg.G()))
+	if cfg.BCS.UseWorkspaceClusterTokens() {
+		cluster.Register(v1, wsclusterhandler.New(storereg.G()))
+	}
 	polaris.Register(v1, polarishandler.New(storereg.G()))
 	if cfg.Polaris.AllowWorkspaceAccessPoints {
 		polarisaccesspoint.Register(v1, polarisaccesspointhandler.New(storereg.G()))

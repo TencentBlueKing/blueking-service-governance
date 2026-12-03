@@ -47,6 +47,8 @@ type DeployPreCheckOutput struct {
 	UndefinedVars []UndefinedEnvVarOutput `json:"undefinedVars"`
 	// 缺失的必选集群组件标识及展示名
 	MissingRequiredClusterAddons []ClusterAddonReferenceOutput `json:"missingRequiredClusterAddons"`
+	// 环境与其他环境共用命名空间时不支持使用组件，列出应用在该环境下生效的组件名；非空时不能部署
+	UnsupportedComponents []string `json:"unsupportedComponents"`
 }
 
 // ClusterAddonReferenceOutput 包含用于关联组件的稳定标识和展示名。
@@ -93,6 +95,7 @@ func (o *DeployPreCheckOutput) FromModel(result *deploypkg.DeployPreCheckResult)
 				return ClusterAddonReferenceOutput{Name: addon.Name, DisplayName: addon.DisplayName}
 			},
 		),
+		UnsupportedComponents: lo.CoalesceSliceOrEmpty(result.UnsupportedComponents),
 	}
 	return o
 }
@@ -137,8 +140,9 @@ type CreateAppModelDeployInput struct {
 	TrafficLaneName string `json:"trafficLaneName"`
 	// 部署的镜像版本
 	ImageTag string `json:"imageTag" binding:"required"`
-	// 副本数量
-	Replicas int32 `json:"replicas" binding:"required,gte=1"`
+	// 副本数量；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。
+	// 环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略
+	Replicas *int32 `json:"replicas" binding:"omitempty,gte=1"`
 	// 发布策略 ID：指定时按该策略分批更新实例（仅支持非联邦集群），不指定时一次更新全部实例
 	ReleaseStrategyID string `json:"releaseStrategyID"`
 }

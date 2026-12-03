@@ -18,7 +18,7 @@
 
 <template>
   <BkmsContent
-    class="shadow-[0_2px_4px_0_#1919290d]"
+    class="shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
     :collapsible="true"
     :editing="isEditing"
     :show-edit-icon="!isEditing"
@@ -35,7 +35,7 @@
       </UnderLineTips>
       <EnvScopeTag :current-env="currentEnv" />
     </template>
-    <div class="bg-[#FFF] p-[16px]">
+    <div class="bkms-bg-card p-[16px]">
       <Form
         :ref="appSpecSection.formRef"
         form-type="vertical"
@@ -173,7 +173,7 @@
           <!-- 实例数（副本数） -->
           <Form.FormItem
             :class="[
-              '!text-[#4D4F56] !w-[400px] relative',
+              '!bkms-text-body !w-[400px] relative',
               { 'field-diff-highlight': shouldShowResetIcon('replicas') },
             ]"
             :label="$t('实例数')"
@@ -328,8 +328,8 @@
   import type { ExtendedEnv } from './types';
 
   // 查看态字段值样式常量
-  const FIELD_VALUE_BASE_CLASS = 'text-[12px] text-[#313238]';
-  const FIELD_VALUE_MODIFIED_CLASS = 'border-b border-dashed border-b-[#313238]';
+  const FIELD_VALUE_BASE_CLASS = 'text-[12px] bkms-text-title';
+  const FIELD_VALUE_MODIFIED_CLASS = 'border-b border-dashed border-b-bkms-neutral-1';
 
   type FieldKey = 'replicas' | QuantityField;
   interface Props {
@@ -578,17 +578,17 @@
 
 <style lang="postcss" scoped>
   :deep(.bkms-content-title) {
-    background-color: #eaebf0;
+    background-color: var(--bkms-neutral-6);
   }
 
   :deep(.bk-form-label) {
-    color: #4d4f56;
+    color: var(--bkms-neutral-2);
   }
 
   :deep(.field-diff-highlight) {
     .bk-form-label {
-      border-left: 3px solid #ff9c01 !important;
       padding-left: 6px !important;
+      border-left: 3px solid var(--bkms-warning-2) !important;
     }
   }
 </style>

@@ -17,7 +17,7 @@
 -->
 
 <template>
-  <div class="flex flex-col p-[16px] bg-white shadow-[0_2px_4px_0_#1919290d]">
+  <div class="flex flex-col p-[16px] bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)] rounded-bkms-card">
     <div class="flex items-center justify-between mb-[16px]">
       <Radio.Group
         class="shrink-0"
@@ -32,13 +32,13 @@
         >
           <span class="inline-flex gap-[7px] items-center">
             <span
-              class="w-[8px] h-[8px] rounded-full shadow-[0_0_0_3px_#f0f1f5]"
+              class="w-[8px] h-[8px] rounded-bkms-full shadow-[0_0_0_3px_var(--bkms-neutral-6)]"
               :style="{ backgroundColor: item.color }"
             />
             <span>{{ item.label }}</span>
             <span
-              class="min-w-[22px] px-[8px] leading-[20px] text-[#63656e] text-center bg-white rounded-[10px]"
-              :class="activeState === item.value ? '!text-[#3a84ff] !bg-[#E1ECFF]' : ''"
+              class="min-w-[22px] px-[8px] leading-[20px] bkms-text-body text-center bkms-bg-card rounded-bkms-card"
+              :class="activeState === item.value ? '!bkms-text-brand !bkms-bg-active' : ''"
             >
               {{ formatCount(statusCounts[item.key]) }}
             </span>
@@ -48,7 +48,7 @@
 
       <SearchSelect
         v-model="searchSelectValue"
-        class="w-[420px] bg-white relative z-[100]"
+        class="w-[420px] bkms-bg-card relative z-[100]"
         :data="workspaceSearchData"
         :placeholder="t('搜索空间 ID、空间名称')"
         unique-select
@@ -90,19 +90,19 @@
         <template #default="{ row, rowIndex }: { row: WorkspaceWithStatsOutput; rowIndex?: number }">
           <div class="flex items-center min-w-0">
             <span
-              class="inline-flex shrink-0 items-center justify-center w-[40px] h-[40px] text-[16px] font-semibold text-white rounded-[4px]"
+              class="inline-flex shrink-0 items-center justify-center w-[40px] h-[40px] text-[16px] font-semibold bkms-text-inverse rounded-bkms-base"
               :style="{ backgroundColor: getIconBackground(rowIndex) }"
             >
               {{ getWorkspaceInitial(row) }}
             </span>
             <span class="flex flex-col min-w-0 ml-[10px] leading-[20px]">
               <span
-                class="truncate text-[#3A84FF] cursor-pointer hover:text-[#1768ef]"
+                class="truncate bkms-text-brand cursor-pointer hover:bkms-text-brand"
                 @click="handleGotoWorkspaceDetail(row)"
               >
                 {{ row.displayName || '--' }}
               </span>
-              <span class="truncate text-[#979ba5]">
+              <span class="truncate bkms-text-secondary">
                 {{ row.id || '--' }}
               </span>
             </span>
@@ -118,6 +118,18 @@
       >
         <template #default="{ row }: { row: WorkspaceWithStatsOutput }">
           {{ row.description || '--' }}
+        </template>
+      </TableColumn>
+
+      <TableColumn
+        v-if="frontendFeaturesStore.enableMultiTenantMode"
+        field="tenantID"
+        :label="t('租户 ID')"
+        :min-width="140"
+        show-overflow="tooltip"
+      >
+        <template #default="{ row }: { row: WorkspaceWithStatsOutput }">
+          {{ row.tenantID || '--' }}
         </template>
       </TableColumn>
 
@@ -147,9 +159,25 @@
         :width="120"
       >
         <template #default="{ row }: { row: WorkspaceWithStatsOutput }">
-          <span class="inline-flex gap-[10px] items-center">
+          <span
+            v-if="row.state === 'Processing'"
+            v-bk-tooltips="{ content: t('空间还在初始化，完成后即可进入') }"
+            class="inline-flex items-center"
+          >
+            <SvgIcon
+              class="mr-[4px] shrink-0"
+              height="14px"
+              icon="bkms-icon-loading"
+              width="14px"
+            />
+            {{ t('初始化中') }}
+          </span>
+          <span
+            v-else
+            class="inline-flex gap-[10px] items-center"
+          >
             <span
-              class="w-[8px] h-[8px] rounded-full shadow-[0_0_0_3px_#f0f1f5]"
+              class="w-[8px] h-[8px] rounded-bkms-full shadow-[0_0_0_3px_var(--bkms-neutral-6)]"
               :style="{ backgroundColor: getStateColor(row.state) }"
             />
             {{ getStateLabel(row.state) }}
@@ -164,7 +192,7 @@
         show-overflow="tooltip"
       >
         <template #default="{ row }: { row: WorkspaceWithStatsOutput }">
-          {{ row.creator || '--' }}
+          <UserDisplay :value="row.creator" />
         </template>
       </TableColumn>
 
@@ -175,7 +203,7 @@
         show-overflow="tooltip"
       >
         <template #default="{ row }: { row: WorkspaceWithStatsOutput }">
-          {{ row.updater || '--' }}
+          <UserDisplay :value="row.updater" />
         </template>
       </TableColumn>
 
@@ -205,6 +233,7 @@
   import { PlatmgtService } from '~/api/modules/v1';
   import useTableEmpty from '~/composables/use-table-empty';
   import useTime from '~/composables/use-time';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
 
   import type { ISearchItem, ISearchValue } from 'bkui-vue/lib/search-select/utils';
   import type { ListPlatWorkspacesRequest, WorkspaceStatsOutput, WorkspaceWithStatsOutput } from '~/@types/v1/platmgt';
@@ -213,15 +242,24 @@
   type StatusCountKey = 'all' | 'disabled' | 'ready';
   type WorkspaceStateOption = 'all' | 'Disabled' | 'Ready';
 
-  const ICON_COLORS = ['#3A84FF', '#2CAF5E', '#F59500', '#6228FF', '#EF6317', '#EA3636'];
+  const ICON_COLORS = [
+    'var(--bkms-brand-2)',
+    'var(--bkms-success-2)',
+    'var(--bkms-warning-2)',
+    'var(--bkms-purple-2)',
+    'var(--bkms-accent-orange)',
+    'var(--bkms-danger-2)',
+  ];
+  const MERGED_PAGE_SIZE = 100;
   const STATUS_COLORS: Record<string, string> = {
-    Ready: '#2CAF5E',
-    Processing: '#F59500',
-    Disabled: '#C4C6CC',
+    Ready: 'var(--bkms-success-2)',
+    Processing: 'var(--bkms-warning-2)',
+    Disabled: 'var(--bkms-text-disabled)',
   };
 
   const { t } = useI18n();
   const router = useRouter();
+  const frontendFeaturesStore = useFrontendFeaturesStore();
   const { formatDateString } = useTime();
 
   const workspaceList = ref<WorkspaceWithStatsOutput[]>([]);
@@ -265,7 +303,7 @@
     },
   ]);
   const statusOptions = computed(() => [
-    { key: 'all' as const, label: t('全部'), value: 'all' as const, color: '#3A84FF' },
+    { key: 'all' as const, label: t('全部'), value: 'all' as const, color: 'var(--bkms-brand-2)' },
     { key: 'ready' as const, label: t('启用中'), value: 'Ready' as const, color: STATUS_COLORS.Ready },
     { key: 'disabled' as const, label: t('已停用'), value: 'Disabled' as const, color: STATUS_COLORS.Disabled },
   ]);
@@ -273,38 +311,90 @@
     filters: [searchValue, stateFilter],
   });
 
+  function buildListParams(): ListPlatWorkspacesRequest {
+    const keyword = debouncedSearchValue.value.trim();
+    return {
+      ...(keyword ? { keyword } : {}),
+      ...(stateFilter.value ? { state: stateFilter.value } : {}),
+      ...(sortBy.value && sortOrder.value ? { sortBy: sortBy.value, sortOrder: sortOrder.value } : {}),
+      page: pagination.value.current,
+      pageSize: pagination.value.limit,
+    };
+  }
+
+  function compareWorkspaceUpdatedAt(left: WorkspaceWithStatsOutput, right: WorkspaceWithStatsOutput, order?: string) {
+    const timeDiff = (Date.parse(left.updatedAt || '') || 0) - (Date.parse(right.updatedAt || '') || 0);
+    const idDiff = (left.id || '') < (right.id || '') ? -1 : (left.id || '') > (right.id || '') ? 1 : 0;
+    return (order === 'asc' ? timeDiff : -timeDiff) || idDiff;
+  }
+
   async function fetchWorkspaceList() {
     const currentSequence = ++requestSequence.value;
+    const params = buildListParams();
+    let pending = true;
+    const isCurrent = () => pending && currentSequence === requestSequence.value;
     isLoading.value = true;
 
     try {
-      const keyword = debouncedSearchValue.value.trim();
-      const params: ListPlatWorkspacesRequest = {
-        ...(keyword ? { keyword } : {}),
-        ...(stateFilter.value ? { state: stateFilter.value } : {}),
-        ...(sortBy.value && sortOrder.value ? { sortBy: sortBy.value, sortOrder: sortOrder.value } : {}),
-        page: pagination.value.current,
-        pageSize: pagination.value.limit,
-      };
-      const response = await PlatmgtService.listPlatWorkspaces(params);
-      if (currentSequence !== requestSequence.value) return;
+      const res = await PlatmgtService.listPlatWorkspaces(params);
+      if (!isCurrent()) return;
 
-      workspaceList.value = response.results || [];
-      const count = Number(response.count) || 0;
+      let list = res.results || [];
+      let count = Number(res.count) || 0;
+      const processingCount = Number(res.statistics?.processingCount) || 0;
+      if (params.state === 'Ready' && processingCount > 0) {
+        const end = params.page * params.pageSize;
+        const [readyList, processingList] = await Promise.all([
+          params.page === 1 || count === 0 ? Promise.resolve(list) : fetchWorkspacePrefix(params, end, isCurrent),
+          fetchWorkspacePrefix({ ...params, state: 'Processing' }, end, isCurrent),
+        ]);
+        if (!isCurrent()) return;
+
+        // 跨批次和状态去重，优先采用已就绪的数据，再统一排序截取当前页。
+        const mergedList = new Map<WorkspaceWithStatsOutput['id'], WorkspaceWithStatsOutput>(
+          [...processingList, ...readyList].map(item => [item.id, item]),
+        );
+        list = [...mergedList.values()]
+          .sort((left, right) => compareWorkspaceUpdatedAt(left, right, params.sortOrder))
+          .slice(end - params.pageSize, end);
+        count = (Number(res.statistics?.readyCount) || 0) + processingCount;
+      }
+
+      workspaceList.value = list;
       pagination.value.count = count;
-      updateStatusCounts(response.statistics);
+      updateStatusCounts(res.statistics);
       clearErrorType();
     } catch {
-      if (currentSequence !== requestSequence.value) return;
+      if (!isCurrent()) return;
 
       workspaceList.value = [];
       pagination.value.count = 0;
       setTypeToError();
     } finally {
+      pending = false;
       if (currentSequence === requestSequence.value) {
         isLoading.value = false;
       }
     }
+  }
+
+  async function fetchWorkspacePrefix(params: ListPlatWorkspacesRequest, end: number, isCurrent: () => boolean) {
+    const items = new Map<WorkspaceWithStatsOutput['id'], WorkspaceWithStatsOutput>();
+    let pageCount = 1;
+    let targetCount = end;
+    for (let page = 1; page <= pageCount && items.size < targetCount; page++) {
+      if (!isCurrent()) return [];
+      const res = await PlatmgtService.listPlatWorkspaces({ ...params, page, pageSize: MERGED_PAGE_SIZE });
+      if (!isCurrent()) return [];
+      if (page === 1) {
+        const count = Number(res.count) || 0;
+        pageCount = Math.ceil(count / MERGED_PAGE_SIZE);
+        targetCount = Math.min(count, end);
+      }
+      if (!res.results?.length) break;
+      res.results.forEach(item => items.set(item.id, item));
+    }
+    return [...items.values()];
   }
 
   function formatCount(count: null | number) {
@@ -321,13 +411,13 @@
   }
 
   function getStateColor(state?: string) {
-    return STATUS_COLORS[state || ''] || '#C4C6CC';
+    return STATUS_COLORS[state || ''] || 'var(--bkms-text-disabled)';
   }
 
   function getStateLabel(state?: string) {
     const stateLabels: Record<string, string> = {
       Ready: t('启用中'),
-      Processing: t('处理中'),
+      Processing: t('初始化中'),
       Disabled: t('已停用'),
     };
     return stateLabels[state || ''] || state || '--';
@@ -389,7 +479,10 @@
 
   function updateStatusCounts(stats?: WorkspaceStatsOutput) {
     statusCounts.all = toCount(stats?.totalCount);
-    statusCounts.ready = toCount(stats?.readyCount);
+    // 「启用中」与空间列表一致：Ready + Processing
+    const ready = toCount(stats?.readyCount);
+    const processing = toCount(stats?.processingCount);
+    statusCounts.ready = ready === null && processing === null ? null : (ready ?? 0) + (processing ?? 0);
     statusCounts.disabled = toCount(stats?.disabledCount);
   }
 

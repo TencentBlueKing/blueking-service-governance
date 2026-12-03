@@ -26,7 +26,9 @@ import (
 
 	"github.com/samber/lo"
 
+	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 )
 
 // WorkspaceURIInput 空间路径参数
@@ -53,8 +55,6 @@ type AccessPointCreateInput struct {
 	ClientHosts []string `json:"clientHosts" binding:"required"`
 	// 北极星鉴权 Token，选填
 	Token string `json:"token"`
-	// 绑定到该接入点的集群 ID；缺省表示不绑定集群
-	ClusterIDs []string `json:"clusterIDs"`
 }
 
 // AccessPointUpdateInput 更新接入点的请求，字段缺省表示不修改
@@ -67,8 +67,26 @@ type AccessPointUpdateInput struct {
 	ClientHosts *[]string `json:"clientHosts"`
 	// 北极星鉴权 Token；显式传空字符串表示清除
 	Token *string `json:"token"`
-	// 绑定到该接入点的集群 ID，全量替换；显式传空数组表示解除全部绑定
-	ClusterIDs *[]string `json:"clusterIDs"`
+}
+
+// PolarisClusterURIInput 候选集群路径参数
+type PolarisClusterURIInput struct {
+	// 工作空间 ID
+	WorkspaceID string `uri:"workspaceID" binding:"required,uri_slug"`
+	// 集群 ID
+	ClusterID string `uri:"clusterID" binding:"required"`
+}
+
+// PolarisClusterBindInput 绑定单个集群的请求
+type PolarisClusterBindInput struct {
+	// 集群绑定的自建接入点 ID，已绑定其他接入点时换绑；必须传入，传空字符串表示解绑
+	AccessPointID *string `json:"accessPointID" binding:"required"`
+}
+
+// AccessPointClustersInput 全量替换接入点绑定集群的请求
+type AccessPointClustersInput struct {
+	// 绑定到该接入点的集群 ID，须为空间 BCS 项目下的非共享集群；传空数组表示解除全部绑定
+	ClusterIDs []string `json:"clusterIDs" binding:"required"`
 }
 
 // ConnectivityTestInput 连通测试的请求
@@ -85,7 +103,7 @@ type ConnectivityTestInput struct {
 
 // OperatorValuesQueryInput 组件期望 values 的查询参数
 type OperatorValuesQueryInput struct {
-	// 接入点 ID
+	// 只返回绑定到该接入点的集群，缺省时返回空间内全部已绑定的集群
 	AccessPointID string `form:"accessPointID"`
 }
 
@@ -93,14 +111,12 @@ type OperatorValuesQueryInput struct {
 type ConnectivityResultOutput struct {
 	// 是否通过
 	OK bool `json:"ok"`
-	// 失败的原因，通过时为空：networkUnreachable 网络不通 / clientAuthEnabled 开启了客户端鉴权 / tokenInvalid Token 无效
-	Reason accesspoint.FailureReason `json:"reason" enums:"networkUnreachable,clientAuthEnabled,tokenInvalid"`
+	// 失败的原因，通过时为空：networkUnreachable 网络不通 / tokenInvalid Token 无效
+	Reason accesspoint.FailureReason `json:"reason" enums:"networkUnreachable,tokenInvalid"`
 	// 失败原因或提示信息
 	Message string `json:"message"`
 	// 是否开启控制台鉴权
 	ConsoleAuth bool `json:"consoleAuth"`
-	// 是否开启客户端鉴权
-	ClientAuth bool `json:"clientAuth"`
 	// 测试时间
 	CheckedAt time.Time `json:"checkedAt"`
 }
@@ -115,7 +131,6 @@ func NewConnectivityResultOutput(r *accesspoint.ConnectivityResult) *Connectivit
 		Reason:      r.Reason,
 		Message:     r.Message,
 		ConsoleAuth: r.ConsoleAuth,
-		ClientAuth:  r.ClientAuth,
 		CheckedAt:   r.CheckedAt,
 	}
 }
@@ -158,20 +173,43 @@ func NewAccessPointOutput(p *accesspoint.PolarisAccessPoint, boundClusterCount i
 	}
 }
 
+// AccessPointClustersOutput 接入点绑定的集群
+type AccessPointClustersOutput struct {
+	// 绑定到该接入点的集群 ID，按集群 ID 排序
+	ClusterIDs []string `json:"clusterIDs"`
+}
+
+// PolarisClusterBindOutput 单个集群绑定的接入点
+type PolarisClusterBindOutput struct {
+	// 集群 ID
+	ClusterID string `json:"clusterID"`
+	// 集群绑定的自建接入点 ID，解绑后为空
+	AccessPointID string `json:"accessPointID"`
+}
+
 // ConnectivityTestOutput 连通测试结果
 type ConnectivityTestOutput struct {
 	// 是否通过
 	OK bool `json:"ok"`
-	// 失败的原因，通过时为空：networkUnreachable 网络不通 / clientAuthEnabled 开启了客户端鉴权 / tokenInvalid Token 无效
-	Reason accesspoint.FailureReason `json:"reason" enums:"networkUnreachable,clientAuthEnabled,tokenInvalid"`
+	// 失败的原因，通过时为空：networkUnreachable 网络不通 / tokenInvalid Token 无效
+	Reason accesspoint.FailureReason `json:"reason" enums:"networkUnreachable,tokenInvalid"`
 	// 失败原因或提示信息
 	Message string `json:"message"`
 	// 是否开启控制台鉴权
 	ConsoleAuth bool `json:"consoleAuth"`
-	// 是否开启客户端鉴权
-	ClientAuth bool `json:"clientAuth"`
 	// 北极星上的命名空间（已过滤系统命名空间 Polaris），网络不通时为空
 	Namespaces []string `json:"namespaces"`
+}
+
+// NewConnectivityTestOutput 由连通测试结果构造输出
+func NewConnectivityTestOutput(r *accesspoint.ConnectivityReport) *ConnectivityTestOutput {
+	return &ConnectivityTestOutput{
+		OK:          r.OK,
+		Reason:      r.Reason,
+		Message:     r.Message,
+		ConsoleAuth: r.ConsoleAuth,
+		Namespaces:  lo.Ternary(r.Namespaces == nil, []string{}, r.Namespaces),
+	}
 }
 
 // PolarisClusterEnvOutput 集群上的环境
@@ -202,6 +240,24 @@ type PolarisClusterOutput struct {
 	InUse bool `json:"inUse"`
 }
 
+// NewPolarisClusterOutput 由集群绑定视图构造输出
+func NewPolarisClusterOutput(v *binding.ClusterView) *PolarisClusterOutput {
+	out := &PolarisClusterOutput{
+		ClusterID:     v.Cluster.ID,
+		ClusterName:   v.Cluster.Name,
+		ClusterStatus: v.Cluster.Status,
+		Envs: lo.Map(v.Envs, func(e envmodel.Environment, _ int) PolarisClusterEnvOutput {
+			return PolarisClusterEnvOutput{ID: e.ID.Hex(), Name: e.Name, IsFeature: e.IsFeatureEnv()}
+		}),
+		InUse: v.InUse,
+	}
+	if v.AccessPoint != nil {
+		out.AccessPointID = v.AccessPoint.ID.Hex()
+		out.AccessPointName = v.AccessPoint.Name
+	}
+	return out
+}
+
 // PolarisOperatorValuesOutput 集群上 bcs-polaris-operator 应使用的北极星 values
 type PolarisOperatorValuesOutput struct {
 	// 集群 ID
@@ -218,8 +274,23 @@ type PolarisOperatorValuesOutput struct {
 type PolarisOperatorValuesListOutput struct {
 	// 组件对应的集群插件名称，安装与状态查询使用集群插件接口
 	AddonName string `json:"addonName"`
-	// 已绑定接入点的集群
+	// 已绑定接入点的集群，按集群 ID 排序
 	Clusters []PolarisOperatorValuesOutput `json:"clusters"`
+}
+
+// NewPolarisOperatorValuesListOutput 由已绑定集群的期望 values 构造输出
+func NewPolarisOperatorValuesListOutput(views []binding.OperatorValuesView) *PolarisOperatorValuesListOutput {
+	return &PolarisOperatorValuesListOutput{
+		AddonName: accesspoint.OperatorAddonName,
+		Clusters: lo.Map(views, func(v binding.OperatorValuesView, _ int) PolarisOperatorValuesOutput {
+			return PolarisOperatorValuesOutput{
+				ClusterID:       v.ClusterID,
+				AccessPointID:   v.AccessPoint.ID.Hex(),
+				AccessPointName: v.AccessPoint.Name,
+				Values:          v.Values,
+			}
+		}),
+	}
 }
 
 // AccessPointListResponse 接入点列表的响应
@@ -230,6 +301,16 @@ type AccessPointListResponse struct {
 // AccessPointResponse 单个接入点的响应
 type AccessPointResponse struct {
 	Data *AccessPointOutput `json:"data"`
+}
+
+// AccessPointClustersResponse 接入点绑定集群的响应
+type AccessPointClustersResponse struct {
+	Data *AccessPointClustersOutput `json:"data"`
+}
+
+// PolarisClusterBindResponse 绑定单个集群的响应
+type PolarisClusterBindResponse struct {
+	Data *PolarisClusterBindOutput `json:"data"`
 }
 
 // ConnectivityTestResponse 连通测试的响应

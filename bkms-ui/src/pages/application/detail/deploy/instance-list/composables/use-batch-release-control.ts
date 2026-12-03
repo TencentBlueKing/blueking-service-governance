@@ -32,7 +32,7 @@ import {
   buildBatchReleaseDismissKey,
   hasCanaryDeployRecord,
   isBatchReleaseBannerDismissed,
-  isBatchReleaseBusy,
+  isBatchReleaseOccupied,
   resolveBatchReleaseBanner,
   resolveBatchReleaseSuccessMessage,
   shouldFetchBatchReleaseProgress,
@@ -59,6 +59,11 @@ export interface UseBatchReleaseControlOptions {
   getAppID: () => string;
   /** 当前环境名称 */
   getEnvName: () => string;
+  /**
+   * 当前环境的最新部署状态：分批发布是否占用环境只以它下发的 inProgressReleaseMode 为准，
+   * 不能用进度快照的状态推断（失败态仍会保留快照，但那次灰度已经中止，必须允许重新部署）。
+   */
+  getLatestStatus: () => LatestDeployStatus | null | undefined;
   /** 是否允许展示与请求：单环境 + 应用模型 + 停留在实例 Tab */
   isEnabled: () => boolean;
   /** 操作成功后刷新环境部署状态（可选） */
@@ -114,11 +119,12 @@ export function useBatchReleaseControl(options: UseBatchReleaseControlOptions) {
     return rawView.value;
   });
 
-  /** 是否仍在进行中（完成态不再阻塞新的部署入口）。 */
-  const isBusy = computed(() => isBatchReleaseBusy(view.value));
-
-  /** 顶部「部署」按钮被禁用时的提示原因。 */
-  const busyReason = computed(() => (isBusy.value ? t('分批发布进行中，请先完成、跳过或回滚') : ''));
+  /**
+   * 是否仍有进行中的分批发布（占用环境）。
+   * 只看后端 latest-status 的 inProgressReleaseMode：横幅上的失败态快照不再阻塞新的部署入口，
+   * 否则分批发布失败后环境会被一直判为占用，无法重新部署。
+   */
+  const isBusy = computed(() => options.isEnabled() && isBatchReleaseOccupied(options.getLatestStatus()));
 
   /** 清空横幅：环境切换、多环境、非实例 Tab 或最新记录不是分批发布时调用。 */
   function reset() {
@@ -240,9 +246,9 @@ export function useBatchReleaseControl(options: UseBatchReleaseControlOptions) {
       if (actionID === pendingActionID) pendingAction.value = null;
     }, PENDING_ACTION_WATCHDOG);
     try {
-      // 带上确认时的 deployID：后端据此核对目标，避免「检查与写入之间」的竞争窗口。
+      // 目标是否仍是确认时的记录，已在上方用 progress.deployID 核对。
+      // 操作接口只接收 action 与 trafficLaneName，请求体不再附带 deployID。
       const payload: OperateBatchReleaseRequest = { action, appID, envName };
-      if (targetDeployID) payload.deployID = targetDeployID;
       await DeployService.operateBatchRelease(payload, { interceptorErr: false });
       // 操作期间切换了应用/环境：结果已不属于当前页面，直接丢弃。
       if (appID !== options.getAppID() || envName !== options.getEnvName()) return;
@@ -298,7 +304,8 @@ export function useBatchReleaseControl(options: UseBatchReleaseControlOptions) {
       content: h(
         'div',
         {
-          class: 'rounded-[2px] bg-[#F5F7FA] px-[12px] py-[16px] text-[14px] leading-[22px] text-[#4D4F56]',
+          class:
+            'rounded-bkms-card bg-bkms-neutral-7 px-[12px] py-[16px] text-[14px] leading-[22px] text-bkms-neutral-2',
         },
         t(confirm.descriptionKey),
       ),
@@ -326,7 +333,6 @@ export function useBatchReleaseControl(options: UseBatchReleaseControlOptions) {
   }
 
   return {
-    busyReason,
     handleAction,
     handleClose,
     isBusy,

@@ -19,7 +19,7 @@
 <template>
   <div class="flex flex-col h-full custom-resource-topology">
     <!-- 顶部工具栏骨架 -->
-    <div class="flex items-center justify-between h-[48px] py-[8px] px-[16px] shrink-0 shadow-[0_2px_4px_0_#0000001a]">
+    <div class="flex items-center justify-between h-[48px] py-[8px] px-[16px] shrink-0 shadow-[0_2px_4px_0_var(--bkms-shadow-hover)]">
       <div class="flex items-center gap-[8px]">
         <Layout.shape
           :height="32"
@@ -44,7 +44,7 @@
     <!-- 下方主体区域骨架 -->
     <div class="flex flex-1 mt-[2px] min-h-0">
       <!-- 左侧统计面板骨架 -->
-      <div class="w-[260px] py-[12px] px-[16px] flex flex-col shadow-[0_2px_4px_0_#0000000f]">
+      <div class="w-[260px] py-[12px] px-[16px] flex flex-col shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
         <!-- 状态标题行 -->
         <div class="flex items-center justify-between h-[40px] px-[10px]">
           <Layout.shape

@@ -57,6 +57,7 @@ vi.mock('vue-router', async () => {
 });
 vi.mock('~/stores/space', () => ({ useSpaceStore: () => ({ currentSpace: 'ws-1' }) }));
 vi.mock('~/api/modules/v1', () => ({
+  GpaService: { getAppEnvGPAConfig: vi.fn().mockResolvedValue(null) },
   EnvService: { listFeatureEnvs: vi.fn().mockResolvedValue([]) },
   AppSpecService: { getEnvEffectiveAppSpecResources: vi.fn().mockResolvedValue({ replicas: 2 }) },
   InstanceService: { updateAppInstances: mocks.updateInstances },

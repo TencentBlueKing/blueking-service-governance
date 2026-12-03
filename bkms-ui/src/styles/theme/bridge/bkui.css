@@ -1,0 +1,129 @@
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *  http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
+
+/*
+ * bkui 域变量桥接：重声明 style.variable.css :root 同名变量指向 --bkms-* 令牌。
+ * 加载点在 src/modules/bkui.ts（紧随 style.variable.css），不随生成器重建。
+ * 语义映射口径（THEME 写死）：white→neutral-10、whitesmoke→neutral-8、gray→neutral-3、light-gray→neutral-4。
+ *
+ * 未重声明的三类（style.variable.css :root 共 128 个）：
+ *   1. 值引用其他 bkui 变量，随桥接级联联动：--border-style-color、--input-disabled-border、--input-color、
+ *      --input-border-color、--input-height-base、--input-icon-size、--message-color、
+ *      --search-select-focus-border-color、--search-select-font-color、--search-select-placeholder-color、
+ *      --search-select-message-color、--search-select-menu-border-color。
+ *   2. 原值保留（值不换）：--link-warning-hover-color(#ffb848)。
+ *   3. 非颜色/尺寸，不动：--bk-prefix、--popover-max-height、--font-size-*、--line-height-*、
+ *      --component-size-*、--border-width/style-base、--border-radius-base(2px)、--input-broder-radius(3px)、
+ *      --input-horizontal-padding、--menu-width、--menu-collapse-width、--date-picker-dropdown-mb。
+ *
+ * 本文件即已重声明清单本体；设计拍板出处见 docs/theme-style/THEME.md。
+ */
+:root {
+  --primary-color: var(--bkms-brand-2);
+  --success-color: var(--bkms-success-2);
+  --warning-color: var(--bkms-warning-2);
+  --danger-color: var(--bkms-danger-2);
+  --default-color: var(--bkms-neutral-2);
+  --gray-color: var(--bkms-neutral-3);
+  --light-gray: var(--bkms-neutral-4);
+  --white-color: var(--bkms-neutral-10);
+  --whitesmoke-color: var(--bkms-neutral-8);
+  --disable-color: var(--bkms-neutral-5);
+  --disable-bg-color: var(--bkms-neutral-8);
+  --border-color: var(--bkms-neutral-5);
+  --input-disabled-bg: var(--bkms-neutral-8);
+  --input-shadow-color: var(--bkms-brand-4);
+  --input-block-color: var(--bkms-neutral-7);
+  --input-block-hover-color: var(--bkms-neutral-6);
+  --input-maxlength-color: var(--bkms-neutral-3);
+  --input-bg: var(--bkms-neutral-10);
+  --button-primary-hover-color: var(--bkms-brand-3);
+  --button-danger-hover-color: var(--bkms-danger-3);
+  --button-warning-hover-color: var(--bkms-warning-3);
+  --button-default-hover-border-color: var(--bkms-neutral-3);
+  --button-primary-active-color: var(--bkms-brand-1);
+  --button-selected-bg-color: var(--bkms-brand-6);
+  --button-disabled-selected-bg-color: var(--bkms-neutral-6);
+  --button-success-hover-color: var(--bkms-success-2);
+  --button-success-active-color: var(--bkms-success-2);
+  --button-danger-active-color: var(--bkms-danger-1);
+  --button-warning-active-color: var(--bkms-warning-1);
+  --radio-font-color: var(--bkms-neutral-2);
+  --radio-active-color: var(--bkms-brand-2);
+  --radio-hover-border-color: var(--bkms-neutral-3);
+  --radio-disabled-border: var(--bkms-neutral-5);
+  --radio-disabled-font-color: var(--bkms-neutral-4);
+  --radio-disabled-checked-bg: var(--bkms-brand-4);
+  --radio-button-checked-bg: var(--bkms-brand-6);
+  --radio-button-disabled-checked-bg: var(--bkms-neutral-8);
+  --checkbox-disabled-checked-bg: var(--bkms-brand-4);
+  --switch-grey-color: var(--bkms-neutral-4);
+  --switch-default-color: var(--bkms-neutral-10);
+  --breadcrumb-black-color: var(--bkms-neutral-3);
+  --breadcrumb-primary-hover-color: var(--bkms-brand-2);
+  --breadcrumb-fn-main-color: var(--bkms-neutral-2);
+  --link-default-hover-color: var(--bkms-neutral-3);
+  --link-primary-hover-color: var(--bkms-brand-3);
+  --link-danger-hover-color: var(--bkms-danger-3);
+  --link-default-disabled-color: var(--bkms-neutral-5);
+  --link-primary-disabled-color: var(--bkms-brand-4);
+  --link-success-hover-color: var(--bkms-success-2);
+  --link-success-disabled-color: var(--bkms-success-4);
+  --link-warning-disabled-color: var(--bkms-warning-4);
+  --link-danger-disabled-color: var(--bkms-danger-4);
+  --message-primary-border-color: var(--bkms-brand-6);
+  --message-warning-border-color: var(--bkms-warning-5);
+  --message-success-border-color: var(--bkms-success-6);
+  --message-danger-border-color: var(--bkms-danger-5);
+  --message-primary-bg-color: var(--bkms-brand-7);
+  --message-warning-bg-color: var(--bkms-warning-7);
+  --message-success-bg-color: var(--bkms-success-7);
+  --message-danger-bg-color: var(--bkms-danger-6);
+  --message-primary-shadow-color: var(--bkms-neutral-5);
+  --message-warning-shadow-color: var(--bkms-warning-6);
+  --message-success-shadow-color: var(--bkms-success-5);
+  --message-danger-shadow-color: var(--bkms-danger-5);
+  --date-picker-disabled-bg: var(--bkms-neutral-8);
+  --date-picker-dropdown-bg: var(--bkms-neutral-10);
+  --slider-default-bg: var(--bkms-neutral-5);
+  --slider-disable-bar-bg: var(--bkms-neutral-3);
+  --menu-color: var(--bkms-navy-4);
+  --menu-bg-color: var(--bkms-navy-1);
+  --submenu-bg-color: var(--bkms-navy-1);
+  --menu-active-bg-color: var(--bkms-brand-2);
+  --menu-group-color: var(--bkms-neutral-2);
+  --menu-active-color: var(--bkms-neutral-10);
+  --nav-header-bg-color: var(--bkms-navy-1);
+  --nav-bg-color: var(--bkms-navy-1);
+  --fixed-navbar-background: var(--bkms-neutral-10);
+  --table-bg-color: var(--bkms-neutral-10);
+  --table-border-color: var(--bkms-neutral-5);
+  --table-strip-color: var(--bkms-neutral-8);
+  --table-head-bg-color: var(--bkms-bg-page);
+  --table-head-font-color: var(--bkms-neutral-1);
+  --table-body-font-color: var(--bkms-neutral-2);
+  --table-row-hover-bg-color: var(--bkms-neutral-6);
+  --table-row-active-bg-color: var(--bkms-neutral-6);
+  --cascader-panel-border-color: var(--bkms-neutral-5);
+  --cascader-panel-hover: var(--bkms-neutral-7);
+  --cascader-panel-active: var(--bkms-brand-6);
+  --cascader-panel-disabled-bg: var(--bkms-neutral-10);
+  --search-select-focus-color: var(--bkms-brand-3);
+  --select-active-color: var(--bkms-brand-6);
+  --select-hover-color: var(--bkms-neutral-7); /* 原 #f5f7fa；选项 hover 用浅一档，不是 neutral-6 */
+}

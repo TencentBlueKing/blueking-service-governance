@@ -113,6 +113,12 @@ type Client interface {
 	RefreshAppImages(ctx context.Context, appID string) (*RefreshAppImagesResult, error)
 	// PromoteAppImage 晋级应用镜像 tag
 	PromoteAppImage(ctx context.Context, appID, tag string) error
+	// GetRainbowTConf 获取应用的七彩石入口
+	GetRainbowTConf(ctx context.Context, appID string) (*RainbowTConfOutput, error)
+	// SetRainbowTConf 设置应用的七彩石入口（首次配置或修改）
+	SetRainbowTConf(ctx context.Context, appID, rawURL string) (*RainbowTConfOutput, error)
+	// UnsetRainbowTConf 删除应用的七彩石入口，应用回到未配置状态
+	UnsetRainbowTConf(ctx context.Context, appID string) error
 
 	// ---------- 应用配置文件 ----------
 

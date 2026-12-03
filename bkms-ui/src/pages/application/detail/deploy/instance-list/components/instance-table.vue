@@ -23,18 +23,18 @@
     <div
       v-if="showEnvHeader && mode === 'multiEnv'"
       :class="[
-        'env-header flex items-center gap-[8px] h-[42px] px-[16px] bg-[#f5f7fa] cursor-pointer',
+        'env-header flex items-center gap-[8px] h-[42px] px-[16px] bkms-bg-page cursor-pointer',
         { collapsed: isCollapsed },
       ]"
       @click="toggleCollapse"
     >
       <RightShape
-        :class="['text-[#979ba5] text-[14px] transition-transform duration-200', { 'rotate-90': !isCollapsed }]"
+        :class="['bkms-text-secondary text-[14px] transition-transform duration-200', { 'rotate-90': !isCollapsed }]"
       />
-      <span class="font-medium text-[#313238]">{{ envDisplayName }}</span>
+      <span class="font-medium bkms-text-title">{{ envDisplayName }}</span>
       <Tag
         v-if="isFeatureEnv"
-        class="bg-[#E2F5F7] text-[#3A9EAA]"
+        class="bg-bkms-cyan-6 text-bkms-cyan-2"
       >
         {{ $t('特性') }}
       </Tag>
@@ -85,7 +85,7 @@
         <template #prepend>
           <div
             v-if="mode === 'single' && hasSelection"
-            class="flex items-center justify-center h-[30px] bg-[#ebecf0] text-[12px]"
+            class="flex items-center justify-center h-[30px] bg-bkms-neutral-6 text-[12px]"
           >
             <template v-if="isCrossPageSelection">
               <i18n-t keypath="已跨页全选 “{0}” 条，">
@@ -147,7 +147,7 @@
               >
                 <AngleDownLine
                   :class="[
-                    'ml-[8px] mt-[4px] text-[#979ba5] text-[12px] cursor-pointer transition-transform duration-200',
+                    'ml-[8px] mt-[4px] bkms-text-secondary text-[12px] cursor-pointer transition-transform duration-200',
                     { 'rotate-180': isDropdownOpen },
                   ]"
                 />
@@ -246,22 +246,22 @@
                       :icon="isPolarisHealthy(row) ? 'normal' : 'abnormal'"
                       :size="12"
                     />
-                    <span class="!border-b-[1px] !border-[#AFAFAF] !border-dashed">
+                    <span class="!border-b-[1px] !border-bkms-neutral-6 !border-dashed">
                       {{ isPolarisHealthy(row) ? 'Healthy' : 'UnHealthy' }}
                     </span>
                   </div>
                   <template #content>
                     <div class="px-[4px] min-w-[500px]">
                       <div class="mb-[12px] flex items-center text-[14px] whitespace-nowrap">
-                        <span class="font-bold text-[#313238] shrink-0">{{ $t('北极星健康状态') }}</span>
+                        <span class="font-bold bkms-text-title shrink-0">{{ $t('北极星健康状态') }}</span>
                         <span
-                          class="text-[#979BA5] ml-[12px] truncate"
+                          class="bkms-text-secondary ml-[12px] truncate"
                           :title="row.id"
                         >
                           {{ row.id }}
                         </span>
                       </div>
-                      <div class="text-[12px] text-[#4D4F56] mb-[12px]">
+                      <div class="text-[12px] bkms-text-body mb-[12px]">
                         <i class="bkms-icon bkms-icon-circle-info text-[14px] mr-[4px]"></i>
                         {{ $t('数据有 15s 左右延迟') }}
                       </div>
@@ -355,13 +355,13 @@
             <span
               v-else
               v-bk-tooltips="$t('实例是否可以接收流量')"
-              class="border-b border-dashed border-[#979ba5]"
+              class="border-b border-dashed border-b-bkms-neutral-3"
             >
               {{ $t('就绪') }}
             </span>
           </template>
           <template #default="{ row }: { row: AppInstanceOutputObj }">
-            <span :class="row.isHealthy ? 'text-[#2DCB56]' : 'text-[#FF9C01]'">
+            <span :class="row.isHealthy ? 'text-bkms-success-2' : 'text-bkms-warning-2'">
               {{ row.isHealthy ? $t('是') : $t('否') }}
             </span>
           </template>
@@ -391,6 +391,7 @@
         </TableColumn>
 
         <TableColumn
+          v-if="isDevModeEnabled"
           class-name="instance-publish-col"
           field="latestPublish"
           :label="$t('热更新')"
@@ -415,14 +416,14 @@
               <template #content>
                 <div class="w-full min-w-0 px-[4px]">
                   <div class="mb-[12px] flex items-center text-[14px] whitespace-nowrap">
-                    <span class="font-bold text-[#313238] shrink-0">{{ $t('热更新') }}</span>
+                    <span class="font-bold bkms-text-title shrink-0">{{ $t('热更新') }}</span>
                     <span
-                      class="text-[#979BA5] text-[12px] ml-[10px] truncate"
+                      class="bkms-text-secondary text-[12px] ml-[10px] truncate"
                       :title="row.id"
                       >{{ row.id }}</span
                     >
                   </div>
-                  <div class="text-[12px] text-[#4D4F56] mb-[12px]">
+                  <div class="text-[12px] bkms-text-body mb-[12px]">
                     <i class="bkms-icon bkms-icon-circle-info text-[14px] mr-[4px]"></i>
                     {{ $t('展示该实例最近一次通过 bkms-cli 的热更新概要') }}
                   </div>
@@ -437,7 +438,7 @@
                       >
                         <span>{{ row.latestPublish.binaryName }}</span>
                         <Copy
-                          class="shrink-0 cursor-pointer text-[#3A84FF] opacity-0 transition group-hover:opacity-100"
+                          class="shrink-0 cursor-pointer bkms-text-brand opacity-0 transition group-hover:opacity-100"
                           :title="$t('复制')"
                           @click.stop="copyText(row.latestPublish.binaryName)"
                         />
@@ -456,11 +457,11 @@
                         theme="dark"
                       >
                         <div class="group inline-flex items-center gap-[4px]">
-                          <span class="cursor-pointer border-b border-dashed border-[#979ba5]">
+                          <span class="cursor-pointer border-b border-dashed border-b-bkms-neutral-3">
                             {{ row.latestPublish.md5.slice(0, 8) }}
                           </span>
                           <Copy
-                            class="shrink-0 cursor-pointer text-[#3A84FF] opacity-0 transition group-hover:opacity-100"
+                            class="shrink-0 cursor-pointer bkms-text-brand opacity-0 transition group-hover:opacity-100"
                             :title="$t('复制')"
                             @click.stop="copyText(row.latestPublish.md5)"
                           />
@@ -475,7 +476,7 @@
                       :label="$t('操作人')"
                       :label-width="70"
                     >
-                      {{ row.latestPublish.operator || '--' }}
+                      <UserDisplay :value="row.latestPublish.operator" />
                     </DetailItem>
                     <DetailItem
                       :label="$t('更新时间')"
@@ -512,7 +513,7 @@
                         <div class="group flex min-w-0 items-center gap-[4px]">
                           <span class="block min-w-0 truncate">{{ row.latestPublish.message }}</span>
                           <Copy
-                            class="shrink-0 cursor-pointer text-[#3A84FF] opacity-0 transition group-hover:opacity-100"
+                            class="shrink-0 cursor-pointer bkms-text-brand opacity-0 transition group-hover:opacity-100"
                             :title="$t('复制')"
                             @click.stop="copyText(row.latestPublish.message)"
                           />
@@ -541,7 +542,7 @@
               v-if="getResourceText(row.resources)"
               placement="top"
             >
-              <span class="cursor-default border-b border-dashed border-[#979BA5]">{{
+              <span class="cursor-default border-b border-dashed border-b-bkms-neutral-3">{{
                 getResourceText(row.resources)
               }}</span>
               <template #content>
@@ -690,6 +691,7 @@
                       {{ $t('监控') }}
                     </Dropdown.DropdownItem>
                     <Dropdown.DropdownItem
+                      v-if="featuresStore.enableWeTerm"
                       v-bk-tooltips="{
                         content: $t('实例当前未处于运行状态，无法登录'),
                         disabled: canLogin(row),
@@ -736,6 +738,7 @@
   import StatusDotIcon from '~/components/status-dot-icon.vue';
   import StatusIcon from '~/components/status-icon.vue';
   import TableException from '~/components/table-exception.vue';
+  import { useEnvDevMode } from '~/composables/use-env-dev-mode';
   import { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import { useGPAConfigPolling } from '~/composables/use-gpa-config-polling';
   import { useLanguage } from '~/composables/use-language';
@@ -745,6 +748,7 @@
   import { useTableSettings } from '~/composables/use-table-settings';
   import AutoScaleTag from '~/pages/application/detail/components/auto-scale-tag.vue';
   import { useAppDetail } from '~/stores/app-detail';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
 
   import {
     type RestartSortOrder,
@@ -813,19 +817,38 @@
   }>();
 
   const appDetailStore = useAppDetail();
+  const featuresStore = useFrontendFeaturesStore();
   const tableRef = ref();
   const { isEnglish } = useLanguage();
 
   const { getResourceText, getResourceTips } = useResourceSpecDisplay();
 
-  // 列设置：资源规格、热更新列默认不勾选，用户可在表格右上角列设置中主动开启。
-  // 列勾选与行高（size）偏好均持久化，刷新后恢复。
-  // 所有环境共用列设置，任一环境的配置调整都会同步到其他环境表格。
+  const { isDevModeEnabled } = useEnvDevMode({
+    envName: () => props.envName,
+    envType: () => props.envType,
+  });
+
+  // 所有环境共用同一份差异，任一环境的手动勾选/取消都会同步到其他环境。
   // 列合并后字段含义已变，换新 id 避免旧的隐藏/显示偏好错配到合并列上。
   const tableSettingsId = 'instance-table-v2';
+  // 基线固定为表格全部列：热更新列是否渲染由开发模式单独控制。
+  // 基线若随环境变化，跨环境保存会按当前基线重算差异，静默清掉其他环境里用户显式勾选/取消的记录。
+  const defaultChecked = [
+    'id',
+    'status',
+    'isHealthy',
+    'image',
+    'latestPublish',
+    'ip',
+    'restartCount',
+    'age',
+    'resources',
+  ];
   const { settings, handleSettingChange } = useTableSettings(tableSettingsId, {
-    defaultChecked: ['id', 'status', 'isHealthy', 'image', 'ip', 'restartCount', 'age'],
-    disabled: ['id'],
+    defaultChecked,
+    // 非开发模式下热更新列不渲染，列设置面板拿不到它的勾选态：
+    // 必须当作不可操作列，否则任意一次保存都会把它算成 hidden 落盘。
+    disabled: () => (isDevModeEnabled.value ? ['id'] : ['id', 'latestPublish']),
   });
 
   const statusFilterGroups = computed<FilterGroup[]>(() => [
@@ -997,16 +1020,20 @@
     envName: () => props.envName,
   });
 
-  const displayPagination = computed(() => ({
-    current: paginationInternal.value.current,
-    count: displayTotal.value,
-    limit: paginationInternal.value.limit,
-    remote: true,
-    limitList: [10, 20, 50, 100],
-    showLimit: true,
-    showTotalCount: true,
-    align: 'right' as const,
-  }));
+  const displayPagination = computed(() =>
+    displayTotal.value > 0
+      ? {
+          current: paginationInternal.value.current,
+          count: displayTotal.value,
+          limit: paginationInternal.value.limit,
+          remote: true,
+          limitList: [10, 20, 50, 100],
+          showLimit: true,
+          showTotalCount: true,
+          align: 'right' as const,
+        }
+      : undefined,
+  );
 
   // 空状态处理
   const emptyFilters = ref([]);
@@ -1187,7 +1214,7 @@
 
 <style lang="postcss" scoped>
   :deep(.publish-nested-popover.bk-popover.bk-pop2-content .bk-pop2-arrow) {
-    background-color: #26323d !important;
+    background-color: var(--bkms-mask) !important;
   }
 
   .fail-reason-item :deep(> div:last-child) {
@@ -1201,18 +1228,19 @@
     width: 24px;
     height: 24px;
     font-size: 16px;
-    color: #979ba5;
+    color: var(--bkms-neutral-3);
     cursor: pointer;
-    border-radius: 2px;
+    border-radius: var(--bkms-radius-control);
 
     &:hover {
-      color: #3a84ff;
-      background-color: #f0f1f5;
+      color: var(--bkms-brand-2);
+      background-color: var(--bkms-neutral-6);
     }
   }
 
-  .is-disabled {
-    color: #c4c6cc;
+  /* 只约束下拉禁用项。裸写 .is-disabled 会落到 text Button 根节点，盖掉 Brand/失效规范色 */
+  :deep(.bk-dropdown-item.is-disabled) {
+    color: var(--bkms-text-disabled);
     cursor: not-allowed;
   }
 
@@ -1227,7 +1255,7 @@
     display: none !important;
     margin-left: 4px;
     vertical-align: -3px;
-    color: #3a84ff;
+    color: var(--bkms-brand-2);
     cursor: pointer;
   }
 
@@ -1248,7 +1276,7 @@
     line-height: 20px;
 
     .cell-label {
-      color: #979ba5;
+      color: var(--bkms-neutral-3);
       text-align: right;
     }
 
@@ -1279,25 +1307,26 @@
 
   .publish-status-text {
     line-height: 16px;
-    border-bottom: 1px dashed #979ba5;
+    border-bottom: 1px dashed var(--bkms-neutral-3);
   }
 
-  .env-instance-table:first-child {
-    .env-header {
-      border-top: 1px solid #e8eaec;
-    }
-  }
   .env-header {
-    border: 1px solid #e8eaec;
+    border: 1px solid var(--bkms-line-default);
     border-top: none;
     border-bottom: none;
 
     &.collapsed {
-      border-bottom: 1px solid #e8eaec;
+      border-bottom: 1px solid var(--bkms-line-default);
     }
 
     &:hover {
-      background-color: #eaebf0;
+      background-color: var(--bkms-neutral-6);
+    }
+  }
+
+  .env-instance-table:first-child {
+    .env-header {
+      border-top: 1px solid var(--bkms-line-default);
     }
   }
 
@@ -1327,16 +1356,19 @@
 
     :deep(.bk-table) {
       border: none;
-      border-radius: 0;
+      border-radius: var(--bkms-radius-none);
     }
+
     :deep(.bk-table-head) {
       th {
-        background-color: #fafbfd;
+        background-color: var(--bkms-neutral-8);
       }
     }
+
     :deep(.bk-vxe-table-pagination-wrapper) {
       padding: 5px 16px;
     }
+
     :deep([class~='vxe-table--body-prepend-wrapper']) {
       border: none;
     }

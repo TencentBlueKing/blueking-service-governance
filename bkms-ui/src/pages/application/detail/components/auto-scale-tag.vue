@@ -24,7 +24,7 @@
       disabled: !isError,
       modifiers: tooltipModifiers,
     }"
-    :class="!isError ? '!bg-[#F0E7FF] !border-[#DFCFFF] !text-[#7A3EE6]' : ''"
+    :class="!isError ? '!bg-bkms-purple-7 !border-bkms-purple-5 !text-bkms-purple-2' : ''"
     :size="size"
     :theme="isError ? 'danger' : ''"
   >

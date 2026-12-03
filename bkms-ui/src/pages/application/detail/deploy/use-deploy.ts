@@ -18,10 +18,12 @@
 
 import { type BuildRecordOutputObj, type CreateBuildDeployRequest } from '~/@types/v1/build-autodeploy';
 import {
+  type BatchReleaseProgressOutputObj,
   type CreateBKMSAppDeployRequest,
   type DeleteBKMSAppDeployRequest,
   type DeleteHelmDeployRequest,
   type DeployPreCheckOutput,
+  type GetBatchReleaseProgressRequest,
   type GetLatestAppModelDeployStatusOutput,
   type GetLatestBKMSAppDeployStatusRequest,
   type ListAppModelDeployRecordsOutput,
@@ -58,7 +60,8 @@ export interface DeployParams {
   imageTag: string;
   /** 发布策略 ID：指定时按策略分批更新实例，仅镜像直连部署支持；不指定时一次更新全部实例 */
   releaseStrategyID?: string;
-  replicas: number;
+  /** 开启自动扩缩容时省略，由后台确定副本数 */
+  replicas?: number;
   /** 代码修订：分支名、Tag 名或 CommitID */
   revision?: string;
   /** 代码来源类型 */
@@ -83,6 +86,14 @@ interface DeployAPIs {
     params?: DeleteBKMSAppDeployRequest | DeleteHelmDeployRequest,
     config?: Config,
   ) => Promise<ExtractData<object>>;
+
+  /**
+   * 获取分批发布进度（最新部署记录不是分批发布时为空）
+   */
+  getBatchReleaseProgress?: (
+    params?: GetBatchReleaseProgressRequest,
+    config?: Config,
+  ) => Promise<BatchReleaseProgressOutputObj | null>;
 
   /**
    * 获取部署记录列表
@@ -161,6 +172,7 @@ export function useDeployAPIs(appType: DeployableAppType): DeployAPIs {
     preCheckDeploy: DeployService.preCheckBKMSAppDeploy,
     listDeployRecords: DeployService.listBKMSAppDeployRecords,
     listLatestDeployRecords: DeployService.getLatestBKMSAppDeployStatus,
+    getBatchReleaseProgress: DeployService.getBatchReleaseProgress,
     createDeployDirectly: DeployService.createBKMSAppDeploy,
     buildAndCreateDeploy: BuildAutodeployService.createBuildDeploy,
     deleteDeploy: DeployService.deleteBKMSAppDeploy,

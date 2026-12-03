@@ -18,21 +18,23 @@
 
 <template>
   <MsHeader
-    back-color="#3A84FF"
+    back-color="var(--bkms-brand-2)"
     class="env-header !fixed w-full z-[999]"
     :title="$t('端口池配置')"
     :trigger-back="handlePageBack"
   >
     <Divider
-      class="h-[16px] mx-[16px] text-[#DCDEE5]"
+      class="h-[16px] mx-[16px] text-bkms-neutral-5"
       direction="vertical"
       type="solid"
     />
-    <span class="text-[#979BA5] text-[14px] mr-[16px]">{{ $t('环境') }}：{{ envDetail.displayName || envId }}</span>
-    <span class="text-[#979BA5] text-[14px]">{{ $t('集群') }}：{{ envDetail.cluster?.clusterID || '--' }}</span>
+    <span class="bkms-text-secondary text-[14px] mr-[16px]"
+      >{{ $t('环境') }}：{{ envDetail.displayName || envId }}</span
+    >
+    <span class="bkms-text-secondary text-[14px]">{{ $t('集群') }}：{{ envDetail.cluster?.clusterID || '--' }}</span>
   </MsHeader>
   <Skeleton
-    class="bg-[#fff] mt-[52px] p-[16px]"
+    class="bkms-bg-card mt-[52px] p-[16px] rounded-bkms-card"
     :loading="isLoading"
   >
     <template #loading>
@@ -66,7 +68,7 @@
         @page-value-change="handlePageValueChange"
       >
         <template #empty>
-          <Exception
+          <BkmsException
             class="min-h-[180px]"
             :description="$t('暂无端口池数据')"
             scene="part"
@@ -182,7 +184,9 @@
   >
     <div class="text-[12px]">
       <p>{{ $t('端口池名称') }}：{{ deleteTarget?.name }}</p>
-      <div class="bg-[#F5F7FA] mt-[10px] py-[12px] px-[14px]">{{ $t('端口池删除后数据不可恢复，请确认') }}</div>
+      <div class="bkms-bg-page rounded-bkms-card mt-[10px] py-[12px] px-[14px]">
+        {{ $t('端口池删除后数据不可恢复，请确认') }}
+      </div>
     </div>
     <template #footer>
       <Button
@@ -207,7 +211,7 @@
   import { computed, onMounted, ref } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
-  import { Button, Dialog, Divider, Exception, Message } from 'bkui-vue';
+  import { Button, Dialog, Divider, Message } from 'bkui-vue';
   import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
@@ -381,12 +385,13 @@
         padding-top: 48px;
       }
     }
+
     .bk-modal-footer {
       .bk-dialog-footer {
-        border: none;
-        background-color: unset;
         padding-top: 0;
         padding-bottom: 24px;
+        background-color: unset;
+        border: none;
       }
     }
   }

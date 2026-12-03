@@ -32,13 +32,16 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+	wscluster "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	k8sclient "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/client"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/gvr"
 	k8skind "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/kind"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/trafficmanager"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/metrics"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -47,6 +50,16 @@ const featureEnvNamePrefix = "feat"
 
 // ErrInvalidFeatureEnvInput 表示创建特性环境的入参不符合业务约束。
 var ErrInvalidFeatureEnvInput = errors.New("invalid feature environment input")
+
+// NsType 特性环境的命名空间类型，决定创建时新建独立命名空间还是复用来源环境的命名空间。
+type NsType string
+
+const (
+	// NsTypeIndependent 新建独立的命名空间
+	NsTypeIndependent NsType = "independent"
+	// NsTypeShared 复用来源环境的命名空间，资源名带平台生成的 resPrefix 前缀
+	NsTypeShared NsType = "shared"
+)
 
 // featureEnvCleanupTimeout 限制创建失败后的清理耗时，清理运行在与请求解绑的 context 上。
 const featureEnvCleanupTimeout = 10 * time.Second
@@ -66,6 +79,7 @@ type FeatureEnvService struct {
 	indexCounter         *store.Counter
 	envVarStore          FeatureEnvVarStore
 	namespaceInitializer FeatureEnvNamespaceInitializer
+	trafficManager       trafficmanager.TrafficManager
 }
 
 // FeatureEnvVarStore 提供创建特性环境时的变量复制，避免环境模块依赖变量模块。
@@ -77,8 +91,8 @@ type FeatureEnvVarStore interface {
 
 // FeatureEnvNamespaceInitializer 负责初始化特性环境使用的 Kubernetes namespace。
 type FeatureEnvNamespaceInitializer interface {
-	// Initialize 初始化某个集群内的特定命名空间，并写入 ownerLabels 作为托管标识。
-	Initialize(ctx context.Context, clusterID, namespace string, ownerLabels map[string]string) error
+	// Initialize 以空间身份初始化某个集群内的特定命名空间，并写入 ownerLabels 作为托管标识。
+	Initialize(ctx context.Context, workspaceID, clusterID, namespace string, ownerLabels map[string]string) error
 }
 
 type featureEnvNamespaceInitializer struct{}
@@ -94,9 +108,13 @@ func NewFeatureEnvNamespaceInitializer() FeatureEnvNamespaceInitializer {
 //
 // 若命名空间已存在（AlreadyExists），视为成功并打 warning 日志。
 func (*featureEnvNamespaceInitializer) Initialize(
-	ctx context.Context, clusterID, namespace string, ownerLabels map[string]string,
+	ctx context.Context, workspaceID, clusterID, namespace string, ownerLabels map[string]string,
 ) error {
-	client := k8sclient.NewWithGVR(cluster.NewConfig(clusterID), gvr.NS)
+	clusterCfg, err := cluster.NewConfigForWorkspace(ctx, workspaceID, clusterID)
+	if err != nil {
+		return errors.Wrap(err, "build cluster config")
+	}
+	client := k8sclient.NewWithGVR(clusterCfg, gvr.NS)
 	manifest := map[string]any{
 		"apiVersion": "v1",
 		"kind":       k8skind.NS,
@@ -106,7 +124,7 @@ func (*featureEnvNamespaceInitializer) Initialize(
 		},
 	}
 
-	_, err := client.Create(ctx, "", manifest, metav1.CreateOptions{})
+	_, err = client.Create(ctx, "", manifest, metav1.CreateOptions{})
 	if errors.Is(err, k8sclient.ErrResourceAlreadyExists) {
 		log.WarnAttrs(ctx, "feature env namespace already exists, treat as success",
 			slog.String("cluster_id", clusterID),
@@ -140,6 +158,9 @@ type CreateFeatureEnvInput struct {
 	Creator string
 	// CopyEnvVars 决定是否在创建时复制来源环境的自定义变量；默认不复制
 	CopyEnvVars bool
+	// NsType 命名空间类型，必须显式指定。为 NsTypeShared 时不新建命名空间，
+	// 而是生成 resPrefix 作为资源名前缀，与来源环境共存于同一命名空间
+	NsType NsType `validate:"required,oneof=independent shared"`
 }
 
 // NewFeatureEnvService 创建特性环境服务。
@@ -153,14 +174,43 @@ func NewFeatureEnvService(
 		indexCounter:         model.NewFeatureEnvCounter(db),
 		envVarStore:          envVarStore,
 		namespaceInitializer: namespaceInitializer,
+		trafficManager:       trafficmanager.New(),
 	}
+}
+
+// validateIndependentNamespace 集群 Token 由空间登记时（bcs.clusterTokenSource 为 workspace），来源环境位于共享集群
+// 或集群未接入空间的特性环境只能复用来源环境的命名空间（NsTypeShared）。
+//
+// BCS 网关对非 admin 用户只允许查看、列出共享集群上的命名空间，空间配置的 Token 新建命名空间会被拒绝；
+// 使用平台 Token 时（通常为 BCS admin，不受此限制）不校验。
+// 命名空间初始化失败不会使创建失败（见 Create），不在此拦截的话要到首次部署才会报 ErrUnauthorized
+func (s *FeatureEnvService) validateIndependentNamespace(ctx context.Context, input CreateFeatureEnvInput) error {
+	clusterID := input.SourceEnv.Cluster.ClusterID
+	if !config.WorkspaceClusterTokensEnabled() || clusterID == "" {
+		return nil
+	}
+	wc, err := wscluster.NewWorkspaceClusterMgr(s.db, input.App.WorkspaceID).Get(ctx, clusterID)
+	if err != nil {
+		if errors.Is(err, wscluster.ErrClusterNotRegistered) {
+			return errors.Wrapf(ErrInvalidFeatureEnvInput, "source environment %s: %v", input.SourceEnv.Name, err)
+		}
+		return errors.Wrapf(err, "get workspace cluster %s", clusterID)
+	}
+	if wc.IsShared {
+		return errors.Wrapf(
+			ErrInvalidFeatureEnvInput,
+			"source environment %s is on shared cluster %s, nsType must be %s",
+			input.SourceEnv.Name, clusterID, NsTypeShared,
+		)
+	}
+	return nil
 }
 
 // ListAppFeatEnvs 获取应用的全部特性环境及其可用的来源标准环境。
 //
 // Returns:
 //
-//	特性环境切片，map[envName]sourceEnv；由于来源环境可以独立删除，map 不保证包含每个特性环境。
+//	特性环境切片，map[envName]sourceEnv；存在特性环境时不允许删除来源环境，但为兼容历史/异常孤儿数据，map 仍不强假设包含每个特性环境。
 func ListAppFeatEnvs(
 	ctx context.Context,
 	db *mongo.Database,
@@ -199,24 +249,30 @@ func ListAppFeatEnvs(
 // - sourceEnv 必须是应用可见的标准环境，且与应用属于同一个 workspace；
 // - name / namespace 由平台按 feat-<appID>-<index> 自动生成，调用方不能指定；
 // - 集群的 namespace 也是自动生成，将由后台自动完成初始化；
+// - NsType 为 NsTypeShared 时改为复用来源环境的 namespace，不创建 namespace，并生成 resPrefix 区分资源；
 // - 按需复制来源环境的自定义变量；之后双方独立修改，不持续同步；
 func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvInput) (*model.Environment, error) {
 	if err := validate.Struct(input); err != nil {
 		return nil, errors.Wrapf(
 			ErrInvalidFeatureEnvInput,
-			"validate create feature environment input: %v",
-			formatError(err),
+			"validate create feature environment input: %v", formatError(err),
 		)
 	}
 	if err := input.App.CheckVisibleEnv(input.SourceEnv); err != nil {
 		return nil, errors.Wrapf(ErrInvalidFeatureEnvInput, "validate source environment visibility: %v", err)
+	}
+	if input.NsType == NsTypeShared {
+		if err := validateShareSourceNamespace(input); err != nil {
+			return nil, err
+		}
+	} else if err := s.validateIndependentNamespace(ctx, input); err != nil {
+		return nil, err
 	}
 
 	index, err := s.indexCounter.Next(ctx, input.App.ID)
 	if err != nil {
 		return nil, errors.Wrap(err, "allocate feature environment index")
 	}
-
 	// 特性环境的内部 name 与 namespace 使用同一套规则生成，确保在工作空间内稳定唯一。
 	name := fmt.Sprintf("%s-%s-%d", featureEnvNamePrefix, input.App.ID, index)
 	env := &model.Environment{
@@ -237,15 +293,14 @@ func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvIn
 		Creator: input.Creator,
 	}
 
-	if conflictErr := findClusterNamespaceOccupant(
-		ctx, s.db, env.Cluster, bson.NilObjectID,
-	); conflictErr != nil {
-		return nil, errors.Wrap(conflictErr, "check feature environment cluster namespace conflict")
+	if input.NsType == NsTypeShared {
+		env.Cluster.Namespace = input.SourceEnv.Cluster.Namespace
+		err = s.createEnvWithResourcePrefix(ctx, env, input.SourceEnv)
+	} else {
+		err = s.createEnv(ctx, env)
 	}
-
-	if err = store.Of(s.db, model.EnvMeta).Create(ctx, env); err != nil {
-		err = rewriteWriteErrIfClusterOccupied(ctx, s.db, env.Cluster, bson.NilObjectID, err)
-		return nil, errors.Wrap(err, "create feature environment")
+	if err != nil {
+		return nil, err
 	}
 
 	if input.CopyEnvVars {
@@ -253,11 +308,16 @@ func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvIn
 			return nil, err
 		}
 	}
+	// 复用的 namespace 属于来源环境，不由特性环境初始化或托管。
+	if env.SharesNamespace() {
+		return env, nil
+	}
 
 	// 先落库再创建 namespace：避免 K8s 成功而 Mongo 失败时留下无法通过环境记录回收的孤儿 namespace。
 	// namespace 初始化失败时仍返回已创建的环境记录，仅记录错误日志。
 	if err = s.namespaceInitializer.Initialize(
 		ctx,
+		env.WorkspaceID,
 		env.Cluster.ClusterID,
 		env.Cluster.Namespace,
 		featureEnvOwnerLabels(env),
@@ -271,8 +331,24 @@ func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvIn
 			slog.Any("error", err),
 		)
 	}
-
 	return env, nil
+}
+
+// createEnv 校验 cluster+namespace+nsSharing.resPrefix 未被占用后落库特性环境记录。
+func (s *FeatureEnvService) createEnv(ctx context.Context, env *model.Environment) error {
+	if conflictErr := findClusterNamespaceOccupant(
+		ctx, s.db, env.Cluster, env.NsSharing.ResPrefix, bson.NilObjectID,
+	); conflictErr != nil {
+		return errors.Wrap(conflictErr, "check feature environment cluster namespace conflict")
+	}
+
+	if err := store.Of(s.db, model.EnvMeta).Create(ctx, env); err != nil {
+		err = rewriteWriteErrIfClusterOccupied(
+			ctx, s.db, env.Cluster, env.NsSharing.ResPrefix, bson.NilObjectID, err,
+		)
+		return errors.Wrap(err, "create feature environment")
+	}
+	return nil
 }
 
 // copyEnvVars 复制来源环境的变量，失败时通过删除 Hook 清理目标环境。

@@ -18,7 +18,7 @@
 
 <template>
   <div
-    class="relative bg-[#edf2fc] bg-[radial-gradient(circle,rgba(193,202,219,0.3)_1px,transparent_1px)] bg-[length:16px_16px]"
+    class="relative rounded-bkms-card bkms-bg-page bg-[radial-gradient(circle,color-mix(in_srgb,var(--bkms-neutral-4)_30%,transparent)_1px,transparent_1px)] bg-[length:16px_16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
   >
     <div
       id="topology-graph"
@@ -68,10 +68,10 @@
     NODE_HEIGHT,
     NODE_WIDTH,
     normalizeStatus,
-    STATUS_CONFIG,
   } from './constants';
   import { registerCustomExtensions } from './custom-edge';
   import EdgeTooltip from './edge-tooltip.vue';
+  import { getTopoViz } from './topo-theme';
   import TopologyContextMenu from './topology-context-menu.vue';
   import TopoNodeComponent from './topology-node.vue';
   import TopologyToolbar from './topology-toolbar.vue';
@@ -151,6 +151,7 @@
   });
 
   let extensionsRegistered = false;
+  let topoViz = getTopoViz();
   // 节点数量超过 MINIMAP_NODE_MAX 时，禁用 minimap（性能考虑）
   const minimapDisabled = computed(() => props.nodes.length > MINIMAP_NODE_MAX);
 
@@ -357,6 +358,7 @@
     if (!graphContainerRef.value) return;
 
     registerExtensions();
+    topoViz = getTopoViz();
 
     const graph = new Graph({
       container: graphContainerRef.value,
@@ -386,6 +388,7 @@
       edge: {
         type: (data: EdgeData) => (data.data?.isPrimary ? 'primary-edge' : 'auxiliary-edge'),
         style: {
+          stroke: topoViz.edgeStroke,
           router: {
             type: 'orth',
           },
@@ -395,6 +398,7 @@
       behaviors: [
         'drag-canvas',
         'zoom-canvas',
+        'deduplicate-primary-edges',
         // 点击选中节点
         {
           type: 'click-select',
@@ -421,11 +425,12 @@
                 // 缩略图挂载到toolbar中的custom-minimap上
                 container: document.querySelector('.custom-minimap'),
                 containerStyle: {
-                  background: '#242A35',
+                  background: topoViz.minimapBackground,
                 },
                 maskStyle: {
                   background: 'transparent',
-                  boxShadow: '0 0 10000px 10000px #0000002d',
+                  // G6 配置项里的色值统一用实色，避免 var() 被误用到 canvas 渲染路径
+                  boxShadow: `0 0 10000px 10000px ${topoViz.minimapMask}`,
                 },
                 filter: (id: string, elementType: string) => {
                   if (elementType !== 'node') return true;
@@ -436,7 +441,7 @@
                   if (elementType === 'node') {
                     const nodeData = graphInstance.value?.getNodeData(id);
                     const status = (nodeData?.data as unknown as TopoNodeData)?.nodeStatus ?? 'unknown';
-                    const fill = STATUS_CONFIG[status]?.miniColor || '#99B1E0';
+                    const fill = topoViz.statusColors[status] ?? topoViz.statusColors.unknown;
 
                     const group = new Group();
 
@@ -448,7 +453,7 @@
                           y: 0,
                           width: NODE_WIDTH,
                           height: NODE_HEIGHT,
-                          fill: '#FFFFFF',
+                          fill: topoViz.nodePlate,
                           radius: 10,
                         },
                       }),
@@ -476,7 +481,11 @@
 
                     return group;
                   }
-                  // 非节点元素（边等）返回元素本身，minimap 会自动克隆
+                  if (elementType === 'edge') {
+                    const group = new Group();
+                    for (const child of element.children) group.appendChild(child.cloneNode(true));
+                    return group;
+                  }
                   return element;
                 },
               },

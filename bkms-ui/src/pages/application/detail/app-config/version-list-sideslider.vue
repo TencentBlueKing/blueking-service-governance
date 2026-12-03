@@ -33,11 +33,11 @@
         >
           <Divider
             class="h-[16px] mx-[0] text-[12px]"
-            color="#DCDEE5"
+            color="var(--bkms-neutral-5)"
             direction="vertical"
             type="solid"
           />
-          <span class="text-[14px] ml-[16px] text-[#979BA5]">{{ activeFileName }}</span>
+          <span class="text-[14px] ml-[16px] bkms-text-secondary">{{ activeFileName }}</span>
         </div>
       </div>
     </template>
@@ -64,7 +64,8 @@
       <!-- 搜索框 -->
       <SearchSelect
         v-model="searchValue"
-        class="w-full bg-[#fff]"
+        class="w-full bkms-bg-card"
+        v-bind="searchSelectBind"
         :data="versionSearchData"
         :placeholder="
           createPlaceholder({
@@ -107,25 +108,25 @@
                 theme="dark"
               >
                 <div class="flex items-center cursor-pointer">
-                  <i class="bkms-icon bkms-icon-warning-circle text-[16px] text-[#979BA5]"></i>
+                  <i class="bkms-icon bkms-icon-warning-circle text-[16px] bkms-text-secondary"></i>
                 </div>
                 <template #content>
-                  <div class="max-w-[238px] text-[#fff]">
-                    <div class="leading-[20px] text-[#979BA5]">
+                  <div class="max-w-[238px] bkms-text-inverse">
+                    <div class="leading-[20px] bkms-text-secondary">
                       {{ $t('版本号自动生成规则') }}
                     </div>
                     <div class="text-[12px] leading-[20px]">
                       {{ $t('每次保存或回滚将自动递增生成新版本号，格式为') }}
                       <span
-                        class="inline-block h-[16px] leading-[16px] bg-[#4D4F56] text-[#AD7A6B] text-[10px] px-[4px] rounded-[2px]"
+                        class="inline-block h-[16px] leading-[16px] bg-bkms-neutral-2 text-bkms-accent-warm text-[10px] px-[4px] rounded-bkms-tag"
                         >VN
                       </span>
                       {{ $t('。') }}
                     </div>
-                    <div class="text-[12px] leading-[20px] mb-[8px] text-[#979BA5]">
+                    <div class="text-[12px] leading-[20px] mb-[8px] bkms-text-secondary">
                       {{ $t('示例：（ V1:V2:V3... ）') }}
                     </div>
-                    <div class="border-t border-[#4D4F56] pt-[8px] text-[12px] leading-[20px] text-[#979BA5]">
+                    <div class="border-t border-bkms-neutral-2 pt-[8px] text-[12px] leading-[20px] bkms-text-secondary">
                       {{ $t('回滚操作也会生成新版本号，原历史记录始终保留，不会被覆盖。') }}
                     </div>
                   </div>
@@ -163,7 +164,10 @@
           show-overflow-tooltip
         >
           <template #default="{ row }">
-            {{ row.creator || '--' }}
+            <UserDisplay
+              :plain="row.version === 1 && row.creator === 'system'"
+              :value="row.creator"
+            />
           </template>
         </TableColumn>
         <TableColumn
@@ -248,7 +252,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, nextTick, ref, shallowRef, watch } from 'vue';
+  import { computed, nextTick, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
   import { Button, Divider, PopConfirm, Popover, Radio, SearchSelect, Sideslider, Tag } from 'bkui-vue';
@@ -263,6 +267,7 @@
   import usePageConf from '~/composables/use-page';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
+  import useUserSearch from '~/composables/use-user-search';
   import { useAppDetail } from '~/stores/app-detail';
 
   import RollbackConfirmDialog from './components/rollback-confirm-dialog.vue';
@@ -344,12 +349,17 @@
   /** 搜索值 */
   const searchValue = ref<ISearchValue[]>([]);
 
-  /** 搜索配置 */
-  const versionSearchData = shallowRef([
-    { name: t('版本号'), id: 'version', multiple: false, placeholder: t('请输入版本号') },
-    { name: t('版本描述'), id: 'description', multiple: false, placeholder: t('请输入版本描述') },
-    { name: t('创建人'), id: 'creator', multiple: false, placeholder: t('请输入创建人') },
-  ]);
+  // 多租户环境下创建人支持远程人员搜索（配置装饰与 hooks 由 composable 统一提供）
+  const { decorateSearchData, searchSelectBind } = useUserSearch('creator');
+
+  /** 搜索配置（创建人项的远程/本地行为由 decorateSearchData 按多租户标记） */
+  const versionSearchData = computed(() =>
+    decorateSearchData([
+      { name: t('版本号'), id: 'version', multiple: false, placeholder: t('请输入版本号') },
+      { name: t('版本描述'), id: 'description', multiple: false, placeholder: t('请输入版本描述') },
+      { name: t('创建人'), id: 'creator', multiple: false, placeholder: t('请输入创建人') },
+    ]),
+  );
 
   /** 版本列表加载状态 */
   const versionListLoading = ref(false);

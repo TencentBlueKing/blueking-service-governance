@@ -17,7 +17,7 @@
 -->
 
 <template>
-  <div class="relative bg-white shadow-[2px_2px_4px_0_#1919290d]">
+  <div class="relative bkms-bg-card shadow-[2px_2px_4px_0_var(--bkms-shadow-card)]">
     <!-- 可折叠面板 -->
     <div
       class="transition-all duration-300 flex-shrink-0 h-full"
@@ -38,13 +38,15 @@
     >
       <div class="flex">
         <div
-          class="flex items-center justify-center w-[16px] h-[64px] bg-[#DCDEE5] border-0 cursor-pointer"
+          class="flex items-center justify-center w-[16px] h-[64px] bkms-bg-title border-0 cursor-pointer hover:bg-bkms-brand-2"
           :style="collapsed ? buttonStyle.expand : buttonStyle.collapse"
           @click="toggle"
         >
           <component
             :is="collapsed ? expandIcon : collapseIcon"
-            class="text-[16px] text-[#63656E]"
+            class="bkms-text-inverse"
+            :height="26"
+            :width="26"
           />
         </div>
       </div>
@@ -95,13 +97,17 @@
   const buttonStyle = computed(() => {
     if (props.position === 'left') {
       return {
-        expand: 'border-radius: 0 4px 4px 0;',
-        collapse: 'border-radius: 0 4px 4px 0;',
+        expand:
+          'border-radius: var(--bkms-radius-control); border-start-start-radius: var(--bkms-radius-none); border-end-start-radius: var(--bkms-radius-none);',
+        collapse:
+          'border-radius: var(--bkms-radius-control); border-start-start-radius: var(--bkms-radius-none); border-end-start-radius: var(--bkms-radius-none);',
       };
     } else {
       return {
-        expand: 'border-radius: 4px 0 0 4px;',
-        collapse: 'border-radius: 4px 0 0 4px;',
+        expand:
+          'border-radius: var(--bkms-radius-control); border-start-end-radius: var(--bkms-radius-none); border-end-end-radius: var(--bkms-radius-none);',
+        collapse:
+          'border-radius: var(--bkms-radius-control); border-start-end-radius: var(--bkms-radius-none); border-end-end-radius: var(--bkms-radius-none);',
       };
     }
   });

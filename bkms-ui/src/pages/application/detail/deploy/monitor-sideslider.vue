@@ -24,7 +24,7 @@
   >
     <template #header>
       <div class="w-full flex items-center justify-between pr-[16px]">
-        <span class="text-[#313238] text-[16px]">{{ $t('实例监控') }}</span>
+        <span class="bkms-text-title text-[16px]">{{ $t('实例监控') }}</span>
         <div class="flex items-center">
           <DatePicker
             v-model="dateRangeValue"
@@ -36,7 +36,7 @@
           />
           <Divider
             class="h-[12px] min-h-[16px] mr-[12px]"
-            color="#DCDEE5"
+            color="var(--bkms-neutral-5)"
             direction="vertical"
             type="solid"
           />
@@ -59,14 +59,10 @@
     </template>
 
     <div
-      class="monitor-toolbar flex-shrink-0 border-b border-[#DCDEE5] bg-[#fff] px-[24px] py-[8px] shadow-[0_3px_5.5px_0_#00000012]"
+      class="monitor-toolbar flex-shrink-0 border-b border-b-bkms-neutral-5 bkms-bg-card px-[24px] py-[8px] shadow-[0_3px_5.5px_0_var(--bkms-shadow-float)]"
     >
       <div class="flex flex-wrap items-center gap-x-[16px] gap-y-[8px]">
         <div class="monitor-instance-selector flex items-center min-w-0">
-          <span
-            class="flex-shrink-0 whitespace-nowrap bg-[#FAFBFD] h-[32px] leading-[30px] text-[#4D4F56] text-[12px] px-[6px] b b-r-0 b-[#c4c6cc]"
-            >{{ $t('实例名称') }}</span
-          >
           <Select
             ref="selectRef"
             v-model="selectedInstance"
@@ -83,6 +79,9 @@
             @tag-remove="handleRemoveTag"
             @toggle="handleSelectBlur"
           >
+            <template #prefix>
+              <span class="bkms-prefix-label">{{ $t('实例名称') }}</span>
+            </template>
             <div
               class="px-[12px] py-[6px]"
               @click.stop
@@ -109,63 +108,39 @@
               @node-checked="handleNodeChecked"
             >
               <template #node="{ name }">
-                <span class="text-[12px] text-[#63656E] pr-[12px] cursor-pointer">{{ name }}</span>
+                <span class="text-[12px] bkms-text-body pr-[12px] cursor-pointer">{{ name }}</span>
               </template>
             </Tree>
             <div
               v-else
-              class="px-[12px] py-[8px] text-[12px] text-[#979BA5]"
+              class="px-[12px] py-[8px] text-[12px] bkms-text-secondary"
             >
               {{ searchText.trim() ? $t('暂无数据') : $t('共 {0} 个实例，输入名称后再选择', [instanceCount]) }}
             </div>
             <div
               v-if="hasMoreSearchResults"
-              class="px-[12px] py-[6px] text-[12px] text-[#979BA5]"
+              class="px-[12px] py-[6px] text-[12px] bkms-text-secondary"
             >
               {{ $t('仅展示前 100 个结果，请缩小搜索范围') }}
             </div>
           </Select>
         </div>
-        <div class="monitor-ranking flex flex-wrap items-center max-w-full gap-y-[8px]">
-          <div class="flex items-center">
-            <span class="monitor-ranking-label">
-              {{ $t('排序') }}
-              <i
-                v-bk-tooltips="rankingTooltip"
-                :aria-label="rankingTooltip"
-                class="bkms-icon bkms-icon-help-document text-[#979BA5] ml-[4px]"
-                role="img"
-              />
-            </span>
-            <Select
-              v-model="rankBy"
-              class="monitor-ranking-metric flex-shrink-0"
-              :clearable="false"
-            >
-              <Select.Option
-                v-for="column in rankColumns"
-                :id="column.key"
-                :key="column.key"
-                :name="t(column.metricLabel)"
-              />
-            </Select>
-          </div>
-          <Select
-            v-model="rankType"
-            class="monitor-ranking-direction flex-shrink-0"
-            :clearable="false"
+        <div class="monitor-ranking flex flex-wrap items-center max-w-full gap-x-[8px] gap-y-[8px]">
+          <SortDropdown
+            v-model="rankBy"
+            v-model:order="rankOrder"
+            :options="rankSortOptions"
           >
-            <Select.Option
-              id="top"
-              :name="$t('降序')"
-            />
-            <Select.Option
-              id="bottom"
-              :name="$t('升序')"
-            />
-          </Select>
+            <template #option-label="{ label, option }">
+              <UnderLineTips
+                :aria-label="option ? getRankingTooltip(option.value) : ''"
+                :description="option ? getRankingTooltip(option.value) : ''"
+              >
+                {{ label }}
+              </UnderLineTips>
+            </template>
+          </SortDropdown>
           <div class="flex items-center">
-            <span class="monitor-ranking-label">Limit</span>
             <!-- 数字步进按钮通过 change 提交，即使输入框未获得焦点。 -->
             <Input
               v-model="limitDraft"
@@ -178,7 +153,11 @@
               @blur="commitLimit"
               @change="commitLimit"
               @enter="commitLimit"
-            />
+            >
+              <template #prefix>
+                <span class="bkms-prefix-label">Limit</span>
+              </template>
+            </Input>
           </div>
         </div>
       </div>
@@ -190,9 +169,7 @@
           :clearable="false"
         >
           <template #prefix>
-            <span class="bg-[#FAFBFD] leading-[32px] text-[#4D4F56] text-[12px] px-[6px] b-r b-[#c4c6cc]">{{
-              $t('汇聚周期')
-            }}</span>
+            <span class="bkms-prefix-label">{{ $t('汇聚周期') }}</span>
           </template>
           <Select.Option
             v-for="option in convergenceOptions"
@@ -207,9 +184,7 @@
           :clearable="false"
         >
           <template #prefix>
-            <span class="bg-[#FAFBFD] leading-[32px] text-[#4D4F56] text-[12px] px-[6px] b-r b-[#c4c6cc]">{{
-              $t('汇聚方法')
-            }}</span>
+            <span class="bkms-prefix-label">{{ $t('汇聚方法') }}</span>
           </template>
           <Select.Option
             v-for="option in methodOptions"
@@ -221,11 +196,11 @@
         <i
           v-if="method === 'count'"
           v-bk-tooltips="$t('COUNT 下使用率指标的分子、分母分别计数，结果恒为 100%')"
-          class="bkms-icon bkms-icon-help-document text-[#979BA5] ml-[-8px]"
+          class="bkms-icon bkms-icon-help-document bkms-text-secondary ml-[-8px]"
         />
         <!-- 时间对比 -->
         <div class="flex items-center flex-shrink-0">
-          <span class="text-[#4D4F56] text-[12px] mr-[8px]">{{ $t('时间对比') }}</span>
+          <span class="bkms-text-body text-[12px] mr-[8px]">{{ $t('时间对比') }}</span>
           <Switcher
             v-model="timeCompareEnabled"
             v-bk-tooltips="{ content: $t('多环境不支持时间对比'), disabled: !isMultiEnv, placement: 'top' }"
@@ -249,35 +224,36 @@
                 :name="option.name"
               />
               <template #extension>
-                <div style="padding: 0 12px 6px">
-                  <span
-                    v-if="!showCustomInput"
-                    class="text-[#3A84FF] cursor-pointer text-[12px]"
-                    @click="handleShowCustomInput"
-                    >{{ $t('自定义') }}</span
+                <SelectBottomActionItem
+                  v-if="!showCustomInput"
+                  @click="handleShowCustomInput"
+                >
+                  <template #create>{{ $t('自定义') }}</template>
+                </SelectBottomActionItem>
+                <div
+                  v-else
+                  class="px-[12px] pb-[6px]"
+                >
+                  <Input
+                    v-model="customOffsetText"
+                    :placeholder="$t('按照提示输入')"
+                    size="small"
+                    @enter="handleCustomOffsetConfirm"
                   >
-                  <template v-if="showCustomInput">
-                    <Input
-                      v-model="customOffsetText"
-                      :placeholder="$t('按照提示输入')"
-                      size="small"
-                      @enter="handleCustomOffsetConfirm"
-                    >
-                      <template #suffix>
-                        <i
-                          v-bk-tooltips="{ content: $t('自定义输入格式提示'), placement: 'top', boundary: 'parent' }"
-                          class="bkms-icon bkms-icon-help-document text-[#C4C6CC] flex items-center mr-[4px]"
-                        />
-                      </template>
-                      <template #append>
-                        <span
-                          class="text-[#3A84FF] cursor-pointer"
-                          @click="handleCustomOffsetConfirm"
-                          >{{ $t('确定') }}</span
-                        >
-                      </template>
-                    </Input>
-                  </template>
+                    <template #suffix>
+                      <i
+                        v-bk-tooltips="{ content: $t('自定义输入格式提示'), placement: 'top', boundary: 'parent' }"
+                        class="bkms-icon bkms-icon-help-document text-bkms-navy-5 flex items-center mr-[4px]"
+                      />
+                    </template>
+                    <template #append>
+                      <span
+                        class="bkms-text-brand cursor-pointer"
+                        @click="handleCustomOffsetConfirm"
+                        >{{ $t('确定') }}</span
+                      >
+                    </template>
+                  </Input>
                 </div>
               </template>
             </Select>
@@ -287,9 +263,11 @@
     </div>
     <div
       v-bkloading="{ loading: isShow && chartPlotWidth > 0 && !queryReady }"
-      class="min-h-0 flex-1 overflow-auto px-[24px] pt-[24px] pb-[24px] bg-[#F5F7FA]"
+      class="min-h-0 flex-1 overflow-auto px-[24px] pt-[24px] pb-[24px] bkms-bg-page"
     >
-      <div class="mb-[24px] bg-[#fff] h-[48px] px-[16px] py-[8px] shadow-[0_3px_5.5px_0_#00000012]">
+      <div
+        class="mb-[24px] bkms-bg-card h-[48px] px-[16px] py-[8px] shadow-[0_3px_5.5px_0_var(--bkms-shadow-float)] rounded-bkms-card"
+      >
         <Radio.Group
           v-model="metricFilter"
           type="capsule"
@@ -351,13 +329,13 @@
             >
               <Progress
                 v-if="column.key === 'cpu_limit_usage' && row.cpuLimitUsageRate !== undefined"
-                color="#3A84FF"
+                color="var(--bkms-brand-2)"
                 :percent="Math.min(row.cpuLimitUsageRate, 100)"
                 :show-text="false"
                 :stroke-width="6"
                 type="line"
               />
-              <span class="text-[#63656E] text-[12px]">{{ column.format(row[column.field]) }}</span>
+              <span class="bkms-text-body text-[12px]">{{ column.format(row[column.field]) }}</span>
             </div>
           </template>
         </TableColumn>
@@ -369,10 +347,10 @@
           v-for="(group, index) in metricGroups"
           v-show="isMetricGroupVisible(group.key)"
           :key="group.name"
-          :class="['mb-[24px]', { '!mb-0': index === metricGroups.length - 1 }]"
+          :class="['mb-[24px] bg-transparent', { '!mb-0': index === metricGroups.length - 1 }]"
           content-class="grid grid-cols-1 gap-[16px] pt-[6px]"
           :name="group.name"
-          normal-bg-color="#EAEBF0"
+          normal-bg-color="var(--bkms-neutral-6)"
           type="normal"
         >
           <chart-card-item
@@ -395,7 +373,7 @@
           >
             <template #title>
               <div class="flex items-center">
-                <span class="text-[#313238] text-[14px] font-[500] mr-[8px]">{{ item.title }}</span>
+                <span class="bkms-text-title text-[14px] font-[500] mr-[8px]">{{ item.title }}</span>
                 <Tag v-bk-tooltips="$t('数据步长')">{{ formatIntervalText(chartParams.interval || 0) }}</Tag>
               </div>
             </template>
@@ -416,6 +394,8 @@
   import { ceil, debounce } from 'lodash-es';
   import { useI18n } from 'vue-i18n';
   import IntervalSelector from '~/components/interval-selector.vue';
+  import SortDropdown from '~/components/sort-dropdown.vue';
+  import UnderLineTips from '~/components/under-line-tips.vue';
   import useInterval from '~/composables/use-interval';
   import {
     fetchRankedMonitorInstances,
@@ -438,6 +418,7 @@
   import type { DateValue } from '@blueking/date-picker';
   import type { Dayjs } from 'dayjs';
   import type { TimeSeriesItem } from '~/@types/v1/bkintegrations-bkmonitor';
+  import type { ISortOption, SortOrder } from '~/components/sort-dropdown.vue';
 
   import '@blueking/date-picker/vue3/vue3.css';
 
@@ -627,24 +608,36 @@
   ] as const;
   const rankBy = ref<MonitorRankBy>(DEFAULT_RANK_BY);
   const rankType = ref<'bottom' | 'top'>('top');
+  const rankSortOptions: ISortOption<MonitorRankBy>[] = rankColumns.map(column => ({
+    label: t(column.metricLabel),
+    value: column.key,
+    ascName: t('升序'),
+    descName: t('降序'),
+  }));
+  const rankOrder = computed<SortOrder>({
+    get: () => (rankType.value === 'top' ? 'desc' : 'asc'),
+    set: order => {
+      rankType.value = order === 'desc' ? 'top' : 'bottom';
+    },
+  });
   const methodOptions = ['sum', 'max', 'min', 'count', 'avg'] as const;
   const method = ref<(typeof methodOptions)[number]>('sum');
   const rankDirectionLabel = computed(() => t(rankType.value === 'top' ? '降序' : '升序'));
   const rankingColumnTooltip = computed(() => t('排名值为所选时段内 {0} 汇聚结果的均值', [method.value.toUpperCase()]));
-  const rankingTooltip = computed(() => {
-    const metric = rankColumns.find(column => column.key === rankBy.value);
-    return t('所有图表按「{0}」的 {1} 汇聚结果在所选时段内的均值{2}，取前 {3} 个实例', [
-      t(metric?.metricLabel ?? 'CPU 使用率'),
-      method.value.toUpperCase(),
-      rankDirectionLabel.value,
-      committedLimit.value,
-    ]);
-  });
-
   interface TreeNodeData {
     children?: TreeNodeData[];
     id: string;
     name: string;
+  }
+
+  function getRankingTooltip(metric: MonitorRankBy) {
+    const column = rankColumns.find(column => column.key === metric);
+    return t('所有图表按「{0}」的 {1} 汇聚结果在所选时段内的均值{2}，取前 {3} 个实例', [
+      t(column?.metricLabel ?? 'CPU 使用率'),
+      method.value.toUpperCase(),
+      rankDirectionLabel.value,
+      committedLimit.value,
+    ]);
   }
 
   function sortByColumn(key: MonitorRankBy) {
@@ -1145,7 +1138,7 @@
     min-height: 0;
     overflow: hidden !important;
     scrollbar-gutter: auto !important;
-    background-color: #f5f7fa;
+    background-color: var(--bkms-neutral-7);
   }
 
   :deep(.bk-sideslider-content) {
@@ -1170,20 +1163,8 @@
     flex: 1 1 320px;
   }
 
-  .monitor-ranking-label {
-    @apply flex h-[32px] shrink-0 items-center whitespace-nowrap b b-r-0 b-[#c4c6cc] bg-[#FAFBFD] px-[6px] text-[12px] text-[#4D4F56];
-  }
-
-  .monitor-ranking-metric {
-    width: 128px;
-  }
-
-  .monitor-ranking-direction {
-    width: 112px;
-  }
-
   .monitor-ranking-limit {
-    width: 88px;
+    width: 132px;
   }
 
   .monitor-rank-header {
@@ -1193,7 +1174,7 @@
     @apply inline-flex cursor-pointer items-center gap-[6px] border-0 bg-transparent p-0;
 
     &[aria-pressed='true'] {
-      color: #3a84ff;
+      color: var(--bkms-brand-2);
     }
   }
 
@@ -1205,19 +1186,19 @@
 
       &:first-child {
         border-top: 0;
-        border-bottom-color: #c4c6cc;
+        border-bottom-color: var(--bkms-navy-5);
 
         &.active {
-          border-bottom-color: #3a84ff;
+          border-bottom-color: var(--bkms-brand-2);
         }
       }
 
       &:last-child {
-        border-top-color: #c4c6cc;
+        border-top-color: var(--bkms-navy-5);
         border-bottom: 0;
 
         &.active {
-          border-top-color: #3a84ff;
+          border-top-color: var(--bkms-brand-2);
         }
       }
     }

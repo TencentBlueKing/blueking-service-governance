@@ -79,23 +79,23 @@
               </Button>
             </Alert>
 
-            <Exception
+            <BkmsException
               v-if="!activeDef"
               class="h-full"
               scene="part"
               type="empty"
             >
               <template #description>{{ $t('暂无配置文件，可点击左侧新建') }}</template>
-            </Exception>
+            </BkmsException>
             <template v-else>
               <div class="mb-[16px] shrink-0">
                 <BkmsContent
-                  class="info-title shadow-[0_2px_4px_0_#1919290d]"
+                  class="info-title shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
                   :show-edit-icon="!isFileInfoEditing && (isFrameworkFile || !envListLoadFailed)"
                   :title="$t('文件信息')"
                   @edit="handleFileInfoEdit"
                 >
-                  <div class="bg-[#fff] p-[16px]">
+                  <div class="bkms-bg-card p-[16px]">
                     <div
                       v-if="!isFileInfoEditing"
                       class="grid grid-cols-2 gap-[12px] gap-y-2 pl-[44px]"
@@ -106,7 +106,7 @@
                         :field-value="isFrameworkFile ? $t('框架配置文件') : $t('文件名')"
                       >
                         <template #value>
-                          <span class="text-[12px] text-[#313238]">
+                          <span class="text-[12px] bkms-text-title">
                             {{ activeDisplayName || '--' }}
                           </span>
                         </template>
@@ -118,7 +118,7 @@
                       >
                         <template #value>
                           <OverflowTitle
-                            class="max-w-[300px] text-[12px] text-[#313238]"
+                            class="max-w-[300px] text-[12px] bkms-text-title"
                             type="tips"
                           >
                             {{ activeDisplayPath || '--' }}
@@ -133,7 +133,7 @@
                         <template #value>
                           <span
                             v-if="isFrameworkFile || activeMountScope === 'all'"
-                            class="text-[12px] text-[#313238]"
+                            class="text-[12px] bkms-text-title"
                           >
                             {{ $t('所有环境') }}
                           </span>
@@ -193,7 +193,7 @@
                           clearable
                           :disabled="isFileInfoSaving"
                         />
-                        <div class="mt-[4px] text-[12px] text-[#979BA5]">
+                        <div class="mt-[4px] text-[12px] bkms-text-secondary">
                           {{ $t('文件最终挂载到 {0}', [mountPathPreview]) }}
                         </div>
                       </Form.FormItem>
@@ -221,7 +221,7 @@
                             size="small"
                             theme="primary"
                           />
-                          <span class="ml-[10px] text-[12px] text-[#979BA5]">
+                          <span class="ml-[10px] text-[12px] bkms-text-secondary">
                             {{ $t('开启后，文件内容中的 {0} 会在下发前被渲染为实际值', [envVarPlaceholder]) }}
                           </span>
                         </div>
@@ -236,20 +236,20 @@
                           theme="primary"
                           @click="showAdvancedFileSettings = !showAdvancedFileSettings"
                         >
-                          <RightShape
-                            class="mr-[4px] transition-transform duration-200"
-                            :class="showAdvancedFileSettings ? 'rotate-90' : ''"
-                            fill="#3A84FF"
+                          {{ $t('高级设置') }}
+                          <AngleDownLine
+                            class="ml-[4px] transition-transform duration-200"
+                            :class="showAdvancedFileSettings ? 'rotate-180' : ''"
+                            fill="var(--bkms-brand-2)"
                             :height="12"
                             :width="12"
                           />
-                          {{ $t('高级设置') }}
                         </Button>
                         <div
                           v-show="showAdvancedFileSettings"
-                          class="mt-[8px] rounded-[2px] bg-[#F5F7FA] px-[16px] py-[12px]"
+                          class="mt-[8px] rounded-bkms-base bkms-bg-page px-[16px] py-[12px]"
                         >
-                          <div class="mb-[10px] text-[12px] font-bold text-[#313238]">
+                          <div class="mb-[10px] text-[12px] font-bold bkms-text-title">
                             {{ $t('环境文件生效方式') }}
                           </div>
                           <Radio.Group
@@ -260,17 +260,17 @@
                             <Radio
                               v-for="option in envContentStrategyOptions"
                               :key="option.value"
-                              class="env-strategy-option !m-0 !h-auto !flex w-full items-center whitespace-normal rounded-[2px] border border-solid px-[16px] py-[8px]"
+                              class="env-strategy-option !m-0 !h-auto !flex w-full items-center whitespace-normal rounded-bkms-base border border-solid px-[16px] py-[8px]"
                               :class="
                                 fileInfoFormData.envContentStrategy === option.value
-                                  ? 'border-[#3A84FF] bg-[#F0F5FF]'
-                                  : 'border-[#DCDEE5] bg-white'
+                                  ? 'bkms-line-active bkms-bg-brand-soft'
+                                  : 'bkms-line-default bkms-bg-card'
                               "
                               :label="option.value"
                             >
                               <span class="inline-flex flex-wrap items-center gap-x-[8px] leading-[20px]">
-                                <span class="shrink-0 text-[#4D4F56]">{{ $t(option.label) }}</span>
-                                <span class="text-[12px] leading-[20px] text-[#979BA5]">
+                                <span class="shrink-0 bkms-text-body">{{ $t(option.label) }}</span>
+                                <span class="text-[12px] leading-[20px] bkms-text-secondary">
                                   {{ $t(option.description) }}
                                 </span>
                               </span>
@@ -300,12 +300,12 @@
 
               <div class="min-h-[500px] flex-1">
                 <BkmsContent
-                  class="yaml-content info-title flex h-full flex-col shadow-[0_2px_4px_0_#1919290d]"
+                  class="yaml-content info-title flex h-full flex-col shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
                   :show-edit-icon="!isEditing && !isFileInfoEditing && canEditContent"
                   @edit="handleStartEdit"
                 >
                   <template #title>
-                    <span class="text-[#313238]">{{ $t('文件内容') }}</span>
+                    <span class="bkms-text-title">{{ $t('文件内容') }}</span>
                   </template>
                   <template #action>
                     <div class="flex items-center">
@@ -317,7 +317,7 @@
                       />
                       <Divider
                         class="h-[12px]"
-                        color="#C4C6CC"
+                        color="var(--bkms-navy-5)"
                         direction="vertical"
                         type="solid"
                       />
@@ -335,10 +335,10 @@
 
                   <div
                     v-bkloading="{ loading: detailLoading || isModeSaving, zIndex: 1000 }"
-                    class="flex min-h-0 flex-1 flex-col bg-[#fff] p-[16px]"
+                    class="flex min-h-0 flex-1 flex-col bkms-bg-card p-[16px]"
                   >
                     <div class="mb-[12px] flex h-[32px] shrink-0 items-center">
-                      <span class="mr-[6px] text-[12px] text-[#4D4F56]">{{ $t('按环境配置') }}：</span>
+                      <span class="mr-[6px] text-[12px] bkms-text-body">{{ $t('按环境配置') }}：</span>
                       <Tag
                         v-if="!isEditing"
                         :theme="isIndependentConfig ? 'success' : 'default'"
@@ -413,7 +413,7 @@
                                   <div class="flex h-full min-w-0 items-center">
                                     <span class="shrink-0">{{ editorLang }}</span>
                                     <template v-if="isIndependentConfig">
-                                      <div class="mx-[12px] h-[14px] w-px shrink-0 bg-[#63656E]"></div>
+                                      <div class="mx-[12px] h-[14px] w-px shrink-0 bg-bkms-neutral-2"></div>
                                       <EnvPerspectiveSelect
                                         class="!h-[26px] !min-w-[240px] shrink-0"
                                         :env-list="perspectiveEnvList"
@@ -440,7 +440,7 @@
                                       class="ml-[8px] flex min-w-0 flex-1 items-center overflow-hidden"
                                     >
                                       <OverflowTitle
-                                        class="min-w-0 text-[12px] leading-[20px] text-[#979ba5]"
+                                        class="min-w-0 text-[12px] leading-[20px] bkms-text-secondary"
                                         resizeable
                                         type="tips"
                                       >
@@ -463,18 +463,18 @@
                                   #tools
                                 >
                                   <div
-                                    class="mr-[8px] inline-flex h-[24px] items-stretch rounded-[2px] border border-[#63656e] border-solid bg-transparent"
+                                    class="mr-[8px] inline-flex h-[24px] items-stretch rounded-bkms-base border border-bkms-neutral-2 border-solid bg-transparent"
                                   >
                                     <button
                                       v-for="item in contentViewOptions"
                                       :key="item.value"
                                       :aria-pressed="contentView === item.value"
-                                      class="inline-flex h-full appearance-none items-center justify-center gap-[4px] whitespace-nowrap rounded-none border-0 border-solid bg-transparent px-[8px] text-[12px] leading-[22px] text-[#979ba5] outline-offset-[-1px] cursor-pointer focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-[#3a84ff]"
+                                      class="inline-flex h-full appearance-none items-center justify-center gap-[4px] whitespace-nowrap rounded-bkms-none border-0 border-solid bg-transparent px-[8px] text-[12px] leading-[22px] bkms-text-secondary outline-offset-[-1px] cursor-pointer focus-visible:outline focus-visible:outline-[1px] focus-visible:outline-bkms-brand-2"
                                       :class="[
-                                        item.divider ? 'border-r border-r-[#63656e]' : '',
+                                        item.divider ? 'border-r border-r-bkms-neutral-2' : '',
                                         contentView === item.value
-                                          ? '!bg-[#4d4d4d] text-[#c4c6cc]'
-                                          : 'hover:bg-[#3a3a3a] hover:text-[#c4c6cc]',
+                                          ? '!bg-bkms-neutral-2 text-bkms-navy-5'
+                                          : 'hover:bg-bkms-navy-2 hover:text-bkms-navy-5',
                                       ]"
                                       type="button"
                                       @click="contentView = item.value"
@@ -572,13 +572,12 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, inject, nextTick, reactive, ref, watch } from 'vue';
+  import { computed, inject, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 
   import {
     Alert,
     Button,
     Divider,
-    Exception,
     Form,
     InfoBox,
     Input,
@@ -589,7 +588,7 @@
     Switcher,
     Tag,
   } from 'bkui-vue';
-  import { RightShape } from 'bkui-vue/lib/icon';
+  import { AngleDownLine } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
   import { parse as parseYaml } from 'yaml';
@@ -615,6 +614,7 @@
     resolveEditorLang,
   } from '~/pages/application/detail/app-config/config-file-utils';
   import EnvPerspectiveSelect from '~/pages/application/detail/app-config/env-perspective-select.vue';
+  import { DEFAULT_ENV_NAME, useAppConfigEnv } from '~/pages/application/detail/app-config/use-app-config-env';
   import {
     MOUNT_PREVIEW_VISIBLE_KEY,
     useConfigFileDefs,
@@ -639,6 +639,7 @@
 
   const { t } = useI18n();
   const appDetailStore = useAppDetail();
+  const { getEnvStorageKey, getStoredEnvName, saveEnvNameToStorage } = useAppConfigEnv();
   const { confirmBox } = useLeaveConfirm();
   const mountPreviewVisible = inject(MOUNT_PREVIEW_VISIBLE_KEY, ref(false));
   const appID = computed(() => appDetailStore.appID);
@@ -680,6 +681,8 @@
   let detailLoadRequestID = 0;
   let envListRequestID = 0;
   let fullContentRequestID = 0;
+  let pageInitRequestID = 0;
+  let selectionRequestID = 0;
 
   // ---- 弹层与面板显隐 ----
   const showCreateSideslider = ref(false); // 新建配置文件侧滑
@@ -746,6 +749,15 @@
     if (isFrameworkFile.value || activeMountScope.value === 'all') return envList.value;
     return mountedEnvList.value;
   });
+
+  // 共享选择代表用户意图；统一配置或未挂载时只回退当前文件，不改写共享选择。
+  function restoreSharedEnv() {
+    const envName = getStoredEnvName();
+    currentEnv.value =
+      activeDef.value && !activeDef.value.isUnifiedConfig && envName
+        ? perspectiveEnvList.value.find(env => env.name === envName) || { ...defaultEnv.value }
+        : { ...defaultEnv.value };
+  }
   // 环境名 -> 展示名映射，供仅持有环境名的场景（如文件列表）渲染可读名称
   const envDisplayNameMap = computed(() => {
     const map: Record<string, string> = {};
@@ -1138,23 +1150,23 @@
       showCreateSideslider.value = false;
       await fetchDefs(createdID);
       // 列表刷新成功后再切换环境，失败时保留原环境与详情、编辑器内容的一致性。
-      currentEnv.value = { ...defaultEnv.value };
-      await loadCurrentDetail('');
+      restoreSharedEnv();
+      await loadCurrentDetail();
       Message({ theme: 'success', message: t('已创建，请填写文件内容') });
     } finally {
       isCreateSubmitting.value = false;
     }
   }
 
-  // 删除配置文件；删除当前选中文件时重置环境并加载新选中项
+  // 删除配置文件；删除当前选中文件时按共享环境加载新选中项
   async function handleDeleteFile(file: ConfigFileListItem) {
     const isDeletingActive = file.id === activeDefID.value;
     if (isDeletingActive && !(await confirmDiscardChanges())) return;
     if (isDeletingActive) discardCurrentEdits();
     await deleteDef(file.id);
     if (isDeletingActive) {
-      currentEnv.value = { ...defaultEnv.value };
-      if (activeDefID.value) await loadCurrentDetail('');
+      restoreSharedEnv();
+      if (activeDefID.value) await loadCurrentDetail();
     }
     Message({ theme: 'success', message: t('操作成功') });
   }
@@ -1180,9 +1192,9 @@
       isModeSaving.value = true;
       try {
         await updateDef({ isUnifiedConfig: !enabled });
-        if (!enabled) currentEnv.value = { ...defaultEnv.value };
         await fetchDefs(activeDefID.value);
-        await loadCurrentDetail('');
+        restoreSharedEnv();
+        await loadCurrentDetail();
         if (!enabled) Message({ theme: 'success', message: t('操作成功') });
       } finally {
         isModeSaving.value = false;
@@ -1203,15 +1215,42 @@
 
   // 切换环境视角（'__default__' 表示默认/基准配置）并重新加载详情
   async function handleEnvSelectChange(envName: string) {
-    const realName = envName === '__default__' ? '' : envName;
-    if (realName === currentEnv.value.name || !(await confirmDiscardChanges())) return;
+    if (!activeDef.value || !isIndependentConfig.value) return;
+    const selectionID = ++selectionRequestID;
+    const realName = envName === DEFAULT_ENV_NAME ? '' : envName;
+    const targetEnv = realName ? perspectiveEnvList.value.find(env => env.name === realName) : { ...defaultEnv.value };
+    if (!targetEnv) return;
+    // 本地因挂载限制已回默认时，显式选择默认仍需更新共享意图，但不丢弃草稿。
+    if (realName === currentEnv.value.name) {
+      saveEnvNameToStorage(realName);
+      return;
+    }
+    const scopeKey = getEnvStorageKey();
+    const requestedDefID = activeDefID.value;
+    const initRequestID = pageInitRequestID;
+    if (!(await confirmDiscardChanges())) return;
+    if (
+      scopeKey !== getEnvStorageKey() ||
+      requestedDefID !== activeDefID.value ||
+      initRequestID !== pageInitRequestID ||
+      selectionID !== selectionRequestID
+    ) {
+      return;
+    }
     // 切换环境时保留文件内容的编辑态：仅丢弃当前环境草稿，不退出编辑
     const wasEditing = isEditing.value;
     discardCurrentEdits();
-    currentEnv.value = realName
-      ? perspectiveEnvList.value.find(env => env.name === realName) || { ...defaultEnv.value }
-      : { ...defaultEnv.value };
+    currentEnv.value = targetEnv;
+    saveEnvNameToStorage(realName);
     await loadCurrentDetail(realName);
+    if (
+      scopeKey !== getEnvStorageKey() ||
+      requestedDefID !== activeDefID.value ||
+      initRequestID !== pageInitRequestID ||
+      selectionID !== selectionRequestID
+    ) {
+      return;
+    }
     // 目标环境存在可编辑内容时保持编辑态，否则回落到查看态
     isEditing.value = wasEditing && effectiveEditableContentField.value !== 'none';
     if (showVariables.value && realName) viewDefaultEnvVarsRef.value?.setCurEnv(realName);
@@ -1309,14 +1348,9 @@
         showFileWriteError(error, name, mountDir);
         return;
       }
-      const shouldResetEnv =
-        !isFrameworkFile.value &&
-        !!currentEnv.value.name &&
-        fileInfoFormData.scope === 'envs' &&
-        !fileInfoFormData.mountedEnvNames.includes(currentEnv.value.name);
       await fetchDefs(activeDefID.value);
-      if (shouldResetEnv) currentEnv.value = { ...defaultEnv.value };
-      await loadCurrentDetail(currentEnv.value.name || '');
+      restoreSharedEnv();
+      await loadCurrentDetail();
       isFileInfoEditing.value = false;
       Message({ theme: 'success', message: t('操作成功') });
     } finally {
@@ -1435,12 +1469,19 @@
 
   // 切换左侧选中的文件并加载其详情
   async function handleSelectFile(id: string) {
-    if (id === activeDefID.value || !(await confirmDiscardChanges())) return;
+    if (id === activeDefID.value) return;
+    const selectionID = ++selectionRequestID;
+    const scopeKey = getEnvStorageKey();
+    const initRequestID = pageInitRequestID;
+    if (!(await confirmDiscardChanges())) return;
+    if (scopeKey !== getEnvStorageKey() || initRequestID !== pageInitRequestID || selectionID !== selectionRequestID) {
+      return;
+    }
     discardCurrentEdits();
     activeDefID.value = id;
-    currentEnv.value = { ...defaultEnv.value };
+    restoreSharedEnv();
     showVariables.value = false;
-    await loadCurrentDetail('');
+    await loadCurrentDetail();
   }
 
   function handleStartEdit() {
@@ -1468,6 +1509,8 @@
 
   // 页面初始化：并行拉取应用详情、环境列表、文件定义列表，再加载当前详情
   async function initPage() {
+    const requestID = ++pageInitRequestID;
+    const scopeKey = getEnvStorageKey();
     if (!appDetailStore.appID) {
       resetPage();
       return;
@@ -1475,10 +1518,11 @@
     isLoading.value = true;
     try {
       await Promise.all([getAppData(), getEnvList(), fetchDefs()]);
-      currentEnv.value = { ...defaultEnv.value };
-      if (activeDefID.value) await loadCurrentDetail('');
+      if (requestID !== pageInitRequestID || scopeKey !== getEnvStorageKey()) return;
+      restoreSharedEnv();
+      if (activeDefID.value) await loadCurrentDetail();
     } finally {
-      isLoading.value = false;
+      if (requestID === pageInitRequestID) isLoading.value = false;
     }
   }
 
@@ -1563,8 +1607,11 @@
     }
   }
 
-  // appID 变化时重新初始化页面
-  watch(() => appDetailStore.appID, initPage, { immediate: true });
+  // 空间或应用变化时重新初始化，避免旧确认/请求更新新应用的环境选择。
+  watch(getEnvStorageKey, initPage, { immediate: true });
+  onBeforeUnmount(() => {
+    pageInitRequestID += 1;
+  });
 </script>
 
 <style lang="postcss" scoped>
@@ -1573,7 +1620,7 @@
   }
 
   .env-strategy-option:not(.is-disabled):hover {
-    border-color: #3a84ff;
+    border-color: var(--bkms-brand-2);
   }
 
   .mount-env-form-item :deep(.bk-form-content) {
@@ -1607,7 +1654,7 @@
   }
 
   .info-title :deep(.bkms-content-title) {
-    background-color: #eaebf0;
+    background-color: var(--bkms-neutral-6);
   }
 
   .yaml-content {

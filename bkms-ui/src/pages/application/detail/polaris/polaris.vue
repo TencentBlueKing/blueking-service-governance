@@ -17,249 +17,263 @@
 -->
 
 <template>
-  <div>
-    <Skeleton
-      :loading="loading"
-      theme="gray"
+  <div class="flex flex-col h-full overflow-hidden">
+    <div
+      ref="wrapperRef"
+      class="min-h-0 flex-1 overflow-hidden p-[24px]"
     >
-      <template #loading>
-        <FlexRow class="w-full mb-[16px]">
-          <template #left>
-            <Layout.shape :width="110" />
-          </template>
-          <template #right>
-            <Layout.shape :width="400" />
-          </template>
-        </FlexRow>
-        <Layout.table />
-      </template>
-      <!-- 北极星待重部署提示 -->
-      <PolarisPendingRedeployAlert
-        :configs="originalList"
-        :deploying-env-names="deployingEnvNames"
-        :env-list="envList"
-        :refreshing="pendingRedeployRefreshing"
-        @go-deploy="handleGoDeploy"
-        @refresh="handleRefreshPendingRedeploy"
-      />
-      <FlexRow class="mb-[16px]">
-        <template #left>
-          <Button
-            v-test="'polaris-config-add-button'"
-            theme="primary"
-            @click="handleCreatePolaris"
-          >
-            <Plus
-              :height="24"
-              :width="24"
-            />
-            {{ $t('添加北极星') }}
-          </Button>
-        </template>
-        <template #right>
-          <SearchSelect
-            v-model="searchValue"
-            class="w-[520px] bg-[#fff] relative z-[100]"
-            :data="searchSelectData"
-            :placeholder="
-              createPlaceholder({
-                type: 'searchSelect',
-                labels: ['环境类型', '可用环境'],
-              })
-            "
-            unique-select
-            value-behavior="need-key"
-          >
-          </SearchSelect>
-        </template>
-      </FlexRow>
-      <Table
-        ref="tableRef"
-        v-bkloading="{ loading: filterLoading || loading, zIndex: 8 }"
-        class="bg-[#fff] mt-[16px]"
-        :data="list"
-        :filter-config="{ remote: true }"
-        :max-height="maxHeight"
-        :pagination="pagination"
-        :row-config="{
-          isHover: true,
-          isCurrent: true,
-        }"
-        :row-height="40"
-        :virtual-y-config="{ enabled: true, gt: 0 }"
-        @filter-change="handleFilterChange"
-        @page-limit-change="handlePageLimitChange"
-        @page-value-change="handlePageValueChange"
+      <div
+        class="flex min-h-0 max-h-full flex-col overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
       >
-        <template #empty>
-          <TableException
-            :type="curExceptionType"
-            @clear="handleClearFilters"
-            @refresh="handleFetchList"
-          >
-          </TableException>
-        </template>
-        <TableColumn
-          field="polarisName"
-          :label="$t('服务名')"
-          min-width="220"
+        <Skeleton
+          :loading="loading"
+          theme="gray"
         >
-          <template #default="{ row }">
-            <span
-              class="inline-flex max-w-full cursor-pointer items-center text-[#3A84FF]"
-              @click="handleToPolarisProject(row)"
-            >
-              <template v-if="row?.polarisName">
-                <span
-                  v-bk-tooltips="row.polarisName"
-                  class="truncate"
-                >
-                  {{ row.polarisName }}
-                </span>
-                <Share class="ml-[4px] shrink-0 text-[12px]" />
+          <template #loading>
+            <FlexRow class="w-full mb-[16px]">
+              <template #left>
+                <Layout.shape :width="110" />
               </template>
-              <template v-else>--</template>
-            </span>
+              <template #right>
+                <Layout.shape :width="400" />
+              </template>
+            </FlexRow>
+            <Layout.table />
           </template>
-        </TableColumn>
-        <TableColumn
-          field="polarisNamespace"
-          :filters="polarisNamespaceFilterOptions"
-          width="200"
-        >
-          <template #header>
-            <CustomFilter
+          <div
+            ref="headerRef"
+            class="flex shrink-0 flex-col gap-[16px]"
+          >
+            <!-- 北极星待重部署提示 -->
+            <PolarisPendingRedeployAlert
+              :configs="originalList"
+              :deploying-env-names="deployingEnvNames"
+              :env-list="envList"
+              :refreshing="pendingRedeployRefreshing"
+              @go-deploy="handleGoDeploy"
+              @refresh="handleRefreshPendingRedeploy"
+            />
+            <FlexRow>
+              <template #left>
+                <Button
+                  v-test="'polaris-config-add-button'"
+                  theme="primary"
+                  @click="handleCreatePolaris"
+                >
+                  <Plus
+                    :height="24"
+                    :width="24"
+                  />
+                  {{ $t('添加北极星') }}
+                </Button>
+              </template>
+              <template #right>
+                <SearchSelect
+                  v-model="searchValue"
+                  class="w-[520px] bkms-bg-card relative z-[100]"
+                  :data="searchSelectData"
+                  :placeholder="
+                    createPlaceholder({
+                      type: 'searchSelect',
+                      labels: ['环境类型', '可用环境'],
+                    })
+                  "
+                  unique-select
+                  value-behavior="need-key"
+                >
+                </SearchSelect>
+              </template>
+            </FlexRow>
+          </div>
+          <Table
+            ref="tableRef"
+            v-bkloading="{ loading, zIndex: 8 }"
+            class="bkms-bg-card mt-[16px]"
+            :data="list"
+            :filter-config="{ remote: true }"
+            :max-height="tableMaxHeight"
+            :pagination="tablePagination"
+            :row-config="{
+              isHover: true,
+              isCurrent: true,
+            }"
+            :row-height="40"
+            :virtual-y-config="{ enabled: true, gt: 0 }"
+            @filter-change="handleFilterChange"
+            @page-limit-change="handlePageLimitChange"
+            @page-value-change="handlePageValueChange"
+          >
+            <template #empty>
+              <TableException
+                :type="curExceptionType"
+                @clear="handleClearFilters"
+                @refresh="handleFetchList"
+              >
+              </TableException>
+            </template>
+            <TableColumn
+              field="polarisName"
+              :label="$t('服务名')"
+              min-width="220"
+            >
+              <template #default="{ row }">
+                <span
+                  class="inline-flex max-w-full cursor-pointer items-center bkms-text-brand"
+                  @click="handleToPolarisProject(row)"
+                >
+                  <template v-if="row?.polarisName">
+                    <span
+                      v-bk-tooltips="row.polarisName"
+                      class="truncate"
+                    >
+                      {{ row.polarisName }}
+                    </span>
+                    <Share class="ml-[4px] shrink-0 text-[12px]" />
+                  </template>
+                  <template v-else>--</template>
+                </span>
+              </template>
+            </TableColumn>
+            <TableColumn
               field="polarisNamespace"
               :filters="polarisNamespaceFilterOptions"
-              :label="$t('环境类型')"
-              :table-ref="tableRef"
-            />
-          </template>
-          <template #default="{ row }">
-            <span>
-              {{ row.polarisNamespace }}
-            </span>
-          </template>
-        </TableColumn>
-        <TableColumn
-          field="instanceKey"
-          :label="$t('实例名称')"
-          min-width="160"
-        >
-        </TableColumn>
-        <TableColumn
-          field="servicePort"
-          :label="$t('服务端口')"
-          width="200"
-        >
-        </TableColumn>
-        <TableColumn
-          field="scopeEnvNames"
-          :filters="scopeEnvNamesFilterOptions"
-          width="300"
-        >
-          <template #header>
-            <CustomFilter
+              width="200"
+            >
+              <template #header>
+                <CustomFilter
+                  field="polarisNamespace"
+                  :filters="polarisNamespaceFilterOptions"
+                  :label="$t('环境类型')"
+                  :table-ref="tableRef"
+                />
+              </template>
+              <template #default="{ row }">
+                <span>
+                  {{ row.polarisNamespace }}
+                </span>
+              </template>
+            </TableColumn>
+            <TableColumn
+              field="instanceKey"
+              :label="$t('实例名称')"
+              min-width="160"
+            >
+            </TableColumn>
+            <TableColumn
+              field="servicePort"
+              :label="$t('服务端口')"
+              width="200"
+            >
+            </TableColumn>
+            <TableColumn
               field="scopeEnvNames"
               :filters="scopeEnvNamesFilterOptions"
-              :label="$t('可用环境')"
-              :table-ref="tableRef"
-            />
-          </template>
-          <template #default="{ row }">
-            <!-- 部署提示 -->
-            <template v-if="row.scopeEnvNames?.length">
-              <MoreTag
-                :data="row.scopeEnvNames"
-                popover-theme="popover-dark-translucent"
-              >
-                <template #default="{ item }">
-                  <PolarisEnvRedeployTag
-                    v-if="item && typeof item === 'string'"
-                    :config="row"
-                    :display-name="envNameMapping[item] || item"
-                    :env-name="item"
-                    @go-deploy="handleGoDeploy"
-                  />
+              width="300"
+            >
+              <template #header>
+                <CustomFilter
+                  field="scopeEnvNames"
+                  :filters="scopeEnvNamesFilterOptions"
+                  :label="$t('可用环境')"
+                  :table-ref="tableRef"
+                />
+              </template>
+              <template #default="{ row }">
+                <!-- 部署提示 -->
+                <template v-if="row.scopeEnvNames?.length">
+                  <MoreTag
+                    :data="row.scopeEnvNames"
+                    popover-theme="popover-dark-translucent"
+                  >
+                    <template #default="{ item }">
+                      <PolarisEnvRedeployTag
+                        v-if="item && typeof item === 'string'"
+                        :config="row"
+                        :display-name="envNameMapping[item] || item"
+                        :env-name="item"
+                        @go-deploy="handleGoDeploy"
+                      />
+                    </template>
+                    <template #more-content="{ items }">
+                      <PolarisEnvRedeployMoreTip
+                        :config="row"
+                        :env-list="envList"
+                        :env-names="getValidEnvNames(items)"
+                        @go-deploy="handleGoDeploy"
+                      />
+                    </template>
+                  </MoreTag>
                 </template>
-                <template #more-content="{ items }">
-                  <PolarisEnvRedeployMoreTip
-                    :config="row"
-                    :env-list="envList"
-                    :env-names="getValidEnvNames(items)"
-                    @go-deploy="handleGoDeploy"
+                <span v-else> -- </span>
+              </template>
+            </TableColumn>
+            <TableColumn
+              field="enableHealthCheck"
+              :label="$t('健康检查')"
+              width="200"
+            >
+              <template #default="{ row }">
+                <div class="flex items-center">
+                  <ColorIcon
+                    class="mr-[4px]"
+                    :icon="row.enableHealthCheck ? 'normal' : 'status-unknown'"
                   />
-                </template>
-              </MoreTag>
-            </template>
-            <span v-else> -- </span>
-          </template>
-        </TableColumn>
-        <TableColumn
-          field="enableHealthCheck"
-          :label="$t('健康检查')"
-          width="200"
-        >
-          <template #default="{ row }">
-            <div class="flex items-center">
-              <ColorIcon
-                class="mr-[4px]"
-                :icon="row.enableHealthCheck ? 'normal' : 'status-unknown'"
-              />
-              {{ row.enableHealthCheck ? $t('已开启') : $t('未启用') }}
-            </div>
-          </template>
-        </TableColumn>
-        <TableColumn
-          fixed="right"
-          :label="$t('操作')"
-          :show-overflow="false"
-          :width="300"
-        >
-          <template #default="{ row }">
-            <span class="inline-flex items-center">
-              <Button
-                text
-                theme="primary"
-                @click.stop="handleShowAssociatedEnvs(row)"
-              >
-                {{ $t('关联环境') }}
-              </Button>
-              <Tag
-                class="ml-[6px]"
-                :theme="getAssociatedEnvNames(row)?.length ? 'info' : 'default'"
-              >
-                {{ getAssociatedEnvNames(row)?.length }}
-              </Tag>
-            </span>
-            <Button
-              class="ml-[16px]"
-              text
-              theme="primary"
-              @click.stop="handleShowCertificate(row)"
+                  {{ row.enableHealthCheck ? $t('已开启') : $t('未启用') }}
+                </div>
+              </template>
+            </TableColumn>
+            <TableColumn
+              fixed="right"
+              :label="$t('操作')"
+              :show-overflow="false"
+              :width="300"
             >
-              {{ $t('查看凭证') }}
-            </Button>
-            <Button
-              v-test="{ id: `polaris-config-edit-${row.name}` }"
-              class="mx-[16px]"
-              text
-              theme="primary"
-              @click.stop="handleEdit(row)"
-            >
-              {{ $t('编辑') }}
-            </Button>
-            <Button
-              text
-              theme="primary"
-              @click.stop="handleDelete(row)"
-            >
-              {{ $t('删除') }}
-            </Button>
-          </template>
-        </TableColumn>
-      </Table>
-    </Skeleton>
+              <template #default="{ row }">
+                <span class="inline-flex items-center">
+                  <Button
+                    text
+                    theme="primary"
+                    @click.stop="handleShowAssociatedEnvs(row)"
+                  >
+                    {{ $t('关联环境') }}
+                  </Button>
+                  <Tag
+                    class="ml-[6px]"
+                    :theme="getAssociatedEnvNames(row)?.length ? 'info' : 'default'"
+                  >
+                    {{ getAssociatedEnvNames(row)?.length }}
+                  </Tag>
+                </span>
+                <Button
+                  class="ml-[16px]"
+                  text
+                  theme="primary"
+                  @click.stop="handleShowCertificate(row)"
+                >
+                  {{ $t('查看凭证') }}
+                </Button>
+                <Button
+                  v-test="{ id: `polaris-config-edit-${row.name}` }"
+                  class="mx-[16px]"
+                  text
+                  theme="primary"
+                  @click.stop="handleEdit(row)"
+                >
+                  {{ $t('编辑') }}
+                </Button>
+                <Button
+                  text
+                  theme="primary"
+                  @click.stop="handleDelete(row)"
+                >
+                  {{ $t('删除') }}
+                </Button>
+              </template>
+            </TableColumn>
+          </Table>
+        </Skeleton>
+      </div>
+    </div>
 
     <!-- 创建/编辑北极星侧栏 -->
     <EditPolaris
@@ -307,12 +321,12 @@
   import MoreTag from '~/components/more-tag.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import SvgIcon from '~/components/svg-icon.vue';
+  import { useElementHeight } from '~/composables/use-element-height';
   import useEnvManager, { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import { useErrorHandler } from '~/composables/use-error-handler';
   import useSearchFilter from '~/composables/use-search-filter';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
-  import useDynamicsHeight from '~/composables/use-table-height';
   import { useAppDetail } from '~/stores/app-detail';
   import { useDeployEnvStore } from '~/stores/deploy-env';
   import { useSpaceStore } from '~/stores/space';
@@ -361,9 +375,7 @@
   const { handleError } = useErrorHandler();
 
   const { envList, envNameMapping, getAppEnvList, generateEnvNameMapping } = useEnvManager();
-  const { maxHeight } = useDynamicsHeight(106, ['.header-right', '.container-header']);
-  const list = ref<PolarisConfigOutputObj[]>([]);
-  const originalList = ref<PolarisConfigOutputObj[]>([]); // 保存原始数据
+  const originalList = ref<PolarisConfigOutputObj[]>([]); // 全量数据，表格数据由它派生
 
   /** SearchSelect 数据配置 */
   const searchSelectData = ref<ISearchItem[]>([
@@ -391,6 +403,7 @@
     limit: 10,
     current: 1,
   });
+  const tablePagination = computed(() => (pagination.value.count > 0 ? pagination.value : undefined));
   const isShowEditPolaris = ref(false);
   const isShowViewCertificate = ref(false);
   const isShowAssociatedEnvs = ref(false);
@@ -398,7 +411,17 @@
   const associatedEnvConfig = ref<PolarisConfigOutputObj>();
   const certificateConfig = ref<PolarisConfigOutputObj>(); // 查看凭证时的配置
   const loading = ref(true);
-  const filterLoading = ref(false);
+  /** 可用高度 = 外层容器高度 - 外层与白卡片上下内边距。 */
+  const wrapperRef = ref<HTMLElement>();
+  const { height: wrapperHeight } = useElementHeight(wrapperRef);
+  const availableHeight = computed(() => Math.max(wrapperHeight.value - 64, 0));
+  /** 表格最大高度 = 可用高度 - 操作区高度 - 操作区与表格间距。 */
+  const headerRef = ref<HTMLElement>();
+  const { height: headerHeight } = useElementHeight(headerRef, {
+    defaultHeight: 48,
+    watchSource: loading,
+  });
+  const tableMaxHeight = computed(() => Math.max(availableHeight.value - headerHeight.value - 16, 0));
   const pendingRedeployRefreshing = ref(false);
   const deployingEnvNames = ref<string[]>([]);
   const redeployChecking = ref(false);
@@ -419,11 +442,12 @@
   const scopeEnvNamesFilterOptions = computed(() => filterOptions.value.scopeEnvNames);
   const tableRef = ref();
 
-  /** 统一更新北极星配置列表及其分页、错误状态。 */
+  /** 表格数据统一由全量数据派生，任何刷新路径都不会丢失当前筛选 */
+  const list = computed(() => filterPolarisConfigs(originalList.value, searchValue.value));
+
+  /** 统一更新北极星配置列表及错误状态。 */
   function applyPolarisConfigList(configs: PolarisConfigOutputObj[]) {
     originalList.value = configs;
-    list.value = configs;
-    pagination.value.count = configs.length;
     clearErrorType();
   }
 
@@ -514,6 +538,29 @@
     return Array.from(new Set((res || []).filter(isDeployingEnv).map(item => item.name)));
   }
 
+  /** 按当前筛选条件过滤北极星配置，searchValue 是唯一筛选真相来源 */
+  function filterPolarisConfigs(configs: PolarisConfigOutputObj[], filters: ISearchValue[]) {
+    if (!filters.length) return configs;
+
+    let filteredList = [...configs];
+    const polarisNamespaceFilter = filters.find(item => item.id === 'polarisNamespace');
+    const scopeEnvNamesFilter = filters.find(item => item.id === 'scopeEnvNames');
+
+    if (polarisNamespaceFilter?.values?.length) {
+      const selectedValues = polarisNamespaceFilter.values.map(value => value.id);
+      filteredList = filteredList.filter(
+        item => item.polarisNamespace && selectedValues.includes(item.polarisNamespace),
+      );
+    }
+
+    if (scopeEnvNamesFilter?.values?.length) {
+      const selectedValues = scopeEnvNamesFilter.values.map(value => value.id);
+      filteredList = filteredList.filter(item => item?.scopeEnvNames?.some(env => selectedValues.includes(env)));
+    }
+
+    return filteredList;
+  }
+
   /** 权重可管理环境 = 当前 scope 与已完成首次部署的环境并集。 */
   function getAssociatedEnvNames(config: PolarisConfigOutputObj) {
     const envNames = Array.from(new Set(config.scopeEnvNames || []));
@@ -565,16 +612,14 @@
   function handleAssociatedConfigUpdated(config: PolarisConfigOutputObj) {
     const replaceConfig = (item: PolarisConfigOutputObj) => (item.name === config.name ? config : item);
     originalList.value = originalList.value.map(replaceConfig);
-    list.value = list.value.map(replaceConfig);
     associatedEnvConfig.value = config;
   }
 
   /** 清除筛选条件 */
   function handleClearFilters() {
-    // 清除筛选效果
-    tableRef.value.getVxeTableInstance().clearFilter('polarisNamespace');
-    tableRef.value.getVxeTableInstance().clearFilter('scopeEnvNames');
-    // 清除 SearchSelect 选中值
+    const vxeTable = tableRef.value?.getVxeTableInstance?.();
+    vxeTable?.clearFilter?.('polarisNamespace');
+    vxeTable?.clearFilter?.('scopeEnvNames');
     searchValue.value = [];
   }
 
@@ -672,39 +717,6 @@
     }
   }
 
-  /** 前端筛选逻辑 */
-  function handleFilterList() {
-    filterLoading.value = true;
-    setTimeout(() => {
-      pagination.value.current = 1;
-
-      // 处理过滤逻辑
-      let filteredList = [...originalList.value];
-
-      // 从 searchValue 中提取筛选条件
-      const polarisNamespaceFilter = searchValue.value.find(item => item.id === 'polarisNamespace');
-      const scopeEnvNamesFilter = searchValue.value.find(item => item.id === 'scopeEnvNames');
-
-      // 筛选 polarisNamespace
-      if (polarisNamespaceFilter?.values && polarisNamespaceFilter.values.length > 0) {
-        const selectedValues = polarisNamespaceFilter.values.map(v => v.id);
-        filteredList = filteredList.filter(
-          item => item.polarisNamespace && selectedValues.includes(item.polarisNamespace),
-        );
-      }
-
-      // 筛选 scopeEnvNames (string[])
-      if (scopeEnvNamesFilter?.values && scopeEnvNamesFilter.values.length > 0) {
-        const selectedValues = scopeEnvNamesFilter.values.map(v => v.id);
-        filteredList = filteredList.filter(item => item?.scopeEnvNames?.some(env => selectedValues.includes(env)));
-      }
-
-      list.value = filteredList;
-      pagination.value.count = filteredList.length;
-      filterLoading.value = false;
-    }, 200);
-  }
-
   function handleGoDeploy(envName?: string) {
     const spaceParam = currentRoute.params.space;
     const space = (Array.isArray(spaceParam) ? spaceParam[0] : spaceParam) || spaceStore.currentSpace;
@@ -758,6 +770,7 @@
 
   function handlePageLimitChange(val: number) {
     pagination.value.limit = val;
+    pagination.value.current = 1;
   }
 
   function handlePageValueChange(val: number) {
@@ -779,9 +792,6 @@
       const latestConfigs = configs || [];
       applyPolarisConfigList(latestConfigs);
       deployingEnvNames.value = latestDeployingEnvNames;
-      if (searchValue.value.length) {
-        handleFilterList();
-      }
     } catch (error) {
       console.error(error);
     } finally {
@@ -815,15 +825,17 @@
 
   /** 删除分支 1 弹窗内容：提示先置空可用环境，且不展示去部署操作。 */
   function renderClearScopeInfoBoxContent(row: PolarisConfigOutputObj, scopeEnvs: DeployedEnv[]) {
-    return h('div', { class: 'text-[14px] leading-[22px] text-[#4D4F56]' }, [
-      h('div', { class: 'mb-[16px] bg-[#F5F7FA] p-[12px]' }, [
+    return h('div', { class: 'text-[14px] leading-[22px] bkms-text-body' }, [
+      h('div', { class: 'mb-[16px] bkms-bg-page rounded-bkms-card p-[12px]' }, [
         h('div', { class: 'mb-[12px]' }, [
           t('北极星 {0} 已关联以下环境，需要按以下顺序完成后才能删除：', [row.polarisName || '--']),
         ]),
         h('div', { class: 'mb-[8px] flex items-center' }, [
           h(
             'span',
-            { class: 'mr-[8px] flex h-[20px] w-[20px] items-center justify-center rounded-full bg-[#EAEBF0]' },
+            {
+              class: 'mr-[8px] flex h-[20px] w-[20px] items-center justify-center rounded-bkms-full bg-bkms-neutral-6',
+            },
             '1',
           ),
           h('span', t('可用环境置空')),
@@ -831,7 +843,9 @@
         h('div', { class: 'flex items-center' }, [
           h(
             'span',
-            { class: 'mr-[8px] flex h-[20px] w-[20px] items-center justify-center rounded-full bg-[#EAEBF0]' },
+            {
+              class: 'mr-[8px] flex h-[20px] w-[20px] items-center justify-center rounded-bkms-full bg-bkms-neutral-6',
+            },
             '2',
           ),
           h('span', t('重新部署已关联的环境')),
@@ -843,7 +857,7 @@
 
   /** 删除确认说明：立即生效配置由后端同步摘除，其他配置沿用未部署场景说明。 */
   function renderDeleteInfoBoxContent(row: PolarisConfigOutputObj) {
-    const serviceName = h('div', { class: 'mb-[16px] text-[14px] text-[#313238]' }, [
+    const serviceName = h('div', { class: 'mb-[16px] text-[14px] bkms-text-title' }, [
       `${t('北极星服务名')}：${row.polarisName || '--'}`,
     ]);
 
@@ -853,7 +867,9 @@
 
     return h('div', [
       serviceName,
-      h('div', { class: 'bg-[#F5F7FA] px-[16px] py-[12px] text-[14px] leading-[22px]' }, [description]),
+      h('div', { class: 'bkms-bg-page rounded-bkms-card px-[16px] py-[12px] text-[14px] leading-[22px]' }, [
+        description,
+      ]),
     ]);
   }
 
@@ -871,7 +887,7 @@
 
   /** 删除分支 2 弹窗内容：提示重新部署已关联环境后才能删除配置。 */
   function renderRedeployBlockingInfoBoxContent(row: PolarisConfigOutputObj, redeployBlockingEnvs: DeployedEnv[]) {
-    return h('div', { class: 'text-[14px] leading-[22px] text-[#4D4F56]' }, [
+    return h('div', { class: 'text-[14px] leading-[22px] bkms-text-body' }, [
       h('div', { class: 'mb-[24px]' }, [
         t('北极星 '),
         h('span', { class: 'font-bold' }, row.polarisName || '--'),
@@ -884,15 +900,22 @@
   /** 渲染删除弹窗中的环境列表，可按弹窗类型控制是否展示去部署入口。 */
   function renderRedeployEnvTable(envs: DeployedEnv[], options: { showDeployAction?: boolean } = {}) {
     const { showDeployAction = true } = options;
-    return h('div', { class: 'overflow-hidden rounded-[2px] border border-[#EAEBF0]' }, [
-      h('div', { class: 'flex h-[32px] items-center bg-[#EAEBF0] px-[16px] text-[14px] text-[#313238]' }, [
-        t('需要重新部署的 {0} 个环境', [envs.length]),
-      ]),
+    return h('div', { class: 'overflow-hidden rounded-bkms-base border bkms-line-light' }, [
+      h(
+        'div',
+        {
+          class: 'flex h-[32px] items-center bg-bkms-neutral-6 px-[16px] text-[14px] bkms-text-title',
+        },
+        [t('需要重新部署的 {0} 个环境', [envs.length])],
+      ),
       ...envs.map((env, index) =>
         h(
           'div',
           {
-            class: ['flex h-[36px] items-center px-[16px] text-[12px]', index % 2 === 1 ? 'bg-[#FAFBFD]' : 'bg-[#fff]'],
+            class: [
+              'flex h-[36px] items-center px-[16px] text-[12px]',
+              index % 2 === 1 ? 'bkms-bg-subtle' : 'bkms-bg-card',
+            ],
           },
           [
             h('span', { class: 'truncate' }, env.displayName),
@@ -971,23 +994,32 @@
     });
   }
 
-  // 监听 searchValue 变化，触发前端筛选
   watch(
     searchValue,
     () => {
-      handleFilterList();
+      pagination.value.current = 1;
     },
     { deep: true },
+  );
+
+  watch(
+    list,
+    newList => {
+      pagination.value.count = newList.length;
+      const maxPage = Math.max(1, Math.ceil(newList.length / pagination.value.limit));
+      if (pagination.value.current > maxPage) {
+        pagination.value.current = maxPage;
+      }
+    },
+    { immediate: true },
   );
 
   watch(
     () => appDetailStore.appID,
     async val => {
       originalList.value = [];
-      list.value = [];
       deployingEnvNames.value = [];
-      pagination.value.count = 0;
-      pagination.value.current = 1;
+      handleClearFilters();
 
       if (val) {
         await Promise.all([handleFetchList(), handleFetchDeployingEnvNames(), getAppEnvList(val)]);
@@ -1003,9 +1035,10 @@
   .view-solutions-message {
     .overview {
       align-items: center !important;
+
       .describe {
-        max-width: 600px !important;
         width: 600px !important;
+        max-width: 600px !important;
       }
     }
   }

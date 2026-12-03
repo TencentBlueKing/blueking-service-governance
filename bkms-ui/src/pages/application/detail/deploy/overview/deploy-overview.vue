@@ -37,7 +37,7 @@
             width="100%"
           />
         </div>
-        <div class="rounded-[2px] bg-white p-[16px]">
+        <div class="rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
           <div class="mb-[16px] flex justify-end"><Layout.shape :width="560" /></div>
           <Layout.table />
         </div>
@@ -45,7 +45,7 @@
 
       <!-- 顶部操作栏：环境类型是总览表格的一级筛选，部署按钮复用部署管理现有侧栏。 -->
       <div
-        class="mb-[16px] flex shrink-0 items-center justify-between gap-[16px] bg-[#EAEBF0] px-[12px] py-[8px] shadow-[0_2px_4px_0_#0000001a]"
+        class="mb-[16px] flex shrink-0 items-center justify-between gap-[16px] bkms-filter-bar px-[12px] py-[8px] shadow-[0_2px_4px_0_var(--bkms-shadow-hover)]"
       >
         <Radio.Group
           v-model="globalTypeFilter"
@@ -61,8 +61,8 @@
               {{ option.label }}
               <span
                 :class="[
-                  'ml-[4px] h-[16px] rounded-[8px] px-[6px] leading-[16px]',
-                  option.value === globalTypeFilter ? 'bg-[#E1ECFF] text-[#3A84FF]' : 'bg-white',
+                  'ml-[4px] h-[16px] rounded-bkms-base px-[6px] leading-[16px]',
+                  option.value === globalTypeFilter ? 'bkms-bg-active bkms-text-brand' : 'bkms-bg-card',
                 ]"
               >
                 {{ option.count }}
@@ -73,7 +73,7 @@
         <div class="flex items-center gap-[8px]">
           <Button
             v-bk-tooltips="$t('刷新')"
-            class="!min-w-[32px] !px-0 bg-[#fff]"
+            class="!min-w-[32px] !px-0 bkms-bg-card"
             @click="handleRefresh"
           >
             <i
@@ -85,10 +85,13 @@
           </Button>
           <Button
             v-if="canAddDeploy"
-            class="bg-[#fff]"
+            class="bkms-bg-card"
             @click="emit('create-feature-env')"
           >
-            <Plus class="text-[18px]" />
+            <Plus
+              :height="24"
+              :width="24"
+            />
             {{ $t('新建环境') }}
           </Button>
           <Button
@@ -107,14 +110,14 @@
           v-for="stat in stats"
           :key="stat.key"
           :class="[
-            'flex min-w-0 cursor-pointer items-center justify-between gap-[12px] rounded-[2px] bg-white px-[16px] py-[12px] text-left shadow-[0_2px_4px_0_#1919290d] hover:shadow-[0_2px_8px_0_#1919291f]',
-            activeStat === stat.key ? '!bg-[#E1ECFF] outline outline-[1px] outline-[#3A84FF]' : '',
+            'flex min-w-0 cursor-pointer items-center justify-between gap-[12px] rounded-bkms-card bkms-bg-card px-[16px] py-[12px] text-left shadow-[0_2px_4px_0_var(--bkms-shadow-card)] hover:shadow-[0_2px_8px_0_var(--bkms-shadow-hover)]',
+            activeStat === stat.key ? '!bkms-bg-active outline outline-[1px] outline-bkms-brand-2' : '',
           ]"
           type="button"
           @click="handleStatClick(stat.key)"
         >
           <div class="flex min-w-0 flex-col gap-[4px]">
-            <span class="text-[12px] text-[#979BA5]">{{ stat.label }}</span>
+            <span class="text-[12px] bkms-text-secondary">{{ stat.label }}</span>
             <div class="flex items-baseline gap-[8px]">
               <span
                 class="text-[24px] font-bold leading-[28px]"
@@ -124,14 +127,14 @@
               </span>
               <span
                 v-if="stat.desc"
-                class="truncate text-[12px] text-[#979BA5]"
+                class="truncate text-[12px] bkms-text-secondary"
               >
                 {{ stat.desc }}
               </span>
             </div>
           </div>
           <span
-            class="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full"
+            class="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-bkms-full"
             :style="{ backgroundColor: stat.iconBg, color: stat.iconColor }"
           >
             <StatIcon :name="stat.key" />
@@ -140,11 +143,13 @@
       </div>
 
       <!-- 表格容器占满剩余高度，仅表格内容滚动，顶部筛选与分页保持可见。 -->
-      <div class="flex min-h-0 flex-1 flex-col rounded-[2px] bg-white p-[16px] shadow-[0_2px_4px_0_#1919290d]">
+      <div
+        class="flex min-h-0 flex-1 flex-col rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
+      >
         <div class="mb-[16px] flex shrink-0 justify-end">
           <SearchSelect
             v-model="searchValue"
-            class="relative z-[100] w-[560px] shrink-0 bg-white"
+            class="relative z-[100] w-[560px] shrink-0 bkms-bg-card"
             :data="searchData"
             :placeholder="createPlaceholder({ type: 'searchSelect', labels: ['环境名称', '部署状态', '资源规格'] })"
             unique-select
@@ -190,18 +195,18 @@
             >
               <template #default="{ row }: { row: DeployOverviewRow }">
                 <div class="flex items-center gap-[4px]">
-                  <span class="truncate text-[#3A84FF] hover:text-[#699DF4]">
+                  <span class="truncate bkms-text-brand hover:text-bkms-brand-3">
                     {{ row.displayName }}
                   </span>
                   <Tag
                     v-if="row.isFeature"
-                    class="shrink-0 bg-[#E2F5F7] text-[#3A9EAA]"
+                    class="shrink-0 bg-bkms-cyan-6 text-bkms-cyan-2"
                     size="small"
                   >
                     {{ $t('特性') }}
                   </Tag>
                 </div>
-                <div class="text-[#979BA5]">{{ row.name }}</div>
+                <div class="bkms-text-secondary">{{ row.name }}</div>
               </template>
             </TableColumn>
             <TableColumn
@@ -234,7 +239,7 @@
                     :icon="getRowStatusDisplay(row).icon"
                     :size="12"
                   />
-                  <span class="text-[#4D4F56]">{{ getRowStatusDisplay(row).text || '--' }}</span>
+                  <span class="bkms-text-body">{{ getRowStatusDisplay(row).text || '--' }}</span>
                 </div>
               </template>
             </TableColumn>
@@ -245,11 +250,11 @@
             >
               <template #default="{ row }: { row: DeployOverviewRow }">
                 <div class="flex items-center">
-                  <span class="text-[#313238]">{{ row.runningCount ?? '--' }}</span>
-                  <span class="mx-[4px] text-[#DCDEE5]">/</span>
-                  <span class="text-[#313238]">{{ row.desiredCount ?? '--' }}</span>
-                  <span class="mx-[4px] text-[#DCDEE5]">/</span>
-                  <span :class="row.abnormalCount ? 'text-[#EA3636]' : 'text-[#979BA5]'">
+                  <span class="bkms-text-title">{{ row.runningCount ?? '--' }}</span>
+                  <span class="mx-[4px] text-bkms-neutral-5">/</span>
+                  <span class="bkms-text-title">{{ row.desiredCount ?? '--' }}</span>
+                  <span class="mx-[4px] text-bkms-neutral-5">/</span>
+                  <span :class="row.abnormalCount ? 'text-bkms-danger-2' : 'bkms-text-secondary'">
                     {{ row.abnormalCount ?? '--' }}
                   </span>
                   <!-- 未配置不显示；已关闭显示中性标签；已启用复用 GPA 状态标签。 -->
@@ -296,7 +301,9 @@
                   v-if="getResourceText(row)"
                   placement="top"
                 >
-                  <span class="cursor-default border-b border-dashed border-[#979BA5]">{{ getResourceText(row) }}</span>
+                  <span class="cursor-default border-b border-dashed border-b-bkms-neutral-3">{{
+                    getResourceText(row)
+                  }}</span>
                   <template #content>
                     <div
                       v-for="line in getResourceTips(row)"
@@ -327,10 +334,10 @@
             >
               <template #default="{ row }: { row: DeployOverviewRow }">
                 <div v-if="row.clusterName || row.clusterID">
-                  <div class="truncate text-[#313238]">{{ row.clusterName || row.clusterID }}</div>
+                  <div class="truncate bkms-text-title">{{ row.clusterName || row.clusterID }}</div>
                   <div
                     v-if="row.clusterName && row.clusterID"
-                    class="truncate text-[#979BA5]"
+                    class="truncate bkms-text-secondary"
                   >
                     {{ row.clusterID }}
                   </div>

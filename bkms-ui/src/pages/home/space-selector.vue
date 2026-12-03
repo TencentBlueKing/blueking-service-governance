@@ -30,16 +30,16 @@
       @toggle="isSpacePopoverShow = !isSpacePopoverShow"
     >
       <template #trigger>
-        <span class="flex items-center text-[#eaebf0] text-[14px] cursor-pointer">
+        <span class="flex items-center text-bkms-neutral-6 text-[14px] cursor-pointer">
           <Loading
             class="mr-[5px]"
-            color="#182132"
+            color="var(--bkms-navy-1)"
             :loading="spaceStore.isLoading"
             :opacity="1"
             size="small"
             theme="default"
           >
-            <span class="text-[#DCDEE5]">{{ spaceName }}</span>
+            <span class="text-bkms-neutral-5">{{ spaceName }}</span>
           </Loading>
           <AngleDownFill :class="['ml-[5px] text-[12px]', isSpacePopoverShow ? '' : 'rotate-180']" />
         </span>
@@ -51,35 +51,15 @@
         :name="`${item.displayName}(${item.id})`"
       />
       <template #extension>
-        <div class="flex w-full items-center">
-          <div
-            class="flex-1 text-center flex cursor-pointer justify-center items-center"
-            @click="handleCreateTeamSpace"
-          >
-            <Plus
-              height="20px"
-              width="20px"
-            />
-            <Button
-              class="!text-[14px]"
-              text
-            >
-              {{ $t('新建') }}
-            </Button>
-          </div>
-          <Divider direction="vertical" />
-          <div
-            class="flex-1 text-center flex cursor-pointer justify-center align-items-center"
-            @click="handleGotoHome"
-          >
-            <i class="bkms-icon bkms-icon-guanlikongjian-3 mr-[5px] mt-[1px]"></i>
-            <Button
-              class="!text-[14px]"
-              text
-              >{{ $t('空间管理') }}</Button
-            >
-          </div>
-        </div>
+        <SelectBottomAction>
+          <SelectBottomActionItem @click="handleCreateTeamSpace">
+            <template #create>{{ $t('新建') }}</template>
+          </SelectBottomActionItem>
+          <SelectBottomActionItem @click="handleGotoHome">
+            <i class="bkms-icon bkms-icon-guanlikongjian-3 text-[14px]"></i>
+            <span>{{ $t('空间管理') }}</span>
+          </SelectBottomActionItem>
+        </SelectBottomAction>
       </template>
     </Select>
     <TeamSpace
@@ -92,8 +72,8 @@
 <script lang="ts" setup>
   import { computed, ref } from 'vue';
 
-  import { Button, Divider, Loading, Select } from 'bkui-vue';
-  import { AngleDownFill, Plus } from 'bkui-vue/lib/icon';
+  import { Loading, Select } from 'bkui-vue';
+  import { AngleDownFill } from 'bkui-vue/lib/icon';
   import { useRoute, useRouter } from 'vue-router';
   import { useSpaceStore } from '~/stores/space';
 
@@ -145,5 +125,3 @@
     });
   }
 </script>
-
-<style lang="postcss" scoped></style>

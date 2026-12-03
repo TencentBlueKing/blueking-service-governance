@@ -1,0 +1,87 @@
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *  http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions
+ * and limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
+
+/*
+ * BKMS 圆角令牌：全库唯一允许出现圆角长度字面量的文件。
+ * 两层结构：档位层定义尺度（hairline/xs/sm/md/lg/xl）与形状（none/full），语义层按组件场景命名并只引用档位层。
+ * 档位名不带像素值：换主题重定义档位即可带动全部语义档，名字不会因改值而撒谎。
+ * 形状档不随主题变化，也不进语义候选池；50% 正圆与 999px 胶囊统一由 full 表达（仅用于正方形/胶囊元素）。
+ * 图形半径（G6 / ECharts / 组件 radius prop）不是 CSS 圆角，不归本文件。
+ */
+:root {
+  /**
+   * @group 档位
+   * @layer scale
+   * @note 圆角尺子，从最细到最圆：hairline 1px、xs 3px、sm 4px、md 6px、lg 8px、xl 20px；none = 直角、full = 正圆/胶囊，这两个是形状不是尺寸，别拿来表达大小。改任一档位值，所有引用它的语义档会一起变。
+   */
+  --bkms-radius-hairline: 1px;
+  --bkms-radius-xs: 3px;
+  --bkms-radius-sm: 4px;
+  --bkms-radius-md: 6px;
+  --bkms-radius-lg: 8px;
+  --bkms-radius-xl: 20px;
+  --bkms-radius-none: 0;
+  --bkms-radius-full: 9999px;
+
+  /* @endgroup */
+
+  /**
+   * @group 圆角语义
+   * @layer semantic
+   * @note 按「页面上这是块什么控件」来挑，不是按数字接近来挑：输入框找 field、按钮找 control、卡片找 card、弹层找 overlay。没有贴切场景才用 base 兜底。各档当前多数落在 md——这是有意的统一提档（对齐 bkms 业务层观感），bkui 原生的 2px/3px 由 generated/bkui/radius.css 逐选择器接管。
+   */
+
+  /**
+   * 兜底档：没有专属场景的圆角都放这——应用切换浮层、默认配置菜单、编辑器底部状态条、侧滑折叠把手、monaco 悬停提示
+   * @note bkui checkbox 是唯一豁免半径 token 的组件，保持库默认 2px，不要在这里补场景
+   */
+  --bkms-radius-base: var(--bkms-radius-md);
+
+  /** 输入类控件外框：搜索框、输入框、下拉选择、级联、日期时间、颜色选择、标签输入，以及环境选择面板下拉处的小三角内弧 */
+  --bkms-radius-field: var(--bkms-radius-md);
+
+  /** 小标签：端口配置里的环境名标记，以及 bk-tag 一类的小元素（全文件唯一的 4px 档）。搜索框里的已选条件和选择器外框走 field，不进这一档 */
+  --bkms-radius-tag: var(--bkms-radius-sm);
+
+  /** 1px 窄条：告警记录的级别色标（4×14 竖条）、竖分隔线这类细长元素 */
+  --bkms-radius-indicator: var(--bkms-radius-hairline);
+
+  /** 全站滚动条滑块：main.css 统一定义的那根，滚动容器里才可见 */
+  --bkms-radius-scroll: var(--bkms-radius-sm);
+
+  /** 可点的方角控件：主按钮、分页、分段选择、折叠面板标题、顶部导航链接、表格行内图标按钮 */
+  --bkms-radius-control: var(--bkms-radius-md);
+
+  /** 面状容器：部署配置的卡片与新增虚线框、侧滑栏里的分组标题条、端口配置左右分栏、应用详情章节标题、上传拖拽区 */
+  --bkms-radius-card: var(--bkms-radius-md);
+
+  /** 大图标卡：80×80 左右的应用/组件图标容器（空态页 logo） */
+  --bkms-radius-tile: var(--bkms-radius-xl);
+
+  /** 浮层外框：下拉面板、环境选择器、气泡卡片、弹窗、侧滑面板、Message/Notify 提示 */
+  --bkms-radius-overlay: var(--bkms-radius-md);
+
+  /** 标签页：卡片式 tab 头，以及 bkui tab 的「方块」角标（has-num-square）；
+      胶囊 Tab 的「椭圆」角标走形状档 full，不进这一档 */
+  --bkms-radius-tab: var(--bkms-radius-md);
+
+  /** 侧边导航的单个菜单项（选中态那块底色） */
+  --bkms-radius-menu: var(--bkms-radius-md);
+
+  /* @endgroup */
+}

@@ -21,15 +21,15 @@
     <template v-if="!isShow">
       <div class="flex-1 font-mono tracking-wider">{{ placeholder }}</div>
       <Eye
-        class="ml-[4px] cursor-pointer hover:text-[#3A84FF]"
+        class="ml-[4px] cursor-pointer hover:bkms-text-brand"
         :fill="iconFill"
         @click="handleToggle"
       />
     </template>
     <template v-else>
-      <span class="text-[#313238]">{{ value || emptyValuePlaceholder }}</span>
+      <span class="bkms-text-title">{{ value || emptyValuePlaceholder }}</span>
       <Unvisible
-        class="ml-[4px] cursor-pointer hover:text-[#3A84FF]"
+        class="ml-[4px] cursor-pointer hover:bkms-text-brand"
         :fill="iconFill"
         @click="handleToggle"
       />
@@ -54,7 +54,8 @@
     showValue: false,
     placeholder: '********',
     emptyValuePlaceholder: '--',
-    iconFill: '#979BA5',
+    /* 与操作图标规范色一致：Neutral/4，不用遗留 MagicBox 灰 */
+    iconFill: 'var(--bkms-neutral-4)',
   });
   const emit = defineEmits(['toggle']);
 

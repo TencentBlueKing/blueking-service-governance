@@ -402,7 +402,7 @@ var _ = Describe("Usergroup Handler", func() {
 	})
 
 	Describe("error paths", func() {
-		It("returns invalid request when create body is malformed", func() {
+		It("returns invalid argument when create body is malformed", func() {
 			body := map[string]any{
 				"channels": []string{"user"},
 			}
@@ -414,11 +414,11 @@ var _ = Describe("Usergroup Handler", func() {
 			Expect(validateWorkspaceCalls).To(Equal(0))
 			var resp bkerrs.GinErrorOutput
 			Expect(json.Unmarshal(rec.Body.Bytes(), &resp)).To(Succeed())
-			Expect(resp.Error.Code).To(Equal(bkerrs.ErrCodeInvalidRequest))
-			Expect(resp.Error.Message).To(ContainSubstring("bind json request"))
+			Expect(resp.Error.Code).To(Equal(bkerrs.ErrCodeInvalidArgument))
+			Expect(resp.Error.Message).To(Equal("invalid parameter name: failed on required"))
 		})
 
-		It("returns invalid request when group id is malformed", func() {
+		It("returns invalid argument when group id is malformed", func() {
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(
 				rec,
@@ -428,7 +428,7 @@ var _ = Describe("Usergroup Handler", func() {
 			Expect(rec.Code).To(Equal(http.StatusBadRequest))
 			var resp bkerrs.GinErrorOutput
 			Expect(json.Unmarshal(rec.Body.Bytes(), &resp)).To(Succeed())
-			Expect(resp.Error.Code).To(Equal(bkerrs.ErrCodeInvalidRequest))
+			Expect(resp.Error.Code).To(Equal(bkerrs.ErrCodeInvalidArgument))
 			Expect(resp.Error.Message).To(ContainSubstring("bind uri request"))
 		})
 

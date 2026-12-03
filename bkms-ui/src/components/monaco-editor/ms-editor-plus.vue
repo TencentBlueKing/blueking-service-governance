@@ -25,7 +25,8 @@
     <ResizeLayout
       ref="resizeLayoutRef"
       :auto-minimize="true"
-      class="h-full w-full border-none"
+      :border="false"
+      class="h-full w-full"
       :collapsible="true"
       :disabled="!editorErr.length"
       :initial-divide="rememberedHeight"
@@ -44,7 +45,7 @@
         <div class="relative h-full">
           <EditorStatus :message="editorErr" />
           <Error
-            class="absolute top-[8px] right-[8px] cursor-pointer text-[#979BA5] hover:text-[#C4C6CC]"
+            class="absolute top-[8px] right-[8px] cursor-pointer bkms-text-secondary hover:text-bkms-navy-5"
             :height="18"
             :width="18"
             @click="isCollapsed = true"
@@ -198,37 +199,37 @@
 <style lang="postcss" scoped>
   :deep(.bk-resize-layout) {
     .bk-resize-layout-aside {
-      border-top: 6px;
-      margin-top: -1px;
       position: relative;
+      margin-top: -1px;
+      border-top: 6px;
 
       .bk-resize-trigger {
-        background-color: #2e2e2e !important;
+        background-color: var(--bkms-neutral-1) !important;
 
         &::before {
+          position: absolute;
           width: 4px;
           height: 5px;
           content: '';
-          background-color: #b34747;
-          position: absolute;
+          background-color: var(--bkms-danger-2);
         }
 
         &::after {
           position: absolute;
-          width: 2px;
-          height: 2px;
-          color: #c4c6cc;
-          background: #c4c6cc;
-          content: '';
-          box-shadow:
-            0 4px 0 0 #c4c6cc,
-            0 8px 0 0 #c4c6cc,
-            0 -4px 0 0 #c4c6cc,
-            0 -8px 0 0 #c4c6cc;
           top: 4px;
           left: 50%;
-          transform: translate3d(-50%, 0, 0) rotate(90deg);
           z-index: 1;
+          width: 2px;
+          height: 2px;
+          color: var(--bkms-neutral-4);
+          content: '';
+          background: var(--bkms-neutral-4);
+          box-shadow:
+            0 4px 0 0 var(--bkms-neutral-4),
+            0 8px 0 0 var(--bkms-neutral-4),
+            0 -4px 0 0 var(--bkms-neutral-4),
+            0 -8px 0 0 var(--bkms-neutral-4);
+          transform: translate3d(-50%, 0, 0) rotate(90deg);
         }
       }
 
@@ -255,18 +256,18 @@
       }
 
       .bk-resize-collapse {
-        background-color: #4d4f56;
-        display: inline-flex !important;
         bottom: calc(100% - 1px);
+        display: inline-flex !important;
+        background-color: var(--bkms-neutral-2);
 
         &:hover {
-          background-color: #3a84ff;
+          background-color: var(--bkms-brand-2);
         }
       }
     }
   }
 
   :deep(.monaco-editor) {
-    outline-color: #1e1e1e;
+    outline-color: var(--bkms-neutral-1);
   }
 </style>

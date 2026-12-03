@@ -25,14 +25,39 @@
     <Form.FormItem
       :label="$t('实例数')"
       property="replicas"
-      required
+      :required="!isAutoScaleEnabled"
     >
+      <div
+        v-if="isAutoScaleEnabled"
+        class="flex h-[32px] cursor-not-allowed items-center gap-[6px] rounded-bkms-field border border-solid bkms-line-default bkms-bg-page px-[8px] bkms-text-body"
+      >
+        <span>{{ autoScaleReplicasText }}</span>
+        <AutoScaleTag
+          :enabled="isAutoScaleEnabled"
+          :status="autoScaleConfig?.status"
+        />
+      </div>
       <Input
+        v-else
         v-model.number="formModel.replicas"
+        :disabled="replicasLocked || autoScaleLoading"
         :min="1"
         :precision="0"
         type="number"
       />
+      <div
+        v-if="isAutoScaleEnabled"
+        class="mt-[4px] text-[12px] leading-[18px] bkms-text-secondary"
+      >
+        {{ $t('当前环境已开启自动扩缩容，部署时不能修改实例数。如需调整，请在「扩缩容」中修改。') }}
+      </div>
+      <!-- 分批更新与修改实例数互斥：已选择分批时锁定实例数，并说明如何调整 -->
+      <div
+        v-else-if="replicasLockedHint"
+        class="mt-[4px] text-[12px] leading-[20px] bkms-text-secondary"
+      >
+        {{ replicasLockedHint }}
+      </div>
     </Form.FormItem>
 
     <Form.FormItem
@@ -105,9 +130,12 @@
       :existing-names="existingStrategyNames"
       :hint-text="strategyHintText"
       :loading="strategyLoading"
+      :locked-hint="lockedStrategyHint"
       :options="strategyOptions"
       :release-mode="formModel.releaseMode"
       :selected-strategy="selectedStrategy"
+      :strategy-locked="strategyLocked"
+      :unavailable-hint="lockedStrategyUnavailableHint"
       @cloned="refreshReleaseStrategies"
       @created="handleStrategyCreated"
       @update:release-mode="handleChangeReleaseMode"
@@ -130,6 +158,7 @@
     :mismatches="federationMismatches"
     :missing-required-cluster-addons="missingRequiredClusterAddons"
     :undefined-vars="undefinedVars"
+    :unsupported-components="unsupportedComponents"
     @cancel="cancelDeploy"
     @go-modify="cancelDeploy"
     @still-deploy="continueDeploy"
@@ -145,8 +174,10 @@
   import { isAppModelAppType } from '~/composables/app-type';
   import { useAppRepoRefSelect } from '~/composables/use-app-repo-ref-select';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
+  import { useGPAConfigPolling } from '~/composables/use-gpa-config-polling';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { useRecommendTag } from '~/composables/use-recommend-tag';
+  import AutoScaleTag from '~/pages/application/detail/components/auto-scale-tag.vue';
   import { useAppDetail } from '~/stores/app-detail';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
 
@@ -165,6 +196,8 @@
 
   const props = withDefaults(
     defineProps<{
+      /** 抽屉打开时加载目标环境的自动扩缩容配置。 */
+      active?: boolean;
       effectiveReplicas?: number; // 当前生效的实例数，用于重置表单时回填
       envName?: string;
       envType?: string;
@@ -177,6 +210,7 @@
       useProvidedEnv?: boolean;
     }>(),
     {
+      active: true,
       precheckBeforeSubmit: true,
     },
   );
@@ -190,12 +224,15 @@
     federationMismatches,
     isShowPrecheckDialog,
     missingRequiredClusterAddons,
+    unsupportedComponents,
     precheck,
     precheckEnvName,
     precheckEnvId,
     undefinedVars,
   } = useDeployPrecheck();
 
+  // branchSelectRef 必须解构出来：模板里的 ref="branchSelectRef" 只在存在同名顶层绑定时才会写回，
+  // 否则 prepare / reset / dismissIfOutside 全部因 ?. 静默失效（默认分支预选、下拉清理都不生效）。
   const { workspaceId, repoAlias, branchSelectRef, prepareBranchAfterMount } = useAppRepoRefSelect(
     () => appDetailStore.appDetail?.buildConfig?.repoBuildConfig?.repoAlias || '',
   );
@@ -233,6 +270,21 @@
   // 是否为生产环境：props 优先，否则按 envType 判断
   const isProdEnv = computed(() => props.isProdEnv ?? envType.value === 'production');
 
+  const {
+    config: autoScaleConfig,
+    enabled: isAutoScaleEnabled,
+    isLoading: autoScaleLoading,
+  } = useGPAConfigPolling({
+    active: () => props.active,
+    appID: () => appDetailStore.appID,
+    envName: () => envName.value,
+  });
+  const autoScaleReplicasText = computed(() => {
+    const { minReplicas, maxReplicas } = autoScaleConfig.value || {};
+    if (typeof minReplicas !== 'number' || typeof maxReplicas !== 'number') return '--';
+    return `${minReplicas} ～ ${maxReplicas}`;
+  });
+
   // 推荐镜像 Tag：源码构建模式下自动推荐
   const { getDefaultBranch, fetchRecommendTag } = useRecommendTag(
     () => ({ revisionType: formModel.revisionType, revision: formModel.revision }),
@@ -258,15 +310,24 @@
     existingStrategyNames,
     handleChangeReleaseMode,
     handleStrategyCreated,
+    lockedStrategyHint,
+    lockedStrategyUnavailableHint,
     releasePreview,
     // 查看抽屉里克隆为空间策略成功后刷新列表，成功提示由查看抽屉展示
     refresh: refreshReleaseStrategies,
+    refreshEligibility,
+    replicasLocked,
+    replicasLockedHint,
     resetToAllInstances,
     selectedStrategy,
     strategyHintText,
     strategyLoading,
+    strategyLocked,
     strategyOptions,
   } = useReleaseStrategy({
+    currentReplicas: () => props.effectiveReplicas,
+    // 自动扩缩容时请求省略副本数，隐藏的表单旧值不能拦截分批发布
+    replicasManagedByRequest: () => !isAutoScaleEnabled.value,
     envName,
     isAppModelApp: () => isAppModelAppType(appDetailStore.appType),
     isFederationEnv: () => Boolean(props.isFederationEnv),
@@ -315,7 +376,7 @@
       appID: appDetailStore.appID,
       envName: targetEnv.name,
       imageTag: formModel.imageTag,
-      replicas: Number(formModel.replicas),
+      ...(!isAutoScaleEnabled.value ? { replicas: Number(formModel.replicas) } : {}),
     };
     if (imageSource.value === 'image') {
       // 仅镜像直连部署 + 分批发布 + 已选策略时透传发布策略；构建部署接口无该字段。
@@ -370,6 +431,8 @@
   // 提交部署：内部完成校验、部署和脏标记清理
   async function submit(targetEnv: EnvOutput): Promise<DeploySubmitResult> {
     const releaseMode = formModel.releaseMode;
+    // 配置还在加载时不提交，避免尚未确认开启就带上副本数。
+    if (autoScaleLoading.value) return { ok: false, releaseMode, submitted: false };
     const valid = await validate();
     if (!valid) return { ok: false, releaseMode, submitted: false };
 
@@ -397,6 +460,8 @@
   // 暴露业务级方法供父组件调用
   defineExpose({
     confirmLeave,
+    // 侧栏复用不重挂组件，打开 / 切环境时由父组件触发重跑资格检查（含未结束分批发布）
+    refreshEligibility,
     reset,
     submit,
     validate,

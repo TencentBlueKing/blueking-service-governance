@@ -21,6 +21,7 @@ import bkui from 'bkui-vue';
 import type { UserModule } from '~/types';
 
 import 'bkui-vue/dist/style.variable.css';
+import '~/styles/theme/variables.css';
 
 // Setup BKUI
 export const install: UserModule = ({ app }) => {

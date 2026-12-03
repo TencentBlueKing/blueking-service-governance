@@ -135,6 +135,10 @@ type CreateFeatureEnvInput struct {
 	SourceEnvID string `json:"sourceEnvID" binding:"required,mongodb"`
 	// 是否复制来源环境的环境变量；未传时不复制
 	CopyEnvVars bool `json:"copyEnvVars"`
+	// 命名空间类型：independent 新建独立的命名空间；shared 复用来源环境的命名空间，
+	// 仅支持 AppModel 应用且不能使用组件，资源名会带上平台生成的 resPrefix 前缀。
+	// 不传时默认为 independent，兼容存量调用
+	NsType bkmsenv.NsType `json:"nsType" binding:"omitempty,oneof=independent shared" enums:"independent,shared"`
 }
 
 // CreateFeatureEnvOutput is the JSON response for creating a feature environment.
@@ -164,6 +168,9 @@ type EnvClusterOutput struct {
 	ProjectCode string `json:"projectCode"`
 	// 是否为 BCS 联邦 Host 集群
 	IsFederation bool `json:"isFederation"`
+	// 是否为共享集群。仅在由空间接入集群时，由环境列表接口按空间的集群接入记录返回，其余情况为 false。
+	// 空间的集群 Token 不能在共享集群上新建命名空间，特性环境只能沿用来源环境的命名空间
+	IsShared bool `json:"isShared"`
 }
 
 // EnvOutput is the JSON representation of an environment.
@@ -194,11 +201,27 @@ type EnvOutput struct {
 	OwnerAppID string `json:"ownerAppID,omitempty"`
 	// 特性环境来源环境 ID，仅特性环境返回
 	SourceEnvID string `json:"sourceEnvID,omitempty"`
+	// 命名空间共享信息，仅与其他环境共用命名空间时返回
+	NsSharing *EnvNsSharingOutput `json:"nsSharing,omitempty"`
+	// 环境所在集群使用的北极星接入点 ID：未开启空间自建接入点时固定为 platform；开启后为集群绑定的接入点 ID，未绑定则为空
+	PolarisAccessPointID string `json:"polarisAccessPointID"`
 }
 
-// FromModel fills output fields from an environment model.
-func (o *EnvOutput) FromModel(env envmodel.Environment) *EnvOutput {
+// EnvNsSharingOutput is the JSON representation of an environment's namespace sharing configuration.
+type EnvNsSharingOutput struct {
+	// 资源名前缀，用于区分同一命名空间内不同环境的资源
+	ResPrefix string `json:"resPrefix"`
+}
+
+// FromModel fills output fields from an environment model and the polaris access point of its cluster.
+func (o *EnvOutput) FromModel(env envmodel.Environment, polarisAccessPointID string) *EnvOutput {
 	sourceEnvID := lo.Ternary(env.SourceEnvID.IsZero(), "", env.SourceEnvID.Hex())
+	var nsSharing *EnvNsSharingOutput
+	if env.SharesNamespace() {
+		nsSharing = &EnvNsSharingOutput{
+			ResPrefix: env.NsSharing.ResPrefix,
+		}
+	}
 
 	*o = EnvOutput{
 		ID:          env.ID.Hex(),
@@ -221,6 +244,9 @@ func (o *EnvOutput) FromModel(env envmodel.Environment) *EnvOutput {
 		Kind:        string(env.GetKind()),
 		OwnerAppID:  env.OwnerAppID,
 		SourceEnvID: sourceEnvID,
+		NsSharing:   nsSharing,
+
+		PolarisAccessPointID: polarisAccessPointID,
 	}
 	return o
 }
@@ -234,8 +260,8 @@ type ListEnvsOutput struct {
 
 // FeatureEnvSourceOutput is the JSON representation of a feature env's source environment.
 //
-// The source environment may be deleted independently. In that case, ID remains
-// available for audit purposes while IsDeleted tells clients to render a clear fallback.
+// Deleting a source environment while feature environments exist is rejected by EnvService.Delete;
+// IsDeleted is kept as a defensive fallback for historic or orphaned records.
 type FeatureEnvSourceOutput struct {
 	// 来源环境 ID
 	ID string `json:"id"`
@@ -412,12 +438,16 @@ type EnvDetailOutput struct {
 	Description string `json:"description"`
 	// 当前环境已部署应用及其部署状态
 	AppDeployStatuses []*EnvAppDeployStatusOutput `json:"appDeployStatuses"`
+	// 环境所在集群使用的北极星接入点 ID：未开启空间自建接入点时固定为 platform；开启后为集群绑定的接入点 ID，未绑定则为空
+	PolarisAccessPointID string `json:"polarisAccessPointID"`
 }
 
-// FromModel fills output fields from an environment model and its deploy statuses.
+// FromModel fills output fields from an environment model, its deploy statuses
+// and the polaris access point of its cluster.
 func (o *EnvDetailOutput) FromModel(
 	env envmodel.Environment,
 	deployStatuses []status.AppDeployStatus,
+	polarisAccessPointID string,
 ) *EnvDetailOutput {
 	*o = EnvDetailOutput{
 		ID:          env.ID.Hex(),
@@ -449,6 +479,7 @@ func (o *EnvDetailOutput) FromModel(
 				}
 			},
 		),
+		PolarisAccessPointID: polarisAccessPointID,
 	}
 	return o
 }

@@ -18,6 +18,11 @@ overrides:
   prettier: 3.9.6
   qs: 6.15.3
 
+patchedDependencies:
+  bkui-vue@2.0.2-beta.97:
+    hash: b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b
+    path: patches/bkui-vue@2.0.2-beta.97.patch
+
 importers:
 
   .:
@@ -25,15 +30,21 @@ importers:
       '@antv/g6':
         specifier: 5.0.50
         version: 5.0.50(workerize-loader@2.0.2(webpack@5.105.4(esbuild@0.20.2)))
+      '@blueking/bk-user-display-name':
+        specifier: 1.0.3-beta.3
+        version: 1.0.3-beta.3
       '@blueking/bk-user-selector':
         specifier: ^0.1.9
         version: 0.1.9(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
       '@blueking/date-picker':
         specifier: ^3.0.7
-        version: 3.0.7(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(dayjs@1.11.19)(vue@3.5.24(typescript@5.9.3))
+        version: 3.0.7(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(dayjs@1.11.19)(vue@3.5.24(typescript@5.9.3))
       '@blueking/ediatable':
         specifier: 0.0.1-beta.32
         version: 0.0.1-beta.32(vue@3.5.24(typescript@5.9.3))
+      '@blueking/login-userinfo':
+        specifier: ^0.0.21
+        version: 0.0.21(vue@3.5.24(typescript@5.9.3))
       '@blueking/monitor-vue3-components':
         specifier: 1.0.7-beta.1
         version: 1.0.7-beta.1(@blueking/bkui-library@0.0.0-beta.6)(@lezer/highlight@1.2.3)(@lezer/lr@1.4.10)(highlight.js@11.5.0)(typescript@5.9.3)
@@ -45,7 +56,7 @@ importers:
         version: 1.0.5
       '@blueking/table':
         specifier: 0.0.1-beta.42
-        version: 0.0.1-beta.42(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(tippy.js@6.3.7)(vue@3.5.24(typescript@5.9.3))
+        version: 0.0.1-beta.42(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(tippy.js@6.3.7)(vue@3.5.24(typescript@5.9.3))
       '@blueking/task-log':
         specifier: 0.0.14
         version: 0.0.14(tsx@4.20.6)(vue@3.5.24(typescript@5.9.3))(yaml@2.8.1)
@@ -63,7 +74,7 @@ importers:
         version: 2.0.0(vue@3.5.24(typescript@5.9.3))
       bkui-vue:
         specifier: 2.0.2-beta.97
-        version: 2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
+        version: 2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
       dayjs:
         specifier: ^1.11.13
         version: 1.11.19
@@ -122,6 +133,9 @@ importers:
       '@blueking/bkui-lint':
         specifier: 0.1.8
         version: 0.1.8(@babel/core@7.28.5)(@types/eslint@9.6.1)(@typescript-eslint/parser@8.61.0(eslint@9.39.1(jiti@1.21.7))(typescript@5.9.3))(jiti@1.21.7)(postcss@8.5.6)(vue-eslint-parser@10.4.1(eslint@9.39.1(jiti@1.21.7)))
+      '@eslint/css':
+        specifier: ^2.0.1
+        version: 2.0.1
       '@intlify/unplugin-vue-i18n':
         specifier: ^4.0.0
         version: 4.0.0(rollup@4.60.4)(vue-i18n@11.1.12(vue@3.5.24(typescript@5.9.3)))
@@ -155,6 +169,9 @@ importers:
       '@vue/test-utils':
         specifier: ^2.4.6
         version: 2.4.6
+      eslint:
+        specifier: ^9.39.1
+        version: 9.39.1(jiti@1.21.7)
       http-server:
         specifier: ^14.1.1
         version: 14.1.1
@@ -173,6 +190,9 @@ importers:
       pnpm:
         specifier: ^10.33.4
         version: 10.33.4
+      postcss:
+        specifier: ^8.5.6
+        version: 8.5.6
       prettier:
         specifier: 3.9.6
         version: 3.9.6
@@ -182,6 +202,9 @@ importers:
       rollup:
         specifier: ^4.60.4
         version: 4.60.4
+      stylelint:
+        specifier: ^16.25.0
+        version: 16.25.0(typescript@5.9.3)
       taze:
         specifier: ^0.13.8
         version: 0.13.9
@@ -549,6 +572,11 @@ packages:
   '@blueking/ediatable@0.0.1-beta.32':
     resolution: {integrity: sha512-GqoPjSwi+eZONsj+0U96kQBY8I7KYZFFkbVeo3P+yJQ+0fFpuoryjqurbtFGXdNlxh7MD28QTR/MgdURuUNF0g==}
     engines: {node: '>=18.16.0'}
+    peerDependencies:
+      vue: ^3
+
+  '@blueking/login-userinfo@0.0.21':
+    resolution: {integrity: sha512-71HixcC4HK2RxMA7FJX/huXY9QHjbItvAfIi9rYDhFv/qMgxTV4J6kZkaqTd6y0beWDWFjvPdYcrYK6kowy/Ng==}
     peerDependencies:
       vue: ^3
 
@@ -951,6 +979,18 @@ packages:
     resolution: {integrity: sha512-yL/sLrpmtDaFEiUj1osRP4TI2MDz1AddJL+jZ7KSqvBuliN4xqYY54IfdN8qD8Toa6g1iloph1fxQNkjOxrrpQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
 
+  '@eslint/core@1.2.1':
+    resolution: {integrity: sha512-MwcE1P+AZ4C6DWlpin/OmOA54mmIZ/+xZuJiQd4SyB29oAJjN30UW9wkKNptW2ctp4cEsvhlLY/CsQ1uoHDloQ==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  '@eslint/css-tree@4.1.2':
+    resolution: {integrity: sha512-rVcxLmwSkEL3aWS3vAgsTRrQHoYE1b0XcgDtKHDJ92XOkyUpcbS/g0tUJKhvCtlEhYzgKBWsgDd+Z/aPhd166w==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
+  '@eslint/css@2.0.1':
+    resolution: {integrity: sha512-1qIQFzuFeTaHF3ewzsj/HUDC9RTDwfBHGWdFvpmOG0R/Tb3Mt+17yltbE10/LK+oglS1fP9+tiG5UzMvWgQY9g==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
+
   '@eslint/eslintrc@3.3.1':
     resolution: {integrity: sha512-gtF186CXhIl1p4pJNGZw8Yc6RlshoePRvE0X91oPGb3vZ8pM3qOS9W9NGPat9LziaBV7XrJWGylNQXkGcnM3IQ==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
@@ -970,6 +1010,10 @@ packages:
   '@eslint/plugin-kit@0.4.1':
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@eslint/plugin-kit@0.7.3':
+    resolution: {integrity: sha512-IkO+/KEUvwbVpiURZg+P7zF74z5Jxe0UgJxVni+RtoHQ6IZieXaO02kmadomap/q+l6bc/jdPGGqTjhuZnuz1Q==}
+    engines: {node: ^20.19.0 || ^22.13.0 || >=24}
 
   '@floating-ui/core@1.7.3':
     resolution: {integrity: sha512-sGnvb5dmrJaKEZ+LDIpguvdX3bDlEllmv4/ClQ9awcmCZrlx5jQyyMWFM5kBI+EyNOCDDiKk8il0zeuX3Zlg/w==}
@@ -1273,6 +1317,7 @@ packages:
     resolution: {integrity: sha512-mcEl6CUT5IAUmQf1m9FYSmVqCJlpQ8r8eyftFUHG8i9OhY7BkBXSUdnLH5DOf0wCOjcP9v/QO93zpmF1SptCCw==}
     cpu: [riscv64]
     os: [linux]
+    libc: [musl]
 
   '@rollup/rollup-linux-s390x-gnu@4.60.4':
     resolution: {integrity: sha512-ynt3JxVd2w2buzoKDWIyiV1pJW93xlQic1THVLXilz429oijRpSHivZAgp65KBu+cMcgf1eVVjdnTLvPxgCuoQ==}
@@ -2954,6 +2999,7 @@ packages:
   eslint@9.39.1:
     resolution: {integrity: sha512-BhHmn2yNOFA9H9JmmIVKJmd288g9hrVRDkdoIgRCRuSySRUHH7r/DI6aAXW9T1WwUuY3DFgrcaqB+deURBLR5g==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+    deprecated: This version is no longer supported. Please see https://eslint.org/version-support for other options.
     hasBin: true
     peerDependencies:
       jiti: '*'
@@ -3381,6 +3427,7 @@ packages:
   image-size@0.5.5:
     resolution: {integrity: sha512-6TDAlDPZxUFCv+fuOkIoXT/V/f3Qbq8e37p+YOiYrUv3v9cc3/6x78VdfPgFVaB9dZYeLUfKgHRebpkm/oP2VQ==}
     engines: {node: '>=0.10.0'}
+    deprecated: Please migrate to image-size@2.x
     hasBin: true
 
   import-fresh@3.3.1:
@@ -3874,6 +3921,9 @@ packages:
 
   mdn-data@2.25.0:
     resolution: {integrity: sha512-T2LPsjgUE/tgMmRXREVmwsux89DwWfNjiynOeXuLd2mX6jphGQ2YE3Ukz7LQ2VOFKiVZU/Ee1GqzHiipZCjymw==}
+
+  mdn-data@2.37.2:
+    resolution: {integrity: sha512-rz9YOBGItdSbe7HcSArUbhiAv4SB/4DKRYg96CSFS2CcIYMbUvBtZlzA1NCbk2AdgbmYwMqwNblLpR441lLeiQ==}
 
   media-typer@0.3.0:
     resolution: {integrity: sha512-dq+qelQ9akHpcOl/gUVRTxVIOkAJ1wR3QAvb4RsVjS8oVoFjDGTc679wJYmUmknUF5HwMLOgb5O+a3KxfWapPQ==}
@@ -6073,17 +6123,17 @@ snapshots:
       - supports-color
       - vue-eslint-parser
 
-  '@blueking/date-picker@3.0.6(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(dayjs@1.11.19)(vue@3.5.24(typescript@5.9.3))':
+  '@blueking/date-picker@3.0.6(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(dayjs@1.11.19)(vue@3.5.24(typescript@5.9.3))':
     dependencies:
       '@blueking/bkui-library': 0.0.0-beta.6
-      bkui-vue: 2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
+      bkui-vue: 2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
       dayjs: 1.11.19
       vue: 3.5.24(typescript@5.9.3)
 
-  '@blueking/date-picker@3.0.7(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(dayjs@1.11.19)(vue@3.5.24(typescript@5.9.3))':
+  '@blueking/date-picker@3.0.7(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(dayjs@1.11.19)(vue@3.5.24(typescript@5.9.3))':
     dependencies:
       '@blueking/bkui-library': 0.0.0-beta.6
-      bkui-vue: 2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
+      bkui-vue: 2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
       dayjs: 1.11.19
       vue: 3.5.24(typescript@5.9.3)
 
@@ -6095,14 +6145,20 @@ snapshots:
     transitivePeerDependencies:
       - '@vue/composition-api'
 
+  '@blueking/login-userinfo@0.0.21(vue@3.5.24(typescript@5.9.3))':
+    dependencies:
+      js-cookie: 3.0.5
+      tippy.js: 6.3.7
+      vue: 3.5.24(typescript@5.9.3)
+
   '@blueking/monitor-vue3-components@1.0.7-beta.1(@blueking/bkui-library@0.0.0-beta.6)(@lezer/highlight@1.2.3)(@lezer/lr@1.4.10)(highlight.js@11.5.0)(typescript@5.9.3)':
     dependencies:
       '@blueking/bk-user-display-name': 1.0.3-beta.3
       '@blueking/bk-user-selector': 0.1.8(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
-      '@blueking/date-picker': 3.0.6(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(dayjs@1.11.19)(vue@3.5.24(typescript@5.9.3))
+      '@blueking/date-picker': 3.0.6(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(dayjs@1.11.19)(vue@3.5.24(typescript@5.9.3))
       '@blueking/tdesign-ui': 0.0.1(vue@3.5.24(typescript@5.9.3))
       '@prometheus-io/lezer-promql': 0.305.0(@lezer/highlight@1.2.3)(@lezer/lr@1.4.10)
-      bkui-vue: 2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
+      bkui-vue: 2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
       dayjs: 1.11.19
       echarts: 5.6.0
       monaco-editor: 0.44.0
@@ -6123,12 +6179,12 @@ snapshots:
     dependencies:
       xss: 1.0.15
 
-  '@blueking/table@0.0.1-beta.42(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(tippy.js@6.3.7)(vue@3.5.24(typescript@5.9.3))':
+  '@blueking/table@0.0.1-beta.42(@blueking/bkui-library@0.0.0-beta.6)(bkui-vue@2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)))(tippy.js@6.3.7)(vue@3.5.24(typescript@5.9.3))':
     dependencies:
       '@blueking/bkui-library': 0.0.0-beta.6
       '@blueking/vxe-table': 4.10.6-beta.6(vue@3.5.24(typescript@5.9.3))
       '@types/lodash': 4.17.20
-      bkui-vue: 2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
+      bkui-vue: 2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3))
       lodash: 4.18.1
       tippy.js: 6.3.7
       vue: 3.5.24(typescript@5.9.3)
@@ -6389,6 +6445,21 @@ snapshots:
     dependencies:
       '@types/json-schema': 7.0.15
 
+  '@eslint/core@1.2.1':
+    dependencies:
+      '@types/json-schema': 7.0.15
+
+  '@eslint/css-tree@4.1.2':
+    dependencies:
+      mdn-data: 2.37.2
+      source-map-js: 1.2.1
+
+  '@eslint/css@2.0.1':
+    dependencies:
+      '@eslint/core': 1.2.1
+      '@eslint/css-tree': 4.1.2
+      '@eslint/plugin-kit': 0.7.3
+
   '@eslint/eslintrc@3.3.1':
     dependencies:
       ajv: 6.12.6
@@ -6412,6 +6483,11 @@ snapshots:
   '@eslint/plugin-kit@0.4.1':
     dependencies:
       '@eslint/core': 0.17.0
+      levn: 0.4.1
+
+  '@eslint/plugin-kit@0.7.3':
+    dependencies:
+      '@eslint/core': 1.2.1
       levn: 0.4.1
 
   '@floating-ui/core@1.7.3':
@@ -7795,7 +7871,7 @@ snapshots:
       vue: 3.5.24(typescript@5.9.3)
       vue-types: 4.1.1(vue@3.5.24(typescript@5.9.3))
 
-  bkui-vue@2.0.2-beta.97(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)):
+  bkui-vue@2.0.2-beta.97(patch_hash=b165870874f975551a37633cbc84b9833534be388dc4726262457780023dc64b)(highlight.js@11.5.0)(vue@3.5.24(typescript@5.9.3)):
     dependencies:
       '@floating-ui/dom': 1.5.4
       '@popperjs/core': 2.11.8
@@ -9771,6 +9847,8 @@ snapshots:
   mdn-data@2.12.2: {}
 
   mdn-data@2.25.0: {}
+
+  mdn-data@2.37.2: {}
 
   media-typer@0.3.0: {}
 

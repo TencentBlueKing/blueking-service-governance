@@ -22,7 +22,10 @@ import {
   formatStrategyOptionLabel,
   isFirstDeployFromLatestStatus,
   resolveCanaryBlockReason,
+  resolveLockedStrategyState,
 } from '~/pages/application/detail/deploy/release-strategy';
+
+import type { BatchOutputObj } from '~/@types/v1/release-strategies';
 
 /** 全部分批发布条件都满足的基线，逐项打开以验证单条规则的拦截效果 */
 function eligible(overrides: Partial<CanaryEligibilityInput> = {}): CanaryEligibilityInput {
@@ -33,6 +36,7 @@ function eligible(overrides: Partial<CanaryEligibilityInput> = {}): CanaryEligib
     isFirstDeploy: false,
     isInplaceRestart: false,
     mainWorkloadKind: 'GameDeployment',
+    replicasChanged: false,
     workloadKindLoading: false,
     ...overrides,
   };
@@ -55,6 +59,8 @@ describe('分批发布准入规则', () => {
     ['主工作负载为 Deployment', { mainWorkloadKind: 'Deployment' }, 'deploymentWorkload'],
     ['原地重启（仅镜像）', { isInplaceRestart: true }, 'inplaceRestart'],
     ['从源码构建部署', { isBuildFromSource: true }, 'buildFromSource'],
+    ['实例数与当前生效值不同', { replicasChanged: true }, 'replicasChanged'],
+    ['锁定策略已删除或已被修改', { lockedStrategyUnavailable: true }, 'lockedStrategyUnavailable'],
   ])('%s 时被拦截', (_name, overrides, reason) => {
     expect(resolveCanaryBlockReason(eligible(overrides as Partial<CanaryEligibilityInput>))).toBe(reason);
   });
@@ -82,6 +88,78 @@ describe('分批发布准入规则', () => {
     expect(resolveCanaryBlockReason(eligible({ isInplaceRestart: true, isBuildFromSource: true }))).toBe(
       'inplaceRestart',
     );
+    // 改实例数是用户可自行修正的临时状态，其他硬性不满足项优先展示
+    expect(resolveCanaryBlockReason(eligible({ replicasChanged: true, isBuildFromSource: true }))).toBe(
+      'buildFromSource',
+    );
+    // 锁定策略不可用时比首次部署更值得先告知用户
+    expect(resolveCanaryBlockReason(eligible({ lockedStrategyUnavailable: true, isFirstDeploy: true }))).toBe(
+      'lockedStrategyUnavailable',
+    );
+  });
+});
+
+describe('未结束分批发布锁定策略的可用性判定', () => {
+  const batches = [
+    { target: '1', pauseMode: 'none', pauseSeconds: 0 },
+    { target: '25%', pauseMode: 'manual', pauseSeconds: 60 },
+  ];
+  const locked = { strategyID: 's1', strategyName: '策略A', batches, rolledBack: false };
+
+  it('无锁定策略时不拦截', () => {
+    expect(resolveLockedStrategyState(null, [], true)).toBe('');
+  });
+
+  it('策略列表尚未加载成功时乐观放行，交给后端兜底校验', () => {
+    expect(resolveLockedStrategyState(locked, [], false)).toBe('usable');
+  });
+
+  it('策略已被删除时返回 deleted', () => {
+    expect(resolveLockedStrategyState(locked, [{ id: 's2', name: '策略B', batches }], true)).toBe('deleted');
+  });
+
+  it('策略仍在但批次被修改时返回 modified（含顺序、暂停方式、暂停时长）', () => {
+    const strategies = (batches: BatchOutputObj[]) => [{ id: 's1', name: '策略A', batches }];
+    expect(
+      resolveLockedStrategyState(
+        locked,
+        strategies([
+          { target: '1', pauseMode: 'none' },
+          { target: '50%', pauseMode: 'manual', pauseSeconds: 60 },
+        ]),
+        true,
+      ),
+    ).toBe('modified');
+    expect(
+      resolveLockedStrategyState(
+        locked,
+        strategies([
+          { target: '1', pauseMode: 'none', pauseSeconds: 30 },
+          { target: '25%', pauseMode: 'manual', pauseSeconds: 60 },
+        ]),
+        true,
+      ),
+    ).toBe('modified');
+    expect(resolveLockedStrategyState(locked, strategies([batches[1], batches[0]]), true)).toBe('modified');
+  });
+
+  it('批次完全一致（字段缺省按 0 / 空串）时返回 usable', () => {
+    expect(
+      resolveLockedStrategyState(
+        locked,
+        [
+          {
+            id: 's1',
+            name: '策略A',
+            batches: [
+              { target: '1', pauseMode: 'none' },
+              { target: '25%', pauseMode: 'manual', pauseSeconds: 60 },
+            ],
+          },
+        ],
+        true,
+      ),
+    ).toBe('usable');
   });
 });
 

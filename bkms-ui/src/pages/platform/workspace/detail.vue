@@ -17,14 +17,14 @@
 -->
 
 <template>
-  <section class="min-h-full bg-[#F5F7FA]">
+  <section class="min-h-full bkms-bg-page">
     <MsHeader
       class="!shadow-none"
       :title="t('空间详情')"
       :trigger-back="handleBack"
     >
-      <span class="mx-[8px] h-[20px] w-[1px] bg-[#dcdee5]"></span>
-      <span class="text-[16px] leading-[24px] text-[#979ba5]">{{ workspaceTitle }}</span>
+      <span class="mx-[8px] h-[20px] w-[1px] bkms-bg-title"></span>
+      <span class="text-[16px] leading-[24px] bkms-text-secondary">{{ workspaceTitle }}</span>
     </MsHeader>
 
     <TabHeader
@@ -37,7 +37,7 @@
       class="p-[24px]"
     >
       <!-- 加载失败 -->
-      <Exception
+      <BkmsException
         v-if="isError"
         class="mt-[120px]"
         :description="t('空间详情加载失败，请稍后重试')"
@@ -51,7 +51,7 @@
         >
           {{ t('重试') }}
         </Button>
-      </Exception>
+      </BkmsException>
 
       <Skeleton
         v-else
@@ -120,16 +120,18 @@
         </template>
 
         <!-- 空间基本信息 -->
-        <div class="flex items-center min-h-[160px] p-[24px] pt-[28px] bg-white shadow-[0_2px_4px_0_#1919290d]">
+        <div
+          class="flex items-center min-h-[160px] p-[24px] pt-[28px] bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)] rounded-bkms-card"
+        >
           <!-- 首字母头像 -->
           <div
-            class="relative flex shrink-0 items-center justify-center w-[72px] h-[72px] text-[32px] font-bold text-white rounded-[8px] bg-[#3a84ff]"
+            class="relative flex shrink-0 items-center justify-center w-[72px] h-[72px] text-[32px] font-bold bkms-text-inverse rounded-bkms-base bg-bkms-brand-2"
           >
             {{ workspaceInitial }}
           </div>
 
           <div class="min-w-0 ml-[26px] flex flex-col">
-            <div class="text-[16px] font-bold text-[#313238] truncate">
+            <div class="text-[16px] font-bold bkms-text-title truncate">
               {{ workspaceTitle }}
             </div>
             <div class="flex flex-col">
@@ -147,13 +149,15 @@
                 <ProbeDetailItem
                   :label="t('创建者')"
                   :line-height="22"
-                  :value="workspaceDetail?.creator || '--'"
-                />
+                >
+                  <UserDisplay :value="workspaceDetail?.creator" />
+                </ProbeDetailItem>
                 <ProbeDetailItem
                   :label="t('更新者')"
                   :line-height="22"
-                  :value="workspaceDetail?.updater || '--'"
-                />
+                >
+                  <UserDisplay :value="workspaceDetail?.updater" />
+                </ProbeDetailItem>
               </div>
               <ProbeDetailItem
                 :label="t('描述')"
@@ -166,7 +170,7 @@
 
         <!-- 镜像仓库 -->
         <BkmsContent
-          class="mt-[24px] shadow-[0_2px_4px_0_#1919290d]"
+          class="mt-[24px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
           :collapsible="true"
           :edit-disabled="imageRegistryLoadFailed"
           :edit-disabled-tips="t('镜像仓库加载失败，请刷新页面后再修改')"
@@ -174,10 +178,10 @@
           :title="t('镜像仓库')"
           @edit="handleEditImageRegistry"
         >
-          <div class="flex items-center min-h-[80px] px-[120px] bg-[#fff]">
+          <div class="flex items-center min-h-[80px] px-[120px] bkms-bg-card">
             <div
               v-if="imageRegistryLoadFailed"
-              class="flex items-center text-[14px] text-[#ea3636]"
+              class="flex items-center text-[14px] text-bkms-danger-2"
             >
               <span>{{ t('镜像仓库加载失败') }}</span>
               <Button
@@ -191,7 +195,7 @@
             </div>
             <div
               v-else-if="!imageRegistry?.registry"
-              class="text-[14px] text-[#979ba5]"
+              class="text-[14px] bkms-text-secondary"
             >
               {{ t('暂未配置镜像仓库') }}
             </div>
@@ -226,18 +230,26 @@
 
         <!-- 快捷操作 -->
         <BkmsContent
-          class="mt-[24px] shadow-[0_2px_4px_0_#1919290d]"
+          class="mt-[24px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
           :collapsible="true"
           :title="t('快捷操作')"
         >
-          <div class="flex items-center h-[100px] px-[120px] text-[14px] text-[#63656e] bg-[#fff]">
+          <div class="flex items-center h-[100px] px-[120px] text-[14px] bkms-text-body bkms-bg-card">
             <span>{{ t('空间权限') }}：</span>
-            <span class="mr-[12px] text-[#313238]">{{ quickPermissionText }}</span>
+            <span class="mr-[12px] bkms-text-title">{{ quickPermissionText }}</span>
             <!-- 管理员：退出空间 | 非管理员：成为管理员 -->
             <Button
               :class="{ 'mr-[1px]': !isCurrentUserWorkspaceAdmin }"
               :loading="isPermissionSubmitting"
-              :style="{ borderRadius: isCurrentUserWorkspaceAdmin ? '2px' : '2px 0 0 2px' }"
+              :style="{
+                borderRadius: 'var(--bkms-radius-base)',
+                ...(isCurrentUserWorkspaceAdmin
+                  ? {}
+                  : {
+                      borderStartEndRadius: 'var(--bkms-radius-none)',
+                      borderEndEndRadius: 'var(--bkms-radius-none)',
+                    }),
+              }"
               :theme="quickPermissionButtonTheme"
               @click="handleQuickPermissionAction"
             >
@@ -252,7 +264,11 @@
             >
               <Button
                 class="!min-w-[32px] !px-0"
-                style="border-radius: 0 2px 2px 0"
+                style="
+                  border-radius: var(--bkms-radius-base);
+                  border-start-start-radius: var(--bkms-radius-none);
+                  border-end-start-radius: var(--bkms-radius-none);
+                "
                 theme="primary"
               >
                 <AngleDownLine class="text-[12px]" />
@@ -305,7 +321,7 @@
 <script setup lang="ts">
   import { computed, onMounted, ref, watch } from 'vue';
 
-  import { Button, Dropdown, Exception, Message } from 'bkui-vue';
+  import { Button, Dropdown, Message } from 'bkui-vue';
   import { AngleDownLine } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
@@ -375,7 +391,7 @@
   };
   const workspaceStatusTextMap = computed(() => ({
     Ready: t('启用中'),
-    Processing: t('处理中'),
+    Processing: t('初始化中'),
     Disabled: t('已停用'),
   }));
   const imageRegistryTypeText = computed(() =>
@@ -553,6 +569,6 @@
 <style lang="postcss" scoped>
   /* 折叠面板标题背景 */
   :deep(.bkms-content-title) {
-    background-color: #eaebf0;
+    background-color: var(--bkms-bg-title);
   }
 </style>

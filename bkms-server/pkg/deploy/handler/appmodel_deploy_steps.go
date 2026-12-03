@@ -134,7 +134,7 @@ func (h *Handler) preCheckDeploy(c *gin.Context, expectedFramework string) {
 	checker := h.newDeployPreChecker()
 	result, err := checker.Check(ctx, app, environment)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "pre-check deployment"))
+		bkerrs.AbortWithErr(c, wrapDeployErr(err, "pre-check deployment"))
 		return
 	}
 	ginutils.OK(c, new(serializer.DeployPreCheckOutput).FromModel(result))
@@ -189,7 +189,6 @@ func (h *Handler) createAppModelDeploy(c *gin.Context) {
 		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "init appmodel deploy service"))
 		return
 	}
-	deploypkg.TrackEnvAddApp(ctx, h.registry.DB, app.WorkspaceID, uriInput.EnvName, app.ID)
 	deployID, err := deployService.Deploy(ctx, app, appmodeldeploysvc.DeployParams{
 		EnvName:         uriInput.EnvName,
 		TrafficLaneName: input.TrafficLaneName,
@@ -525,10 +524,11 @@ func toAppModelDeployAPIError(
 	}
 	deployInfo := genDeployInfo(app.WorkspaceID, app.ID, env.Name, trafficLaneName)
 	if errors.Is(err, batchrelease.ErrWorkloadNotSupported) ||
-		errors.Is(err, batchrelease.ErrRolloutNotInstalled) {
+		errors.Is(err, batchrelease.ErrRolloutNotInstalled) ||
+		errors.Is(err, batchrelease.ErrStrategyChangeNotAllowed) {
 		return batchrelease.APIError(err, "batch release app model app: "+deployInfo)
 	}
-	return bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "deploy app model app: %s", deployInfo)
+	return wrapDeployErr(err, "deploy app model app: "+deployInfo)
 }
 
 // recordBatchDeployAudit 记录按策略分批部署的操作记录（含策略名称）。

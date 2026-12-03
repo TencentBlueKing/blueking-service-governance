@@ -1,0 +1,9 @@
+[
+  {
+    "dropIndexes": "code_repositories",
+    "index": [
+      "workspaceID_1_alias_1",
+      "tenantID_1"
+    ]
+  }
+]

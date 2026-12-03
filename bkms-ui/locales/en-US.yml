@@ -16,6 +16,8 @@
 创建应用(Gitops): Create Application(Gitops)
 创建应用(Helm): Create Application(Helm)
 退出登录: Log Out
+平台管理: Platform Management
+个人中心: Personal Center
 搜索: Search
 重置: Reset
 新增: Add
@@ -87,6 +89,7 @@
 空间仓库: Space warehouse
 关联项目: Associated Projects
 空间 ID: Space ID
+租户 ID: Tenant ID
 空间名称: Space Name
 管理员: Administrators
 开发成员: Development Members
@@ -655,7 +658,12 @@ yaml 文件路径已更改: yaml FilePath has been changed
 镜像账号不能为空: Mirror account cannot be empty
 关联的 CMDB 业务不能为空: The associated CMDB business cannot be empty
 关联 CMDB 业务: Associate with CMDB Business Services
-空间创建成功: Space creation successful
+初始化中: Initializing
+空间还在初始化: The space is still initializing
+完成后即可进入: You can enter once it is ready
+'空间还在初始化，完成后即可进入': The space is still initializing. You can enter once it is ready
+'空间已创建，正在初始化，完成后即可进入': The space has been created and is initializing. You can enter once it is ready
+'{0} 已完成初始化，可以开始使用': '{0} has finished initializing and is ready to use'
 空间创建失败: Space creation failed
 选择实例: Select instance
 请先完善组件配置: Please complete the component configuration first
@@ -794,6 +802,8 @@ K8s 版本: K8s Version
 集群 CIDR: Cluster CIDR
 搜索问题关键词: Search for problem keywords
 集群诊断: Cluster Diagnosis
+未发现异常: No issues found
+查看报告: View report
 '{count}天': '{count} day | {count} days '
 '{count}小时': '{count} hour | {count} hours '
 '{count}分钟': '{count} minute | {count} minutes '
@@ -821,6 +831,7 @@ K8s 版本: K8s Version
 当前镜像 Tag: Current Image Tag
 更新内容: Update Content
 联邦集群不支持原地重启: Federated clusters do not support in-place restart.
+灰度发布中不支持原地重启: In-place restart is not supported during a grayscale release.
 请选择镜像 Tag: Please select an image tag
 本次更新仅变更应用的配置信息（包括环境变量等），镜像 Tag 保持不变: This update only changes the application
   configuration (including environment variables, etc.), the image tag remains
@@ -1115,6 +1126,24 @@ Pod 中的管理脚本将在重新部署后移除: Management scripts in the Pod
 采用 TAF 框架实现的服务端应用: Services implemented using the TAF framework
 请先选择流水线: Please select the pipeline first
 框架配置: Framework Configuration
+框架配置模板: Framework Configuration Template
+配置模板: Configuration Template
+搜索模板名称: Search template name
+新建模板: New Template
+编辑模板: Edit Template
+查看模板: View Template
+平台默认: Platform Default
+空间自定义: Custom
+设为默认: Set as Default
+确认切换配置模板？: Confirm switching configuration template?
+切换后，之前填写的框架配置内容将不会保留。: The previously entered framework configuration content will not be retained after switching.
+切换: Switch
+框架配置模板加载失败: Failed to load framework configuration templates
+模板详情加载失败，请重试: Failed to load template details. Please try again.
+模板配置加载中，请稍后: Framework configuration template is loading, please wait
+这里新建的模板用于创建 tRPC、TAF 应用时选择框架配置，只影响本空间之后新建的应用。: Templates created here are used to select framework configurations when creating tRPC and TAF applications. They only affect new applications created in this space.
+请输入模板名称: Please enter the template name
+请输入配置文件内容: Please enter the configuration file content
 TAF 应用: TAF Application
 TAEF 应用: TAEF Application
 查看指引: View Guide
@@ -1470,8 +1499,10 @@ CLB 区域: CLB Region
 发布策略: Release Strategy
 发布方式: Release Mode
 平台内置: Built-in
-一次更新全部实例: Update All Instances at Once
-按策略分批更新: Release in Batches by Strategy
+单批发布: Single-batch Release
+分批发布: Batch Release
+中途不暂停，适合日常发布: No pauses during release, suitable for routine releases
+按发布策略分批更新，每批完成后可暂停确认，适合需要先小范围验证的发布: Update in batches according to the release strategy, with optional pauses for confirmation after each batch. Suitable for releases that require validation on a small scale first
 请选择发布策略: Please select a release strategy
 暂无发布策略，请先在工作空间创建: No release strategies available. Please create one in the workspace first
 构建部署暂不支持分批发布: Build deployment does not support batch release yet
@@ -1480,7 +1511,14 @@ CLB 区域: CLB Region
 仅主工作负载为 GameDeployment 的应用支持分批发布: Batch release is only supported when the main workload is GameDeployment
 原地重启暂不支持分批发布: In-place restart does not support batch release yet
 正在检查分批发布资格，请稍候: Checking batch release eligibility, please wait
-当前环境不支持分批发布，已重置为一次更新全部实例: 'Batch release is not supported in the current environment, reset to updating all instances at once'
+当前环境不支持分批发布，已重置为单批发布: 'Batch release is not supported in the current environment, reset to single-batch release'
+原发布策略已不可用，本轮只能使用单批发布: 'The original release strategy is no longer available, only single-batch release can be used this time'
+'原策略「{0}」已删除，无法沿用该策略继续分批发布，本轮只能使用单批发布。': 'Strategy "{0}" has been deleted and cannot be reused for batch release. Only single-batch release can be used this time.'
+'原策略「{0}」在分批发布期间已被修改，批次与进行中的发布不一致，本轮只能使用单批发布。': 'Strategy "{0}" was modified during the batch release, so its batches no longer match the ongoing release. Only single-batch release can be used this time.'
+'分批更新时不能修改实例数，请将实例数先改回 {0}': 'The instance count cannot be changed during batch release. Please restore it to {0} first.'
+'分批更新时不能修改实例数。如需调整，请选择「单批发布」，或发布完成后再扩缩容。': 'The instance count cannot be changed during batch release. To adjust it, choose "Single-batch Release" or scale after the release is finished.'
+'当前环境有进行中的分批发布，本次将终止该发布并沿用策略「{0}」从第 1 批重新发布；本轮发布完成或改用单批发布后，可更换策略。': 'A batch release is in progress in the current environment. This deployment will terminate it and reuse strategy "{0}", restarting from batch 1. The strategy can be changed after this release is finished or if you switch to single-batch release.'
+'上次分批发布已回滚，再次分批发布只能沿用策略「{0}」从第 1 批重新发布；本轮发布完成或改用单批发布后，可更换策略。': 'The last batch release was rolled back. Releasing in batches again can only reuse strategy "{0}", restarting from batch 1. The strategy can be changed after this release is finished or if you switch to single-batch release.'
 发布预览: Release Preview
 灰度发布中: Grayscale releasing
 '灰度发布中 · 第 {0}/{1} 批': 'Grayscale releasing · batch {0}/{1}'
@@ -1539,16 +1577,20 @@ CLB 区域: CLB Region
 已跳过剩余批次，正在全量更新剩余实例: 'Remaining batches skipped, updating all remaining instances'
 已暂停分批发布: Batch release paused
 操作失败，请稍后重试: 'Operation failed, please try again later'
-分批发布进行中，请先完成、跳过或回滚: 'A batch release is in progress. Please finish, skip or roll it back first'
 '已克隆为空间策略「{0}」': 'Cloned as workspace strategy "{0}"'
 查看发布详情: View Release Details
 返回实例列表: 'Back to Instance List'
 灰度发布进度: 'Grayscale Release Progress'
+当前环境正在灰度发布，重新部署将结束本次灰度，并按本次配置更新实例: 'This environment is undergoing a grayscale release. Redeploying will end the release and update instances with the current configuration.'
+确认结束灰度并重新部署？: 'End the grayscale release and redeploy?'
+本次灰度发布将结束，实例按本次配置更新: 'The grayscale release will end, and instances will be updated with the current configuration.'
+重新部署: Redeploy
 '环境：': 'Environment: '
 已完成: Completed
 正在更新: Updating
 暂停中: Paused
 未开始: 'Not Started'
+已取消: Cancelled
 '{0}（{1} 个）': '{0} ({1} instances)'
 全量更新剩余实例: 'Update remaining instances to full'
 '暂停 {0} 秒 · 自动继续': 'Pause for {0}s · auto-resume'
@@ -1674,6 +1716,7 @@ Key 不能重复: Key 不能重复
 确认删除该管理员？: Confirm to delete this administrator?
 删除后，将不再具有该平台的相关权限，请谨慎操作！: After deletion, the user will lose all permissions related to this platform. Please proceed with caution!
 自动扩缩容: Auto Scaling
+当前环境已开启自动扩缩容，部署时不能修改实例数。如需调整，请在「扩缩容」中修改。: Autoscaling is enabled for this environment. Instance count cannot be changed during deployment. To adjust it, go to "Scaling".
 扩缩容配置: Scaling Configuration
 当前实例数: Current Instance Count
 扩缩容方式: Scaling Method
@@ -1700,6 +1743,9 @@ Key 不能重复: Key 不能重复
 当前环境已绑定联邦集群。联邦集群要求 CPU、内存的 Requests 与 Limits 必须一致，否则无法部署。: This environment is bound to a federated cluster. CPU and memory Requests must match Limits, otherwise the environment cannot be deployed.
 '建议前往 {0} 将 Requests 调整为与 Limits 一致后再部署。': 'Go to {0} and set Requests equal to Limits before deploying.'
 缺少必选集群组件: Missing Required Cluster Components
+沿用来源环境不支持组件: Components are not supported when reusing the source environment
+这些组件会部署到来源环境的命名空间，影响来源环境。: These components are deployed into the source environment's namespace and affect the source environment.
+'建议前往 {0} 确认是否都需要；仍要使用时，前往 {1} 选择「独立创建」。': 'Go to {0} and confirm whether all components are needed. To keep using them, go to {1} and select "Create independently".'
 '{0} 个组件': '{0} component(s)'
 以下必选集群组件在目标环境所在集群中尚未安装，缺失时应用无法正常部署。: The following required cluster components are not installed in the target environment's cluster, so the application cannot be deployed normally.
 '建议前往 {0} 安装组件后再部署。': 'Go to {0}, install the components, and then deploy.'
@@ -1707,7 +1753,6 @@ Key 不能重复: Key 不能重复
 资源: Resource
 联邦集群不支持灰度操作: Federated clusters do not support gray deployment.
 联邦集群暂不支持自动扩缩: Federated clusters do not currently support autoscaling.
-该环境绑定联邦集群，不支持作为来源环境创建新环境: This environment is bound to a federated cluster and cannot be used as the source for a new environment.
 暂不支持选择绑定联邦集群的环境: Environments bound to federated clusters are not currently supported.
 环境变量未定义: Undefined Environment Variables
 '{0} 个变量': '{0} variables'
@@ -1892,8 +1937,8 @@ runner 阶段: Runner Stage
 '这里创建的是当前应用的特性环境：只属于本应用，其他应用无法使用，适合灰度验证、联调等场景，用完可以销毁。': 'This creates a feature environment for the current application: it belongs to this application only and cannot be used by other applications. It suits scenarios such as grayscale verification and joint debugging, and can be destroyed when no longer needed.'
 沿用来源环境的集群和环境分类。应用配置不会复制，新环境使用应用的默认配置。: The cluster and environment category are taken from the source environment. Application configuration is not copied; the new environment uses the application's default configuration.
 环境创建成功: Environment Created
-当前使用应用默认配置，未配置环境级变量。可直接部署，也可先调整配置。: The application is currently using default configurations; no environment-level variables have been set. You can deploy immediately or adjust the configuration first.
-'该操作不可恢复，请输入特性环境命名空间：{0} 进行确认': 'This operation is irreversible. Please enter the feature environment namespace: {0} to confirm'
+特性环境使用独立的配置文件、环境变量，不继承来源环境的配置。: Feature environments use their own configuration files and environment variables, and do not inherit the source environment's configuration.
+'该操作不可恢复，请输入特性环境名称：{0} 进行确认': 'This operation is irreversible. Please enter the feature environment name: {0} to confirm'
 特性环境只属于当前应用，其他应用无法使用。来源环境仅为创建时快照，之后互不影响。: A feature environment belongs to the current application only and cannot be used by other applications. The source environment is just a snapshot taken at creation time; the two are independent afterwards.
 '环境变量不会从来源环境复制，可在列表中单独配置。': 'Environment variables are not copied from the source environment. Configure them separately from the list.'
 '环境创建后不会自动部署，需要单独执行部署；销毁前需先移除部署。': 'Creating an environment does not deploy it; deployment is a separate action. Remove the deployment before destroying the environment.'
@@ -1902,7 +1947,23 @@ runner 阶段: Runner Stage
 立即移除部署: Remove Deployment Immediately
 部署中或卸载中的特性环境暂不支持销毁: Feature environments that are deploying or uninstalling do not support destruction
 确认销毁特性环境: Confirm Destruction of Feature Environment
-'将永久删除特性环境及其命名空间，并清理应用配置 / 北极星 / 组件中的引用。': 'The feature environment and its namespace will be permanently deleted, and references in application configuration / Polaris / components will be cleaned up.'
+'将永久删除特性环境，并清理应用配置 / 北极星 / 组件中的引用。': 'The feature environment will be permanently deleted, and references in application configuration / Polaris / components will be cleaned up.'
+'沿用来源环境': 'Reuse source namespace'
+'不新建命名空间，与来源环境共用，不支持使用组件。': 'Do not create a new namespace. Share it with the source environment. Components are not supported.'
+'独立创建': 'Create independently'
+'独占命名空间，资源完全隔离，适合使用组件等场景。': 'Use a dedicated namespace with fully isolated resources. Suitable for scenarios such as using components.'
+'来源环境（{0}）绑定了联邦集群，暂不支持创建独立的特性环境。': 'The source environment ({0}) uses a federated cluster. Creating an independent feature environment is not supported yet.'
+'正在获取应用组件信息...': 'Loading application components...'
+'获取应用组件信息失败，请重试。': 'Failed to load application components. Please retry.'
+'应用使用了组件（{0}），沿用来源环境创建的特性环境将无法部署。': 'This application uses components ({0}). Feature environments that reuse the source namespace cannot be deployed.'
+'应用使用了组件，沿用来源环境创建的特性环境将无法部署。': 'This application uses components. Feature environments that reuse the source namespace cannot be deployed.'
+'组件需要部署在独立的命名空间，共用会与来源环境冲突。可前往「{0}」确认是否都需要，或改选「{1}」。': 'Components must be deployed in an independent namespace. Sharing a namespace causes conflicts with the source environment. Go to {0} to check whether all components are needed, or select {1}.'
+'组件需要部署在独立的命名空间，共用会与来源环境冲突。可前往「{0}」确认是否都需要；来源环境是联邦集群，暂不能「独立创建」。': 'Components must be deployed in an independent namespace. Sharing a namespace causes conflicts with the source environment. Go to {0} to check whether all components are needed. The source environment uses a federated cluster, so creating an independent namespace is not supported yet.'
+'我已知晓风险，仍要沿用来源环境创建': 'I understand the risk and still want to reuse the source namespace'
+'应用使用了组件，沿用来源环境的特性环境将无法部署。可前往「{0}」确认是否都需要，或新建时选择「独立创建」。': 'This application uses components. Feature environments that reuse the source namespace cannot be deployed. Go to {0} to check whether all components are needed, or select Create independently when creating a new environment.'
+'应用使用了组件，沿用来源环境的特性环境将无法部署。可前往「{0}」确认是否都需要；来源环境是联邦集群，暂不能「独立创建」。': 'This application uses components. Feature environments that reuse the source namespace cannot be deployed. Go to {0} to check whether all components are needed. The source environment uses a federated cluster, so creating an independent namespace is not supported yet.'
+'来源环境（{0}）绑定了联邦集群，暂不能「独立创建」。可前往「组件配置」确认应用使用的组件是否都需要。': 'The source environment ({0}) uses a federated cluster. Creating an independent namespace is not supported yet. Go to Component Config to check whether all application components are needed.'
+'（与来源环境共用）': '(shared with the source environment)'
 '{0}已修改，保存后需重新部署才会生效。': '{0} has been modified; changes will take effect only after saving and redeploying.'
 '已复制 {0}': 'Copied {0}'
 '推荐用法：点击复制获取 {0}，由 tRPC 框架运行时解析；平台不会将环境变量值渲染进配置文件。': 'Recommended: Copy to get {0}, resolved by the tRPC framework at runtime; the platform will not render the environment variable value into the configuration file.'
@@ -1920,7 +1981,6 @@ tRPC 运行时解析，平台不渲染进配置文件: Resolved by tRPC at runti
 修改内容: Changes
 '默认值为{0}': 'The default value is {0}'
 一键添加: One-click Add
-'构建产物需输出为文件 {0}，runner 阶段只会把这个文件拷贝进运行镜像。不限定命令形式（{1} 等均可），只要最终产物是该文件即可，例如：': 'Build artifacts must be output as the file {0}. The runner stage only copies this file into the runtime image. There is no restriction on command format (e.g., {1}), as long as the final artifact is this file, for example:'
 '若 go.mod 有使用工蜂私有仓库依赖包，构建参数中需要添加 {0}，取值见：': "If go.mod uses dependencies from Woa's private repository, you need to add {0} to the build parameters. Refer to:"
 一般可留空: Can generally be left empty
 '请确认以下变量信息（共 {count} 个）': 'Please confirm the following variable information (total of {count} items)'
@@ -2157,6 +2217,8 @@ HostPort 目前仅对绑定联邦集群的环境生效: HostPort currently only 
 请选择环境: Please select an environment
 重试: Retry
 获取环境详情失败，无法验证部署状态: Failed to load environment details. Unable to verify deployment status
+'特性环境': 'Feature environment'
+'待部署': 'Pending deployment'
 无匹配数据: No matching data
 环境未配置集群资源，无法部署应用: Configure cluster resources before deploying applications
 导入: Import
@@ -2412,3 +2474,41 @@ BSCP: BSCP
 请输入策略名称，1 ~ 32 个字符: Enter a strategy name (1-32 characters)
 例如：生产环境先放 1 个实例观察，再按 25% / 50% / 全量放量: e.g. Update 1 instance in production first, then roll out by 25% / 50% / all
 策略名称在当前空间已存在: This strategy name already exists in the current space
+'未关联构建机，当前使用公共构建机': 'No build node associated. The public build node is in use'
+'构建机名称': 'Build node name'
+'操作系统': 'Operating system'
+'Agent 状态': 'Agent status'
+'最后操作人': 'Last operator'
+'在线': 'Online'
+'离线': 'Offline'
+'构建机已不存在': 'Build node no longer exists'
+'更换构建机': 'Change build node'
+'关联构建机': 'Associate build node'
+'保存后，空间下的内置构建流水线会切换到这台构建机': 'After saving, the built-in build pipelines in this workspace will switch to this build node'
+'构建机': 'Build node'
+'请选择构建机，可按名称或 IP 搜索': 'Select a build node. Search by name or IP'
+'蓝盾项目 {0} 下还没有第三方构建机，请联系 SRE 导入': 'No third-party build node in BKCI project {0} yet. Contact SRE to import one'
+'Agent 离线': 'Agent offline'
+'仅支持 Linux 构建机': 'Only Linux build nodes are supported'
+'工作空间尚未初始化蓝盾项目，暂时无法关联构建机': 'The BKCI project of this workspace is not initialized yet, so no build node can be associated'
+'解除关联': 'Disassociate'
+'确定解除关联构建机？': 'Disassociate the build node?'
+'解除后，空间下的内置构建流水线会回到公共构建机': 'After disassociation, the built-in build pipelines in this workspace will go back to the public build node'
+'已解除关联': 'Disassociated'
+'私有构建机': 'Private build node'
+'私有构建机信息加载失败': 'Failed to load private build node information'
+'构建机列表加载失败': 'Failed to load build nodes'
+'私有构建机需由 SRE 导入蓝盾项目 {0}（需预装 Docker），并在此关联到蓝鲸服务治理，关联后内置构建流水线将使用该构建机。': 'Private build nodes must be imported by SRE into BKCI project {0} (with Docker preinstalled) and associated with BlueKing Service Governance here. Once associated, built-in build pipelines use that build node.'
+'产物目录': 'Artifact Directory'
+'产物目录必须是绝对路径（以 / 开头）': 'Artifact directory must be an absolute path (starting with /)'
+'产物目录不能包含 .. 路径段': 'Artifact directory must not contain .. path segments'
+'产物目录不能是根目录 /': 'Artifact directory must not be the root directory /'
+'产物目录仅支持字母、数字、.、_、- 和 /': 'Artifact directory only allows letters, digits, ., _, -, and /'
+'产物目录长度不能超过 128 个字符': 'Artifact directory must not exceed 128 characters'
+'留空则使用平台默认：': 'Leave blank to use the platform default:'
+'留空则自动识别 uv.lock / poetry.lock / requirements.txt 安装依赖': 'Leave blank to auto-detect uv.lock / poetry.lock / requirements.txt and install dependencies'
+'在安装依赖或执行构建命令前运行，如安装系统包、生成代码等': 'Run before installing dependencies or executing build commands, e.g., installing system packages or generating code'
+'留空则沿用运行镜像默认入口，也可在部署时配置启动命令': 'Leave blank to keep the runtime image default entrypoint, or configure a startup command during deployment'
+'构建产物需放到产物目录（命令中可通过 {0} 引用），runner 阶段会将该目录下的全部内容拷贝到运行镜像的 {1} 目录，例如：': 'Build artifacts must be placed in the artifact directory (referenced via {0} in commands). The runner stage copies all contents of this directory into {1} in the runtime image, for example:'
+'源码会整体拷贝到产物目录并作为工作目录（命令中可通过 {0} 引用），构建结束时该目录不能为空。': 'Source code is copied into the artifact directory as the working directory (referenced via {0} in commands). This directory must not be empty after the build finishes.'
+'（默认）': ' (Default)'

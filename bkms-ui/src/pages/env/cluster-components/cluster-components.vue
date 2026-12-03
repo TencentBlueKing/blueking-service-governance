@@ -22,25 +22,20 @@
       v-bkloading="{ loading: isLoading, opacity: 1, size: 'small' }"
       class="min-h-[100px]"
     >
-      <Exception
+      <BkmsException
         v-if="!isLoading && appTypeGroups.length === 0"
         :description="$t('暂无组件')"
+        img-class="h-[100px]"
         scene="part"
         type="empty"
       >
-        <template #type>
-          <img
-            class="h-[100px]"
-            src="/empty.svg"
-          />
-        </template>
-      </Exception>
+      </BkmsException>
 
       <!-- 按应用类型分组 -->
       <div
         v-for="group in appTypeGroups"
         :key="group.appType"
-        class="rounded-[2px] border border-solid mb-[8px] last:mb-0"
+        class="rounded-bkms-base border border-solid mb-[8px] last:mb-0"
         :style="groupStatusMap[group.appType].style"
       >
         <!-- 应用类型头部行 -->
@@ -52,12 +47,12 @@
             <!-- 展开/收起图标 -->
             <i
               :class="[
-                'bkms-icon comp-expand-icon mr-[8px] cursor-pointer text-[14px] text-[#979BA5]',
+                'bkms-icon comp-expand-icon mr-[8px] cursor-pointer text-[14px] bkms-text-secondary',
                 expandedGroups.has(group.appType) ? 'bkms-icon-down-shape' : 'bkms-icon-right-shape',
               ]"
             ></i>
             <!-- 应用类型名称 -->
-            <span class="text-[12px] text-[#313238] font-bold mr-[8px] flex-shrink-0">
+            <span class="text-[12px] bkms-text-title font-bold mr-[8px] flex-shrink-0">
               {{ getAppTypeLabel(group.appType) }}
             </span>
             <!-- 应用类型整体状态 -->
@@ -75,17 +70,17 @@
               </div>
             </Tag>
             （
-            <div class="inline-flex items-center text-[#4D4F56] font-d flex-shrink-0 text-[12px]">
+            <div class="inline-flex items-center bkms-text-body font-d flex-shrink-0 text-[12px]">
               {{ $t('必选组件') }}：
-              <div class="font-bold text-[#4d4f56]">
-                <span :class="{ 'text-[#2DCB56]': group.requiredInstalledCount > 0 }">{{
+              <div class="font-bold bkms-text-body">
+                <span :class="{ 'text-bkms-success-2': group.requiredInstalledCount > 0 }">{{
                   group.requiredInstalledCount
                 }}</span
                 >/{{ group.requiredAddons.length }}
               </div>
               ，{{ $t('可选组件') }}：
-              <div class="font-bold text-[#4d4f56]">
-                <span :class="{ 'text-[#2DCB56]': group.optionalInstalledCount > 0 }">{{
+              <div class="font-bold bkms-text-body">
+                <span :class="{ 'text-bkms-success-2': group.optionalInstalledCount > 0 }">{{
                   group.optionalInstalledCount
                 }}</span
                 >/{{ group.optionalAddons.length }}
@@ -103,10 +98,10 @@
           <div
             v-for="item in group.allAddons"
             :key="item.addon.name"
-            class="rounded-[2px] border border-solid border-[#EAEBF0] mb-[8px] last:mb-0 px-[16px] h-[40px] flex items-center justify-between bg-[#FFF]"
+            class="rounded-bkms-card border border-solid bkms-line-light mb-[8px] last:mb-0 px-[16px] h-[40px] flex items-center justify-between bkms-bg-card"
           >
             <div class="flex items-center flex-1 min-w-0">
-              <span class="text-[12px] font-700 text-[#313238] mr-[4px] flex-shrink-0">
+              <span class="text-[12px] font-700 bkms-text-title mr-[4px] flex-shrink-0">
                 {{ item.addon.displayName || item.addon.name }}
               </span>
               <Tag
@@ -120,7 +115,7 @@
               </span>
               <span
                 v-if="item.addon.description"
-                class="text-[12px] text-[#979BA5] ml-[4px] truncate"
+                class="text-[12px] bkms-text-secondary ml-[4px] truncate"
               >
                 {{ item.addon.description }}
               </span>
@@ -187,7 +182,7 @@
 <script setup lang="ts">
   import { type Component, type Ref, computed, inject, nextTick, ref, watch } from 'vue';
 
-  import { Button, Exception, InfoBox, Message, Tag } from 'bkui-vue';
+  import { Button, InfoBox, Message, Tag } from 'bkui-vue';
   import { Info, Success, Warn } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
@@ -258,14 +253,17 @@
     theme: 'danger' | 'default' | 'success' | 'warning';
   }
 
-  const defaultStatusStyle = { borderColor: '#DCDEE5', background: '#FAFBFD' };
+  const defaultStatusStyle = { borderColor: 'var(--bkms-line-default)', background: 'var(--bkms-bg-subtle)' };
 
   // 统一状态映射配置
   const groupStatusConfigMap: Record<GroupStatus, GroupStatusConfig> = {
     [GroupStatus.Failed]: {
       icon: Warn,
       label: t('安装失败'),
-      style: { borderColor: '#F8B4B4', background: '#fff0f0b3' },
+      style: {
+        borderColor: 'var(--bkms-danger-4)',
+        background: 'color-mix(in srgb, var(--bkms-bg-danger-soft) 70%, transparent)',
+      },
       theme: 'danger',
     },
     [GroupStatus.NotInstalled]: {
@@ -277,13 +275,19 @@
     [GroupStatus.PartialInstalled]: {
       icon: Info,
       label: t('部分安装'),
-      style: { borderColor: '#F9D090', background: '#fdf4e8b3' },
+      style: {
+        borderColor: 'var(--bkms-warning-4)',
+        background: 'color-mix(in srgb, var(--bkms-bg-warning-soft) 70%, transparent)',
+      },
       theme: 'warning',
     },
     [GroupStatus.Ready]: {
       icon: Success,
       label: t('已就绪'),
-      style: { borderColor: '#A1E3BA', background: '#ebfaf0b3' },
+      style: {
+        borderColor: 'var(--bkms-success-4)',
+        background: 'color-mix(in srgb, var(--bkms-bg-success-soft) 70%, transparent)',
+      },
       theme: 'success',
     },
   };
@@ -376,7 +380,7 @@
     if (!props.envId) return;
     isLoading.value = true;
     try {
-      const data: ListClusterAddonsOutput = await ClusterAddonService.listClusterAddons(
+      const data: ListClusterAddonsOutput = await ClusterAddonService.listEnvClusterAddons(
         { envID: props.envId },
         { needRes: true },
       );
@@ -407,11 +411,11 @@
   // 获取组件状态颜色 class
   function getAddonStatusClass(addon: ClusterAddonInfoOutput): string {
     const status = addon.installInfo?.status;
-    if (status === 'deployed') return 'text-[#2DCB56]'; // 已部署
-    if (status === 'failed') return 'text-[#EA3636]'; // 部署失败
-    if (status === 'uninstalling') return 'text-[#3A84FF]'; // 卸载中
-    if (status === 'unknown') return 'text-[#FF9C01]'; // 未知
-    return 'text-[#DCDEE5]'; // 已卸载/未安装
+    if (status === 'deployed') return 'text-bkms-success-2'; // 已部署
+    if (status === 'failed') return 'text-bkms-danger-2'; // 部署失败
+    if (status === 'uninstalling') return 'bkms-text-brand'; // 卸载中
+    if (status === 'unknown') return 'text-bkms-warning-2'; // 未知
+    return 'text-bkms-neutral-5'; // 已卸载/未安装
   }
 
   // 获取组件的安装状态标签
@@ -459,7 +463,7 @@
 
     submittingComponentName.value = currentComponentName.value;
     try {
-      await ClusterAddonService.upsertClusterAddon({
+      await ClusterAddonService.upsertEnvClusterAddon({
         envID: props.envId,
         addonName: currentComponentName.value,
         namespace: data.namespace as string,
@@ -508,7 +512,7 @@
       contentAlign: 'center',
       footerAlign: 'center',
       onConfirm: async () => {
-        const result = await ClusterAddonService.deleteClusterAddon({
+        const result = await ClusterAddonService.deleteEnvClusterAddon({
           envID: props.envId,
           addonName: addon?.name || '',
         })
@@ -583,9 +587,11 @@
   .comp-expand-icon {
     transition: transform 0.3s ease;
   }
+
   :deep(.bk-exception) {
     margin: 8px 0;
   }
+
   :deep(.bk-exception-img) {
     width: auto !important;
     height: auto !important;

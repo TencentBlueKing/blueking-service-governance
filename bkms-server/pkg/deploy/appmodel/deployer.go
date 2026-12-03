@@ -42,7 +42,9 @@ import (
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/resname"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/ownership"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/secret"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/hostport"
@@ -75,6 +77,8 @@ type Deployer struct {
 	app *bkmsapp.Application
 
 	podManager *podManager
+	// clusterConfigs 本次操作内的集群配置缓存，与 podManager 共用
+	clusterConfigs *cluster.ConfigCache
 }
 
 // NewDeployer 创建 appmodel 应用部署器
@@ -85,28 +89,45 @@ func NewDeployer(
 	hostPortEnvStateManager *hostport.EnvStateManager,
 	app *bkmsapp.Application,
 ) *Deployer {
+	configs := &cluster.ConfigCache{}
 	return &Deployer{
 		builderService:          builderService,
 		db:                      db,
 		polarisEnvStateManager:  polarisEnvStateManager,
 		hostPortEnvStateManager: hostPortEnvStateManager,
 		app:                     app,
-		podManager:              &podManager{},
+		podManager:              &podManager{workspaceID: app.WorkspaceID, clusterConfigs: configs},
+		clusterConfigs:          configs,
 	}
+}
+
+// clusterConfig 按应用所属工作空间获取集群连接配置
+func (d *Deployer) clusterConfig(ctx context.Context, clusterID string) (*cluster.Config, error) {
+	cfg, err := d.clusterConfigs.Get(ctx, d.app.WorkspaceID, clusterID)
+	if err != nil {
+		return nil, errors.Wrap(err, "build cluster config")
+	}
+	return cfg, nil
 }
 
 // Deploy 执行部署操作，返回部署 ID，执行错误。
 // strategy 不为 nil 时按发布策略分批更新（下发 Rollout CR），为 nil 时一次更新全部实例（先清理遗留的 Rollout）。
+// 上一次分批发布未结束（发布中、回滚后）时，分批更新只能沿用它的批次，否则返回 ErrStrategyChangeNotAllowed。
+// requestedReplicas 为 nil 时保持当前副本数；实际下发的副本数见 resolveReplicas，不一定等于 requestedReplicas。
 func (d *Deployer) Deploy(
 	ctx context.Context,
 	appModel *appmodel.AppModel,
 	env *bkmsenv.Environment,
 	imageRegistry *registry.ImageRegistry,
 	trafficLaneName, imageTag, updateStrategy string,
-	replicas int32,
+	requestedReplicas *int32,
 	buildAutoDeployInfo *BuildAutoDeployInfo,
 	strategy *releasestrategy.ReleaseStrategy,
 ) (deployID string, retErr error) {
+	replicas, err := d.resolveReplicas(ctx, env, trafficLaneName, requestedReplicas)
+	if err != nil {
+		return "", errors.Wrap(err, "resolve replicas")
+	}
 	// 获取待下发的主工作负载 & 额外 k8s 资源
 	buildResult, err := d.buildWorkload(
 		ctx, appModel, env, imageRegistry, trafficLaneName, imageTag, updateStrategy, replicas,
@@ -117,14 +138,25 @@ func (d *Deployer) Deploy(
 	extraObjs := buildResult.ExtraObjects
 
 	clusterID, namespace := env.Cluster.ClusterID, env.Cluster.Namespace
+	clusterCfg, err := d.clusterConfig(ctx, clusterID)
+	if err != nil {
+		return "", err
+	}
 	// 主工作负载不支持分批发布时，在创建部署记录、下发任何资源之前拒绝
 	rollout, err := newWorkloadRollout(
-		cluster.NewConfig(clusterID), namespace, buildResult.WorkloadKind, buildResult.Name(), strategy,
+		clusterCfg, namespace, buildResult.WorkloadKind, buildResult.Name(), strategy,
 	)
 	if err != nil {
 		return "", err
 	}
-
+	// 同名对象属于其他环境或应用时，在创建部署记录、下发任何资源之前拒绝
+	if err = d.claimOwnership(ctx, env, buildResult, rollout); err != nil {
+		return "", errors.Wrap(err, "claim ownership of objects")
+	}
+	// 上一次分批发布未结束时修改批次，在创建部署记录之前拒绝
+	if err = rollout.CheckStrategy(ctx); err != nil {
+		return "", errors.Wrap(err, "check release strategy")
+	}
 	// 找出之前部署中下发、本次不再需要的资源；以已有的部署记录为准，必须在创建本次部署记录之前计算
 	resourceKeys := d.buildResourceKeys(buildResult.WorkloadKind, buildResult.Name(), extraObjs)
 	expiredResources, err := d.getExpiredResources(ctx, env.Name, trafficLaneName, resourceKeys)
@@ -138,7 +170,6 @@ func (d *Deployer) Deploy(
 	if err != nil {
 		return "", errors.Wrap(err, "create deploy record")
 	}
-
 	// 部署记录已创建，后续步骤失败时将记录标记为 failed
 	createdDeployID := deployID
 	defer func() {
@@ -146,20 +177,13 @@ func (d *Deployer) Deploy(
 			d.markRecordFailed(ctx, createdDeployID, retErr)
 		}
 	}()
-
-	// 确保待部署环境中已经存在对应的 ImagePullSecret
-	if err = d.syncImagePullSecret(ctx, env); err != nil {
+	// 登记须晚于创建部署记录（环境中登记的应用都有部署记录），早于下发资源（集群中有应用资源时环境不能被删除）
+	if err = bkmsenv.AddApp(ctx, d.db, env.ID, d.app.ID); err != nil {
+		return "", errors.Wrap(err, "track app in env")
+	}
+	if err = d.applyResources(ctx, env, deployID, buildResult, rollout); err != nil {
 		return "", err
 	}
-	// 先下发额外资源（如 ConfigMap 等）到集群中
-	if err = d.upsertExtraObjects(ctx, clusterID, namespace, extraObjs); err != nil {
-		return "", errors.Wrap(err, "upsert extra objects")
-	}
-	// 按发布方式处理 Rollout 并下发主工作负载
-	if err = d.applyMainWorkload(ctx, clusterID, namespace, deployID, buildResult, rollout); err != nil {
-		return "", err
-	}
-
 	// 持久化已下发资源清单；异步执行，不能随请求结束而取消
 	go saveResourceSnapshots(
 		context.WithoutCancel(ctx),
@@ -170,19 +194,36 @@ func (d *Deployer) Deploy(
 		rollout.SnapshotObjects(extraObjs),
 		buildResult.SensitiveEnvVarValues,
 	)
-
 	// 删除之前部署中下发的，现在已经不再需要的资源
 	if err = d.deleteDeployedResources(ctx, clusterID, namespace, expiredResources); err != nil {
 		return "", errors.Wrap(err, "delete expired resources")
 	}
-
 	// 更新应用模型部署组件
 	if err = appmodel.UpdateAppModel(ctx, d.db, appModel); err != nil {
 		return "", errors.Wrap(err, "update app model")
 	}
-
 	d.reconcileEnvStates(ctx, env, buildResult)
 	return deployID, nil
+}
+
+// applyResources 将本次部署的资源下发到集群：ImagePullSecret、额外资源（如 ConfigMap 等）、主工作负载
+func (d *Deployer) applyResources(
+	ctx context.Context,
+	env *bkmsenv.Environment,
+	deployID string,
+	buildResult *workload.BuildResult,
+	rollout *workloadRollout,
+) error {
+	if err := d.syncImagePullSecret(ctx, env); err != nil {
+		return err
+	}
+	clusterID, namespace := env.Cluster.ClusterID, env.Cluster.Namespace
+	// 额外资源须先于主工作负载下发
+	if err := d.upsertExtraObjects(ctx, clusterID, namespace, buildResult.ExtraObjects); err != nil {
+		return errors.Wrap(err, "upsert extra objects")
+	}
+	// 按发布方式处理 Rollout 并下发主工作负载
+	return d.applyMainWorkload(ctx, clusterID, namespace, deployID, buildResult, rollout)
 }
 
 // Uninstall 执行卸载操作，将最新部署的相关资源从集群中删除
@@ -210,7 +251,11 @@ func (d *Deployer) Uninstall(ctx context.Context, env *bkmsenv.Environment, traf
 	}
 
 	// 分批发布下发的 Rollout 不在 ResourceKeys 中；最新记录可能是之后的实例更新记录，不能以发布方式判断是否存在
-	if err = deleteRollout(ctx, cluster.NewConfig(record.ClusterID), record); err != nil {
+	clusterCfg, err := d.clusterConfig(ctx, record.ClusterID)
+	if err != nil {
+		return err
+	}
+	if err = deleteRollout(ctx, clusterCfg, record); err != nil {
 		return errors.Wrap(err, "delete rollout")
 	}
 
@@ -322,7 +367,11 @@ func (d *Deployer) UpdateInstances(
 	}
 	clusterID, namespace := record.ClusterID, record.Namespace
 	// 分批发布结束后 Rollout 与标签仍保留在集群中，修改 Pod 模板前不清理会按旧策略再分批一次
-	rollouts := newRolloutManager(cluster.NewConfig(clusterID))
+	clusterCfg, err := d.clusterConfig(ctx, clusterID)
+	if err != nil {
+		return "", err
+	}
+	rollouts := newRolloutManager(clusterCfg)
 	if err = rollouts.Cleanup(ctx, namespace, gameDeploy.Name); err != nil {
 		return "", errors.Wrap(err, "clean up rollout")
 	}
@@ -584,15 +633,12 @@ func injectDeployIDAnno(meta *metav1.ObjectMeta, deployID string) {
 // setupAppModel 设置工作负载名称 & 镜像
 func (d *Deployer) setupAppModel(
 	appModel *appmodel.AppModel,
+	env *bkmsenv.Environment,
 	imageRegistry *registry.ImageRegistry,
 	trafficLaneName, imageTag, updateStrategy string,
 ) {
-	// 设置工作负载名称
-	appModel.Workload.Name = d.app.Name
-	// 如果指定泳道，则将泳道名作为工作负载名称前缀以做区分
-	if trafficLaneName != "" {
-		appModel.Workload.Name = fmt.Sprintf("%s-%s", trafficLaneName, d.app.Name)
-	}
+	// 统一计算集群中的工作负载名称（含环境资源前缀与流量泳道前缀）
+	appModel.Workload.Name = resname.ForEnv(env).WithTrafficLane(trafficLaneName).Build(d.app.Name)
 
 	// 根据目前用户选中的镜像仓库 + 镜像 tag 生成镜像地址
 	appModel.Workload.Image = fmt.Sprintf("%s/%s:%s", imageRegistry.Registry, d.app.Name, imageTag)
@@ -609,28 +655,112 @@ func (d *Deployer) validateAppModel(appModel *appmodel.AppModel) error {
 	return nil
 }
 
+// claimOwnership 为本次将下发的额外资源、主工作负载及 Rollout 打归属标签；命名空间与其他环境共用时，
+// 先校验集群中同名对象的归属。主工作负载的标签只打在对象 metadata 上，不修改 Pod 模板，避免触发滚动更新。
+func (d *Deployer) claimOwnership(
+	ctx context.Context,
+	env *bkmsenv.Environment,
+	buildResult *workload.BuildResult,
+	rollout *workloadRollout,
+) error {
+	owner, err := ownership.ForApp(ctx, d.db, env, d.app.ID)
+	if err != nil {
+		return err
+	}
+	if owner.NeedVerify() {
+		if err = d.verifyOwnership(ctx, env, owner, buildResult, rollout); err != nil {
+			return err
+		}
+	}
+
+	for idx := range buildResult.ExtraObjects {
+		owner.Stamp(&buildResult.ExtraObjects[idx])
+	}
+	owner.Stamp(buildResult.ObjectMeta())
+	if rollout.manifest != nil {
+		owner.StampManifest(rollout.manifest)
+	}
+	return nil
+}
+
+// verifyOwnership 逐个查询额外资源、主工作负载及 Rollout 在集群中的同名对象，校验其归属
+func (d *Deployer) verifyOwnership(
+	ctx context.Context,
+	env *bkmsenv.Environment,
+	owner ownership.Owner,
+	buildResult *workload.BuildResult,
+	rollout *workloadRollout,
+) error {
+	clusterCfg, err := d.clusterConfig(ctx, env.Cluster.ClusterID)
+	if err != nil {
+		return err
+	}
+	namespace := env.Cluster.Namespace
+
+	for idx := range buildResult.ExtraObjects {
+		obj := &buildResult.ExtraObjects[idx]
+		client, err := newExtraObjectClient(clusterCfg, idx, obj)
+		if err != nil {
+			return err
+		}
+		if err = owner.Verify(ctx, client, namespace, obj.GetName()); err != nil {
+			return errors.Wrapf(err, "verify %s %s", obj.GetKind(), obj.GetName())
+		}
+	}
+
+	workloadClient := k8sclient.NewWithGVR(clusterCfg, buildResult.GVR())
+	if err := owner.Verify(ctx, workloadClient, namespace, buildResult.Name()); err != nil {
+		return errors.Wrapf(err, "verify main workload %s", buildResult.Name())
+	}
+
+	// Rollout 与主工作负载同名，一次更新全部时也可能删除遗留的 Rollout，因此只要涉及 Rollout 就要校验
+	if rollout.manager != nil {
+		rolloutClient := k8sclient.NewWithGVR(clusterCfg, batchrelease.GVR)
+		if err := owner.Verify(ctx, rolloutClient, namespace, rollout.name); err != nil {
+			return errors.Wrapf(err, "verify rollout %s", rollout.name)
+		}
+	}
+	return nil
+}
+
+// newExtraObjectClient 按额外资源的 apiVersion、kind 创建 K8s 客户端，idx 用于错误信息
+func newExtraObjectClient(
+	clusterCfg *cluster.Config, idx int, obj *unstructured.Unstructured,
+) (*k8sclient.Client, error) {
+	// 资源合法性检查
+	apiVersion, kind := obj.GetAPIVersion(), obj.GetKind()
+	if apiVersion == "" || kind == "" {
+		return nil, errors.Errorf("invalid extra object %d: %s", idx, obj.GetName())
+	}
+	// 动态获取资源 GVR（preferred version）
+	resGVR, err := discovery.GetGroupVersionResource(clusterCfg, kind, apiVersion)
+	if err != nil {
+		return nil, errors.Wrapf(err, "get GVR for kind %s", kind)
+	}
+	return k8sclient.NewWithGVR(clusterCfg, *resGVR), nil
+}
+
 // upsertExtraObjects 批量更新或创建额外资源（如 ConfigMap、Secret 等）
 func (d *Deployer) upsertExtraObjects(
 	ctx context.Context,
 	clusterID, namespace string,
 	extraObjs []unstructured.Unstructured,
 ) error {
-	clusterCfg := cluster.NewConfig(clusterID)
-	for idx, obj := range extraObjs {
-		// 资源合法性检查
-		apiVersion, kind := obj.GetAPIVersion(), obj.GetKind()
-		if apiVersion == "" || kind == "" {
-			return errors.Errorf("invalid extra object %d: %s", idx, obj.GetName())
-		}
-		// 动态获取资源 GVR（preferred version）
-		resGVR, err := discovery.GetGroupVersionResource(clusterCfg, kind, apiVersion)
+	clusterCfg, err := d.clusterConfig(ctx, clusterID)
+	if err != nil {
+		return err
+	}
+	for idx := range extraObjs {
+		obj := &extraObjs[idx]
+		client, err := newExtraObjectClient(clusterCfg, idx, obj)
 		if err != nil {
-			return errors.Wrapf(err, "get GVR for kind %s", kind)
+			return err
 		}
 		// 创建或更新资源
-		client := k8sclient.NewWithGVR(clusterCfg, *resGVR)
 		if _, err = client.Upsert(ctx, namespace, obj.Object, metav1.PatchOptions{}); err != nil {
-			return errors.Wrapf(err, "upsert apiVersion %s kind %s resource %s", apiVersion, kind, obj.GetName())
+			return errors.Wrapf(
+				err, "upsert apiVersion %s kind %s resource %s", obj.GetAPIVersion(), obj.GetKind(), obj.GetName(),
+			)
 		}
 	}
 	return nil
@@ -651,7 +781,11 @@ func (d *Deployer) getLatestGameDeployment(ctx context.Context, record *Record) 
 	}
 
 	// 获取 GameDeployment 资源
-	client := k8sclient.NewWithGVR(cluster.NewConfig(record.ClusterID), gvr.GameDeploy)
+	clusterCfg, err := d.clusterConfig(ctx, record.ClusterID)
+	if err != nil {
+		return nil, err
+	}
+	client := k8sclient.NewWithGVR(clusterCfg, gvr.GameDeploy)
 	result, err := client.Get(ctx, record.Namespace, gameDeployName, metav1.GetOptions{})
 	if err != nil {
 		return nil, errors.Wrap(err, "get game deployment")
@@ -677,7 +811,11 @@ func (d *Deployer) upsertWorkload(
 		return nil, errors.Wrap(err, "convert workload to unstructured")
 	}
 
-	client := k8sclient.NewWithGVR(cluster.NewConfig(clusterID), resGVR)
+	clusterCfg, err := d.clusterConfig(ctx, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	client := k8sclient.NewWithGVR(clusterCfg, resGVR)
 	live, err := client.Upsert(ctx, namespace, manifest, metav1.PatchOptions{})
 	if err != nil {
 		return nil, errors.Wrap(err, "upsert workload")
@@ -699,7 +837,11 @@ func (d *Deployer) patchWorkload(
 	if err != nil {
 		return nil, errors.Wrap(err, "marshal workload patches")
 	}
-	client := k8sclient.NewWithGVR(cluster.NewConfig(clusterID), resGVR)
+	clusterCfg, err := d.clusterConfig(ctx, clusterID)
+	if err != nil {
+		return nil, err
+	}
+	client := k8sclient.NewWithGVR(clusterCfg, resGVR)
 	live, err := client.Patch(ctx, namespace, name, types.JSONPatchType, patchesByte, metav1.PatchOptions{})
 	if err != nil {
 		return nil, errors.Wrap(err, "patch workload")
@@ -873,7 +1015,10 @@ func (d *Deployer) deleteDeployedResources(
 	clusterID, namespace string,
 	resourceKeys ResourceKeys,
 ) error {
-	clusterCfg := cluster.NewConfig(clusterID)
+	clusterCfg, err := d.clusterConfig(ctx, clusterID)
+	if err != nil {
+		return err
+	}
 	for _, key := range resourceKeys {
 		// 动态获取资源 GVR（preferred version）
 		resGVR, err := discovery.GetGroupVersionResource(clusterCfg, key.Kind, "")
@@ -936,7 +1081,7 @@ func (d *Deployer) buildWorkload(
 	if err := appspec.SetReplicas(ctx, d.db, d.app.ID, env.Name, replicas); err != nil {
 		return nil, errors.Wrap(err, "setting replicas for the env")
 	}
-	d.setupAppModel(appModel, imageRegistry, trafficLaneName, imageTag, updateStrategy)
+	d.setupAppModel(appModel, env, imageRegistry, trafficLaneName, imageTag, updateStrategy)
 	if err := d.validateAppModel(appModel); err != nil {
 		return nil, errors.Wrap(err, "validate app model")
 	}

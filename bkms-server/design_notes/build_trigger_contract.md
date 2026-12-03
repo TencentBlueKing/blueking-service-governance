@@ -109,8 +109,7 @@ W1 已注册全部 8 条路由，但 Handler 均为空实现，返回契约结�
 - 回调地址：`{httpServer.publicBaseURL}/bkms/v1/bkms-server/apps/{appID}/build-trigger-policies/callback`
 - 回调凭证：蓝盾 `ACCESSTOKEN` 类型，每应用一条；本地 `bkci_pipelines.callbackCredentialID` 记录凭证 ID；凭证明文不回显
 - `Initialize(build-trigger-*)`：已存在则返回；不存在则拒绝创建（必须走 Ensure，避免无凭证注入）
-- **不做模板 semver 自动升级**：`Ensure` / `Initialize` 对已存在实例均 create-if-missing / 原样返回。共享流水线的整模板
-  `UpdatePipeline` 会冲掉带 appID 的显示名、已注入的回调脚本，以及触发器同步写入的 Git 条件；这不是循环依赖，而是多写入方共存下不能复用该升级路径。若需滚动模板，应另做保留上述字段的合并式 Sync
+- **不做模板 semver 自动升级，由 bkms 全量托管覆盖**：`Initialize` 对已存在实例原样返回；`Ensure` 与构建机变更同步仅在已应用构建机与当前工作空间绑定不一致时重新下发。触发专用流水线完全由 bkms 托管，用户在蓝盾侧的手工修改不予保留，不需要回拉远端做合并式 patch；所有下发均以「本地模板 + 实例参数 + 本地触发策略 + 当前构建机绑定」全量渲染后 `UpdatePipeline` 覆盖
 
 ## 接口契约
 
@@ -214,9 +213,11 @@ handler 内用 `perm.ValidateAppByID` 做应用级权限校验。
 
 ### 触发器同步写入格式（待实现）
 
-本期**无代码实现**触发器同步；以下格式供后续子需求按策略对 trigger stage 内 `codeGitWebHookTrigger` 做合并式增删改时对齐。禁止整模板 `UpdatePipeline` 覆盖（会冲掉 Ensure 注入的显示名、回调脚本与已同步的触发器）。
+本期**无代码实现**触发器同步；以下格式供后续子需求按本地 `build_trigger_policies` 渲染 trigger stage 内 `codeGitWebHookTrigger` 时对齐。
 
-Ensure 下发的模板中 trigger `elements` 为空数组；首条及后续策略创建 / 更新 / 删除时，由同步向该数组增删改真实触发器，**不在模板里放未配置完的占位触发器**。
+触发专用流水线由 bkms 完全托管，以「本地模板 + 实例参数（`appID` / `callbackURL` / `credentialID`）+ 本地触发策略列表 + 当前工作空间构建机绑定」为唯一事实源全量渲染后直接 `UpdatePipeline` 覆盖，不回拉蓝盾远端做合并（用户在蓝盾侧手工修改会被覆盖）。
+
+模板中 trigger `elements` 默认为空数组，**不在模板里放未配置完的占位触发器**。触发器同步子需求落地时，须在 `TriggerPipelineManager` 渲染链路中一并注入本地策略对应的触发器元素，确保策略增删改与工作空间切换构建机同步都基于同一份全量渲染结果覆盖蓝盾，避免构建机同步用空数组覆盖已下发的触发器。
 
 约定：**每个触发策略对应一个** `codeGitWebHookTrigger` 元素。关键字段（仓库 / 分支 / 路径等由同步填充）：
 

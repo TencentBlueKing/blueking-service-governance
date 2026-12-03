@@ -62,7 +62,7 @@
           <div class="flex">
             <SearchSelect
               v-model="searchValue"
-              class="w-[400px] bg-[#fff] relative z-[100]"
+              class="w-[400px] bkms-bg-card relative z-[100]"
               :data="artifactSearchData"
               :placeholder="
                 createPlaceholder({
@@ -98,16 +98,19 @@
         class="mt-[16px] w-full artifact-table"
         :data="artifactList"
         :expand-config="expandConfig"
-        :pagination="pagination"
+        :pagination="count > 0 ? pagination : undefined"
         :row-config="{
           isHover: true,
           isCurrent: true,
         }"
+        :settings="settings"
+        :show-settings="true"
         :sort-config="sortConfig"
         sync-resize
         :tooltip-config="tooltipConfig"
         @page-limit-change="pageSizeChange"
         @page-value-change="pageChange"
+        @setting-change="handleSettingChange"
       >
         <template #empty>
           <TableException
@@ -153,7 +156,7 @@
               >
                 <div class="flex items-center gap-[4px] relative">
                   <Done
-                    class="absolute top-[-2px] left-[-7px]"
+                    class="absolute left-[-7px]"
                     :height="26"
                     :width="26"
                   ></Done>
@@ -234,19 +237,19 @@
           :min-width="200"
         >
           <template #default="{ row }">
-            <div
+            <MoreTag
               v-if="row.deployedEnvs?.length"
-              class="flex flex-wrap gap-[4px]"
+              :data="groupDeployedEnvs(row.deployedEnvs, getEnvDisplayName)"
             >
-              <Tag
-                v-for="item in groupDeployedEnvs(row.deployedEnvs, getEnvDisplayName)"
-                :key="item.key"
-                v-bk-tooltips="{ content: item.displayNames.join('、') }"
-                :class="item.tagClass"
-              >
-                {{ item.label }}（{{ item.count }}）
-              </Tag>
-            </div>
+              <template #default="{ item }: { item: DeployedEnvTag }">
+                <Tag
+                  v-bk-tooltips="{ content: item.displayNames.join('、') }"
+                  :class="item.tagClass"
+                >
+                  {{ item.label }}（{{ item.count }}）
+                </Tag>
+              </template>
+            </MoreTag>
             <span v-else>--</span>
           </template>
         </TableColumn>
@@ -294,20 +297,20 @@
       >
         {{ t('该镜像尚未部署到任何测试环境，请确认是否仍要晋级') }}
       </Alert>
-      <div class="rounded bg-[#F5F7FA] px-[16px] py-[12px]">
+      <div class="rounded-bkms-base bkms-bg-page px-[16px] py-[12px]">
         <FieldItem
           :container-height="32"
           :field-value="t('镜像 Tag')"
           :field-width="90"
           :value="promoteRow?.tag || '--'"
-          value-color="#313238"
+          value-color="var(--bkms-neutral-1)"
         />
         <FieldItem
           class="!h-auto !items-start"
           :container-height="32"
           :field-value="t('已部署环境')"
           :field-width="90"
-          value-color="#313238"
+          value-color="var(--bkms-neutral-1)"
         >
           <template #value>
             <div class="flex flex-wrap gap-[4px]">
@@ -323,7 +326,7 @@
           </template>
         </FieldItem>
       </div>
-      <div class="mt-[12px] text-[12px] text-[#979BA5]">
+      <div class="mt-[12px] text-[12px] bkms-text-secondary">
         {{ t('制品仅在手动晋级后，才允许被部署到生产类型环境中：') }}
       </div>
       <div class="mt-[8px] flex flex-wrap gap-[4px]">
@@ -336,7 +339,7 @@
         </Tag>
         <span
           v-if="!productionEnvNames.length"
-          class="text-[12px] text-[#979BA5]"
+          class="text-[12px] bkms-text-secondary"
           >--</span
         >
       </div>
@@ -387,6 +390,7 @@
   import { formatSize, hasErrorCode, showApiErrorMessage } from '~/common/util';
   import { sourceMaterialText } from '~/components/code-revision/revision';
   import FieldItem from '~/components/field-item.vue';
+  import MoreTag from '~/components/more-tag.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import useAppEnvNameMapping from '~/composables/use-app-env-name-mapping';
   import { groupDeployedEnvs, resolveDeployedEnvDisplayName } from '~/composables/use-deployed-envs';
@@ -394,6 +398,7 @@
   import usePageConf from '~/composables/use-page';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
+  import { useTableSettings } from '~/composables/use-table-settings';
   import useTime from '~/composables/use-time';
   import { useAppDetail } from '~/stores/app-detail';
 
@@ -402,6 +407,7 @@
 
   import type { ISearchValue } from 'bkui-vue/lib/search-select/utils';
   import type { ImageTagUsagesOutputObj } from '~/@types/v1/images';
+  import type { DeployedEnvTag } from '~/composables/use-deployed-envs';
 
   import 'tippy.js/dist/tippy.css';
   import 'tippy.js/themes/light.css';
@@ -440,6 +446,12 @@
     trigger: 'cell',
   });
 
+  // 列设置：镜像 Tag 是行标识，不可隐藏
+  const { settings, handleSettingChange } = useTableSettings('artifact-image-table', {
+    defaultChecked: ['tag', 'sourceMaterial', 'size', 'builtAt', 'digest', 'deployedEnvs'],
+    disabled: ['tag'],
+  });
+
   const tooltipConfig = {
     contentMethod: ({
       cell,
@@ -474,8 +486,8 @@
   const expandConfig = {
     showIcon: true,
     trigger: 'row',
-    iconOpen: 'bkms-icon bkms-icon-down-shape !text-[#C4C6CC] hover:!text-[#63656E] p-[2px]',
-    iconClose: 'bkms-icon bkms-icon-right-shape !text-[#C4C6CC] hover:!text-[#63656E] p-[2px]',
+    iconOpen: 'bkms-icon bkms-icon-down-shape !text-bkms-navy-5 hover:!bkms-text-body p-[2px]',
+    iconClose: 'bkms-icon bkms-icon-right-shape !text-bkms-navy-5 hover:!bkms-text-body p-[2px]',
   };
 
   const artifactSearchData = shallowRef([
@@ -580,7 +592,7 @@
         'div',
         {
           style: {
-            color: '#979BA5',
+            color: 'var(--bkms-neutral-3)',
           },
         },
         t('由 {0} 于 {1} 晋级', [promotedByText, promotedAtText]),
@@ -744,32 +756,37 @@
     ::-webkit-scrollbar {
       height: 8px !important;
     }
+
     .vxe-cell--sort {
       height: 20px;
       padding: 0 3px;
     }
   }
+
   :deep(.bk-dialog-footer) {
     padding-top: 0;
     padding-bottom: 16px;
-    background-color: #fff;
+    background-color: var(--bkms-bg-card);
     border: none;
   }
+
   :deep(.promoted-tag-tooltip .tippy-content) {
     white-space: pre-line;
   }
+
   :deep(.bk-modal-body) {
     .bk-modal-header {
       .bk-dialog-header {
         padding-top: 48px;
       }
     }
+
     .bk-modal-footer {
       .bk-dialog-footer {
-        border: none;
-        background-color: unset;
         padding-top: 0;
         padding-bottom: 24px;
+        background-color: unset;
+        border: none;
       }
     }
   }

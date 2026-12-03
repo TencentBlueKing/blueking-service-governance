@@ -170,21 +170,44 @@ var _ = Describe("StubApiClient repository refs", func() {
 		Expect(refs[0].Path).To(HavePrefix("refs/tags/"))
 	})
 
+	DescribeTable("repoAuthTypeOf",
+		func(opts CreateRepositoryOptions, expected string) {
+			Expect(repoAuthTypeOf(opts)).To(Equal(expected))
+		},
+		Entry("oauth without credential", CreateRepositoryOptions{URL: "https://git.example.com/g/a.git"}, "OAUTH"),
+		Entry("https with credential",
+			CreateRepositoryOptions{URL: "https://git.example.com/g/a.git", CredentialID: "c"}, "HTTPS"),
+		Entry("http with credential",
+			CreateRepositoryOptions{URL: "HTTP://git.example.com/g/a.git", CredentialID: "c"}, "HTTP"),
+	)
+
 	It("should return stable unique repository ids for different repositories", func() {
 		client := NewStub(auth.User{ID: "tester"})
 
 		repoID1, err := client.CreateRepository(
-			context.Background(), "demo", "https://example.com/team/repo-1.git", "repo-1",
+			context.Background(), "demo", CreateRepositoryOptions{
+				RepoType: RepoTypeCodeGit,
+				URL:      "https://example.com/team/repo-1.git",
+				Alias:    "repo-1",
+			},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
 		repoID2, err := client.CreateRepository(
-			context.Background(), "demo", "https://example.com/team/repo-2.git", "repo-2",
+			context.Background(), "demo", CreateRepositoryOptions{
+				RepoType: RepoTypeCodeGit,
+				URL:      "https://example.com/team/repo-2.git",
+				Alias:    "repo-2",
+			},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
 		repoID1Again, err := client.CreateRepository(
-			context.Background(), "demo", "https://example.com/team/repo-1.git", "repo-1",
+			context.Background(), "demo", CreateRepositoryOptions{
+				RepoType: RepoTypeCodeGit,
+				URL:      "https://example.com/team/repo-1.git",
+				Alias:    "repo-1",
+			},
 		)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -359,5 +382,31 @@ var _ = Describe("ApiClient", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(proj.ID).To(Equal("pid"))
 		Expect(proj.Code).To(Equal("system.demo"))
+	})
+
+	It("parses agent node status with agentHashId distinct from nodeHashId", func() {
+		// 状态接口的 nodeStatus 是中文文案，在线只看 agentStatus
+		client := newClientWithServer(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"status":0,"data":{"nodeHashId":"node-a","agentHashId":"agent-a",` +
+				`"displayName":"","name":"host-a","ip":"127.0.0.1","osName":"linux","nodeStatus":"正常",` +
+				`"agentStatus":true,"canUse":false}}`))
+		})
+
+		st, err := client.GetThirdPartyAgentNodeStatus(context.Background(), "demo", "node-a")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(st.NodeHashID).To(Equal("node-a"))
+		Expect(st.AgentHashID).To(Equal("agent-a"))
+		Expect(st.Hostname).To(Equal("host-a"))
+		Expect(st.AgentOnline).To(BeTrue())
+		Expect(st.CanUse).To(BeFalse())
+	})
+
+	It("treats empty agent node status data as not found", func() {
+		client := newClientWithServer(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{"status":0,"data":null}`))
+		})
+
+		_, err := client.GetThirdPartyAgentNodeStatus(context.Background(), "demo", "missing")
+		Expect(err).To(MatchError(ObjectNotFound))
 	})
 })

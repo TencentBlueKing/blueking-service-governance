@@ -139,17 +139,6 @@ var _ = Describe("Resolve", func() {
 			To(Equal(admincommand.ProtocolTAF))
 	})
 
-	It("supports platformBuild without builder image for trpc+python", func() {
-		set := mustResolve(appruntime.FrameworkTRPC, appruntime.LanguagePython)
-
-		props, err := set.PlatformBuild.Require()
-		Expect(err).NotTo(HaveOccurred())
-		Expect(props.DockerfileLanguage).To(Equal(appruntime.LanguagePython))
-		Expect(props.RequiresBuilderImage).To(BeFalse())
-		// tRPC 放开 python 后，提前登记的 admin 布局随之生效
-		Expect(set.AdminCommand.Props.ConfigLayout).To(Equal(admincommand.TrpcLayoutNested))
-	})
-
 	It("requires builder image for trpc+go platformBuild", func() {
 		props, err := mustResolve(appruntime.FrameworkTRPC, appruntime.LanguageGo).PlatformBuild.Require()
 		Expect(err).NotTo(HaveOccurred())
@@ -157,18 +146,24 @@ var _ = Describe("Resolve", func() {
 	})
 
 	It("registers admin layouts for out-of-catalog languages while keeping them unreachable", func() {
+		Expect(admincommand.Spec.Resolve(appruntime.FrameworkTRPC, appruntime.LanguagePython).Props.ConfigLayout).
+			To(Equal(admincommand.TrpcLayoutNested))
 		Expect(admincommand.Spec.Resolve(appruntime.FrameworkTRPC, appruntime.LanguageNodeJS).Props.ConfigLayout).
 			To(Equal(admincommand.TrpcLayoutFlat))
 		Expect(admincommand.Spec.Resolve(appruntime.FrameworkTRPC, appruntime.LanguageJava).Props.ConfigLayout).
 			To(Equal(admincommand.TrpcLayoutNestedPrefixed))
 
-		// java 不在语言目录中；nodejs 只对 blank 开放，tRPC 组合不合法
+		// java 不在语言目录中；nodejs、python 只对 blank 开放，tRPC 组合不合法
 		_, err := mods.Resolve(appruntime.Stack{
 			Type: appruntime.AppTypeBKMSApp, Framework: appruntime.FrameworkTRPC, Language: appruntime.LanguageJava,
 		})
 		Expect(errors.Is(err, appruntime.ErrUnknownLanguage)).To(BeTrue())
 		_, err = mods.Resolve(appruntime.Stack{
 			Type: appruntime.AppTypeBKMSApp, Framework: appruntime.FrameworkTRPC, Language: appruntime.LanguageNodeJS,
+		})
+		Expect(errors.Is(err, appruntime.ErrInvalidCombination)).To(BeTrue())
+		_, err = mods.Resolve(appruntime.Stack{
+			Type: appruntime.AppTypeBKMSApp, Framework: appruntime.FrameworkTRPC, Language: appruntime.LanguagePython,
 		})
 		Expect(errors.Is(err, appruntime.ErrInvalidCombination)).To(BeTrue())
 	})
@@ -241,7 +236,7 @@ var _ = Describe("Public", func() {
 						"workPath": "/data/bkms/dev-mode/trpc",
 						"mountPath": "/data/bkms/dev-mode/trpc/configmap-scripts"
 					}},
-					"platformBuild":         {"supported": true},
+					"platformBuild":         {"supported": true, "props": {"requiresBuilderImage": true}},
 					"adminCommand":          {"supported": true},
 					"apmServiceName":        {"supported": true},
 					"polarisServiceCheck":   {"supported": true},
@@ -309,7 +304,7 @@ var _ = Describe("Public", func() {
 				"mods": {
 					"frameworkFile":         {"supported": false, "reasonCode": "unsupported_stack"},
 					"devMode":               {"supported": false, "reasonCode": "unsupported_stack"},
-					"platformBuild":         {"supported": true},
+					"platformBuild":         {"supported": true, "props": {"requiresBuilderImage": true}},
 					"adminCommand":          {"supported": false, "reasonCode": "unsupported_stack"},
 					"apmServiceName":        {"supported": false, "reasonCode": "unsupported_stack"},
 					"polarisServiceCheck":   {"supported": false, "reasonCode": "unsupported_stack"},
@@ -318,6 +313,15 @@ var _ = Describe("Public", func() {
 					"configFileMerge":       {"supported": true}
 				}
 			}`))
+	})
+
+	It("renders blank+python platformBuild with requiresBuilderImage false", func() {
+		Expect(
+			toJSON(
+				mustResolve(appruntime.FrameworkBlank, appruntime.LanguagePython).Public().Mods[runtimemod.ModPlatformBuild],
+			),
+		).
+			To(MatchJSON(`{"supported": true, "props": {"requiresBuilderImage": false}}`))
 	})
 
 	It("renders helm with no stack fields and an app type reason", func() {
@@ -351,7 +355,7 @@ var _ = Describe("Matrix", func() {
 			combinations = append(combinations, view.Framework+"+"+view.Language)
 		}
 		Expect(combinations).To(Equal([]string{
-			"blank+cpp", "blank+go", "blank+nodejs", "blank+python", "taf+cpp", "trpc+cpp", "trpc+go", "trpc+python",
+			"blank+cpp", "blank+go", "blank+nodejs", "blank+python", "taf+cpp", "trpc+cpp", "trpc+go",
 		}))
 	})
 

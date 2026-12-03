@@ -14877,6 +14877,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "环境被北极星配置使用时，新集群须绑定与配置相同的北极星接入点，否则拒绝修改。\n由空间接入集群时只能使用已接入空间的集群，否则返回详情码 CLUSTER_NOT_REGISTERED。",
                 "consumes": [
                     "application/json"
                 ],
@@ -15660,6 +15661,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "空间状态过滤：Ready / Processing / Disabled",
                         "name": "state",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "租户 ID 过滤，为空时返回全部租户的工作空间",
+                        "name": "tenantID",
                         "in": "query"
                     },
                     {
@@ -16471,6 +16478,7 @@ const docTemplate = `{
         },
         "/simple_account/info": {
             "get": {
+                "description": "未登录时返回 401，响应体为 {\"loginURL\": \"...\", \"code\": \"1000\"}",
                 "produces": [
                     "application/json"
                 ],
@@ -16479,7 +16487,20 @@ const docTemplate = `{
                 ],
                 "summary": "Get current user",
                 "operationId": "GetCurrentUser",
-                "responses": {}
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/account.CurrentUserOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/account.LegacyErrorOutput"
+                        }
+                    }
+                }
             }
         },
         "/user-statistics": {
@@ -18144,6 +18165,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{workspaceID}/bkci-build-nodes": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "bkintegrations-bkci"
+                ],
+                "summary": "获取工作空间蓝盾项目下可关联的第三方构建机",
+                "operationId": "ListBkCIBuildNodes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListBuildNodeCandidatesOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{workspaceID}/bkci-git-projects": {
             "get": {
                 "security": [
@@ -18998,6 +19062,137 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{workspaceID}/build-node-binding": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "bkintegrations-bkci"
+                ],
+                "summary": "查询工作空间关联的构建机",
+                "operationId": "GetBuildNodeBinding",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.GetBuildNodeBindingOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "bkintegrations-bkci"
+                ],
+                "summary": "关联或更换工作空间的构建机",
+                "operationId": "BindBuildNode",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "要关联的构建机",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.BindBuildNodeInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "bkintegrations-bkci"
+                ],
+                "summary": "解除工作空间的构建机关联",
+                "operationId": "UnbindBuildNode",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_bkintegrations_serializer.EmptyOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{workspaceID}/cfg-switches": {
             "get": {
                 "security": [
@@ -19031,6 +19226,466 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/serializer.CfgSwitchesResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/cluster-candidates": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "返回空间关联的 BCS 项目下的全部 k8s 集群（含共享集群），并标记是否已接入；\n空间未关联 BCS 项目时返回空列表",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace-clusters"
+                ],
+                "summary": "获取可接入的集群",
+                "operationId": "ListClusterCandidates",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ClusterCandidateListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/cluster-tokens": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "按创建时间排序，只返回脱敏后的 Token 与使用它的集群数量",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "cluster-tokens"
+                ],
+                "summary": "获取空间的集群 Token 列表",
+                "operationId": "ListClusterTokens",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ClusterTokenListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "Token 加密存储；空间内已有相同 Token 时返回 ALREADY_EXISTS；空间内没有默认 Token 时设为默认",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "cluster-tokens"
+                ],
+                "summary": "新建集群 Token",
+                "operationId": "CreateClusterToken",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.TokenInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ClusterTokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/cluster-tokens/{tokenID}": {
+            "put": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "使用该 Token 的集群一并生效；新值与空间内其他 Token 相同时返回 ALREADY_EXISTS",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "cluster-tokens"
+                ],
+                "summary": "更换集群 Token",
+                "operationId": "ReplaceClusterToken",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Token ID",
+                        "name": "tokenID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "新的 Token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.TokenInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ClusterTokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "仍有集群使用该 Token 时拒绝删除（详情码 CLUSTER_TOKEN_IN_USE，extras.clusters 列出集群）",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "cluster-tokens"
+                ],
+                "summary": "删除集群 Token",
+                "operationId": "DeleteClusterToken",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Token ID",
+                        "name": "tokenID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ClusterEmptyResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/cluster-tokens/{tokenID}/default": {
+            "put": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "空间内至多一个默认 Token，原默认 Token 自动取消；并发设置冲突时返回 ABORTED，重试即可",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "cluster-tokens"
+                ],
+                "summary": "设为默认集群 Token",
+                "operationId": "SetDefaultClusterToken",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Token ID",
+                        "name": "tokenID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ClusterTokenResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/clusters": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "按接入时间排序，包含使用的 Token、使用该集群的环境数量与权限检测状态。\ntokenID 可选，只返回使用该 Token 的集群",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace-clusters"
+                ],
+                "summary": "获取已接入的集群",
+                "operationId": "ListWorkspaceClusters",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "只返回使用该 Token 的集群",
+                        "name": "tokenID",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.WorkspaceClusterListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "集群须属于空间关联的 BCS 项目，可以是共享集群；已接入的集群返回 ALREADY_EXISTS。\ntokenID 与 token 必须且只能填一个：tokenID 为已有 Token，token 为新 Token（与已有 Token 相同时复用）",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace-clusters"
+                ],
+                "summary": "接入集群",
+                "operationId": "RegisterClusters",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "待接入的集群与 Token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.WorkspaceClusterCreateInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.WorkspaceClusterListResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/clusters/{clusterID}": {
+            "delete": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "移除后新建环境时不能再选择这个集群。集群仍被环境（含特性环境）使用或绑定了北极星接入点时拒绝移除\n（详情码 WORKSPACE_CLUSTER_IN_USE，extras.envs 列出环境，extras.polarisBound 表示是否绑定了北极星接入点）",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace-clusters"
+                ],
+                "summary": "移除集群",
+                "operationId": "RemoveWorkspaceCluster",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "集群 ID",
+                        "name": "clusterID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ClusterEmptyResponse"
                         }
                     },
                     "400": {
@@ -19156,6 +19811,245 @@ const docTemplate = `{
                 "responses": {
                     "201": {
                         "description": "Created"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/clusters/{clusterID}/token": {
+            "put": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "tokenID 与 token 必须且只能填一个：tokenID 为已有 Token，token 为新 Token（与已有 Token 相同时复用）",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace-clusters"
+                ],
+                "summary": "更换集群使用的 Token",
+                "operationId": "SwitchClusterToken",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "集群 ID",
+                        "name": "clusterID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "新的 Token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.TokenRefInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.WorkspaceClusterResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/code-repositories": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "返回工作空间已登记的代码库及其蓝盾登记信息，不返回密码",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "code-repositories"
+                ],
+                "summary": "列出已登记的代码库",
+                "operationId": "ListCodeRepositories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "别名或地址关键字，忽略大小写",
+                        "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "页码，最小为 1",
+                        "name": "page",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "每页数量，可选值: 5, 10, 20, 50, 100",
+                        "name": "pageSize",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListCodeRepositoriesOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/code-repositories/connectivity-test": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "校验能否访问仓库，不保存代码库；仅支持 bare_git 代码源",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "code-repositories"
+                ],
+                "summary": "测试代码库连通性",
+                "operationId": "TestCodeRepositoryConnectivity",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "代码库配置",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.ConnectivityTestInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.EmptyOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/code-repositories/refs": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "查询未保存代码库的分支或 Tag，仅支持 bare_git 代码源；已保存的使用 bkci-repositories/branches、tags",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "code-repositories"
+                ],
+                "summary": "查询代码库分支或 Tag",
+                "operationId": "ListCodeRepositoryRefs",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "代码库配置与查询条件",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListRefsInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListRefsOutput"
+                        }
                     },
                     "400": {
                         "description": "Bad Request",
@@ -19814,6 +20708,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "由空间接入集群时只能使用已接入空间的集群，否则返回详情码 CLUSTER_NOT_REGISTERED。",
                 "consumes": [
                     "application/json"
                 ],
@@ -19994,7 +20889,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "语言：go、cpp、python",
+                        "description": "语言：go、cpp",
                         "name": "language",
                         "in": "query"
                     }
@@ -20521,7 +21416,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "保存前服务端重新执行连通测试，失败或北极星开启了客户端鉴权时拒绝；Token 选填，加密存储。\n传入 clusterIDs 时同时把这些集群绑定到该接入点",
+                "description": "保存前服务端重新执行连通测试，失败时拒绝；Token 选填，加密存储。",
                 "consumes": [
                     "application/json"
                 ],
@@ -20577,7 +21472,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "依次检查网络、鉴权开关、Token，返回失败的原因与北极星上的命名空间，整体 10 秒超时。\n传入已有接入点 ID 且 token 为空时使用已保存的 Token，并记录本次结果",
+                "description": "依次检查网络、鉴权开关、Token，返回失败的原因与北极星上的命名空间，整体 10 秒超时。\n传入已有接入点 ID 时记录本次结果；此时 token 缺省时使用已保存的 Token，显式传空字符串表示不带 Token",
                 "consumes": [
                     "application/json"
                 ],
@@ -20603,7 +21498,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/serializer.ConnectivityTestInput"
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_addon_polaris_accesspoint_serializer.ConnectivityTestInput"
                         }
                     }
                 ],
@@ -20682,7 +21577,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "字段缺省表示不修改；客户端地址或 Token 变化时重新执行连通测试，失败时拒绝保存。\n接入点被北极星配置使用时仍允许修改地址，集群组件会显示为需要更新。\n传入 clusterIDs 时全量替换该接入点绑定的集群",
+                "description": "字段缺省表示不修改；客户端地址或 Token 变化时重新执行连通测试，失败时拒绝保存。\n接入点被北极星配置使用时仍允许修改地址，集群组件会显示为需要更新。\n不修改绑定的集群，绑定集群使用 PUT .../polaris-access-points/{accessPointID}/clusters",
                 "consumes": [
                     "application/json"
                 ],
@@ -20724,6 +21619,69 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/serializer.AccessPointResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/polaris-access-points/{accessPointID}/clusters": {
+            "put": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "全量替换接入点绑定的集群，传空数组表示解除全部绑定；集群须为空间 BCS 项目下的非共享集群，已绑定其他接入点的集群会被换绑。\n待解绑或换绑的集群上有环境正被北极星配置使用时拒绝修改（详情码 POLARIS_CLUSTER_IN_USE），全部校验通过后才写入",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "polaris-access-points"
+                ],
+                "summary": "替换北极星接入点绑定的集群",
+                "operationId": "ReplacePolarisAccessPointClusters",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "接入点 ID",
+                        "name": "accessPointID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "绑定的集群",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.AccessPointClustersInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.AccessPointClustersResponse"
                         }
                     },
                     "400": {
@@ -20796,7 +21754,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "候选集群为空间 BCS 项目下的全部非共享集群，含没有环境的集群；先列出有环境的集群，同类按集群 ID 排序。",
+                "description": "候选集群为空间 BCS 项目下的全部非共享集群，含没有环境的集群；有环境的集群排在前面，每组内按集群 ID 排序。\nenvs 含特性环境；inUse 为 true 表示集群上有环境被北极星配置使用，不能解绑或换绑",
                 "produces": [
                     "application/json"
                 ],
@@ -20830,6 +21788,69 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{workspaceID}/polaris-clusters/{clusterID}": {
+            "put": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "集群须为空间 BCS 项目下的非共享集群；已绑定其他接入点时换绑，accessPointID 传空字符串表示解绑。\n换绑或解绑时，集群上有环境正被北极星配置使用则拒绝（详情码 POLARIS_CLUSTER_IN_USE）；返回变更后集群绑定的接入点 ID",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "polaris-access-points"
+                ],
+                "summary": "绑定集群的北极星接入点",
+                "operationId": "BindPolarisCluster",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "集群 ID",
+                        "name": "clusterID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "绑定的接入点",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.PolarisClusterBindInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.PolarisClusterBindResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{workspaceID}/polaris-operator-values": {
             "get": {
                 "security": [
@@ -20840,7 +21861,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "返回由接入点推导出的北极星相关 values",
+                "description": "返回已绑定接入点的集群上由接入点推导出的北极星相关 values，按集群 ID 排序。\n不读取集群内的 release，也不返回安装状态。\nvalues 只含 args[name=polaris_api_type]、env 中的北极星地址、鉴权方式与集群、BCS 项目标识，\n以及 authProxy.bcsPolarisPlatformID，不含 Token。\n安装或更新时以集群插件接口返回的 currentValues 为基础覆盖这些键（args 按 name 合并），\n再调用集群插件安装接口",
                 "produces": [
                     "application/json"
                 ],
@@ -21771,14 +22792,46 @@ const docTemplate = `{
             "type": "string",
             "enum": [
                 "networkUnreachable",
-                "clientAuthEnabled",
                 "tokenInvalid"
             ],
             "x-enum-varnames": [
                 "FailureNetworkUnreachable",
-                "FailureClientAuthEnabled",
                 "FailureTokenInvalid"
             ]
+        },
+        "account.CurrentUserOutput": {
+            "type": "object",
+            "properties": {
+                "personalCenterURL": {
+                    "description": "用户管理个人中心地址，未配置用户管理地址时为空",
+                    "type": "string"
+                },
+                "tenantID": {
+                    "description": "用户所属租户，认证上游未返回租户时为空（如单租户环境）",
+                    "type": "string"
+                },
+                "timeZone": {
+                    "description": "用户时区（IANA 时区名），认证上游未返回时为 Asia/Shanghai",
+                    "type": "string"
+                },
+                "userID": {
+                    "description": "用户 ID",
+                    "type": "string"
+                }
+            }
+        },
+        "account.LegacyErrorOutput": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "错误码，固定为 \"1000\"",
+                    "type": "string"
+                },
+                "message": {
+                    "description": "错误信息",
+                    "type": "string"
+                }
+            }
         },
         "admin.RoleCode": {
             "type": "string",
@@ -22791,6 +23844,26 @@ const docTemplate = `{
                 }
             }
         },
+        "cluster.CheckStatus": {
+            "type": "string",
+            "enum": [
+                "unchecked"
+            ],
+            "x-enum-varnames": [
+                "CheckStatusUnchecked"
+            ]
+        },
+        "env.NsType": {
+            "type": "string",
+            "enum": [
+                "independent",
+                "shared"
+            ],
+            "x-enum-varnames": [
+                "NsTypeIndependent",
+                "NsTypeShared"
+            ]
+        },
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_bkintegrations_serializer.DashboardOutput": {
             "type": "object",
             "properties": {
@@ -23481,6 +24554,43 @@ const docTemplate = `{
                 }
             }
         },
+        "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.ConnectivityTestInput": {
+            "type": "object",
+            "required": [
+                "repoURL",
+                "type"
+            ],
+            "properties": {
+                "password": {
+                    "description": "仓库密码，仅 bare_git 方式使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoAlias": {
+                    "description": "代码库别名，仅bkci_git 方式使用",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoURL": {
+                    "description": "仓库 HTTP(S) 地址，以 .git 结尾",
+                    "type": "string",
+                    "maxLength": 512
+                },
+                "type": {
+                    "description": "代码源名称，即配置 sourceProviders 中的 name",
+                    "type": "string",
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 方式使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
+                }
+            }
+        },
+        "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_coderepo_serializer.EmptyOutput": {
+            "type": "object"
+        },
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_env_serializer.EmptyOutput": {
             "type": "object"
         },
@@ -23580,6 +24690,34 @@ const docTemplate = `{
         },
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_addon_gpa_serializer.EmptyOutput": {
             "type": "object"
+        },
+        "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_addon_polaris_accesspoint_serializer.ConnectivityTestInput": {
+            "type": "object",
+            "required": [
+                "clientHosts",
+                "consoleURL"
+            ],
+            "properties": {
+                "clientHosts": {
+                    "description": "客户端地址",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "consoleURL": {
+                    "description": "北极星控制台地址",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "已有接入点的 ID",
+                    "type": "string"
+                },
+                "token": {
+                    "description": "北极星鉴权 Token",
+                    "type": "string"
+                }
+            }
         },
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_extension_component_serializer.EmptyOutput": {
             "type": "object"
@@ -23703,6 +24841,41 @@ const docTemplate = `{
                 "ReasonIncompleteLanguage"
             ]
         },
+        "serializer.AccessPointClustersInput": {
+            "type": "object",
+            "required": [
+                "clusterIDs"
+            ],
+            "properties": {
+                "clusterIDs": {
+                    "description": "绑定到该接入点的集群 ID，须为空间 BCS 项目下的非共享集群；传空数组表示解除全部绑定",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "serializer.AccessPointClustersOutput": {
+            "type": "object",
+            "properties": {
+                "clusterIDs": {
+                    "description": "绑定到该接入点的集群 ID，按集群 ID 排序",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "serializer.AccessPointClustersResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.AccessPointClustersOutput"
+                }
+            }
+        },
         "serializer.AccessPointCreateInput": {
             "type": "object",
             "required": [
@@ -23713,13 +24886,6 @@ const docTemplate = `{
             "properties": {
                 "clientHosts": {
                     "description": "客户端地址，IP 或域名，1 ~ 10 个；OpenAPI 端口固定为 8090，SDK 端口固定为 8091",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "clusterIDs": {
-                    "description": "绑定到该接入点的集群 ID；缺省表示不绑定集群",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -23811,13 +24977,6 @@ const docTemplate = `{
             "properties": {
                 "clientHosts": {
                     "description": "客户端地址",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "clusterIDs": {
-                    "description": "绑定到该接入点的集群 ID，全量替换；显式传空数组表示解除全部绑定",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -25756,6 +26915,18 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.BindBuildNodeInput": {
+            "type": "object",
+            "required": [
+                "nodeHashID"
+            ],
+            "properties": {
+                "nodeHashID": {
+                    "type": "string",
+                    "maxLength": 64
+                }
+            }
+        },
         "serializer.BindingOutput": {
             "type": "object",
             "properties": {
@@ -25930,6 +27101,19 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.BkCIRegistrationOutput": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "description": "蓝盾代码库 Hash ID",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "蓝盾代码库类型",
                     "type": "string"
                 }
             }
@@ -26162,6 +27346,93 @@ const docTemplate = `{
                         "imageRegistry",
                         "codeRepository",
                         "pipeline"
+                    ]
+                }
+            }
+        },
+        "serializer.BuildNodeBindingOutput": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "type": "string"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "nodeHashID": {
+                    "description": "蓝盾节点 HashId，用于更换时回显当前选项，页面不展示",
+                    "type": "string"
+                },
+                "osName": {
+                    "type": "string"
+                },
+                "state": {
+                    "description": "实时状态：online 在线；offline 离线；notFound 已从蓝盾删除；unknown 查询失败",
+                    "type": "string",
+                    "enum": [
+                        "online",
+                        "offline",
+                        "notFound",
+                        "unknown"
+                    ]
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "updater": {
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.BuildNodeBindingStateOutput": {
+            "type": "object",
+            "properties": {
+                "binding": {
+                    "description": "当前关联的构建机，未关联时为 null，表示使用公共构建机",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.BuildNodeBindingOutput"
+                        }
+                    ]
+                },
+                "editable": {
+                    "description": "当前用户能否关联、更换或解除构建机",
+                    "type": "boolean"
+                },
+                "projectCode": {
+                    "description": "工作空间的蓝盾项目 Code，为空表示尚未初始化蓝盾项目",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.BuildNodeCandidateOutput": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "type": "string"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "nodeHashID": {
+                    "description": "蓝盾节点 HashId，只作为选项的值，页面不展示",
+                    "type": "string"
+                },
+                "online": {
+                    "type": "boolean"
+                },
+                "osName": {
+                    "type": "string"
+                },
+                "selectable": {
+                    "type": "boolean"
+                },
+                "unselectableReason": {
+                    "description": "不可关联的原因：offline 离线；osUnsupported 非 Linux",
+                    "type": "string",
+                    "enum": [
+                        "offline",
+                        "osUnsupported"
                     ]
                 }
             }
@@ -26437,6 +27708,73 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ClusterCandidateListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.ClusterCandidateOutput"
+                    }
+                }
+            }
+        },
+        "serializer.ClusterCandidateOutput": {
+            "type": "object",
+            "properties": {
+                "clusterID": {
+                    "description": "集群 ID",
+                    "type": "string"
+                },
+                "clusterName": {
+                    "description": "集群名称",
+                    "type": "string"
+                },
+                "environment": {
+                    "description": "集群环境，如 prod",
+                    "type": "string"
+                },
+                "isFederation": {
+                    "description": "是否为联邦 Host 集群，按配置 bcs.federationClusterIDs 判断",
+                    "type": "boolean"
+                },
+                "isShared": {
+                    "description": "是否为共享集群",
+                    "type": "boolean"
+                },
+                "registered": {
+                    "description": "是否已接入空间",
+                    "type": "boolean"
+                },
+                "status": {
+                    "description": "集群状态，如 RUNNING",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "集群类型，如 virtual（虚拟）、single（独立）",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.ClusterCheckOutput": {
+            "type": "object",
+            "properties": {
+                "status": {
+                    "description": "检测状态；权限检测方式确定前固定为 unchecked（未检测）",
+                    "enum": [
+                        "unchecked"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/cluster.CheckStatus"
+                        }
+                    ]
+                }
+            }
+        },
+        "serializer.ClusterEmptyResponse": {
+            "type": "object"
+        },
         "serializer.ClusterInfoOutput": {
             "type": "object",
             "properties": {
@@ -26566,6 +27904,110 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "startTime": {
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.ClusterTokenListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.ClusterTokenOutput"
+                    }
+                }
+            }
+        },
+        "serializer.ClusterTokenOutput": {
+            "type": "object",
+            "properties": {
+                "clusterCount": {
+                    "description": "使用该 Token 的集群数量",
+                    "type": "integer"
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "creator": {
+                    "description": "创建人",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "Token ID",
+                    "type": "string"
+                },
+                "isDefault": {
+                    "description": "是否为空间的默认 Token",
+                    "type": "boolean"
+                },
+                "masked": {
+                    "description": "脱敏后的 Token",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "最近配置时间",
+                    "type": "string"
+                },
+                "updater": {
+                    "description": "最近配置人（新建或更换 Token 值）",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.ClusterTokenResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.ClusterTokenOutput"
+                }
+            }
+        },
+        "serializer.CodeRepositoryOutput": {
+            "type": "object",
+            "properties": {
+                "alias": {
+                    "type": "string"
+                },
+                "bkci": {
+                    "description": "BkCI 蓝盾登记信息，未登记时为 null",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.BkCIRegistrationOutput"
+                        }
+                    ]
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "creator": {
+                    "type": "string"
+                },
+                "hasCredential": {
+                    "description": "HasCredential 是否配置了仓库账号密码",
+                    "type": "boolean"
+                },
+                "kind": {
+                    "description": "Kind 代码库类别",
+                    "type": "string",
+                    "enum": [
+                        "managed",
+                        "bkci"
+                    ]
+                },
+                "type": {
+                    "description": "Type 代码源名称",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "url": {
+                    "type": "string"
+                },
+                "username": {
+                    "description": "Username 仓库账号，密码不返回",
                     "type": "string"
                 }
             }
@@ -26783,10 +28225,6 @@ const docTemplate = `{
                     "description": "测试时间",
                     "type": "string"
                 },
-                "clientAuth": {
-                    "description": "是否开启客户端鉴权",
-                    "type": "boolean"
-                },
                 "consoleAuth": {
                     "description": "是否开启控制台鉴权",
                     "type": "boolean"
@@ -26800,10 +28238,9 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "reason": {
-                    "description": "失败的原因，通过时为空：networkUnreachable 网络不通 / clientAuthEnabled 开启了客户端鉴权 / tokenInvalid Token 无效",
+                    "description": "失败的原因，通过时为空：networkUnreachable 网络不通 / tokenInvalid Token 无效",
                     "enum": [
                         "networkUnreachable",
-                        "clientAuthEnabled",
                         "tokenInvalid"
                     ],
                     "allOf": [
@@ -26814,41 +28251,9 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.ConnectivityTestInput": {
-            "type": "object",
-            "required": [
-                "clientHosts",
-                "consoleURL"
-            ],
-            "properties": {
-                "clientHosts": {
-                    "description": "客户端地址",
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
-                },
-                "consoleURL": {
-                    "description": "北极星控制台地址",
-                    "type": "string"
-                },
-                "id": {
-                    "description": "已有接入点的 ID",
-                    "type": "string"
-                },
-                "token": {
-                    "description": "北极星鉴权 Token",
-                    "type": "string"
-                }
-            }
-        },
         "serializer.ConnectivityTestOutput": {
             "type": "object",
             "properties": {
-                "clientAuth": {
-                    "description": "是否开启客户端鉴权",
-                    "type": "boolean"
-                },
                 "consoleAuth": {
                     "description": "是否开启控制台鉴权",
                     "type": "boolean"
@@ -26869,10 +28274,9 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "reason": {
-                    "description": "失败的原因，通过时为空：networkUnreachable 网络不通 / clientAuthEnabled 开启了客户端鉴权 / tokenInvalid Token 无效",
+                    "description": "失败的原因，通过时为空：networkUnreachable 网络不通 / tokenInvalid Token 无效",
                     "enum": [
                         "networkUnreachable",
-                        "clientAuthEnabled",
                         "tokenInvalid"
                     ],
                     "allOf": [
@@ -27175,8 +28579,7 @@ const docTemplate = `{
         "serializer.CreateAppModelBuildDeployInput": {
             "type": "object",
             "required": [
-                "imageTag",
-                "replicas"
+                "imageTag"
             ],
             "properties": {
                 "branch": {
@@ -27189,7 +28592,7 @@ const docTemplate = `{
                     "minLength": 1
                 },
                 "replicas": {
-                    "description": "自动部署时的副本数",
+                    "description": "自动部署时的副本数；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。\n环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略",
                     "type": "integer",
                     "minimum": 1
                 },
@@ -27215,8 +28618,7 @@ const docTemplate = `{
         "serializer.CreateAppModelDeployInput": {
             "type": "object",
             "required": [
-                "imageTag",
-                "replicas"
+                "imageTag"
             ],
             "properties": {
                 "imageTag": {
@@ -27228,7 +28630,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "replicas": {
-                    "description": "副本数量",
+                    "description": "副本数量；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。\n环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略",
                     "type": "integer",
                     "minimum": 1
                 },
@@ -27417,7 +28819,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "language": {
-                    "description": "语言：go、cpp、nodejs、python，须为框架支持的语言（nodejs 仅 blank 支持，python 支持 blank 与 trpc）",
+                    "description": "语言：go、cpp、nodejs、python，须为框架支持的语言（nodejs、python 仅 blank 支持）",
                     "type": "string"
                 },
                 "name": {
@@ -27661,6 +29063,18 @@ const docTemplate = `{
                 "displayName": {
                     "description": "特性环境展示名称",
                     "type": "string"
+                },
+                "nsType": {
+                    "description": "命名空间类型：independent 新建独立的命名空间；shared 复用来源环境的命名空间，\n仅支持 AppModel 应用且不能使用组件，资源名会带上平台生成的 resPrefix 前缀。\n不传时默认为 independent，兼容存量调用",
+                    "enum": [
+                        "independent",
+                        "shared"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/env.NsType"
+                        }
+                    ]
                 },
                 "sourceEnvID": {
                     "description": "来源标准环境 ID",
@@ -28037,7 +29451,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "language": {
-                    "description": "语言：go、cpp、python",
+                    "description": "语言：go、cpp",
                     "type": "string"
                 },
                 "name": {
@@ -28450,6 +29864,13 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/serializer.UndefinedEnvVarOutput"
+                    }
+                },
+                "unsupportedComponents": {
+                    "description": "环境与其他环境共用命名空间时不支持使用组件，列出应用在该环境下生效的组件名；非空时不能部署",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
                     }
                 }
             }
@@ -28876,6 +30297,10 @@ const docTemplate = `{
                     "description": "是否为 BCS 联邦 Host 集群",
                     "type": "boolean"
                 },
+                "isShared": {
+                    "description": "是否为共享集群。仅在由空间接入集群时，由环境列表接口按空间的集群接入记录返回，其余情况为 false。\n空间的集群 Token 不能在共享集群上新建命名空间，特性环境只能沿用来源环境的命名空间",
+                    "type": "boolean"
+                },
                 "namespace": {
                     "description": "集群命名空间",
                     "type": "string"
@@ -28928,6 +30353,10 @@ const docTemplate = `{
                     "description": "环境名称",
                     "type": "string"
                 },
+                "polarisAccessPointID": {
+                    "description": "环境所在集群使用的北极星接入点 ID：未开启空间自建接入点时固定为 platform；开启后为集群绑定的接入点 ID，未绑定则为空",
+                    "type": "string"
+                },
                 "status": {
                     "description": "环境状态, 取值: Ready(就绪), NotReady(未就绪)",
                     "type": "string"
@@ -28976,6 +30405,15 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.EnvNsSharingOutput": {
+            "type": "object",
+            "properties": {
+                "resPrefix": {
+                    "description": "资源名前缀，用于区分同一命名空间内不同环境的资源",
+                    "type": "string"
+                }
+            }
+        },
         "serializer.EnvOutput": {
             "type": "object",
             "properties": {
@@ -29014,8 +30452,20 @@ const docTemplate = `{
                     "description": "环境名称",
                     "type": "string"
                 },
+                "nsSharing": {
+                    "description": "命名空间共享信息，仅与其他环境共用命名空间时返回",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.EnvNsSharingOutput"
+                        }
+                    ]
+                },
                 "ownerAppID": {
                     "description": "特性环境所属应用 ID，仅特性环境返回",
+                    "type": "string"
+                },
+                "polarisAccessPointID": {
+                    "description": "环境所在集群使用的北极星接入点 ID：未开启空间自建接入点时固定为 platform；开启后为集群绑定的接入点 ID，未绑定则为空",
                     "type": "string"
                 },
                 "sourceEnvID": {
@@ -29525,9 +30975,44 @@ const docTemplate = `{
         "serializer.FrontendFeaturesOutput": {
             "type": "object",
             "properties": {
+                "enableBSCP": {
+                    "description": "是否启用 BSCP（服务配置中心）对接，为 false 时前端隐藏 BSCP 配置相关入口",
+                    "type": "boolean"
+                },
+                "enableGoProxyBuildArgsTips": {
+                    "description": "是否启用 Go 模块代理（GOPROXY）构建参数提示，默认为 false，显式开启后前端才展示相关提示与快捷添加入口",
+                    "type": "boolean"
+                },
+                "enableIndependentBkRepo": {
+                    "description": "制品库是否为独立部署（不接入权限中心，改用制品库账号认证）",
+                    "type": "boolean"
+                },
+                "enableKubeInsight": {
+                    "description": "是否启用 KubeInsight（集群诊断）对接，为 false 时前端隐藏集群诊断相关入口",
+                    "type": "boolean"
+                },
+                "enableMultiTenantMode": {
+                    "description": "是否为多租户模式。为 true 时前端需要展示租户信息、按用户所属租户选择和展示用户",
+                    "type": "boolean"
+                },
+                "enableWeTerm": {
+                    "description": "是否配置了 WeTerm 环境，为 false 时前端隐藏 WeTerm 入口",
+                    "type": "boolean"
+                },
+                "enableWorkspaceClusterToken": {
+                    "description": "集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，\n所有集群都使用平台 Token",
+                    "type": "boolean"
+                },
                 "polarisWorkspaceAccessPoint": {
                     "description": "是否允许空间自建北极星接入点并按集群绑定。为 false 时前端隐藏接入点管理、集群绑定、组件安装等入口，\n所有集群都使用平台托管接入点",
                     "type": "boolean"
+                },
+                "sourceProviders": {
+                    "description": "已启用的代码源，按配置中的顺序",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.SourceProviderOutput"
+                    }
                 }
             }
         },
@@ -29923,6 +31408,14 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/serializer.BkCIPipelineVariableOutput"
                     }
+                }
+            }
+        },
+        "serializer.GetBuildNodeBindingOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.BuildNodeBindingStateOutput"
                 }
             }
         },
@@ -30485,16 +31978,21 @@ const docTemplate = `{
         "serializer.HelmGitRepoConfigInput": {
             "type": "object",
             "required": [
-                "repoAlias",
                 "repoURL",
                 "revision",
                 "sourceDir",
                 "type"
             ],
             "properties": {
+                "password": {
+                    "description": "仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
                 "repoAlias": {
-                    "description": "代码库别名",
-                    "type": "string"
+                    "description": "代码库别名，仅 bkci_git 代码源使用",
+                    "type": "string",
+                    "maxLength": 256
                 },
                 "repoURL": {
                     "description": "代码库地址",
@@ -30509,12 +32007,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
-                    "description": "代码库类型",
+                    "description": "代码源名称，取值见前端开关 sourceProviders",
                     "type": "string",
-                    "enum": [
-                        "TGit",
-                        "GitHub"
-                    ]
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 代码源使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -31602,6 +33102,17 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ListBuildNodeCandidatesOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.BuildNodeCandidateOutput"
+                    }
+                }
+            }
+        },
         "serializer.ListBuildRecordsOutput": {
             "type": "object",
             "properties": {
@@ -31658,6 +33169,30 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/serializer.ClusterOutput"
                     }
+                }
+            }
+        },
+        "serializer.ListCodeRepositoriesData": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "description": "Count 过滤后的总条数",
+                    "type": "integer"
+                },
+                "results": {
+                    "description": "Results 当前页的代码库",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.CodeRepositoryOutput"
+                    }
+                }
+            }
+        },
+        "serializer.ListCodeRepositoriesOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.ListCodeRepositoriesData"
                 }
             }
         },
@@ -31926,6 +33461,83 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/serializer.RedisInstanceOutputObj"
+                    }
+                }
+            }
+        },
+        "serializer.ListRefsInput": {
+            "type": "object",
+            "required": [
+                "kind",
+                "page",
+                "pageSize",
+                "repoURL",
+                "type"
+            ],
+            "properties": {
+                "kind": {
+                    "description": "引用类型：branch 分支 / tag Tag",
+                    "type": "string",
+                    "enum": [
+                        "branch",
+                        "tag"
+                    ]
+                },
+                "page": {
+                    "description": "页码，最小为 1",
+                    "type": "integer",
+                    "minimum": 1
+                },
+                "pageSize": {
+                    "description": "每页数量",
+                    "type": "integer",
+                    "enum": [
+                        5,
+                        10,
+                        20,
+                        50,
+                        100
+                    ]
+                },
+                "password": {
+                    "description": "仓库密码，仅 bare_git 方式使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoAlias": {
+                    "description": "代码库别名，仅bkci_git 方式使用",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoURL": {
+                    "description": "仓库 HTTP(S) 地址，以 .git 结尾",
+                    "type": "string",
+                    "maxLength": 512
+                },
+                "search": {
+                    "description": "名称关键字，忽略大小写",
+                    "type": "string",
+                    "maxLength": 128
+                },
+                "type": {
+                    "description": "代码源名称，即配置 sourceProviders 中的 name",
+                    "type": "string",
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 方式使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
+                }
+            }
+        },
+        "serializer.ListRefsOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.RefOutput"
                     }
                 }
             }
@@ -33091,6 +34703,39 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.PolarisClusterBindInput": {
+            "type": "object",
+            "required": [
+                "accessPointID"
+            ],
+            "properties": {
+                "accessPointID": {
+                    "description": "集群绑定的自建接入点 ID，已绑定其他接入点时换绑；必须传入，传空字符串表示解绑",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.PolarisClusterBindOutput": {
+            "type": "object",
+            "properties": {
+                "accessPointID": {
+                    "description": "集群绑定的自建接入点 ID，解绑后为空",
+                    "type": "string"
+                },
+                "clusterID": {
+                    "description": "集群 ID",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.PolarisClusterBindResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.PolarisClusterBindOutput"
+                }
+            }
+        },
         "serializer.PolarisClusterEnvOutput": {
             "type": "object",
             "properties": {
@@ -33376,7 +35021,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "clusters": {
-                    "description": "已绑定接入点的集群",
+                    "description": "已绑定接入点的集群，按集群 ID 排序",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/serializer.PolarisOperatorValuesOutput"
@@ -34519,6 +36164,23 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.RefOutput": {
+            "type": "object",
+            "properties": {
+                "linkUrl": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "sha": {
+                    "type": "string"
+                }
+            }
+        },
         "serializer.RefreshAppImagesOutput": {
             "type": "object",
             "properties": {
@@ -34702,7 +36364,6 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "defaultBranch",
-                "repoAlias",
                 "repoURL",
                 "type"
             ],
@@ -34733,6 +36394,11 @@ const docTemplate = `{
                         "repositoryDockerfile"
                     ]
                 },
+                "password": {
+                    "description": "仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
                 "platformBuildConfig": {
                     "description": "PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile 是流水线内部中间产物",
                     "allOf": [
@@ -34742,10 +36408,9 @@ const docTemplate = `{
                     ]
                 },
                 "repoAlias": {
-                    "description": "蓝盾侧仓库别名",
+                    "description": "代码库别名，仅 bkci_git 代码源使用",
                     "type": "string",
-                    "maxLength": 256,
-                    "minLength": 1
+                    "maxLength": 256
                 },
                 "repoURL": {
                     "description": "代码仓库地址",
@@ -34759,12 +36424,14 @@ const docTemplate = `{
                     "maxLength": 64
                 },
                 "type": {
-                    "description": "代码仓库类型：TGit 或 GitHub",
+                    "description": "代码源名称，取值见前端开关 sourceProviders",
                     "type": "string",
-                    "enum": [
-                        "TGit",
-                        "GitHub"
-                    ]
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 代码源使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -34820,7 +36487,6 @@ const docTemplate = `{
             "type": "object",
             "required": [
                 "defaultBranch",
-                "repoAlias",
                 "repoURL",
                 "type"
             ],
@@ -34851,6 +36517,11 @@ const docTemplate = `{
                         "repositoryDockerfile"
                     ]
                 },
+                "password": {
+                    "description": "仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
                 "platformBuildConfig": {
                     "description": "PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile 是流水线内部中间产物",
                     "allOf": [
@@ -34860,10 +36531,9 @@ const docTemplate = `{
                     ]
                 },
                 "repoAlias": {
-                    "description": "蓝盾侧仓库别名",
+                    "description": "代码库别名，仅 bkci_git 代码源使用",
                     "type": "string",
-                    "maxLength": 256,
-                    "minLength": 1
+                    "maxLength": 256
                 },
                 "repoURL": {
                     "description": "代码仓库地址",
@@ -34877,12 +36547,14 @@ const docTemplate = `{
                     "maxLength": 64
                 },
                 "type": {
-                    "description": "代码仓库类型：TGit 或 GitHub",
+                    "description": "代码源名称，取值见前端开关 sourceProviders",
                     "type": "string",
-                    "enum": [
-                        "TGit",
-                        "GitHub"
-                    ]
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 代码源使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
                 }
             }
         },
@@ -35818,6 +37490,27 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.SourceProviderOutput": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "description": "展示名",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "名称，即代码库配置的 type",
+                    "type": "string"
+                },
+                "spec": {
+                    "description": "托管平台类型：bare_git 任意 Git 仓库（账号密码可选）/ bkci_git 蓝盾 OAuth 授权的 Git 仓库",
+                    "type": "string",
+                    "enum": [
+                        "bare_git",
+                        "bkci_git"
+                    ]
+                }
+            }
+        },
         "serializer.SubnetOutput": {
             "type": "object",
             "properties": {
@@ -36132,6 +37825,33 @@ const docTemplate = `{
                 "enabled": {
                     "description": "是否启用 GPA。true 时下发 CR，false 时删除 CR",
                     "type": "boolean"
+                }
+            }
+        },
+        "serializer.TokenInput": {
+            "type": "object",
+            "required": [
+                "token"
+            ],
+            "properties": {
+                "token": {
+                    "description": "Token 明文，只能包含可见 ASCII 字符，最长 1024",
+                    "type": "string",
+                    "maxLength": 1024
+                }
+            }
+        },
+        "serializer.TokenRefInput": {
+            "type": "object",
+            "properties": {
+                "token": {
+                    "description": "新 Token 的明文，只能包含可见 ASCII 字符，最长 1024",
+                    "type": "string",
+                    "maxLength": 1024
+                },
+                "tokenID": {
+                    "description": "已有 Token 的 ID",
+                    "type": "string"
                 }
             }
         },
@@ -37410,6 +39130,124 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.WorkspaceClusterCreateInput": {
+            "type": "object",
+            "required": [
+                "clusterIDs"
+            ],
+            "properties": {
+                "clusterIDs": {
+                    "description": "待接入的集群 ID，须属于空间关联的 BCS 项目",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "token": {
+                    "description": "新 Token 的明文，只能包含可见 ASCII 字符，最长 1024",
+                    "type": "string",
+                    "maxLength": 1024
+                },
+                "tokenID": {
+                    "description": "已有 Token 的 ID",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.WorkspaceClusterListResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.WorkspaceClusterOutput"
+                    }
+                }
+            }
+        },
+        "serializer.WorkspaceClusterOutput": {
+            "type": "object",
+            "properties": {
+                "check": {
+                    "description": "权限检测结果",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.ClusterCheckOutput"
+                        }
+                    ]
+                },
+                "clusterID": {
+                    "description": "集群 ID",
+                    "type": "string"
+                },
+                "clusterName": {
+                    "description": "接入时的集群名称",
+                    "type": "string"
+                },
+                "createdAt": {
+                    "description": "接入时间",
+                    "type": "string"
+                },
+                "creator": {
+                    "description": "接入人",
+                    "type": "string"
+                },
+                "envCount": {
+                    "description": "使用该集群的环境数量（含特性环境）",
+                    "type": "integer"
+                },
+                "isFederation": {
+                    "description": "是否为联邦 Host 集群，按配置 bcs.federationClusterIDs 判断",
+                    "type": "boolean"
+                },
+                "isShared": {
+                    "description": "是否为共享集群",
+                    "type": "boolean"
+                },
+                "token": {
+                    "description": "使用的 Token；Token 记录缺失时为 null",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.WorkspaceClusterTokenOutput"
+                        }
+                    ]
+                },
+                "updatedAt": {
+                    "description": "最近修改时间",
+                    "type": "string"
+                },
+                "updater": {
+                    "description": "最近修改人",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.WorkspaceClusterResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.WorkspaceClusterOutput"
+                }
+            }
+        },
+        "serializer.WorkspaceClusterTokenOutput": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "description": "Token ID",
+                    "type": "string"
+                },
+                "isDefault": {
+                    "description": "是否为空间的默认 Token",
+                    "type": "boolean"
+                },
+                "masked": {
+                    "description": "脱敏后的 Token",
+                    "type": "string"
+                }
+            }
+        },
         "serializer.WorkspaceComponentNameOutputObj": {
             "type": "object",
             "properties": {
@@ -37552,6 +39390,10 @@ const docTemplate = `{
                 },
                 "state": {
                     "description": "工作空间状态",
+                    "type": "string"
+                },
+                "tenantID": {
+                    "description": "所属租户 ID",
                     "type": "string"
                 },
                 "updatedAt": {
@@ -37719,6 +39561,10 @@ const docTemplate = `{
                 },
                 "state": {
                     "description": "工作空间状态",
+                    "type": "string"
+                },
+                "tenantID": {
+                    "description": "所属租户 ID",
                     "type": "string"
                 },
                 "updatedAt": {

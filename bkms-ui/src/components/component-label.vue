@@ -20,10 +20,10 @@
   <div class="flex flex-col gap-[16px]">
     <template v-if="label">
       <div class="flex items-center gap-[5px]">
-        <span class="text-[#313238] font-700 label">{{ label }}</span>
+        <span class="bkms-text-title font-700 label">{{ label }}</span>
         <InfoLine
           v-if="showIcon"
-          fill="#979BA5"
+          fill="var(--bkms-neutral-3)"
           :height="font"
           :width="font"
         />
@@ -63,6 +63,7 @@
 
 <style lang="postcss" scoped>
   .label {
+    /* stylelint-disable-next-line value-keyword-case -- v-bind 参数是 JS 变量，大小写敏感 */
     font-size: v-bind(fontSize);
   }
 </style>

@@ -18,12 +18,20 @@
 
 <template>
   <div
-    :class="[type === 'card' ? 'px-[20px] py-[24px] bg-[#fff] shadow-[0_2px_4px_0_#1919290d]' : '', 'flex flex-col']"
+    :class="[
+      type === 'card'
+        ? 'px-[20px] py-[24px] bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)] rounded-bkms-card'
+        : radius
+          ? 'bkms-bg-card rounded-bkms-base'
+          : '',
+      'flex flex-col',
+    ]"
   >
     <div
       :class="[
-        'flex items-center justify-between cursor-pointer text-[#313238] leading-[22px]',
+        'flex items-center justify-between cursor-pointer bkms-text-title leading-[22px]',
         type === 'normal' ? 'px-[16px] py-[4px] text-[12px]' : 'text-[14px]',
+        headerRadiusClass,
         headerClass,
       ]"
       :style="normalStyle"
@@ -41,7 +49,7 @@
           ></i>
           <RightShape
             v-else
-            fill="#313238"
+            fill="var(--bkms-neutral-1)"
             :height="12"
             :width="12"
           />
@@ -86,6 +94,16 @@
       type: String as PropType<'card' | 'normal'>,
       default: 'card',
     },
+    /** 是否显示圆角，拼接成组时传 false 避免各块圆角穿帮 */
+    radius: {
+      type: Boolean,
+      default: true,
+    },
+    /** 分组头形态：展开时 header 只保留上圆角 */
+    groupHeader: {
+      type: Boolean,
+      default: false,
+    },
     contentClass: {
       type: String,
       default: '',
@@ -106,11 +124,11 @@
     },
     normalBgColor: {
       type: String,
-      default: '#F0F1F5',
+      default: 'var(--bkms-neutral-6)',
     },
     normalColor: {
       type: String,
-      default: '#4D4F56',
+      default: 'var(--bkms-text-title)',
     },
     stopPropagation: {
       type: Boolean,
@@ -145,6 +163,11 @@
       }
       internalActive.value = val;
     },
+  });
+
+  const headerRadiusClass = computed(() => {
+    if (props.type !== 'normal' || !props.radius) return '';
+    return props.groupHeader && active.value ? 'rounded-t-bkms-base' : 'rounded-bkms-base';
   });
 
   const normalStyle = computed(() => {

@@ -28,7 +28,7 @@
       @click="scrollLeft"
     >
       <AngleLeft
-        fill="#979BA5"
+        fill="var(--bkms-neutral-3)"
         :height="12"
         :width="12"
       />
@@ -47,7 +47,7 @@
       @click="scrollRight"
     >
       <AngleRight
-        fill="#979BA5"
+        fill="var(--bkms-neutral-3)"
         :height="12"
         :width="12"
       />
@@ -162,23 +162,23 @@
     justify-content: center;
     width: 16px;
     height: 32px;
+    color: var(--bkms-text-secondary);
     cursor: pointer;
-    color: #979ba5;
+    background-color: var(--bkms-neutral-6);
     transition: color 0.2s;
-    background-color: #f0f1f5;
 
     &:hover {
-      color: #3a84ff;
+      color: var(--bkms-text-brand);
     }
 
     &.left {
       left: 0;
-      box-shadow: 2px 0 4px rgba(0, 0, 0, 0.1);
+      box-shadow: 2px 0 4px var(--bkms-shadow-hover);
     }
 
     &.right {
       right: 0;
-      box-shadow: -2px 0 4px rgba(0, 0, 0, 0.1);
+      box-shadow: -2px 0 4px var(--bkms-shadow-hover);
     }
   }
 </style>

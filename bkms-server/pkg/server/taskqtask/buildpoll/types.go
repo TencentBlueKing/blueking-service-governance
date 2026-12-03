@@ -27,7 +27,8 @@ import (
 type AutoDeployArgs struct {
 	EnvName         string `json:"envName"`
 	TrafficLaneName string `json:"trafficLaneName"`
-	Replicas        int32  `json:"replicas"`
+	// Replicas 为 nil 时保持当前副本数
+	Replicas *int32 `json:"replicas,omitempty"`
 }
 
 // Args 镜像构建状态轮询的业务参数，不含用户身份

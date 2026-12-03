@@ -9,6 +9,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     ApplyPerm: typeof import('./components/apply-perm.vue')['default']
     BkmsContent: typeof import('./components/bkms-content.vue')['default']
+    BkmsException: typeof import('./components/bkms-exception.vue')['default']
     ButtonGroup: typeof import('./components/button-group.vue')['default']
     CardRadio: typeof import('./components/card-radio.vue')['default']
     CheckContainer: typeof import('./components/check-container.vue')['default']
@@ -75,6 +76,8 @@ declare module 'vue' {
     RouterView: typeof import('vue-router')['RouterView']
     ScrollLayout: typeof import('./components/scroll-layout.vue')['default']
     SecretToggle: typeof import('./components/secret-toggle.vue')['default']
+    SelectBottomAction: typeof import('./components/select-bottom-action/select-bottom-action.vue')['default']
+    SelectBottomActionItem: typeof import('./components/select-bottom-action/select-bottom-action-item.vue')['default']
     SensitiveValueInput: typeof import('./components/editable-variable-table/sensitive-value-input.vue')['default']
     SensitiveValuePlaceholder: typeof import('./components/editable-variable-table/sensitive-value-placeholder.vue')['default']
     Skeleton: typeof import('./components/skeleton/skeleton.vue')['default']
@@ -85,6 +88,7 @@ declare module 'vue' {
     SkeletonTab: typeof import('./components/skeleton/skeleton-tab.vue')['default']
     SkeletonTable: typeof import('./components/skeleton/skeleton-table.vue')['default']
     SlideDetail: typeof import('./components/slide-detail.vue')['default']
+    SortDropdown: typeof import('./components/sort-dropdown.vue')['default']
     SpaceComponentItem: typeof import('./components/modules/space-component-item.vue')['default']
     StartupCommandInput: typeof import('./components/startup-command-input.vue')['default']
     StatusDotIcon: typeof import('./components/status-dot-icon.vue')['default']
@@ -98,6 +102,8 @@ declare module 'vue' {
     ToggleCard: typeof import('./components/toggle-card.vue')['default']
     TypeParamSelect: typeof import('./components/type-param-select.vue')['default']
     UnderLineTips: typeof import('./components/under-line-tips.vue')['default']
+    UserDisplay: typeof import('./components/user-display.vue')['default']
+    UserInfo: typeof import('./components/user-info.vue')['default']
     UserSelector: typeof import('./components/user-selector.vue')['default']
     ViewDefaultEnvVars: typeof import('./components/view-default-env-vars/index.vue')['default']
   }

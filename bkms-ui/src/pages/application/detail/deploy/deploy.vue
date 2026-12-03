@@ -59,7 +59,7 @@
       <!-- 部署总览是跨环境视角，事件与部署历史只需要环境选择器，两者都不出现顶部栏；用 v-show 保留环境列表请求 -->
       <FlexRow
         v-show="isTopBarVisible"
-        class="mx-[24px] mt-[20px] mb-[16px] shrink-0 bg-[#EAEBF0] shadow-[0_2px_4px_0_#0000001a] px-[12px] py-[8px]"
+        class="mx-[24px] mt-[20px] mb-[16px] shrink-0 bkms-filter-bar shadow-[0_2px_4px_0_var(--bkms-shadow-hover)] px-[12px] py-[8px]"
       >
         <template #left>
           <div class="flex">
@@ -104,7 +104,7 @@
                 :icon="curDeployStatus?.icon || ''"
                 :size="12"
               />
-              <span class="leading-[20px] text-[#4D4F56]">{{ curDeployStatus?.text }}</span>
+              <span class="leading-[20px] bkms-text-body">{{ curDeployStatus?.text }}</span>
               <i
                 v-if="curDeployStatus?.message"
                 v-bk-tooltips="{
@@ -112,7 +112,7 @@
                   theme: 'dark',
                   extCls: 'max-w-[50%]',
                 }"
-                class="bkms-icon bkms-icon-circle-info ml-[4px] cursor-pointer text-[16px] text-[#C4C6CC]"
+                class="bkms-icon bkms-icon-circle-info ml-[4px] cursor-pointer text-[16px] text-bkms-navy-5"
               ></i>
             </KeyValueBadge>
           </div>
@@ -145,8 +145,8 @@
           >
             <i
               :class="[
-                'inline-block bg-[#fff] ml-[6px] size-[32px] leading-[32px]',
-                'border border-[#C4C6CC] rounded-[2px] cursor-pointer',
+                'inline-block bkms-bg-card ml-[6px] size-[32px] leading-[32px]',
+                'border border-bkms-navy-5 rounded-bkms-menu cursor-pointer',
                 'bkms-icon bkms-icon-more-fill',
               ]"
             ></i>
@@ -162,19 +162,19 @@
         </template>
       </FlexRow>
       <!-- 无可用环境空状态 -->
-      <Exception
+      <BkmsException
         v-if="activeTab !== 'overview' && !hasAvailableEnv && !isEnvListLoading"
         class="large-exception px-[24px] py-[20px]"
         scene="part"
         type="empty"
       >
         <template #title>
-          <div class="text-[#313238] text-[20px] leading-[28px]">
+          <div class="text-[20px] leading-[28px] font-medium">
             {{ $t('暂无可用的环境') }}
           </div>
         </template>
         <template #description>
-          <div class="text-[#4D4F56] text-[14px] leading-[22px]">
+          <div class="text-[14px] leading-[22px]">
             {{ $t('环境必须先配置集群资源后才能部署应用') }}
           </div>
         </template>
@@ -185,7 +185,7 @@
         >
           {{ $t('前往配置') }}
         </Button>
-      </Exception>
+      </BkmsException>
       <div
         v-else-if="activeTab === 'topo'"
         class="flex-1 min-h-0 px-[24px] pb-[20px]"
@@ -195,10 +195,13 @@
       <div
         v-else
         :class="[
-          'flex-1 min-h-0 px-[24px] pb-[20px]',
-          isTopBarVisible ? '' : 'pt-[20px]',
-          // 部署总览：操作栏固定，仅表格区域滚动
-          activeTab === 'overview' ? 'flex flex-col overflow-hidden' : 'overflow-auto',
+          'flex-1 min-h-0',
+          activeTab === 'event' || activeTab === 'history' ? '' : 'px-[24px] pb-[20px]',
+          isTopBarVisible ? '' : activeTab === 'event' || activeTab === 'history' ? '' : 'pt-[20px]',
+          // 部署总览、事件和部署历史：内容区域固定，表格内部滚动；其他页面整体滚动
+          activeTab === 'overview' || activeTab === 'event' || activeTab === 'history'
+            ? 'flex flex-col overflow-hidden'
+            : 'overflow-auto',
         ]"
       >
         <DeployOverview
@@ -258,7 +261,7 @@
           <!-- 构建状态提示 -->
           <Alert
             v-if="isBuildAlertVisible"
-            class="mb-[24px]"
+            class="mb-[16px] shrink-0"
             :closable="buildAlertInfo!.closable"
             :theme="buildAlertInfo!.theme"
           >
@@ -270,29 +273,29 @@
               />
               <Success
                 v-else-if="buildAlertInfo!.theme === 'success'"
-                fill="#65C389"
+                fill="var(--bkms-success-3)"
                 height="14px"
                 width="14px"
               />
               <Close
                 v-else-if="buildAlertInfo!.theme === 'error'"
-                fill="#EA3636"
+                fill="var(--bkms-danger-2)"
                 height="14px"
                 width="14px"
               />
               <Warn
                 v-else
-                fill="#FF9C01"
+                fill="var(--bkms-warning-2)"
                 height="14px"
                 width="14px"
               />
-              <span class="text-[#4D4F56] text-[12px] font-bold ml-[8px]">{{ buildAlertInfo!.statusText }}</span>
+              <span class="bkms-text-body text-[12px] font-bold ml-[8px]">{{ buildAlertInfo!.statusText }}</span>
             </template>
             <template #default>
               <div class="flex px-[24px] gap-[36px] text-[12px] h-[18px] leading-[18px]">
                 <span>{{ latestRevisionLabel }}: {{ latestRevisionText }}</span>
                 <span>{{ $t('镜像 Tag') }}: {{ latestDeployStatus?.imageTag || '--' }}</span>
-                <span>{{ $t('操作人') }}: {{ latestDeployStatus?.operator || '--' }}</span>
+                <span>{{ $t('操作人') }}: <UserDisplay :value="latestDeployStatus?.operator" /></span>
                 <Button
                   class="inline-flex items-center"
                   text
@@ -304,69 +307,70 @@
               </div>
             </template>
           </Alert>
-          <template v-if="isMultiEnvMode || isDeployStatusVisible">
-            <!--
-              单环境：进度视图展示时隐藏（保持实例 Watch 活跃与页面状态，返回时零成本还原）。
-              InstanceList 模板是多根片段，v-show 直接挂在组件上不会生效，必须包一层真实元素承载 v-show。
-            -->
-            <div
-              v-if="!isMultiEnvMode"
-              v-show="!isBatchReleaseProgressActive"
-            >
-              <InstanceList
-                :key="curEnv"
-                ref="instanceListRef"
-                :has-deploy-record="instanceListHasDeployRecord"
+          <div class="rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
+            <template v-if="isMultiEnvMode || isDeployStatusVisible">
+              <!--
+                单环境：进度视图展示时隐藏（保持实例 Watch 活跃与页面状态，返回时零成本还原）。
+                InstanceList 模板是多根片段，v-show 直接挂在组件上不会生效，必须包一层真实元素承载 v-show。
+              -->
+              <div
+                v-if="!isMultiEnvMode"
+                v-show="!isBatchReleaseProgressActive"
+              >
+                <InstanceList
+                  :key="curEnv"
+                  ref="instanceListRef"
+                  :has-deploy-record="instanceListHasDeployRecord"
+                  @remove-deploy="handleRemoveDeploy"
+                />
+              </div>
+              <!-- 多环境 -->
+              <MultiEnvInstanceTable
+                v-else
+                :requestable-env-names="requestableMultiEnvNames"
                 @remove-deploy="handleRemoveDeploy"
               />
-            </div>
-            <!-- 多环境 -->
-            <MultiEnvInstanceTable
-              v-else
-              :requestable-env-names="requestableMultiEnvNames"
-              @remove-deploy="handleRemoveDeploy"
-            />
-          </template>
-          <!-- 未部署状态 -->
-          <Skeleton
-            v-else
-            :full-height="false"
-            :loading="initLoading"
-          >
-            <template #loading>
-              <div class="flex items-center justify-between mb-[12px]">
-                <div class="flex items-center gap-[8px]">
-                  <Layout.shape />
-                  <Layout.shape />
-                </div>
-                <Layout.shape :width="348" />
-              </div>
-              <Layout.table />
             </template>
-            <Exception
-              v-if="!initLoading"
-              class="large-exception"
-              scene="part"
-              type="empty"
+            <!-- 未部署状态 -->
+            <Skeleton
+              v-else
+              :full-height="false"
+              :loading="initLoading"
             >
-              <template #type>
-                <img src="/empty.svg" />
+              <template #loading>
+                <div class="flex items-center justify-between mb-[12px]">
+                  <div class="flex items-center gap-[8px]">
+                    <Layout.shape />
+                    <Layout.shape />
+                  </div>
+                  <Layout.shape :width="348" />
+                </div>
+                <Layout.table />
               </template>
-              <template #description>
-                <div class="text-[#4D4F56] text-[14px] leading-[22px]">{{ $t('该环境尚未部署应用') }}</div>
-              </template>
-              <Button
-                v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
-                class="mt-[8px]"
-                :disabled="!curEnv || !!currentEnvDeployDisabledReason"
-                :loading="precheckLoading"
-                theme="primary"
-                @click="handleShowQuicklyDeploy"
+              <BkmsException
+                v-if="!initLoading"
+                class="large-exception"
+                scene="part"
+                type="empty"
               >
-                {{ $t('立即部署') }}
-              </Button>
-            </Exception>
-          </Skeleton>
+                <template #description>
+                  <div class="bkms-text-body text-[14px] leading-[22px]">
+                    {{ $t('该环境尚未部署应用') }}
+                  </div>
+                </template>
+                <Button
+                  v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+                  class="mt-[8px]"
+                  :disabled="!curEnv || !!currentEnvDeployDisabledReason"
+                  :loading="precheckLoading"
+                  theme="primary"
+                  @click="handleShowQuicklyDeploy"
+                >
+                  {{ $t('立即部署') }}
+                </Button>
+              </BkmsException>
+            </Skeleton>
+          </div>
         </template>
         <DeployEvent v-else-if="activeTab === 'event'" />
         <DeployHistory v-else-if="activeTab === 'history'" />
@@ -390,6 +394,7 @@
     <!--全量更新-->
     <FullUpdate
       v-model:is-show="showFullUpdateDialog"
+      :canary-in-progress="isCanaryInProgress"
       :effective-replicas="effectiveDeploySpec?.replicas"
       :is-prod-env="isProdEnv"
       :latest-build-id="buildLogInfo.buildID"
@@ -405,6 +410,7 @@
       :mismatches="federationMismatches"
       :missing-required-cluster-addons="missingRequiredClusterAddons"
       :undefined-vars="undefinedVars"
+      :unsupported-components="unsupportedComponents"
       @cancel="cancelDeploy"
       @go-modify="cancelDeploy"
       @still-deploy="continueDeploy"
@@ -424,7 +430,7 @@
 <script lang="ts" setup>
   import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
-  import { Alert, Button, Exception, Popover } from 'bkui-vue';
+  import { Alert, Button, Popover } from 'bkui-vue';
   import { Close, Success, Warn } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
@@ -464,6 +470,7 @@
   } from './deploy-status-rules';
   import EnvVarPrecheckDialog from './env-var-precheck-dialog.vue';
   import FeatureEnv from './feature-env.vue';
+  import { isBatchReleaseOccupied } from './instance-list/batch-release';
   import BatchReleaseBanner from './instance-list/components/batch-release-banner.vue';
   import BatchReleaseProgressPanel from './instance-list/components/batch-release-progress-panel.vue';
   import { useBatchReleaseControl } from './instance-list/composables/use-batch-release-control';
@@ -498,20 +505,25 @@
   const { getEnvDeployDisabledReason, isEnvVisible } = useAppVisibleEnvs();
   const currentEnvDeployDisabledReason = computed(() => getEnvDeployDisabledReason(trpcDeployStore.curEnvItem));
   const isFederationEnv = useIsFederationEnv(() => trpcDeployStore.curEnvItem);
-  // 普通集群的隐藏环境仍可进入仅镜像维护；联邦集群不支持该操作。
-  // 分批发布进行中时禁止并发部署，提示先完成或回滚。
-  const fullUpdateDisabledReason = computed(() => {
-    if (isFederationEnv.value) return currentEnvDeployDisabledReason.value;
-    return batchReleaseBusyReason.value;
-  });
   const { getAppDeployStatusInfo } = useDeployStatusMap();
   const { t } = useI18n();
+  /** 当前环境是否正在灰度发布：以 latest-status 的 inProgressReleaseMode 为准（失败态灰度已中止）。 */
+  const isCanaryInProgress = computed(() => isBatchReleaseOccupied(latestDeployStatus.value));
+  // 灰度进行中「部署」保持可用：提交前由部署侧栏二次确认，确认后结束本次灰度并按新配置更新实例。
+  // 普通集群的隐藏环境仍可进入仅镜像维护，联邦集群不支持该操作；
+  // 但灰度进行中只剩「仅镜像（原地重启）」这一条可用路径，而原地重启不支持灰度环境，因此入口保持禁用。
+  const fullUpdateDisabledReason = computed(() => {
+    if (isFederationEnv.value) return currentEnvDeployDisabledReason.value;
+    if (currentEnvDeployDisabledReason.value && isCanaryInProgress.value) return t('灰度发布中不支持原地重启');
+    return '';
+  });
   const {
     cancelDeploy,
     continueDeploy,
     federationMismatches,
     isShowPrecheckDialog,
     missingRequiredClusterAddons,
+    unsupportedComponents,
     precheck,
     precheckEnvName,
     precheckEnvId,
@@ -686,7 +698,6 @@
   /** 单环境实例列表：分批发布控制横幅的数据与操作。 */
   const instanceListRef = ref<InstanceType<typeof InstanceList> | null>(null);
   const {
-    busyReason: batchReleaseBusyReason,
     handleAction: handleBatchReleaseAction,
     handleClose: handleBatchReleaseClose,
     reset: resetBatchRelease,
@@ -699,6 +710,8 @@
   } = useBatchReleaseControl({
     getAppID: () => appDetailStore.appID || '',
     getEnvName: () => trpcDeployStore.curEnvItem?.name || '',
+    // 占用判定以 latest-status 的 inProgressReleaseMode 为准（分批发布失败后不再占用环境）
+    getLatestStatus: () => latestDeployStatus.value,
     // 仅单环境实例列表展示：多环境表格、联邦集群与其它 Tab 都不涉及分批发布控制。
     isEnabled: () =>
       activeTab.value === TAB_NAMES.instance &&
@@ -1259,17 +1272,17 @@
     router.push({ query: { ...query, view: FEATURE_ENV_PAGE_QUERY } });
   }
 
-  /** 首次部署特性环境：完成环境变量预检查后切到实例页并打开快速部署侧栏。 */
+  /** 首次部署特性环境：先切到该环境的实例页，再做部署预检，通过后打开快速部署侧栏。 */
   async function handleDeployFeatureEnv(env: EnvOutput) {
     if (!env.name || precheckLoading.value) return;
 
     precheckLoading.value = true;
     try {
-      const precheckPassed = await precheck(env);
-      if (!precheckPassed) return;
-
+      // 预检弹窗挂在当前部署页上。先离开特性环境列表并选中目标环境，弹窗才出现在实例页上。
       if (isFeatureEnvPage.value) await leaveFeatureEnvPage();
-      envSelectRefreshKey.value += 1;
+      // 先写入目标环境再重建选择器，实例页和后续部署侧栏都选中刚创建的特性环境。
+      isMultiEnvMode.value = false;
+      curEnvs.value = [env.name];
       envStore.updateCurrentEnv(env.name);
       trpcDeployStore.updateCurEnvItem(env);
       activeTab.value = TAB_NAMES.instance;
@@ -1277,6 +1290,14 @@
       effectiveDeploySpec.value = undefined;
       initLoading.value = true;
       overviewDeployTargets.value = undefined;
+      envSelectRefreshKey.value += 1;
+      await nextTick();
+
+      const precheckPassed = await precheck(env);
+      if (!precheckPassed) return;
+      // 预检等待期间用户可能已切走环境，避免把部署侧栏开到另一个环境上。
+      if (trpcDeployStore.curEnvItem?.name !== env.name) return;
+
       isShowQuicklyDeploy.value = true;
     } catch (error) {
       console.warn(error);

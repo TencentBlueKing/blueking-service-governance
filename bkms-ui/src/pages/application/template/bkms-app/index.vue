@@ -18,7 +18,7 @@
 
 <template>
   <ScrollLayout
-    class="bg-[#F5F7FA]"
+    class="bkms-bg-page"
     content-class="w-full relative !flex-1"
   >
     <Alert
@@ -51,7 +51,7 @@
         class="w-full max-w-[1400px] p-[20px]"
       >
         <ToggleCard
-          class="bg-[#fff] rounded-[2px] shadow-[0_2px_4px_0_#1919290d]"
+          class="bkms-bg-card rounded-bkms-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
           :name="$t('应用模板')"
           type="normal"
         >
@@ -59,11 +59,11 @@
           <div
             class="pb-[20px]"
             style="
-              padding-left: calc(clamp(24px, calc((100vw - 910px) / 2), 245px) + 135px);
               padding-right: clamp(24px, calc((100vw - 910px) / 2), 245px);
+              padding-left: calc(clamp(24px, calc((100vw - 910px) / 2), 245px) + 135px);
             "
           >
-            <div class="flex items-center rounded-[2px] bg-[#F5F7FA] px-[16px] py-[12px]">
+            <div class="flex items-center rounded-bkms-base bkms-bg-page px-[16px] py-[12px]">
               <span class="template-summary-icon">
                 <TypeIcon
                   :framework="framework"
@@ -74,8 +74,8 @@
                 />
               </span>
               <div class="ml-[12px] min-w-0 flex-1">
-                <div class="text-[14px] font-bold leading-[22px] text-[#313238]">{{ selectedLabel }}</div>
-                <div class="mt-[2px] text-[12px] leading-[18px] text-[#979BA5]">
+                <div class="text-[14px] font-bold leading-[22px] bkms-text-title">{{ selectedLabel }}</div>
+                <div class="mt-[2px] text-[12px] leading-[18px] bkms-text-secondary">
                   {{ $t(selectedDescription) }}
                 </div>
               </div>
@@ -95,6 +95,7 @@
           class="mt-[16px]"
           :form="form"
           :platform-build-supported="isRuntimeModSupported(runtime, 'platformBuild')"
+          :requires-builder-image="isPlatformBuilderImageRequired(runtime)"
         />
       </div>
       <TrpcAppConfig
@@ -104,14 +105,22 @@
         :content="form.frameworkConfigFile.content"
         :editor-lang="editorLang"
         :editor-title="form.frameworkConfigFile.name"
+        :language="language"
+        :selected-template-id="frameworkTemplateId"
         :value="{ appModelSpec: form.appModelSpec }"
+        :workspace-id="workspaceID"
+        @template-loading="appConfigTemplateLoading = $event"
       />
       <TafAppConfig
         v-else-if="step === 3 && form.framework === APP_FRAMEWORKS.TAF"
         :key="`${framework}:${language}`"
         ref="tafRef"
         :editor-lang="editorLang"
+        :language="language"
+        :selected-template-id="frameworkTemplateId"
         :value="tafValue"
+        :workspace-id="workspaceID"
+        @template-loading="appConfigTemplateLoading = $event"
       />
       <Result
         v-else-if="step === 4"
@@ -123,7 +132,7 @@
     <template #footer>
       <div
         v-if="runtime && form && step !== 4"
-        class="flex justify-center gap-[8px] bg-[#fff] py-[10px] shadow-[0_-3px_4px_0_#0000000a]"
+        class="flex justify-center gap-[8px] bkms-bg-card py-[10px] shadow-[0_-3px_4px_0_var(--bkms-shadow-header)]"
       >
         <Button
           class="min-w-[88px]"
@@ -141,6 +150,7 @@
         <Button
           v-else
           class="min-w-[88px]"
+          :disabled="step === 3 && appConfigTemplateLoading"
           :loading="submitting"
           theme="primary"
           @click="createApp"
@@ -164,7 +174,11 @@
   import { AppService } from '~/api/modules/v1/app';
   import { APP_FRAMEWORKS, APP_LANGUAGES, APP_TEMPLATES, APP_TYPES } from '~/common/app-types';
   import { type IAppType, getAppDisplayLabel } from '~/composables/app-type';
-  import { getFrameworkFileFormat, isRuntimeModSupported } from '~/composables/use-app-runtime';
+  import {
+    getFrameworkFileFormat,
+    isPlatformBuilderImageRequired,
+    isRuntimeModSupported,
+  } from '~/composables/use-app-runtime';
   import { useFocusOnErrorField } from '~/composables/use-focus-on-error-field';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
@@ -196,6 +210,11 @@
   const trpcRef = ref<InstanceType<typeof TrpcAppConfig> | null>(null);
   const tafRef = ref<InstanceType<typeof TafAppConfig> | null>(null);
   const submitting = ref(false);
+  // 当前套用的框架配置模板 ID：父组件跨步骤常驻，保存后重新进入配置步骤时传回选择器，
+  // 使其仅回显选中项而不重新套用默认模板，避免覆盖已编辑的框架配置内容
+  const frameworkTemplateId = ref('');
+  // 第 3 步框架配置模板切换/初始化未完成时禁用「创建」：窗口期内收集到的是旧模板内容
+  const appConfigTemplateLoading = ref(false);
   const createdType = ref<IAppType>(APP_TYPES.BKMS_APP);
   const result = ref<IResultData>({ status: 'CREATING', name: '', msg: '' });
   const workspaceID = computed(() => String(route.params.space || ''));
@@ -237,6 +256,11 @@
       fileContent: form.value?.frameworkConfigFile.content || '',
     },
   }));
+  function createCurrentAppForm() {
+    const currentForm = createBKMSAppForm(workspaceID.value, framework.value, language.value);
+    if (framework.value === APP_FRAMEWORKS.TRPC) currentForm.frameworkConfigFile.content = trpcTemplate;
+    return currentForm;
+  }
 
   watch([definitions, framework, language], () => {
     if (!definitions.value) return;
@@ -245,8 +269,8 @@
       return;
     }
     if (form.value?.framework === framework.value && form.value.language === language.value) return;
-    form.value = createBKMSAppForm(workspaceID.value, framework.value, language.value);
-    if (framework.value === APP_FRAMEWORKS.TRPC) form.value.frameworkConfigFile.content = trpcTemplate;
+    form.value = createCurrentAppForm();
+    frameworkTemplateId.value = '';
     emit('update-text', {
       type: framework.value === APP_FRAMEWORKS.BLANK ? APP_FRAMEWORKS.BLANK : APP_TYPES.BKMS_APP,
     });
@@ -271,8 +295,10 @@
         envVars: data.env,
       };
       form.value.frameworkConfigFile.content = data.content;
+      frameworkTemplateId.value = data.templateId || '';
     } else if (tafRef.value) {
       const data = tafRef.value.getValue();
+      frameworkTemplateId.value = data.templateId || '';
       form.value.appModelSpec = {
         command: data.command,
         args: data.args,
@@ -313,7 +339,7 @@
       if (!(await validateCurrentStep()) || !form.value || !runtime.value) return;
       await submit(buildBKMSAppPayload(form.value, runtime.value));
     } finally {
-      submitting.value = false;
+      if (!disposed) submitting.value = false;
     }
   }
   async function next() {
@@ -329,8 +355,8 @@
   }
   function recreate() {
     if (result.value.status === 'SUCCESS') {
-      form.value = createBKMSAppForm(workspaceID.value, framework.value, language.value);
-      if (framework.value === APP_FRAMEWORKS.TRPC) form.value.frameworkConfigFile.content = trpcTemplate;
+      form.value = createCurrentAppForm();
+      frameworkTemplateId.value = '';
       forceCleanDirtyTag();
     }
     emit('update-step', 2);

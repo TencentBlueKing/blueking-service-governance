@@ -24,7 +24,7 @@
   >
     <template #header>
       <i18n-t
-        class="text-[20px] text-[#313238]"
+        class="text-[20px] bkms-text-title"
         keypath="部署预检发现{0}类问题"
       >
         <span class="px-[4px] font-bold">{{ problemCount }}</span>
@@ -34,19 +34,19 @@
     <!-- 资源规格不一致 -->
     <div
       v-if="hasResourceBlocker"
-      class="overflow-hidden rounded-[2px] border border-[#F8B4B4]"
-      :class="{ 'mb-[16px]': hasMissingRequiredClusterAddons || hasUndefinedVars }"
+      class="overflow-hidden rounded-bkms-overlay border border-bkms-danger-4"
+      :class="{ 'mb-[16px]': hasMissingRequiredClusterAddons || hasUnsupportedComponents || hasUndefinedVars }"
     >
       <div
-        class="flex cursor-pointer items-center justify-between bg-[#FEEBEA] px-[12px] py-[8px]"
+        class="flex cursor-pointer items-center justify-between bkms-bg-danger px-[12px] py-[8px]"
         @click="resourceCollapsed = !resourceCollapsed"
       >
         <div class="flex items-center">
-          <i class="bkms-icon bkms-icon-close-circle-shape text-[14px] text-[#EA3636]" />
-          <span class="mx-[8px] text-base font-bold text-[#EA3636]">{{ $t('联邦集群资源规格不一致') }}</span>
+          <i class="bkms-icon bkms-icon-close-circle-shape text-[14px] text-bkms-danger-2" />
+          <span class="mx-[8px] text-base font-bold text-bkms-danger-2">{{ $t('联邦集群资源规格不一致') }}</span>
         </div>
         <AngleDown
-          class="text-[22px] text-[#979BA5] transition-transform duration-200"
+          class="text-[22px] bkms-text-secondary transition-transform duration-200"
           :class="{ 'rotate-180': !resourceCollapsed }"
         />
       </div>
@@ -54,18 +54,18 @@
       <transition name="collapse">
         <div
           v-show="!resourceCollapsed"
-          class="border-t border-[#F8B4B4] bg-[#FFF5F4] px-[12px] py-[8px]"
+          class="border-t border-bkms-danger-4 bkms-bg-danger-soft px-[12px] py-[8px]"
         >
-          <p class="text-[12px] leading-[20px] text-[#4D4F56]">
+          <p class="text-[12px] leading-[20px] bkms-text-body">
             {{ $t('当前环境已绑定联邦集群。联邦集群要求 CPU、内存的 Requests 与 Limits 必须一致，否则无法部署。') }}
           </p>
           <i18n-t
-            class="mb-[8px] text-[12px] leading-[20px] text-[#4D4F56]"
+            class="mb-[8px] text-[12px] leading-[20px] bkms-text-body"
             keypath="建议前往 {0} 将 Requests 调整为与 Limits 一致后再部署。"
             tag="p"
           >
             <span
-              class="cursor-pointer text-[#3A84FF]"
+              class="cursor-pointer bkms-text-brand"
               @click="handleGoResourceModify"
             >
               「{{ $t('应用配置') }} / {{ $t('部署配置') }}」
@@ -99,24 +99,24 @@
     <!-- 环境组件缺失 -->
     <div
       v-if="hasMissingRequiredClusterAddons"
-      class="overflow-hidden rounded-[2px] border border-[#F8B4B4]"
-      :class="{ 'mb-[16px]': hasUndefinedVars }"
+      class="overflow-hidden rounded-bkms-overlay border border-bkms-danger-4"
+      :class="{ 'mb-[16px]': hasUnsupportedComponents || hasUndefinedVars }"
     >
       <div
-        class="flex cursor-pointer items-center justify-between bg-[#FEEBEA] px-[12px] py-[8px]"
+        class="flex cursor-pointer items-center justify-between bkms-bg-danger px-[12px] py-[8px]"
         @click="clusterAddonCollapsed = !clusterAddonCollapsed"
       >
         <div class="flex items-center">
-          <i class="bkms-icon bkms-icon-close-circle-shape text-[14px] text-[#EA3636]" />
-          <span class="mx-[8px] text-base font-bold text-[#EA3636]">{{ $t('缺少必选集群组件') }}</span>
-          <span class="rounded-[2px] bg-[#FCD5D3] px-[8px] py-[2px] text-[12px] text-[#EA3636]">
+          <i class="bkms-icon bkms-icon-close-circle-shape text-[14px] text-bkms-danger-2" />
+          <span class="mx-[8px] text-base font-bold text-bkms-danger-2">{{ $t('缺少必选集群组件') }}</span>
+          <span class="rounded-bkms-tag bg-bkms-danger-5 px-[8px] py-[2px] text-[12px] text-bkms-danger-2">
             <i18n-t keypath="{0} 个组件">
               <span class="pl-[2px]">{{ missingRequiredClusterAddons.length }}</span>
             </i18n-t>
           </span>
         </div>
         <AngleDown
-          class="text-[22px] text-[#979BA5] transition-transform duration-200"
+          class="text-[22px] bkms-text-secondary transition-transform duration-200"
           :class="{ 'rotate-180': !clusterAddonCollapsed }"
         />
       </div>
@@ -124,18 +124,18 @@
       <transition name="collapse">
         <div
           v-show="!clusterAddonCollapsed"
-          class="border-t border-[#F8B4B4] bg-[#FFF5F4] px-[12px] py-[8px]"
+          class="border-t border-bkms-danger-4 bkms-bg-danger-soft px-[12px] py-[8px]"
         >
-          <p class="text-[12px] leading-[20px] text-[#4D4F56]">
+          <p class="text-[12px] leading-[20px] bkms-text-body">
             {{ $t('以下必选集群组件在目标环境所在集群中尚未安装，缺失时应用无法正常部署。') }}
           </p>
           <i18n-t
-            class="mb-[8px] text-[12px] leading-[20px] text-[#4D4F56]"
+            class="mb-[8px] text-[12px] leading-[20px] bkms-text-body"
             keypath="建议前往 {0} 安装组件后再部署。"
             tag="p"
           >
             <span
-              class="cursor-pointer text-[#3A84FF]"
+              class="cursor-pointer bkms-text-brand"
               @click="handleGoClusterAddonModify"
             >
               「{{ $t('环境管理') }} / {{ $t('集群组件') }}」
@@ -145,7 +145,71 @@
             <span
               v-for="(name, index) in clusterAddonNames"
               :key="`${name}:${index}`"
-              class="rounded-[2px] bg-[#F0F1F5] px-[16px] py-[4px] text-[14px] leading-[24px] text-[#63656E]"
+              class="rounded-bkms-overlay bg-bkms-neutral-6 px-[16px] py-[4px] text-[14px] leading-[24px] bkms-text-body"
+            >
+              {{ name }}
+            </span>
+          </div>
+        </div>
+      </transition>
+    </div>
+
+    <!-- 沿用来源环境不支持组件 -->
+    <div
+      v-if="hasUnsupportedComponents"
+      class="overflow-hidden rounded-bkms-overlay border border-bkms-danger-4"
+      :class="{ 'mb-[16px]': hasUndefinedVars }"
+    >
+      <div
+        class="flex cursor-pointer items-center justify-between bkms-bg-danger px-[12px] py-[8px]"
+        @click="unsupportedCollapsed = !unsupportedCollapsed"
+      >
+        <div class="flex items-center">
+          <i class="bkms-icon bkms-icon-close-circle-shape text-[14px] text-bkms-danger-2" />
+          <span class="mx-[8px] text-base font-bold text-bkms-danger-2">{{ $t('沿用来源环境不支持组件') }}</span>
+          <span class="rounded-bkms-tag bg-bkms-danger-5 px-[8px] py-[2px] text-[12px] text-bkms-danger-2">
+            <i18n-t keypath="{0} 个组件">
+              <span class="pl-[2px]">{{ unsupportedComponents.length }}</span>
+            </i18n-t>
+          </span>
+        </div>
+        <AngleDown
+          class="text-[22px] bkms-text-secondary transition-transform duration-200"
+          :class="{ 'rotate-180': !unsupportedCollapsed }"
+        />
+      </div>
+
+      <transition name="collapse">
+        <div
+          v-show="!unsupportedCollapsed"
+          class="border-t border-bkms-danger-4 bkms-bg-danger-soft px-[12px] py-[8px]"
+        >
+          <p class="text-[12px] leading-[20px] bkms-text-body">
+            {{ $t('这些组件会部署到来源环境的命名空间，影响来源环境。') }}
+          </p>
+          <i18n-t
+            class="mb-[8px] text-[12px] leading-[20px] bkms-text-body"
+            keypath="建议前往 {0} 确认是否都需要；仍要使用时，前往 {1} 选择「独立创建」。"
+            tag="p"
+          >
+            <span
+              class="cursor-pointer bkms-text-brand"
+              @click="handleGoComponentConfig"
+            >
+              「{{ $t('组件配置') }}」
+            </span>
+            <span
+              class="cursor-pointer bkms-text-brand"
+              @click="handleGoFeatureEnv"
+            >
+              「{{ $t('部署管理') }} / {{ $t('特性环境') }}」
+            </span>
+          </i18n-t>
+          <div class="flex flex-wrap gap-[8px]">
+            <span
+              v-for="(name, index) in unsupportedComponentNames"
+              :key="`${name}:${index}`"
+              class="rounded-bkms-overlay bg-bkms-neutral-6 px-[16px] py-[4px] text-[14px] leading-[24px] bkms-text-body"
             >
               {{ name }}
             </span>
@@ -157,23 +221,23 @@
     <!-- 环境变量未定义 -->
     <div
       v-if="hasUndefinedVars"
-      class="rounded-[2px] border border-[#F9D090] bg-[#FDF4E8] px-[12px]"
+      class="rounded-bkms-overlay border border-bkms-warning-4 bkms-bg-warning-soft px-[12px]"
     >
       <div
         class="flex cursor-pointer items-center justify-between py-[8px]"
         @click="envVarCollapsed = !envVarCollapsed"
       >
         <div class="flex items-center">
-          <i class="bkms-icon bkms-icon-triangle-warning text-[12px] text-[#F59500]" />
-          <span class="mx-[8px] text-base font-bold text-[#F59500]">{{ $t('环境变量未定义') }}</span>
-          <span class="rounded-[2px] bg-[#FCE5C0] px-[8px] py-[2px] text-[12px] text-[#E38B02]">
+          <i class="bkms-icon bkms-icon-triangle-warning text-[12px] text-bkms-warning-2" />
+          <span class="mx-[8px] text-base font-bold text-bkms-warning-2">{{ $t('环境变量未定义') }}</span>
+          <span class="rounded-bkms-tag bg-bkms-warning-5 px-[8px] py-[2px] text-[12px] text-bkms-warning-1">
             <i18n-t keypath="{0} 个变量">
               <span class="pl-[2px]">{{ envVarRows.length }}</span>
             </i18n-t>
           </span>
         </div>
         <AngleDown
-          class="text-[22px] text-[#979BA5] transition-transform duration-200"
+          class="text-[22px] bkms-text-secondary transition-transform duration-200"
           :class="{ 'rotate-180': !envVarCollapsed }"
         />
       </div>
@@ -181,22 +245,22 @@
       <transition name="collapse">
         <div
           v-show="!envVarCollapsed"
-          class="border-t border-[#F9D090] py-[8px]"
+          class="border-t border-bkms-warning-4 py-[8px]"
         >
           <i18n-t
-            class="text-[12px] leading-[20px] text-[#4D4F56]"
+            class="text-[12px] leading-[20px] bkms-text-body"
             keypath="以下环境变量在当前配置中被引用，但在目标部署环境中未定义，部署后将被渲染为空值，{0}"
             tag="p"
           >
             <span class="font-bold">{{ $t('可能导致服务异常！') }}</span>
           </i18n-t>
           <i18n-t
-            class="mb-[8px] text-[12px] leading-[20px] text-[#4D4F56]"
+            class="mb-[8px] text-[12px] leading-[20px] bkms-text-body"
             keypath="建议前往 {0} 补充配置后再部署，避免服务注册异常或配置错误。"
             tag="p"
           >
             <span
-              class="cursor-pointer text-[#3A84FF]"
+              class="cursor-pointer bkms-text-brand"
               @click="handleGoEnvVarModify"
             >
               「{{ $t('环境管理') }} / {{ $t('环境变量') }}」
@@ -228,7 +292,7 @@
                 >
                   <template #default="{ item }: { item: DisplaySource }">
                     <span
-                      class="max-w-full break-all rounded-[2px] px-[6px] py-[2px] text-[12px] leading-[18px]"
+                      class="max-w-full break-all rounded-bkms-overlay px-[6px] py-[2px] text-[12px] leading-[18px]"
                       :class="item.className"
                     >
                       {{ item.text }}
@@ -239,7 +303,7 @@
                       <span
                         v-for="source in items"
                         :key="source.id"
-                        class="break-all rounded-[2px] px-[6px] py-[2px] text-[12px] leading-[18px]"
+                        class="break-all rounded-bkms-overlay px-[6px] py-[2px] text-[12px] leading-[18px]"
                         :class="source.className"
                       >
                         {{ source.text }}
@@ -259,11 +323,11 @@
         v-if="hasBlockingIssue"
         class="flex items-center justify-between"
       >
-        <span class="text-[12px] leading-[20px] text-[#EA3636]">
+        <span class="text-[12px] leading-[20px] text-bkms-danger-2">
           {{ $t('存在阻断问题，请先解决后再部署') }}
         </span>
         <Button
-          class="bg-[#fff] text-[#4D4F56] !min-w-[60px]"
+          class="bkms-bg-card bkms-text-body !min-w-[60px]"
           @click="handleCancel"
         >
           {{ $t('关闭') }}
@@ -281,13 +345,13 @@
           {{ $t('前往修改') }}
         </Button>
         <Button
-          class="mr-[8px] bg-[#fff] text-[#4D4F56]"
+          class="mr-[8px] bkms-bg-card bkms-text-body"
           @click="handleStillDeploy"
         >
           {{ $t('仍然部署') }}
         </Button>
         <Button
-          class="bg-[#fff] text-[#4D4F56] !min-w-[60px]"
+          class="bkms-bg-card bkms-text-body !min-w-[60px]"
           @click="handleCancel"
         >
           {{ $t('取消') }}
@@ -328,6 +392,7 @@
     mismatches: FederationResourceMismatch[];
     missingRequiredClusterAddons: ClusterAddonReferenceOutput[];
     undefinedVars: UndefinedEnvVarOutput[];
+    unsupportedComponents: string[];
   }>();
   const emit = defineEmits<{
     cancel: [];
@@ -341,6 +406,7 @@
   const router = useRouter();
   const resourceCollapsed = ref(false);
   const clusterAddonCollapsed = ref(false);
+  const unsupportedCollapsed = ref(false);
   const envVarCollapsed = ref(false);
   const current = ref(1);
   const limit = ref(10);
@@ -349,27 +415,36 @@
   const hasResourceBlocker = computed(() => props.mismatches.length > 0);
   // 是否缺少必选集群组件
   const hasMissingRequiredClusterAddons = computed(() => props.missingRequiredClusterAddons.length > 0);
-  // 是否存在阻断部署的问题（资源规格不一致 / 缺组件）
-  const hasBlockingIssue = computed(() => hasResourceBlocker.value || hasMissingRequiredClusterAddons.value);
+  // 沿用来源环境不支持组件
+  const hasUnsupportedComponents = computed(() => props.unsupportedComponents.length > 0);
+  // 是否存在阻断部署的问题（资源规格不一致 / 缺组件 / 沿用来源环境不支持组件）
+  const hasBlockingIssue = computed(
+    () => hasResourceBlocker.value || hasMissingRequiredClusterAddons.value || hasUnsupportedComponents.value,
+  );
   // 是否存在未定义环境变量
   const hasUndefinedVars = computed(() => props.undefinedVars.length > 0);
   // 问题类型总数（用于标题展示）
   const problemCount = computed(
     () =>
-      [hasResourceBlocker.value, hasMissingRequiredClusterAddons.value, hasUndefinedVars.value].filter(Boolean).length,
+      [
+        hasResourceBlocker.value,
+        hasMissingRequiredClusterAddons.value,
+        hasUnsupportedComponents.value,
+        hasUndefinedVars.value,
+      ].filter(Boolean).length,
   );
 
   const sourceTypeMap: Record<string, { className: string; label: string }> = {
     appConfigFile: {
-      className: 'bg-[#F0F1F5] text-[#63656E]',
+      className: 'bg-bkms-neutral-6 bkms-text-body',
       label: '框架配置文件',
     },
     component: {
-      className: 'bg-[#E5F6EA] text-[#299E56]',
+      className: 'bkms-bg-success-soft text-bkms-success-1',
       label: '组件配置',
     },
     polaris: {
-      className: 'bg-[#E1ECFF] text-[#3A84FF]',
+      className: 'bkms-bg-active bkms-text-brand',
       label: '北极星',
     },
   };
@@ -378,7 +453,7 @@
   function formatSources(item: UndefinedEnvVarOutput): DisplaySource[] {
     const sources = item.sources ?? [];
     if (sources.length === 0) {
-      return [{ className: 'bg-[#F0F1F5] text-[#63656E]', id: 'unknown', text: '--' }];
+      return [{ className: 'bg-bkms-neutral-6 bkms-text-body', id: 'unknown', text: '--' }];
     }
 
     const sourceMap = new Map<string, DisplaySource>();
@@ -387,7 +462,7 @@
       const typeLabel = config ? t(config.label) : source.type || t('未知来源');
       const text = source.name ? `${typeLabel}：${source.name}` : typeLabel;
       sourceMap.set(text, {
-        className: config?.className ?? 'bg-[#F0F1F5] text-[#63656E]',
+        className: config?.className ?? 'bg-bkms-neutral-6 bkms-text-body',
         id: `${source.type ?? 'unknown'}:${source.name ?? index}`,
         text,
       });
@@ -409,6 +484,8 @@
   const clusterAddonNames = computed(() =>
     props.missingRequiredClusterAddons.map(item => item.displayName || item.name || '--'),
   );
+
+  const unsupportedComponentNames = computed(() => props.unsupportedComponents.map(name => name || '--'));
 
   // 未定义环境变量的表格行数据
   const envVarRows = computed<DisplayRow[]>(() =>
@@ -454,6 +531,16 @@
     closeAfterModify();
   }
 
+  /** 新窗口打开「组件配置」，确认沿用来源环境时不支持的组件 */
+  function handleGoComponentConfig() {
+    const resolved = router.resolve({
+      name: 'detail',
+      params: { ...route.params, menuName: 'module' },
+    });
+    window.open(resolved.href, '_blank');
+    closeAfterModify();
+  }
+
   /** 新窗口打开「环境管理 / 环境变量」页，引导补充变量配置 */
   function handleGoEnvVarModify() {
     const resolved = router.resolve(
@@ -465,6 +552,17 @@
             query: { active: props.envName, activeTab: 'setting' },
           },
     );
+    window.open(resolved.href, '_blank');
+    closeAfterModify();
+  }
+
+  /** 新窗口打开「部署管理 / 特性环境」，引导改为独立创建 */
+  function handleGoFeatureEnv() {
+    const resolved = router.resolve({
+      name: 'detail',
+      params: { ...route.params, menuName: 'deployment' },
+      query: { view: 'feature-envs' },
+    });
     window.open(resolved.href, '_blank');
     closeAfterModify();
   }
@@ -510,6 +608,7 @@
     if (show) {
       resourceCollapsed.value = false;
       clusterAddonCollapsed.value = false;
+      unsupportedCollapsed.value = false;
       envVarCollapsed.value = false;
       current.value = 1;
       limit.value = 10;
@@ -524,14 +623,14 @@
   }
 
   :deep(.bk-dialog-footer) {
-    border-top-color: #eaebf0;
+    border-top-color: var(--bkms-neutral-6);
   }
 
   :deep(.deploy-precheck-dialog-table) {
-    --vxe-ui-table-border-color: #dcdee5;
+    --vxe-ui-table-border-color: var(--bkms-neutral-5);
     --vxe-ui-table-header-font-weight: 400;
-    --vxe-ui-table-header-font-color: #4d4f56;
-    --vxe-ui-table-header-background-color: #fafbfd;
-    --vxe-ui-font-color: #4d4f56;
+    --vxe-ui-table-header-font-color: var(--bkms-neutral-2);
+    --vxe-ui-table-header-background-color: var(--bkms-neutral-8);
+    --vxe-ui-font-color: var(--bkms-neutral-2);
   }
 </style>

@@ -17,9 +17,9 @@
 -->
 
 <template>
-  <div class="border border-[#e5e7eb] text-[#4d4f56]">
+  <div class="border bkms-line-light bkms-text-body">
     <div
-      class="grid grid-cols-2 h-[40px] items-center border-b border-b-[#e5e7eb] bg-[#f8f8f9] text-[#313238] text-[13px]"
+      class="grid grid-cols-2 h-[40px] items-center border-b border-b-bkms-neutral-6 bkms-bg-head bkms-text-title text-[13px]"
     >
       <div class="min-w-0 px-[16px]">
         {{ $t('应用名称') }}
@@ -32,7 +32,7 @@
       <div
         v-for="app in deployedApps"
         :key="`${app.appName}-${app.appType}-${app.deployStatus}`"
-        class="grid grid-cols-2 h-[40px] items-center border-b border-b-[#e5e7eb] last:border-b-0"
+        class="grid grid-cols-2 h-[40px] items-center border-b border-b-bkms-neutral-6 last:border-b-0"
       >
         <div
           class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap px-[16px]"
@@ -46,7 +46,9 @@
               :icon="getDeployStatusInfo(app.appType, app.deployStatus).icon"
               :size="12"
             />
-            <span class="text-[#4D4F56]">{{ getDeployStatusInfo(app.appType, app.deployStatus).text || '--' }}</span>
+            <span class="bkms-text-body">{{
+              getDeployStatusInfo(app.appType, app.deployStatus).text || '--'
+            }}</span>
           </div>
         </div>
       </div>

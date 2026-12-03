@@ -18,9 +18,7 @@
 
 package bkci
 
-import (
-	"time"
-)
+import "time"
 
 // 蓝盾 API 返回中的 Status 字段，表示某些特定的错误
 const (
@@ -36,6 +34,33 @@ const (
 	// PageSizeForAllItems 用于拉取全量数据的分页大小
 	PageSizeForAllItems = 1000
 )
+
+// 蓝盾代码库类型
+const (
+	// RepoTypeCodeGit 工蜂代码库，OAuth 关联
+	RepoTypeCodeGit = "codeGit"
+	// RepoTypeCodeTGit 工蜂代码库，凭证关联
+	RepoTypeCodeTGit = "codeTGit"
+)
+
+// 蓝盾代码库认证类型（请求体 authType），蓝盾据此校验地址协议
+const (
+	repoAuthTypeOAuth = "OAUTH"
+	repoAuthTypeHTTP  = "HTTP"
+	repoAuthTypeHTTPS = "HTTPS"
+)
+
+// CreateRepositoryOptions 创建蓝盾代码库的参数
+type CreateRepositoryOptions struct {
+	// RepoType 代码库类型
+	RepoType string
+	// URL 代码库地址
+	URL string
+	// Alias 代码库别名
+	Alias string
+	// CredentialID 凭证 ID，为空时以 OAuth 关联
+	CredentialID string
+}
 
 // Project 蓝盾项目
 type Project struct {
@@ -79,6 +104,31 @@ type PipelineVariable struct {
 	DefaultValue string
 	Type         string
 	Options      []PipelineVariableOption
+}
+
+// AgentNode 蓝盾项目下的第三方构建机节点（来自节点列表接口）
+type AgentNode struct {
+	// NodeHashID 节点 HashId，绑定时作为节点标识
+	NodeHashID string
+	// DisplayName 节点别名，由注册人填写，可能为空
+	DisplayName string
+	// Hostname 主机名，DisplayName 为空时用于展示
+	Hostname string
+	// IP 节点 IP
+	IP string
+	// OSName 操作系统，蓝盾返回小写，如 linux
+	OSName string
+	// AgentOnline Agent 是否在线
+	AgentOnline bool
+}
+
+// AgentNodeStatus 单个第三方构建机节点的状态（来自节点状态接口）
+type AgentNodeStatus struct {
+	AgentNode
+	// AgentHashID Agent HashId，与 NodeHashID 不同，流水线调度第三方构建机时使用它
+	AgentHashID string
+	// CanUse 当前用户在蓝盾是否有该节点的使用权限
+	CanUse bool
 }
 
 // Pipeline 蓝盾流水线

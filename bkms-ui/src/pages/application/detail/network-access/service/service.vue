@@ -24,13 +24,13 @@
         <Layout.shape :width="520" />
       </div>
       <!-- 服务列表骨架屏 -->
-      <div class="rounded-[2px] overflow-hidden bg-[#FFF] mb-[16px]">
+      <div class="rounded-bkms-card overflow-hidden bkms-bg-card mb-[16px]">
         <div class="service-header px-[36px] pt-[12px] pb-[16px] flex items-center gap-[12px]">
           <Layout.shape :width="180" />
           <Layout.shape :width="60" />
           <Layout.shape :width="100" />
         </div>
-        <div class="service-content bg-[#FFF] px-[36px] pb-[16px]">
+        <div class="service-content bkms-bg-card px-[36px] pb-[16px]">
           <div class="mb-[24px]">
             <div class="flex items-center gap-[16px]">
               <Layout.shape :width="200" />
@@ -85,14 +85,14 @@
           type="search"
         ></Input> -->
       </div>
-      <Exception
+      <BkmsException
         v-if="filteredServiceList.length === 0"
         class="large-exception"
         :description="$t('暂无服务')"
         scene="part"
         type="empty"
       >
-      </Exception>
+      </BkmsException>
       <div
         v-else
         class="flex flex-col gap-[16px]"
@@ -122,7 +122,7 @@
 <script setup lang="ts">
   import { ref, watch } from 'vue';
 
-  import { Alert, Button, Exception, Message } from 'bkui-vue';
+  import { Alert, Button, Message } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { AppServiceOutput, CreateAppServiceRequest, UpdateAppServiceRequest } from '~/@types/v1/app-networking';
   import { AppNetworkingService } from '~/api/modules/v1';

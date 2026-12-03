@@ -221,14 +221,13 @@ func (h *Handler) CreateHelmDeploy(c *gin.Context) {
 		return
 	}
 
-	deploypkg.TrackEnvAddApp(ctx, h.registry.DB, app.WorkspaceID, uriInput.EnvName, app.ID)
 	// 执行部署的若干步骤
 	deployID, err := h.execHelmAppDeploySteps(
 		ctx, app, env, input.TrafficLaneName, input.ChartVersion, input.ValuesFileID, input.ImageTag,
 	)
 	if err != nil {
 		deployLock.Release(ctx)
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "execute deploy steps"))
+		bkerrs.AbortWithErr(c, wrapDeployErr(err, "execute deploy steps"))
 		return
 	}
 
@@ -362,7 +361,7 @@ func (h *Handler) RollbackHelmDeploy(c *gin.Context) {
 	deployID, err := h.execHelmAppRollbackSteps(ctx, record)
 	if err != nil {
 		deployLock.Release(ctx)
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "execute rollback steps"))
+		bkerrs.AbortWithErr(c, wrapDeployErr(err, "execute rollback steps"))
 		return
 	}
 

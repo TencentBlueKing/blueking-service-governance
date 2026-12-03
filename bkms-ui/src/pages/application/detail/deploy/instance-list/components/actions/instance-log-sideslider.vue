@@ -30,7 +30,7 @@
           class="mx-[12px]"
           direction="vertical"
         />
-        <span class="text-[#979BA5] text-[14px] leading-[24px]">{{ instance?.id || '' }}</span>
+        <span class="bkms-text-secondary text-[14px] leading-[24px]">{{ instance?.id || '' }}</span>
       </div>
     </template>
     <template #default>
@@ -141,13 +141,16 @@
     height: calc(100% - 52px) !important;
     overflow: hidden !important;
     scrollbar-gutter: auto !important;
+
     > div {
       height: 100%;
+
       .bk-sideslider-content {
         height: 100%;
       }
     }
   }
+
   .instance-log-sideslider :deep(.bk-sideslider-header) {
     border-bottom: none;
   }

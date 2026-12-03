@@ -155,9 +155,7 @@ var _ = Describe("TriggerPipelineManager", func() {
 			Version:     "1.0.0",
 			Name:        "[bkms] 自动构建触发（[[ .appID ]]）",
 			Description: "template",
-			Stages: []map[string]any{
-				{"script": "curl [[ .callbackURL ]] token=[[ .credentialID ]]"},
-			},
+			Stages:      makeVMBuildStages("PUBLIC_BUILD", "curl [[ .callbackURL ]] token=[[ .credentialID ]]"),
 		}, ByType(string(PipelineTypeBuildTrigger)))
 		Expect(err).NotTo(HaveOccurred())
 
@@ -269,6 +267,96 @@ var _ = Describe("TriggerPipelineManager", func() {
 			mockey.Mock((*cloudbkci.StubApiClient).DeletePipeline).Return(cloudbkci.ObjectNotFound).Build()
 			Expect(manager.Cleanup(ctx, testAppID)).To(Succeed())
 			expectNoLocal()
+		})
+	})
+
+	It("Ensure: re-renders and overwrites pipeline when build node binding changes", func() {
+		bindingStore := testutil.NewStore(GinkgoT(), BuildNodeBindingMeta)
+		Expect(bindingStore.Create(ctx, &BuildNodeBinding{
+			WorkspaceID: managerTestWorkspaceID,
+			ProjectCode: managerTestProjectCode,
+			NodeHashID:  "node-1",
+			AgentHashID: "agent-trigger-1",
+		})).To(Succeed())
+
+		mockey.PatchConvey("trigger pipeline agent sync", GinkgoT(), func() {
+			user := mockUser()
+			mockey.Mock(auth.MustGetUser).Return(user).Build()
+			mockey.Mock(cloudbkci.New).Return(cloudbkci.NewStub(user), nil).Build()
+
+			var (
+				capturedName   string
+				capturedStages []map[string]any
+				updateCalls    int
+				updateErr      error
+			)
+			mockey.Mock((*cloudbkci.StubApiClient).CreatePipeline).To(
+				func(_ *cloudbkci.StubApiClient, _ context.Context, _, name, _ string, stages []map[string]any) (string, error) {
+					capturedStages = stages
+					return "p-bt-agent-sync-" + name, nil
+				},
+			).
+				Build()
+			mockey.Mock((*cloudbkci.StubApiClient).UpdatePipeline).To(
+				func(_ *cloudbkci.StubApiClient, _ context.Context, _, _, name, _ string, stages []map[string]any) error {
+					updateCalls++
+					capturedName = name
+					capturedStages = stages
+					return updateErr
+				},
+			).
+				Build()
+
+			created, err := manager.Ensure(ctx, testAppID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(created.AppliedBuildAgentHashID).To(Equal("agent-trigger-1"))
+			Expect(created.TemplateVersion).To(Equal("1.0.0"))
+			Expect(extractVMBuildDispatch(capturedStages)).To(HaveKeyWithValue("value", "agent-trigger-1"))
+
+			// 仅模板版本升高但绑定未变时不覆盖触发流水线
+			_, err = templateStore.Upsert(ctx, &PipelineTemplate{
+				ID:      "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+				Type:    string(PipelineTypeBuildTrigger),
+				Version: "2.0.0",
+				Name:    "[bkms] 自动构建触发（[[ .appID ]]）",
+				Stages:  makeVMBuildStages("PUBLIC_BUILD", "curl [[ .callbackURL ]] token=[[ .credentialID ]]"),
+			}, ByType(string(PipelineTypeBuildTrigger)))
+			Expect(err).NotTo(HaveOccurred())
+
+			_, err = manager.Ensure(ctx, testAppID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(updateCalls).To(Equal(0))
+
+			// 解除绑定后按本地模板重新渲染覆盖：回到模板默认调度段，并注入实例名与回调脚本
+			_, err = bindingStore.DeleteMany(ctx, ByWorkspace(managerTestWorkspaceID))
+			Expect(err).NotTo(HaveOccurred())
+			reverted, err := manager.Ensure(ctx, testAppID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(updateCalls).To(Equal(1))
+			Expect(reverted.AppliedBuildAgentHashID).To(BeEmpty())
+			Expect(reverted.TemplateVersion).To(Equal("2.0.0"))
+			Expect(capturedName).To(Equal("[bkms] 自动构建触发（demo-app）"))
+			Expect(extractVMBuildDispatch(capturedStages)).To(HaveKeyWithValue("buildType", "PUBLIC_BUILD"))
+			elems := capturedStages[0]["containers"].([]any)[0].(map[string]any)["elements"].([]any)
+			Expect(elems[0].(map[string]any)["script"]).To(ContainSubstring("https://bkms.example.com"))
+			Expect(elems[0].(map[string]any)["script"]).To(ContainSubstring(created.CallbackCredentialID))
+
+			// 更新失败时本地 AppliedBuildAgentHashID 不前进
+			Expect(bindingStore.Create(ctx, &BuildNodeBinding{
+				WorkspaceID: managerTestWorkspaceID,
+				ProjectCode: managerTestProjectCode,
+				NodeHashID:  "node-2",
+				AgentHashID: "agent-trigger-2",
+			})).To(Succeed())
+			updateErr = errors.New("bkci 500")
+			_, err = manager.Ensure(ctx, testAppID)
+			Expect(err).To(MatchError(ContainSubstring("bkci 500")))
+
+			stored, err := pipelineStore.Get(
+				ctx, ByWorkspaceAndType(managerTestWorkspaceID, string(BuildTriggerPipelineType(testAppID))),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(stored.AppliedBuildAgentHashID).To(BeEmpty())
 		})
 	})
 })

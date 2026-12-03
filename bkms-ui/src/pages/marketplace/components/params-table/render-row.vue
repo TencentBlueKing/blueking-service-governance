@@ -65,20 +65,20 @@
         :width="400"
       >
         <div
-          class="flex items-center px-[8px] rounded-[2px] cursor-pointer bg-white"
+          class="flex items-center px-[8px] rounded-bkms-card cursor-pointer bkms-bg-card"
           :style="{ height: '30px', lineHeight: '28px' }"
         >
           <span
             :class="[
               'flex-1 text-[12px] px-[8px] overflow-hidden text-ellipsis whitespace-nowrap',
-              mapDisplayText ? 'text-[#63656e]' : 'text-[#c4c6cc]',
+              mapDisplayText ? 'bkms-text-body' : 'text-bkms-neutral-4',
             ]"
           >
             {{ mapDisplayText || t('请配置键值对') }}
           </span>
           <i
             :class="[
-              'bkms-icon bkms-icon-angle-down shrink-0 text-[12px] text-[#979ba5] ml-[4px] transition-transform duration-200',
+              'bkms-icon bkms-icon-angle-down shrink-0 text-[12px] bkms-text-secondary ml-[4px] transition-transform duration-200',
               { 'rotate-180': isMapPopoverShow },
             ]"
           />
@@ -110,17 +110,17 @@
       <div class="flex items-center gap-x-[18px] px-[16px]">
         <i
           v-bk-tooltips="$t('克隆')"
-          class="bkms-icon bkms-icon-clone cursor-pointer text-[16px] text-[#c4c6cc] hover:text-[#979ba5]"
+          class="bkms-icon bkms-icon-clone cursor-pointer text-[16px] text-bkms-neutral-4 hover:bkms-text-secondary"
           @click="emit('copy')"
         />
         <i
           v-bk-tooltips="$t('新增')"
-          class="bkms-icon bkms-icon-plus-circle-shape cursor-pointer text-[16px] text-[#c4c6cc] hover:text-[#979ba5]"
+          class="bkms-icon bkms-icon-plus-circle-shape cursor-pointer text-[16px] text-bkms-neutral-4 hover:bkms-text-secondary"
           @click="emit('add')"
         />
         <i
           v-bk-tooltips="$t('删除')"
-          class="bkms-icon bkms-icon-minus-circle-shape cursor-pointer text-[16px] text-[#c4c6cc] hover:text-[#979ba5]"
+          class="bkms-icon bkms-icon-minus-circle-shape cursor-pointer text-[16px] text-bkms-neutral-4 hover:bkms-text-secondary"
           @click="emit('remove')"
         />
       </div>
@@ -265,45 +265,46 @@
 <style lang="postcss" scoped>
   :deep(.description-textarea) {
     &.bk-textarea {
-      min-height: 32px;
-      transition: all 0.3s ease;
       position: absolute;
       top: 0;
       left: 0;
+      min-height: 32px;
       border: 1px solid transparent;
-      &.is-focused {
-        z-index: 9999;
-        height: auto;
-        box-shadow: 0px 0px 3px 0px #a3c5fd;
-
-        textarea {
-          overflow: unset;
-          text-overflow: unset;
-          white-space: unset;
-          max-height: 300px;
-          width: 100%;
-        }
-      }
-
-      &:hover {
-        border: 1px solid #a3c5fd;
-        background-color: #fafbfd;
-
-        textarea {
-          background-color: #fafbfd;
-        }
-      }
+      transition: all 0.3s ease;
 
       textarea {
-        cursor: pointer;
-        min-height: 32px !important;
-        height: 42px;
         width: calc(100% - 16px);
+        height: 42px;
+        min-height: 32px !important;
         padding: 12px 16px !important;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        cursor: pointer;
         scrollbar-width: none;
+      }
+
+      &.is-focused {
+        z-index: 9999;
+        height: auto;
+        box-shadow: 0 0 3px 0 var(--bkms-brand-4);
+
+        textarea {
+          width: 100%;
+          max-height: 300px;
+          overflow: unset;
+          text-overflow: unset;
+          white-space: unset;
+        }
+      }
+
+      &:hover {
+        background-color: var(--bkms-neutral-8);
+        border: 1px solid var(--bkms-brand-4);
+
+        textarea {
+          background-color: var(--bkms-neutral-8);
+        }
       }
     }
   }

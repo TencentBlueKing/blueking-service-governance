@@ -18,20 +18,20 @@
 
 <template>
   <div
-    class="flex items-center px-[4px] h-[32px] bg-[#565E7A] rounded-[4px] shadow-[0_4px_12px_0_rgba(41,45,51,0.08)] z-10 select-none"
+    class="flex items-center px-[4px] h-[32px] bg-bkms-neutral-2 rounded-bkms-control shadow-[0_4px_12px_0_var(--bkms-shadow-float)] z-10 select-none"
   >
     <!-- 1:1 -->
     <span
       v-bk-tooltips="$t('恢复100%')"
-      class="flex items-center justify-center w-[24px] h-[24px] cursor-pointer rounded-[2px] hover:bg-[#41475C]"
+      class="flex items-center justify-center w-[24px] h-[24px] cursor-pointer rounded-bkms-menu hover:bg-bkms-navy-2"
       @click="zoomToOriginal"
     >
-      <i class="bkms-icon bkms-icon-reset-1_1 text-[#F5F7FA] text-[16px]" />
+      <i class="bkms-icon bkms-icon-reset-1_1 text-bkms-neutral-7 text-[16px]" />
     </span>
 
     <Divider
       class="h-[50%]"
-      color="#717C8F"
+      color="var(--bkms-muted)"
       direction="vertical"
       type="solid"
     />
@@ -39,27 +39,27 @@
     <!-- 缩小 -->
     <span
       v-bk-tooltips="$t('缩小')"
-      class="flex items-center justify-center w-[24px] h-[24px] cursor-pointer rounded-[2px] hover:bg-[#41475C]"
+      class="flex items-center justify-center w-[24px] h-[24px] cursor-pointer rounded-bkms-menu hover:bg-bkms-navy-2"
       @click="zoomOut"
     >
-      <i class="bkms-icon bkms-icon-jianhao text-[#F5F7FA] text-[16px]" />
+      <i class="bkms-icon bkms-icon-jianhao text-bkms-neutral-7 text-[16px]" />
     </span>
 
     <!-- 缩放比例 -->
-    <span class="min-w-[48px] text-center text-[13px] text-white tabular-nums">{{ zoomPercent }}%</span>
+    <span class="min-w-[48px] text-center text-[13px] bkms-text-inverse tabular-nums">{{ zoomPercent }}%</span>
 
     <!-- 放大 -->
     <span
       v-bk-tooltips="$t('放大')"
-      class="flex items-center justify-center w-[24px] h-[24px] cursor-pointer rounded-[2px] hover:bg-[#41475C]"
+      class="flex items-center justify-center w-[24px] h-[24px] cursor-pointer rounded-bkms-menu hover:bg-bkms-navy-2"
       @click="zoomIn"
     >
-      <i class="bkms-icon bkms-icon-jiahao text-[#F5F7FA] text-[16px]" />
+      <i class="bkms-icon bkms-icon-jiahao text-bkms-neutral-7 text-[16px]" />
     </span>
 
     <Divider
       class="h-[50%]"
-      color="#717C8F"
+      color="var(--bkms-muted)"
       direction="vertical"
       type="solid"
     />
@@ -68,17 +68,17 @@
     <span
       v-bk-tooltips="minimapDisabled ? $t('节点数量过多，已禁用缩略图') : $t('缩略图')"
       :class="[
-        'flex items-center justify-center w-[24px] h-[24px] cursor-pointer rounded-[2px] hover:bg-[#41475C]',
-        showMinimap ? '!bg-[#3A84FF]' : '',
+        'flex items-center justify-center w-[24px] h-[24px] cursor-pointer rounded-bkms-menu hover:bg-bkms-navy-2',
+        showMinimap ? '!bg-bkms-brand-2' : '',
         minimapDisabled ? 'opacity-50 cursor-not-allowed hover:bg-transparent' : '',
       ]"
       @click="!minimapDisabled && changeShowMinimap()"
     >
-      <i class="bkms-icon bkms-icon-map text-[#F5F7FA] text-[16px]" />
+      <i class="bkms-icon bkms-icon-map text-bkms-neutral-7 text-[16px]" />
     </span>
 
     <div
-      class="custom-minimap !absolute top-[40px] left-0 rounded border-none overflow-hidden bg-[#e9eef5] shadow-[0_2px_10px_0_rgba(0,0,0,0.12)]"
+      class="custom-minimap !absolute top-[40px] left-0 rounded-bkms-card border-none overflow-hidden bg-bkms-neutral-6 shadow-[0_2px_10px_0_var(--bkms-shadow-float)]"
       :style="{ display: showMinimap ? 'block' : 'none' }"
     ></div>
   </div>

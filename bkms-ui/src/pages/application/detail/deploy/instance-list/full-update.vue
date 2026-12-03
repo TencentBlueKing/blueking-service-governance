@@ -44,6 +44,15 @@
         form-type="vertical"
         :model="formModel"
       >
+        <!-- 灰度进行中：部署会结束本次灰度并按本次配置更新实例，提交前需二次确认 -->
+        <Alert
+          v-if="canaryInProgress"
+          class="!mb-[16px]"
+          theme="warning"
+        >
+          {{ $t('当前环境正在灰度发布，重新部署将结束本次灰度，并按本次配置更新实例') }}
+        </Alert>
+
         <Form.FormItem
           class="!mb-[14px]"
           :label="$t('更新内容')"
@@ -66,13 +75,13 @@
               >{{ $t('仅配置') }}</Radio
             >
             <Radio
-              :disabled="isFederationEnv"
+              :disabled="!!inplaceRestartDisabledReason"
               label="image"
             >
               <span
                 v-bk-tooltips="{
-                  content: $t('联邦集群不支持原地重启'),
-                  disabled: !isFederationEnv,
+                  content: inplaceRestartDisabledReason,
+                  disabled: !inplaceRestartDisabledReason,
                 }"
               >
                 {{ $t('仅镜像（原地重启）') }}
@@ -94,20 +103,45 @@
           v-if="formModel.updateContent !== 'image'"
           :label="$t('实例数')"
           property="replicas"
-          required
+          :required="!isAutoScaleEnabled"
           :rules="replicasRules"
         >
+          <div
+            v-if="isAutoScaleEnabled"
+            class="flex h-[32px] cursor-not-allowed items-center gap-[6px] rounded-bkms-field border border-solid bkms-line-default bkms-bg-page px-[8px] bkms-text-body"
+          >
+            <span>{{ autoScaleReplicasText }}</span>
+            <AutoScaleTag
+              :enabled="isAutoScaleEnabled"
+              :status="autoScaleConfig?.status"
+            />
+          </div>
           <Input
+            v-else
             v-model.number="formModel.replicas"
+            :disabled="replicasLocked || autoScaleLoading"
             :min="1"
             :precision="0"
             type="number"
           />
           <div
-            v-if="hasInvalidEffectiveReplicas"
-            class="mt-[4px] text-[12px] leading-[20px] text-[#979BA5]"
+            v-if="isAutoScaleEnabled"
+            class="mt-[4px] text-[12px] leading-[18px] bkms-text-secondary"
+          >
+            {{ $t('当前环境已开启自动扩缩容，部署时不能修改实例数。如需调整，请在「扩缩容」中修改。') }}
+          </div>
+          <div
+            v-else-if="hasInvalidEffectiveReplicas"
+            class="mt-[4px] text-[12px] leading-[20px] bkms-text-secondary"
           >
             {{ $t('实例删除后副本数已变为 0，请填写期望实例数后重新部署') }}
+          </div>
+          <!-- 分批更新与修改实例数互斥：已选择分批时锁定实例数，并说明如何调整 -->
+          <div
+            v-if="!isAutoScaleEnabled && replicasLockedHint"
+            class="mt-[4px] text-[12px] leading-[20px] bkms-text-secondary"
+          >
+            {{ replicasLockedHint }}
           </div>
         </Form.FormItem>
 
@@ -186,9 +220,12 @@
           :existing-names="existingStrategyNames"
           :hint-text="strategyHintText"
           :loading="strategyLoading"
+          :locked-hint="lockedStrategyHint"
           :options="strategyOptions"
           :release-mode="formModel.releaseMode"
           :selected-strategy="selectedStrategy"
+          :strategy-locked="strategyLocked"
+          :unavailable-hint="lockedStrategyUnavailableHint"
           @cloned="refreshReleaseStrategies"
           @created="handleStrategyCreated"
           @update:release-mode="handleChangeReleaseMode"
@@ -214,7 +251,7 @@
     >
       <Button
         class="mr-[10px]"
-        :loading="loading"
+        :loading="loading || (formModel.updateContent !== 'image' && autoScaleLoading)"
         theme="primary"
         @click="handleDeploy"
       >
@@ -231,20 +268,23 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, reactive, ref, watch } from 'vue';
+  import { computed, h, reactive, ref, watch } from 'vue';
 
-  import { Alert, Button, Form, Input, Message, Radio, Sideslider } from 'bkui-vue';
+  import { Alert, Button, Form, InfoBox, Input, Message, Radio, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { InstanceService } from '~/api/modules/v1';
   import { RELEASE_MODE } from '~/common/enums/deploy';
   import { type RevisionType, revisionRequestFields } from '~/components/code-revision/revision';
+  import SvgIcon from '~/components/svg-icon.vue';
   import { isAppModelAppType } from '~/composables/app-type';
   import { useAppRepoRefSelect } from '~/composables/use-app-repo-ref-select';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
+  import { useGPAConfigPolling } from '~/composables/use-gpa-config-polling';
   import useIsFederationEnv from '~/composables/use-is-federation-env';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { useRecommendTag } from '~/composables/use-recommend-tag';
   import ImageSelect from '~/pages/application/components/image-select.vue';
+  import AutoScaleTag from '~/pages/application/detail/components/auto-scale-tag.vue';
   import BuildLogPanel from '~/pages/application/detail/components/view-build-log/build-log-panel.vue';
   import { useAppDetail } from '~/stores/app-detail';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
@@ -267,6 +307,8 @@
     viewReleaseDetail: [];
   }>();
   const props = defineProps<{
+    /** 当前环境是否正在灰度发布：提交会结束本次灰度，需提示 + 二次确认，且不支持原地重启 */
+    canaryInProgress?: boolean;
     effectiveReplicas?: number;
     isProdEnv?: boolean;
     latestBuildId?: string;
@@ -279,6 +321,12 @@
   const { checkDeployEnv, getEnvDeployDisabledReason } = useAppVisibleEnvs();
   const deployDisabledReason = computed(() => getEnvDeployDisabledReason(trpcDeployStore.curEnvItem));
   const isFederationEnv = useIsFederationEnv(() => trpcDeployStore.curEnvItem);
+  /** 「仅镜像（原地重启）」不可用的原因：联邦集群不支持该操作，灰度进行中原位重启会打断本次灰度。 */
+  const inplaceRestartDisabledReason = computed(() => {
+    if (isFederationEnv.value) return t('联邦集群不支持原地重启');
+    if (props.canaryInProgress) return t('灰度发布中不支持原地重启');
+    return '';
+  });
 
   const { workspaceId, repoAlias, branchSelectRef, prepareBranchAfterMount } = useAppRepoRefSelect(
     () => appDetailStore.appDetail?.buildConfig?.repoBuildConfig?.repoAlias || '',
@@ -307,6 +355,20 @@
   });
   // 切换为“仅配置”时会保留之前的镜像来源，因此只有“镜像+配置”选择源码时才触发构建。
   const shouldBuildFromSource = computed(() => formModel.updateContent === 'both' && imageSource.value === 'code');
+  const {
+    config: autoScaleConfig,
+    enabled: isAutoScaleEnabled,
+    isLoading: autoScaleLoading,
+  } = useGPAConfigPolling({
+    active: () => !!isShow.value && formModel.updateContent !== 'image',
+    appID: () => appDetailStore.appID,
+    envName: () => trpcDeployStore.curEnvItem?.name,
+  });
+  const autoScaleReplicasText = computed(() => {
+    const { minReplicas, maxReplicas } = autoScaleConfig.value || {};
+    if (typeof minReplicas !== 'number' || typeof maxReplicas !== 'number') return '--';
+    return `${minReplicas} ～ ${maxReplicas}`;
+  });
   const { getDefaultBranch, fetchRecommendTag } = useRecommendTag(
     () => ({ revisionType: formModel.revisionType, revision: formModel.revision }),
     {
@@ -332,15 +394,24 @@
     existingStrategyNames,
     handleChangeReleaseMode,
     handleStrategyCreated,
+    lockedStrategyHint,
+    lockedStrategyUnavailableHint,
     releasePreview,
     // 查看抽屉里克隆为空间策略成功后刷新列表，成功提示由查看抽屉展示
     refresh: refreshReleaseStrategies,
+    refreshEligibility,
+    replicasLocked,
+    replicasLockedHint,
     resetToAllInstances,
     selectedStrategy,
     strategyHintText,
     strategyLoading,
+    strategyLocked,
     strategyOptions,
   } = useReleaseStrategy({
+    currentReplicas: () => props.effectiveReplicas,
+    // 自动扩缩容时请求省略副本数，隐藏的表单旧值不能拦截分批发布
+    replicasManagedByRequest: () => !isAutoScaleEnabled.value,
     envName: () => trpcDeployStore.curEnvItem?.name ?? '',
     isAppModelApp: () => isAppModelAppType(appDetailStore.appType),
     isFederationEnv,
@@ -357,7 +428,7 @@
 
   const replicasRules = [
     {
-      validator: isValidReplicas,
+      validator: (value: number | string | undefined) => isAutoScaleEnabled.value || isValidReplicas(value),
       message: t('请输入大于或等于 1 的整数'),
       trigger: 'blur',
     },
@@ -388,6 +459,14 @@
     revision: '',
     status: 'running',
   });
+  /** 确认框标题：42px 警示图标 + 居中标题，与北极星删除确认弹窗保持一致。 */
+  function buildCanaryDeployWarningTitle(title: string) {
+    return h('div', { class: 'canary-redeploy-warning-title' }, [
+      h(SvgIcon, { class: 'canary-redeploy-warning-svg', height: 42, icon: 'bkms-icon-tishi', width: 42 }),
+      h('div', { class: 'canary-redeploy-warning-title-text' }, title),
+    ]);
+  }
+
   /**
    * 部署提交成功的顶部提示文案：
    * - 一次更新全部：正在更新全部 N 个实例（实例数缺失时退回通用文案）；
@@ -397,8 +476,29 @@
     if (formModel.releaseMode === RELEASE_MODE.CANARY) {
       return t('部署任务已提交，开始第 1 批灰度发布');
     }
+    if (isAutoScaleEnabled.value) return t('操作成功');
     const replicas = Number(formModel.replicas) || props.effectiveReplicas || 0;
     return replicas > 0 ? t('部署任务已提交，正在更新全部 {0} 个实例', [replicas]) : t('操作成功');
+  }
+
+  /** 灰度进行中的提交确认：说明本次灰度将结束、实例按当前侧栏配置更新。 */
+  function confirmEndCanaryAndDeploy() {
+    InfoBox({
+      width: 480,
+      extCls: 'canary-redeploy-infobox',
+      title: buildCanaryDeployWarningTitle(t('确认结束灰度并重新部署？')),
+      content: t('本次灰度发布将结束，实例按本次配置更新'),
+      // 说明文字由弹窗自带浅色块承载，与设计稿一致
+      showContentBgColor: true,
+      headerAlign: 'center',
+      footerAlign: 'center',
+      contentAlign: 'center',
+      confirmText: t('重新部署'),
+      cancelText: t('取消'),
+      onConfirm: () => {
+        void submitDeploy();
+      },
+    });
   }
 
   // 通过接口获取当前镜像 Tag
@@ -463,7 +563,7 @@
         appID: appDetailStore.appID,
         envName: env.name,
         imageTag: formModel.imageTag,
-        replicas: Number(formModel.replicas),
+        ...(!isAutoScaleEnabled.value ? { replicas: Number(formModel.replicas) } : {}),
       };
       if (shouldBuildFromSource.value) {
         Object.assign(params, revisionRequestFields(showCodeSource.value, formModel.revisionType, formModel.revision));
@@ -499,6 +599,8 @@
 
   // 部署
   async function handleDeploy() {
+    // 配置还在加载时不提交，避免尚未确认开启就带上副本数。原地重启不使用这份配置。
+    if (formModel.updateContent !== 'image' && autoScaleLoading.value) return;
     const valid = await formRef.value?.validate().catch(() => false);
     if (!valid) return;
 
@@ -509,6 +611,50 @@
       return;
     }
 
+    // 灰度进行中提交部署会结束本次灰度：先让用户确认，确认后才真正提交。
+    if (props.canaryInProgress) {
+      confirmEndCanaryAndDeploy();
+      return;
+    }
+
+    await submitDeploy();
+  }
+
+  /**
+   * 仅镜像
+   */
+  async function handleImage() {
+    if (isFederationEnv.value) return false;
+    try {
+      const params: UpdateAppInstancesRequest = {
+        appID: appDetailStore.appID,
+        envName: trpcDeployStore.curEnvItem?.name ?? '',
+        imageTag: formModel.imageTag,
+        updateStrategy: 'InplaceUpdate',
+        // 全量更新传空数组
+        instanceIDs: [],
+      };
+      await InstanceService.updateAppInstances(params);
+      return true;
+    } catch (error) {
+      console.warn(error);
+      return false;
+    }
+  }
+
+  /**
+   * 切换更新内容
+   * @param val 'both' | 'config' | 'image'
+   */
+  function handleUpdateContentChange(val: 'both' | 'config' | 'image') {
+    // 仅配置时,使用当前镜像 Tag;其他情况清空让用户选择
+    formModel.imageTag = val === 'config' ? curImageTag.value : '';
+    // 仅镜像（原地重启）不支持分批发布，切回时静默重置，避免触发禁用重置提示
+    if (val === 'image') resetToAllInstances();
+  }
+
+  /** 真正提交部署：灰度发布提交后进入发布详情，其它方式成功后按构建模式决定是否关闭侧栏。 */
+  async function submitDeploy() {
     // 灰度发布：提交请求结束后无论成败都进入发布详情，只有表单 / 资格校验不通过时留在侧栏。
     const isCanaryRelease = formModel.releaseMode === RELEASE_MODE.CANARY;
 
@@ -556,39 +702,6 @@
     }
   }
 
-  /**
-   * 仅镜像
-   */
-  async function handleImage() {
-    if (isFederationEnv.value) return false;
-    try {
-      const params: UpdateAppInstancesRequest = {
-        appID: appDetailStore.appID,
-        envName: trpcDeployStore.curEnvItem?.name ?? '',
-        imageTag: formModel.imageTag,
-        updateStrategy: 'InplaceUpdate',
-        // 全量更新传空数组
-        instanceIDs: [],
-      };
-      await InstanceService.updateAppInstances(params);
-      return true;
-    } catch (error) {
-      console.warn(error);
-      return false;
-    }
-  }
-
-  /**
-   * 切换更新内容
-   * @param val 'both' | 'config' | 'image'
-   */
-  function handleUpdateContentChange(val: 'both' | 'config' | 'image') {
-    // 仅配置时,使用当前镜像 Tag;其他情况清空让用户选择
-    formModel.imageTag = val === 'config' ? curImageTag.value : '';
-    // 仅镜像（原地重启）不支持分批发布，切回时静默重置，避免触发禁用重置提示
-    if (val === 'image') resetToAllInstances();
-  }
-
   watch(isShow, async val => {
     if (!val) {
       withPausedWatch(() => {
@@ -611,6 +724,9 @@
       });
       // 打开弹窗时获取当前镜像 Tag
       await fetchCurrentImageTag();
+      // 弹窗复用不会重挂组件，进度 / 资格可能已过期（如上次打开时仍在回滚，本次回滚已结束），
+      // 打开时重跑一次资格检查，避免分批发布提示停留在旧状态。
+      refreshEligibility();
     }
   });
 
@@ -645,11 +761,39 @@
     height: calc(100% - 52px) !important;
     overflow: hidden !important;
     scrollbar-gutter: auto !important;
+
     > div {
       height: 100%;
+
       .bk-sideslider-content {
         height: 100%;
       }
+    }
+  }
+</style>
+
+<style lang="postcss">
+  /* 结束灰度确认弹窗挂在 body 上，scoped 样式不生效，故单独声明；类名带业务前缀避免污染全局 */
+  .canary-redeploy-infobox {
+    .bk-infobox-title {
+      margin-top: 0;
+    }
+
+    .canary-redeploy-warning-title {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .canary-redeploy-warning-svg {
+      margin-top: 24px;
+    }
+
+    .canary-redeploy-warning-title-text {
+      margin-top: 22px;
+      font-size: 20px;
+      line-height: 32px;
+      color: var(--bkms-neutral-1);
     }
   }
 </style>

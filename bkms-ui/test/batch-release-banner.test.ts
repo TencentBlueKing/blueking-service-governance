@@ -26,6 +26,7 @@
  *   5. 灰度发布进度视图的批次步骤视图模型（buildBatchReleaseSteps）
  *   6. 实例灰度归属判定（resolveInstanceCanaryState，与进度视图灰度列表筛选同口径）
  *   7. 终态关闭记忆是「多条记录」：多个环境各自关闭互不覆盖，追加时去重并限制条数
+ *   8. 占用判定只看 latest-status 的 inProgressReleaseMode：分批发布失败后不得继续占用环境
  */
 import dayjs from 'dayjs';
 import { describe, expect, it } from 'vitest';
@@ -38,7 +39,7 @@ import {
   formatBatchReleaseStartedAt,
   hasCanaryDeployRecord,
   isBatchReleaseBannerDismissed,
-  isBatchReleaseBusy,
+  isBatchReleaseOccupied,
   resolveBatchReleaseBanner,
   resolveBatchReleaseDurationSeconds,
   resolveBatchReleaseSuccessMessage,
@@ -338,19 +339,27 @@ describe('resolveBatchReleaseBanner：按 batchPhase 决定按钮', () => {
   });
 });
 
-describe('isBatchReleaseBusy', () => {
-  it('部署中 / 暂停 / 回滚中 / 失败都阻塞部署入口', () => {
-    expect(isBatchReleaseBusy(resolveBatchReleaseBanner(buildProgress()))).toBe(true);
-    expect(isBatchReleaseBusy(resolveBatchReleaseBanner(buildProgress({ batchPhase: 'manual-paused' })))).toBe(true);
-    expect(isBatchReleaseBusy(resolveBatchReleaseBanner(buildProgress({ currentBatchIndex: -1 })))).toBe(true);
-    // 失败后必须先重试或回滚收尾，此时不允许并发发起新部署
-    expect(isBatchReleaseBusy(resolveBatchReleaseBanner(buildProgress({ status: 'failed' })))).toBe(true);
+describe('isBatchReleaseOccupied', () => {
+  it('后端标记 inProgressReleaseMode=canary：占用环境，拒绝新的部署入口', () => {
+    expect(isBatchReleaseOccupied(buildLatest())).toBe(true);
+    // 后端仍认为有进行中发布时，部署中 / 失败态都继续占用
+    expect(isBatchReleaseOccupied(buildLatest({ status: 'failed' }))).toBe(true);
   });
 
-  it('完成 / 已回滚与无横幅都不阻塞', () => {
-    expect(isBatchReleaseBusy(null)).toBe(false);
-    expect(isBatchReleaseBusy(resolveBatchReleaseBanner(buildProgress({ status: 'deployed' })))).toBe(false);
-    expect(isBatchReleaseBusy(resolveBatchReleaseBanner(buildProgress({ status: 'rolled-back' })))).toBe(false);
+  it('分批发布失败后后端已清空进行中标记：不再占用，允许重新部署', () => {
+    expect(isBatchReleaseOccupied(buildLatest({ inProgressReleaseMode: '', status: 'failed' }))).toBe(false);
+    expect(isBatchReleaseOccupied(buildLatest({ inProgressReleaseMode: undefined, status: 'failed' }))).toBe(false);
+    expect(isBatchReleaseOccupied(buildLatest({ inProgressReleaseMode: 'all', status: 'failed' }))).toBe(false);
+  });
+
+  it('最新记录是 canary 但已无进行中发布（完成 / 回滚）：不占用', () => {
+    expect(isBatchReleaseOccupied(buildLatest({ inProgressReleaseMode: '', status: 'deployed' }))).toBe(false);
+    expect(isBatchReleaseOccupied(buildLatest({ inProgressReleaseMode: '', status: 'rolled-back' }))).toBe(false);
+  });
+
+  it('最新部署状态未加载（null / undefined）不占用', () => {
+    expect(isBatchReleaseOccupied(null)).toBe(false);
+    expect(isBatchReleaseOccupied(undefined)).toBe(false);
   });
 });
 
@@ -527,16 +536,28 @@ describe('进度补查门控', () => {
 });
 
 describe('resolveBatchReleaseSuccessMessage', () => {
-  it('继续发布带当前批次号，失败态复用重试文案', () => {
+  it('继续发布带下一批次号，失败态重试仍落在失败批次', () => {
     const paused = resolveBatchReleaseBanner(buildProgress({ batchPhase: 'manual-paused' }));
+    // 暂停态 batchIndex 是「已完成 / 暂停点」批次，继续发布后进入下一批，提示必须同步 +1
     expect(resolveBatchReleaseSuccessMessage('continue', paused)).toEqual({
       key: '已继续发布，开始执行第 {0} 批',
-      params: [3],
+      params: [4],
     });
     const failed = resolveBatchReleaseBanner(buildProgress({ status: 'failed' }));
+    // 重试是重跑当前失败批，不是推进到下一批
     expect(resolveBatchReleaseSuccessMessage('continue', failed)).toEqual({
       key: '已重试，开始执行第 {0} 批',
       params: [3],
+    });
+  });
+
+  it('批次号未回填时继续发布提示不带具体批次', () => {
+    const paused = resolveBatchReleaseBanner(
+      buildProgress({ batchPhase: 'manual-paused', currentBatchIndex: null }),
+    );
+    expect(resolveBatchReleaseSuccessMessage('continue', paused)).toEqual({
+      key: '已继续发布，开始执行第 {0} 批',
+      params: ['--'],
     });
   });
 
@@ -702,15 +723,54 @@ describe('buildBatchReleaseSteps：批次步骤视图模型', () => {
     expect(steps[2]).toMatchObject({ stepStatus: 'error', tagKey: '失败', tagTheme: 'danger' });
   });
 
-  it('终态与回滚中：全部批次统一收敛为已完成', () => {
-    for (const overrides of [
-      { batchPhase: 'completed', status: 'deployed' },
-      { batchPhase: 'completed', status: 'rolled-back' },
-      { currentBatchIndex: -1 },
-    ]) {
-      const steps = buildBatchReleaseSteps(buildProgress(overrides));
-      expect(steps.every(step => step.stepStatus === 'done' && step.tagKey === '已完成')).toBe(true);
+  it.each([
+    { status: 'deployed', tagKey: '已完成' },
+    { status: 'rolled-back', tagKey: '已回滚' },
+  ])('已结束终态 $status：全部批次 Tag 为「$tagKey」', ({ status, tagKey }) => {
+    const steps = buildBatchReleaseSteps(buildProgress({ batchPhase: 'completed', status }));
+    expect(steps).toHaveLength(3);
+    for (const step of steps) {
+      expect(step).toMatchObject({ stepStatus: 'done', tagKey, tagTheme: 'success' });
     }
+  });
+
+  it.each([-1, null])('已回滚且批次序号为 %s：普通批次与系统补齐全量批均展示「已回滚」', currentBatchIndex => {
+    const steps = buildBatchReleaseSteps(
+      buildProgress({
+        batches: [
+          { target: '1', pauseMode: 'permanent' },
+          { target: '50%', pauseMode: 'none' },
+        ],
+        currentBatchIndex,
+        status: 'rolled-back',
+      }),
+    );
+    expect(steps).toHaveLength(3);
+    expect(steps.at(-1)?.isAutoFull).toBe(true);
+    for (const step of steps) {
+      expect(step).toMatchObject({ stepStatus: 'done', tagKey: '已回滚', tagTheme: 'success' });
+    }
+  });
+
+  it('回滚中（currentBatchIndex=-1）：批次不再展示「已完成」，统一为「已取消」', () => {
+    // 回归：回滚时批次被渲染成发布成功的绿色「已完成」，与顶部「正在回滚 / 正在清理灰度资源」自相矛盾
+    const steps = buildBatchReleaseSteps(buildProgress({ currentBatchIndex: -1 }));
+    expect(steps.every(step => step.tagKey === '已取消')).toBe(true);
+    expect(steps.every(step => step.tagTheme === 'default')).toBe(true);
+    expect(steps.some(step => step.stepStatus === 'done')).toBe(false);
+  });
+
+  it('回滚中：系统补齐全量批同样标记为「已取消」', () => {
+    const steps = buildBatchReleaseSteps(
+      buildProgress({
+        batches: [
+          { target: '1', pauseMode: 'permanent' },
+          { target: '50%', pauseMode: 'none' },
+        ],
+        currentBatchIndex: -1,
+      }),
+    );
+    expect(steps.at(-1)).toMatchObject({ isAutoFull: true, tagKey: '已取消' });
   });
 
   it('末批非全量时追加「全量更新剩余实例」节点，口径与发布预览一致', () => {
@@ -920,5 +980,33 @@ describe('resolveInstanceCanaryState：实例灰度归属判定', () => {
     expect(resolveInstanceCanaryState(null, null)).toBe('before');
     expect(resolveInstanceCanaryState({}, {})).toBe('before');
     expect(resolveInstanceCanaryState({ image: 'registry.bk.com/app:v1.8.3' }, {})).toBe('before');
+  });
+
+  it('回滚中（currentBatchIndex=-1）：实例一律按灰度前，不再展示「灰度新起」成功标识', () => {
+    // 回归：回滚时实例仍是新版本（网关尚未完成替换），却被标记为「灰度新起」成功态
+    const rollingBack = { ...progress, status: 'deploying', currentBatchIndex: -1 };
+    expect(
+      resolveInstanceCanaryState(
+        { image: 'registry.bk.com/app:v1.8.3', workloadRevision: 'app-7d9f8c5b6d' },
+        rollingBack,
+      ),
+    ).toBe('before');
+    // 「已完成且全量更新」兜底同样不能生效
+    expect(
+      resolveInstanceCanaryState(
+        { image: 'registry.bk.com/app:v1.8.3', workloadRevision: '' },
+        { status: 'deploying', replicas: 4, updatedReplicas: 4, currentBatchIndex: -1 },
+      ),
+    ).toBe('before');
+  });
+
+  it('回滚结束后不再按回滚处理：已回滚终态回到版本号/镜像口径', () => {
+    const rolledBack = { ...progress, status: 'rolled-back', currentBatchIndex: -1 };
+    expect(
+      resolveInstanceCanaryState(
+        { image: 'registry.bk.com/app:v1.8.3', workloadRevision: 'app-7d9f8c5b6d' },
+        rolledBack,
+      ),
+    ).toBe('new');
   });
 });

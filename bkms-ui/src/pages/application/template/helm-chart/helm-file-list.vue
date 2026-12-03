@@ -20,7 +20,7 @@
   <div class="relative h-full flex flex-col">
     <FlexRow class="mt-[16px] px-[16px]">
       <template #left>
-        <span class="text-[#191929] font-bold text-[14px]">{{ `Values ${$t('文件列表')}` }}</span>
+        <span class="text-bkms-navy-1 font-bold text-[14px]">{{ `Values ${$t('文件列表')}` }}</span>
         <InfoLine
           v-bk-tooltips="{
             content: $t(
@@ -28,12 +28,12 @@
             ),
             extCls: '!w-[400px]',
           }"
-          class="ml-[6px] text-[16px] text-[#979BA5] transform translate-y-[2px]"
+          class="ml-[6px] text-[16px] bkms-text-secondary transform translate-y-[2px]"
         />
       </template>
       <template #right>
         <div
-          class="flex items-center cursor-pointer text-[#3A84FF] text-[12px]"
+          class="flex items-center cursor-pointer bkms-text-brand text-[12px]"
           @click="handleAddFile"
         >
           <Plus
@@ -49,16 +49,13 @@
       class="h-full min-h-0"
       :loading="loading"
     >
-      <Exception
+      <BkmsException
         v-if="fileList.length === 0"
         class="pt-[120px] text-center normal-exception"
         scene="part"
         type="empty"
       >
-        <template #type>
-          <img src="/empty.svg" />
-        </template>
-        <span class="text-[#4D4F56]">{{ $t('暂无文件') }}，</span>
+        <span class="bkms-text-body">{{ $t('暂无文件') }}，</span>
         <Button
           text
           theme="primary"
@@ -66,10 +63,10 @@
         >
           {{ $t('立即添加') }}
         </Button>
-      </Exception>
+      </BkmsException>
       <div
         v-else
-        class="h-full text-[12px] text-[#313238]"
+        class="h-full text-[12px] bkms-text-title"
       >
         <Tree
           :key="treeUpdateKey"
@@ -94,7 +91,7 @@
                   class="bkms-icon mr-[12px] text-[14px]"
                   :class="[
                     !node.baseAppConfigFileId ? 'bkms-icon-file' : 'bkms-icon-shezhi',
-                    activeDefID === node.id ? 'text-[#3A84FF]' : 'text-[#979BA5]',
+                    activeDefID === node.id ? 'bkms-text-brand' : 'bkms-text-secondary',
                   ]"
                 ></i>
                 <span class="ellipsis">
@@ -104,7 +101,7 @@
               <div class="group-hover:hidden flex items-center">
                 <Tag
                   v-if="node.bscpConfig"
-                  class="!bg-[#FDEED8] ml-[4px] h-[16px] text-[10px] px-[4px]"
+                  class="!bkms-bg-warning ml-[4px] h-[16px] text-[10px] px-[4px]"
                   theme="warning"
                   >BSCP</Tag
                 >
@@ -118,7 +115,7 @@
               >
                 <!-- 编辑 -->
                 <EditLine
-                  class="cursor-pointer text-[#979BA5] hover:text-[#3A84FF] p-[3px]"
+                  class="cursor-pointer bkms-text-secondary hover:bkms-text-brand p-[3px]"
                   @click.stop="handleEditFile(node)"
                 >
                 </EditLine>
@@ -134,13 +131,13 @@
                     <div class="pb-[16px] text-[12px]">
                       <div class="mb-[4px]">
                         {{ $t('文件名称') }}：
-                        <span class="text-[#313238]">{{ node?.name }}</span>
+                        <span class="bkms-text-title">{{ node?.name }}</span>
                       </div>
                       {{ $t('删除操作无法撤回，请谨慎操作！') }}
                     </div>
                   </template>
                   <Del
-                    class="cursor-pointer text-[#979BA5] hover:text-[#EA3636] p-[3px]"
+                    class="cursor-pointer bkms-text-secondary hover:text-bkms-danger-2 p-[3px]"
                     :class="{ 'opacity-100': activePopConfirmId === node.id }"
                     @click="popConfirmShow(node.id)"
                   >
@@ -170,7 +167,7 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue';
 
-  import { Button, Exception, Loading, Message, OverflowTitle, PopConfirm, Tag, Tree } from 'bkui-vue';
+  import { Button, Loading, Message, OverflowTitle, PopConfirm, Tag, Tree } from 'bkui-vue';
   import { Del, EditLine, InfoLine, Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { ApiServerService } from '~/api/modules/bkmsserver';
@@ -556,10 +553,12 @@
   :deep(.bk-tree) {
     .bk-node-row {
       padding-left: 12px;
+
       &:hover {
-        background-color: #f0f1f5;
+        background-color: var(--bkms-neutral-6);
       }
     }
+
     .bk-node-prefix {
       transform: translateY(2px);
     }

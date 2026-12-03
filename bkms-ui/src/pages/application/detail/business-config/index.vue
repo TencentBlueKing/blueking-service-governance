@@ -17,7 +17,7 @@
 -->
 
 <template>
-  <div class="flex h-full min-h-0 flex-col overflow-hidden bg-[#f5f7fa]">
+  <div class="flex h-full min-h-0 flex-col overflow-hidden bg-bkms-neutral-7">
     <TabHeader
       v-model:active-tab="activeTab"
       :tabs="tabList"
@@ -43,7 +43,7 @@
     <div class="flex min-h-0 flex-1 px-[24px] py-[20px]">
       <div
         v-bkloading="{ loading: loadState.status === 'loading' }"
-        class="flex min-h-0 w-full flex-1 bg-white"
+        class="flex min-h-0 w-full flex-1 bkms-bg-card"
       >
         <iframe
           v-if="loadState.status === 'ready' && loadState.url"
@@ -51,20 +51,14 @@
           :src="loadState.url"
           :title="$t('七彩石')"
         ></iframe>
-        <Exception
+        <BkmsException
           v-else-if="loadState.status === 'ready'"
           class="large-exception m-auto"
           scene="part"
           type="empty"
         >
-          <template #type>
-            <img
-              alt=""
-              src="/empty.svg"
-            />
-          </template>
           <template #description>
-            <div class="mt-[12px] text-[24px] leading-[32px] text-[#313238]">{{ $t('暂未配置七彩石') }}</div>
+            <div class="mt-[12px] text-[24px] leading-[32px] text-bkms-neutral-1">{{ $t('暂未配置七彩石') }}</div>
             <div class="mt-[4px] text-[14px]">{{ $t('配置页面地址后，会在下方嵌入七彩石页面。') }}</div>
           </template>
           <Button
@@ -73,8 +67,8 @@
           >
             {{ $t('配置七彩石') }}
           </Button>
-        </Exception>
-        <Exception
+        </BkmsException>
+        <BkmsException
           v-else-if="loadState.status === 'error'"
           class="m-auto large-exception py-[18px]"
           scene="part"
@@ -89,7 +83,7 @@
           >
             {{ $t('重试') }}
           </Button>
-        </Exception>
+        </BkmsException>
       </div>
     </div>
 
@@ -126,7 +120,7 @@
             <p
               v-if="!draftEnabled"
               id="rainbow-disable-hint"
-              class="text-[12px] leading-[20px] text-[#979ba5]"
+              class="text-[12px] leading-[20px] text-bkms-neutral-3"
             >
               {{ $t('关闭后，当前应用将不再嵌入七彩石页面，七彩石上的原有配置不受影响。') }}
             </p>
@@ -148,14 +142,14 @@
           />
           <p
             id="rainbow-url-hint"
-            class="mt-[8px] text-[12px] leading-[20px] text-[#979ba5]"
+            class="mt-[8px] text-[12px] leading-[20px] text-bkms-neutral-3"
           >
             {{ $t('只支持 https。建议填写适配 iframe、没有顶部导航的七彩石页面地址。') }}
           </p>
           <p
             v-show="validationError"
             id="rainbow-url-error"
-            class="mt-[4px] text-[12px] text-[#ea3636]"
+            class="mt-[4px] text-[12px] text-bkms-danger-2"
             role="alert"
           >
             {{ validationError }}
@@ -206,7 +200,7 @@
 <script setup lang="ts">
   import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
-  import { Button, Dialog, Exception, Form, Input, Message, Switcher } from 'bkui-vue';
+  import { Button, Dialog, Form, Input, Message, Switcher } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { RainbowtconfService } from '~/api/modules/v1/rainbowtconf';
   import { showApiErrorMessage } from '~/common/util';

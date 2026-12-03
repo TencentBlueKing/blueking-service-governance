@@ -17,7 +17,9 @@
 -->
 
 <template>
-  <span class="flex items-center justify-center border-r-[1px] border-[#C4C6CC] bg-[#FAFBFD] px-[8px] text-[#4D4F56]">
+  <span
+    class="flex items-center justify-center border-r-[1px] border-bkms-navy-5 bkms-bg-subtle px-[8px] bkms-text-body"
+  >
     {{ label }}
   </span>
 </template>

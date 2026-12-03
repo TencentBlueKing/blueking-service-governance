@@ -17,14 +17,14 @@
 -->
 
 <template>
-  <div class="chart-card-item flex flex-col bg-[#fff] rounded-[4px] h-[180px]">
+  <div class="chart-card-item flex flex-col bkms-bg-card rounded-bkms-card h-[180px]">
     <!-- 头部 -->
     <div class="flex items-center justify-between px-[16px] py-[12px]">
       <slot name="title">
-        <span class="text-[#313238] text-[14px] font-medium leading-[22px]">{{ title }}</span>
+        <span class="bkms-text-title text-[14px] font-medium leading-[22px]">{{ title }}</span>
       </slot>
       <!-- <i
-        class="bkms-icon bkms-icon-filliscreen-line text-[#979BA5] text-[14px] cursor-pointer hover:text-[#3A84FF]"
+        class="bkms-icon bkms-icon-filliscreen-line bkms-text-secondary text-[14px] cursor-pointer hover:bkms-text-brand"
         @click="handleFullscreen"
       ></i> -->
     </div>
@@ -66,7 +66,7 @@
         :sort-config="sortConfig"
       >
         <template #empty>
-          <span class="text-[#979BA5] text-[12px]">{{ $t('暂无数据') }}</span>
+          <span class="bkms-text-secondary text-[12px]">{{ $t('暂无数据') }}</span>
         </template>
         <TableColumn
           field="name"
@@ -79,9 +79,11 @@
             >
               <span
                 class="legend-color-dot mr-[8px]"
-                :style="{ backgroundColor: row.show ? row.color : '#C4C6CC' }"
+                :style="{ backgroundColor: row.show ? row.color : 'var(--bkms-navy-5)' }"
               ></span>
-              <span :style="{ color: row.show ? '#63656E' : '#C4C6CC' }">{{ row.alias || row.name }}</span>
+              <span :style="{ color: row.show ? 'var(--bkms-neutral-2)' : 'var(--bkms-navy-5)' }">{{
+                row.alias || row.name
+              }}</span>
             </div>
           </template>
         </TableColumn>
@@ -128,6 +130,8 @@
     isPercentUnit,
   } from '~/pages/application/detail/deploy/monitor-chart-bridge';
   import { useAppDetail } from '~/stores/app-detail';
+
+  import { applyEchartsViz } from './echarts-viz';
 
   // 将所有 ExploreChart 加入同一 echarts group，实现跨图 tooltip 联动
   const CHART_GROUP = 'monitor-sideslider';
@@ -242,6 +246,7 @@
 
   const customOptions = {
     options: (opts: EChartOptionLike): EChartOptionLike => {
+      applyEchartsViz(opts);
       if (Array.isArray(opts.series)) {
         opts.series = opts.series.map((s: Record<string, unknown>) => {
           // 桥接层不再用 __CMP__ 前缀标记 series，对比项通过 isCompare 字段显式识别
@@ -489,7 +494,7 @@
 
 <style scoped>
   .chart-card-item {
-    box-shadow: 0 2px 4px 0 #1912290d;
+    box-shadow: 0 2px 4px 0 var(--bkms-shadow-card);
   }
 
   /* 隐藏 ExploreChart 内部 CommonLegend（图例已迁移到右侧 Table） */
@@ -503,6 +508,6 @@
     flex-shrink: 0;
     width: 12px;
     height: 4px;
-    border-radius: 2px;
+    border-radius: var(--bkms-radius-card);
   }
 </style>

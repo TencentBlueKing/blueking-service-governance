@@ -51,6 +51,11 @@
               />
               {{ row.value }}
             </span>
+            <UserDisplay
+              v-else-if="row.field === 'username'"
+              class="break-all"
+              :value="row.value"
+            />
             <span
               v-else
               class="break-all"
@@ -74,10 +79,10 @@
     >
       <template #title>
         <div class="grid grid-cols-2 gap-[18px] text-[12px] text-center leading-[22px]">
-          <div class="w-[52px] h-[22px] bg-[#1E3567] rounded-[2px]">
+          <div class="w-[52px] h-[22px] bg-bkms-navy-3 rounded-bkms-overlay">
             {{ $t('操作前') }}
           </div>
-          <div class="w-[52px] h-[22px] bg-[#144628] rounded-[2px] text-[#3FC362]">
+          <div class="w-[52px] h-[22px] bg-bkms-diff-after rounded-bkms-overlay text-bkms-success-2">
             {{ $t('操作后') }}
           </div>
         </div>
@@ -137,7 +142,7 @@
         value: getOperationEnvDisplayName(row.group),
       },
       { field: 'resourceID', label: t('目标实例'), value: row.resourceID || '--' },
-      { field: 'username', label: t('操作人'), value: row.username || '--' },
+      { field: 'username', label: t('操作人'), value: row.username },
       {
         field: 'createdAt',
         label: t('操作时间'),

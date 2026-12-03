@@ -3102,6 +3102,74 @@ func (_c *MockClient_GetEnvByName_Call) RunAndReturn(run func(ctx context.Contex
 	return _c
 }
 
+// GetRainbowTConf provides a mock function for the type MockClient
+func (_mock *MockClient) GetRainbowTConf(ctx context.Context, appID string) (*client.RainbowTConfOutput, error) {
+	ret := _mock.Called(ctx, appID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetRainbowTConf")
+	}
+
+	var r0 *client.RainbowTConfOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*client.RainbowTConfOutput, error)); ok {
+		return returnFunc(ctx, appID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *client.RainbowTConfOutput); ok {
+		r0 = returnFunc(ctx, appID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*client.RainbowTConfOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, appID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClient_GetRainbowTConf_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetRainbowTConf'
+type MockClient_GetRainbowTConf_Call struct {
+	*mock.Call
+}
+
+// GetRainbowTConf is a helper method to define mock.On call
+//   - ctx context.Context
+//   - appID string
+func (_e *MockClient_Expecter) GetRainbowTConf(ctx any, appID any) *MockClient_GetRainbowTConf_Call {
+	return &MockClient_GetRainbowTConf_Call{Call: _e.mock.On("GetRainbowTConf", ctx, appID)}
+}
+
+func (_c *MockClient_GetRainbowTConf_Call) Run(run func(ctx context.Context, appID string)) *MockClient_GetRainbowTConf_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_GetRainbowTConf_Call) Return(rainbowTConfOutput *client.RainbowTConfOutput, err error) *MockClient_GetRainbowTConf_Call {
+	_c.Call.Return(rainbowTConfOutput, err)
+	return _c
+}
+
+func (_c *MockClient_GetRainbowTConf_Call) RunAndReturn(run func(ctx context.Context, appID string) (*client.RainbowTConfOutput, error)) *MockClient_GetRainbowTConf_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetWorkspace provides a mock function for the type MockClient
 func (_mock *MockClient) GetWorkspace(ctx context.Context, id string) (*client.Workspace, error) {
 	ret := _mock.Called(ctx, id)
@@ -6014,6 +6082,137 @@ func (_c *MockClient_SetAppSpecEnvSection_Call) Return(err error) *MockClient_Se
 }
 
 func (_c *MockClient_SetAppSpecEnvSection_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, section client.AppSpecSectionName, body any) error) *MockClient_SetAppSpecEnvSection_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// SetRainbowTConf provides a mock function for the type MockClient
+func (_mock *MockClient) SetRainbowTConf(ctx context.Context, appID string, rawURL string) (*client.RainbowTConfOutput, error) {
+	ret := _mock.Called(ctx, appID, rawURL)
+
+	if len(ret) == 0 {
+		panic("no return value specified for SetRainbowTConf")
+	}
+
+	var r0 *client.RainbowTConfOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*client.RainbowTConfOutput, error)); ok {
+		return returnFunc(ctx, appID, rawURL)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *client.RainbowTConfOutput); ok {
+		r0 = returnFunc(ctx, appID, rawURL)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*client.RainbowTConfOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
+		r1 = returnFunc(ctx, appID, rawURL)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClient_SetRainbowTConf_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'SetRainbowTConf'
+type MockClient_SetRainbowTConf_Call struct {
+	*mock.Call
+}
+
+// SetRainbowTConf is a helper method to define mock.On call
+//   - ctx context.Context
+//   - appID string
+//   - rawURL string
+func (_e *MockClient_Expecter) SetRainbowTConf(ctx any, appID any, rawURL any) *MockClient_SetRainbowTConf_Call {
+	return &MockClient_SetRainbowTConf_Call{Call: _e.mock.On("SetRainbowTConf", ctx, appID, rawURL)}
+}
+
+func (_c *MockClient_SetRainbowTConf_Call) Run(run func(ctx context.Context, appID string, rawURL string)) *MockClient_SetRainbowTConf_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_SetRainbowTConf_Call) Return(rainbowTConfOutput *client.RainbowTConfOutput, err error) *MockClient_SetRainbowTConf_Call {
+	_c.Call.Return(rainbowTConfOutput, err)
+	return _c
+}
+
+func (_c *MockClient_SetRainbowTConf_Call) RunAndReturn(run func(ctx context.Context, appID string, rawURL string) (*client.RainbowTConfOutput, error)) *MockClient_SetRainbowTConf_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UnsetRainbowTConf provides a mock function for the type MockClient
+func (_mock *MockClient) UnsetRainbowTConf(ctx context.Context, appID string) error {
+	ret := _mock.Called(ctx, appID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UnsetRainbowTConf")
+	}
+
+	var r0 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) error); ok {
+		r0 = returnFunc(ctx, appID)
+	} else {
+		r0 = ret.Error(0)
+	}
+	return r0
+}
+
+// MockClient_UnsetRainbowTConf_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UnsetRainbowTConf'
+type MockClient_UnsetRainbowTConf_Call struct {
+	*mock.Call
+}
+
+// UnsetRainbowTConf is a helper method to define mock.On call
+//   - ctx context.Context
+//   - appID string
+func (_e *MockClient_Expecter) UnsetRainbowTConf(ctx any, appID any) *MockClient_UnsetRainbowTConf_Call {
+	return &MockClient_UnsetRainbowTConf_Call{Call: _e.mock.On("UnsetRainbowTConf", ctx, appID)}
+}
+
+func (_c *MockClient_UnsetRainbowTConf_Call) Run(run func(ctx context.Context, appID string)) *MockClient_UnsetRainbowTConf_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_UnsetRainbowTConf_Call) Return(err error) *MockClient_UnsetRainbowTConf_Call {
+	_c.Call.Return(err)
+	return _c
+}
+
+func (_c *MockClient_UnsetRainbowTConf_Call) RunAndReturn(run func(ctx context.Context, appID string) error) *MockClient_UnsetRainbowTConf_Call {
 	_c.Call.Return(run)
 	return _c
 }

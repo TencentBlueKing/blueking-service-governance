@@ -27,7 +27,7 @@
     <div class="flex flex-col h-full custom-resource-topology">
       <FlexRow
         v-if="nodes.length > 0"
-        class="h-[48px] py-[8px] px-[16px] shrink-0 bg-[#fff] shadow-[0_2px_4px_0_#0000001a]"
+        class="h-[48px] py-[8px] px-[16px] shrink-0 bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-hover)]"
       >
         <template #left>
           <!-- <Tab
@@ -50,21 +50,18 @@
         </template>
       </FlexRow>
       <!-- 无资源空状态 -->
-      <Exception
+      <BkmsException
         v-if="hasLoaded && nodes.length === 0"
         class="large-exception py-[18px] px-[24px]"
         scene="part"
         type="empty"
       >
-        <template #type>
-          <img src="/empty.svg" />
-        </template>
         <template #description>
-          <div class="text-[20px] text-[#313238] mb-[16px]">{{ $t('暂无资源') }}</div>
-          <div class="text-[14px] text-[#4D4F56]">{{ $t('该环境下无任何资源') }}</div>
+          <div class="text-[20px] bkms-text-title mb-[16px]">{{ $t('暂无资源') }}</div>
+          <div class="text-[14px] bkms-text-body">{{ $t('该环境下无任何资源') }}</div>
           <slot name="empty-deploy"></slot>
         </template>
-      </Exception>
+      </BkmsException>
       <ResizeLayout
         v-else
         :border="false"
@@ -112,7 +109,7 @@
   import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 
   import { useIntervalFn } from '@vueuse/core';
-  import { Exception, ResizeLayout } from 'bkui-vue';
+  import { ResizeLayout } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { ResourceTopologyDataOutputObj } from '~/@types/v1/topology';
   import { ApiServerService } from '~/api/modules/bkmsserver';
@@ -295,10 +292,11 @@
 <style lang="postcss" scoped>
   :deep(.custom-resize-layout) {
     .bk-resize-layout-aside {
-      border-right: 0;
-      box-shadow: 0 2px 4px 0 #0000000f;
       position: relative;
       z-index: 2;
+      border-right: 0;
+      box-shadow: 0 2px 4px 0 var(--bkms-shadow-card);
+
       &::after {
         width: 0;
       }

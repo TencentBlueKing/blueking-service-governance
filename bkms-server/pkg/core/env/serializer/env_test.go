@@ -59,6 +59,7 @@ var _ = Describe("Env output serializers", func() {
 				Kind:        envmodel.EnvironmentKindFeature,
 				OwnerAppID:  "app-1",
 				SourceEnvID: newObjectID("507f1f77bcf86cd799439012"),
+				NsSharing:   envmodel.NsSharing{ResPrefix: "fab12"},
 				Cluster: envmodel.BizCluster{
 					ProjectCode: "proj-code",
 					ClusterID:   "cls-1",
@@ -73,7 +74,7 @@ var _ = Describe("Env output serializers", func() {
 				Status:      envmodel.EnvStatusReady,
 			}
 
-			output := new(serializer.EnvOutput).FromModel(env)
+			output := new(serializer.EnvOutput).FromModel(env, "ap-1")
 
 			Expect(output.ID).To(Equal(envIDHex))
 			Expect(output.Name).To(Equal("dev"))
@@ -92,6 +93,8 @@ var _ = Describe("Env output serializers", func() {
 			Expect(output.Kind).To(Equal("feature"))
 			Expect(output.OwnerAppID).To(Equal("app-1"))
 			Expect(output.SourceEnvID).To(Equal("507f1f77bcf86cd799439012"))
+			Expect(output.NsSharing).To(Equal(&serializer.EnvNsSharingOutput{ResPrefix: "fab12"}))
+			Expect(output.PolarisAccessPointID).To(Equal("ap-1"))
 		})
 
 		It("marshals to correct JSON", func() {
@@ -112,7 +115,7 @@ var _ = Describe("Env output serializers", func() {
 				Status: envmodel.EnvStatusNotReady,
 			}
 
-			output := new(serializer.EnvOutput).FromModel(env)
+			output := new(serializer.EnvOutput).FromModel(env, "")
 			payload, err := json.Marshal(output)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(payload).To(MatchJSON(`{
@@ -127,11 +130,13 @@ var _ = Describe("Env output serializers", func() {
 					"clusterType": "single",
 					"namespace": "default",
 					"projectCode": "proj-code",
-					"isFederation": false
+					"isFederation": false,
+					"isShared": false
 				},
 				"status": "NotReady",
 				"appIDs": [],
-				"kind": "standard"
+				"kind": "standard",
+				"polarisAccessPointID": ""
 			}`))
 		})
 	})
@@ -326,10 +331,11 @@ var _ = Describe("Env output serializers", func() {
 				},
 			}
 
-			output := new(serializer.EnvDetailOutput).FromModel(env, deployStatuses)
+			output := new(serializer.EnvDetailOutput).FromModel(env, deployStatuses, "platform")
 
 			Expect(output.ID).To(Equal(envIDHex))
 			Expect(output.Creator).To(Equal("admin"))
+			Expect(output.PolarisAccessPointID).To(Equal("platform"))
 			Expect(output.Description).To(Equal("生产描述"))
 			Expect(output.AppDeployStatuses).To(HaveLen(1))
 			Expect(output.AppDeployStatuses[0].AppID).To(Equal("app-1"))
@@ -354,7 +360,7 @@ var _ = Describe("Env output serializers", func() {
 				AppIDs:      []string{},
 			}
 
-			output := new(serializer.EnvDetailOutput).FromModel(env, nil)
+			output := new(serializer.EnvDetailOutput).FromModel(env, nil, "")
 			Expect(output.AppDeployStatuses).To(BeEmpty())
 		})
 	})
@@ -432,6 +438,28 @@ var _ = Describe("Env validation", func() {
 		},
 		Entry("accepts staging type", string(bkmsenv.TypeStaging), true),
 		Entry("rejects unknown type", "stage", false),
+	)
+
+	DescribeTable(
+		"CreateFeatureEnvInput nsType validation",
+		func(nsType bkmsenv.NsType, shouldPass bool) {
+			input := serializer.CreateFeatureEnvInput{
+				DisplayName: "登录联调",
+				SourceEnvID: "507f1f77bcf86cd799439011",
+				NsType:      nsType,
+			}
+
+			err := binding.Validator.ValidateStruct(input)
+			if shouldPass {
+				Expect(err).NotTo(HaveOccurred())
+			} else {
+				Expect(err).To(HaveOccurred())
+			}
+		},
+		Entry("accepts an omitted nsType for existing callers", bkmsenv.NsType(""), true),
+		Entry("accepts independent", bkmsenv.NsTypeIndependent, true),
+		Entry("accepts shared", bkmsenv.NsTypeShared, true),
+		Entry("rejects unknown nsType", bkmsenv.NsType("share"), false),
 	)
 
 	It("UpdateEnvBasicInfoInput accepts staging type", func() {

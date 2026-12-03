@@ -25,7 +25,7 @@
       :title="$t('管理员能查看并执行“平台管理”导航下所有操作。')"
     />
 
-    <div class="p-[16px] bg-[#fff] shadow-[0_2px_4px_0_#1919290d]">
+    <div class="p-[16px] bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)] rounded-bkms-card">
       <div class="flex justify-between mb-[16px]">
         <Button
           theme="primary"
@@ -39,7 +39,7 @@
           :placeholder="t('搜索管理员')"
         >
           <template #suffix>
-            <Search class="text-[16px] text-[#979ba5] mr-[6px] mt-[2px]" />
+            <Search class="text-[16px] bkms-text-secondary mr-[6px] mt-[2px]" />
           </template>
         </Input>
       </div>
@@ -68,7 +68,7 @@
           min-width="220"
         >
           <template #default="{ row }">
-            {{ row.username || '--' }}
+            <UserDisplay :value="row.username" />
           </template>
         </TableColumn>
         <TableColumn
@@ -88,7 +88,7 @@
           sortable
         >
           <template #default="{ row }">
-            {{ row.creator || '--' }}
+            <UserDisplay :value="row.creator" />
           </template>
         </TableColumn>
         <TableColumn
@@ -107,7 +107,14 @@
               @confirm="handleDeleteAdministrator(row)"
             >
               <template #content>
-                <div>{{ t('人员：{name}', { name: row.username }) }}</div>
+                <i18n-t
+                  keypath="人员：{name}"
+                  tag="div"
+                >
+                  <template #name>
+                    <UserDisplay :value="row.username" />
+                  </template>
+                </i18n-t>
                 <div class="mt-[6px] mb-[16px]">{{ t('删除后，将不再具有该平台的相关权限，请谨慎操作！') }}</div>
               </template>
               <Button

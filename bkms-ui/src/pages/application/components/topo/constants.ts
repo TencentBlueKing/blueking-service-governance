@@ -230,39 +230,36 @@ export const STATUS_CONFIG: Record<
     bgColor: string;
     color?: string;
     iconBgColor: string;
-    miniColor?: string;
   }
 > = {
   all: {
-    bgColor: '#fff',
-    iconBgColor: 'linear-gradient(90deg, #748EC1 0%, #99B1E0 100%)',
+    bgColor: 'var(--bkms-bg-card)',
+    iconBgColor: 'linear-gradient(90deg, var(--bkms-brand-3) 0%, var(--bkms-brand-4) 100%)',
   },
   healthy: {
-    bgColor: '#fff',
-    iconBgColor: 'linear-gradient(90deg, #5FB8AC 0%, #61C7B9 100%)',
-    color: '#61C7B9',
-    miniColor: '#DAF6E5',
+    bgColor: 'var(--bkms-bg-card)',
+    iconBgColor: 'linear-gradient(90deg, var(--bkms-cyan-2) 0%, var(--bkms-cyan-3) 100%)',
+    color: 'var(--bkms-cyan-3)',
   },
   warning: {
-    bgColor: 'linear-gradient(90deg, #FFF5F5 0%, #FFFDFC 50%, #FFFFFF 100%)',
-    iconBgColor: 'linear-gradient(90deg, #F59500 0%, #F8B64F 100%)',
-    badgeIconColor: '#F59500',
-    color: '#F8B64F',
-    miniColor: '#FDEED8',
+    bgColor:
+      'linear-gradient(90deg, var(--bkms-bg-danger-soft) 0%, var(--bkms-neutral-10) 50%, var(--bkms-bg-card) 100%)',
+    iconBgColor: 'linear-gradient(90deg, var(--bkms-warning-2) 0%, var(--bkms-warning-3) 100%)',
+    badgeIconColor: 'var(--bkms-warning-2)',
+    color: 'var(--bkms-warning-3)',
   },
   error: {
-    bgColor: 'linear-gradient(90deg, #FFF5F5 0%, #FFFDFC 50%, #FFFFFF 100%)',
-    iconBgColor: 'linear-gradient(90deg, #FA4E41 0%, #F07474 100%)',
-    badgeIconColor: '#FA4E41',
-    color: '#F07474',
-    miniColor: '#FEDDDD',
+    bgColor:
+      'linear-gradient(90deg, var(--bkms-bg-danger-soft) 0%, var(--bkms-neutral-10) 50%, var(--bkms-bg-card) 100%)',
+    iconBgColor: 'linear-gradient(90deg, var(--bkms-danger-2) 0%, var(--bkms-danger-3) 100%)',
+    badgeIconColor: 'var(--bkms-danger-2)',
+    color: 'var(--bkms-danger-3)',
   },
   unknown: {
-    bgColor: '#fff',
-    iconBgColor: 'linear-gradient(90deg, #748EC1 0%, #99B1E0 100%)',
-    badgeIconColor: '#748EC1',
-    color: '#99B1E0',
-    miniColor: '#99B1E0',
+    bgColor: 'var(--bkms-bg-card)',
+    iconBgColor: 'linear-gradient(90deg, var(--bkms-brand-3) 0%, var(--bkms-brand-4) 100%)',
+    badgeIconColor: 'var(--bkms-brand-3)',
+    color: 'var(--bkms-brand-4)',
   },
 };
 
@@ -317,15 +314,7 @@ export const CUSTOM_NODE_TYPE = 'resource-node';
 
 /** 资源类别 */
 export type ResourceCategory =
-  | 'config'
-  | 'crd'
-  | 'hpa'
-  | 'network'
-  | 'rbac'
-  | 'storage'
-  | 'tkex-crd'
-  | 'unknown'
-  | 'workload';
+  'config' | 'crd' | 'hpa' | 'network' | 'rbac' | 'storage' | 'tkex-crd' | 'unknown' | 'workload';
 
 export interface ResourceCategoryMeta {
   icon: string;

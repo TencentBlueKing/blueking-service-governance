@@ -18,7 +18,7 @@
 
 <template>
   <div class="flex flex-col h-full">
-    <FlexRow class="px-[12px] py-[8px] bg-[#EAEBF0] shadow-[0_2px_4px_0_#0000001a] mb-[16px]">
+    <FlexRow class="px-[12px] py-[8px] bkms-filter-bar shadow-[0_2px_4px_0_var(--bkms-shadow-hover)] mb-[16px]">
       <template #left>
         <div class="flex items-center">
           <EnvSelectPanel
@@ -39,9 +39,9 @@
           />
           <div
             v-if="deployHistoryList.length"
-            class="flex items-center border border-[#c4c6cc] bg-[#fff]"
+            class="flex items-center border border-bkms-navy-5 bkms-bg-card rounded-bkms-field"
           >
-            <span class="px-[8px] py-[6px] border-r border-r-[#c4c6cc]">{{ $t('部署状态') }}</span>
+            <span class="px-[8px] py-[6px] border-r border-r-bkms-navy-5">{{ $t('部署状态') }}</span>
             <StatusIcon
               class="px-[8px]"
               :status="latestDeployStatus"
@@ -74,11 +74,11 @@
             theme="light"
           >
             <Ellipsis
-              class="transform-rotate-90 w-[24px] h-[24px] p-[3px] rounded-full cursor-pointer text-[#4D4F56] text-[20px] hover:bg-gray-200"
+              class="transform-rotate-90 w-[24px] h-[24px] p-[3px] rounded-bkms-full cursor-pointer bkms-text-body text-[20px] hover:bg-bkms-neutral-6"
             />
             <template #content>
               <div
-                class="px-[12px] py-[6px] cursor-pointer hover:bg-[#F0F1F5] hover:text-[#3A84FF]"
+                class="px-[12px] py-[6px] cursor-pointer hover:bg-bkms-neutral-6 hover:bkms-text-brand"
                 @click="handleRemoveDeploy"
               >
                 {{ $t('移除部署') }}
@@ -124,17 +124,14 @@
           {{ $t('部署历史') }}
         </template>
         <!-- 空状态 -->
-        <Exception
+        <BkmsException
           v-if="!deployHistoryLoading && !deployHistoryList.length && !hasSearchValue"
           class="large-exception"
           scene="part"
           type="empty"
         >
-          <template #type>
-            <img src="/empty.svg" />
-          </template>
           <template #description>
-            <div class="text-[#4D4F56] text-[14px] leading-[22px]">{{ $t('该环境尚未部署应用') }}</div>
+            <div class="bkms-text-body text-[14px] leading-[22px]">{{ $t('该环境尚未部署应用') }}</div>
           </template>
           <Button
             v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
@@ -143,7 +140,7 @@
             @click="handleShowDeployDialog('RollingUpdate')"
             >{{ $t('立即部署') }}</Button
           >
-        </Exception>
+        </BkmsException>
         <deployHistory
           v-else
           :env-display-name="curEnvItem?.displayName"
@@ -168,7 +165,7 @@
 <script setup lang="ts">
   import { computed, h, ref, watch } from 'vue';
 
-  import { Button, Exception, InfoBox, Message, Popover, Tab } from 'bkui-vue';
+  import { Button, InfoBox, Message, Popover, Tab } from 'bkui-vue';
   import { Ellipsis } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
@@ -398,18 +395,21 @@
 
 <style lang="postcss" scoped>
   :deep(.bk-tab-header) {
-    background-color: #fff;
     padding: 0 24px;
+    background-color: var(--bkms-bg-card);
   }
+
   :deep(.bk-tab-header-nav .bk-tab-header-item) {
     padding: 0 !important;
     margin-right: 32px !important;
     font-size: 14px;
   }
+
   :deep(.bk-tab-content) {
-    background-color: #fff;
     height: 100%;
     overflow: auto;
+    background-color: var(--bkms-bg-card);
+
     &:has(.custom-resource-topology) {
       padding: 0 !important;
     }

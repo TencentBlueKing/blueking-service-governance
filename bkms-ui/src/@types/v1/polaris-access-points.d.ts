@@ -3,13 +3,6 @@
 // 来源：apps/bkms-server/docs/apis/swagger.json
 // 模块：polaris-access-points
 
-export interface GetEnvPolarisOperatorRequest {
-  /**
-   * 环境 ID
-   */
-  envID: string;
-}
-
 export interface ListPolarisAccessPointsRequest {
   /**
    * 工作空间 ID
@@ -30,13 +23,6 @@ export type TestPolarisAccessPointConnectivityRequest = ConnectivityTestInput & 
    */
   workspaceID: string;
 };
-
-export interface GetPolarisAccessPointNetworkInfoRequest {
-  /**
-   * 工作空间 ID
-   */
-  workspaceID: string;
-}
 
 export interface DeletePolarisAccessPointRequest {
   /**
@@ -60,6 +46,17 @@ export type UpdatePolarisAccessPointRequest = AccessPointUpdateInput & {
   accessPointID: string;
 };
 
+export type ReplacePolarisAccessPointClustersRequest = AccessPointClustersInput & {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+  /**
+   * 接入点 ID
+   */
+  accessPointID: string;
+};
+
 export interface ListPolarisAccessPointNamespacesRequest {
   /**
    * 工作空间 ID
@@ -71,17 +68,6 @@ export interface ListPolarisAccessPointNamespacesRequest {
   accessPointID: string;
 }
 
-export type InstallPolarisOperatorsRequest = OperatorInstallInput & {
-  /**
-   * 工作空间 ID
-   */
-  workspaceID: string;
-  /**
-   * 接入点 ID
-   */
-  accessPointID: string;
-};
-
 export interface ListPolarisClustersRequest {
   /**
    * 工作空间 ID
@@ -89,15 +75,26 @@ export interface ListPolarisClustersRequest {
   workspaceID: string;
 }
 
-export interface ListPolarisOperatorsRequest {
+export type BindPolarisClusterRequest = PolarisClusterBindInput & {
   /**
    * 工作空间 ID
    */
   workspaceID: string;
-}
+  /**
+   * 集群 ID
+   */
+  clusterID: string;
+};
 
-export interface PolarisOperatorResponse {
-  data?: PolarisOperatorOutput;
+export interface ListPolarisOperatorValuesRequest {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+  /**
+   * 只返回绑定到该接入点的集群
+   */
+  accessPointID?: string;
 }
 
 export interface AccessPointListResponse {
@@ -109,10 +106,6 @@ export interface AccessPointCreateInput {
    * 客户端地址，IP 或域名，1 ~ 10 个；OpenAPI 端口固定为 8090，SDK 端口固定为 8091
    */
   clientHosts: string[];
-  /**
-   * 绑定到该接入点的集群 ID；缺省表示不绑定集群
-   */
-  clusterIDs?: string[];
   /**
    * 北极星控制台地址，IP:Port 或域名，缺省协议时补 http://
    */
@@ -154,10 +147,6 @@ export interface ConnectivityTestResponse {
   data?: ConnectivityTestOutput;
 }
 
-export interface NetworkInfoResponse {
-  data?: NetworkInfoOutput;
-}
-
 export interface EmptyResponse {
 }
 
@@ -166,10 +155,6 @@ export interface AccessPointUpdateInput {
    * 客户端地址
    */
   clientHosts?: string[];
-  /**
-   * 绑定到该接入点的集群 ID，全量替换；显式传空数组表示解除全部绑定
-   */
-  clusterIDs?: string[];
   /**
    * 北极星控制台地址
    */
@@ -184,121 +169,80 @@ export interface AccessPointUpdateInput {
   token?: string;
 }
 
-export interface NamespacesResponse {
-  data?: string[];
-}
-
-export interface OperatorInstallInput {
+export interface AccessPointClustersInput {
   /**
-   * chart 版本
-   */
-  chartVersion: string;
-  /**
-   * 目标集群 ID，必须已绑定该接入点
+   * 绑定到该接入点的集群 ID，须为空间 BCS 项目下的非共享集群；传空数组表示解除全部绑定
    */
   clusterIDs: string[];
 }
 
-export interface OperatorTaskListResponse {
-  data?: OperatorTaskOutput[];
+export interface AccessPointClustersResponse {
+  data?: AccessPointClustersOutput;
+}
+
+export interface NamespacesResponse {
+  data?: string[];
 }
 
 export interface PolarisClusterListResponse {
   data?: PolarisClusterOutput[];
 }
 
-export interface PolarisOperatorListResponse {
-  data?: PolarisOperatorListOutput;
+export interface PolarisClusterBindInput {
+  /**
+   * 集群绑定的自建接入点 ID，已绑定其他接入点时换绑；必须传入，传空字符串表示解绑
+   */
+  accessPointID: string;
 }
 
-export interface PolarisOperatorListOutput {
-  /**
-   * 可选的 chart 版本，从新到旧
-   */
-  chartVersions?: string[];
-  /**
-   * 候选集群的组件状态
-   */
-  operators?: PolarisOperatorOutput[];
+export interface PolarisClusterBindResponse {
+  data?: PolarisClusterBindOutput;
 }
 
-export interface PolarisOperatorOutput {
+export interface PolarisOperatorValuesListResponse {
+  data?: PolarisOperatorValuesListOutput;
+}
+
+export interface PolarisOperatorValuesListOutput {
   /**
-   * 集群绑定的自建接入点 ID，未绑定为空
+   * 组件对应的集群插件名称，安装与状态查询使用集群插件接口
+   */
+  addonName?: string;
+  /**
+   * 已绑定接入点的集群，按集群 ID 排序
+   */
+  clusters?: PolarisOperatorValuesOutput[];
+}
+
+export interface PolarisOperatorValuesOutput {
+  /**
+   * 集群绑定的自建接入点 ID
    */
   accessPointID?: string;
   /**
-   * 已安装的 chart 版本，未安装为空
+   * 集群绑定的自建接入点名称
    */
-  chartVersion?: string;
+  accessPointName?: string;
   /**
    * 集群 ID
    */
   clusterID?: string;
   /**
-   * 与接入点期望值不一致的 values 键，仅 outdated 时非空
+   * 由接入点推导出安装北极星组件的期望 values
    */
-  driftFields?: string[];
-  /**
-   * 是否已安装
-   */
-  installed?: boolean;
-  /**
-   * 最近一次安装任务，没有任务时为 null
-   */
-  lastTask?: OperatorTaskOutput;
-  /**
-   * helm release 所在命名空间，未安装为空
-   */
-  namespace?: string;
-  /**
-   * helm release 名称，未安装为空
-   */
-  releaseName?: string;
-  /**
-   * 组件状态
-   */
-  status?: OperatorStatus;
+  values?: Record<string, unknown>;
 }
 
-export interface OperatorTaskOutput {
+export interface PolarisClusterBindOutput {
   /**
-   * chart 版本
+   * 集群绑定的自建接入点 ID，解绑后为空
    */
-  chartVersion?: string;
+  accessPointID?: string;
   /**
-   * 目标集群 ID
+   * 集群 ID
    */
   clusterID?: string;
-  /**
-   * 结束时间，运行中为 null
-   */
-  finishedAt?: string;
-  /**
-   * 任务 ID
-   */
-  id?: string;
-  /**
-   * 失败原因等补充信息
-   */
-  message?: string;
-  /**
-   * 发起人
-   */
-  operator?: string;
-  /**
-   * 开始时间
-   */
-  startedAt?: string;
-  /**
-   * 任务状态
-   */
-  status?: Status;
 }
-
-export type OperatorStatus = "ready" | "installing" | "failed" | "outdated" | "not_installed";
-
-export type Status = "running" | "succeeded" | "failed";
 
 export interface PolarisClusterOutput {
   /**
@@ -346,18 +290,14 @@ export interface PolarisClusterEnvOutput {
   name?: string;
 }
 
-export interface NetworkInfoOutput {
+export interface AccessPointClustersOutput {
   /**
-   * 平台访问北极星的出口 IP，需加入北极星白名单
+   * 绑定到该接入点的集群 ID，按集群 ID 排序
    */
-  egressIPs?: string[];
+  clusterIDs?: string[];
 }
 
 export interface ConnectivityTestOutput {
-  /**
-   * 是否开启客户端鉴权
-   */
-  clientAuth?: boolean;
   /**
    * 是否开启控制台鉴权
    */
@@ -375,12 +315,12 @@ export interface ConnectivityTestOutput {
    */
   ok?: boolean;
   /**
-   * 失败的原因，通过时为空：networkUnreachable 网络不通 / clientAuthEnabled 开启了客户端鉴权 / tokenInvalid Token 无效
+   * 失败的原因，通过时为空：networkUnreachable 网络不通 / tokenInvalid Token 无效
    */
   reason?: FailureReason;
 }
 
-export type FailureReason = "networkUnreachable" | "clientAuthEnabled" | "tokenInvalid";
+export type FailureReason = "networkUnreachable" | "tokenInvalid";
 
 export interface AccessPointOutput {
   /**
@@ -427,10 +367,6 @@ export interface ConnectivityResultOutput {
    */
   checkedAt?: string;
   /**
-   * 是否开启客户端鉴权
-   */
-  clientAuth?: boolean;
-  /**
    * 是否开启控制台鉴权
    */
   consoleAuth?: boolean;
@@ -443,7 +379,7 @@ export interface ConnectivityResultOutput {
    */
   ok?: boolean;
   /**
-   * 失败的原因，通过时为空：networkUnreachable 网络不通 / clientAuthEnabled 开启了客户端鉴权 / tokenInvalid Token 无效
+   * 失败的原因，通过时为空：networkUnreachable 网络不通 / tokenInvalid Token 无效
    */
   reason?: FailureReason;
 }

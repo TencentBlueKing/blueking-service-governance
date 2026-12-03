@@ -51,12 +51,23 @@ type Client interface {
 
 	// CreateCredential 创建蓝盾凭证（USERNAME_PASSWORD 类型）
 	CreateCredential(ctx context.Context, projectCode, credentialID, credentialDesc, username, password string) error
+	// CredentialExists 蓝盾凭证是否存在
+	CredentialExists(ctx context.Context, projectCode, credentialID string) (bool, error)
+	// UpdateCredential 更新蓝盾凭证（USERNAME_PASSWORD 类型）
+	UpdateCredential(ctx context.Context, projectCode, credentialID, credentialDesc, username, password string) error
 	// CreateAccessTokenCredential 创建蓝盾 AccessToken 类型凭证
 	CreateAccessTokenCredential(
 		ctx context.Context, projectCode, credentialID, credentialDesc, token string,
 	) error
 	// DeleteCredential 删除蓝盾凭证；凭证不存在时返回 ObjectNotFound
 	DeleteCredential(ctx context.Context, projectCode, credentialID string) error
+
+	// ------------------------------------------ 蓝盾第三方构建机 API ------------------------------------------
+
+	// ListThirdPartyAgentNodes 获取项目下的第三方构建机节点列表
+	ListThirdPartyAgentNodes(ctx context.Context, projectCode string) ([]AgentNode, error)
+	// GetThirdPartyAgentNodeStatus 获取第三方构建机节点状态；节点不存在时返回 ObjectNotFound
+	GetThirdPartyAgentNodeStatus(ctx context.Context, projectCode, nodeHashID string) (*AgentNodeStatus, error)
 
 	// ------------------------------------------ 蓝盾流水线 API ------------------------------------------
 
@@ -92,8 +103,8 @@ type Client interface {
 	) (int64, []Repository, error)
 	// GetRepository 获取蓝盾代码库详情
 	GetRepository(ctx context.Context, projectCode, repoHashID string) (*Repository, error)
-	// CreateRepository 创建蓝盾代码库，返回代码库 Hash ID（目前只支持 codeGit + OAuth）
-	CreateRepository(ctx context.Context, projectCode, repoURL, repoAlias string) (string, error)
+	// CreateRepository 创建蓝盾代码库，返回代码库 Hash ID
+	CreateRepository(ctx context.Context, projectCode string, opts CreateRepositoryOptions) (string, error)
 	// ListRepositoryBranches 获取代码库分支列表
 	ListRepositoryBranches(
 		ctx context.Context, projectCode, repositoryID, repositoryType, search string, page, pageSize int64,

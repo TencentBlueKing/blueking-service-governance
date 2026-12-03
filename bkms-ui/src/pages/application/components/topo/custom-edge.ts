@@ -16,7 +16,10 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
+import { Path } from '@antv/g';
 import { type PathArray, BaseBehavior, ExtensionCategory, Polyline, register } from '@antv/g6';
+
+import { deduplicatePrimaryEdgePaths } from './utils/primary-edge-path';
 
 import type { Group } from '@antv/g';
 import type {
@@ -190,7 +193,6 @@ class AuxiliaryEdge extends Polyline {
   protected getKeyStyle(attributes: Required<PolylineStyleProps>) {
     return {
       ...super.getKeyStyle(attributes),
-      stroke: '#ABB5CC',
       lineWidth: 2,
       lineDash: [3, 3],
     };
@@ -202,6 +204,40 @@ class AuxiliaryEdge extends Polyline {
       ...attributes,
       endArrow: true,
     });
+  }
+}
+
+class DeduplicatePrimaryEdges extends BaseBehavior {
+  private onAfterDraw = () => {
+    const { graph, element } = this.context;
+    if (!element) return;
+    const groups = new Map<string, Map<string, PathArray>>();
+    const edges = new Map<string, PrimaryEdge>();
+    for (const data of graph.getEdgeData()) {
+      if (!data.data?.isPrimary || !data.id || graph.getElementVisibility(data.id) === 'hidden') continue;
+      const edge = element.getElement<PrimaryEdge>(data.id);
+      if (!(edge instanceof PrimaryEdge)) continue;
+      const paths = groups.get(data.source as string) ?? new Map<string, PathArray>();
+      paths.set(data.id, edge.getShape<Path>('key').attributes.d as PathArray);
+      groups.set(data.source as string, paths);
+      edges.set(data.id, edge);
+    }
+    for (const paths of groups.values()) {
+      for (const [id, path] of deduplicatePrimaryEdgePaths(paths)) edges.get(id)?.setVisiblePath(path);
+    }
+  };
+
+  constructor(context: RuntimeContext, options: BaseBehaviorOptions) {
+    super(context, options);
+    context.graph.on('afterdraw', this.onAfterDraw);
+    context.graph.on('afterlayout', this.onAfterDraw);
+    this.onAfterDraw();
+  }
+
+  destroy(): void {
+    this.context.graph.off('afterdraw', this.onAfterDraw);
+    this.context.graph.off('afterlayout', this.onAfterDraw);
+    super.destroy();
   }
 }
 
@@ -267,6 +303,29 @@ class PrimaryEdge extends Polyline {
   /** 转角圆弧半径 */
   static radius = 8;
 
+  protected drawKeyShape(attributes: Required<PolylineStyleProps>, container: Group) {
+    const key = super.drawKeyShape(attributes, container);
+    this.upsert(
+      'visible-path',
+      Path,
+      {
+        ...this.getKeyStyle(attributes),
+        strokeOpacity: attributes.strokeOpacity ?? 1,
+        pointerEvents: 'none',
+      },
+      container,
+    );
+    return key;
+  }
+
+  protected drawTargetArrow(attributes: Required<PolylineStyleProps>) {
+    super.drawTargetArrow({
+      ...attributes,
+      endArrow: true,
+      endArrowStrokeOpacity: attributes.endArrowStrokeOpacity ?? attributes.strokeOpacity ?? 1,
+    });
+  }
+
   protected getKeyPath(): PathArray {
     const { sourceNode, targetNode } = this;
     const { width, height } = sourceNode.getBBox();
@@ -321,16 +380,12 @@ class PrimaryEdge extends Polyline {
     return {
       ...super.getKeyStyle(attributes),
       lineWidth: PrimaryEdge.lineWidth,
-      stroke: '#ABB5CC',
+      strokeOpacity: 0,
     };
   }
 
-  render(attributes: Required<PolylineStyleProps>, container: Group) {
-    super.render(attributes, container);
-    this.drawTargetArrow({
-      ...attributes,
-      endArrow: true,
-    });
+  setVisiblePath(path: PathArray) {
+    this.getShape<Path>('visible-path')?.attr({ d: path });
   }
 }
 
@@ -471,6 +526,7 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
 export function registerCustomExtensions() {
   register(ExtensionCategory.EDGE, 'primary-edge', PrimaryEdge);
   register(ExtensionCategory.EDGE, 'auxiliary-edge', AuxiliaryEdge);
+  register(ExtensionCategory.BEHAVIOR, 'deduplicate-primary-edges', DeduplicatePrimaryEdges);
   register(ExtensionCategory.BEHAVIOR, 'show-auxiliary-edges', ShowAuxiliaryEdgesOnHover);
   register(ExtensionCategory.BEHAVIOR, 'highlight-auxiliary-edge', HighlightAuxiliaryEdgeOnHover);
 }

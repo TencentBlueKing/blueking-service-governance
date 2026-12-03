@@ -65,6 +65,7 @@ bkPlatUrls:
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
+  bkUserURL: http://bkuser.example.com
   authEnvName: test
   backendType: bk_token
 bkApiStages:
@@ -128,6 +129,8 @@ development:
   allowSetUserInHeader: true
 featureIntegrations:
   enableIndependentBCSProject: true
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -146,6 +149,7 @@ featureIntegrations:
 			Expect(cfg.BkApiStages.BCS).To(Equal("prod"))
 			Expect(cfg.Account.AuthBaseURL).To(Equal("http://auth.example.com"))
 			Expect(cfg.Account.LoginURL).To(Equal("http://login.example.com"))
+			Expect(cfg.Account.BkUserURL).To(Equal("http://bkuser.example.com"))
 			Expect(cfg.Account.AuthEnvName).To(Equal("test"))
 			Expect(cfg.Account.BackendType).To(Equal("bk_token"))
 			Expect(cfg.Tenant.EnableMultiTenantMode).To(BeFalse())
@@ -215,6 +219,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -242,6 +248,7 @@ asynq:
 			Expect(cfg.HTTPServer.ShutdownTimeout).To(Equal(config.DefaultHTTPServerShutdownTimeout))
 			Expect(cfg.Account.AuthEnvName).To(Equal("prod"))
 			Expect(cfg.Account.BackendType).To(Equal("bk_token"))
+			Expect(cfg.Account.BkUserURL).To(BeEmpty())
 			Expect(cfg.Tenant.EnableMultiTenantMode).To(BeFalse())
 			Expect(cfg.FeatureIntegrations.EnableIndependentBCSProject).To(BeFalse())
 			Expect(cfg.BkMonitor.GatewayEndpoint).To(Equal("https://bk-monitor.example.com"))
@@ -270,6 +277,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -306,6 +315,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -351,6 +362,46 @@ asynq:
 			))
 		})
 
+		DescribeTable("requires authBaseURL only when the API gateway token service is used",
+			func(account, errMsg string) {
+				configContent := `
+bkApp:
+  code: test-app
+  secret: test-secret
+account:
+  loginURL: http://login.example.com
+` + account + `
+metrics:
+  port: 8081
+httpServer:
+  address: 127.0.0.1
+  port: 32303
+asynq:
+  redis:
+    host: localhost
+    port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
+`
+				Expect(os.WriteFile(configFile, []byte(configContent), 0o644)).To(Succeed())
+
+				cfg, err := config.Load(ctx, configFile)
+
+				if errMsg == "" {
+					Expect(err).NotTo(HaveOccurred())
+					Expect(cfg.Account.UseSSMTokenService()).To(BeTrue())
+					return
+				}
+				Expect(err).To(MatchError(ContainSubstring(errMsg)))
+			},
+			Entry("bk_token with ssmBaseURL",
+				"  backendType: bk_token\n  ssmBaseURL: http://bkssm.example.com", ""),
+			Entry("bk_token without ssmBaseURL",
+				"  backendType: bk_token", "account.authBaseURL is required"),
+			Entry("bk_ticket ignores ssmBaseURL",
+				"  backendType: bk_ticket\n  ssmBaseURL: http://bkssm.example.com", "account.authBaseURL is required"),
+		)
+
 		It("should successfully load config without bkMonitor section", func() {
 			// bkMonitor 段完全缺省时，config 仍能成功加载，BkMonitor 字段应为零值
 			// 该用例保护"apm 相关配置全为可选"这一契约，防止未来误加必填校验
@@ -370,6 +421,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -501,6 +554,8 @@ asynq:
   redis:
     host: localhost
     port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 			err := os.WriteFile(configFile, []byte(configContent), 0o644)
 			Expect(err).NotTo(HaveOccurred())
@@ -681,5 +736,138 @@ httpServer:
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("'Mode' failed on the 'oneof' tag"))
 		})
+
+		It("should require source providers", func() {
+			configContent := `
+bkApp:
+  code: test-app
+  secret: test-secret
+account:
+  authBaseURL: http://auth.example.com
+  loginURL: http://login.example.com
+metrics:
+  port: 8081
+httpServer:
+  address: 127.0.0.1
+  port: 32303
+`
+			Expect(os.WriteFile(configFile, []byte(configContent), 0o644)).To(Succeed())
+
+			_, err := config.Load(ctx, configFile)
+
+			Expect(err).To(MatchError(ContainSubstring("at least one source provider is required")))
+		})
+
+		Context("bcs.clusterTokenSource", func() {
+			const baseContent = `
+bkApp:
+  code: test-app
+  secret: test-secret
+account:
+  authBaseURL: http://auth.example.com
+  loginURL: http://login.example.com
+metrics:
+  port: 8081
+httpServer:
+  address: 127.0.0.1
+  port: 32303
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
+`
+
+			It("should default to platform", func() {
+				Expect(os.WriteFile(configFile, []byte(baseContent), 0o644)).To(Succeed())
+
+				cfg, err := config.Load(ctx, configFile)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(cfg.BCS.ClusterTokenSource).To(Equal(config.ClusterTokenSourcePlatform))
+				Expect(cfg.BCS.UseWorkspaceClusterTokens()).To(BeFalse())
+			})
+
+			It("should use workspace cluster tokens when set to workspace", func() {
+				content := baseContent + "bcs:\n  clusterTokenSource: workspace\n"
+				Expect(os.WriteFile(configFile, []byte(content), 0o644)).To(Succeed())
+
+				cfg, err := config.Load(ctx, configFile)
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(cfg.BCS.UseWorkspaceClusterTokens()).To(BeTrue())
+			})
+
+			It("should reject unknown values", func() {
+				content := baseContent + "bcs:\n  clusterTokenSource: both\n"
+				Expect(os.WriteFile(configFile, []byte(content), 0o644)).To(Succeed())
+
+				_, err := config.Load(ctx, configFile)
+
+				Expect(err).To(HaveOccurred())
+				Expect(err.Error()).To(ContainSubstring("validate BCSConfig"))
+				Expect(err.Error()).To(ContainSubstring("'ClusterTokenSource' failed on the 'oneof' tag"))
+			})
+		})
+	})
+})
+
+var _ = Describe("ValidateSourceProviders", func() {
+	gitBasic := config.SourceProviderConfig{
+		Name: "Git", Spec: config.SourceProviderSpecBareGit, Label: "Git", Enabled: true,
+	}
+	with := func(modify func(p *config.SourceProviderConfig)) config.SourceProviderConfig {
+		p := gitBasic
+		modify(&p)
+		return p
+	}
+
+	It("accepts valid source providers", func() {
+		bkciManaged := config.SourceProviderConfig{
+			Name: config.LegacySourceProviderName, Spec: config.SourceProviderSpecBkCIGit, Label: "工蜂",
+		}
+		Expect(config.ValidateSourceProviders([]config.SourceProviderConfig{gitBasic, bkciManaged})).To(Succeed())
+	})
+
+	DescribeTable("rejects invalid source providers",
+		func(providers []config.SourceProviderConfig, msg string) {
+			Expect(config.ValidateSourceProviders(providers)).To(MatchError(ContainSubstring(msg)))
+		},
+		Entry("empty", nil, "at least one source provider is required"),
+		Entry("unknown spec",
+			[]config.SourceProviderConfig{with(func(p *config.SourceProviderConfig) { p.Spec = "bare_svn" })},
+			"'Spec' failed on the 'oneof' tag"),
+		Entry("name with slash",
+			[]config.SourceProviderConfig{with(func(p *config.SourceProviderConfig) { p.Name = "a/b" })},
+			"'Name' failed on the 'excludesall' tag"),
+		Entry("missing label",
+			[]config.SourceProviderConfig{with(func(p *config.SourceProviderConfig) { p.Label = "" })},
+			"'Label' failed on the 'required' tag"),
+		Entry("duplicated name",
+			[]config.SourceProviderConfig{gitBasic, with(func(p *config.SourceProviderConfig) {
+				p.Spec = config.SourceProviderSpecBkCIGit
+			})},
+			"duplicated source provider name Git"),
+		Entry("none enabled",
+			[]config.SourceProviderConfig{with(func(p *config.SourceProviderConfig) { p.Enabled = false })},
+			"at least one enabled source provider is required"),
+	)
+})
+
+var _ = Describe("WorkspaceClusterTokensEnabled", func() {
+	It("should return false when global config is nil", func() {
+		origin := config.G
+		config.G = nil
+		DeferCleanup(func() { config.G = origin })
+
+		Expect(config.WorkspaceClusterTokensEnabled()).To(BeFalse())
+	})
+
+	It("should reflect whether global config uses workspace cluster tokens", func() {
+		origin := config.G
+		config.G = &config.Config{}
+		DeferCleanup(func() { config.G = origin })
+
+		Expect(config.WorkspaceClusterTokensEnabled()).To(BeFalse())
+
+		config.G.BCS.ClusterTokenSource = config.ClusterTokenSourceWorkspace
+		Expect(config.WorkspaceClusterTokensEnabled()).To(BeTrue())
 	})
 })

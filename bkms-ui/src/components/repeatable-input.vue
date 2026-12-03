@@ -39,7 +39,7 @@
           @update:model-value="handleItemChange(index, $event)"
         />
         <Del
-          class="ml-[8px] cursor-pointer text-[14px] text-[#979BA5] hover:text-[#4D4F56]"
+          class="ml-[8px] cursor-pointer text-[14px] bkms-text-secondary hover:bkms-text-body"
           @click="handleDel(index)"
         ></Del>
       </div>
@@ -139,6 +139,7 @@
 <style lang="postcss" scoped>
   :deep(.bk-form-item) {
     margin-bottom: 16px;
+
     .bk-form-error-tips {
       right: 28px;
     }

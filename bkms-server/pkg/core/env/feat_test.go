@@ -22,8 +22,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/bytedance/mockey"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/samber/lo"
@@ -31,11 +33,15 @@ import (
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/resname"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/trafficmanager"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars"
 	envvarhooks "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars/hooks"
@@ -120,14 +126,16 @@ var _ = Describe("FeatureEnvService", func() {
 		sourceEnv.Cluster.IsFederation = true
 		firstNamespace := fmt.Sprintf("feat-%s-1", app.ID)
 		nsInitializer.EXPECT().Initialize(
-			ctx, sourceEnv.Cluster.ClusterID, firstNamespace, expectedOwnerLabels(app, firstNamespace),
-		).Return(nil).Once()
+			ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, firstNamespace, expectedOwnerLabels(app, firstNamespace),
+		).
+			Return(nil).Once()
 
 		featEnv, err := service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
 			App:         app,
 			SourceEnv:   sourceEnv,
 			DisplayName: "  登录联调  ",
 			Creator:     "alice",
+			NsType:      bkmsenv.NsTypeIndependent,
 		})
 		Expect(err).NotTo(HaveOccurred())
 
@@ -155,14 +163,16 @@ var _ = Describe("FeatureEnvService", func() {
 		// Create another feat env and check
 		secondNamespace := fmt.Sprintf("feat-%s-2", app.ID)
 		nsInitializer.EXPECT().Initialize(
-			ctx, sourceEnv.Cluster.ClusterID, secondNamespace, expectedOwnerLabels(app, secondNamespace),
-		).Return(nil).Once()
+			ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, secondNamespace, expectedOwnerLabels(app, secondNamespace),
+		).
+			Return(nil).Once()
 		nextEnv, err := service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
 			App:         app,
 			SourceEnv:   sourceEnv,
 			DisplayName: "第二个",
 			Creator:     "alice",
 			CopyEnvVars: false,
+			NsType:      bkmsenv.NsTypeIndependent,
 		})
 		Expect(err).NotTo(HaveOccurred())
 		secondVars, err := envvars.List(
@@ -209,11 +219,12 @@ var _ = Describe("FeatureEnvService", func() {
 		}
 		namespace := fmt.Sprintf("feat-%s-1", app.ID)
 		nsInitializer.EXPECT().Initialize(
-			ctx, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
+			ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
 		).Return(nil).Once()
 
 		featureEnv, err := service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
 			App: app, SourceEnv: sourceEnv, DisplayName: "copy variables", CopyEnvVars: true,
+			NsType: bkmsenv.NsTypeIndependent,
 		})
 		Expect(err).NotTo(HaveOccurred())
 		copied, err := envvars.List(
@@ -280,6 +291,7 @@ var _ = Describe("FeatureEnvService", func() {
 
 		_, err = service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
 			App: app, SourceEnv: sourceEnv, DisplayName: "partial copy failure", CopyEnvVars: true,
+			NsType: bkmsenv.NsTypeIndependent,
 		})
 		Expect(err).To(MatchError(envvars.ErrScopedEnvVarKeyConflict))
 		_, err = envStore.Get(ctx, model.ByName(app.WorkspaceID, namespace))
@@ -325,6 +337,7 @@ var _ = Describe("FeatureEnvService", func() {
 
 		_, err = service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
 			App: app, SourceEnv: sourceEnv, DisplayName: "cleanup failure", CopyEnvVars: true,
+			NsType: bkmsenv.NsTypeIndependent,
 		})
 		Expect(err).To(MatchError(ContainSubstring("cleanup failed")))
 		Expect(errors.Is(err, cleanupErr)).To(BeTrue())
@@ -357,7 +370,7 @@ var _ = Describe("FeatureEnvService", func() {
 		namespace := fmt.Sprintf("feat-%s-1", app.ID)
 		initErr := errors.New("namespace initialization failed")
 		nsInitializer.EXPECT().Initialize(
-			ctx, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
+			ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
 		).Return(initErr).Once()
 
 		featEnv, err := service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
@@ -366,6 +379,7 @@ var _ = Describe("FeatureEnvService", func() {
 			DisplayName: "登录联调",
 			Creator:     "alice",
 			CopyEnvVars: true,
+			NsType:      bkmsenv.NsTypeIndependent,
 		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(featEnv.Name).To(Equal(namespace))
@@ -404,6 +418,7 @@ var _ = Describe("FeatureEnvService", func() {
 			SourceEnv:   sourceEnv,
 			DisplayName: "联调",
 			Creator:     "alice",
+			NsType:      bkmsenv.NsTypeIndependent,
 		})
 		Expect(bkmsenv.IsErrEnvClusterNamespaceOccupied(err)).To(BeTrue())
 
@@ -429,6 +444,7 @@ var _ = Describe("FeatureEnvService", func() {
 			App:         app,
 			SourceEnv:   sourceEnv,
 			DisplayName: "hidden source",
+			NsType:      bkmsenv.NsTypeIndependent,
 		})
 		Expect(errors.Is(err, bkmsenv.ErrInvalidFeatureEnvInput)).To(BeTrue())
 		Expect(err).To(MatchError(ContainSubstring(sourceEnv.Name)))
@@ -448,6 +464,7 @@ var _ = Describe("FeatureEnvService", func() {
 			App:         app,
 			SourceEnv:   sourceEnv,
 			DisplayName: "联调",
+			NsType:      bkmsenv.NsTypeIndependent,
 		})
 		Expect(err).To(MatchError(ContainSubstring("SourceEnv must be a standard environment")))
 	})
@@ -460,6 +477,7 @@ var _ = Describe("FeatureEnvService", func() {
 			App:         app,
 			SourceEnv:   sourceEnv,
 			DisplayName: "联调",
+			NsType:      bkmsenv.NsTypeIndependent,
 		})
 		Expect(err).To(MatchError(ContainSubstring("SourceEnv must belong to the same workspace as app")))
 
@@ -468,8 +486,162 @@ var _ = Describe("FeatureEnvService", func() {
 			App:         app,
 			SourceEnv:   sourceEnv,
 			DisplayName: "   ",
+			NsType:      bkmsenv.NsTypeIndependent,
 		})
 		Expect(err).To(MatchError(ContainSubstring("DisplayName must not be blank")))
+	})
+
+	Describe("when clusters are registered in workspace", func() {
+		var (
+			app       *bkmsapp.Application
+			sourceEnv *model.Environment
+		)
+
+		BeforeEach(func() {
+			origin := config.G.BCS.ClusterTokenSource
+			config.G.BCS.ClusterTokenSource = config.ClusterTokenSourceWorkspace
+			DeferCleanup(func() { config.G.BCS.ClusterTokenSource = origin })
+
+			app = dbfactory.Application(ctx, appStore)
+			sourceEnv = dbfactory.Env(ctx, envSvc, app.WorkspaceID)
+			app.VisibleEnvNames = []string{sourceEnv.Name}
+		})
+
+		registerSourceCluster := func(isShared bool) {
+			wcStore := testutil.NewStore(GinkgoT(), cluster.WorkspaceClusterMeta)
+			Expect(wcStore.CreateMany(ctx, []*cluster.WorkspaceCluster{{
+				WorkspaceID: app.WorkspaceID,
+				ClusterID:   sourceEnv.Cluster.ClusterID,
+				IsShared:    isShared,
+				TokenID:     "token-id",
+			}})).To(Succeed())
+		}
+
+		createWithNsType := func(nsType bkmsenv.NsType) (*model.Environment, error) {
+			return service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
+				App: app, SourceEnv: sourceEnv, DisplayName: "联调", NsType: nsType,
+			})
+		}
+
+		It("rejects independent namespaces on a shared cluster", func() {
+			registerSourceCluster(true)
+
+			_, err := createWithNsType(bkmsenv.NsTypeIndependent)
+			Expect(errors.Is(err, bkmsenv.ErrInvalidFeatureEnvInput)).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring("nsType must be shared")))
+		})
+
+		It("allows sharing the source namespace on a shared cluster", func() {
+			registerSourceCluster(true)
+
+			featEnv, err := createWithNsType(bkmsenv.NsTypeShared)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(featEnv.SharesNamespace()).To(BeTrue())
+		})
+
+		It("allows independent namespaces on a non-shared cluster", func() {
+			registerSourceCluster(false)
+			namespace := fmt.Sprintf("feat-%s-1", app.ID)
+			nsInitializer.EXPECT().Initialize(
+				ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
+			).Return(nil).Once()
+
+			_, err := createWithNsType(bkmsenv.NsTypeIndependent)
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("rejects independent namespaces when the source cluster is not registered", func() {
+			_, err := createWithNsType(bkmsenv.NsTypeIndependent)
+			Expect(errors.Is(err, bkmsenv.ErrInvalidFeatureEnvInput)).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring(cluster.ErrClusterNotRegistered.Error())))
+		})
+	})
+
+	Describe("sharing the source namespace", func() {
+		var (
+			app       *bkmsapp.Application
+			sourceEnv *model.Environment
+		)
+
+		BeforeEach(func() {
+			app = dbfactory.Application(ctx, appStore)
+			sourceEnv = dbfactory.Env(ctx, envSvc, app.WorkspaceID)
+		})
+
+		createShared := func() (*model.Environment, error) {
+			return service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
+				App: app, SourceEnv: sourceEnv, DisplayName: "shared", Creator: "alice", NsType: bkmsenv.NsTypeShared,
+			})
+		}
+
+		It("reuses the source namespace with a resource prefix and skips namespace initialization", func() {
+			featEnv, err := createShared()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(featEnv.NsSharing.ResPrefix).To(MatchRegexp(`^f[a-z0-9]{4}$`))
+
+			expectedEnv := deriveFeatureEnv(sourceEnv, model.Environment{
+				ID:          featEnv.ID,
+				Name:        fmt.Sprintf("feat-%s-1", app.ID),
+				DisplayName: "shared",
+				OwnerAppID:  app.ID,
+				Creator:     "alice",
+			})
+			expectedEnv.Cluster.Namespace = sourceEnv.Cluster.Namespace
+			expectedEnv.NsSharing = featEnv.NsSharing
+			storedEnv, err := envStore.GetByID(ctx, featEnv.ID)
+			Expect(err).NotTo(HaveOccurred())
+			expectEnvironmentsEqual(storedEnv, expectedEnv)
+			// nsInitializer 没有设置期望，被调用时 mock 会直接失败
+		})
+
+		It("regenerates the resource prefix when it collides with another feature env", func() {
+			mockey.PatchConvey("resource-prefix-collision", GinkgoT(), func() {
+				mockey.Mock(resname.GenEnvPrefix).Return(
+					mockey.Sequence("fab12", nil).Times(2).Then("fcd34", nil),
+				).Build()
+
+				first, err := createShared()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(first.NsSharing.ResPrefix).To(Equal("fab12"))
+				second, err := createShared()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(second.NsSharing.ResPrefix).To(Equal("fcd34"))
+				Expect(second.Cluster.Namespace).To(Equal(first.Cluster.Namespace))
+			})
+		})
+
+		It("skips resource prefixes equal to a traffic lane name of the source env", func() {
+			mockey.PatchConvey("resource-prefix-lane-conflict", GinkgoT(), func() {
+				mockey.Mock((*trafficmanager.StubTrafficManager).ListTrafficLanes).Return(
+					[]*trafficmanager.TrafficLane{{LaneName: "fab12"}}, nil,
+				).Build()
+				mockey.Mock(resname.GenEnvPrefix).Return(
+					mockey.Sequence("fab12", nil).Then("fcd34", nil),
+				).Build()
+
+				featEnv, err := createShared()
+				Expect(err).NotTo(HaveOccurred())
+				Expect(featEnv.NsSharing.ResPrefix).To(Equal("fcd34"))
+			})
+		})
+
+		It("rejects an app name too long for prefixed resource names", func() {
+			app.Name = strings.Repeat("a", 42)
+			_, err := createShared()
+			Expect(errors.Is(err, bkmsenv.ErrInvalidFeatureEnvInput)).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring("too long to share namespace")))
+
+			featureEnvs, err := envStore.List(ctx, model.FeatEnvsOf(app.ID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(featureEnvs).To(BeEmpty())
+		})
+
+		It("rejects a source env without a namespace", func() {
+			sourceEnv.Cluster.Namespace = ""
+			_, err := createShared()
+			Expect(errors.Is(err, bkmsenv.ErrInvalidFeatureEnvInput)).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring("has no cluster namespace to share")))
+		})
 	})
 
 	It("reports required fields using their input field names", func() {
@@ -478,7 +650,18 @@ var _ = Describe("FeatureEnvService", func() {
 		Expect(err).To(MatchError(And(
 			ContainSubstring("App is required"),
 			ContainSubstring("SourceEnv is required"),
+			ContainSubstring("NsType is required"),
 		)))
+	})
+
+	It("rejects an unsupported namespace type", func() {
+		app := dbfactory.Application(ctx, appStore)
+		sourceEnv := dbfactory.Env(ctx, envSvc, app.WorkspaceID)
+		_, err := service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
+			App: app, SourceEnv: sourceEnv, DisplayName: "invalid", Creator: "alice", NsType: "unknown",
+		})
+		Expect(errors.Is(err, bkmsenv.ErrInvalidFeatureEnvInput)).To(BeTrue())
+		Expect(err).To(MatchError(ContainSubstring("NsType is not a supported value")))
 	})
 })
 

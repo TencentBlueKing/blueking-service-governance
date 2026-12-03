@@ -84,7 +84,7 @@
       >
         <template #trigger>
           <div
-            class="flex items-center justify-between bg-[#F0F1F5] overflow-hidden group text-[#4D4F56] h-full text-[14px] cursor-pointer rounded-[2px] hover:bg-[#EAEBF0]"
+            class="flex items-center justify-between bg-bkms-neutral-6 overflow-hidden group pr-[8px] bkms-text-body h-full text-[14px] cursor-pointer rounded-bkms-base hover:bg-bkms-neutral-5"
           >
             <div class="flex items-center min-w-[43px] overflow-hidden">
               <TypeIcon
@@ -98,24 +98,19 @@
             </div>
             <AngleDownFill
               :class="[
-                'mr-[5px] shrink-0 text-[#C4C6CC] group-hover:text-[#979BA5]',
-                { 'rotate-180': isSpacePopoverShow },
+                'shrink-0 text-bkms-navy-5 group-hover:bkms-text-secondary',
+                // AngleDownFill 路径实际朝上；关闭时旋 180 才朝下，与空间选择器一致
+                isSpacePopoverShow ? '' : 'rotate-180',
               ]"
             />
           </div>
         </template>
         <template #extension>
-          <Button
-            class="w-full flex items-center justify-center gap-[5px] text-[14px]"
-            text
-            @click="goCreateApplication"
-          >
-            <Plus
-              height="20px"
-              width="20px"
-            />
-            <span>{{ $t('创建应用') }}</span>
-          </Button>
+          <SelectBottomAction>
+            <SelectBottomActionItem @click="goCreateApplication">
+              <template #create>{{ $t('创建应用') }}</template>
+            </SelectBottomActionItem>
+          </SelectBottomAction>
         </template>
         <Loading
           v-if="applicationListLoading"
@@ -152,7 +147,7 @@
   import { computed, onMounted, ref, watch, watchEffect } from 'vue';
 
   import { Alert, Button, Loading, Select } from 'bkui-vue';
-  import { AngleDownFill, Plus } from 'bkui-vue/lib/icon';
+  import { AngleDownFill } from 'bkui-vue/lib/icon';
   import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
   import { AppService } from '~/api/modules/v1/app';
   import { isAppModelAppType } from '~/composables/app-type';
@@ -481,11 +476,11 @@
 
   :global(.application-selector-popover.bk-popover.bk-pop2-content.bk-select-popover) {
     overflow: hidden;
-    border-radius: 6px;
+    border-radius: var(--bkms-radius-base);
   }
 
   .application-selector-option {
     height: 36px;
-    font-size: 14px;
+    font-size: 12px;
   }
 </style>

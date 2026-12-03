@@ -19,9 +19,9 @@
 <template>
   <div class="flex h-full min-h-0 flex-col">
     <div
-      class="flex h-[52px] flex-shrink-0 items-center justify-between bg-white px-[24px] shadow-[0_3px_4px_0_#0000000a]"
+      class="flex h-[52px] flex-shrink-0 items-center justify-between bkms-bg-card px-[24px] shadow-[0_3px_4px_0_var(--bkms-shadow-header)]"
     >
-      <div class="text-[16px] text-[#313238]">{{ $t('仪表盘') }}</div>
+      <div class="text-[16px] bkms-text-title">{{ $t('仪表盘') }}</div>
       <Button
         text
         theme="primary"
@@ -37,38 +37,41 @@
       class="flex min-h-0 flex-1 flex-col"
     >
       <!-- 未配置任何仪表盘时的空态引导 -->
-      <Exception
+      <div
         v-if="!dashboards.length"
-        class="large-exception"
-        scene="part"
-        type="empty"
+        class="grid min-h-0 flex-1 grid-rows-[3fr_auto_7fr] justify-items-center"
       >
-        <template #type>
-          <img src="/empty.svg" />
-        </template>
-        <template #description>
-          <div class="text-[24px] text-[#313238]">{{ $t('暂未配置仪表盘') }}</div>
-          <DashboardSetupGuide class="mt-[16px] inline-block text-left" />
-        </template>
-        <Button
-          theme="primary"
-          @click="configVisible = true"
+        <BkmsException
+          class="large-exception row-start-2"
+          scene="part"
+          type="empty"
         >
-          {{ $t('配置仪表盘') }}
-        </Button>
-      </Exception>
+          <template #description>
+            <div class="text-[24px] bkms-text-title">{{ $t('暂未配置仪表盘') }}</div>
+            <DashboardSetupGuide class="mt-[16px] inline-block text-left" />
+          </template>
+          <Button
+            theme="primary"
+            @click="configVisible = true"
+          >
+            {{ $t('配置仪表盘') }}
+          </Button>
+        </BkmsException>
+      </div>
 
       <!-- 已配置：顶部切换仪表盘，下方 iframe 嵌入展示 -->
       <div
         v-else
         class="flex min-h-0 flex-1 flex-col px-[24px] py-[20px]"
       >
-        <FlexRow class="mb-[16px] flex-shrink-0 bg-[#EAEBF0] px-[12px] py-[8px] shadow-[0_2px_4px_0_#0000001a]">
+        <FlexRow
+          class="mb-[16px] flex-shrink-0 bkms-filter-bar px-[12px] py-[8px] shadow-[0_2px_4px_0_var(--bkms-shadow-hover)]"
+        >
           <template #left>
             <Select
               ref="dashboardSelectRef"
               v-model="selectedDashboardUid"
-              class="w-[280px] bg-white"
+              class="w-[280px]"
               :clearable="false"
               filterable
               :placeholder="$t('请选择仪表盘')"
@@ -80,32 +83,24 @@
                 :value="item.uid"
               />
               <template #extension>
-                <Button
-                  class="w-full"
-                  text
-                  theme="primary"
-                  @click="handleCreateDashboardFromSelect"
-                >
-                  <Plus
-                    class="mr-[4px]"
-                    :height="18"
-                    :width="18"
-                  />
-                  {{ $t('添加仪表盘') }}
-                </Button>
+                <SelectBottomAction>
+                  <SelectBottomActionItem @click="handleCreateDashboardFromSelect">
+                    <template #create>{{ $t('添加仪表盘') }}</template>
+                  </SelectBottomActionItem>
+                </SelectBottomAction>
               </template>
             </Select>
           </template>
           <template #right>
             <i
-              class="bkms-icon bkms-icon-full-screen cursor-pointer rounded-[4px] bg-[#fafbfd] p-[4px] text-[16px] hover:text-[#3A84FF]"
+              class="bkms-icon bkms-icon-full-screen cursor-pointer rounded-bkms-base bkms-bg-subtle p-[4px] text-[16px] hover:bkms-text-brand"
               @click="handleFullScreen"
             ></i>
           </template>
         </FlexRow>
         <div
           ref="iframeContainerRef"
-          class="min-h-0 flex-1 bg-white"
+          class="min-h-0 flex-1 bkms-bg-card"
         >
           <GrafanaDashboardIframe
             v-if="selectedDashboard?.url"
@@ -126,8 +121,7 @@
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue';
 
-  import { Button, Exception, Select } from 'bkui-vue';
-  import { Plus } from 'bkui-vue/lib/icon';
+  import { Button, Select } from 'bkui-vue';
   import { useRoute, useRouter } from 'vue-router';
   import FlexRow from '~/components/flex-row.vue';
   import GrafanaDashboardIframe from '~/components/grafana-dashboard-iframe.vue';

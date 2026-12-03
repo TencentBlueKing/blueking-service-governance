@@ -136,16 +136,18 @@ platformAccount:
 | --- | --- | --- | --- | --- |
 | 创建或绑定蓝盾项目 | `bkintegrations/bkci/manager.go` `createProject`、`createBKCIProject` | 创建空间 | 本人 | 保持 |
 | 创建空间时的初始流水线 | `core/workspace/dependency.go` `EnsureBkSystems` 调用 `PipelineManager.Initialize`，未调用 `WithCaller` | 创建空间 | 本人 | 保持：虚拟账号此时还没入组 |
-| 内置流水线缺失时创建、模板版本落后时升级 | `bkintegrations/bkci/manager.go` `PipelineManager`（`WithCaller` / `callerOf`），由 `build/image/build.go`、`build/chart/build.go` 调用 | 镜像构建（手动构建、构建并部署）、创建 Chart 版本 | 虚拟账号 | 已改 |
+| 内置流水线缺失时创建，模板版本落后或关联的构建机变化时同步 | `bkintegrations/bkci/manager.go` `PipelineManager`（`WithCaller` / `callerOf`），由 `build/image/build.go`、`build/chart/build.go` 调用 | 镜像构建（手动构建、构建并部署）、创建 Chart 版本 | 虚拟账号 | 已改 |
 | 登记自定义流水线 | `build/image/build.go` `ExecuteBKCIPipelineBuild`（`SourceTypePipeline` 分支，本地没有记录时调用） | 用自定义流水线构建 | 本人 | 保持，见第六节 |
 | 触发镜像构建 | `build/image/build.go` `ExecuteBKCIPipelineBuild` | 手动构建；构建并部署（tRPC、TAF、bkmsapp） | 内置流水线用虚拟账号，自定义流水线用本人 | 已改 |
 | 触发 Chart 构建 | `build/chart/build.go` `execute` | 创建 Chart 版本 | 虚拟账号 | 已改 |
-| 关联代码库 | `bkintegrations/bkci/manager.go` `createRepository`（按空间加别名，本地没有记录时才调用），由 `bkci.EnsureWorkspaceRepositories`、`build/image/build.go`、`build/chart/build.go` 调用 | 创建应用（带构建配置）、修改构建配置、修改 Helm 配置；镜像构建、创建 Chart 版本时兜底 | 本人 | 保持，见第六节 |
+| 关联代码库 | `bkintegrations/bkci/repository.go` `RepositoryManager`（按空间加别名，本地没有记录时才调用；账密代码库同时创建或更新蓝盾凭证），由 `core/coderepo` 的 `SaveAll`、`EnsureBkCIRepository` 调用 | 创建应用（带构建配置）、修改构建配置、修改 Helm 配置；镜像构建、创建 Chart 版本时兜底 | 本人 | 保持，见第六节、第 7.7 节 |
 | 构建状态轮询 | `server/taskqtask/buildpoll/poll.go`、`server/taskqtask/chartbuildpoll/poll.go` `runTick` | 后台任务：镜像构建、Chart 构建提交后轮询 | 虚拟账号；未启用时为触发者，见第五节 | 已改 |
 | 镜像构建日志 | `build/build/handler/build_log.go` `prepareBuildLogDeps` | 查看构建日志（检查查看应用） | 虚拟账号 | 已改 |
 | Chart 构建日志 | `build/chart/handler/build_log.go` `prepareBuildLogDeps` | 同上 | 虚拟账号 | 已改 |
 | 构建触发专用流水线 | `bkintegrations/bkci/trigger_pipeline.go` `Ensure`、`Cleanup` | 目前没有调用方，为构建触发预留 | 虚拟账号 | 已改 |
-| 代码库分支、标签 | `bkintegrations/handler/bkci.go` `ListBkCIRepositoryBranches`、`ListBkCIRepositoryTags` | 选择代码分支或标签：构建、快速部署、实例全量更新、创建 Chart 版本 | 本人 | 第二阶段：同时补上"查看空间"检查。原接口不检查任何权限，改用虚拟账号前必须先补 |
+| 构建机候选列表、关联状态、关联 | `bkintegrations/bkci/build_node.go` `BuildNodeManager` 的 `ListCandidates`、`Get`、`Bind` | 空间设置中查看、关联或更换构建机（查看、关联分别检查查看、编辑空间） | 本人 | 保持：关联时用本人查询构建机，确认本人在蓝盾有使用权限。蓝盾按 Agent ID 调度时不再检查用户，这是唯一的检查 |
+| 构建机变化后同步流水线 | `bkintegrations/bkci/manager.go` `SyncBuildAgent`（同步触发专用流水线时也用同一个客户端） | 后台任务：关联或解除构建机后同步内置流水线 | 本人（关联人） | 保持：与关联一致 |
+| 代码库分支、标签 | `bkintegrations/handler/bkci.go` `ListBkCIRepositoryBranches`、`ListBkCIRepositoryTags`，经 `core/coderepo` `ListRefs` 调用 `infras/sourcectl/controllers/bkci_git.go`（账密代码库直接用保存的凭证访问仓库，不调用蓝盾） | 选择代码分支或标签：构建、快速部署、实例全量更新、创建 Chart 版本 | 本人 | 第二阶段：同时补上"查看空间"检查。原接口不检查任何权限，改用虚拟账号前必须先补 |
 | OAuth 授权地址 | `bkintegrations/handler/bkci.go` `GetBkCIOAuthUrl` | 选择代码库时检查 Git OAuth 授权 | 本人 | 保持：OAuth 只能是本人 |
 | OAuth 代码库列表 | `bkintegrations/handler/bkci.go` `ListBkCIOAuthGitProjects` | 前端未调用，前端直接请求蓝盾，见第 4.5 节 | 本人 | 保持：OAuth 只能是本人 |
 | 流水线详情、变量 | `bkintegrations/handler/bkci.go` `GetBkCIPipeline`、`GetBkCIPipelineVariables` | 配置自定义流水线构建、执行自定义流水线 | 本人 | 保持：与自定义流水线由本人执行一致 |
@@ -181,6 +183,7 @@ BKMS 中 BSCP 有两种用法，身份不同：
 | 实例事件 | `workload/instance/handler/event.go` `ListEvents` | 查看实例事件（检查查看应用） | 虚拟账号；集群、命名空间取自部署记录 | 已改 |
 | 拓扑节点事件 | `workload/topology/service.go` `ListNodeEvents` | 查看拓扑节点事件（检查应用环境） | 虚拟账号；项目编码取自环境记录 | 已改 |
 | 部署总览中的集群名称 | `deploy/overview/cluster_names.go` `queryClusterNames` | 查看应用部署总览 | 应用凭证 + 虚拟账号用户名 | 已改；取不到时只是不显示集群名称 |
+| 空间可接入的集群 | `core/workspace/cluster/bcs_clusters.go` `listProjectClusters` | 空间设置中查看可接入的集群、接入集群（分别检查查看、编辑空间） | 应用凭证 + 虚拟账号用户名；项目取自空间记录 | 已改 |
 | 可安装集群插件的集群 | `core/env/clusteraddon/cluster.go` `ListClusters`、`GetCluster` | 空间级集群插件的查看、安装、删除（先检查空间权限） | 应用凭证 + 虚拟账号用户名；项目取自空间记录，集群须属于该项目 | 已改 |
 | Web 终端 | `workload/instance/handler/webconsole.go` `CreateAppInstanceWebConsole` | 打开实例终端 | 应用凭证 + 本人用户名 | 保持：终端服务只检查应用白名单，用户名仅用于记录 |
 | 授权项目列表 | `bkintegrations/handler/bcs.go` `ListBCSAuthorizedProjects` | 创建空间、创建或编辑环境时选择容器项目 | 应用凭证 + 本人用户名 | 保持：BKMS 侧没有资源检查，必须按本人查 |
@@ -232,6 +235,7 @@ BKMS 中 BSCP 有两种用法，身份不同：
 | 部署、预览时读取 BSCP 配置 | 配置文件引用的服务由用户自己带入，权限由用户在 BSCP 上自行管理，平台不代为授权，因此用本人读取 | 部署、预览的人需要本人有该服务的查看权限，自动部署取决于触发构建的人；没有权限时需要本人到 BSCP 申请。与引入虚拟账号前一致 |
 | 在 BSCP 上修改、发布配置管理扩展的配置 | 绑定环境时只给内置角色授予这些服务的 BSCP 权限，自定义角色不授予 | 自定义角色的成员需要本人到 BSCP 申请。如果配置文件引用的正是这些服务，部署时同样需要本人申请查看权限 |
 | 开发模式 | 预检把本人的 BCS token 交给 CLI，重启也用这个 token 直连集群 | 需要本人有 BCS 权限 |
+| 管理构建机 | 关联构建机必须用本人确认在蓝盾有该构建机的使用权限，见第 4.1 节 | 需要本人在蓝盾有项目和构建机权限，自定义角色的成员即使能编辑空间也无法管理构建机 |
 | 外部系统审计 | 外部系统只能看到虚拟账号 | 区分不出是哪个空间、哪个人操作，需要依靠 BKMS 的操作记录追溯 |
 | 虚拟账号 token | 单点依赖 | token 过期或被吊销后，构建、事件等功能全部失败；需要明确有效期和续期方式 |
 
@@ -279,6 +283,15 @@ BKMS 中 BSCP 有两种用法，身份不同：
 
 届时需要决定使用虚拟账号还是触发策略的创建人。
 
+### 7.7 账密代码库登记（待定）
+
+账密代码库用保存的 Git 账号密码访问仓库，登记到蓝盾时不需要调用者的 Git OAuth，只需要调用者在蓝盾项目中有创建凭证、代码库的权限。目前沿用本人：
+
+- 内置角色中只有管理员模板包含蓝盾凭证的创建、编辑权限，其他角色和自定义角色的成员首次保存账密代码库可能失败；
+- 改用虚拟账号时，同一别名的凭证会被后保存的人覆盖，覆盖不再受本人蓝盾权限限制，需要先确认 BKMS 侧的检查是否足够。
+
+自定义角色上线前需要决定。
+
 ---
 
 ## 八、新增外部调用时的约定
@@ -308,4 +321,5 @@ BKMS 中 BSCP 有两种用法，身份不同：
 
 - 虚拟账号的 `access_token` 能否通过各系统网关，有效期和续期方式；
 - 用一个没有任何外部权限的账号，走一遍构建（内置流水线）、构建日志、实例事件、拓扑节点事件、部署总览中的集群名称；
-- `grant_platform_account` 在存量空间上的执行结果。
+- `grant_platform_account` 在存量空间上的执行结果；
+- 关联了构建机的空间，由虚拟账号更新内置流水线并触发构建，能否正常调度到该构建机。按 bk-ci 源码，按 Agent ID 调度时只按项目查找构建机，不检查用户，但未实测。

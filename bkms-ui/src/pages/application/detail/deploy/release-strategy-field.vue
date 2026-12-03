@@ -25,27 +25,47 @@
     :label="$t('发布方式')"
     required
   >
-    <Button.ButtonGroup class="flex items-center">
-      <Button
-        class="flex-1"
-        :selected="releaseMode === 'all'"
-        @click="emit('update:releaseMode', 'all')"
+    <Radio.Group
+      :aria-label="$t('发布方式')"
+      class="release-mode-group w-full flex-col gap-[12px]"
+      :model-value="releaseMode"
+      role="radiogroup"
+      type="card"
+      @keydown="handleReleaseModeKeydown"
+      @update:model-value="emit('update:releaseMode', $event)"
+    >
+      <Radio
+        class="release-mode-option"
+        :label="RELEASE_MODE.ALL"
+        tabindex="-1"
       >
-        {{ $t('一次更新全部实例') }}
-      </Button>
-      <Button
+        <span class="font-semibold">{{ $t('单批发布') }}</span>
+        <span class="release-mode-description">{{ $t('中途不暂停，适合日常发布') }}</span>
+      </Radio>
+      <Radio
         v-bk-tooltips="{
           content: disabledReason,
           disabled: !disabledReason,
         }"
-        class="flex-1"
+        class="release-mode-option"
         :disabled="!!disabledReason"
-        :selected="releaseMode === RELEASE_MODE.CANARY"
-        @click="emit('update:releaseMode', 'canary')"
+        :label="RELEASE_MODE.CANARY"
+        tabindex="-1"
       >
-        {{ $t('按策略分批更新') }}
-      </Button>
-    </Button.ButtonGroup>
+        <span class="font-semibold">{{ $t('分批发布') }}</span>
+        <span class="release-mode-description">
+          {{ $t('按发布策略分批更新，每批完成后可暂停确认，适合需要先小范围验证的发布') }}
+        </span>
+      </Radio>
+    </Radio.Group>
+    <!-- 锁定策略已删除 / 被修改时分批不可用：直接把原因显示出来，不依赖 hover tooltip -->
+    <Alert
+      v-if="unavailableHint"
+      class="mt-[8px] leading-[20px]"
+      theme="warning"
+    >
+      {{ unavailableHint }}
+    </Alert>
   </Form.FormItem>
 
   <Form.FormItem
@@ -56,10 +76,19 @@
     :rules="releaseStrategyRules"
   >
     <div class="w-full">
+      <!-- 存在未结束的分批发布：说明为何不能更换策略，避免用户以为下拉坏了 -->
+      <Alert
+        v-if="lockedHint"
+        class="mb-[8px] leading-[20px]"
+        theme="info"
+      >
+        {{ lockedHint }}
+      </Alert>
       <div class="flex items-center gap-[8px]">
         <Select
           ref="strategySelectRef"
           class="flex-1"
+          :disabled="strategyLocked"
           filterable
           :list="options"
           :loading="loading"
@@ -73,27 +102,21 @@
               <span class="truncate">{{ item.label }}</span>
               <span
                 v-if="item.isBuiltin"
-                class="shrink-0 rounded-[2px] bg-[#F0F1F5] px-[6px] text-[10px] leading-[16px] text-[#4D4F56]"
+                class="shrink-0 rounded-bkms-tag bg-bkms-neutral-6 px-[6px] text-[10px] leading-[16px] text-bkms-neutral-2"
               >
                 {{ $t('平台内置') }}
               </span>
             </span>
           </template>
-          <template #extension>
-            <div
-              class="flex w-full items-center gap-[8px] justify-center cursor-pointer"
-              @click="handleCreateStrategy"
-            >
-              <Plus
-                class="border-[1px] border-solid rounded-[50%] border-[#979BA5]"
-                fill="#979BA5"
-                height="16px"
-                width="16px"
-              />
-              <span class="text-[#4D4F56] !text-[12px]">
-                {{ $t('新建策略') }}
-              </span>
-            </div>
+          <template
+            v-if="!strategyLocked"
+            #extension
+          >
+            <SelectBottomAction>
+              <SelectBottomActionItem @click="handleCreateStrategy">
+                <template #create>{{ $t('新建策略') }}</template>
+              </SelectBottomActionItem>
+            </SelectBottomAction>
           </template>
         </Select>
         <!-- 查看已选策略详情，可克隆为空间策略；未选中策略时不可点 -->
@@ -109,7 +132,7 @@
       </div>
       <div
         v-if="hintText"
-        class="mt-[8px] text-[12px] leading-[20px] text-[#979BA5]"
+        class="mt-[8px] text-[12px] leading-[20px] text-bkms-neutral-3"
       >
         {{ hintText }}
       </div>
@@ -138,8 +161,7 @@
 <script lang="ts" setup>
   import { ref } from 'vue';
 
-  import { Button, Form, Select } from 'bkui-vue';
-  import { Plus } from 'bkui-vue/lib/icon';
+  import { Alert, Button, Form, Radio, Select } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { RELEASE_MODE } from '~/common/enums/deploy';
   import StrategySideslider from '~/pages/basic/release-strategies/components/strategy-sideslider.vue';
@@ -154,10 +176,16 @@
     existingNames: string[];
     hintText: string;
     loading: boolean;
+    /** 未结束的分批发布带来的限制说明；非空时下拉不可切换、隐藏「新建策略」入口 */
+    lockedHint: string;
     options: ReleaseStrategyOption[];
     releaseMode: ReleaseMode;
     selectedStrategy?: ReleaseStrategyOutputObj;
     strategyId: string;
+    /** 是否存在未结束的分批发布（进行中 / 已回滚）：为 true 时策略只展示当前项 */
+    strategyLocked: boolean;
+    /** 分批发布不可用原因（锁定策略已删除 / 被修改）；非空时在发布方式下方直接展示 */
+    unavailableHint: string;
   }>();
 
   const emit = defineEmits<{
@@ -187,6 +215,22 @@
     createStrategyVisible.value = true;
   }
 
+  function handleReleaseModeKeydown(event: KeyboardEvent) {
+    const directions: Record<string, number> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+    const direction = directions[event.key];
+    if (!direction || !(event.target instanceof HTMLInputElement)) return;
+
+    const group = event.currentTarget as HTMLElement;
+    const radios = Array.from(group.querySelectorAll<HTMLInputElement>('input[type="radio"]:not(:disabled)'));
+    const index = radios.indexOf(event.target);
+    if (index < 0) return;
+
+    event.preventDefault();
+    const nextRadio = radios[(index + direction + radios.length) % radios.length];
+    nextRadio.focus();
+    nextRadio.click();
+  }
+
   function handleSelectStrategy(id: string) {
     emit('update:strategyId', id);
   }
@@ -206,3 +250,52 @@
     viewStrategyVisible.value = true;
   }
 </script>
+
+<style lang="postcss" scoped>
+  .release-mode-group .release-mode-option {
+    min-height: 52px;
+    padding: 12px 16px;
+    margin-left: 0;
+    white-space: normal;
+    border: 1px solid var(--bkms-line-default);
+    border-radius: var(--bkms-radius-control);
+  }
+
+  .release-mode-option :deep(.bk-radio-input) {
+    flex-shrink: 0;
+  }
+
+  .release-mode-option :deep(.bk-radio-label) {
+    min-width: 0;
+    line-height: 20px;
+  }
+
+  .release-mode-description {
+    margin-left: 12px;
+    color: var(--bkms-text-secondary);
+  }
+
+  .release-mode-group .release-mode-option.is-checked {
+    color: var(--bkms-text-brand);
+    background: var(--bkms-bg-brand-soft);
+    border-color: var(--bkms-line-active);
+  }
+
+  .release-mode-group .release-mode-option.is-checked .release-mode-description {
+    color: var(--bkms-brand-3);
+  }
+
+  .release-mode-group .release-mode-option.is-focused {
+    border-color: var(--bkms-line-active);
+  }
+
+  .release-mode-group .release-mode-option.is-disabled {
+    color: var(--bkms-text-disabled);
+    background: var(--bkms-neutral-8);
+    border-color: var(--bkms-line-default);
+  }
+
+  .release-mode-group .release-mode-option.is-disabled .release-mode-description {
+    color: inherit;
+  }
+</style>

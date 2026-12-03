@@ -41,7 +41,11 @@ vi.mock('vue-router', async importOriginal => ({
 }));
 vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => ({}) }));
 vi.mock('~/stores/space', () => ({
-  useSpaceStore: () => ({ list: [], handleGetWorkspaceList: vi.fn() }),
+  useSpaceStore: () => ({
+    list: [],
+    spaceState: { Ready: 'Ready', Processing: 'Processing', Disabled: 'Disabled' },
+    handleGetWorkspaceList: vi.fn(),
+  }),
 }));
 vi.mock('~/stores/user', () => ({ useUserStore: () => ({ userInfo: {} }) }));
 vi.mock('bkui-vue', async importOriginal => ({
@@ -96,7 +100,7 @@ describe('首页已部署环境', () => {
     await renderHome([feature, production, development]);
 
     expect(visibleTags().map(tag => tag.textContent?.trim())).toEqual(['生产（1）', '开发（1）', '特性（1）']);
-    expect(await hoverTag('特性（1）')).toHaveClass('bg-[#E2F5F7]', 'text-[#3A9EAA]');
+    expect(await hoverTag('特性（1）')).toHaveClass('bg-bkms-cyan-6', 'text-bkms-cyan-2');
     expect(screen.getByText('功能联调')).toBeInTheDocument();
     expect(screen.queryByText('feat-demo')).not.toBeInTheDocument();
     expect(await hoverTag('开发（1）')).toHaveClass('env-tag-development');

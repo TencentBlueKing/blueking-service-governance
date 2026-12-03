@@ -17,13 +17,13 @@
 -->
 
 <template>
-  <div class="probe-view-section border border-[#EAEBF0] rounded-[8px] flex-1 min-w-0 overflow-hidden">
+  <div class="probe-view-section border bkms-line-light rounded-bkms-card flex-1 min-w-0 overflow-hidden">
     <!-- 卡片标题行 -->
-    <div class="card-header flex items-center gap-[10px] h-[32px] px-[12px] border-b border-[#EAEBF0]">
+    <div class="card-header flex items-center gap-[10px] h-[32px] px-[12px] border-b border-b-bkms-neutral-6">
       <div class="flex items-center gap-[6px]">
         <i
           v-if="modified"
-          class="w-[3px] h-[18px] bg-[#ff9c01] flex-shrink-0"
+          class="w-[3px] h-[18px] bg-bkms-warning-2 flex-shrink-0"
         ></i>
         <span class="probe-title text-[12px] font-bold">{{ label }}</span>
       </div>
@@ -34,7 +34,7 @@
         theme="dark"
       >
         <Button
-          class="!hover:text-[#3A84FF]"
+          class="!hover:bkms-text-brand"
           disabled
           text
         >
@@ -43,7 +43,7 @@
       </Popover>
       <Button
         v-else-if="showEditIcon && !disabled"
-        class="!hover:text-[#3A84FF]"
+        class="!hover:bkms-text-brand"
         text
         @click="$emit('edit')"
       >
@@ -100,17 +100,12 @@
 
       <!-- 未配置 -->
       <template v-else>
-        <Exception
+        <BkmsException
           class="large-exception"
+          img-class="h-[100px]"
           scene="part"
           type="empty"
         >
-          <template #type>
-            <img
-              class="h-[100px]"
-              src="/empty.svg"
-            />
-          </template>
           <template #description>
             <div class="empty-description">
               <span> {{ $t('尚未配置') }}</span>
@@ -143,13 +138,13 @@
               <!-- 探针描述 -->
               <div
                 v-if="description"
-                class="description p-[12px] mt-[8px] bg-[#F5F7FA] text-align-left"
+                class="description p-[12px] mt-[8px] bkms-bg-page rounded-bkms-card text-align-left"
               >
                 {{ description }}
               </div>
             </div>
           </template>
-        </Exception>
+        </BkmsException>
       </template>
     </div>
   </div>
@@ -158,7 +153,7 @@
 <script setup lang="ts">
   import { computed } from 'vue';
 
-  import { Button, Exception, Popover } from 'bkui-vue';
+  import { Button, Popover } from 'bkui-vue';
   import { EditLine } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { ProbeOutput } from '~/@types/v1/app-spec';
@@ -215,16 +210,17 @@
     width: 220px !important;
     height: 100px !important;
   }
+
   :deep(.bk-exception-part .bk-exception-description) {
     width: 100% !important;
   }
 
   .probe-view-section {
-    --probe-title-color: #4d4f56;
-    --probe-description-color: #313238;
-    --probe-header-bg: #f5f7fa;
-    --probe-detail-label-color: #979ba5;
-    --probe-detail-value-color: #313238;
+    --probe-title-color: var(--bkms-neutral-2);
+    --probe-description-color: var(--bkms-neutral-1);
+    --probe-header-bg: var(--bkms-neutral-7);
+    --probe-detail-label-color: var(--bkms-neutral-3);
+    --probe-detail-value-color: var(--bkms-neutral-1);
   }
 
   .card-header {
@@ -245,10 +241,10 @@
   .startup-probe-deemphasized {
     opacity: 0.8;
 
-    --probe-title-color: #c4c6cc;
-    --probe-description-color: #c4c6cc;
-    --probe-header-bg: #fafbfd;
-    --probe-detail-label-color: #c4c6cc;
-    --probe-detail-value-color: #c4c6cc;
+    --probe-title-color: var(--bkms-navy-5);
+    --probe-description-color: var(--bkms-navy-5);
+    --probe-header-bg: var(--bkms-neutral-8);
+    --probe-detail-label-color: var(--bkms-navy-5);
+    --probe-detail-value-color: var(--bkms-navy-5);
   }
 </style>

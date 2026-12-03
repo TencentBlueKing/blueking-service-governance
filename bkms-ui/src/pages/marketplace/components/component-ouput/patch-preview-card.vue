@@ -19,7 +19,7 @@
 <template>
   <CollapseCard>
     <template #header-left>
-      <span class="text-[14px] font-bold">{{ targetKind }}</span>
+      <span class="text-[14px] font-bold bkms-text-title">{{ targetKind }}</span>
       <Tag
         class="ml-[8px]"
         theme="info"
@@ -28,9 +28,9 @@
       </Tag>
     </template>
     <template #header-right>
-      <div class="flex items-center gap-[4px] text-[12px] text-[#4D4F56]">
+      <div class="flex items-center gap-[4px] text-[12px] bkms-text-title">
         <span
-          class="inline-block bg-[#65C389] w-[12px] h-[12px] border-[#2CAF5E] border-[1px] border-solid rounded-[4px] mr-[6px]"
+          class="inline-block bg-bkms-success-6 w-[12px] h-[12px] border border-solid border-bkms-success-4 rounded-bkms-full mr-[6px]"
         ></span>
         <span>{{ $t('工作负载 Patch 内容') }}</span>
       </div>
@@ -60,7 +60,8 @@
 </script>
 
 <style lang="postcss" scoped>
+  /* stylelint-disable-next-line selector-class-pattern */
   :deep(.monaco-diff-editor) .diffOverview {
-    background-color: #1e1e1e;
+    background-color: var(--bkms-neutral-1);
   }
 </style>

@@ -21,8 +21,8 @@
     <div class="min-w-[1366px] max-w-[1600px] w-full mt-[24px]">
       <div class="flex items-start justify-end info-panel">
         <div class="flex items-center h-[80px] w-[400px]">
-          <div class="flex-1 h-full rounded-tl-lg rounded-lg relative flex flex-col">
-            <div class="relative flex-1 flex items-center justify-around text-[#fff]">
+          <div class="flex-1 h-full rounded-bkms-card relative flex flex-col">
+            <div class="relative flex-1 flex items-center justify-around bkms-text-inverse">
               <div
                 v-for="item in enabledSpaceStatisticsList"
                 :key="item.key"
@@ -56,7 +56,7 @@
           </FlexRow>
           <Layout.table class="mt-[10px]" />
         </template>
-        <div class="rounded-lg p-[24px] bg-[#fff] shadow-md">
+        <div class="rounded-bkms-card p-[24px] bkms-bg-card shadow-md">
           <FlexRow>
             <template #left>
               <Button
@@ -76,7 +76,7 @@
                 </Tab>
                 <SearchSelect
                   v-model="searchValue"
-                  class="w-[520px] bg-[#fff] relative z-[100]"
+                  class="w-[520px] bkms-bg-card relative z-[100]"
                   :data="spaceSearchData"
                   :placeholder="
                     createPlaceholder({
@@ -122,7 +122,7 @@
                   <Button
                     v-bk-tooltips="{
                       disabled: row?.state === spaceStore.spaceState.Ready,
-                      content: $t('停用的空间无法访问'),
+                      content: workspaceAccessTip(row?.state),
                     }"
                     :disabled="row?.state !== spaceStore.spaceState.Ready"
                     text
@@ -131,7 +131,7 @@
                   >
                     {{ row.displayName }}
                   </Button>
-                  <div class="text-[#9798A5]">{{ row.id || '--' }}</div>
+                  <div class="text-bkms-navy-4">{{ row.id || '--' }}</div>
                 </div>
               </template>
             </TableColumn>
@@ -143,6 +143,17 @@
             >
               <template #default="{ row }: { row: WorkspaceInfoOutputObj }">
                 {{ row.description || '--' }}
+              </template>
+            </TableColumn>
+            <TableColumn
+              v-if="frontendFeaturesStore.enableMultiTenantMode"
+              field="tenantID"
+              :label="$t('租户 ID')"
+              :min-width="140"
+              show-overflow="tooltip"
+            >
+              <template #default="{ row }: { row: WorkspaceInfoOutputObj & { tenantID?: string } }">
+                {{ row.tenantID || '--' }}
               </template>
             </TableColumn>
             <TableColumn
@@ -192,7 +203,23 @@
               width="150"
             >
               <template #default="{ row }: { row: WorkspaceInfoOutputObj }">
-                <div class="flex">
+                <span
+                  v-if="row?.state === spaceStore.spaceState.Processing"
+                  v-bk-tooltips="{ content: $t('空间还在初始化，完成后即可进入') }"
+                  class="inline-flex items-center"
+                >
+                  <SvgIcon
+                    class="mr-[4px] shrink-0"
+                    height="14px"
+                    icon="bkms-icon-loading"
+                    width="14px"
+                  />
+                  {{ $t('初始化中') }}
+                </span>
+                <div
+                  v-else
+                  class="flex"
+                >
                   <PopConfirm
                     :confirm-text="row?.state === spaceStore.spaceState.Ready ? $t('停用') : $t('启用')"
                     :content="
@@ -226,7 +253,9 @@
               show-overflow="tooltip"
               width="110"
             >
-              <template #default="{ row }: { row: WorkspaceInfoOutputObj }">{{ row?.creator || '--' }}</template>
+              <template #default="{ row }: { row: WorkspaceInfoOutputObj }">
+                <UserDisplay :value="row.creator" />
+              </template>
             </TableColumn>
             <TableColumn
               field="updater"
@@ -234,7 +263,9 @@
               show-overflow="tooltip"
               width="110"
             >
-              <template #default="{ row }: { row: WorkspaceInfoOutputObj }">{{ row?.updater || '--' }}</template>
+              <template #default="{ row }: { row: WorkspaceInfoOutputObj }">
+                <UserDisplay :value="row.updater" />
+              </template>
             </TableColumn>
             <TableColumn
               field="updatedAt"
@@ -273,9 +304,11 @@
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
   import useDynamicsHeight from '~/composables/use-table-height';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
   import { useSpaceStore } from '~/stores/space';
 
   import TeamSpace from './team-space.vue';
+  import { useProcessingWorkspacePoll } from './use-processing-workspace-poll';
 
   import type { ISearchValue } from 'bkui-vue/lib/search-select/utils';
   import type {
@@ -286,6 +319,7 @@
   const { t } = useI18n();
   const { createPlaceholder } = useSearchPlaceholder();
   const router = useRouter();
+  const frontendFeaturesStore = useFrontendFeaturesStore();
   const spaceStore = useSpaceStore();
   const { maxHeight } = useDynamicsHeight(160, ['.bk-navigation-header', '.info-panel']);
 
@@ -327,10 +361,26 @@
   // 是否显示新建空间
   const isShowCreateSpace = ref(false);
 
-  // 空间筛选
-  const curPageData = computed<WorkspaceInfoOutputObj[]>(() =>
-    spaceStore.list.filter(item => !spaceStore.statusTab || item.state === spaceStore.statusTab),
-  );
+  // 空间筛选。「启用中」同时包含初始化中的空间，并排在前面。
+  const curPageData = computed<WorkspaceInfoOutputObj[]>(() => {
+    const { Ready, Processing } = spaceStore.spaceState;
+    const tab = spaceStore.statusTab;
+    const filtered = spaceStore.list.filter(item => {
+      if (!tab) return true;
+      if (tab === Ready) return item.state === Ready || item.state === Processing;
+      return item.state === tab;
+    });
+    if (tab !== Ready) return filtered;
+    return filtered.slice().sort((left, right) => {
+      const rank = (state?: string) => (state === Processing ? 0 : 1);
+      return rank(left.state) - rank(right.state);
+    });
+  });
+
+  function workspaceAccessTip(state?: string) {
+    if (state === spaceStore.spaceState.Processing) return t('空间还在初始化，完成后即可进入');
+    return t('停用的空间无法访问');
+  }
 
   // 启用中空间的统计数据
   const enabledSpaceStatistics = computed(() => {
@@ -377,7 +427,7 @@
   // 获取空间列表
   async function getWorkspaceList() {
     try {
-      await spaceStore.handleGetWorkspaceList({
+      await spaceStore.refreshWorkspaceList({
         keyword: debounceSearch.value,
       });
       clearErrorType();
@@ -388,6 +438,17 @@
       setTypeToError();
     }
   }
+
+  useProcessingWorkspacePoll({
+    // 轮询走独立刷新：失败时由 store 保留列表、由 poll 吞错续约，避免把表格切到错误空态。
+    reload: async () => {
+      await spaceStore.refreshWorkspaceList({
+        keyword: debounceSearch.value,
+      });
+      clearErrorType();
+      pagination.value.count = curPageData.value.length;
+    },
+  });
 
   // 切换空间
   function handleChangeSpace(row: WorkspaceInfoOutputObj, routeName = 'app') {

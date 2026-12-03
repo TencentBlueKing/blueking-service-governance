@@ -82,10 +82,8 @@
               >
                 <span>{{ value.label }}</span>
                 <span
-                  :class="[
-                    'h-[16px] leading-[16px] ml-[4px] px-[6px] rounded-[8px]',
-                    componentType === key ? 'bg-[#E1ECFF] text-[#3A84FF]' : 'bg-[#fff]',
-                  ]"
+                  class="bkms-tab-badge"
+                  :class="{ active: componentType === key }"
                 >
                   {{ value.value.length }}
                 </span>
@@ -97,7 +95,7 @@
           <div class="flex items-center justify-end gap-[8px] ml-[8px]">
             <SearchSelect
               v-model="searchValue"
-              class="w-[520px] bg-[#fff] relative z-[100]"
+              class="w-[520px] bkms-bg-card relative z-[100]"
               :data="componentSearchData"
               :placeholder="
                 createPlaceholder({
@@ -111,7 +109,7 @@
             </SearchSelect>
             <Radio.Group
               v-model="viewMode"
-              class="square-radio-button"
+              class="bkms-tab-icon"
               type="capsule"
             >
               <Radio.Button
@@ -150,20 +148,13 @@
               @clear="searchValue = []"
               @refresh="fetchComponentList"
             >
-              <template #type>
-                <img
-                  :height="200"
-                  src="/empty.svg"
-                  :width="440"
-                />
-              </template>
             </TableException>
           </template>
         </SpaceComCardGrid>
         <!-- 列表模式 -->
         <Table
           v-else-if="viewMode === 'list'"
-          ref="ComponentTableRef"
+          ref="componentTableRef"
           auto-resize
           :data="ProcessedData[componentType].value"
           :filter-config="{ remote: true }"
@@ -201,6 +192,14 @@
             :label="t('使用范围')"
             width="150"
           >
+            <template #header>
+              <CustomFilter
+                field="scopeType"
+                :filters="filterOptions.scopeType"
+                :label="t('使用范围')"
+                :table-ref="componentTableRef"
+              />
+            </template>
             <template #default="{ row }">
               <CustomTag :theme="row.scopeType === 'global' ? 'success' : 'default'">
                 {{ row.scopeType === 'global' ? $t('所有空间可见') : t('仅本空间可见') }}
@@ -231,7 +230,10 @@
             width="150"
           >
             <template #default="{ row }">
-              {{ row.updater || '--' }}
+              <UserDisplay
+                :plain="row.isBuiltin"
+                :value="row.updater"
+              />
             </template>
           </TableColumn>
           <TableColumn
@@ -325,6 +327,7 @@
   import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { ApiServerService } from '~/api/modules/bkmsserver';
+  import CustomFilter from '~/components/custom-filter.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
   import { useTableSearchSelect } from '~/composables/use-search';
@@ -360,7 +363,7 @@
   });
 
   // ref
-  const ComponentTableRef = ref();
+  const componentTableRef = ref();
   const componentManagementRef = ref();
   const marketplaceTableContentRef = ref<HTMLElement>();
 
@@ -396,7 +399,7 @@
     componentList,
     componentSearchData,
     {
-      tableRef: ComponentTableRef,
+      tableRef: componentTableRef,
     },
   );
   const { setTypeToError, clearErrorType, curExceptionType } = useTableEmpty({
@@ -528,13 +531,9 @@
       width: 440px;
       height: 200px;
     }
+
     .bk-exception-title {
-      color: #4d4f56;
-    }
-  }
-  .square-radio-button {
-    :deep(.bk-radio-button-label) {
-      padding: 0 5px;
+      color: var(--bkms-text-body);
     }
   }
 </style>

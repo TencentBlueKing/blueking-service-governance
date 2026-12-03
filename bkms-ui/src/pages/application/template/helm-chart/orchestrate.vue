@@ -21,7 +21,7 @@
     <!-- 文件列表面板 -->
     <CollapsiblePanel
       v-model:collapsed="isFileListCollapsed"
-      panel-class="box-shadow-[#191929] bg-[#fff]"
+      panel-class="box-shadow-[var(--bkms-navy-1)] bkms-bg-card"
       position="left"
       :width="260"
     >
@@ -37,31 +37,28 @@
     <!-- 空状态 -->
     <div
       v-if="!fileList?.length"
-      class="flex-1 h-full flex items-center min-w-0 bg-[#F5F7FA]"
+      class="flex-1 h-full flex items-center min-w-0 bkms-bg-page"
     >
-      <Exception
+      <BkmsException
         class="large-exception"
         scene="part"
         type="empty"
       >
-        <template #type>
-          <img src="/empty.svg" />
-        </template>
         <template #description>
-          <div class="text-[#4D4F56] text-[14px] leading-[22px]">{{ $t('请先在左侧添加文件') }}</div>
+          <div class="bkms-text-body text-[14px] leading-[22px]">{{ $t('请先在左侧添加文件') }}</div>
         </template>
-      </Exception>
+      </BkmsException>
     </div>
     <div
       v-else
-      class="flex-1 h-full pt-[12px] flex flex-col min-w-0 bg-[#F5F7FA]"
+      class="flex-1 h-full pt-[12px] flex flex-col min-w-0 bkms-bg-page"
     >
       <FlexRow class="mb-[8px] mx-[24px]">
         <template #left>
           <span class="font-bold text-[14px]">{{ curFileInfo?.name || '' }}</span>
           <span
             v-if="isReadonlyFile"
-            class="text-[#F59500] text-[12px]"
+            class="text-bkms-warning-2 text-[12px]"
             >{{ $t('（来源于 BSCP 的文件仅能查看，不能编辑）') }}</span
           >
           <Tag
@@ -89,7 +86,7 @@
             />
             <Divider
               class="h-[12px]"
-              color="#C4C6CC"
+              color="var(--bkms-navy-5)"
               direction="vertical"
               type="solid"
             />
@@ -102,7 +99,7 @@
           />
           <Divider
             class="h-[12px]"
-            color="#C4C6CC"
+            color="var(--bkms-navy-5)"
             direction="vertical"
             type="solid"
           />
@@ -114,7 +111,7 @@
           />
           <Divider
             class="h-[12px]"
-            color="#C4C6CC"
+            color="var(--bkms-navy-5)"
             direction="vertical"
             type="solid"
           />
@@ -155,7 +152,7 @@
                     extCls: '!w-[400px]',
                     theme: 'light',
                   }"
-                  class="ml-[6px] text-[14px] text-[#979BA5] transform translate-y-[2px]"
+                  class="ml-[6px] text-[14px] bkms-text-secondary transform translate-y-[2px]"
                 />
               </template>
             </MsHighlightjs>
@@ -210,7 +207,7 @@
                       width="240"
                     >
                       <Tag
-                        class="!text-[#CDDFFE] !bg-[#2759AE] ml-[4px] h-[16px] text-[10px] px-[4px]"
+                        class="!text-bkms-brand-5 !bg-bkms-brand-1 ml-[4px] h-[16px] text-[10px] px-[4px]"
                         theme="info"
                       >
                         {{ $t('覆盖层') }}
@@ -235,7 +232,7 @@
                       theme="light"
                     >
                       <Tag
-                        class="!text-[#FDF4E8] !bg-[#6D5B42] ml-[4px] h-[16px] text-[10px] px-[4px]"
+                        class="!text-bkms-warning-7 !bg-bkms-tag-bscp ml-[4px] h-[16px] text-[10px] px-[4px]"
                         theme="warning"
                       >
                         BSCP
@@ -261,7 +258,7 @@
                     >
                       <template #icon>
                         <Upload
-                          color="#979BA5"
+                          fill="var(--bkms-neutral-3)"
                           height="16"
                           width="16"
                         />
@@ -303,7 +300,7 @@
 <script setup lang="ts">
   import { computed, nextTick, onMounted, ref, watch } from 'vue';
 
-  import { Divider, Exception, Loading, Message, Popover, ResizeLayout, Select, Tag } from 'bkui-vue';
+  import { Divider, Loading, Message, Popover, ResizeLayout, Select, Tag } from 'bkui-vue';
   import { InfoLine, Upload } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { ApiServerService } from '~/api/modules/bkmsserver';
@@ -678,7 +675,8 @@
   :deep(.multi-values-tag-popover) {
     padding: 8px !important;
   }
+
   :deep(.bk-resize-layout-aside) {
-    border: 0px;
+    border: 0;
   }
 </style>

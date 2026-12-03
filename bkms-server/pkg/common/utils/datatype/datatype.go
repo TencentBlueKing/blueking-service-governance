@@ -19,7 +19,12 @@
 // Package datatype 提供基础数据结构的通用操作
 package datatype
 
-import "github.com/jinzhu/copier"
+import (
+	"encoding/json"
+
+	"github.com/jinzhu/copier"
+	"github.com/pkg/errors"
+)
 
 // CloneMap 深拷贝一个 map，使调用方无法通过返回值改到原始数据。
 //
@@ -34,4 +39,18 @@ func CloneMap[K comparable, V any](in map[K]V) map[K]V {
 	// copier 仅在类型不受支持时报错，这里两侧都是同一个 map 类型。
 	_ = copier.CopyWithOption(&out, &in, copier.Option{DeepCopy: true})
 	return out
+}
+
+// CloneViaJSON 通过 JSON 编解码完成深拷贝，并将嵌套的 bson.D / bson.A 等结构
+// 统一归一化为原生 map[string]any / []any，避免调用方改动入参或受存储解码类型影响
+func CloneViaJSON[T any](in T) (T, error) {
+	var out T
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return out, errors.Wrap(err, "marshal json")
+	}
+	if err = json.Unmarshal(raw, &out); err != nil {
+		return out, errors.Wrap(err, "unmarshal json")
+	}
+	return out, nil
 }
