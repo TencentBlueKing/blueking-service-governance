@@ -26,6 +26,7 @@
       v-if="group.title && group.items.length"
       class="mt-[16px]"
       content-class="!pt-0 mt-[16px] overflow-visible"
+      :gap="0"
       :name="`${group.title}（${group.items.length}）`"
       normal-bg-color="var(--bkms-bg-title)"
       type="normal"

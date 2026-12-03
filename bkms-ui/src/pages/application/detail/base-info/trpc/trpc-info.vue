@@ -222,10 +222,11 @@
                     >
                       <ToggleCard
                         v-if="platformCommandsPreBuild"
-                        class="rounded-bkms-base overflow-hidden"
-                        content-class="px-[38px] py-[8px] mt-0 border-t"
-                        header-class="!hover:bg-bkms-neutral-6"
+                        class="overflow-hidden"
+                        content-class="px-[38px] py-[8px] mt-0"
+                        header-class="!hover:bg-bkms-neutral-6 border-b bkms-line-light"
                         normal-bg-color="var(--bkms-bg-page)"
+                        :radius="false"
                         type="normal"
                       >
                         <template #icon>
@@ -246,10 +247,11 @@
                       </ToggleCard>
                       <ToggleCard
                         v-if="platformCommandsBuild"
-                        class="rounded-bkms-base overflow-hidden"
-                        content-class="px-[38px] py-[8px] mt-0 border-t"
-                        header-class="!hover:bg-bkms-neutral-6"
+                        class="overflow-hidden"
+                        content-class="px-[38px] py-[8px] mt-0"
+                        header-class="!hover:bg-bkms-neutral-6 border-b bkms-line-light"
                         normal-bg-color="var(--bkms-bg-page)"
+                        :radius="false"
                         type="normal"
                       >
                         <template #icon>
@@ -270,10 +272,11 @@
                       </ToggleCard>
                       <ToggleCard
                         v-if="platformExtraFiles"
-                        class="rounded-bkms-base overflow-hidden"
-                        content-class="px-[38px] py-[8px] mt-0 border-t"
-                        header-class="!hover:bg-bkms-neutral-6"
+                        class="overflow-hidden"
+                        content-class="px-[38px] py-[8px] mt-0"
+                        header-class="!hover:bg-bkms-neutral-6 border-b bkms-line-light"
                         normal-bg-color="var(--bkms-bg-page)"
+                        :radius="false"
                         type="normal"
                       >
                         <template #icon>
@@ -292,10 +295,11 @@
                       </ToggleCard>
                       <ToggleCard
                         v-if="platformCommandsRuntimeEnv"
-                        class="rounded-bkms-base overflow-hidden"
-                        content-class="px-[38px] py-[8px] mt-0 border-t"
-                        header-class="!hover:bg-bkms-neutral-6"
+                        class="overflow-hidden"
+                        content-class="px-[38px] py-[8px] mt-0"
+                        header-class="!hover:bg-bkms-neutral-6 border-b bkms-line-light"
                         normal-bg-color="var(--bkms-bg-page)"
+                        :radius="false"
                         type="normal"
                       >
                         <template #icon>
@@ -314,10 +318,11 @@
                       </ToggleCard>
                       <ToggleCard
                         v-if="platformCommandsStart"
-                        class="rounded-bkms-base overflow-hidden"
-                        content-class="px-[38px] py-[8px] mt-0 border-t"
-                        header-class="!hover:bg-bkms-neutral-6"
+                        class="overflow-hidden"
+                        content-class="px-[38px] py-[8px] mt-0"
+                        header-class="!hover:bg-bkms-neutral-6 border-b bkms-line-light"
                         normal-bg-color="var(--bkms-bg-page)"
+                        :radius="false"
                         type="normal"
                       >
                         <template #icon>

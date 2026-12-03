@@ -156,7 +156,7 @@
               >
                 <div class="flex items-center gap-[4px] relative">
                   <Done
-                    class="absolute top-[-2px] left-[-7px]"
+                    class="absolute left-[-7px]"
                     :height="26"
                     :width="26"
                   ></Done>

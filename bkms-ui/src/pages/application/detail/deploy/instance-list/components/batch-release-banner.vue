@@ -461,18 +461,8 @@
 </script>
 
 <style lang="postcss" scoped>
-  /* Alert 默认是「标题 + 描述」两行结构，这里压成设计稿要求的 32px 单行信息条 */
-  .batch-release-banner :deep(.bk-alert-wraper) {
-    align-items: center;
-    padding: 5px 12px;
-  }
-
   .batch-release-banner :deep(.bk-alert-content) {
     overflow: visible;
-  }
-
-  .batch-release-banner :deep(.bk-alert-title) {
-    line-height: 20px;
   }
 
   .batch-release-banner :deep(.bk-button-default) {

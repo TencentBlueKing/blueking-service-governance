@@ -21,7 +21,9 @@
     :class="[
       type === 'card'
         ? 'px-[20px] py-[24px] bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)] rounded-bkms-card'
-        : '',
+        : radius
+          ? 'bkms-bg-card rounded-bkms-base'
+          : '',
       'flex flex-col',
     ]"
   >
@@ -29,6 +31,7 @@
       :class="[
         'flex items-center justify-between cursor-pointer bkms-text-title leading-[22px]',
         type === 'normal' ? 'px-[16px] py-[4px] text-[12px]' : 'text-[14px]',
+        headerRadiusClass,
         headerClass,
       ]"
       :style="normalStyle"
@@ -91,6 +94,16 @@
       type: String as PropType<'card' | 'normal'>,
       default: 'card',
     },
+    /** 是否显示圆角，拼接成组时传 false 避免各块圆角穿帮 */
+    radius: {
+      type: Boolean,
+      default: true,
+    },
+    /** header 与内容的间距，0 表示内容紧贴 header（分组头形态），header 只保留上圆角 */
+    gap: {
+      type: Number,
+      default: 16,
+    },
     contentClass: {
       type: String,
       default: '',
@@ -115,7 +128,7 @@
     },
     normalColor: {
       type: String,
-      default: 'var(--bkms-neutral-2)',
+      default: 'var(--bkms-text-title)',
     },
     stopPropagation: {
       type: Boolean,
@@ -150,6 +163,11 @@
       }
       internalActive.value = val;
     },
+  });
+
+  const headerRadiusClass = computed(() => {
+    if (props.type !== 'normal' || !props.radius) return '';
+    return props.gap === 0 && active.value ? 'rounded-t-bkms-base' : 'rounded-bkms-base';
   });
 
   const normalStyle = computed(() => {

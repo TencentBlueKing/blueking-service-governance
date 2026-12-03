@@ -19,6 +19,7 @@
 <template>
   <ToggleCard
     content-class="!p-0 !mt-[12px]"
+    :gap="12"
     :name="$t('组件配置')"
     type="normal"
   >
@@ -33,6 +34,7 @@
   <ToggleCard
     v-if="hasPerfForm"
     content-class="!p-0 !mt-[12px]"
+    :gap="12"
     :name="$t('Agones 性能参数优化')"
     type="normal"
   >

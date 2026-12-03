@@ -19,7 +19,7 @@
 <template>
   <CollapseCard>
     <template #header-left>
-      <span class="text-[14px] font-bold">{{ targetKind }}</span>
+      <span class="text-[14px] font-bold bkms-text-title">{{ targetKind }}</span>
       <Tag
         class="ml-[8px]"
         theme="info"
