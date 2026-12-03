@@ -117,9 +117,13 @@ func userMessage(ctx context.Context, bkErr *Error, code ErrCode, err error) (st
 	case bkErr != nil:
 		message, translated = bkErr.translate(ctx)
 	}
-	// 2. 原文没有译文时使用错误码的默认文案；仍没有时沿用完整的错误信息，详情保持原样返回
+	// 2. 原文没有译文时使用"错误码的默认文案：完整的错误信息"，与源语言下返回完整错误信息一致；
+	// 默认文案仍没有译文时沿用完整的错误信息，详情保持原样返回
 	if !translated {
 		message, translated = codeMessage(ctx, code)
+		if translated {
+			message = message + "：" + err.Error()
+		}
 	}
 	if !translated {
 		return err.Error(), details
