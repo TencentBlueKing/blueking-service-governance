@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
@@ -45,6 +46,10 @@ type Config struct {
 	AuthEnvName string
 	// LoginURL 是 bk-login 服务的地址，用于拼接重定向时的登录链接
 	LoginURL string
+	// PublicBaseURL 是 bkms 对外访问的基址（scheme + host），用于拼接登录后的回跳地址
+	PublicBaseURL string
+	// PublicPathPrefix 是对外访问的路径前缀（如 /api），请求路径未带该前缀时拼在 PublicBaseURL 之后
+	PublicPathPrefix string
 	// BkUserURL 是用户管理页面根地址，用于拼接个人中心地址
 	BkUserURL string
 }
@@ -80,7 +85,12 @@ func (h *APIHandler) CreateToken(c *gin.Context) {
 			writeLegacyError(c, `plugin config "bk_login_url" is required when redirect_login is true.`)
 			return
 		}
-		c.Redirect(http.StatusFound, h.cfg.LoginURL+"/plain/?c_url="+url.QueryEscape(c.Request.URL.String()))
+		loginURL, err := h.loginRedirectURL(c.Request)
+		if err != nil {
+			writeLegacyError(c, "build login redirect url error: "+err.Error())
+			return
+		}
+		c.Redirect(http.StatusFound, loginURL)
 		return
 	}
 
@@ -185,6 +195,35 @@ func (h *APIHandler) personalCenterURL() string {
 		return ""
 	}
 	return strings.TrimRight(h.cfg.BkUserURL, "/") + "/personal-center"
+}
+
+// loginRedirectURL 返回未登录时跳转的登录页地址：登录页强制 https，c_url 为 bkms 对外的绝对地址。
+// c_url 的站点与前缀只取自配置；网关未剥离前缀时请求路径已带前缀，不再重复拼接
+func (h *APIHandler) loginRedirectURL(req *http.Request) (string, error) {
+	if h.cfg.PublicBaseURL == "" {
+		return "", errors.New(`config "httpServer.publicBaseURL" is required when redirect_login is true`)
+	}
+	login, err := url.Parse(h.cfg.LoginURL)
+	if err != nil {
+		return "", errors.Wrap(err, "parse login url")
+	}
+	login.Scheme = "https"
+	login = login.JoinPath("plain/")
+
+	reqPath := req.URL.EscapedPath()
+	prefix := strings.TrimRight(h.cfg.PublicPathPrefix, "/")
+	if prefix != "" && (reqPath == prefix || strings.HasPrefix(reqPath, prefix+"/")) {
+		prefix = ""
+	}
+	callback, err := url.JoinPath(h.cfg.PublicBaseURL, prefix, reqPath)
+	if err != nil {
+		return "", errors.Wrap(err, "join login callback url")
+	}
+	if req.URL.RawQuery != "" {
+		callback += "?" + req.URL.RawQuery
+	}
+	login.RawQuery = url.Values{"c_url": {callback}}.Encode()
+	return login.String(), nil
 }
 
 func parseNeedNewToken(raw string) bool {

@@ -164,9 +164,11 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 	// 这批 API 不要求请求必须携带有效身份信息
 	tokenClient := usertoken.NewTokenClient(ctx, cfg.Account, cfg.BkApp)
 	accountHandler := account.NewHandler(account.Config{
-		AuthEnvName: cfg.Account.AuthEnvName,
-		LoginURL:    cfg.Account.LoginURL,
-		BkUserURL:   cfg.Account.BkUserURL,
+		AuthEnvName:      cfg.Account.AuthEnvName,
+		LoginURL:         cfg.Account.LoginURL,
+		PublicBaseURL:    cfg.HTTPServer.PublicBaseURL,
+		PublicPathPrefix: cfg.HTTPServer.PublicPathPrefix,
+		BkUserURL:        cfg.Account.BkUserURL,
 	}, tokenClient)
 	authConfig := auth.Config{
 		BackendType:               cfg.Account.BackendType,
