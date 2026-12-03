@@ -27,6 +27,7 @@
  */
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/vue';
+import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { v1Fetch } from '~/api/clients';
 import ClusterComponents from '~/pages/env/cluster-components/cluster-components.vue';
@@ -95,9 +96,12 @@ function renderPage(addons: unknown[] = [], autoExpandAppType?: string) {
   v1Fetch.config.prefix = '/api/bkms/v1/bkms-server';
   mocks.request.mockResolvedValue({ addons });
   mocks.listPortPools.mockResolvedValue({ portPools: [] });
+  // 页面 setup 依赖 useSpaceStore/useFrontendFeaturesStore，需提供活跃 Pinia
+  const pinia = createPinia();
+  setActivePinia(pinia);
   return render(ClusterComponents, {
     props: { envId: 'env-1', hasClusterConfig: true, autoExpandAppType },
-    global: { plugins: [i18nPlugin] },
+    global: { plugins: [pinia, i18nPlugin] },
   });
 }
 

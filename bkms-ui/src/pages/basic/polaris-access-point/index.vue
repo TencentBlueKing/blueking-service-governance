@@ -60,270 +60,297 @@
       </p>
     </div>
 
+    <Alert
+      v-if="loadFailed"
+      class="mb-[16px]"
+      theme="warning"
+    >
+      {{ $t('接入点数据加载失败，当前状态可能不准确，请刷新页面重试') }}
+    </Alert>
+
     <div
       v-if="activeTab === 'accessPoint'"
       class="overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
     >
-      <FlexRow class="mb-[16px]">
-        <template #left>
-          <Button
-            theme="primary"
-            @click="handleCreate"
-          >
-            <Plus
-              :height="24"
-              :width="24"
-            />
-            {{ $t('新建接入点') }}
-          </Button>
-        </template>
-        <template #right>
-          <SearchSelect
-            v-model="searchValue"
-            class="w-[520px] bkms-bg-card relative z-[100]"
-            :data="searchSelectData"
-            :placeholder="
-              createPlaceholder({
-                type: 'searchSelect',
-                labels: ['名称', 'ID', '客户端访问地址', '连通状态'],
-              })
-            "
-            unique-select
-            value-behavior="need-key"
-          />
-        </template>
-      </FlexRow>
-      <Table
-        ref="tableRef"
-        v-bkloading="{ loading, zIndex: 8 }"
-        :data="filteredAccessPoints"
-        :filter-config="{ remote: true }"
-        :row-config="{ isHover: true }"
-        :row-height="56"
-        @filter-change="handleFilterChange"
+      <Skeleton
+        :loading="loading"
+        :once="false"
+        theme="gray"
       >
-        <template #empty>
-          <TableException
-            v-if="hasAccessPointFilter"
-            type="search"
-            @clear="searchValue = []"
-          />
-          <Exception
-            v-else
-            class="py-[40px]"
-            scene="part"
-            type="empty"
-          >
-            <div class="text-[14px] bkms-text-body">{{ $t('还没有登记业务自己的北极星') }}</div>
-            <div class="mt-[8px] text-[12px] bkms-text-secondary">
-              {{
-                platformDefault
-                  ? $t('当前空间的环境都使用平台默认北极星。业务使用腾讯云北极星时，在这里登记实例的访问地址和 Token。')
-                  : $t('登记腾讯云北极星实例后，环境才能绑定它，应用才能注册北极星服务。')
-              }}
-            </div>
+        <template #loading>
+          <FlexRow class="mb-[16px]">
+            <template #left>
+              <Layout.shape :width="104" />
+            </template>
+            <template #right>
+              <Layout.shape :width="520" />
+            </template>
+          </FlexRow>
+          <Layout.table />
+        </template>
+        <FlexRow class="mb-[16px]">
+          <template #left>
             <Button
-              class="mt-[16px]"
-              text
               theme="primary"
               @click="handleCreate"
             >
-              {{ $t('立即新建') }}
+              <Plus
+                :height="24"
+                :width="24"
+              />
+              {{ $t('新建接入点') }}
             </Button>
-          </Exception>
-        </template>
-        <TableColumn
-          field="name"
-          :label="$t('名称')"
-          min-width="160"
-        >
-          <template #default="{ row }: { row: PolarisAccessPoint }">
-            <div class="leading-[20px]">
-              <div class="flex items-center">
-                <span class="truncate bkms-text-title">{{ row.name }}</span>
-                <a
-                  v-bk-tooltips="$t('打开北极星控制台')"
-                  class="ml-[6px] inline-flex shrink-0 bkms-text-brand"
-                  :href="row.consoleURL"
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  <Share />
-                </a>
-              </div>
-              <div class="truncate bkms-text-secondary">
-                {{ row.updater }} ·
-                <span v-bk-tooltips="{ content: relativeTime(row.updatedAt).tooltip, placement: 'top' }">
-                  {{ $t('{0}更新', [relativeTime(row.updatedAt).text]) }}
-                </span>
-              </div>
-            </div>
           </template>
-        </TableColumn>
-        <TableColumn
-          field="sdkAddresses"
-          :label="$t('客户端访问地址')"
-          min-width="200"
-        >
-          <template #default="{ row }: { row: PolarisAccessPoint }">
-            <span class="bkms-text-body">{{ getClientHosts(row).join('、') || '--' }}</span>
+          <template #right>
+            <SearchSelect
+              v-model="searchValue"
+              class="w-[520px] bkms-bg-card relative z-[100]"
+              :data="searchSelectData"
+              :placeholder="
+                createPlaceholder({
+                  type: 'searchSelect',
+                  labels: ['名称', 'ID', '客户端访问地址', '连通状态'],
+                })
+              "
+              unique-select
+              value-behavior="need-key"
+            />
           </template>
-        </TableColumn>
-        <TableColumn
-          field="boundClusters"
-          :label="$t('绑定集群')"
-          :show-overflow="false"
-          width="130"
+        </FlexRow>
+        <Table
+          ref="tableRef"
+          v-bkloading="{ loading, zIndex: 8 }"
+          :data="filteredAccessPoints"
+          :filter-config="{ remote: true }"
+          :row-config="{ isHover: true }"
+          :row-height="56"
+          @filter-change="handleFilterChange"
         >
-          <template #default="{ row }: { row: PolarisAccessPoint }">
-            <Popover
-              v-if="row.boundClusters.length"
-              placement="bottom"
-              theme="light"
+          <template #empty>
+            <TableException
+              v-if="hasAccessPointFilter"
+              type="search"
+              @clear="searchValue = []"
+            />
+            <Exception
+              v-else
+              class="py-[40px]"
+              scene="part"
+              type="empty"
             >
+              <div class="text-[14px] bkms-text-body">{{ $t('还没有登记业务自己的北极星') }}</div>
+              <div class="mt-[8px] text-[12px] bkms-text-secondary">
+                {{
+                  platformDefault
+                    ? $t(
+                        '当前空间的环境都使用平台默认北极星。业务使用腾讯云北极星时，在这里登记实例的访问地址和 Token。',
+                      )
+                    : $t('登记腾讯云北极星实例后，环境才能绑定它，应用才能注册北极星服务。')
+                }}
+              </div>
+              <Button
+                class="mt-[16px]"
+                text
+                theme="primary"
+                @click="handleCreate"
+              >
+                {{ $t('立即新建') }}
+              </Button>
+            </Exception>
+          </template>
+          <TableColumn
+            field="name"
+            :label="$t('名称')"
+            min-width="160"
+          >
+            <template #default="{ row }: { row: PolarisAccessPoint }">
+              <div class="leading-[20px]">
+                <div class="flex items-center">
+                  <span class="truncate bkms-text-title">{{ row.name }}</span>
+                  <a
+                    v-bk-tooltips="$t('打开北极星控制台')"
+                    class="ml-[6px] inline-flex shrink-0 bkms-text-brand"
+                    :href="row.consoleURL"
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    <Share />
+                  </a>
+                </div>
+                <div class="truncate bkms-text-secondary">
+                  {{ row.updater }} ·
+                  <span v-bk-tooltips="{ content: relativeTime(row.updatedAt).tooltip, placement: 'top' }">
+                    {{ $t('{0}更新', [relativeTime(row.updatedAt).text]) }}
+                  </span>
+                </div>
+              </div>
+            </template>
+          </TableColumn>
+          <TableColumn
+            field="clientHosts"
+            :label="$t('客户端访问地址')"
+            min-width="200"
+          >
+            <template #default="{ row }: { row: PolarisAccessPoint }">
+              <span class="bkms-text-body">{{ getClientHosts(row).join('、') || '--' }}</span>
+            </template>
+          </TableColumn>
+          <TableColumn
+            field="boundClusters"
+            :label="$t('绑定集群')"
+            :show-overflow="false"
+            width="130"
+          >
+            <template #default="{ row }: { row: PolarisAccessPoint }">
+              <Popover
+                v-if="row.boundClusters.length"
+                placement="bottom"
+                theme="light"
+              >
+                <Button
+                  text
+                  theme="primary"
+                >
+                  {{ row.boundClusters.length }}
+                </Button>
+                <template #content>
+                  <div class="w-[360px] text-[12px] leading-[20px]">
+                    <div
+                      v-for="cluster in row.boundClusters"
+                      :key="cluster.clusterID"
+                      class="border-t border-solid border-bkms-line-light py-[6px] first:border-t-0"
+                    >
+                      <div class="flex items-start">
+                        <div class="min-w-0 flex-1">
+                          <div class="truncate bkms-text-title">{{ cluster.clusterID }}</div>
+                          <div
+                            v-if="cluster.clusterName"
+                            class="truncate bkms-text-secondary"
+                          >
+                            {{ cluster.clusterName }}
+                          </div>
+                        </div>
+                        <OperatorState
+                          class="ml-auto shrink-0 pl-[12px]"
+                          :state="getOperatorState(row, cluster.clusterID).state"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </template>
+              </Popover>
+              <span v-else>0</span>
+              <div v-if="getPendingOperatorCount(row)">
+                <Button
+                  v-bk-tooltips="$t('查看并处理各集群的 bcs-polaris-operator')"
+                  class="!text-[12px] !text-bkms-warning-2"
+                  text
+                  @click="handleEdit(row, 2)"
+                >
+                  {{ $t('{0} 个集群待处理', [getPendingOperatorCount(row)]) }}
+                </Button>
+              </div>
+            </template>
+          </TableColumn>
+          <TableColumn
+            field="lastCheckStatus"
+            :filters="statusFilterOptions"
+            min-width="220"
+            :show-overflow="false"
+          >
+            <template #header>
+              <CustomFilter
+                field="lastCheckStatus"
+                :filters="statusFilterOptions"
+                :label="$t('连通状态')"
+                :show-all="false"
+                :table-ref="tableRef"
+              />
+            </template>
+            <template #default="{ row }: { row: PolarisAccessPoint }">
+              <div class="min-w-0 leading-[20px]">
+                <div class="flex items-center">
+                  <ColorIcon
+                    class="mr-[4px]"
+                    :icon="row.lastCheckStatus === 'failed' ? 'abnormal' : 'normal'"
+                  />
+                  <span :class="row.lastCheckStatus === 'failed' ? 'text-bkms-danger-2' : 'bkms-text-title'">
+                    {{ row.lastCheckStatus === 'failed' ? $t('连接失败') : $t('正常') }}
+                  </span>
+                  <Button
+                    v-if="row.lastCheckStatus === 'failed'"
+                    v-bk-tooltips="$t('处理好网络或 Token 后，用已保存的地址和 Token 再连一次')"
+                    class="ml-[12px] !text-[12px]"
+                    :loading="retestingID === row.id"
+                    text
+                    theme="primary"
+                    @click="handleRetest(row)"
+                  >
+                    {{ $t('重新检测') }}
+                  </Button>
+                </div>
+                <div
+                  v-if="row.lastCheckStatus === 'failed' && row.lastCheckMessage"
+                  v-bk-tooltips="{ content: row.lastCheckMessage, placement: 'top' }"
+                  class="truncate bkms-text-secondary"
+                >
+                  {{ row.lastCheckMessage }}
+                </div>
+                <div
+                  v-else
+                  class="truncate bkms-text-secondary"
+                >
+                  <span v-bk-tooltips="{ content: relativeTime(row.lastCheckedAt).tooltip, placement: 'top' }">
+                    {{ $t('{0}检测', [relativeTime(row.lastCheckedAt).text]) }}
+                  </span>
+                </div>
+              </div>
+            </template>
+          </TableColumn>
+          <TableColumn
+            fixed="right"
+            :label="$t('操作')"
+            :show-overflow="false"
+            width="180"
+          >
+            <template #default="{ row }: { row: PolarisAccessPoint }">
               <Button
                 text
                 theme="primary"
+                @click="handleEdit(row)"
               >
-                {{ row.boundClusters.length }}
+                {{ $t('编辑') }}
               </Button>
-              <template #content>
-                <div class="w-[360px] text-[12px] leading-[20px]">
-                  <div
-                    v-for="cluster in row.boundClusters"
-                    :key="cluster.clusterID"
-                    class="border-t border-solid border-bkms-line-light py-[6px] first:border-t-0"
-                  >
-                    <div class="flex items-start">
-                      <div class="min-w-0 flex-1">
-                        <div class="truncate bkms-text-title">{{ cluster.clusterID }}</div>
-                        <div
-                          v-if="cluster.clusterName"
-                          class="truncate bkms-text-secondary"
-                        >
-                          {{ cluster.clusterName }}
-                        </div>
-                      </div>
-                      <OperatorState
-                        class="ml-auto shrink-0 pl-[12px]"
-                        :state="getOperatorState(row, cluster.clusterID).state"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </template>
-            </Popover>
-            <span v-else>0</span>
-            <div v-if="getPendingOperatorCount(row)">
               <Button
-                v-bk-tooltips="$t('查看并处理各集群的 bcs-polaris-operator')"
-                class="!text-[12px] !text-bkms-warning-2"
+                class="ml-[16px]"
                 text
-                @click="handleEdit(row, 2)"
+                theme="primary"
+                @click="handleRotateToken(row)"
               >
-                {{ $t('{0} 个集群待处理', [getPendingOperatorCount(row)]) }}
+                {{ $t('更换 Token') }}
               </Button>
-            </div>
-          </template>
-        </TableColumn>
-        <TableColumn
-          field="lastCheckStatus"
-          :filters="statusFilterOptions"
-          min-width="220"
-          :show-overflow="false"
-        >
-          <template #header>
-            <CustomFilter
-              field="lastCheckStatus"
-              :filters="statusFilterOptions"
-              :label="$t('连通状态')"
-              :show-all="false"
-              :table-ref="tableRef"
-            />
-          </template>
-          <template #default="{ row }: { row: PolarisAccessPoint }">
-            <div class="min-w-0 leading-[20px]">
-              <div class="flex items-center">
-                <ColorIcon
-                  class="mr-[4px]"
-                  :icon="row.lastCheckStatus === 'failed' ? 'abnormal' : 'normal'"
-                />
-                <span :class="row.lastCheckStatus === 'failed' ? 'text-bkms-danger-2' : 'bkms-text-title'">
-                  {{ row.lastCheckStatus === 'failed' ? $t('连接失败') : $t('正常') }}
-                </span>
-                <Button
-                  v-if="row.lastCheckStatus === 'failed'"
-                  v-bk-tooltips="$t('处理好网络或 Token 后，用已保存的地址和 Token 再连一次')"
-                  class="ml-[12px] !text-[12px]"
-                  :loading="retestingID === row.id"
-                  text
-                  theme="primary"
-                  @click="handleRetest(row)"
-                >
-                  {{ $t('重新检测') }}
-                </Button>
-              </div>
-              <div
-                v-if="row.lastCheckStatus === 'failed' && row.lastCheckMessage"
-                v-bk-tooltips="{ content: row.lastCheckMessage, placement: 'top' }"
-                class="truncate bkms-text-secondary"
+              <Button
+                class="ml-[16px]"
+                text
+                theme="primary"
+                @click="handleDelete(row)"
               >
-                {{ row.lastCheckMessage }}
-              </div>
-              <div
-                v-else
-                class="truncate bkms-text-secondary"
-              >
-                <span v-bk-tooltips="{ content: relativeTime(row.lastCheckedAt).tooltip, placement: 'top' }">
-                  {{ $t('{0}检测', [relativeTime(row.lastCheckedAt).text]) }}
-                </span>
-              </div>
-            </div>
-          </template>
-        </TableColumn>
-        <TableColumn
-          fixed="right"
-          :label="$t('操作')"
-          :show-overflow="false"
-          width="180"
-        >
-          <template #default="{ row }: { row: PolarisAccessPoint }">
-            <Button
-              text
-              theme="primary"
-              @click="handleEdit(row)"
-            >
-              {{ $t('编辑') }}
-            </Button>
-            <Button
-              class="ml-[16px]"
-              text
-              theme="primary"
-              @click="handleRotateToken(row)"
-            >
-              {{ $t('更换 Token') }}
-            </Button>
-            <Button
-              class="ml-[16px]"
-              text
-              theme="primary"
-              @click="handleDelete(row)"
-            >
-              {{ $t('删除') }}
-            </Button>
-          </template>
-        </TableColumn>
-      </Table>
+                {{ $t('删除') }}
+              </Button>
+            </template>
+          </TableColumn>
+        </Table>
+      </Skeleton>
     </div>
     <template v-else>
       <ClusterView
-        v-if="customAccessPoints.length"
+        v-if="customAccessPoints.length || clusterTabLoading"
         v-model:filter="clusterFilter"
         :access-points="customAccessPoints"
         :clusters="spaceClusters"
         :get-access-point-name="getAccessPointName"
         :get-operator-state="getOperatorState"
-        :loading="loading"
+        :loading="clusterTabLoading"
         @bind="handleBindCluster"
         @install="point => handleEdit(point, 2)"
       />
@@ -372,13 +399,16 @@
   import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
-  import { Button, Exception, InfoBox, Message, Popover, SearchSelect, Tag } from 'bkui-vue';
+  import { Alert, Button, Exception, InfoBox, Message, Popover, SearchSelect, Tag } from 'bkui-vue';
   import { Plus, Share } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
+  import { formatPolarisSDKAddresses, getPolarisOperatorState } from '~/common/polaris-operator';
   import ColorIcon from '~/components/color-icon.vue';
   import CustomFilter from '~/components/custom-filter.vue';
   import FlexRow from '~/components/flex-row.vue';
+  import Layout from '~/components/skeleton/skeleton-layout';
+  import Skeleton from '~/components/skeleton/skeleton.vue';
   import TabHeader from '~/components/tab-header.vue';
   import TableException from '~/components/table-exception.vue';
   import usePolarisAccessPoints, { invalidatePolarisAccessPoints } from '~/composables/use-polaris-access-points';
@@ -406,9 +436,27 @@
     });
   });
   const spaceStore = useSpaceStore();
-  const { list, loading, platformDefault, platformEnvCount, customAccessPoints, refresh, getAccessPointName } =
-    usePolarisAccessPoints(() => spaceStore.currentSpace);
+  const {
+    available: accessPointsAvailable,
+    list,
+    loading,
+    platformDefault,
+    platformEnvCount,
+    customAccessPoints,
+    refresh,
+    getAccessPointName,
+  } = usePolarisAccessPoints(() => spaceStore.currentSpace);
   const spaceClusters = ref<PolarisSpaceCluster[]>([]);
+  /** 前置查询失败要提示重试，不能把空数据当成「未绑定」 */
+  const clustersLoadFailed = ref(false);
+  const operatorsLoadFailed = ref(false);
+  const clustersLoading = ref(false);
+  const operatorsLoading = ref(false);
+  /** 集群绑定 Tab 依赖接入点、集群、operator 三份数据，任一在查就显示骨架屏 */
+  const clusterTabLoading = computed(() => loading.value || clustersLoading.value || operatorsLoading.value);
+  const loadFailed = computed(
+    () => !accessPointsAvailable.value || clustersLoadFailed.value || operatorsLoadFailed.value,
+  );
 
   const operators = ref<PolarisClusterOperator[]>([]);
   /** 安装面板回写或新的列表请求会让更早的那次查询作废，避免旧响应把已安装盖回未安装 */
@@ -416,9 +464,17 @@
   let operatorPollTimer: ReturnType<typeof setTimeout> | undefined;
 
   async function loadClusters() {
-    spaceClusters.value = await PolarisAccessPointService.listSpaceClusters({
-      workspaceID: spaceStore.currentSpace,
-    }).catch(() => []);
+    clustersLoading.value = true;
+    try {
+      spaceClusters.value = await PolarisAccessPointService.listSpaceClusters({
+        workspaceID: spaceStore.currentSpace,
+      });
+      clustersLoadFailed.value = false;
+    } catch {
+      clustersLoadFailed.value = true;
+    } finally {
+      clustersLoading.value = false;
+    }
   }
 
   function applyOperators(next: PolarisClusterOperator[]) {
@@ -428,38 +484,30 @@
 
   async function loadOperators() {
     const seq = ++operatorLoadSeq;
-    const next = await PolarisAccessPointService.listClusterOperators({
-      workspaceID: spaceStore.currentSpace,
-    }).catch(() => undefined);
-    if (!next || seq !== operatorLoadSeq) return;
-    operators.value = next;
+    operatorsLoading.value = true;
+    try {
+      const next = await PolarisAccessPointService.listClusterOperators({
+        workspaceID: spaceStore.currentSpace,
+      });
+      if (seq !== operatorLoadSeq) return;
+      operators.value = next;
+      operatorsLoadFailed.value = false;
+    } catch {
+      if (seq === operatorLoadSeq) operatorsLoadFailed.value = true;
+    } finally {
+      if (seq === operatorLoadSeq) operatorsLoading.value = false;
+    }
   }
   loadClusters();
   loadOperators();
 
-  /** 集群上 operator 相对这个接入点的状态 */
-  function connectionStale(point: PolarisAccessPoint, operator?: PolarisClusterOperator) {
-    if (!operator?.installed || !operator.installedOpenAPIURL || operator.accessPointID !== point.id) return false;
-    return (
-      operator.installedOpenAPIURL !== point.openAPIURL ||
-      (operator.installedSdkAddresses || []).join(',') !== point.sdkAddresses.join(',')
-    );
-  }
-
+  /** 集群上 operator 相对这个接入点的状态；与安装面板共用同一判定 */
   function getOperatorState(point: PolarisAccessPoint, clusterID?: string): OperatorStateInfo {
-    const operator = operators.value.find(item => item.clusterID === clusterID);
-    // 安装中 / 失败只认当前接入点，保存绑定后不继承别的接入点上的安装进度
-    if (operator?.status === 'installing' && operator.accessPointID === point.id) {
-      return { pending: true, state: 'installing' };
-    }
-    if (operator?.status === 'failed' && operator.accessPointID === point.id) {
-      return { pending: true, state: 'failed' };
-    }
-    if (!operator?.installed) return { pending: true, state: 'notInstalled' };
-    if (operator.accessPointID !== point.id || connectionStale(point, operator)) {
-      return { pending: true, state: 'outdated' };
-    }
-    return { pending: false, state: 'ready' };
+    const state = getPolarisOperatorState(
+      operators.value.find(item => item.clusterID === clusterID),
+      point.id,
+    );
+    return { pending: state !== 'ready', state };
   }
 
   function getPendingOperatorCount(point: PolarisAccessPoint) {
@@ -489,9 +537,9 @@
   const rotateTarget = ref<PolarisAccessPoint>();
   const retestingID = ref<string>();
 
-  /** 和表单一致，只显示 IP 或域名，端口是腾讯云北极星固定的 */
+  /** 服务端存的就是客户端地址，直接透传 */
   function getClientHosts(point: PolarisAccessPoint) {
-    return [...new Set(point.sdkAddresses.map(address => address.replace(/:\d+$/, '')))];
+    return [...new Set(point.clientHosts)];
   }
 
   const { createPlaceholder } = useSearchPlaceholder();
@@ -553,7 +601,10 @@
               h(
                 'div',
                 {
-                  class: ['flex min-h-[36px] items-center px-[16px] py-[6px]', index % 2 ? 'bkms-bg-head' : 'bkms-bg-card'],
+                  class: [
+                    'flex min-h-[36px] items-center px-[16px] py-[6px]',
+                    index % 2 ? 'bkms-bg-head' : 'bkms-bg-card',
+                  ],
                 },
                 [
                   h('div', { class: 'min-w-0 leading-[18px]' }, [
@@ -610,7 +661,6 @@
         consoleURL: row.consoleURL,
         workspaceID: spaceStore.currentSpace,
         accessPointID: row.id,
-        openAPIURL: row.openAPIURL,
       });
       Object.assign(row, {
         lastCheckStatus: result.success ? 'success' : 'failed',
@@ -645,7 +695,8 @@
     if (condition.id === 'name') return point.name.toLowerCase().includes(keyword);
     if (condition.id === 'pointId') return point.id.toLowerCase().includes(keyword);
     if (condition.id === 'clientHost') {
-      return [...getClientHosts(point), ...point.sdkAddresses].some(text => text.toLowerCase().includes(keyword));
+      const hosts = getClientHosts(point);
+      return [...hosts, ...formatPolarisSDKAddresses(hosts)].some(text => text.toLowerCase().includes(keyword));
     }
     return true;
   }
@@ -666,6 +717,10 @@
     },
   });
   const activeTab = fields.activeTab;
+  /** 切换 Tab 重新拉一遍数据，让骨架屏和最新状态都出现 */
+  watch(activeTab, () => {
+    reload();
+  });
   const clusterFilter = ref<'all' | 'operatorPending' | 'unbound'>('all');
   const isShowBind = ref(false);
   const bindTarget = ref<PolarisSpaceCluster>();
@@ -685,7 +740,6 @@
     }
     await reload();
   }
-
 
   async function reload() {
     invalidatePolarisAccessPoints(spaceStore.currentSpace);

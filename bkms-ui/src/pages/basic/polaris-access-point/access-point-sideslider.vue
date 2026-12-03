@@ -149,7 +149,6 @@
                   class="!mb-[16px] !has-[.bk-form-error]:mb-[32px]"
                   :label="$t('Token')"
                   property="accessToken"
-                  :required="!isEditMode || tokenChanged"
                 >
                   <Input
                     v-model.trim="formModel.accessToken"
@@ -172,7 +171,7 @@
                       </div>
                     </template>
                   </Input>
-                  <!-- 有内容时才提示已修改；清空后只留表单「Token 不能为空」，两条不叠在一起 -->
+                  <!-- 允许无鉴权接入点：留空即不传 Token；有内容才提示已修改 -->
                   <div
                     v-if="tokenChanged && formModel.accessToken"
                     class="mt-[4px] text-[12px] leading-[20px] text-bkms-warning-2"
@@ -503,6 +502,11 @@
   import { useI18n } from 'vue-i18n';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
   // import { DOC_LINKS } from '~/common/const';
+  import {
+    POLARIS_TOKEN_MASK,
+    PolarisServiceError,
+    getPolarisOpenAPIURL,
+  } from '~/common/polaris-operator';
   import RepeatableTagInput from '~/components/repeatable-tag-input.vue';
   import TableException from '~/components/table-exception.vue';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
@@ -523,7 +527,7 @@
   type FormModel = {
     /** 客户端访问地址，只含 IP 或域名；端口是腾讯云北极星固定的 */
     serverHosts: string[];
-  } & Omit<CreatePolarisAccessPointInput, 'openAPIURL' | 'sdkAddresses'>;
+  } & Omit<CreatePolarisAccessPointInput, 'clientHosts'>;
 
   const isShow = defineModel<boolean>('isShow');
   const props = defineProps<{
@@ -546,12 +550,6 @@
   /** 至少两段的域名，末段以字母开头，排除 1.2.3 这种残缺 IP */
   const DOMAIN_REGEX =
     /^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
-  /** 平台调用 OpenAPI 的 HTTP 端口 */
-  const OPENAPI_PORT = 8090;
-  /** 应用和 polaris-operator 里的北极星 SDK 连接服务端的 gRPC 端口 */
-  const SDK_PORT = 8091;
-  /** 接口只回脱敏值，编辑时用等长圆点把已有 Token 回显成密码框 */
-  const TOKEN_MASK = '•'.repeat(32);
 
   const createEmptyForm = (): FormModel => ({
     name: '',
@@ -601,10 +599,7 @@
   const echoedToken = ref('');
   /** 和回显值不同，说明用户改了 Token */
   const tokenChanged = computed(() => isEditMode.value && formModel.value.accessToken !== echoedToken.value);
-  const openAPIURL = computed(() =>
-    formModel.value.serverHosts[0] ? `http://${formModel.value.serverHosts[0]}:${OPENAPI_PORT}` : '',
-  );
-  const sdkAddresses = computed(() => formModel.value.serverHosts.map(host => `${host}:${SDK_PORT}`));
+  const openAPIURL = computed(() => getPolarisOpenAPIURL(formModel.value.serverHosts));
 
   const failureHint = computed(() => {
     switch (testResult.value?.failedStep) {
@@ -740,13 +735,6 @@
         validator: (value: string[]) => value.length > 0,
         message: t('至少添加一个客户端访问地址'),
         trigger: 'change',
-      },
-    ],
-    accessToken: [
-      {
-        validator: (value: string) => (isEditMode.value && !tokenChanged.value) || !!value,
-        message: t('Token 不能为空'),
-        trigger: 'blur',
       },
     ],
   };
@@ -930,7 +918,7 @@
   /** 保存接口若没带回接入点，沿用当前这一份，避免安装步骤拿不到集群 */
   function toSavedPoint(
     saved: PolarisAccessPoint,
-    payload: { consoleURL: string; name: string; openAPIURL: string; sdkAddresses: string[] },
+    payload: { consoleURL: string; name: string; clientHosts: string[] },
   ) {
     const previous = basePoint.value;
     const returned = saved && !Array.isArray(saved) && saved.id ? saved : undefined;
@@ -954,8 +942,7 @@
       ...source,
       name: payload.name || source.name,
       consoleURL: payload.consoleURL || source.consoleURL,
-      openAPIURL: payload.openAPIURL || source.openAPIURL,
-      sdkAddresses: payload.sdkAddresses.length ? payload.sdkAddresses : source.sdkAddresses || [],
+      clientHosts: payload.clientHosts.length ? payload.clientHosts : source.clientHosts || [],
       boundClusters,
       enableClientAuth: !!source.enableClientAuth,
     };
@@ -984,19 +971,48 @@
       const payload = {
         name,
         consoleURL: /^https?:\/\//.test(consoleURL) ? consoleURL : `http://${consoleURL}`,
+        clientHosts: [...formModel.value.serverHosts],
         clusterIDs,
-        openAPIURL: openAPIURL.value,
-        sdkAddresses: sdkAddresses.value,
       };
       const created = !isEditMode.value;
-      const saved = created
-        ? await PolarisAccessPointService.createAccessPoint({ workspaceID, ...payload, accessToken })
-        : await PolarisAccessPointService.patchAccessPoint({
-            workspaceID,
-            accessPointID: basePoint.value!.id,
-            ...payload,
-            ...(tokenChanged.value ? { accessToken } : {}),
-          });
+      let saved: PolarisAccessPoint;
+      try {
+        saved = created
+          ? await PolarisAccessPointService.createAccessPoint({ workspaceID, ...payload, accessToken })
+          : await PolarisAccessPointService.patchAccessPoint({
+              workspaceID,
+              accessPointID: basePoint.value!.id,
+              ...payload,
+              ...(tokenChanged.value ? { accessToken } : {}),
+            });
+      } catch (error) {
+        if (
+          !(error instanceof PolarisServiceError) ||
+          error.code !== 'SAVE_FOLLOW_UP_FAILED' ||
+          !error.accessPointID
+        ) {
+          throw error;
+        }
+        // 主体已落库：切到编辑态保留 ID，下次保存走 PATCH 重试绑定
+        const previous = basePoint.value;
+        savedPoint.value = {
+          ...(previous || {}),
+          boundClusters: previous?.boundClusters || [],
+          clientHosts: payload.clientHosts,
+          consoleURL: payload.consoleURL,
+          enableClientAuth: clientAuthEnabled.value,
+          id: error.accessPointID,
+          name: payload.name,
+        };
+        echoedToken.value = error.created
+          ? accessToken ? POLARIS_TOKEN_MASK : ''
+          : echoedToken.value;
+        formModel.value.accessToken = echoedToken.value;
+        formSnapshot.value = JSON.stringify(formModel.value);
+        forceCleanDirtyTag();
+        Message({ theme: 'error', message: t('接入点已创建，但绑定或刷新失败，请重试保存绑定') });
+        return;
+      }
       const nextPoint = toSavedPoint(saved, payload);
       if (!nextPoint) {
         Message({ theme: 'error', message: t('保存结果异常') });
@@ -1027,8 +1043,8 @@
   async function handleTest() {
     if (testStatus.value === 'loading') return false;
     const useSavedToken = isEditMode.value && !tokenChanged.value;
-    const fields = useSavedToken ? ['serverHosts'] : ['serverHosts', 'accessToken'];
-    const valid = await formRef.value?.validate(fields).catch(() => false);
+    // Token 为空表示无鉴权接入点，由连通测试返回的结果决定能否继续
+    const valid = await formRef.value?.validate(['serverHosts']).catch(() => false);
     if (!valid) return false;
     testStatus.value = 'loading';
     const key = connectionKey.value;
@@ -1036,7 +1052,6 @@
       const result = await PolarisAccessPointService.testAccessPoint({
         clientHosts: formModel.value.serverHosts,
         consoleURL: formModel.value.consoleURL,
-        openAPIURL: openAPIURL.value,
         workspaceID: spaceStore.currentSpace,
         ...(useSavedToken ? { accessPointID: basePoint.value!.id } : { accessToken: formModel.value.accessToken }),
       });
@@ -1084,7 +1099,7 @@
     return {
       name: data.name,
       consoleURL: data.consoleURL.replace(/^http:\/\//, ''),
-      serverHosts: Array.from(new Set(data.sdkAddresses.map(address => address.replace(/:\d+$/, '')))),
+      serverHosts: Array.from(new Set(data.clientHosts)),
       accessToken: echoedToken.value,
       clusterIDs: data.boundClusters.map(cluster => cluster.clusterID),
     };
@@ -1109,7 +1124,7 @@
         .catch(() => (egressIPs.value = []));
       withPausedWatch(() => {
         const data = props.editData;
-        echoedToken.value = data ? data.accessToken || TOKEN_MASK : '';
+        echoedToken.value = data ? data.accessToken || POLARIS_TOKEN_MASK : '';
         formModel.value = data ? toFormModel(data) : createEmptyForm();
       });
       formSnapshot.value = JSON.stringify(formModel.value);

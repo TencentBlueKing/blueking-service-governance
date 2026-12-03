@@ -21,17 +21,21 @@ export interface CreatePolarisAccessPointInput {
   accessToken: string;
   /** 绑定的集群，提交的是完整列表；集群上现有和以后新建的环境都连到这个接入点 */
   clusterIDs: string[];
+  /** 客户端地址（IP/域名，不含端口），与服务端契约一致 */
+  clientHosts: string[];
   consoleURL: string;
   name: string;
-  /** 兼容原型组件，门面底层用 sdkAddresses 推导 clientHosts */
-  openAPIURL?: string;
-  sdkAddresses: string[];
 }
 
-/** 集群上 bcs-polaris-operator 的实际指向 */
+/** 集群上 bcs-polaris-operator 的实际指向；无法从 release 识别时按不一致处理 */
 export interface EnvPolarisOperatorOutput {
+  /** 仅在实际 values 与期望 values 一致时才有值 */
   actualAccessPointID?: string;
   actualServer?: string;
+  /** 实际 release 配置是否与集群绑定的期望配置一致 */
+  configMatches: boolean;
+  /** 查询链路任一环失败时为 true，页面应提示重试而不是误判为未安装/未绑定 */
+  loadFailed: boolean;
   expectedAccessPointID: string;
   expectedServer: string;
   installed: boolean;
@@ -51,6 +55,8 @@ export interface PolarisAccessPoint {
   /** 访问令牌，接口只返回脱敏值（占位掩码） */
   accessToken?: string;
   boundClusters: PolarisSpaceCluster[];
+  /** 客户端地址（IP/域名，不含端口）；带端口的展示地址由展示层拼接 */
+  clientHosts: string[];
   consoleURL: string;
   /** 服务端参数 auth.default.clientOpen，由最近一次连通测试读到 */
   enableClientAuth: boolean;
@@ -61,9 +67,6 @@ export interface PolarisAccessPoint {
   lastCheckMessage?: string;
   lastCheckStatus?: 'failed' | 'success';
   name: string;
-  openAPIURL: string;
-  sdkAddresses: string[];
-  tokenUpdatedAt?: string;
   updatedAt?: string;
   updater?: string;
 }
@@ -95,17 +98,17 @@ export interface PolarisSpaceCluster {
 
 /** 集群上 bcs-polaris-operator 的状态，一个集群只装一套 */
 export interface PolarisClusterOperator {
-  /** 连接的接入点；未安装时不返回 */
+  /** 期望绑定的接入点（来自 polaris-operator-values），不代表组件实际指向 */
   accessPointID?: string;
   availableVersions: string[];
   chartVersion?: string;
   clusterID: string;
+  /** 实际 release 配置与期望配置一致时才能确认组件连接这个接入点 */
+  configMatches: boolean;
   defaultChartVersion: string;
   installed: boolean;
-  /** 安装时写入的 OpenAPI 地址；与接入点当前地址不一致时需要更新组件 */
-  installedOpenAPIURL?: string;
-  /** 安装时写入的 SDK 地址 */
-  installedSdkAddresses?: string[];
+  /** 仅在 configMatches 为 true 时返回，等于期望接入点 ID */
+  installedAccessPointID?: string;
   /** 安装失败的原因 */
   message?: string;
   namespace: string;
@@ -136,9 +139,9 @@ export interface TestPolarisAccessPointInput {
   accessToken?: string;
   /** 控制台访问地址，真实连通测试接口必填 */
   consoleURL?: string;
-  /** 客户端地址（不含端口）；缺省时从 openAPIURL 推导 */
+  /** 客户端地址（不含端口） */
   clientHosts?: string[];
-  openAPIURL: string;
+  openAPIURL?: string;
 }
 
 export interface TestPolarisAccessPointOutput {

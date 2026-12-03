@@ -26,7 +26,7 @@
   >
     <div class="mb-[16px] rounded-bkms-base bg-bkms-neutral-7 px-[16px] py-[12px] text-[12px] leading-[20px] bkms-text-body">
       <div>{{ $t('接入点') }}：{{ accessPoint?.name }}</div>
-      <div>{{ $t('OpenAPI 地址') }}：{{ accessPoint?.openAPIURL }}</div>
+      <div>{{ $t('OpenAPI 地址') }}：{{ openAPIURL }}</div>
     </div>
     <Form
       ref="formRef"
@@ -88,11 +88,12 @@
 </style>
 
 <script setup lang="ts">
-  import { ref, watch } from 'vue';
+  import { computed, ref, watch } from 'vue';
 
   import { Alert, Button, Dialog, Form, Input, Message } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
+  import { getPolarisOpenAPIURL } from '~/common/polaris-operator';
   import { useSpaceStore } from '~/stores/space';
 
   import type { PolarisAccessPoint } from '~/@types/polaris-access-point';
@@ -103,6 +104,7 @@
 
   const { t } = useI18n();
   const spaceStore = useSpaceStore();
+  const openAPIURL = computed(() => getPolarisOpenAPIURL(props.accessPoint?.clientHosts));
   const formRef = ref();
   const formModel = ref({ accessToken: '' });
   const submitting = ref(false);
@@ -132,10 +134,9 @@
     try {
       const workspaceID = spaceStore.currentSpace;
       const result = await PolarisAccessPointService.testAccessPoint({
-        clientHosts: props.accessPoint.sdkAddresses.map(address => address.replace(/:\d+$/, '')),
+        clientHosts: props.accessPoint.clientHosts,
         consoleURL: props.accessPoint.consoleURL,
         workspaceID,
-        openAPIURL: props.accessPoint.openAPIURL,
         accessToken: formModel.value.accessToken,
       });
       if (!result.success) {

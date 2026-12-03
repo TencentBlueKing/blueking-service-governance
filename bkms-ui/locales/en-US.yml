@@ -2513,210 +2513,195 @@ BSCP: BSCP
 '源码会整体拷贝到产物目录并作为工作目录（命令中可通过 {0} 引用），构建结束时该目录不能为空。': 'Source code is copied into the artifact directory as the working directory (referenced via {0} in commands). This directory must not be empty after the build finishes.'
 '（默认）': ' (Default)'
 
-"北极星接入点": "Polaris access points"
-"OpenAPI 地址": "OpenAPI URL"
-"集群未绑定接入点时，环境使用这一套。地址和 Token 由平台管理员维护，当前有 {0} 个环境在用。": "Environments use this Polaris when their cluster has no access point. The address and token are maintained by platform administrators. {0} environments are using it."
-"打开控制台": "Open console"
-"新建接入点": "New access point"
-"立即新建": "Create now"
-"名称": "Name"
-"连通状态": "Connectivity"
-"确认删除接入点「{0}」？": "Delete access point \"{0}\"?"
-"连接正常": "Connected"
-"编辑北极星接入点": "Edit Polaris access point"
-"新建北极星接入点": "New Polaris access point"
-"连接信息": "Connection"
-"名称不能为空": "Name is required"
-"名称已存在，同一空间内接入点名称不能重复": "Name already exists. Access point names must be unique in a space"
-"接入点已创建": "Access point created"
-"查看文档": "View docs"
-"如：腾讯云北极星-广州，空间内唯一": "e.g. Tencent Cloud Polaris - Guangzhou. Unique in the space"
-"如：186.10.10.10": "e.g. 186.10.10.10"
-"控制台访问地址": "Console access address"
-"实例信息里的「控制台访问地址」。应用北极星配置里点击服务名时跳转到这里": "The console access address in Instance Info. Clicking a service name in app Polaris settings opens this page"
-"可在腾讯云-北极星-实例信息页面查看。": "Available in Tencent Cloud Polaris Instance Info."
-"可在腾讯云-北极星-实例信息页面查看，建议填写内网地址。": "Available in Tencent Cloud Polaris Instance Info. Private network address is recommended."
-"从实例信息复制。应用里点击服务名时打开这个地址": "Copy it from Instance Info. Clicking a service name in the app opens this address"
-"客户端访问地址": "Client access address"
-"输入 IP 或域名，不带端口，回车添加": "Enter an IP or domain without a port, then press Enter"
-"实例信息里的「客户端访问地址」，生产环境建议使用内网地址。跨城多可用区实例可以添加多个地域的地址": "The client access address in Instance Info. Use the private address in production. For multi-region instances, add the address of each region"
-"从实例信息复制。生产环境用内网地址，跨城多可用区可填多个": "Copy it from Instance Info. Use an intranet address in production. Cross-city multi-AZ instances can add more than one"
-"请输入 IP 或域名，不带端口": "Enter an IP or domain without a port"
-"格式不正确，如 10.0.0.1 或 polaris.example.com": "Invalid format. For example, 10.0.0.1 or polaris.example.com"
-"端口": "Ports"
-"请确认北极星实例已放通 8090 端口：bkms 与北极星不在同一 VPC 时，需要开启客户端公网访问，并把平台出口 IP 加入白名单。": "Make sure port 8090 is open on the Polaris instance. If bkms is not in the same VPC as Polaris, enable public client access and add the platform egress IPs to the allowlist."
-"至少添加一个客户端访问地址": "Add at least one client access address"
-"地址只能是 IP 或域名": "Enter an IP or domain only"
-"还没有登记业务自己的北极星": "No Polaris instance registered yet"
-"登记腾讯云北极星实例后，环境才能绑定它，应用才能注册北极星服务。": "Register a Tencent Cloud Polaris instance so environments can bind to it and apps can register Polaris services."
-"如果已在腾讯云 TSF 控制台「K8s 集群」里关联过该集群，集群的 polaris-system 下会有 polaris-controller。请先在 TSF 解除关联，避免和 bcs-polaris-operator 重复注册实例。": "If this cluster is already linked under K8s Clusters in the Tencent Cloud TSF console, polaris-controller runs in polaris-system. Unlink it in TSF first so it does not register instances twice with bcs-polaris-operator."
-"Token": "Token"
-"如需更换，请在列表中点击「更换 Token」": "To change it, click Change Token in the list"
-"Token 没有读取命名空间的权限，请在北极星控制台「策略」里给该用户或用户组授权。": "The token cannot read namespaces. Grant the user or user group access under Policies in the Polaris console."
-"Token 不能为空": "Token is required"
-"当前空间的环境都使用平台默认北极星。业务使用腾讯云北极星时，在这里登记实例的访问地址和 Token。": "All environments in this space use the platform default Polaris. To use Tencent Cloud Polaris, register the instance addresses and token here."
-"更换 Token": "Change Token"
-"新 Token": "New token"
-"请输入新的 Token": "Enter the new token"
-"新 Token 连通测试未通过": "Connectivity test failed with the new token"
-"保存前会用新 Token 做一次连通测试。保存后平台立即改用新 Token，旧 Token 请在北极星控制台确认无调用后再停用。": "The new token is tested before saving. After saving, the platform switches to it immediately. Disable the old token in the Polaris console once nothing uses it."
-"Token 已更换": "Token changed"
-"Token 已修改，保存后生效": "Token modified; takes effect after saving"
-"请到北极星控制台「用户」或「用户组」重新复制 Token。": "Copy the token again from Users or User Groups in the Polaris console."
-"北极星控制台「用户」或「用户组」的 Token，需有所用命名空间的读写权限": "Token of a user or user group in the Polaris console, with read and write access to the namespaces you use"
-"格式不正确，如 186.10.10.10 或 polaris.example.com": "Invalid format. For example, 186.10.10.10 or polaris.example.com"
-"控制台访问地址不能为空": "Console access address is required"
-"去登记": "Register"
-"未绑定": "Not bound"
-"该环境还没有绑定北极星接入点，operator 不知道连接哪套北极星。请先在环境基本信息的「北极星」里绑定，再安装。": "This environment has no Polaris access point, so the operator has no Polaris to connect to. Bind one under Polaris in the environment basic info, then install."
-"请先给环境绑定北极星接入点": "Bind a Polaris access point to the environment first"
-"去绑定": "Bind"
-"已绑定「{0}」，需要先在该接入点里取消勾选": "Bound to {0}. Uncheck it in that access point first"
-"去编辑": "Edit"
-"在空间设置中管理": "Manage in space settings"
-"未绑定北极星接入点时，该环境不能添加北极星配置、不能安装 bcs-polaris-operator，tRPC 应用部署前检查会失败。请在空间设置的「北极星接入点」里，编辑接入点并勾选该环境所在的集群。": "Without a Polaris access point, this environment cannot add Polaris settings or install bcs-polaris-operator, and tRPC pre-deploy checks fail. In workspace settings > Polaris access points, edit an access point and select the cluster this environment runs on."
-"正在读取北极星上的命名空间…": "Reading namespaces from Polaris…"
-"没有读到命名空间，请在空间设置里检查该接入点的连通状态": "No namespaces found. Check the access point connectivity in space settings"
-"连接成功，北极星版本 {0}": "Connected. Polaris version {0}"
-"已去掉地址里的协议和端口": "Removed the protocol and port from the address"
-"客户端鉴权已开启": "Client authentication is on"
-"客户端鉴权未开启": "Client authentication is off"
-"地址已变化，更新后组件才会连到新地址": "The address has changed. Update the component to connect to the new address"
-"了解客户端鉴权": "About client authentication"
-"接入前需要在腾讯云准备好北极星实例的访问地址、放通网络，并为 bkms 创建 Token。": "Before connecting, get the Polaris instance addresses from Tencent Cloud, open the network, and create a token for bkms."
-"查看接入文档": "View guide"
-"填写接入信息": "Connection info"
-"请确认北极星实例已放通 8090 端口：bkms 与北极星不在同一 VPC 时，需要开启客户端公网访问，并把平台出口 IP（{0}）加入白名单。": "Make sure port 8090 is open on the Polaris instance. If bkms is not in the same VPC as Polaris, enable public client access and add the platform egress IPs ({0}) to the allowlist."
-"连通测试通过后才能进入下一步": "Pass the connectivity test before going to the next step"
-"保存，下一步": "Save and next"
-"保存并下一步": "Save and continue"
-"确认保存集群绑定的变更？": "Save the cluster binding changes?"
-"将新增 {0} 个集群": "Add {0} clusters"
-"将变更以下 {0} 个集群": "The following {0} clusters will change"
-"将移除 {0} 个集群": "Remove {0} clusters"
-"完成": "Done"
-"组件仍在安装，关闭后不会中断，可在列表里查看进度": "Components are still installing. Closing will not stop it. Check progress in the list"
-"{0} 个集群待处理": "{0} clusters need action"
-"查看并处理各集群的 bcs-polaris-operator": "View and handle bcs-polaris-operator on each cluster"
-"全部安装 {0}": "Install all {0}"
+'北极星接入点': 'Polaris access points'
+'OpenAPI 地址': 'OpenAPI URL'
+'集群未绑定接入点时，环境使用这一套。地址和 Token 由平台管理员维护，当前有 {0} 个环境在用。': 'Environments use this Polaris when their cluster has no access point. The address and token are maintained by platform administrators. {0} environments are using it.'
+'打开控制台': 'Open console'
+'新建接入点': 'New access point'
+'立即新建': 'Create now'
+'名称': 'Name'
+'连通状态': 'Connectivity'
+'确认删除接入点「{0}」？': 'Delete access point "{0}"?'
+'连接正常': 'Connected'
+'编辑北极星接入点': 'Edit Polaris access point'
+'新建北极星接入点': 'New Polaris access point'
+'连接信息': 'Connection'
+'名称不能为空': 'Name is required'
+'名称已存在，同一空间内接入点名称不能重复': 'Name already exists. Access point names must be unique in a space'
+'接入点已创建': 'Access point created'
+'查看文档': 'View docs'
+'如：腾讯云北极星-广州，空间内唯一': 'e.g. Tencent Cloud Polaris - Guangzhou. Unique in the space'
+'如：186.10.10.10': 'e.g. 186.10.10.10'
+'控制台访问地址': 'Console access address'
+'实例信息里的「控制台访问地址」。应用北极星配置里点击服务名时跳转到这里': 'The console access address in Instance Info. Clicking a service name in app Polaris settings opens this page'
+'可在腾讯云-北极星-实例信息页面查看。': 'Available in Tencent Cloud Polaris Instance Info.'
+'可在腾讯云-北极星-实例信息页面查看，建议填写内网地址。': 'Available in Tencent Cloud Polaris Instance Info. Private network address is recommended.'
+'从实例信息复制。应用里点击服务名时打开这个地址': 'Copy it from Instance Info. Clicking a service name in the app opens this address'
+'客户端访问地址': 'Client access address'
+'输入 IP 或域名，不带端口，回车添加': 'Enter an IP or domain without a port, then press Enter'
+'实例信息里的「客户端访问地址」，生产环境建议使用内网地址。跨城多可用区实例可以添加多个地域的地址': 'The client access address in Instance Info. Use the private address in production. For multi-region instances, add the address of each region'
+'从实例信息复制。生产环境用内网地址，跨城多可用区可填多个': 'Copy it from Instance Info. Use an intranet address in production. Cross-city multi-AZ instances can add more than one'
+'请输入 IP 或域名，不带端口': 'Enter an IP or domain without a port'
+'格式不正确，如 10.0.0.1 或 polaris.example.com': 'Invalid format. For example, 10.0.0.1 or polaris.example.com'
+'端口': 'Ports'
+'请确认北极星实例已放通 8090 端口：bkms 与北极星不在同一 VPC 时，需要开启客户端公网访问，并把平台出口 IP 加入白名单。': 'Make sure port 8090 is open on the Polaris instance. If bkms is not in the same VPC as Polaris, enable public client access and add the platform egress IPs to the allowlist.'
+'至少添加一个客户端访问地址': 'Add at least one client access address'
+'地址只能是 IP 或域名': 'Enter an IP or domain only'
+'还没有登记业务自己的北极星': 'No Polaris instance registered yet'
+'登记腾讯云北极星实例后，环境才能绑定它，应用才能注册北极星服务。': 'Register a Tencent Cloud Polaris instance so environments can bind to it and apps can register Polaris services.'
+'如果已在腾讯云 TSF 控制台「K8s 集群」里关联过该集群，集群的 polaris-system 下会有 polaris-controller。请先在 TSF 解除关联，避免和 bcs-polaris-operator 重复注册实例。': 'If this cluster is already linked under K8s Clusters in the Tencent Cloud TSF console, polaris-controller runs in polaris-system. Unlink it in TSF first so it does not register instances twice with bcs-polaris-operator.'
+'Token': 'Token'
+'如需更换，请在列表中点击「更换 Token」': 'To change it, click Change Token in the list'
+'Token 没有读取命名空间的权限，请在北极星控制台「策略」里给该用户或用户组授权。': 'The token cannot read namespaces. Grant the user or user group access under Policies in the Polaris console.'
+'Token 不能为空': 'Token is required'
+'当前空间的环境都使用平台默认北极星。业务使用腾讯云北极星时，在这里登记实例的访问地址和 Token。': 'All environments in this space use the platform default Polaris. To use Tencent Cloud Polaris, register the instance addresses and token here.'
+'更换 Token': 'Change Token'
+'新 Token': 'New token'
+'请输入新的 Token': 'Enter the new token'
+'新 Token 连通测试未通过': 'Connectivity test failed with the new token'
+'保存前会用新 Token 做一次连通测试。保存后平台立即改用新 Token，旧 Token 请在北极星控制台确认无调用后再停用。': 'The new token is tested before saving. After saving, the platform switches to it immediately. Disable the old token in the Polaris console once nothing uses it.'
+'Token 已更换': 'Token changed'
+'Token 已修改，保存后生效': 'Token modified; takes effect after saving'
+'请到北极星控制台「用户」或「用户组」重新复制 Token。': 'Copy the token again from Users or User Groups in the Polaris console.'
+'北极星控制台「用户」或「用户组」的 Token，需有所用命名空间的读写权限': 'Token of a user or user group in the Polaris console, with read and write access to the namespaces you use'
+'格式不正确，如 186.10.10.10 或 polaris.example.com': 'Invalid format. For example, 186.10.10.10 or polaris.example.com'
+'控制台访问地址不能为空': 'Console access address is required'
+'去登记': 'Register'
+'未绑定': 'Not bound'
+'该环境还没有绑定北极星接入点，operator 不知道连接哪套北极星。请先在环境基本信息的「北极星」里绑定，再安装。': 'This environment has no Polaris access point, so the operator has no Polaris to connect to. Bind one under Polaris in the environment basic info, then install.'
+'请先给环境绑定北极星接入点': 'Bind a Polaris access point to the environment first'
+'去绑定': 'Bind'
+'已绑定「{0}」，需要先在该接入点里取消勾选': 'Bound to {0}. Uncheck it in that access point first'
+'去编辑': 'Edit'
+'在空间设置中管理': 'Manage in space settings'
+'未绑定北极星接入点时，该环境不能添加北极星配置、不能安装 bcs-polaris-operator，tRPC 应用部署前检查会失败。请在空间设置的「北极星接入点」里，编辑接入点并勾选该环境所在的集群。': 'Without a Polaris access point, this environment cannot add Polaris settings or install bcs-polaris-operator, and tRPC pre-deploy checks fail. In workspace settings > Polaris access points, edit an access point and select the cluster this environment runs on.'
+'正在读取北极星上的命名空间…': 'Reading namespaces from Polaris…'
+'没有读到命名空间，请在空间设置里检查该接入点的连通状态': 'No namespaces found. Check the access point connectivity in space settings'
+'连接成功，北极星版本 {0}': 'Connected. Polaris version {0}'
+'已去掉地址里的协议和端口': 'Removed the protocol and port from the address'
+'客户端鉴权已开启': 'Client authentication is on'
+'客户端鉴权未开启': 'Client authentication is off'
+'地址已变化，更新后组件才会连到新地址': 'The address has changed. Update the component to connect to the new address'
+'了解客户端鉴权': 'About client authentication'
+'接入前需要在腾讯云准备好北极星实例的访问地址、放通网络，并为 bkms 创建 Token。': 'Before connecting, get the Polaris instance addresses from Tencent Cloud, open the network, and create a token for bkms.'
+'查看接入文档': 'View guide'
+'填写接入信息': 'Connection info'
+'请确认北极星实例已放通 8090 端口：bkms 与北极星不在同一 VPC 时，需要开启客户端公网访问，并把平台出口 IP（{0}）加入白名单。': 'Make sure port 8090 is open on the Polaris instance. If bkms is not in the same VPC as Polaris, enable public client access and add the platform egress IPs ({0}) to the allowlist.'
+'连通测试通过后才能进入下一步': 'Pass the connectivity test before going to the next step'
+'保存，下一步': 'Save and next'
+'保存并下一步': 'Save and continue'
+'确认保存集群绑定的变更？': 'Save the cluster binding changes?'
+'将新增 {0} 个集群': 'Add {0} clusters'
+'将变更以下 {0} 个集群': 'The following {0} clusters will change'
+'将移除 {0} 个集群': 'Remove {0} clusters'
+'完成': 'Done'
+'组件仍在安装，关闭后不会中断，可在列表里查看进度': 'Components are still installing. Closing will not stop it. Check progress in the list'
+'{0} 个集群待处理': '{0} clusters need action'
+'查看并处理各集群的 bcs-polaris-operator': 'View and handle bcs-polaris-operator on each cluster'
+'全部安装 {0}': 'Install all {0}'
 全部安装: Install all
 包含需安装、重试、可更新的集群: Includes clusters to install, retry, or update
-"已全部安装，无需重复点击": "Already installed on all clusters. No need to click again"
-"请先为 {0} 选择 Chart 版本": "Select a Chart version for {0} first"
-"请先为待安装集群选择 Chart 版本": "Select a Chart version for the clusters to install first"
-"安装集群（{0}）": "Clusters ({0})"
-"安装集群": "Clusters"
-"安装参数": "Install parameters"
-"按本接入点自动生成，接入点地址或 Token 变化后需要更新": "Generated from this access point. Update after the address or token changes"
-"当前连接「{0}」": "Currently connected to \"{0}\""
-"需要更新": "Needs update"
+'已全部安装，无需重复点击': 'Already installed on all clusters. No need to click again'
+'请先为 {0} 选择 Chart 版本': 'Select a Chart version for {0} first'
+'请先为待安装集群选择 Chart 版本': 'Select a Chart version for the clusters to install first'
+'安装集群（{0}）': 'Clusters ({0})'
+'安装集群': 'Clusters'
+'安装参数': 'Install parameters'
+'按本接入点自动生成，接入点地址或 Token 变化后需要更新': 'Generated from this access point. Update after the address or token changes'
+'当前连接「{0}」': 'Currently connected to "{0}"'
+'需要更新': 'Needs update'
 待更新: Pending update
-"已安装": "Installed"
-"未安装": "Not installed"
-"已开始在 {0} 个集群安装 bcs-polaris-operator": "Started installing bcs-polaris-operator on {0} clusters"
-"如果已在腾讯云 TSF 控制台「K8s 集群」里关联过这些集群，集群的 polaris-system 下会有 polaris-controller。请先在 TSF 解除关联，避免和 bcs-polaris-operator 重复注册实例。": "If these clusters are already linked under K8s Clusters in the Tencent Cloud TSF console, polaris-controller runs in polaris-system. Unlink them in TSF first so instances are not registered twice with bcs-polaris-operator."
-"当前空间还没有北极星接入点。空间管理员新建接入点并勾选环境后，才能添加北极星配置。": "This workspace has no Polaris access point yet. A workspace admin needs to create one and select environments before Polaris settings can be added."
-"先选择可用环境": "Select environments first"
-"该环境还没有绑定北极星接入点，请联系空间管理员在空间设置里绑定": "This environment is not bound to a Polaris access point. Ask a workspace admin to bind it in workspace settings"
-"这条配置登记在「{0}」。这个环境连的是「{1}」，不能放进同一条。": "This setting is registered on \"{0}\". This environment connects to \"{1}\" and cannot be added to the same setting."
-"已选环境连的是「{0}」，这个环境连的是「{1}」。一条北极星配置只能注册到一个接入点": "The selected environments connect to \"{0}\", but this one connects to \"{1}\". One Polaris setting can register to only one access point"
-"北极星服务已注册在「{0}」上，只能选择连到它的环境": "The Polaris service is registered on \"{0}\". Only environments connected to it can be selected"
-"这些环境连到不同的北极星接入点，一条配置只能注册到其中一个，选了一个接入点的环境后，其他接入点的环境不能再选": "These environments connect to different Polaris access points. One setting registers to only one of them, so after you select environments on one access point, the others cannot be selected"
-"这些环境按北极星实例分组，每个实例下的环境可以单独选择。": "Environments are grouped by Polaris instance. Environments under each instance can be selected separately."
-"已选的环境连着「{0}」。这个环境连的是「{1}」，一条配置只能选同一套北极星下的环境。": "The selected environments connect to \"{0}\". This environment connects to \"{1}\". One setting can only include environments under the same Polaris."
-"{0} 个环境": "{0} environments"
-"已选 {0} 个": "{0} selected"
-"{0} 不能选：{1}": "{0} cannot be selected: {1}"
-"暂不支持绑定联邦集群的环境": "environments on federated clusters are not supported yet"
-"还没有绑定北极星接入点，请联系空间管理员在空间设置里绑定": "not bound to a Polaris access point yet. Ask a workspace admin to bind them in workspace settings"
-"{0}（基于{1}创建的特性环境）": "{0} (feature environment created from {1})"
-"在上一步绑定集群后，这里为它们安装 bcs-polaris-operator": "After you bind clusters in the previous step, install bcs-polaris-operator on them here"
-"当前没有集群绑定该接入点，删除后不影响已部署的应用。": "No cluster is bound to this access point. Deleting it does not affect deployed applications."
-"当前空间的容器项目下还没有集群": "The container project of this workspace has no clusters yet"
-"接入点仍绑定着集群，暂不能删除": "This access point still has bound clusters and cannot be deleted"
-"接入点已绑定集群，不能删除": "This access point has bound clusters and cannot be deleted"
-"绑定的集群需要安装 bcs-polaris-operator，连接这套北极星后才能注册和发现服务": "Bound clusters need bcs-polaris-operator connected to this Polaris before services can register and be discovered"
-"绑定集群": "Bound clusters"
-"请先编辑该接入点，在「绑定集群」里取消勾选以下集群：": "Edit this access point first and deselect these clusters under Bound clusters:"
-"还没有绑定集群": "No clusters bound yet"
-"添加集群": "Add cluster"
-"没有可添加的集群": "No clusters to add"
-"绑定后，该集群现有和新建的环境都会连到这一套北极星，且一个集群只能绑定一个接入点。": "After binding, current and new environments on the cluster connect to this Polaris, and a cluster can bind only one access point."
-"集群上的环境正被北极星配置使用，不能取消绑定：{0}。请先在应用里把这些环境从北极星配置的可用环境中移除": "Environments on this cluster are used by Polaris settings, so it cannot be unbound: {0}. Remove these environments from the Polaris settings in the applications first"
-"更换接入点": "Change access point"
-"需要先在对应接入点里解绑": "Unbind them in their access point first"
-"如需绑定到当前接入点，请先到对应接入点解绑后追加": "To bind it here, unbind it from its access point first, then add it"
-"已绑定本接入点（{0}）": "Bound to this access point ({0})"
-"没有已绑定本接入点的集群": "No clusters bound to this access point"
-"没有已被其他接入点绑定的集群": "No clusters bound to other access points"
-"没有可绑定的集群": "No clusters available to bind"
-"可绑定的集群": "Clusters you can bind"
-"找不到该接入点，请刷新后重试": "Access point not found. Refresh and try again"
-"已绑定其他接入点": "Bound to other access points"
-"已绑定其他接入点（{0}）": "Bound to other access points ({0})"
-"没有未绑定的集群": "No unbound clusters"
-"集群上现有和以后新建的环境都会连到这个接入点。保存后还需要在集群上安装或更新 bcs-polaris-operator，组件连上后服务才能注册到这套北极星。": "Existing and future environments on the cluster connect to this access point. After saving, install or update bcs-polaris-operator on the cluster; services register to this Polaris once it is connected."
-"现有和以后新建的环境，都会连到这个接入点": "Existing and future environments connect to this access point"
-"保存后还要安装或更新 bcs-polaris-operator，连上后服务才能注册": "After saving, install or update bcs-polaris-operator. Services can register only after it connects"
-"搜索集群 ID、集群名称、环境": "Search cluster ID, name, or environment"
-"集群上的环境正被北极星配置使用，不能更换接入点。请先在应用里把这些环境从北极星配置的可用环境中移除": "Environments on this cluster are used by Polaris settings, so its access point cannot be changed. Remove these environments from the Polaris settings in the applications first"
-"全部（{0}）": "All ({0})"
-"当前接入点": "Current access point"
-"绑定接入点": "Bind access point"
-"保存后绑定": "Binds on save"
-"已绑定到「{0}」，请为集群安装组件": "Bound to \"{0}\". Install the component on the cluster"
-"已绑定本接入点": "Bound to this access point"
-"保存后解绑": "Unbinds on save"
-"没有符合条件的集群": "No matching clusters"
-"打开北极星控制台": "Open Polaris console"
-"重新检测": "Check again"
-"处理好网络或 Token 后，用已保存的地址和 Token 再连一次": "After fixing the network or Token, connect again with the saved address and Token"
-"{0}更新": "Updated {0}"
-"{0}检测": "Checked {0}"
-"暂无环境": "No environments"
-"集群上的环境连不上北极星：不能添加北极星配置，tRPC 应用部署前检查会失败": "Environments on this cluster cannot reach Polaris: Polaris settings cannot be added and tRPC pre-deploy checks fail"
-"重新安装": "Reinstall"
-"查看进度": "View progress"
-"未绑定（{0}）": "Unbound ({0})"
-"可绑定的集群（{0}）": "Clusters you can bind ({0})"
-"已被其他接入点绑定的集群（{0}）": "Clusters bound to other access points ({0})"
-"已被其他接入点绑定的集群": "Clusters bound to other access points"
-"组件待处理（{0}）": "Component pending ({0})"
-"组件待处理": "Component pending"
-"待处理": "Pending"
-"集群都已绑定接入点": "All clusters are bound to an access point"
-"暂无未绑定的集群": "No unbound clusters"
-"组件都已安装": "All components are installed"
-"集群绑定": "Cluster bindings"
-"还没有北极星接入点": "No Polaris access points yet"
-"先新建接入点，再把集群绑定到它": "Create an access point first, then bind clusters to it"
-
-"This operation is irreversible. Please enter the feature environment namespace: {0} to confirm":
-  "This operation is irreversible. Please enter the feature environment namespace: {0} to confirm"
-
-"The feature environment and its namespace will be permanently deleted, and references in application configuration / Polaris / components will be cleaned up.":
-  "The feature environment and its namespace will be permanently deleted, and references in application configuration / Polaris / components will be cleaned up."
-
-"Platform default Polaris":
-  "Platform default Polaris"
-
-"Access point":
-  "Access point"
-
-"Polaris connection parameters":
-  "Polaris connection parameters"
-
-"Generated from \"{0}\", the access point bound to this cluster. After installation the operator connects to this Polaris":
-  "Generated from \"{0}\", the access point bound to this cluster. After installation the operator connects to this Polaris"
-
-"Differs from the access point bound to the cluster":
-  "Differs from the access point bound to the cluster"
-
-"The cluster is bound to \"{0}\" ({1}), but its operator connects to \"{2}\" ({3}). Click Update to reapply parameters from the bound access point":
-  "The cluster is bound to \"{0}\" ({1}), but its operator connects to \"{2}\" ({3}). Click Update to reapply parameters from the bound access point"
-
-"集群上的环境正被北极星配置使用，不能更换接入点":
-  "Environments on this cluster are in use by Polaris configs, so the access point cannot be changed"
-
-"已更换为「{0}」，请更新集群组件":
-  "Changed to \"{0}\". Update the cluster component to apply it."
+'已安装': 'Installed'
+'未安装': 'Not installed'
+'已开始在 {0} 个集群安装 bcs-polaris-operator': 'Started installing bcs-polaris-operator on {0} clusters'
+'如果已在腾讯云 TSF 控制台「K8s 集群」里关联过这些集群，集群的 polaris-system 下会有 polaris-controller。请先在 TSF 解除关联，避免和 bcs-polaris-operator 重复注册实例。': 'If these clusters are already linked under K8s Clusters in the Tencent Cloud TSF console, polaris-controller runs in polaris-system. Unlink them in TSF first so instances are not registered twice with bcs-polaris-operator.'
+'当前空间还没有北极星接入点。空间管理员新建接入点并勾选环境后，才能添加北极星配置。': 'This workspace has no Polaris access point yet. A workspace admin needs to create one and select environments before Polaris settings can be added.'
+'先选择可用环境': 'Select environments first'
+'该环境还没有绑定北极星接入点，请联系空间管理员在空间设置里绑定': 'This environment is not bound to a Polaris access point. Ask a workspace admin to bind it in workspace settings'
+'这条配置登记在「{0}」。这个环境连的是「{1}」，不能放进同一条。': 'This setting is registered on "{0}". This environment connects to "{1}" and cannot be added to the same setting.'
+'已选环境连的是「{0}」，这个环境连的是「{1}」。一条北极星配置只能注册到一个接入点': 'The selected environments connect to "{0}", but this one connects to "{1}". One Polaris setting can register to only one access point'
+'北极星服务已注册在「{0}」上，只能选择连到它的环境': 'The Polaris service is registered on "{0}". Only environments connected to it can be selected'
+'这些环境连到不同的北极星接入点，一条配置只能注册到其中一个，选了一个接入点的环境后，其他接入点的环境不能再选': 'These environments connect to different Polaris access points. One setting registers to only one of them, so after you select environments on one access point, the others cannot be selected'
+'这些环境按北极星实例分组，每个实例下的环境可以单独选择。': 'Environments are grouped by Polaris instance. Environments under each instance can be selected separately.'
+'已选的环境连着「{0}」。这个环境连的是「{1}」，一条配置只能选同一套北极星下的环境。': 'The selected environments connect to "{0}". This environment connects to "{1}". One setting can only include environments under the same Polaris.'
+'{0} 个环境': '{0} environments'
+'已选 {0} 个': '{0} selected'
+'{0} 不能选：{1}': '{0} cannot be selected: {1}'
+'暂不支持绑定联邦集群的环境': 'environments on federated clusters are not supported yet'
+'还没有绑定北极星接入点，请联系空间管理员在空间设置里绑定': 'not bound to a Polaris access point yet. Ask a workspace admin to bind them in workspace settings'
+'{0}（基于{1}创建的特性环境）': '{0} (feature environment created from {1})'
+'在上一步绑定集群后，这里为它们安装 bcs-polaris-operator': 'After you bind clusters in the previous step, install bcs-polaris-operator on them here'
+'当前没有集群绑定该接入点，删除后不影响已部署的应用。': 'No cluster is bound to this access point. Deleting it does not affect deployed applications.'
+'当前空间的容器项目下还没有集群': 'The container project of this workspace has no clusters yet'
+'接入点仍绑定着集群，暂不能删除': 'This access point still has bound clusters and cannot be deleted'
+'接入点已绑定集群，不能删除': 'This access point has bound clusters and cannot be deleted'
+'绑定的集群需要安装 bcs-polaris-operator，连接这套北极星后才能注册和发现服务': 'Bound clusters need bcs-polaris-operator connected to this Polaris before services can register and be discovered'
+'绑定集群': 'Bound clusters'
+'请先编辑该接入点，在「绑定集群」里取消勾选以下集群：': 'Edit this access point first and deselect these clusters under Bound clusters:'
+'还没有绑定集群': 'No clusters bound yet'
+'添加集群': 'Add cluster'
+'没有可添加的集群': 'No clusters to add'
+'绑定后，该集群现有和新建的环境都会连到这一套北极星，且一个集群只能绑定一个接入点。': 'After binding, current and new environments on the cluster connect to this Polaris, and a cluster can bind only one access point.'
+'集群上的环境正被北极星配置使用，不能取消绑定：{0}。请先在应用里把这些环境从北极星配置的可用环境中移除': 'Environments on this cluster are used by Polaris settings, so it cannot be unbound: {0}. Remove these environments from the Polaris settings in the applications first'
+'更换接入点': 'Change access point'
+'需要先在对应接入点里解绑': 'Unbind them in their access point first'
+'如需绑定到当前接入点，请先到对应接入点解绑后追加': 'To bind it here, unbind it from its access point first, then add it'
+'已绑定本接入点（{0}）': 'Bound to this access point ({0})'
+'没有已绑定本接入点的集群': 'No clusters bound to this access point'
+'没有已被其他接入点绑定的集群': 'No clusters bound to other access points'
+'没有可绑定的集群': 'No clusters available to bind'
+'可绑定的集群': 'Clusters you can bind'
+'找不到该接入点，请刷新后重试': 'Access point not found. Refresh and try again'
+'已绑定其他接入点': 'Bound to other access points'
+'已绑定其他接入点（{0}）': 'Bound to other access points ({0})'
+'没有未绑定的集群': 'No unbound clusters'
+'集群上现有和以后新建的环境都会连到这个接入点。保存后还需要在集群上安装或更新 bcs-polaris-operator，组件连上后服务才能注册到这套北极星。': 'Existing and future environments on the cluster connect to this access point. After saving, install or update bcs-polaris-operator on the cluster; services register to this Polaris once it is connected.'
+'现有和以后新建的环境，都会连到这个接入点': 'Existing and future environments connect to this access point'
+'保存后还要安装或更新 bcs-polaris-operator，连上后服务才能注册': 'After saving, install or update bcs-polaris-operator. Services can register only after it connects'
+'搜索集群 ID、集群名称、环境': 'Search cluster ID, name, or environment'
+'集群上的环境正被北极星配置使用，不能更换接入点。请先在应用里把这些环境从北极星配置的可用环境中移除': 'Environments on this cluster are used by Polaris settings, so its access point cannot be changed. Remove these environments from the Polaris settings in the applications first'
+'全部（{0}）': 'All ({0})'
+'当前接入点': 'Current access point'
+'绑定接入点': 'Bind access point'
+'保存后绑定': 'Binds on save'
+'已绑定到「{0}」，请为集群安装组件': 'Bound to "{0}". Install the component on the cluster'
+'已绑定本接入点': 'Bound to this access point'
+'保存后解绑': 'Unbinds on save'
+'没有符合条件的集群': 'No matching clusters'
+'打开北极星控制台': 'Open Polaris console'
+'重新检测': 'Check again'
+'处理好网络或 Token 后，用已保存的地址和 Token 再连一次': 'After fixing the network or Token, connect again with the saved address and Token'
+'{0}更新': 'Updated {0}'
+'{0}检测': 'Checked {0}'
+'暂无环境': 'No environments'
+'集群上的环境连不上北极星：不能添加北极星配置，tRPC 应用部署前检查会失败': 'Environments on this cluster cannot reach Polaris: Polaris settings cannot be added and tRPC pre-deploy checks fail'
+'重新安装': 'Reinstall'
+'查看进度': 'View progress'
+'未绑定（{0}）': 'Unbound ({0})'
+'可绑定的集群（{0}）': 'Clusters you can bind ({0})'
+'已被其他接入点绑定的集群（{0}）': 'Clusters bound to other access points ({0})'
+'已被其他接入点绑定的集群': 'Clusters bound to other access points'
+'组件待处理（{0}）': 'Component pending ({0})'
+'组件待处理': 'Component pending'
+'待处理': 'Pending'
+'集群都已绑定接入点': 'All clusters are bound to an access point'
+'暂无未绑定的集群': 'No unbound clusters'
+'组件都已安装': 'All components are installed'
+'集群绑定': 'Cluster bindings'
+'还没有北极星接入点': 'No Polaris access points yet'
+'先新建接入点，再把集群绑定到它': 'Create an access point first, then bind clusters to it'
+'平台默认北极星': 'Platform default Polaris'
+'接入点': 'Access point'
+'北极星接入参数': 'Polaris connection parameters'
+'按集群绑定的接入点「{0}」自动生成，安装后 operator 会连接这套北极星': 'Generated from "{0}", the access point bound to this cluster. After installation the operator connects to this Polaris'
+'与集群绑定的接入点不一致': 'Differs from the access point bound to the cluster'
+'集群绑定的是「{0}」（{1}），集群上的 operator 连接的是「{2}」（{3}）。点击「更新」会按集群绑定的接入点重新下发参数': 'The cluster is bound to "{0}" ({1}), but its operator connects to "{2}" ({3}). Click Update to reapply parameters from the bound access point'
+'集群绑定的是「{0}」（{1}），但 operator 的实际配置与期望不一致或无法读取。点击「更新」会按集群绑定的接入点重新下发参数': 'The cluster is bound to "{0}" ({1}), but the operator configuration is inconsistent with the expected one or cannot be read. Click Update to reapply parameters from the bound access point'
+'集群上的环境正被北极星配置使用，不能更换接入点': 'Environments on this cluster are in use by Polaris configs, so the access point cannot be changed'
+'已更换为「{0}」，请更新集群组件': 'Changed to "{0}". Update the cluster component to apply it.'
+'接入点已创建，但绑定或刷新失败，请重试保存绑定': 'The access point was created, but binding or refresh failed. Save again to retry the binding.'
+'接入点数据加载失败，当前状态可能不准确，请刷新页面重试': 'Failed to load access point data. The displayed status may be inaccurate. Refresh the page to retry.'
+'组件状态加载失败，请刷新后重试': 'Failed to load component status. Refresh the page to retry.'
+'集群绑定关系或期望配置查询失败，请刷新后重试安装': 'Failed to check the cluster binding or expected values. Refresh the page before retrying the installation.'
+'安装失败，请重试': 'Installation failed. Try again.'
+'北极星接入状态查询失败，请刷新后重试': 'Failed to check the Polaris access status. Refresh the page to retry.'

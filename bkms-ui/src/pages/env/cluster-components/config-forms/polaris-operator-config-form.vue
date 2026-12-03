@@ -24,7 +24,15 @@
     @update:form-data="handleCommonUpdate"
   />
   <Alert
-    v-if="unbound"
+    v-if="loadFailed"
+    theme="error"
+  >
+    <template #title>
+      {{ $t('北极星接入状态查询失败，请刷新后重试') }}
+    </template>
+  </Alert>
+  <Alert
+    v-else-if="unbound"
     theme="error"
   >
     <template #title>
@@ -85,6 +93,10 @@
   import { Alert, Message } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
+  import {
+    formatPolarisSDKAddresses,
+    getPolarisOpenAPIURL,
+  } from '~/common/polaris-operator';
   import usePolarisAccessPoints, { getEnvAccessPointID } from '~/composables/use-polaris-access-points';
   import { useSpaceStore } from '~/stores/space';
 
@@ -105,15 +117,18 @@
 
   const commonFormRef = ref<InstanceType<typeof CommonConfigForm>>();
   const loading = ref(false);
+  const loadFailed = ref(false);
   const accessPointID = ref('');
   const commonData = ref<Record<string, unknown>>({});
 
   const accessPoint = computed(() => getAccessPoint(accessPointID.value));
-  const unbound = computed(() => !loading.value && isSpaceMode.value && !accessPointID.value);
+  const unbound = computed(
+    () => !loading.value && !loadFailed.value && isSpaceMode.value && !accessPointID.value,
+  );
   const accessPointName = computed(() => getAccessPointName(accessPointID.value));
   const params = computed(() => [
-    { key: 'polaris.serverAddress', value: accessPoint.value?.sdkAddresses.join(',') },
-    { key: 'polaris.openAPI', value: accessPoint.value?.openAPIURL },
+    { key: 'polaris.serverAddress', value: formatPolarisSDKAddresses(accessPoint.value?.clientHosts).join(',') },
+    { key: 'polaris.openAPI', value: getPolarisOpenAPIURL(accessPoint.value?.clientHosts) },
     { key: 'polaris.token', value: accessPoint.value ? '******' : '' },
   ]);
 
@@ -123,8 +138,8 @@
       values: {
         polaris: {
           accessPointID: accessPointID.value,
-          serverAddress: accessPoint.value?.sdkAddresses.join(',') || '',
-          openAPI: accessPoint.value?.openAPIURL || '',
+          serverAddress: formatPolarisSDKAddresses(accessPoint.value?.clientHosts).join(',') || '',
+          openAPI: getPolarisOpenAPIURL(accessPoint.value?.clientHosts) || '',
         },
       },
     });
@@ -148,6 +163,9 @@
           workspaceID: spaceStore.currentSpace,
         }, { interceptorErr: false });
         accessPointID.value = getEnvAccessPointID({ polarisAccessPointID: operator.expectedAccessPointID });
+        loadFailed.value = operator.loadFailed;
+      } catch {
+        loadFailed.value = true;
       } finally {
         loading.value = false;
       }

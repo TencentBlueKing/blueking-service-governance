@@ -36,7 +36,7 @@ export const PLATFORM_DEFAULT_ACCESS_POINT_ID = '';
 export const PLATFORM_ACCESS_POINT_ID = 'platform';
 
 /** bkui Select 把空串当作未选择，下拉框里用这个值代表空串 */
-const PLATFORM_DEFAULT_SELECT_VALUE = '__platform_default__';
+export const PLATFORM_DEFAULT_SELECT_VALUE = '__platform_default__';
 
 export function fromAccessPointSelectValue(value?: string) {
   return value === PLATFORM_DEFAULT_SELECT_VALUE ? PLATFORM_DEFAULT_ACCESS_POINT_ID : value || '';
@@ -63,6 +63,20 @@ export function getEnvAccessPointID(env?: null | object) {
   );
 }
 
+/**
+ * 北极星配置所属接入点：后端返回 accessPointID 时优先用它，
+ * 否则从第一个生效环境的 polarisAccessPointID 推导。配置对象本身没有 polarisAccessPointID 字段。
+ */
+export function getConfigAccessPointID(
+  config?: null | { accessPointID?: string; scopeEnvNames?: string[] },
+  envList: Array<{ name?: string; polarisAccessPointID?: string }> = [],
+) {
+  if (config?.accessPointID) return config.accessPointID;
+  const firstName = config?.scopeEnvNames?.[0];
+  const env = firstName ? envList.find(item => item.name === firstName) : undefined;
+  return getEnvAccessPointID(env);
+}
+
 const cache = new Map<string, Promise<AccessPointsResult>>();
 
 /** 接入点增删改后调用，让其他页面下次读取时拿到新数据 */
@@ -73,6 +87,8 @@ export function invalidatePolarisAccessPoints(workspaceID: string) {
 export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<string | undefined>) {
   const featuresStore = useFrontendFeaturesStore();
   const list = ref<PolarisAccessPoint[]>([]);
+  /** 接入点列表查询失败时为 false，页面据此提示重试而不是显示「未绑定」 */
+  const available = ref(true);
   const loaded = ref(false);
   const loading = ref(false);
   /** 内部版所有环境都用平台默认接入点，社区版由绑定关系统计 */
@@ -90,13 +106,12 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     if (isSpaceMode.value) return undefined;
     return {
       boundClusters: [],
+      clientHosts: [],
       consoleURL: import.meta.env.BK_POLARIS_URL || '',
       enableClientAuth: false,
       id: PLATFORM_DEFAULT_ACCESS_POINT_ID,
       isPlatformDefault: true,
       name: i18n.global.t('平台北极星'),
-      openAPIURL: '',
-      sdkAddresses: [],
     };
   });
   const customAccessPoints = computed(() => list.value.filter(item => !item.isPlatformDefault));
@@ -133,6 +148,7 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
         fetchAccessPoints(id, force),
         loadPlatformEnvCount(id),
       ]);
+      available.value = result.available;
       list.value = result.items;
     } finally {
       loading.value = false;
@@ -160,6 +176,7 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
 
   return {
     accessPointEnabled,
+    available,
     customAccessPoints,
     getAccessPoint,
     getAccessPointName,

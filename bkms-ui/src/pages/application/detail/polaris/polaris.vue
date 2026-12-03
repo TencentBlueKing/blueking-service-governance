@@ -160,7 +160,7 @@
               min-width="160"
             >
               <template #default="{ row }">
-                {{ (row as PolarisConfigOutputWithAccessPoint).accessPointName || getAccessPointName(getEnvAccessPointID(row)) }}
+                {{ (row as PolarisConfigOutputWithAccessPoint).accessPointName || getAccessPointName(getConfigAccessPointID(row, envList)) }}
               </template>
             </TableColumn>
             <TableColumn
@@ -335,7 +335,7 @@
   import { useElementHeight } from '~/composables/use-element-height';
   import useEnvManager, { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import { useErrorHandler } from '~/composables/use-error-handler';
-  import usePolarisAccessPoints, { getEnvAccessPointID } from '~/composables/use-polaris-access-points';
+  import usePolarisAccessPoints, { getConfigAccessPointID } from '~/composables/use-polaris-access-points';
   import useSearchFilter from '~/composables/use-search-filter';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
@@ -828,7 +828,7 @@
   function handleToPolarisProject(row: PolarisConfigOutputObj) {
     const { polarisNamespace, polarisName } = row;
     // 后端返回所属接入点时优先用它，未返回时按生效环境推导
-    const accessPointID = (row as PolarisConfigOutputWithAccessPoint).accessPointID || getEnvAccessPointID(row);
+    const accessPointID = getConfigAccessPointID(row, envList.value);
     const consoleURL = getAccessPoint(accessPointID)?.consoleURL || import.meta.env.BK_POLARIS_URL;
     const url = `${consoleURL}/#/services/info/instance/${polarisNamespace}/${polarisName}`;
     window.open(url);
