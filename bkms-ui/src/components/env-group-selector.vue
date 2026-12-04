@@ -224,16 +224,16 @@
   // 四列面板英文用短标签，避免与全选控件抢宽度
   const envTypePanelMap = computed<Record<EnvType, { label: string }>>(() => ({
     development: {
-      label: isEnglish.value ? 'Dev' : t('开发'),
+      label: isEnglish.value ? 'dev' : t('开发'),
     },
     test: {
-      label: isEnglish.value ? 'Test' : t('测试'),
+      label: isEnglish.value ? 'test' : t('测试'),
     },
     staging: {
-      label: isEnglish.value ? 'Staging' : t('预发布'),
+      label: isEnglish.value ? 'stag' : t('预发布'),
     },
     production: {
-      label: isEnglish.value ? 'Prod' : t('生产'),
+      label: isEnglish.value ? 'prod' : t('生产'),
     },
   }));
 

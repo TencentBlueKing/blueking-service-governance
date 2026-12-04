@@ -10,11 +10,11 @@
 个实例: An example
 由环境自动调整: Automatically adjusted by the environment
 蓝鲸服务治理: BK Service Governance
-创建应用: Create Application
-创建应用(空模板): Create Application(Empty)
-创建应用(TRPC): Create Application(TRPC)
-创建应用(Gitops): Create Application(Gitops)
-创建应用(Helm): Create Application(Helm)
+创建应用: Create App
+创建应用(空模板): Create App(Empty)
+创建应用(TRPC): Create App(TRPC)
+创建应用(Gitops): Create App(Gitops)
+创建应用(Helm): Create App(Helm)
 退出登录: Sign out
 平台管理: Admin
 个人中心: Personal Center
@@ -68,9 +68,9 @@
 个人空间: Personal Space
 团队空间: Team Space
 空间: Space
-应用: Application
+应用: App
 环境: Environment
-前往应用管理: Go To Application
+前往应用管理: Go To Apps
 前往环境管理: Go To Environment
 空间名称(ID): Space Name (ID)
 空间描述: Space Description
@@ -121,14 +121,14 @@ SRE 成员: SRE Members
 新增团队空间: Add Team Space
 编辑团队空间: Edit Team Space
 启用过程中无法停用: Unable to deactivate during activation
-应用管理: Applications
+应用管理: Apps
 必须以小写字母开头，且只能包含小写字母、数字或连字符（a-z, 0-9, -）: Must start with a lowercase letter and
   can only contain lowercase letters, numbers, or hyphens (a-z, 0-9, -)
 设置模式: Setting mode
 简易模式: Simple mode
 高级模式: Advanced mode
-应用名称: Application name
-应用类型: Application type
+应用名称: App name
+应用类型: App type
 关联环境: Associated environment
 最新版本: Latest version
 基础: Basic
@@ -168,17 +168,17 @@ values 文件: Values File
 '{name} 应用创建成功': 'The {name} application has been created successfully'
 '{name} 应用创建失败': 'The {name} application creation has failed'
 '{name} 应用创建中，请稍等...': 'The {name} application is being created, please wait...'
-接下来你可以直接 "查看应用" 或 继续 "创建应用": 'Next, you can either "View Application" directly
-  or continue to "Create Application".'
+接下来你可以直接 "查看应用" 或 继续 "创建应用": 'Next, you can either "View App" directly
+  or continue to "Create App".'
 接下来你可以根据失败的原因，重新修改配置: 'Next, you can modify the configuration again based on the
   reason for the failure.'
 tRPC: tRPC
 Java: Java
-'tRPC 应用': 'tRPC Application'
+'tRPC 应用': 'tRPC App'
 采用 tRPC 框架实现的服务端应用: Server application implemented using the tRPC framework.
-Kubernetes 原生应用: Kubernetes-native Application
+Kubernetes 原生应用: Kubernetes-native App
 采用 HelmCharts 管理 K8S 资源: Managing Kubernetes resources using Helm Charts.
-前端应用: Frontend Application
+前端应用: Frontend App
 采用 BK-CDN 部署前端静态资源: Deploying frontend static resources using BK-CDN.
 模板类型: Template type
 策略类型: Policy type
@@ -186,17 +186,17 @@ Kubernetes 原生应用: Kubernetes-native Application
 副本数: Number of replicas
 描述: Description
 语言: Language
-应用名称不能为空: Application Name cannot be empty
+应用名称不能为空: App name cannot be empty
 长度范围1~20个字符，以小写字母开头，可包含小写字母、数字、中划线: Length range is 1 to 20 characters, starting
   with a lowercase letter, and can include lowercase letters, numbers, and
   hyphens(-)
-应用显示名称不能为空: Application Display Name cannot be empty
+应用显示名称不能为空: App display name cannot be empty
 上一步: Previous
 下一步: Next
 保存配置: Save Configuration
-新建应用: New Application
-应用模板: Application Template
-查看应用: View Application
+新建应用: New App
+应用模板: App Template
+查看应用: View App
 继续创建: Continue Creating
 返回列表: Back to List
 重新创建: Recreate
@@ -231,8 +231,8 @@ tag不能为空: Tag cannot be empty
 查看操作详情: View Operation Details
 成功: Success
 失败: Failed
-请选择应用: Please select an application
-请输入应用名称: Please enter the application name
+请选择应用: Please select an app
+请输入应用名称: Please enter the app name
 搜索操作人、操作类型、操作状态: 'Search Operator, Type, Status'
 环境管理: Environments
 集群组件: Cluster Components
@@ -250,10 +250,10 @@ tag不能为空: Tag cannot be empty
 镜像晋级: Image promotion
 '需 {0} 后才能部署': 'Requires {0} before deployment'
 泳道: Swimlane
-开发: Development
-生产: Production
-预发布: Staging
-测试: Test
+开发: dev
+生产: prod
+预发布: stag
+测试: test
 未知: Unknown
 环境ID: Environment ID
 环境名称: Environment name
@@ -286,8 +286,8 @@ tag不能为空: Tag cannot be empty
 启用泳道: Enable lane
 新建泳道: Create lane
 编辑泳道: Edit lane
-可选应用: Available applications
-已选应用: Selected applications
+可选应用: Available apps
+已选应用: Selected apps
 请先设置: Please set it up first
 请选择集群/命名空间: Please select cluster/namespace
 请选择项目: Please select project
@@ -357,7 +357,7 @@ kubeConfig导入: KubeConfig
 控制面服务器导入: Machine
 标准集群: Standard
 '已选 {0} 个实例': 'Selected {0} instances'
-应用编排: Application Orchestration
+应用编排: App Orchestration
 填写入参: Fill in the participation form
 点击配置: Click on configuration
 无该流水线信息: There is no information about this Pipeline
@@ -375,11 +375,11 @@ kubeConfig导入: KubeConfig
 '确定批量删除 {0} 个实例？': 'Are you sure you want to delete {0} instances?'
 部署状态: Deployment Status
 更新: Update
-该环境尚未部署应用: This environment has not deployed any applications yet.
+该环境尚未部署应用: This environment has not deployed any apps yet.
 立即部署: Deploy Now
 部署历史: Deployment History
-部署应用: Deploy Application
-更新应用: Update Application
+部署应用: Deploy App
+更新应用: Update App
 Chart 版本: Chart Version
 镜像 Tag: Image Tag
 '搜索 Chart 版本/镜像 Tag/操作人': 'Search Chart Version/Image Tag/Operator'
@@ -398,7 +398,7 @@ Chart 版本: Chart Version
 卸载失败: Uninstall Failed
 轮询超时: Polling Timeout
 轮询中断: Polling Interrupted
-确认移除泳道中部署的应用: Confirm the removal of applications deployed in the lane
+确认移除泳道中部署的应用: Confirm removal of apps deployed in the lane
 移除后将无法恢复，请谨慎操作: After removal, it cannot be restored. Please handle with caution
 移除部署: Remove deployment
 创建中: Creating in progress
@@ -419,7 +419,7 @@ Chart 版本: Chart Version
 存活 / 就绪探测: Liveness / Readiness probes
 VPC网络 (underlay): VPC network (underlay)
 元数据(标签/注解): Metadata (Labels / Annotations)
-追加注入到应用 Pod: Appended and injected into the application Pod
+追加注入到应用 Pod: Appended and injected into the app Pod
 开启: On
 默认开启开发模式: Enable development mode by default
 支持通过 bkms-cli 上传二进制的方式热更新服务: Support hot updating services through bkms-cli
@@ -443,10 +443,10 @@ VPC网络 (underlay): VPC network (underlay)
 构建结束时间: Build End Time
 构建耗时: Build Duration
 分支不能为空: Branch cannot be empty
-Helm 应用: Helm Application
+Helm 应用: Helm App
 Helm Chart 来源: Helm Chart Source
 镜像仓库: Image Repository
-应用镜像来源: Application Image Source
+应用镜像来源: App Image Source
 代码仓库: Code Repository
 Dockerfile 路径: Dockerfile Path
 Helm chart 配置: Helm Chart Configuration
@@ -485,7 +485,7 @@ Helm chart 配置: Helm Chart Configuration
   the number of instances
 '已选择以下 {0} 个实例': 'The following {0} instances have been selected'
 实例名称: Instance Name
-应用概览: Application Overview
+应用概览: App Overview
 构建管理: Builds
 制品管理: Artifacts
 部署管理: Deployments
@@ -571,7 +571,7 @@ yaml 文件路径已更改: YAML File Path Has Been Changed
   letters, numbers, hyphens, starting with a lowercase letter; immutable upon
   submission
 搜索制品、操作人: Search by artifact, operator
-回滚应用: Rollback Application
+回滚应用: Rollback App
 回滚版本: Rollback Version
 移除: Remove
 确认移除部署？: Confirm removal of deployment?
@@ -594,8 +594,8 @@ yaml 文件路径已更改: YAML File Path Has Been Changed
 创建空间: Create Space
 编辑空间: Edit Space
 删除空间: Delete Space
-编辑应用: Edit Application
-删除应用: Delete Application
+编辑应用: Edit App
+删除应用: Delete App
 查看环境: View Environment
 部署到环境: Deploy to Environment
 创建环境: Create Environment
@@ -692,8 +692,8 @@ BSCP 配置内容非合法 YAML 格式，无法保存: The BSCP configuration co
   projects, not newly created projects on the platform, and does not currently
   support building directly from the source code repository.
 仅可使用有全部实例上线版本的服务: Only services with all instances having an online version can be used
-接下来可在“应用编排”中重写 values，或继续创建应用: Next, you can rewrite the values in "Application
-  Choreography" or continue creating the application
+接下来可在“应用编排”中重写 values，或继续创建应用: Next, you can rewrite the values in "App
+  Orchestration" or continue creating the application
 权限内容: Permission Content
 搜索用户名: Search Username
 Helm 应用部署时需指定 values 文件（默认使用 chart 自带），用户可创建多份 values 文件，以适配不同部署环境的个性化需求。:
@@ -755,9 +755,9 @@ API 请求失败: API request failed
 确认移除部署: Confirm removal of deployment
 '将移除应用在「{0}」的全部实例，移除后': "All instances of the application on '{0}' will be removed; after removal"
 所有相关的 Pod 将被删除: All related Pods will be deleted
-应用服务将立即停止: The application service will be stopped immediately
+应用服务将立即停止: The app service will be stopped immediately
 数据可能会丢失（ 如未持久化 ）: Data may be lost (such as not persisted)
-'该操作不可撤销，请输入应用名称：{0} 进行确认': 'This operation cannot be undone. Please enter the application name {0} to confirm'
+'该操作不可撤销，请输入应用名称：{0} 进行确认': 'This operation cannot be undone. Please enter the app name {0} to confirm'
 '该操作不可撤销，请输入环境名称：{0} 进行确认': 'This action is irreversible. Please enter the environment name: {0} to confirm'
 '{0}填写错误': '{0} Filled in incorrectly'
 更新类型: Update Type
@@ -906,7 +906,7 @@ Request为最小值，Limit为最大值: Request is the minimum value, Limit is 
 请选择组件类型: Please select component type
 仅本空间可见: Visible only in this space
 所有空间可见: Visible to all spaces
-泳道应用: Lane Application
+泳道应用: Lane App
 （建议基线泳道应当包含全部应用，后续特性泳道将基于该范围创建）: (It is recommended that the baseline lane
   should include all applications, and subsequent feature lanes will be created
   based on this range)
@@ -934,7 +934,7 @@ Request为最小值，Limit为最大值: Request is the minimum value, Limit is 
   flexibly modify the Kubernetes resource configuration of the application, such
   as adjusting parameters, adding network policies, etc.
 确定删除该实例？: Are you sure to delete this instance?
-已使用的应用: Used Applications
+已使用的应用: Used Apps
 配置内容: Configuration Content
 在空间上配置的组件需要应用主动引用才能生效: Components configured on the workspace need to be
   actively referenced by applications to take effect
@@ -995,7 +995,7 @@ Request为最小值，Limit为最大值: Request is the minimum value, Limit is 
 '选择对应环境执行部署；': ' and select the corresponding environment;'
 '本次操作会记录在部署历史中，可追溯、可回滚；': 'This operation will be recorded in deployment history for traceability and rollback;'
 待部署生效: Pending deployment
-重新部署应用: Redeploy Application
+重新部署应用: Redeploy App
 您修改了北极星配置信息，以上环境需要重新部署应用后方可生效: You have modified Polaris configuration. The above environments require redeployment to take effect.
 '您修改了以下内容，需要重新部署应用后方可生效：': 'You have modified the following content. Redeployment is required for the changes to take effect:'
 权重: Weight
@@ -1044,7 +1044,7 @@ Request为最小值，Limit为最大值: Request is the minimum value, Limit is 
 在滚动更新期间,允许超出原定副本数额外创建的新 Pod 的最大数量: During rolling updates, the maximum number of
   additional new Pods that can be created beyond the original replica count
 '{0} {1} 个实例': '{0} {1} Instances'
-全部应用（包括后续动态变化部分）: All applications (including dynamically added ones)
+全部应用（包括后续动态变化部分）: All apps (including dynamically added ones)
 允许包含破折号（-）、下划线（_）、点（.）以及字母数字: Allow to include dashes (-), underscores (_), dots
   (.), and alphanumeric characters
 添加成功: Add successfully
@@ -1121,7 +1121,7 @@ Pod 中的管理脚本将在重新部署后移除: Management scripts in the Pod
   Enter 1-20 characters using lowercase letters, numbers, or hyphens. Start
   with a lowercase letter and do not end with a hyphen.
 不能以中划线结尾: Cannot end with a hyphen
-应用 ID: Application ID
+应用 ID: App ID
 适用于使用 tRPC 协议的服务: Applicable to services using the tRPC protocol
 采用 TAF 框架实现的服务端应用: Services implemented using the TAF framework
 请先选择流水线: Please select the pipeline first
@@ -1144,8 +1144,8 @@ Pod 中的管理脚本将在重新部署后移除: Management scripts in the Pod
 这里新建的模板用于创建 tRPC、TAF 应用时选择框架配置，只影响本空间之后新建的应用。: Templates created here are used to select framework configurations when creating tRPC and TAF applications. They only affect new applications created in this space.
 请输入模板名称: Please enter the template name
 请输入配置文件内容: Please enter the configuration file content
-TAF 应用: TAF Application
-TAEF 应用: TAEF Application
+TAF 应用: TAF App
+TAEF 应用: TAEF App
 查看指引: View Guide
 时间: Time
 资源名称: Resource Name
@@ -1168,7 +1168,7 @@ TAEF 应用: TAEF Application
   'When admin.ip is configured as {0}, the "Deployment Management - Manage
   Command" feature will not be available. If needed, please replace it with
   127.0.0.1 (Pod internal access only) or 0.0.0.0 (IDC access).'
-确定删除应用: Confirm Delete Application
+确定删除应用: Confirm Delete App
 删除应用后，所有相关的配置、部署信息和操作记录将永久丢失: All related configurations, deployment
   information, and operation records will be permanently lost after deleting the
   application
@@ -1322,7 +1322,7 @@ APM 实例: APM Instance
 已部署环境: Deployed Environment
 未设置: Not Set
 '搜索空间ID、名称': Search Space ID or Name
-'共 {0} 个应用': '{0} Applications in Total'
+'共 {0} 个应用': '{0} Apps in Total'
 欢迎回到蓝鲸服务治理平台: Welcome back to BlueKing Service Governance Platform
 欢迎使用蓝鲸服务治理平台: Welcome to BlueKing Service Governance Platform
 一站式应用全生命周期管理服务，从开发、构建、部署到运维的完整解决方案: One-stop application lifecycle management
@@ -1377,8 +1377,8 @@ APM 实例: APM Instance
 '由 {0} 于 {1} 晋级': Promoted by {0} at {1}
 该镜像尚未部署到任何测试环境，请确认是否仍要晋级: This image has not been deployed to any test
   environment yet. Are you sure you still want to promote it?
-Agones 应用: Agones Application
-Agones 应用不支持该功能: Agones Application does not support this feature
+Agones 应用: Agones App
+Agones 应用不支持该功能: Agones App does not support this feature
 适用于多人在线游戏的专用服务器编排: Specialized serverorchestration for multiplayer online games
 工作负载: Workload
 游戏场景CRD: Game CRD
@@ -1448,7 +1448,7 @@ CLB 区域: CLB Region
 环境最终生效的变量由系统内置、公共与自定义变量共同组成。此处配置的自定义变量优先级最高，同名时将覆盖其他配置。: The final effective variables of the environment consist of built-in, public, and custom variables. The custom variables configured here have the highest priority and will override other configurations with the same name.
 查看内置与公共环境变量: View Built-in & Public Variables
 内置与公共环境变量: Built-in & Public Variables
-应用变量优先级最高，同名时将覆盖该应用继承的环境级别变量。: Application variables have the highest priority and will override inherited environment-level variables with the same name.
+应用变量优先级最高，同名时将覆盖该应用继承的环境级别变量。: App variables have the highest priority and will override inherited environment-level variables with the same name.
 应用从环境继承的所有生效变量（包含环境自定义、公共及系统内置变量）。: All effective variables inherited by the application from the environment (including environment custom, public, and built-in variables).
 可添加公共环境变量，对全部环境或某类环境生效。: You can add public environment variables that take effect for all environments or specific types of environments.
 环境级变量: Environment-level Variables
@@ -1627,9 +1627,9 @@ CLB 区域: CLB Region
 部署中断: Deployment Interrupted
 取消部署: Cancel Deployment
 无法删除环境: Unable to Delete Environment
-该环境已部署应用，请先卸载后再删除环境: Applications are deployed in this environment. Please undeploy them before deleting.
+该环境已部署应用，请先卸载后再删除环境: Apps are deployed in this environment. Please undeploy them before deleting.
 无法修改集群信息: Unable to Modify Cluster Information
-该环境已部署应用，请先卸载后再修改集群信息: Applications are deployed in this environment. Please undeploy them before modifying cluster information.
+该环境已部署应用，请先卸载后再修改集群信息: Apps are deployed in this environment. Please undeploy them before modifying cluster information.
 确定删除环境: Confirm Delete Environment
 删除环境后，所有配置、环境变量和操作记录将永久删除: After deleting the environment, all configurations, environment variables, and operation records will be permanently deleted
 '该操作不可恢复，请输入环境名称：{0} 进行确认': 'This operation cannot be undone. Please enter the environment name: {0} to confirm'
@@ -1833,7 +1833,7 @@ UI 模式: UI Mode
 一个或多个参数: One or More Parameters
 快捷键 /，可直接输入: Shortcut "/" to input directly
 请输入关键词: Please enter keyword(s)
-环境未配置集群资源。无法部署应用: Environment has no cluster resources configured. Cannot deploy application.
+环境未配置集群资源。无法部署应用: Environment has no cluster resources configured. Cannot deploy app.
 仅显示已部署环境: Show Only Deployed Environments
 数据步长: Data Step
 汇聚周期: Aggregation Period
@@ -1929,7 +1929,7 @@ runner 阶段: Runner Stage
 删除环境下差异配置文件，历史版本一起删除，不可恢复、回滚。: Delete the environment-specific diff configuration file, along with its historical versions. This action is irreversible and cannot be rolled back.
 查看日志: View Logs
 构建日志: Build Logs
-'应用关联的特性环境：{0} 个': 'Feature environments associated with the application: {0}'
+'应用关联的特性环境：{0} 个': 'Feature environments associated with the app: {0}'
 来源环境: Source Environment
 请选择来源环境: Please select a source environment
 无法获取环境标识: Unable to get the environment identifier
@@ -1953,8 +1953,8 @@ runner 阶段: Runner Stage
 '独立创建': 'Create independently'
 '独占命名空间，资源完全隔离，适合使用组件等场景。': 'Use a dedicated namespace with fully isolated resources. Suitable for scenarios such as using components.'
 '来源环境（{0}）绑定了联邦集群，暂不支持创建独立的特性环境。': 'The source environment ({0}) uses a federated cluster. Creating an independent feature environment is not supported yet.'
-'正在获取应用组件信息...': 'Loading application components...'
-'获取应用组件信息失败，请重试。': 'Failed to load application components. Please retry.'
+'正在获取应用组件信息...': 'Loading app components...'
+'获取应用组件信息失败，请重试。': 'Failed to load app components. Please retry.'
 '应用使用了组件（{0}），沿用来源环境创建的特性环境将无法部署。': 'This application uses components ({0}). Feature environments that reuse the source namespace cannot be deployed.'
 '应用使用了组件，沿用来源环境创建的特性环境将无法部署。': 'This application uses components. Feature environments that reuse the source namespace cannot be deployed.'
 '组件需要部署在独立的命名空间，共用会与来源环境冲突。可前往「{0}」确认是否都需要，或改选「{1}」。': 'Components must be deployed in an independent namespace. Sharing a namespace causes conflicts with the source environment. Go to {0} to check whether all components are needed, or select {1}.'
@@ -2125,7 +2125,7 @@ CPU Limits 利用率: CPU Limits Utilization
 实例数（运行/期望/异常）: Instances (Running/Desired/Abnormal)
 新增部署: New Deployment
 最近部署: Latest Deployment
-特性: Feature
+特性: feature
 自动扩缩容已关闭: Autoscaling Disabled
 部署总览: Deployment Overview
 部署环境: Deployment Environments
@@ -2208,7 +2208,7 @@ HostPort 目前仅对绑定联邦集群的环境生效: HostPort currently only 
 刷新仪表盘列表: Refresh dashboard list
 仪表盘列表已刷新: Dashboard list refreshed
 从监控平台已有仪表盘中选择，新建后可刷新列表: Select from existing monitoring dashboards. Refresh the list after creating a new one.
-已添加到本应用: Added to this application
+已添加到本应用: Added to this app
 确认删除该仪表盘？: Delete this dashboard?
 '仪表盘名称: {name}': 'Dashboard Name: {name}'
 可嵌入蓝鲸监控仪表盘，查看应用指标。配置步骤见 {0}: Embed BlueKing Monitor dashboards to view application metrics. See {0} for setup steps.
@@ -2220,7 +2220,7 @@ HostPort 目前仅对绑定联邦集群的环境生效: HostPort currently only 
 '特性环境': 'Feature environment'
 '待部署': 'Pending deployment'
 无匹配数据: No matching data
-环境未配置集群资源，无法部署应用: Configure cluster resources before deploying applications
+环境未配置集群资源，无法部署应用: Configure cluster resources before deploying apps
 导入: Import
 导出: Export
 热更新: Hot update
@@ -2322,7 +2322,7 @@ HostPort 目前仅对绑定联邦集群的环境生效: HostPort currently only 
 文件名仅支持数字、字母、下划线(_)、中划线(-)、点(.): The file name only supports numbers, letters, underscores (_), hyphens (-), and dots (.).
 文件名仅支持数字、字母、下划线(_)、中划线(-)、点(.)，长度 1-64 之间: File names must be 1-64 characters and contain only numbers, letters, underscores (_), hyphens (-), and dots (.).
 '目录 {0} 下已存在文件 {1}，请修改文件名或挂载目录': 'A file named {1} already exists in directory {0}. Please change the file name or mount directory.'
-'当前应用已存在文件 {0}，请修改文件名': 'A file named {0} already exists in this application. Please change the file name.'
+'当前应用已存在文件 {0}，请修改文件名': 'A file named {0} already exists in this app. Please change the file name.'
 文件名与配置文件路径不能为空: File name and configuration path are required
 保存失败，请稍后重试: Save failed. Please try again later.
 '文件最终挂载到 {0}': 'The file will be mounted at {0}'
@@ -2342,7 +2342,7 @@ HostPort 目前仅对绑定联邦集群的环境生效: HostPort currently only 
 恢复全部: 'Restore all'
 已按可见环境筛选，共 {0} 个: 'Filtered by visible environments, {0} in total'
 显示全部环境: 'Showing all environments'
-该应用未配置部署到此环境: 'This application is not configured to deploy to this environment'
+该应用未配置部署到此环境: 'This app is not configured to deploy to this environment'
 该环境已有部署，必须保持可见，不能取消: 'This environment has a deployment and must remain visible. It cannot be deselected.'
 该环境是特性环境的父环境，必须保持可见，不能取消: 'This environment is the parent of a feature environment and must remain visible. It cannot be deselected.'
 配置已保存，获取最新配置失败，请刷新页面重试: 'Configuration saved, but failed to load the latest configuration. Refresh the page to retry'
@@ -2370,24 +2370,24 @@ HostPort 目前仅对绑定联邦集群的环境生效: HostPort currently only 
 BSCP: BSCP
 加载失败: Load failed
 关闭 BSCP: Disable BSCP
-关闭后，此空间下的应用将无法使用 BSCP 接口，下次部署将移除 BSCP 容器。: Applications in this workspace will lose access to BSCP APIs. Their BSCP containers will be removed on the next deployment.
-'平台托管应用': 'Platform-managed application'
-'当前应用不支持平台通用构建': 'This application does not support platform builds'
-'应用能力加载失败，部分功能暂不可用': 'Failed to load application capabilities. Some features are temporarily unavailable.'
-'应用尚未接入可观测': 'Observability has not been configured for this application'
+关闭后，此空间下的应用将无法使用 BSCP 接口，下次部署将移除 BSCP 容器。: Apps in this workspace will lose access to BSCP APIs. Their BSCP containers will be removed on the next deployment.
+'平台托管应用': 'Platform-managed app'
+'当前应用不支持平台通用构建': 'This app does not support platform builds'
+'应用能力加载失败，部分功能暂不可用': 'Failed to load app capabilities. Some features are temporarily unavailable.'
+'应用尚未接入可观测': 'Observability has not been configured for this app'
 '暂无配置文件，可点击新建': 'No configuration files. Click Create to add one.'
 '暂无配置文件，可点击左侧新建': 'No configuration files. Click Create on the left to add one.'
 
-'应用运行时目录加载失败，请重试': 'Failed to load application runtimes. Please retry'
-'请选择一个应用模板': 'Select an application template'
-'框架应用': 'Framework applications'
-'通用应用': 'General-purpose applications'
+'应用运行时目录加载失败，请重试': 'Failed to load app runtimes. Please retry'
+'请选择一个应用模板': 'Select an app template'
+'框架应用': 'Framework apps'
+'通用应用': 'General-purpose apps'
 '不限框架，平台提供构建、部署、配置等通用能力': 'Use any framework with platform capabilities for building, deployment, and configuration'
 '更换': 'Change'
 '添加启动命令': 'Add startup command'
 '添加命令参数': 'Add command argument'
 '适合 Gin、Echo 等 Web 服务': 'For web services using Gin, Echo, and similar frameworks'
-'适合数据服务与 AI 应用': 'For data services and AI applications'
+'适合数据服务与 AI 应用': 'For data services and AI apps'
 '适合接口与前后端一体服务': 'For APIs and full-stack services'
 '全部实例（{0}）': 'All instances ({0})'
 '全部实例': 'All instances'
@@ -2557,7 +2557,7 @@ BSCP: BSCP
 '{0}秒': '{0} Sec'
 
 '平台管理员': 'Platform Administrator'
-'接下来你可以直接 “查看应用” 或 继续 “创建应用”': 'Next, you can "View Application" or continue to "Create Application"'
+'接下来你可以直接 “查看应用” 或 继续 “创建应用”': 'Next, you can "View App" or continue to "Create App"'
 '可观测': 'Observability'
 '观测': 'Observe'
 '会同步停用 “启动探针” 请确认': 'Startup probe will also be disabled. Please confirm'
@@ -2587,7 +2587,7 @@ BSCP: BSCP
 '标签': 'Labels'
 '注解': 'Annotations'
 '环境展示名/环境名称': 'Environment Display Name / Name'
-'所有': 'All'
+'所有': 'All Envs'
 '指定环境类型': 'Specified Environment Type'
 '变量用途说明（非必填）': 'Variable Purpose (Optional)'
 '仅支持 .env 类型文件': 'Only .env files are supported'
@@ -2699,7 +2699,7 @@ BSCP: BSCP
 '默认设置为「所有」': 'Defaults to "All"'
 '默认值为关闭': 'Default is off'
 '默认值为开启': 'Default is on'
-'目前一个应用只能创建一个 Service': 'Currently an application can create only one Service'
+'目前一个应用只能创建一个 Service': 'Currently an app can create only one Service'
 '内容已被截断，仅展示部分 Manifest': 'Content is truncated; only part of the Manifest is shown'
 '内置环境变量，不能操作': 'Built-in environment variable; cannot be modified'
 '您不具备管理权限': 'You do not have admin permission'
@@ -2836,8 +2836,8 @@ BSCP: BSCP
 '移除部署失败': 'Failed to remove deployment'
 '已安装': 'Installed'
 '已选择': 'Selected'
-'应用没有关联的 Service': 'The application has no associated Service'
-'应用数量': 'Applications'
+'应用没有关联的 Service': 'The app has no associated Service'
+'应用数量': 'Apps'
 '应用自定义变量': 'App Custom Variables'
 '影响实例': 'Affected Instances'
 '泳道版本': 'Lane Version'
