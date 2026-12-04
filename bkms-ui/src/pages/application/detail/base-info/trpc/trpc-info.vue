@@ -138,9 +138,21 @@
               <FieldItem
                 :container-height="20"
                 :field-value="$t('代码库')"
-                :value="getBuildConfigFieldValue('repoBuildConfig.repoURL')"
+                :value="
+                  bareGitBuild
+                    ? appData?.buildConfig?.repoBuildConfig?.repoURL || $t('未填写')
+                    : getBuildConfigFieldValue('repoBuildConfig.repoURL')
+                "
                 value-color="var(--bkms-neutral-1)"
                 value-max-width="100%"
+              />
+              <FieldItem
+                v-if="bareGitBuild"
+                :container-height="20"
+                empty-placeholder=""
+                :field-value="$t('仓库账号')"
+                :value="savedBuildRepository?.hasCredential ? savedBuildRepository.username : undefined"
+                value-color="var(--bkms-neutral-1)"
               />
               <FieldItem
                 :container-height="20"
@@ -414,6 +426,7 @@
         v-model:is-show="showBuilderDialog"
         :app-name="appData?.name"
         :language="appData?.language"
+        :saving="updating"
         :type="builderType"
         @confirm="handleUpdateApp('buildConfig', builderData)"
       />
@@ -434,11 +447,13 @@
   import ToggleCard from '~/components/toggle-card.vue';
   import { getAppDisplayKind, getAppDisplayLabel } from '~/composables/app-type';
   import { isPlatformBuilderImageRequired } from '~/composables/use-app-runtime';
+  import { resolveGitRepositoryProvider, useSavedGitRepository } from '~/composables/use-git-repository-credentials';
   import { formatArtifactDirDisplay } from '~/composables/use-platform-build';
   import { getTagConfigDisplayText, normalizeTagConfig } from '~/composables/use-tag-config';
   import DeleteAppDialog from '~/pages/application/components/delete-app-dialog.vue';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
   import { useAppDetail } from '~/stores/app-detail';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
 
   import EditBuilderConfig from './edit-builder-config.vue';
 
@@ -452,12 +467,25 @@
 
   const { t } = useI18n();
   const appDetailStore = useAppDetail();
+  const frontendFeatures = useFrontendFeaturesStore();
 
   // 应用类型（根据实际应用类型动态确定）
   const appType = computed(() => appDetailStore.appType);
 
   // 应用数据
   const appData = ref<AppDetailOutputObj>();
+  const buildGitConfig = computed(() => {
+    const build = appData.value?.buildConfig;
+    return build?.sourceType === 'codeRepository' ? build.repoBuildConfig : undefined;
+  });
+  const bareGitBuild = computed(() => {
+    const repo = buildGitConfig.value;
+    return repo && resolveGitRepositoryProvider(repo.type, frontendFeatures.sourceProviders)?.spec === 'bare_git';
+  });
+  const { repository: savedBuildRepository } = useSavedGitRepository(
+    () => appData.value?.workspaceID,
+    () => buildGitConfig.value,
+  );
 
   // 删除应用
   const showDeleteDialog = ref(false);
@@ -546,7 +574,7 @@
 
   // 更新构建配置信息
   async function handleUpdateApp(key: string, value: BuilderData) {
-    if (!key || !appData.value) return false;
+    if (!key || !appData.value || updating.value) return false;
 
     updating.value = true;
     const data = cloneDeep<AppDetailOutputObj>(appData.value);

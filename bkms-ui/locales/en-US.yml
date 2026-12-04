@@ -2512,3 +2512,14 @@ BSCP: BSCP
 '构建产物需放到产物目录（命令中可通过 {0} 引用），runner 阶段会将该目录下的全部内容拷贝到运行镜像的 {1} 目录，例如：': 'Build artifacts must be placed in the artifact directory (referenced via {0} in commands). The runner stage copies all contents of this directory into {1} in the runtime image, for example:'
 '源码会整体拷贝到产物目录并作为工作目录（命令中可通过 {0} 引用），构建结束时该目录不能为空。': 'Source code is copied into the artifact directory as the working directory (referenced via {0} in commands). This directory must not be empty after the build finishes.'
 '（默认）': ' (Default)'
+仓库账号: Repository account
+仓库密码: Repository password
+用于拉取私有仓库，保存后不再显示。修改账号时需要重新填写密码: Used to pull private repositories and hidden after saving. Enter the password again after changing the account
+已成功连接到代码仓库 {0}: Successfully connected to code repository {0}
+未填写: Not provided
+请输入 HTTP(S) 仓库地址，如 https://git.example.com/group/app.git: Enter an HTTP(S) repository URL, such as https://git.example.com/group/app.git
+请输入代码仓库地址: Enter the repository URL
+请输入仓库账号: Enter the repository account
+正在加载代码仓库配置: Loading repository settings
+代码仓库配置加载失败: Failed to load repository settings
+密码已修改，保存后生效: Password changed. Save to apply

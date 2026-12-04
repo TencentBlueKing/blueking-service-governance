@@ -20,6 +20,7 @@ import { onMounted, ref, watch } from 'vue';
 
 import { Message } from 'bkui-vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
 import { ApiServerService } from '~/api/modules/bkmsserver';
 import useEnvManager from '~/composables/use-env-manager';
 
@@ -34,6 +35,7 @@ import type { IMonacoEditorErrorMarkerItem } from '~/common/util';
  */
 export function useAppConfigCommon() {
   const { t } = useI18n();
+  const route = useRoute();
   const { envList, handleGetEnvList } = useEnvManager();
 
   // yaml 异常
@@ -126,7 +128,9 @@ export function useAppConfigCommon() {
   );
 
   onMounted(async () => {
-    await handleGetEnvList();
+    // 创建流程的空间以路由为准。全局 currentSpace 在刷新后可能仍为空，不能拿它去拼环境列表地址。
+    const space = route.params.space;
+    await handleGetEnvList(typeof space === 'string' ? space : undefined);
     setEnvVarAsideVisible(showEnvVar.value);
   });
 
