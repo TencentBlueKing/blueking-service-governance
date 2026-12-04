@@ -103,7 +103,8 @@ export const EnvService = {
   /**
    * 更新部署环境集群配置
    *
-   * 环境被北极星配置使用时，新集群须绑定与配置相同的北极星接入点，否则拒绝修改
+   * 环境被北极星配置使用时，新集群须绑定与配置相同的北极星接入点，否则拒绝修改。
+   * 由空间接入集群时只能使用已接入空间的集群，否则返回详情码 CLUSTER_NOT_REGISTERED。
    *
    * @method PUT
    * @path /envs/{envID}/cluster
@@ -135,6 +136,8 @@ export const EnvService = {
   ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/envs')(params, config),
   /**
    * 创建部署环境
+   *
+   * 由空间接入集群时只能使用已接入空间的集群，否则返回详情码 CLUSTER_NOT_REGISTERED。
    *
    * @method POST
    * @path /workspaces/{workspaceID}/envs

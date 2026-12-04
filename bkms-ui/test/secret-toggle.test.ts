@@ -72,4 +72,27 @@ describe('SecretToggle', () => {
     expect(wrapper.text()).not.toContain('registry-secret');
     expect(wrapper.emitted('toggle')).toEqual([[true]]);
   });
+
+  it('waits for beforeShow and stays masked when it refuses the reveal', async () => {
+    const beforeShow = vi.fn().mockResolvedValue(false);
+    const wrapper = mountToggle({ beforeShow });
+
+    await wrapper.get('[data-testid="eye"]').trigger('click');
+
+    expect(beforeShow).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain('********');
+    expect(wrapper.text()).not.toContain('registry-secret');
+    expect(wrapper.emitted('toggle')).toBeUndefined();
+  });
+
+  it('reveals the value after beforeShow succeeds', async () => {
+    const beforeShow = vi.fn().mockResolvedValue(true);
+    const wrapper = mountToggle({ beforeShow });
+
+    await wrapper.get('[data-testid="eye"]').trigger('click');
+
+    expect(beforeShow).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain('registry-secret');
+    expect(wrapper.emitted('toggle')).toEqual([[true]]);
+  });
 });

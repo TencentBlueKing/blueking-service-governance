@@ -798,7 +798,8 @@
       workspaceRepoInfo.value = {
         repositoryAddress: registry.registry,
         username: registry.username ?? '',
-        password: registry.password ?? '',
+        // 详情接口不再返回密码，推送指引会在用户查看/复制时按需请求
+        password: '',
       };
       // dirty 清理改由 ImageModeSelect 初始化完成事件（init-complete）统一处理：
       // 回填 emit 发生在 repoInfoLoading 结束后，晚于此处的 nextTick 竞争时机

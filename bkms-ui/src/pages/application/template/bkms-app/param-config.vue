@@ -739,7 +739,8 @@
       workspaceRepoInfo.value = {
         repositoryAddress: registry.registry,
         username: registry.username ?? '',
-        password: registry.password ?? '',
+        // 详情接口不再返回密码，推送指引会在用户查看/复制时按需请求
+        password: '',
       };
     } catch (err) {
       console.error('Failed to fetch workspace image registry:', err);

@@ -6,7 +6,7 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { GetUserStatisticsRequest, UserStatisticsOutputObj, ListWorkspacesRequest, WorkspaceInfoOutputObj, CreateWorkspaceRequest, WorkspaceDetailOutputObj, ListWorkspacesOverviewRequest, WorkspaceWithAppsOutputObj, GetWorkspaceRequest, DeleteWorkspaceRequest, EmptyOutput, UpdateWorkspaceInfoRequest, ListWorkspaceRoleMemberGroupsRequest, RoleMemberGroupOutputObj, AddWorkspaceUserRequest, SetWorkspaceStateRequest, RemoveWorkspaceUserRequest } from '~/@types/v1/workspace';
+import type { GetUserStatisticsRequest, UserStatisticsOutputObj, ListWorkspacesRequest, WorkspaceInfoOutputObj, CreateWorkspaceRequest, WorkspaceDetailOutputObj, ListWorkspacesOverviewRequest, WorkspaceWithAppsOutputObj, GetWorkspaceRequest, DeleteWorkspaceRequest, EmptyOutput, GetWorkspaceImageRegistryCredentialRequest, ImageRegistryCredentialOutputObj, UpdateWorkspaceInfoRequest, ListWorkspaceRoleMemberGroupsRequest, RoleMemberGroupOutputObj, AddWorkspaceUserRequest, SetWorkspaceStateRequest, RemoveWorkspaceUserRequest } from '~/@types/v1/workspace';
 
 export const WorkspaceService = {
   /**
@@ -100,6 +100,20 @@ export const WorkspaceService = {
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.delete<Request, ResponseData>('/workspaces/{workspaceID}')(params, config),
+  /**
+   * 获取工作空间镜像仓库凭据（含密码），需要空间编辑权限
+   *
+   * @method GET
+   * @path /workspaces/{workspaceID}/image-registry/credential
+   * @tag workspace
+   * @param workspaceID path string required 工作空间 ID
+   * @response 200 GetWorkspaceImageRegistryCredentialOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  getWorkspaceImageRegistryCredential: async <Request extends GetWorkspaceImageRegistryCredentialRequest = GetWorkspaceImageRegistryCredentialRequest, ResponseData = ImageRegistryCredentialOutputObj>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/image-registry/credential')(params, config),
   /**
    * 更新工作空间信息
    *

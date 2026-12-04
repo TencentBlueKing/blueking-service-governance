@@ -27,8 +27,15 @@ import { useUserStore } from '~/stores/user';
 import { i18nGlobalMocks, I18nTStub } from './helpers/mock-i18n';
 import { installVxeShims } from './helpers/mock-table';
 
-const { getWorkspace, listWorkspaceRoleMemberGroups, secretToggleProps, copyText } = vi.hoisted(() => ({
+const {
+  getWorkspace,
+  getWorkspaceImageRegistryCredential,
+  listWorkspaceRoleMemberGroups,
+  secretToggleProps,
+  copyText,
+} = vi.hoisted(() => ({
   getWorkspace: vi.fn(),
+  getWorkspaceImageRegistryCredential: vi.fn(),
   listWorkspaceRoleMemberGroups: vi.fn(),
   secretToggleProps: { current: {} as Record<string, unknown> },
   copyText: vi.fn(),
@@ -40,19 +47,29 @@ vi.mock('vue-router', async () => (await import('./helpers/mock-router')).create
 vi.mock('~/api/modules/v1', () => ({
   WorkspaceService: {
     getWorkspace,
+    getWorkspaceImageRegistryCredential,
     listWorkspaceRoleMemberGroups,
   },
 }));
-// 捕获 SecretToggle 的 props，验证无权限用户不会拿到明文凭证
+// 捕获 SecretToggle 的 props，验证凭据只在用户点击后才进入组件
 vi.mock('~/components/secret-toggle.vue', async () => {
   const { defineComponent: dc, h: hFn } = await import('vue');
   return {
     default: dc({
       name: 'SecretToggleStub',
-      props: { value: String, disabled: Boolean, disabledTip: String },
-      setup(props) {
-        secretToggleProps.current = { ...props };
-        return () => hFn('div', { 'data-testid': 'secret-toggle' });
+      props: { value: String, disabled: Boolean, disabledTip: String, beforeShow: Function },
+      setup(props, { emit }) {
+        return () => {
+          secretToggleProps.current = { ...props };
+          return hFn('button', {
+            'data-testid': 'secret-toggle',
+            disabled: props.disabled,
+            onClick: async () => {
+              if (props.beforeShow) await props.beforeShow();
+              emit('toggle', true);
+            },
+          });
+        };
       },
     }),
   };
@@ -87,6 +104,11 @@ beforeAll(() => {
 
 beforeEach(() => {
   getWorkspace.mockReset().mockResolvedValue({ id: 'ws-1', state: 'Ready' });
+  getWorkspaceImageRegistryCredential.mockReset().mockResolvedValue({
+    password: 'registry-secret',
+    registry: 'repo.example.com',
+    username: 'registry-user',
+  });
   listWorkspaceRoleMemberGroups.mockReset().mockResolvedValue([]);
   copyText.mockReset();
   secretToggleProps.current = {};
@@ -152,17 +174,17 @@ it('matches the user ID before names resolve and the display name after the look
   expect(listWorkspaceRoleMemberGroups).toHaveBeenCalledTimes(1);
 });
 
-it('does not pass plaintext credentials to the secret toggle for members without edit-space permission', async () => {
+it('disables viewing and copying when credentialViewable is false', async () => {
   getWorkspace.mockResolvedValue({
     id: 'ws-1',
     state: 'Ready',
     imageRegistry: {
+      credentialViewable: false,
       registry: 'repo.example.com',
       username: 'registry-user',
-      password: 'registry-secret',
     },
   });
-  listWorkspaceRoleMemberGroups.mockResolvedValue([{ roleCode: 'developer', members: ['viewer'] }]);
+  listWorkspaceRoleMemberGroups.mockResolvedValue([{ roleCode: 'admin', members: ['viewer'] }]);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 
   const pinia = createPinia();
@@ -183,25 +205,28 @@ it('does not pass plaintext credentials to the secret toggle for members without
   expect(secretToggleProps.current.disabledTip).toBe('没有查看权限，请联系空间管理员');
 
   await userEvent.click(screen.getByTestId('copy-icon'));
+  expect(getWorkspaceImageRegistryCredential).not.toHaveBeenCalled();
   expect(copyText).not.toHaveBeenCalled();
 });
 
 const registryCredentials = {
+  credentialViewable: true,
   registry: 'repo.example.com',
   username: 'registry-user',
-  password: 'registry-secret',
 };
 
 function renderBasicPage({
   userId,
   platRoleCode,
   members = [],
+  imageRegistry = registryCredentials,
 }: {
   userId: string;
-  platRoleCode?: 'admin';
+  imageRegistry?: Record<string, unknown>;
   members?: { roleCode: string; members: string[] }[];
+  platRoleCode?: 'admin';
 }) {
-  getWorkspace.mockResolvedValue({ id: 'ws-1', state: 'Ready', imageRegistry: registryCredentials });
+  getWorkspace.mockResolvedValue({ id: 'ws-1', state: 'Ready', imageRegistry });
   listWorkspaceRoleMemberGroups.mockResolvedValue(members);
   vi.spyOn(console, 'error').mockImplementation(() => {});
 
@@ -221,22 +246,44 @@ function renderBasicPage({
   });
 }
 
-it('passes plaintext credentials to the secret toggle for space admins', async () => {
+it('does not fetch the credential until a space admin reveals it', async () => {
   renderBasicPage({ userId: 'admin-user', members: [{ roleCode: 'admin', members: ['admin-user'] }] });
 
   await screen.findByTestId('secret-toggle');
-  expect(secretToggleProps.current.value).toBe('registry-user：registry-secret');
-  expect(secretToggleProps.current.disabled).toBe(false);
+  expect(getWorkspaceImageRegistryCredential).not.toHaveBeenCalled();
+  expect(secretToggleProps.current.value).toBe('');
+
+  await userEvent.click(screen.getByTestId('secret-toggle'));
+
+  await waitFor(() => expect(secretToggleProps.current.value).toBe('registry-user：registry-secret'));
+  expect(getWorkspaceImageRegistryCredential).toHaveBeenCalledWith({ workspaceID: 'ws-1' });
 });
 
-it('allows platform admins who are not space members to view credentials', async () => {
+it('fetches the credential on copy for a space admin', async () => {
+  renderBasicPage({ userId: 'admin-user', members: [{ roleCode: 'admin', members: ['admin-user'] }] });
+
+  await screen.findByTestId('secret-toggle');
+  expect(getWorkspaceImageRegistryCredential).not.toHaveBeenCalled();
+
+  await userEvent.click(screen.getByTestId('copy-icon'));
+
+  await waitFor(() => expect(copyText).toHaveBeenCalledWith('registry-user registry-secret'));
+  expect(getWorkspaceImageRegistryCredential).toHaveBeenCalledTimes(1);
+});
+
+it('allows platform admins who are not space members to reveal credentials', async () => {
   renderBasicPage({
+    imageRegistry: { registry: 'repo.example.com', username: 'registry-user' },
     userId: 'platform-admin',
     platRoleCode: 'admin',
     members: [{ roleCode: 'developer', members: ['platform-admin'] }],
   });
 
   await screen.findByTestId('secret-toggle');
-  expect(secretToggleProps.current.value).toBe('registry-user：registry-secret');
   expect(secretToggleProps.current.disabled).toBe(false);
+
+  await userEvent.click(screen.getByTestId('secret-toggle'));
+
+  await waitFor(() => expect(secretToggleProps.current.value).toBe('registry-user：registry-secret'));
+  expect(getWorkspaceImageRegistryCredential).toHaveBeenCalledWith({ workspaceID: 'ws-1' });
 });
