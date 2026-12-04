@@ -34,6 +34,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
@@ -55,6 +56,7 @@ import (
 	depenvvars "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/envvars"
 	depsvcmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	polarisinfra "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars"
 )
@@ -138,6 +140,7 @@ var _ = Describe("Polaris config on workspace access points", func() {
 		envB             *bkmsenv.Environment
 		envUnbound       *bkmsenv.Environment
 		apA              *accesspoint.PolarisAccessPoint
+		apB              *accesspoint.PolarisAccessPoint
 		fakePolaris      *fakeWorkspacePolaris
 	)
 
@@ -216,7 +219,7 @@ var _ = Describe("Polaris config on workspace access points", func() {
 		envUnbound = dbfactory.Env(ctx, envService, app.WorkspaceID)
 
 		apA = createAccessPoint("ap-a", hostA, tokenA)
-		apB := createAccessPoint("ap-b", hostB, tokenB)
+		apB = createAccessPoint("ap-b", hostB, tokenB)
 		bindEnv(envA, apA)
 		bindEnv(envA2, apA)
 		bindEnv(envB, apB)
@@ -391,6 +394,51 @@ var _ = Describe("Polaris config on workspace access points", func() {
 			_, err := service.GetImportedService(ctx, other, apA.ID.Hex(), "svc", "custom-ns", "")
 			Expect(errors.Is(err, accesspoint.ErrAccessPointNotFound)).To(BeTrue())
 			Expect(polarisapierrs.ClientRules(err)).NotTo(BeNil())
+		})
+	})
+
+	Describe("ListPolarisServiceInstances", func() {
+		It("should query each config on the SDK addresses of its own access point", func() {
+			// 两个配置分属两个接入点；直接入库，生效环境相同以便一次查询覆盖两者
+			for _, cfg := range []*polaris.PolarisConfig{
+				{
+					AppID: app.ID, Name: "cfg-a", AccessPointID: apA.ID.Hex(), ScopeEnvNames: []string{envA.Name},
+					Properties: polaris.Properties{PolarisName: "svc-a", PolarisNamespace: "ns", ServicePort: 8080},
+				},
+				{
+					AppID: app.ID, Name: "cfg-b", AccessPointID: apB.ID.Hex(), ScopeEnvNames: []string{envA.Name},
+					Properties: polaris.Properties{PolarisName: "svc-b", PolarisNamespace: "ns", ServicePort: 8080},
+				},
+			} {
+				Expect(configStore.Create(ctx, cfg)).To(Succeed())
+			}
+
+			endpoints := map[string]polarisinfra.Endpoint{}
+			mockey.Mock(polarisinfra.GetInstances).To(func(
+				_ context.Context, endpoint polarisinfra.Endpoint, _, serviceName string,
+			) ([]*polarisinfra.Instance, error) {
+				endpoints[serviceName] = endpoint
+				return []*polarisinfra.Instance{{IP: "127.0.0.1", Port: 8080}}, nil
+			}).Build()
+
+			instances, err := polaris.NewPolarisPlatformManager(db).ListPolarisServiceInstances(ctx, app.ID, envA.Name)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(instances).To(HaveLen(2))
+			Expect(endpoints).To(Equal(map[string]polarisinfra.Endpoint{
+				"svc-a": {Name: apA.Name, Addresses: []string{hostA + ":8091", "10.0.0.2:8091"}},
+				"svc-b": {Name: apB.Name, Addresses: []string{hostB + ":8091", "10.0.1.2:8091"}},
+			}))
+		})
+
+		It("should fail when the access point of a config cannot be resolved", func() {
+			Expect(configStore.Create(ctx, &polaris.PolarisConfig{
+				AppID: app.ID, Name: "cfg-gone", AccessPointID: bson.NewObjectID().Hex(), ScopeEnvNames: []string{envA.Name},
+				Properties: polaris.Properties{PolarisName: "svc", PolarisNamespace: "ns", ServicePort: 8080},
+			})).To(Succeed())
+
+			_, err := polaris.NewPolarisPlatformManager(db).ListPolarisServiceInstances(ctx, app.ID, envA.Name)
+			Expect(errors.Is(err, accesspoint.ErrAccessPointNotFound)).To(BeTrue())
+			Expect(err.Error()).To(ContainSubstring("cfg-gone"))
 		})
 	})
 
