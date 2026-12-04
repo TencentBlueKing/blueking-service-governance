@@ -3,8 +3,7 @@
 // 来源：apps/bkms-server/docs/apis/swagger.json
 // 模块：code-repositories
 
-export interface ListSourceProvidersRequest {
-}
+export interface ListSourceProvidersRequest {}
 
 export interface ListCodeRepositoriesRequest {
   /**
@@ -70,14 +69,13 @@ export interface ConnectivityTestInput {
   username?: string;
 }
 
-export interface EmptyOutput {
-}
+export interface EmptyOutput {}
 
 export interface ListRefsInput {
   /**
    * 引用类型：branch 分支 / tag Tag
    */
-  kind: "branch" | "tag";
+  kind: 'branch' | 'tag';
   /**
    * 页码，最小为 1
    */
@@ -149,7 +147,7 @@ export interface CodeRepositoryOutput {
   /**
    * Kind 代码库类别
    */
-  kind?: "managed" | "bkci";
+  kind?: 'managed' | 'bkci';
   /**
    * Type 代码源名称
    */
@@ -185,5 +183,5 @@ export interface SourceProviderOutput {
   /**
    * 托管平台类型：bare_git 任意 Git 仓库（账号密码可选）/ bkci_git 蓝盾 OAuth 授权的 Git 仓库
    */
-  spec?: "bare_git" | "bkci_git";
+  spec?: 'bare_git' | 'bkci_git';
 }

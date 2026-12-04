@@ -48,11 +48,6 @@ export interface FrontendFeaturesOutput {
    * 已启用的代码源，按配置中的顺序
    */
   sourceProviders?: SourceProviderOutput[];
-  /**
-   * 集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，
-   * 所有集群都使用平台 Token
-   */
-  workspaceClusterToken?: boolean;
 }
 
 export interface SourceProviderOutput {

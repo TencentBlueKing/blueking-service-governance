@@ -36,7 +36,7 @@
 
 <script lang="ts">
   export type OperatorStateInfo = { pending: boolean; state: OperatorStateKey };
-  export type OperatorStateKey = 'failed' | 'installing' | 'notInstalled' | 'outdated' | 'ready';
+  export type OperatorStateKey = 'failed' | 'installing' | 'notInstalled' | 'outdated' | 'queryFailed' | 'ready';
 </script>
 
 <script setup lang="ts">
@@ -53,6 +53,7 @@
     installing: 'running',
     notInstalled: 'unknown',
     outdated: 'warning',
+    queryFailed: 'abnormal',
     ready: 'normal',
   };
   const labels = computed<Record<OperatorStateKey, string>>(() => ({
@@ -60,6 +61,7 @@
     installing: t('安装中'),
     notInstalled: t('未安装'),
     outdated: t('待更新'),
+    queryFailed: t('状态查询失败'),
     ready: t('已安装'),
   }));
 </script>

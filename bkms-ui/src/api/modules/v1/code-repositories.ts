@@ -6,7 +6,16 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { ListSourceProvidersRequest, SourceProviderOutput, ListCodeRepositoriesRequest, ListCodeRepositoriesData, TestCodeRepositoryConnectivityRequest, EmptyOutput, ListCodeRepositoryRefsRequest, RefOutput } from '~/@types/v1/code-repositories';
+import type {
+  ListSourceProvidersRequest,
+  SourceProviderOutput,
+  ListCodeRepositoriesRequest,
+  ListCodeRepositoriesData,
+  TestCodeRepositoryConnectivityRequest,
+  EmptyOutput,
+  ListCodeRepositoryRefsRequest,
+  RefOutput,
+} from '~/@types/v1/code-repositories';
 
 export const CodeRepositoriesService = {
   /**
@@ -20,7 +29,10 @@ export const CodeRepositoriesService = {
    * @response 200 ListSourceProvidersOutput OK
    * @response 400 GinErrorOutput Bad Request
    */
-  listSourceProviders: async <Request extends ListSourceProvidersRequest = ListSourceProvidersRequest, ResponseData = SourceProviderOutput[]>(
+  listSourceProviders: async <
+    Request extends ListSourceProvidersRequest = ListSourceProvidersRequest,
+    ResponseData = SourceProviderOutput[],
+  >(
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.get<Request, ResponseData>('/code-repositories/source-providers')(params, config),
@@ -39,7 +51,10 @@ export const CodeRepositoriesService = {
    * @response 200 ListCodeRepositoriesOutput OK
    * @response 400 GinErrorOutput Bad Request
    */
-  listCodeRepositories: async <Request extends ListCodeRepositoriesRequest = ListCodeRepositoriesRequest, ResponseData = ListCodeRepositoriesData>(
+  listCodeRepositories: async <
+    Request extends ListCodeRepositoriesRequest = ListCodeRepositoriesRequest,
+    ResponseData = ListCodeRepositoriesData,
+  >(
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/code-repositories')(params, config),
@@ -56,10 +71,17 @@ export const CodeRepositoriesService = {
    * @response 200 EmptyOutput OK
    * @response 400 GinErrorOutput Bad Request
    */
-  testCodeRepositoryConnectivity: async <Request extends TestCodeRepositoryConnectivityRequest = TestCodeRepositoryConnectivityRequest, ResponseData = EmptyOutput>(
+  testCodeRepositoryConnectivity: async <
+    Request extends TestCodeRepositoryConnectivityRequest = TestCodeRepositoryConnectivityRequest,
+    ResponseData = EmptyOutput,
+  >(
     params?: NoInfer<Request>,
     config?: Config,
-  ) => await v1Fetch.post<Request, ResponseData>('/workspaces/{workspaceID}/code-repositories/connectivity-test')(params, config),
+  ) =>
+    await v1Fetch.post<Request, ResponseData>('/workspaces/{workspaceID}/code-repositories/connectivity-test')(
+      params,
+      config,
+    ),
   /**
    * 查询代码库分支或 Tag
    *
@@ -73,7 +95,10 @@ export const CodeRepositoriesService = {
    * @response 200 ListRefsOutput OK
    * @response 400 GinErrorOutput Bad Request
    */
-  listCodeRepositoryRefs: async <Request extends ListCodeRepositoryRefsRequest = ListCodeRepositoryRefsRequest, ResponseData = RefOutput[]>(
+  listCodeRepositoryRefs: async <
+    Request extends ListCodeRepositoryRefsRequest = ListCodeRepositoryRefsRequest,
+    ResponseData = RefOutput[],
+  >(
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.post<Request, ResponseData>('/workspaces/{workspaceID}/code-repositories/refs')(params, config),

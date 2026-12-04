@@ -26,7 +26,7 @@
 
 import type { PolarisClusterOperator } from '~/@types/polaris-access-point';
 
-export type PolarisOperatorState = 'failed' | 'installing' | 'notInstalled' | 'outdated' | 'ready';
+export type PolarisOperatorState = 'failed' | 'installing' | 'notInstalled' | 'outdated' | 'queryFailed' | 'ready';
 
 /** 服务端只存客户端地址（IP/域名），端口是北极星固定的；拼接只在展示层做 */
 export const POLARIS_OPENAPI_PORT = 8090;
@@ -142,6 +142,8 @@ export function getPolarisOperatorState(
   operator: PolarisClusterOperator | undefined,
   accessPointID: string,
 ): PolarisOperatorState {
+  // 集群不可达时连装没装都不知道，不能误报为已安装/待更新
+  if (operator?.status === 'queryFailed') return 'queryFailed';
   if (operator?.status === 'installing' && operator.accessPointID === accessPointID) return 'installing';
   if (operator?.status === 'failed' && operator.accessPointID === accessPointID) return 'failed';
   if (!operator?.installed) return 'notInstalled';
