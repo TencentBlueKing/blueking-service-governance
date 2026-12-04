@@ -182,8 +182,7 @@ func (r *resolver) platform(ctx context.Context) (*AccessPoint, error) {
 	}, nil
 }
 
-// PlatformSDKEndpoint 平台托管接入点的 SDK 接入信息，只取自 config.Polaris、不查库，启动时用它预热消费端。
-// 与解析得到的平台托管接入点的 SDKEndpoint 相同，因此预热的消费端会被实例查询复用
+// PlatformSDKEndpoint 平台托管接入点的 SDK 接入信息，只取自 config.Polaris、不查库
 func PlatformSDKEndpoint() polarisinfra.Endpoint {
 	cfg := config.G.Polaris
 	return polarisinfra.Endpoint{

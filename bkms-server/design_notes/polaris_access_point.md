@@ -244,14 +244,12 @@ func NewConsumer(ctx context.Context, joinPoint string, addresses []string) (Con
 - `GetInstances(ctx, endpoint, namespace, serviceName)` 按 `Endpoint{Name, JoinPoint, Addresses}` 选择消费端，
   调用方通过 `AccessPoint.SDKEndpoint()` 得到它。缓存键是 `joinPoint + 排序后的地址列表` 的 SHA-256，
   名称不参与，因此改名不会重建消费端；地址修改后旧缓存键不再被引用。
-- 懒加载、并发安全：同一缓存键的并发首次请求用 singleflight 只创建一个消费端；创建失败不缓存，下次请求重试。
-- 数量上限 200，超限返回 `ErrTooManyConsumers`；后台每 5 分钟清理超过 30 分钟未使用的消费端并调用 `Close`。
+- 不限制消费端数量，只按空闲时间清理：超过 30 分钟未使用（每次查询都会续期）的消费端被移出缓存，
+  删除回调中调用 `Close` 释放 SDK 资源。消费端数量与空间登记的不同接入地址数一致，规模有限。
 - 创建或查询失败的错误信息带接入点名称；各接入点的消费端相互独立，一个接入点不可达不影响其他接入点。
 
 调用方都按 `ResolveForPolarisConfig` 解析配置固定的接入点后查询：`PolarisPlatformManager.ListPolarisServiceInstances`
 （实例列表、实例 watch 插件、实例匹配都经由它，同一次调用内按接入点 ID 只解析一次）与 `instancestats.Collector`。
 存量配置（`accessPointID` 为空）解析为平台托管接入点，查询行为与改造前一致。
 
-启动时 `webserver` 只在平台托管接入点可用（`allowWorkspaceAccessPoints=false`）时用 `accesspoint.PlatformSDKEndpoint()`
-预热消费端，失败即退出，与改造前一致；允许空间自建接入点时跳过预热。预热的端点与解析得到的平台托管接入点相同，会被实例查询复用。
 

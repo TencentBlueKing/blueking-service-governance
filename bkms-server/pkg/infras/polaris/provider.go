@@ -31,12 +31,9 @@ import (
 	"encoding/hex"
 	"slices"
 	"strings"
-	"sync"
 
 	polarisadapter "github.com/TencentBlueKing/blueking-service-governance/libs/bkms-adapter/polaris"
 	"github.com/pkg/errors"
-
-	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 )
 
 // Instance 北极星实例信息（类型别名，保持调用方兼容）。
@@ -59,17 +56,7 @@ func (e Endpoint) cacheKey() string {
 	return hex.EncodeToString(sum[:])
 }
 
-var (
-	defaultPool   = newConsumerPool(polarisadapter.NewConsumer)
-	evictLoopOnce sync.Once
-)
-
-// MustWarmUp 启动时创建接入点的消费端，失败直接终止进程
-func MustWarmUp(ctx context.Context, endpoint Endpoint) {
-	if _, err := consumerOf(ctx, endpoint); err != nil {
-		log.Fatalf("failed to init polaris client of access point %s: %v", endpoint.Name, err)
-	}
-}
+var defaultPool = newConsumerPool(polarisadapter.NewConsumer)
 
 // GetInstances 查询接入点上北极星服务的所有实例。
 //
@@ -78,7 +65,7 @@ func GetInstances(ctx context.Context, endpoint Endpoint, namespace, serviceName
 	if namespace == "" || serviceName == "" {
 		return nil, errors.New("namespace and serviceName must not be empty")
 	}
-	consumer, err := consumerOf(ctx, endpoint)
+	consumer, err := defaultPool.get(ctx, endpoint)
 	if err != nil {
 		return nil, errors.Wrapf(err, "get polaris consumer of access point %s", endpoint.Name)
 	}
@@ -87,10 +74,4 @@ func GetInstances(ctx context.Context, endpoint Endpoint, namespace, serviceName
 		return nil, errors.Wrapf(err, "query polaris access point %s", endpoint.Name)
 	}
 	return instances, nil
-}
-
-// consumerOf 从进程级的消费端池中取接入点的消费端，首次使用时启动空闲消费端的定时清理
-func consumerOf(ctx context.Context, endpoint Endpoint) (polarisadapter.Consumer, error) {
-	evictLoopOnce.Do(func() { go defaultPool.evictLoop(consumerEvictInterval) })
-	return defaultPool.get(ctx, endpoint)
 }

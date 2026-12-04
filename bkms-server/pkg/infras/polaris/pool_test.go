@@ -82,6 +82,17 @@ func (f *fakeFactory) createdCount() int {
 	return len(f.created)
 }
 
+// fakeClock 手动推进的时钟，不提供 tick，过期清理由测试调用 CleanUp 触发
+type fakeClock struct {
+	nanos atomic.Int64
+}
+
+func (c *fakeClock) NowNano() int64 { return c.nanos.Load() }
+
+func (c *fakeClock) Tick(time.Duration) <-chan time.Time { return nil }
+
+func (c *fakeClock) advance(d time.Duration) { c.nanos.Add(int64(d)) }
+
 var _ = Describe("Endpoint", func() {
 	It("ignores the address order and the name in the cache key", func() {
 		a := Endpoint{Name: "a", Addresses: []string{"10.0.0.1:8091", "10.0.0.2:8091"}}
@@ -103,7 +114,7 @@ var _ = Describe("consumerPool", func() {
 		ctx     context.Context
 		factory *fakeFactory
 		pool    *consumerPool
-		now     time.Time
+		clock   *fakeClock
 	)
 
 	endpointA := Endpoint{Name: "ap-a", Addresses: []string{"10.0.0.1:8091"}}
@@ -112,9 +123,14 @@ var _ = Describe("consumerPool", func() {
 	BeforeEach(func() {
 		ctx = context.Background()
 		factory = &fakeFactory{}
-		pool = newConsumerPool(factory.newConsumer)
-		now = time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
-		pool.now = func() time.Time { return now }
+		clock = &fakeClock{}
+		clock.nanos.Store(time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC).UnixNano())
+		// 删除回调在调用方协程上同步执行，CleanUp 返回时消费端已关闭
+		pool = newConsumerPoolWith(factory.newConsumer, &consumerCacheOptions{
+			Clock:    clock,
+			Executor: func(fn func()) { fn() },
+		})
+		DeferCleanup(pool.cache.StopAllGoroutines)
 	})
 
 	It("reuses the consumer of the same endpoint and creates one per endpoint", func() {
@@ -153,22 +169,10 @@ var _ = Describe("consumerPool", func() {
 		factory.createErr = errors.New("boom")
 		_, err := pool.get(ctx, endpointA)
 		Expect(err).To(MatchError(ContainSubstring("boom")))
-		Expect(pool.size()).To(BeZero())
+		_, cached := pool.cache.GetIfPresent(endpointA.cacheKey())
+		Expect(cached).To(BeFalse())
 
 		factory.createErr = nil
-		_, err = pool.get(ctx, endpointA)
-		Expect(err).NotTo(HaveOccurred())
-		Expect(pool.size()).To(Equal(1))
-	})
-
-	It("rejects new consumers beyond the limit", func() {
-		pool.maxSize = 1
-		_, err := pool.get(ctx, endpointA)
-		Expect(err).NotTo(HaveOccurred())
-
-		_, err = pool.get(ctx, endpointB)
-		Expect(errors.Is(err, ErrTooManyConsumers)).To(BeTrue())
-		// 已有的消费端不受影响
 		_, err = pool.get(ctx, endpointA)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(factory.createdCount()).To(Equal(1))
@@ -180,20 +184,21 @@ var _ = Describe("consumerPool", func() {
 		b, err := pool.get(ctx, endpointB)
 		Expect(err).NotTo(HaveOccurred())
 
-		now = now.Add(20 * time.Minute)
+		clock.advance(20 * time.Minute)
 		_, err = pool.get(ctx, endpointB)
 		Expect(err).NotTo(HaveOccurred())
 
-		now = now.Add(11 * time.Minute)
-		Expect(pool.evictIdle()).To(Equal(1))
+		clock.advance(11 * time.Minute)
+		pool.cache.CleanUp()
 		Expect(a.(*fakeConsumer).closed.Load()).To(BeTrue())
 		Expect(b.(*fakeConsumer).closed.Load()).To(BeFalse())
-		Expect(pool.size()).To(Equal(1))
+		Expect(pool.cache.EstimatedSize()).To(Equal(1))
 
 		// 被清理的接入点再次使用时重新创建
 		a2, err := pool.get(ctx, endpointA)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(a2).NotTo(BeIdenticalTo(a))
+		Expect(factory.createdCount()).To(Equal(3))
 	})
 })
 

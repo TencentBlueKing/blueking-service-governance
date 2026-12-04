@@ -38,11 +38,9 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
 	wscluster "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/database"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
-	polarisInfra "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/redis"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/apm"
@@ -96,10 +94,6 @@ func NewWebServerCmd() *cobra.Command {
 			redis.InitClient(ctx, cfg.Redis)
 			// 初始化通用任务框架投递端 client
 			taskq.InitClient(ctx, cfg.Asynq)
-			// 预热平台托管接入点的北极星 SDK 客户端，失败即退出；空间自建接入点的客户端在查询时按需创建
-			if accesspoint.PlatformAvailable() {
-				polarisInfra.MustWarmUp(ctx, accesspoint.PlatformSDKEndpoint())
-			}
 			// 初始化所有 store 实例（必须在 database 初始化之后）
 			storereg.Init(ctx)
 			reg := storereg.G()
