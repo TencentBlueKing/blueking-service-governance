@@ -210,6 +210,7 @@
             <template #value>
               <SecretToggle
                 v-if="curSpace?.imageRegistry"
+                :before-show="handleCredentialReveal"
                 :value="imageRegistryInfo.display"
                 :disabled="!canViewCredential"
                 :disabled-tip="credentialDisabledTip"
@@ -494,6 +495,7 @@
   import UserSelector from '~/components/user-selector.vue';
   import { useCopy } from '~/composables/use-copy';
   import useDebouncedRef from '~/composables/use-debounce';
+  import { useImageRegistryCredential } from '~/composables/use-image-registry-credential';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import useTableEmpty from '~/composables/use-table-empty';
   import useToLink from '~/composables/use-to-link';
@@ -568,10 +570,11 @@
   const isLoading = ref(false);
   const curSpace = ref<WorkspaceDetailOutputObj>();
 
-  // 镜像仓库凭据信息。无查看权限时 curSpace 已在详情加载阶段脱敏，这里只能拿到空值。
+  // 详情接口不再返回密码，只有用户查看/复制时才按需请求凭据接口
+  const { credential, loadCredential } = useImageRegistryCredential();
   const imageRegistryInfo = computed(() => {
-    const { username = '', password = '' } = curSpace.value?.imageRegistry || {};
-    if (!username && !password) {
+    const { username = '', password = '' } = credential.value || {};
+    if (!password) {
       return { display: '', copy: '' };
     }
     return {
@@ -633,18 +636,8 @@
       );
       await getListWorkspaceRoleMemberGroups();
 
-      // 详情接口会向所有有查看权限的成员下发明文凭证。无「编辑空间」权限时立即脱敏，
-      // 避免明文进入组件状态、子组件 props 与表单快照。接口层脱敏需后端配套。
-      const safeData = canViewCredential.value
-        ? curRowData
-        : {
-            ...curRowData,
-            imageRegistry: curRowData.imageRegistry
-              ? { ...curRowData.imageRegistry, username: '', password: '' }
-              : curRowData.imageRegistry,
-          };
-      curSpace.value = safeData;
-      Object.assign(formData, safeData);
+      curSpace.value = curRowData;
+      Object.assign(formData, curRowData);
     } catch (err) {
       console.error(err);
     } finally {
@@ -675,18 +668,37 @@
   const memberRoleMap = ref<Partial<Record<RoleCode, string[]>>>({});
   const memberData = ref<Row[]>([]);
 
-  // 「编辑空间」权限当前仅空间管理员具备；平台管理员作为平台最高权限同样可查看和复制凭证
   const credentialDisabledTip = t('没有查看权限，请联系空间管理员');
+  // credentialViewable 由后端给出，是权限判断的依据；旧环境未返回时回退到本地角色判断
   const canViewCredential = computed(() => {
-    if (userStore.hasPlatformRole) return true;
+    const viewable = curSpace.value?.imageRegistry?.credentialViewable;
+    if (typeof viewable === 'boolean') return viewable;
+    if (userStore.roleInfo?.platRoleCode === 'admin') return true;
     const username = userStore.currentUsername;
     return !!username && !!memberRoleMap.value.admin?.includes(username);
   });
   const credentialCopyTip = computed(() => (canViewCredential.value ? t('复制凭据信息') : credentialDisabledTip));
 
-  function handleCopyCredential() {
+  async function loadCredentialForUser() {
+    try {
+      await loadCredential(spaceStore.currentSpace);
+      return true;
+    } catch (err) {
+      console.error(err);
+      Message({ theme: 'error', message: t('获取凭证失败，请稍后重试') });
+      return false;
+    }
+  }
+
+  async function handleCredentialReveal() {
+    return loadCredentialForUser();
+  }
+
+  async function handleCopyCredential() {
     if (!canViewCredential.value) return;
-    copyText(imageRegistryInfo.value.copy);
+    if (!(await loadCredentialForUser())) return;
+    const { copy } = imageRegistryInfo.value;
+    if (copy) copyText(copy);
   }
 
   const tableData = computed(() =>

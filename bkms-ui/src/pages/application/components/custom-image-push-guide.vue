@@ -64,22 +64,23 @@
           >
             <template #value>
               <SecretToggle
+                :before-show="handleCredentialReveal"
                 :empty-value-placeholder="$t('暂无凭证')"
                 icon-fill="var(--bkms-neutral-3)"
                 :placeholder="'********'"
-                :value="password"
+                :value="resolvedPassword"
                 @click.stop
                 @toggle="handlePasswordToggle"
               />
               <Copy
-                v-if="password"
+                v-if="resolvedPassword"
                 v-bk-tooltips="{
                   content: $t('复制凭证'),
                 }"
                 class="ml-[6px] cursor-pointer hover:bkms-text-brand shrink-0"
                 fill="var(--bkms-neutral-3)"
                 :title="$t('复制')"
-                @click="copyText(password)"
+                @click="handleCredentialCopy"
               >
               </Copy>
             </template>
@@ -137,12 +138,14 @@
 <script setup lang="ts">
   import { computed, ref } from 'vue';
 
-  import { Button, Popover } from 'bkui-vue';
+  import { Button, Message, Popover } from 'bkui-vue';
   import { Copy } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import FieldItem from '~/components/field-item.vue';
   import SecretToggle from '~/components/secret-toggle.vue';
   import { useCopy } from '~/composables/use-copy';
+  import { useImageRegistryCredential } from '~/composables/use-image-registry-credential';
+  import { useSpaceStore } from '~/stores/space';
 
   interface IProps {
     /** 镜像名称（用于拼接 docker push 命令） */
@@ -165,6 +168,32 @@
 
   const { copyText } = useCopy();
   const { t } = useI18n();
+  const spaceStore = useSpaceStore();
+  const { credential, loadCredential } = useImageRegistryCredential();
+
+  // 空间详情不再返回密码，只有用户查看/复制时才请求凭据接口
+  const resolvedUsername = computed(() => credential.value?.username || props.username);
+  const resolvedPassword = computed(() => credential.value?.password || props.password);
+
+  async function loadCredentialForUser() {
+    try {
+      await loadCredential(spaceStore.currentSpace);
+      return true;
+    } catch (err) {
+      console.error(err);
+      Message({ theme: 'error', message: t('获取凭证失败，请稍后重试') });
+      return false;
+    }
+  }
+
+  async function handleCredentialReveal() {
+    return loadCredentialForUser();
+  }
+
+  async function handleCredentialCopy() {
+    if (!(await loadCredentialForUser())) return;
+    if (resolvedPassword.value) copyText(resolvedPassword.value);
+  }
 
   // ========== 密码显隐联动 ==========
   // SecretToggle 切换时同步登录命令里 -p 的展示：显示明文 / 隐藏掩码；复制始终用真实密码，不受影响
@@ -176,8 +205,8 @@
   // ========== 纯文本命令（用于复制）==========
   // 命令占位符（如 <镜像名称>）为「替换成实际值」的语义占位，不走 i18n，zh/en 保持一致
   const loginCommand = computed(() => {
-    const username = props.username || '<用户名>';
-    const password = props.password || '<仓库凭证>';
+    const username = resolvedUsername.value || '<用户名>';
+    const password = resolvedPassword.value || '<仓库凭证>';
     return `docker login ${props.repositoryAddress} -u ${username} -p ${password}`;
   });
 
@@ -198,10 +227,10 @@
   }
 
   const highlightedLoginCommand = computed(() => {
-    const username = escapeHtml(props.username || '<用户名>');
+    const username = escapeHtml(resolvedUsername.value || '<用户名>');
     // 密码展示跟随 SecretToggle 显隐：显示明文 / 隐藏掩码；无密码时展示占位符
-    const password = props.password
-      ? escapeHtml(passwordVisible.value ? props.password : '********')
+    const password = resolvedPassword.value
+      ? escapeHtml(passwordVisible.value ? resolvedPassword.value : '********')
       : escapeHtml('<仓库凭证>');
     return [
       '<span class="push-guide-command-keyword">docker login</span>',

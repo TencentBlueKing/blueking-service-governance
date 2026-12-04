@@ -139,11 +139,11 @@ export interface CreateAppPolarisConfigInput {
    */
   polarisName: string;
   /**
-   * 北极星环境（命名空间）
+   * 北极星环境（命名空间），可选值取决于生效环境所属的接入点
    */
-  polarisNamespace: "Test" | "Production" | "Development" | "Pre-release";
+  polarisNamespace: string;
   /**
-   * 北极星 Token（当 createNewService 为 false 时必填，为 true 时由平台创建后回填）
+   * 北极星 Token（接入点要求服务 Token 且 createNewService 为 false 时必填，为 true 时由平台创建后回填）
    */
   polarisToken?: string;
   /**
@@ -175,6 +175,10 @@ export interface CreateAppPolarisConfigOutput {
 
 export interface UpdateImportedPolarisInput {
   /**
+   * 北极星接入点 ID，不传表示平台托管接入点；接入点需支持权重因子
+   */
+  accessPointID?: string;
+  /**
    * 是否开启权重因子
    */
   enableWeightFactor: boolean;
@@ -183,9 +187,9 @@ export interface UpdateImportedPolarisInput {
    */
   polarisName: string;
   /**
-   * 北极星环境（命名空间）
+   * 北极星环境（命名空间），可选值取决于接入点
    */
-  polarisNamespace: "Test" | "Production" | "Development" | "Pre-release";
+  polarisNamespace: string;
   /**
    * 北极星 Token
    */
@@ -194,17 +198,21 @@ export interface UpdateImportedPolarisInput {
 
 export interface GetImportedPolarisServiceInput {
   /**
+   * 北极星接入点 ID，不传表示平台托管接入点
+   */
+  accessPointID?: string;
+  /**
    * 北极星实例名称
    */
   polarisName: string;
   /**
-   * 北极星环境（命名空间）
+   * 北极星环境（命名空间），可选值取决于接入点
    */
-  polarisNamespace: "Test" | "Production" | "Development" | "Pre-release";
+  polarisNamespace: string;
   /**
-   * 北极星 Token
+   * 北极星服务 Token；接入点要求服务 Token 时必填，否则忽略
    */
-  polarisToken: string;
+  polarisToken?: string;
 }
 
 export interface GetImportedPolarisServiceOutput {
@@ -314,6 +322,14 @@ export interface PolarisConfigVarOutput {
 }
 
 export interface PolarisConfigOutputObj {
+  /**
+   * 配置使用的北极星接入点 ID，创建时由生效环境推导并固定；存量配置为平台托管接入点 platform
+   */
+  accessPointID?: string;
+  /**
+   * 配置使用的北极星接入点名称；接入点解析失败时为空
+   */
+  accessPointName?: string;
   /**
    * 所属应用 ID
    */
@@ -522,6 +538,14 @@ export interface ImportedPolarisServiceOutput {
 }
 
 export interface PolarisNameOutputObj {
+  /**
+   * 配置使用的北极星接入点 ID
+   */
+  accessPointID?: string;
+  /**
+   * 配置使用的北极星接入点名称；接入点解析失败时为空
+   */
+  accessPointName?: string;
   /**
    * 配置名称
    */

@@ -36,6 +36,13 @@ export interface DeleteWorkspaceRequest {
   workspaceID: string;
 }
 
+export interface GetWorkspaceImageRegistryCredentialRequest {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+}
+
 export type UpdateWorkspaceInfoRequest = UpdateWorkspaceInfoInput & {
   /**
    * 工作空间 ID
@@ -137,6 +144,10 @@ export interface GetWorkspaceOutput {
 export interface EmptyOutput {
 }
 
+export interface GetWorkspaceImageRegistryCredentialOutput {
+  data?: ImageRegistryCredentialOutputObj;
+}
+
 export interface UpdateWorkspaceInfoInput {
   /**
    * 描述信息（0-512 字符）
@@ -187,6 +198,21 @@ export interface RoleMemberGroupOutputObj {
    * 用户组 ID
    */
   userGroupID?: string;
+}
+
+export interface ImageRegistryCredentialOutputObj {
+  /**
+   * 镜像仓库密码
+   */
+  password?: string;
+  /**
+   * 镜像仓库地址
+   */
+  registry?: string;
+  /**
+   * 镜像仓库用户名
+   */
+  username?: string;
 }
 
 export interface WorkspaceDetailOutputObj {
@@ -301,9 +327,9 @@ export interface BkSystemsOutputObj {
 
 export interface ImageRegistryOutputObj {
   /**
-   * 镜像仓库密码
+   * 当前用户能否查看凭据（需要空间编辑权限）
    */
-  password?: string;
+  credentialViewable?: boolean;
   /**
    * 镜像仓库地址
    */

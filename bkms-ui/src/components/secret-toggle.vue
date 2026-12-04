@@ -46,6 +46,8 @@
   import { Eye, Unvisible } from 'bkui-vue/lib/icon';
 
   interface IProps {
+    /** 展开前执行的异步校验；返回 false 时保持掩码，用于凭据按需获取 */
+    beforeShow?: () => Promise<boolean>;
     disabled?: boolean;
     disabledTip?: string;
     emptyValuePlaceholder?: string;
@@ -67,12 +69,28 @@
   const emit = defineEmits(['toggle']);
 
   const isShow = ref(false);
+  const isChecking = ref(false);
 
-  const handleToggle = () => {
-    if (props.disabled) return;
-    const target = !isShow.value;
-    isShow.value = target;
-    emit('toggle', target);
+  const handleToggle = async () => {
+    if (props.disabled || isChecking.value) return;
+
+    if (isShow.value) {
+      isShow.value = false;
+      emit('toggle', false);
+      return;
+    }
+
+    if (props.beforeShow) {
+      isChecking.value = true;
+      try {
+        if (!(await props.beforeShow())) return;
+      } finally {
+        isChecking.value = false;
+      }
+    }
+
+    isShow.value = true;
+    emit('toggle', true);
   };
 
   watch(

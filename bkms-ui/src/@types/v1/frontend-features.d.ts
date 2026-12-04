@@ -36,13 +36,32 @@ export interface FrontendFeaturesOutput {
    */
   enableWeTerm?: boolean;
   /**
+   * 集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，
+   * 所有集群都使用平台 Token
+   */
+  enableWorkspaceClusterToken?: boolean;
+  /**
    * 是否允许空间自建北极星接入点并按集群绑定。为 false 时前端隐藏接入点管理、集群绑定、组件安装等入口，
    * 所有集群都使用平台托管接入点
    */
   polarisWorkspaceAccessPoint?: boolean;
   /**
-   * 集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，
-   * 所有集群都使用平台 Token
+   * 已启用的代码源，按配置中的顺序
    */
-  workspaceClusterToken?: boolean;
+  sourceProviders?: SourceProviderOutput[];
+}
+
+export interface SourceProviderOutput {
+  /**
+   * 展示名
+   */
+  displayName?: string;
+  /**
+   * 名称，即代码库配置的 type
+   */
+  name?: string;
+  /**
+   * 托管平台类型：bare_git 任意 Git 仓库（账号密码可选）/ bkci_git 蓝盾 OAuth 授权的 Git 仓库
+   */
+  spec?: "bare_git" | "bkci_git";
 }
