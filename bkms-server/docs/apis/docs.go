@@ -32229,6 +32229,10 @@ const docTemplate = `{
         "serializer.ImageRegistryOutputObj": {
             "type": "object",
             "properties": {
+                "credentialViewable": {
+                    "description": "当前用户能否查看凭据（需要空间编辑权限）",
+                    "type": "boolean"
+                },
                 "registry": {
                     "description": "镜像仓库地址",
                     "type": "string"

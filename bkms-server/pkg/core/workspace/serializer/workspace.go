@@ -129,6 +129,8 @@ type ImageRegistryOutputObj struct {
 	Registry string `json:"registry"`
 	// 镜像仓库用户名
 	Username string `json:"username"`
+	// 当前用户能否查看凭据（需要空间编辑权限）
+	CredentialViewable bool `json:"credentialViewable"`
 }
 
 // WorkspaceInfoOutputObj is the JSON representation of workspace brief info.
@@ -199,8 +201,9 @@ type WorkspaceDetailOutputObj struct {
 func (o *WorkspaceDetailOutputObj) FromModel(
 	ws workspace.Workspace,
 	imageRegistry *bkmsreg.ImageRegistry,
+	credentialViewable bool,
 ) *WorkspaceDetailOutputObj {
-	irOutput := &ImageRegistryOutputObj{}
+	irOutput := &ImageRegistryOutputObj{CredentialViewable: credentialViewable}
 	if imageRegistry != nil {
 		irOutput.Registry = imageRegistry.Registry
 		irOutput.Username = imageRegistry.Username

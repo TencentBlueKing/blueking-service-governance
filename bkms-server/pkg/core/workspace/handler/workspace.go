@@ -261,7 +261,7 @@ func (h *Handler) GetWorkspace(c *gin.Context) {
 	}
 
 	ginutils.OK(c, serializer.GetWorkspaceOutput{
-		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry),
+		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry, h.canEditWorkspace(ctx, ws.ID)),
 	})
 }
 
@@ -713,7 +713,7 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 	)
 
 	ginutils.JSON(c, http.StatusOK, serializer.CreateWorkspaceOutput{
-		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry),
+		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry, h.canEditWorkspace(ctx, ws.ID)),
 	})
 }
 
@@ -1048,6 +1048,12 @@ func (h *Handler) DeleteWorkspace(c *gin.Context) {
 	)
 
 	ginutils.OK(c, serializer.EmptyOutput{})
+}
+
+// canEditWorkspace 当前用户是否有空间编辑权限
+// 只用于前端决定是否开放查看凭据等操作，鉴权失败按无权限处理
+func (h *Handler) canEditWorkspace(ctx context.Context, workspaceID string) bool {
+	return perm.NewManager().HasEditWorkspacePerm(ctx, workspaceID) == nil
 }
 
 // validateWorkspaceCreatable checks whether the current user can create workspaces:
