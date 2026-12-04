@@ -228,8 +228,7 @@ func (h *Handler) ExecuteTafAdminCmd(c *gin.Context) {
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err,
-			bkerrs.ErrCodeInvalidArgument,
+			err, bkerrs.ErrCodeInvalidArgument,
 			i18n.Msg("TAF admin commands are unavailable for this app"),
 		))
 		return
