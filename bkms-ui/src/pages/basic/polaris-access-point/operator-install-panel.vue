@@ -31,7 +31,9 @@
       type="empty"
     >
       <div class="text-[14px] bkms-text-body">{{ $t('还没有绑定集群') }}</div>
-      <div class="mt-[8px] bkms-text-secondary">{{ $t('在上一步绑定集群后，这里为它们安装 bcs-polaris-operator') }}</div>
+      <div class="mt-[8px] bkms-text-secondary">
+        {{ $t('在上一步绑定集群后，这里为它们安装 bcs-polaris-operator') }}
+      </div>
     </Exception>
     <template v-else>
       <div class="mb-[12px] bkms-text-body">
@@ -48,7 +50,9 @@
           <span class="w-[160px] shrink-0 font-mono bkms-text-body">{{ item.key }}</span>
           <span class="break-all bkms-text-title">{{ item.value }}</span>
         </div>
-        <div class="mt-[4px] bkms-text-secondary">{{ $t('按本接入点自动生成，接入点地址或 Token 变化后需要更新') }}</div>
+        <div class="mt-[4px] bkms-text-secondary">
+          {{ $t('按本接入点自动生成，接入点地址或 Token 变化后需要更新') }}
+        </div>
       </div>
 
       <div class="mb-[8px]">
@@ -177,7 +181,7 @@
               </div>
               <div
                 v-else-if="(row.state === 'failed' || row.state === 'queryFailed') && row.operator?.message"
-                v-bk-tooltips="{ content: row.operator.message, placement: 'top' }"
+                v-bk-tooltips="{ content: row.operator.message, placement: 'top', extCls: 'max-w-[50%]' }"
                 class="truncate !text-bkms-danger-2"
               >
                 {{ row.operator.message }}
@@ -437,7 +441,10 @@
   }
 
   function publishOperators() {
-    emit('operators-change', operators.value.map(item => ({ ...item })));
+    emit(
+      'operators-change',
+      operators.value.map(item => ({ ...item })),
+    );
   }
 
   function schedulePoll() {

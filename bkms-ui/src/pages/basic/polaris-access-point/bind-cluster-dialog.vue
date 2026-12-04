@@ -24,14 +24,13 @@
     :width="520"
     @closed="targetID = ''"
   >
-    <div class="mb-[16px] rounded-bkms-base bg-bkms-neutral-7 px-[16px] py-[12px] text-[12px] leading-[20px] bkms-text-body">
+    <div
+      class="mb-[16px] rounded-bkms-base bg-bkms-neutral-7 px-[16px] py-[12px] text-[12px] leading-[20px] bkms-text-body"
+    >
       <div>
-        <div>{{ $t('集群') }}：{{ cluster?.clusterID }}</div>
-        <div
-          v-if="cluster?.clusterName"
-          class="bkms-text-secondary"
-        >
-          {{ cluster.clusterName }}
+        <div>{{ $t('集群') }}：{{ cluster?.clusterName || cluster?.clusterID }}</div>
+        <div v-if="cluster?.envs?.length">
+          {{ $t('环境') }}：{{ cluster.envs.map(env => env.displayName || env.name).join('、') }}
         </div>
         <div v-if="cluster?.accessPointID">
           {{ $t('当前接入点') }}：{{ accessPoints.find(point => point.id === cluster?.accessPointID)?.name }}
@@ -59,20 +58,13 @@
         :name="point.name"
       />
     </Select>
-    <ol class="mt-[12px] text-[12px] leading-[20px] bkms-text-secondary">
-      <li
-        v-for="(text, index) in bindHints"
-        :key="text"
-        class="mt-[4px] flex items-start first:mt-0"
-      >
-        <span
-          class="mr-[8px] mt-[2px] flex h-[16px] w-[16px] shrink-0 items-center justify-center rounded-full bg-bkms-neutral-7 text-[12px] leading-[16px] bkms-text-body"
-        >
-          {{ index + 1 }}
-        </span>
-        <span>{{ text }}</span>
-      </li>
-    </ol>
+    <div class="mt-[12px] text-[12px] leading-[20px] bkms-text-secondary">
+      {{
+        $t(
+          '集群上现有和以后新建的环境都会连到这个接入点。保存后还需要在集群上安装或更新 bcs-polaris-operator，组件连上后服务才能注册到这套北极星。',
+        )
+      }}
+    </div>
     <template #footer>
       <div class="flex justify-end gap-[8px]">
         <Button
@@ -109,10 +101,6 @@
   const emit = defineEmits<{ (e: 'confirm', point: PolarisAccessPoint): void }>();
 
   const { t } = useI18n();
-  const bindHints = computed(() => [
-    t('现有和以后新建的环境，都会连到这个接入点'),
-    t('保存后还要安装或更新 bcs-polaris-operator，连上后服务才能注册'),
-  ]);
   const spaceStore = useSpaceStore();
   const targetID = ref('');
   const submitting = ref(false);

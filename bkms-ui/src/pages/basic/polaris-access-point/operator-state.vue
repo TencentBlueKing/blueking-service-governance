@@ -50,9 +50,9 @@
   const { t } = useI18n();
   const dots: Record<OperatorStateKey, string> = {
     failed: 'abnormal',
-    installing: 'running',
-    notInstalled: 'unknown',
-    outdated: 'warning',
+    installing: 'loading',
+    notInstalled: 'warning-2',
+    outdated: 'warning-2',
     queryFailed: 'abnormal',
     ready: 'normal',
   };
