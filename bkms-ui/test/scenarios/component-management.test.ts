@@ -307,6 +307,28 @@ describe('组件管理：新建/编辑向导', () => {
       expect(publicRadio).toBeDisabled();
       expect(screen.getByDisplayValue('原始描述')).toBeInTheDocument();
     });
+
+    it('当非平台管理员编辑全局组件时，应禁用整个使用范围选择，避免误收窄且无法切回', async () => {
+      await openWizard('edit');
+
+      const privateRadio = screen.getByRole('radio', { name: '仅本空间可见' });
+      const publicRadio = screen.getByRole('radio', { name: '所有空间可见' });
+      expect(privateRadio).toBeDisabled();
+      expect(publicRadio).toBeDisabled();
+      expect(publicRadio).toBeChecked();
+    });
+
+    it('当平台管理员编辑全局组件时，应允许切换使用范围', async () => {
+      mocks.hasPlatformRole = true;
+      await openWizard('edit');
+
+      const privateRadio = screen.getByRole('radio', { name: '仅本空间可见' });
+      const publicRadio = screen.getByRole('radio', { name: '所有空间可见' });
+      expect(privateRadio).toBeEnabled();
+      expect(publicRadio).toBeEnabled();
+      await userEvent.click(privateRadio);
+      expect(privateRadio).toBeChecked();
+    });
   });
 
   describe('表单校验', () => {
@@ -469,6 +491,9 @@ describe('组件管理：新建/编辑向导', () => {
 
     it('当用户编辑提交成功时，应提示"组件更新成功"、关闭弹层并刷新列表', async () => {
       await openWizard('edit');
+      // 非平台管理员编辑全局组件：范围不可切换，提交保持 global（H2 提交行为）
+      expect(screen.getByRole('radio', { name: '仅本空间可见' })).toBeDisabled();
+      expect(screen.getByRole('radio', { name: '所有空间可见' })).toBeDisabled();
       await gotoStep2('edit');
 
       await userEvent.click(screen.getByRole('button', { name: '提交' }));

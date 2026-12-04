@@ -78,7 +78,14 @@
                     property="isPublic"
                   >
                     <Radio.Group v-model="formData.isPublic">
-                      <Radio :label="false">
+                      <Radio
+                        v-bk-tooltips="{
+                          content: t('仅平台管理员可修改所有空间可见组件的使用范围'),
+                          disabled: canChangeScope,
+                        }"
+                        :label="false"
+                        :disabled="!canChangeScope"
+                      >
                         <span class="text-[14px]">{{ t('仅本空间可见') }}</span>
                       </Radio>
                       <Radio
@@ -271,6 +278,11 @@
   const { t } = useI18n();
   const isEditMode = ref(false); // 是否为编辑模式
   const currentEditComponent = ref<ComponentDefOutputObj>(); // 当前编辑的组件数据
+  /** 非平台管理员编辑全局组件时禁止收窄范围：收窄后无法自行切回，且影响其他空间 */
+  const isEditingGlobalComponent = computed(
+    () => isEditMode.value && currentEditComponent.value?.scopeType === 'global',
+  );
+  const canChangeScope = computed(() => canSetGlobalComponent.value || !isEditingGlobalComponent.value);
   /** 编辑模式下当前组件的 properties，传给 ComponentInputTemplate 初始化 */
   const inputData = ref<PropertyDefInput[]>([]);
   /** 编辑模式下当前组件的输出模板数据，传给 ComponentOutputTemplate 初始化 */
@@ -353,14 +365,19 @@
   async function handleCommit() {
     isLoading.value = true;
 
+    // 非平台管理员编辑全局组件时强制保持原范围，防止表单状态被意外改写导致全局组件被收窄
+    const scopeType = (canChangeScope.value && !formData.value.isPublic ? 'workspace' : 'global') as
+      | 'global'
+      | 'workspace';
+
     // 公共参数
     const baseParams = {
       compDefName: formData.value.name,
       description: formData.value.description,
       patchers: outputData.value?.patchers ?? [],
       specs: outputData.value?.specs ?? [],
-      scopeType: (formData.value.isPublic ? 'global' : 'workspace') as 'global' | 'workspace',
-      scopeWorkspaceIDs: formData.value.isPublic ? [] : [spaceStore.currentSpace],
+      scopeType,
+      scopeWorkspaceIDs: scopeType === 'global' ? [] : [spaceStore.currentSpace],
       managedByWorkspaceIDs: [spaceStore.currentSpace],
     } satisfies {
       [key: string]: unknown;

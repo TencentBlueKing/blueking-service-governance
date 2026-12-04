@@ -209,16 +209,18 @@
           >
             <template #value>
               <SecretToggle
-                v-if="imageRegistryInfo.display"
+                v-if="curSpace?.imageRegistry"
                 :value="imageRegistryInfo.display"
                 :disabled="!canViewCredential"
                 :disabled-tip="credentialDisabledTip"
               />
-              <span v-bk-tooltips="credentialCopyTip">
+              <span
+                v-if="curSpace?.imageRegistry"
+                v-bk-tooltips="credentialCopyTip"
+              >
                 <Copy
-                  v-if="imageRegistryInfo.copy"
                   class="ml-[6px]"
-                  :class="canViewCredential ? 'cursor-pointer hover:bkms-text-brand' : 'cursor-not-allowed bkms-text-disabled'"
+                  :class="canViewCredential ? 'cursor-pointer hover:bkms-text-brand' : 'cursor-not-allowed opacity-40'"
                   fill="var(--bkms-neutral-4)"
                   :title="$t('复制')"
                   @click="handleCopyCredential"
@@ -501,7 +503,6 @@
 
   import PermissionContent from './permission-content.vue';
   import permissionModel from './permissionModel.vue';
-  import { PERMISSION_LIST } from './permission-list';
 
   import type { InputType } from 'bkui-vue/lib/input/input';
 
@@ -567,12 +568,12 @@
   const isLoading = ref(false);
   const curSpace = ref<WorkspaceDetailOutputObj>();
 
-  // 镜像仓库凭据信息（用于显示和复制）
+  // 镜像仓库凭据信息。无查看权限时 curSpace 已在详情加载阶段脱敏，这里只能拿到空值。
   const imageRegistryInfo = computed(() => {
-    if (!curSpace.value?.imageRegistry) {
+    const { username = '', password = '' } = curSpace.value?.imageRegistry || {};
+    if (!username && !password) {
       return { display: '', copy: '' };
     }
-    const { username, password } = curSpace.value.imageRegistry;
     return {
       display: `${username}：${password}`,
       copy: `${username} ${password}`,
@@ -630,10 +631,20 @@
         },
         { validateCode: false },
       );
-      curSpace.value = curRowData;
       await getListWorkspaceRoleMemberGroups();
 
-      Object.assign(formData, curRowData);
+      // 详情接口会向所有有查看权限的成员下发明文凭证。无「编辑空间」权限时立即脱敏，
+      // 避免明文进入组件状态、子组件 props 与表单快照。接口层脱敏需后端配套。
+      const safeData = canViewCredential.value
+        ? curRowData
+        : {
+            ...curRowData,
+            imageRegistry: curRowData.imageRegistry
+              ? { ...curRowData.imageRegistry, username: '', password: '' }
+              : curRowData.imageRegistry,
+          };
+      curSpace.value = safeData;
+      Object.assign(formData, safeData);
     } catch (err) {
       console.error(err);
     } finally {
@@ -664,14 +675,12 @@
   const memberRoleMap = ref<Partial<Record<RoleCode, string[]>>>({});
   const memberData = ref<Row[]>([]);
 
-  // 仅拥有「编辑空间」权限的角色（当前为空间管理员）可查看和复制仓库凭证
-  const editSpaceRoles = (['admin', 'developer', 'sre', 'operator'] as const).filter(role =>
-    PERMISSION_LIST.some(item => item.resource === '空间' && item.operation === '编辑空间' && item[role]),
-  );
+  // 「编辑空间」权限当前仅空间管理员具备；平台管理员作为平台最高权限同样可查看和复制凭证
   const credentialDisabledTip = t('没有查看权限，请联系空间管理员');
   const canViewCredential = computed(() => {
+    if (userStore.hasPlatformRole) return true;
     const username = userStore.currentUsername;
-    return !!username && editSpaceRoles.some(role => memberRoleMap.value[role]?.includes(username));
+    return !!username && !!memberRoleMap.value.admin?.includes(username);
   });
   const credentialCopyTip = computed(() => (canViewCredential.value ? t('复制凭据信息') : credentialDisabledTip));
 

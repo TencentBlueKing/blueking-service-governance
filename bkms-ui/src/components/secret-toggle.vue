@@ -23,7 +23,7 @@
       <span v-bk-tooltips="{ content: disabledTip, disabled: !disabled }">
         <Eye
           class="ml-[4px]"
-          :class="disabled ? 'cursor-not-allowed bkms-text-disabled' : 'cursor-pointer hover:bkms-text-brand'"
+          :class="disabled ? 'cursor-not-allowed opacity-40' : 'cursor-pointer hover:bkms-text-brand'"
           :fill="iconFill"
           @click="handleToggle"
         />
