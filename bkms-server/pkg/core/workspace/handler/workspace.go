@@ -20,7 +20,9 @@
 package handler
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -42,6 +44,7 @@ import (
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/serializer"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/statechange"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
 	helmdeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/helm"
 	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
@@ -920,6 +923,10 @@ func (h *Handler) RemoveWorkspaceUser(c *gin.Context) {
 
 // SetWorkspaceState 设置工作空间状态。
 //
+// 停用空间时可一并停用 bkSystemResources 指定的平台资源：空间照常停用，单个资源停用失败不影响空间。
+// 从停用恢复启用时，已停用的平台资源会全部一并启用，任一资源启用失败则空间保持停用并返回错误，
+// 错误 details 中每条对应一个启用失败的资源。
+//
 //	@ID				SetWorkspaceState
 //	@Summary		设置工作空间状态
 //	@Tags			workspace
@@ -929,7 +936,7 @@ func (h *Handler) RemoveWorkspaceUser(c *gin.Context) {
 //	@Security		BkUserCredential
 //	@Param			workspaceID	path		string							true	"工作空间 ID"
 //	@Param			body		body		serializer.SetWorkspaceStateInput	true	"设置工作空间状态请求"
-//	@Success		200			{object}	serializer.EmptyOutput
+//	@Success		200			{object}	serializer.SetWorkspaceStateOutput
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
 //	@Router			/workspaces/{workspaceID}/state [patch]
 func (h *Handler) SetWorkspaceState(c *gin.Context) {
@@ -941,25 +948,18 @@ func (h *Handler) SetWorkspaceState(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	ws, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit)
-	if err != nil {
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-	rawWs := *ws
 
-	// 更新字段
-	ws.State = workspace.State(input.State)
-	ws.Updater = auth.MustGetUser(ctx).ID
-
-	// 停用工作空间时，检查是否存在活跃的部署
+	changer := statechange.NewWorkspaceStateChanger(h.registry.DB, uriInput.WorkspaceID)
+	var change *statechange.WorkspaceStateChange
 	if workspace.State(input.State) == workspace.StateDisabled {
-		hasActive, checkErr := h.hasActiveDeploymentsInWorkspace(ctx, ws.ID)
-		if checkErr != nil {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Wrap(checkErr, bkerrs.ErrCodeInternalServerError, "check active deployments"),
-			)
+		// 停用工作空间时，检查是否存在活跃的部署
+		hasActive, err := h.hasActiveDeploymentsInWorkspace(ctx, uriInput.WorkspaceID)
+		if err != nil {
+			bkerrs.AbortWithErr(c, errors.Wrapf(err, "check active deployments of workspace %s", uriInput.WorkspaceID))
 			return
 		}
 		if hasActive {
@@ -968,11 +968,105 @@ func (h *Handler) SetWorkspaceState(c *gin.Context) {
 					"workspace has active deployments, please remove them first"))
 			return
 		}
+		change, err = changer.Disable(ctx, input.BkSystemResources)
+		if err != nil {
+			bkerrs.AbortWithErr(c, errors.Wrapf(err, "disable workspace %s", uriInput.WorkspaceID), stateChangeRules)
+			return
+		}
+	} else {
+		var err error
+		if change, err = changer.Enable(ctx); err != nil {
+			bkerrs.AbortWithErr(c, errors.Wrapf(err, "enable workspace %s", uriInput.WorkspaceID), stateChangeRules)
+			return
+		}
 	}
 
-	// 保存更新
-	if err = workspace.Update(ctx, h.workspaces(), ws); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update workspace in DB"))
+	// 添加操作审计
+	go audit.AddOperationRecordAsync(
+		ctx,
+		audit.OperationTypeUpdate,
+		audit.ResourceTypeWorkspace,
+		change.After.ID,
+		audit.WithDataBefore(change.Before),
+		audit.WithDataAfter(change.After),
+		audit.WithExtras(map[string]any{"bkSystemResources": change.BkSystemResources}),
+		audit.WithWorkspaceID(change.After.ID),
+	)
+
+	ginutils.OK(c, serializer.SetWorkspaceStateOutput{Data: &serializer.SetWorkspaceStateOutputObj{
+		State:             string(change.After.State),
+		BkSystemResources: serializer.NewBkSystemResourceResultOutputObjs(change.BkSystemResources),
+	}})
+}
+
+// ListWorkspaceBkSystemResources 获取工作空间的平台资源。
+//
+// 按蓝盾、监控、容器排序，未关联的平台不返回。查询平台失败时资源状态为 Unknown
+//
+//	@ID				ListWorkspaceBkSystemResources
+//	@Summary		获取工作空间的平台资源
+//	@Tags			workspace
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			workspaceID	path		string	true	"工作空间 ID"
+//	@Success		200			{object}	serializer.ListWorkspaceBkSystemResourcesOutput
+//	@Failure		400			{object}	bkerrs.GinErrorOutput
+//	@Router			/workspaces/{workspaceID}/bk-system-resources [get]
+func (h *Handler) ListWorkspaceBkSystemResources(c *gin.Context) {
+	var uriInput serializer.WorkspaceURIInput
+	if err := ginutils.BindURI(c, &uriInput); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	ws, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ginutils.OK(c, serializer.ListWorkspaceBkSystemResourcesOutput{
+		Data: serializer.NewBkSystemResourceOutputObjs(statechange.ListBkSystemResources(ctx, ws)),
+	})
+}
+
+// DisableWorkspaceBkSystemResources 停用已停用工作空间的平台资源（补停）。
+//
+// 单个资源停用失败不影响其他资源，结果中返回每个资源的停用结果
+//
+//	@ID				DisableWorkspaceBkSystemResources
+//	@Summary		停用已停用工作空间的平台资源
+//	@Tags			workspace
+//	@Accept			json
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			workspaceID	path		string											true	"工作空间 ID"
+//	@Param			body		body		serializer.DisableWorkspaceBkSystemResourcesInput	true	"停用平台资源请求"
+//	@Success		200			{object}	serializer.DisableWorkspaceBkSystemResourcesOutput
+//	@Failure		400			{object}	bkerrs.GinErrorOutput
+//	@Router			/workspaces/{workspaceID}/bk-system-resources/disable [post]
+func (h *Handler) DisableWorkspaceBkSystemResources(c *gin.Context) {
+	var uriInput serializer.WorkspaceURIInput
+	var input serializer.DisableWorkspaceBkSystemResourcesInput
+	if err := ginutils.BindURIJSON(c, &uriInput, &input); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	results, err := statechange.NewWorkspaceStateChanger(h.registry.DB, uriInput.WorkspaceID).
+		DisableBkSystemResources(ctx, input.BkSystemResources)
+	if err != nil {
+		bkerrs.AbortWithErr(c,
+			errors.Wrapf(err, "disable BK system resources of workspace %s", uriInput.WorkspaceID), stateChangeRules)
 		return
 	}
 
@@ -981,13 +1075,16 @@ func (h *Handler) SetWorkspaceState(c *gin.Context) {
 		ctx,
 		audit.OperationTypeUpdate,
 		audit.ResourceTypeWorkspace,
-		ws.ID,
-		audit.WithDataBefore(rawWs),
-		audit.WithDataAfter(ws),
-		audit.WithWorkspaceID(ws.ID),
+		uriInput.WorkspaceID,
+		audit.WithExtras(map[string]any{"bkSystemResources": results}),
+		audit.WithWorkspaceID(uriInput.WorkspaceID),
 	)
 
-	ginutils.OK(c, serializer.EmptyOutput{})
+	ginutils.OK(c, serializer.DisableWorkspaceBkSystemResourcesOutput{
+		Data: &serializer.DisableWorkspaceBkSystemResourcesOutputObj{
+			BkSystemResources: serializer.NewBkSystemResourceResultOutputObjs(results),
+		},
+	})
 }
 
 // DeleteWorkspace 删除工作空间。
@@ -1121,4 +1218,47 @@ func ClassifyEnsureBkSystemsErr(err error) bkerrs.ErrCode {
 	default:
 		return bkerrs.ErrCodeInternalServerError
 	}
+}
+
+// stateChangeRules 启停工作空间与平台资源的领域错误映射
+var stateChangeRules = bkerrs.Rules(
+	bkerrs.WhenIs(statechange.ErrStateChanging, bkerrs.ErrCodeAborted,
+		i18n.Msg("workspace state is being changed by another request, please retry later")),
+	bkerrs.WhenIs(statechange.ErrWorkspaceNotDisabled, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("BK system resources can only be disabled separately after the workspace is disabled")),
+	bkerrs.WhenIs(statechange.ErrBkSystemResourceNotOperable, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("the BK system resource is not linked to the workspace or can not be disabled by BKMS")),
+	bkerrs.WhenAs(newBkSystemResourcesEnableFailedErr),
+)
+
+// newBkSystemResourcesEnableFailedErr 生成平台资源启用失败的错误，每个失败的资源对应一条 detail。
+//
+// 平台不可用或无法识别的错误不是请求本身的问题，返回 500，避免被当成调用方错误告警；
+// 资源不存在、无权限返回 400。混合失败时只要有平台侧故障就返回 500
+func newBkSystemResourcesEnableFailedErr(err error, e *statechange.BkSystemResourcesEnableError) *bkerrs.Error {
+	failed := e.Failed()
+	details := lo.Map(failed, func(r statechange.BkSystemResourceResult, _ int) bkerrs.Detail {
+		return bkerrs.NewDetail(
+			bkerrs.ErrDetailCodeBkSystemResourceEnableFailed,
+			fmt.Sprintf("enable %s resource %s failed: %s", r.System, r.ID, cmp.Or(r.Detail, string(r.Reason))),
+			bkerrs.WithSystem(bkerrs.SystemName),
+			bkerrs.WithModule(string(r.System)),
+			bkerrs.WithExtras(map[string]string{
+				"id":        r.ID,
+				"name":      r.Name,
+				"reason":    string(r.Reason),
+				"requestID": r.RequestID,
+			}),
+		)
+	})
+	platformFault := lo.SomeBy(failed, func(r statechange.BkSystemResourceResult) bool {
+		return lo.Contains([]statechange.BkSystemResourceFailureReason{
+			statechange.BkSystemResourceFailureUnavailable, statechange.BkSystemResourceFailureUnknown,
+		}, r.Reason)
+	})
+	if platformFault {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "enable BK system resources").SetDetails(details...)
+	}
+	return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("failed to enable BK system resources, the workspace stays disabled")).SetDetails(details...)
 }

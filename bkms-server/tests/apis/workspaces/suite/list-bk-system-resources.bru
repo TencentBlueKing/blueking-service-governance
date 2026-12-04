@@ -1,0 +1,33 @@
+meta {
+  name: list-bk-system-resources
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{serviceURL}}/workspaces/{{imageRegistryWsID}}/bk-system-resources
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+  res.body: isJson
+}
+
+tests {
+  test("should list BK system resources of the workspace", () => {
+    const resources = res.body.data;
+    const bkci = resources.find((p) => p.system === "bkci");
+    const bcs = resources.find((p) => p.system === "bcs");
+    expect(bkci.state).to.equal("Ready");
+    expect(bkci.origin).to.equal("created");
+    expect(bkci.blockedReason).to.equal("");
+    expect(bcs.blockedReason).to.equal("unsupported");
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}
