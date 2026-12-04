@@ -282,6 +282,7 @@
     installing: t('安装中'),
     notInstalled: t('未安装'),
     outdated: t('待更新'),
+    queryFailed: t('状态查询失败'),
     ready: t('已安装'),
   }));
 
@@ -321,6 +322,7 @@
       installing: t('查看进度'),
       notInstalled: t('安装组件'),
       outdated: t('更新组件'),
+      queryFailed: '',
       ready: '',
     }[props.getOperatorState(point, cluster.clusterID).state];
   }

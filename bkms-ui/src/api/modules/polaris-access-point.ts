@@ -299,8 +299,8 @@ export const PolarisAccessPointService = {
 
   /**
    * 组件状态：期望 values 来自 operator-values，安装状态/版本来自集群插件接口。
-   * 查询范围以集群绑定关系（各接入点 boundClusters 的并集）为准，
-   * operator-values 可能滞后于绑定关系，不能用它的 clusters 决定请求范围。
+   * 查询范围以 operator-values 返回的 clusters 为准，后端不会为不支持的集群
+   * （共享集群 / 已移出 BCS 项目）生成期望值，这类集群自然不进入请求范围。
    * 集群数量有限，用 Promise.all 并发查询。
    */
   listClusterOperators: async (
@@ -309,38 +309,24 @@ export const PolarisAccessPointService = {
   ): Promise<PolarisClusterOperator[]> => {
     const cfg = withConfig(config);
     // 查询失败必须让页面看到，不能静默返回 [] 冒充「未安装」
-    const [valuesResult, clusters] = await Promise.all([
-      PolarisAccessPointsService.listPolarisOperatorValues({ workspaceID: params.workspaceID }, cfg),
-      PolarisAccessPointsService.listPolarisClusters({ workspaceID: params.workspaceID }, cfg),
-    ]);
+    const valuesResult = await PolarisAccessPointsService.listPolarisOperatorValues(
+      { workspaceID: params.workspaceID },
+      cfg,
+    );
     const addonName = valuesResult.addonName || POLARIS_ADDON_NAME;
-    const valuesByCluster = new Map(
-      (valuesResult.clusters || [])
-        .filter(item => item.clusterID)
-        .map(item => [item.clusterID as string, item]),
-    );
-    const clusterByID = new Map(
-      (clusters || [])
-        .filter(cluster => !!cluster.clusterID && !!cluster.accessPointID)
-        .map(cluster => [cluster.clusterID as string, cluster]),
-    );
-    const clusterIDs = [...clusterByID.keys()];
+    const clusterValues = valuesResult.clusters || [];
     const addons = await Promise.all(
-      clusterIDs.map(async clusterID => {
+      clusterValues.map(async item => {
+        if (!item.clusterID) return undefined;
         // 空间维度接口返回裸 {addons}，无 data 包装，必须取完整响应体
         const result = await ClusterAddonService.listClusterAddons(
-          { clusterID, workspaceID: params.workspaceID },
+          { clusterID: item.clusterID, workspaceID: params.workspaceID },
           { ...cfg, needRes: true },
         );
         return (result?.addons || []).find(addon => addon.name === addonName);
       }),
     );
-    return clusterIDs.map((clusterID, index) =>
-      toOperator(
-        valuesByCluster.get(clusterID) || { clusterID, accessPointID: clusterByID.get(clusterID)?.accessPointID },
-        addons[index],
-      ),
-    );
+    return clusterValues.map((item, index) => toOperator(item, addons[index]));
   },
 
   /** 安装/更新组件：以 currentValues 为基础覆盖期望 values，再调集群插件接口 */
