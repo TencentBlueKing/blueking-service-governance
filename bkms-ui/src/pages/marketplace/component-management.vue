@@ -81,7 +81,14 @@
                       <Radio :label="false">
                         <span class="text-[14px]">{{ t('仅本空间可见') }}</span>
                       </Radio>
-                      <Radio :label="true">
+                      <Radio
+                        v-bk-tooltips="{
+                          content: t('仅平台管理员可设置为所有空间可见'),
+                          disabled: canSetGlobalComponent,
+                        }"
+                        :label="true"
+                        :disabled="!canSetGlobalComponent"
+                      >
                         <span class="text-[14px]">{{ t('所有空间可见') }}</span>
                       </Radio>
                     </Radio.Group>
@@ -210,6 +217,7 @@
   import { BUILTIN_VARS_SYMBOL, REFRESH_TABLE_SIGNAL } from '~/pages/marketplace/components/params-table/constants';
   import RefVarPanel from '~/pages/marketplace/components/ref-var-panel.vue';
   import { useSpaceStore } from '~/stores/space';
+  import { useUserStore } from '~/stores/user';
 
   import type { ComponentDefOutputObj, PropertyDefInput } from '~/@types/v1/component-defs';
   import type { OutputTemplateData } from '~/pages/marketplace/components/component-ouput/component-output-template.vue';
@@ -256,6 +264,8 @@
   const emits = defineEmits<IEmit>();
 
   const spaceStore = useSpaceStore();
+  const userStore = useUserStore();
+  const canSetGlobalComponent = computed(() => userStore.hasPlatformRole);
 
   // 引入国际化
   const { t } = useI18n();

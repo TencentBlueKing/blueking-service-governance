@@ -20,11 +20,14 @@
   <div class="flex items-center">
     <template v-if="!isShow">
       <div class="flex-1 font-mono tracking-wider">{{ placeholder }}</div>
-      <Eye
-        class="ml-[4px] cursor-pointer hover:bkms-text-brand"
-        :fill="iconFill"
-        @click="handleToggle"
-      />
+      <span v-bk-tooltips="{ content: disabledTip, disabled: !disabled }">
+        <Eye
+          class="ml-[4px]"
+          :class="disabled ? 'cursor-not-allowed bkms-text-disabled' : 'cursor-pointer hover:bkms-text-brand'"
+          :fill="iconFill"
+          @click="handleToggle"
+        />
+      </span>
     </template>
     <template v-else>
       <span class="bkms-text-title">{{ value || emptyValuePlaceholder }}</span>
@@ -43,6 +46,8 @@
   import { Eye, Unvisible } from 'bkui-vue/lib/icon';
 
   interface IProps {
+    disabled?: boolean;
+    disabledTip?: string;
     emptyValuePlaceholder?: string;
     iconFill?: string;
     placeholder?: string;
@@ -51,6 +56,8 @@
   }
 
   const props = withDefaults(defineProps<IProps>(), {
+    disabled: false,
+    disabledTip: '',
     showValue: false,
     placeholder: '********',
     emptyValuePlaceholder: '--',
@@ -62,6 +69,7 @@
   const isShow = ref(false);
 
   const handleToggle = () => {
+    if (props.disabled) return;
     const target = !isShow.value;
     isShow.value = target;
     emit('toggle', target);
@@ -71,6 +79,13 @@
     () => props.showValue,
     newVal => {
       isShow.value = newVal;
+    },
+  );
+
+  watch(
+    () => props.disabled,
+    disabled => {
+      if (disabled) isShow.value = false;
     },
   );
 </script>

@@ -211,18 +211,20 @@
               <SecretToggle
                 v-if="imageRegistryInfo.display"
                 :value="imageRegistryInfo.display"
+                :disabled="!canViewCredential"
+                :disabled-tip="credentialDisabledTip"
               />
-              <Copy
-                v-if="imageRegistryInfo.copy"
-                v-bk-tooltips="{
-                  content: $t('复制凭据信息'),
-                }"
-                class="ml-[6px] cursor-pointer hover:bkms-text-brand"
-                fill="var(--bkms-neutral-4)"
-                :title="$t('复制')"
-                @click="copyText(imageRegistryInfo.copy)"
-              >
-              </Copy>
+              <span v-bk-tooltips="credentialCopyTip">
+                <Copy
+                  v-if="imageRegistryInfo.copy"
+                  class="ml-[6px]"
+                  :class="canViewCredential ? 'cursor-pointer hover:bkms-text-brand' : 'cursor-not-allowed bkms-text-disabled'"
+                  fill="var(--bkms-neutral-4)"
+                  :title="$t('复制')"
+                  @click="handleCopyCredential"
+                >
+                </Copy>
+              </span>
             </template>
           </FieldItem>
         </div>
@@ -494,10 +496,12 @@
   import useTableEmpty from '~/composables/use-table-empty';
   import useToLink from '~/composables/use-to-link';
   import { useSpaceStore } from '~/stores/space';
+  import { useUserStore } from '~/stores/user';
   import { useUserNameStore } from '~/stores/user-name';
 
   import PermissionContent from './permission-content.vue';
   import permissionModel from './permissionModel.vue';
+  import { PERMISSION_LIST } from './permission-list';
 
   import type { InputType } from 'bkui-vue/lib/input/input';
 
@@ -510,6 +514,7 @@
 
   const router = useRouter();
   const spaceStore = useSpaceStore();
+  const userStore = useUserStore();
   const userNameStore = useUserNameStore();
   const { handleToLink } = useToLink();
   const { copyText } = useCopy();
@@ -658,6 +663,23 @@
   };
   const memberRoleMap = ref<Partial<Record<RoleCode, string[]>>>({});
   const memberData = ref<Row[]>([]);
+
+  // 仅拥有「编辑空间」权限的角色（当前为空间管理员）可查看和复制仓库凭证
+  const editSpaceRoles = (['admin', 'developer', 'sre', 'operator'] as const).filter(role =>
+    PERMISSION_LIST.some(item => item.resource === '空间' && item.operation === '编辑空间' && item[role]),
+  );
+  const credentialDisabledTip = t('没有查看权限，请联系空间管理员');
+  const canViewCredential = computed(() => {
+    const username = userStore.currentUsername;
+    return !!username && editSpaceRoles.some(role => memberRoleMap.value[role]?.includes(username));
+  });
+  const credentialCopyTip = computed(() => (canViewCredential.value ? t('复制凭据信息') : credentialDisabledTip));
+
+  function handleCopyCredential() {
+    if (!canViewCredential.value) return;
+    copyText(imageRegistryInfo.value.copy);
+  }
+
   const tableData = computed(() =>
     memberData.value.filter(item => {
       const result1 = memberType.value === 'all' || item.role.includes(memberType.value);
