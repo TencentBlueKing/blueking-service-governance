@@ -23,6 +23,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/serializer"
@@ -62,11 +63,11 @@ func (h *Handler) CreateBinding(c *gin.Context) {
 
 	envMap, err := serializer.ParseEnvInstanceMap(jsonInput.EnvInstanceMap)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "parse envInstanceMap"))
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment instance mapping is invalid"))
 		return
 	}
 	if err = serializer.ValidateEnvVars(jsonInput.EnvVars); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "validate envVars"))
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment variables are invalid"))
 		return
 	}
 
@@ -201,11 +202,11 @@ func (h *Handler) UpdateBinding(c *gin.Context) {
 
 	envMap, err := serializer.ParseEnvInstanceMap(jsonInput.EnvInstanceMap)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "parse envInstanceMap"))
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment instance mapping is invalid"))
 		return
 	}
 	if err = serializer.ValidateEnvVars(jsonInput.EnvVars); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "validate envVars"))
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment variables are invalid"))
 		return
 	}
 

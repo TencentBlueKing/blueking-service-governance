@@ -18,15 +18,18 @@
 
 package bkerrs
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+)
 
 // WrapTrpcAdminPrecheckFailed 包装为 trpc admin 配置预检查失败错误
-func WrapTrpcAdminPrecheckFailed(err error, appID, envName string) error {
+func WrapTrpcAdminPrecheckFailed(err error, appID, envName string) *Error {
 	wrappedErr := Wrapf(
 		err,
-		ErrCodeNotFound,
-		"trpc admin configuration is incorrect, appID: %s, env: %s",
-		appID,
+		ErrCodeInvalidRequest,
+		i18n.Msg("trpc admin configuration of environment %s is incorrect"),
 		envName,
 	)
 

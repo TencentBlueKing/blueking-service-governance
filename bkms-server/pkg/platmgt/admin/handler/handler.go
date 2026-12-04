@@ -20,12 +20,12 @@
 package handler
 
 import (
-	"errors"
-
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	admin "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin/serializer"
@@ -92,10 +92,7 @@ func (h *Handler) ListRoleBindings(c *gin.Context) {
 
 	roleBindings, err := h.platAdminService().List(c.Request.Context(), query.Keyword)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list platform administrator role bindings"),
-		)
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list platform administrator role bindings"))
 		return
 	}
 
@@ -134,7 +131,7 @@ func (h *Handler) AssignRoles(c *gin.Context) {
 		auth.MustGetUser(c.Request.Context()).ID,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, toAPIError(err, "assign platform administrator roles"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "assign platform administrator roles"), assignRolesRules)
 		return
 	}
 	ginutils.NoContent(c)
@@ -162,25 +159,19 @@ func (h *Handler) RevokeRole(c *gin.Context) {
 	}
 
 	if err := h.platAdminService().RevokeRole(c.Request.Context(), path.Username); err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "revoke platform administrator role"),
-		)
+		bkerrs.AbortInternal(c, errors.Wrap(err, "revoke platform administrator role"))
 		return
 	}
 
 	ginutils.NoContent(c)
 }
 
-func toAPIError(err error, internalMessage string) error {
-	switch {
-	case errors.Is(err, admin.ErrPermissionDenied):
-		return bkerrs.New(bkerrs.ErrCodeNoPermission, "platform administrator permission required")
-	case errors.Is(err, admin.ErrInvalidRoleCode):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "invalid platform role code")
-	case errors.Is(err, admin.ErrRoleBindingAlreadyExists):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeAlreadyExists, "platform administrator role binding already exists")
-	default:
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, internalMessage)
-	}
-}
+// assignRolesRules 把分配平台管理员角色的业务错误映射为接口错误，其他错误由错误出口处理。
+var assignRolesRules = bkerrs.Rules(
+	bkerrs.WhenIs(admin.ErrPermissionDenied, bkerrs.ErrCodeNoPermission,
+		i18n.Msg("platform administrator permission required")),
+	bkerrs.WhenIs(admin.ErrInvalidRoleCode, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("invalid platform role code")),
+	bkerrs.WhenIs(admin.ErrRoleBindingAlreadyExists, bkerrs.ErrCodeAlreadyExists,
+		i18n.Msg("platform administrator role binding already exists")),
+)

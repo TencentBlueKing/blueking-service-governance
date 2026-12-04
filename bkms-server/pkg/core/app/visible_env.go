@@ -22,6 +22,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 )
 
@@ -41,7 +42,7 @@ func (a *Application) CheckVisibleEnv(env *envmodel.Environment) error {
 	}
 	return bkerrs.Errorf(
 		bkerrs.ErrCodeInvalidRequest,
-		"environment %q is not in the application's visible environments",
+		i18n.Msg("environment %q is not in the app's visible environments"),
 		env.Name,
 	)
 }

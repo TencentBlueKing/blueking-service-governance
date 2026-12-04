@@ -28,6 +28,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
@@ -88,10 +89,8 @@ func (h *Handler) ListHelmDeployRecords(c *gin.Context) {
 		deploytypes.NewestFirst(),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err,
-			bkerrs.ErrCodeInternalServerError,
-			"list deploy records for %s",
+		bkerrs.AbortWithErr(c, errors.Wrapf(
+			err, "list deploy records for %s",
 			genDeployInfo(app.WorkspaceID, app.ID, uriInput.EnvName, queryInput.TrafficLaneName),
 		))
 		return
@@ -104,7 +103,7 @@ func (h *Handler) ListHelmDeployRecords(c *gin.Context) {
 	if err = h.attachHelmDeployRecordsValues(
 		ctx, app, uriInput.EnvName, queryInput.TrafficLaneName, outputRecords,
 	); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "attach deploy record values"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "attach deploy record values"))
 		return
 	}
 
@@ -166,7 +165,7 @@ func (h *Handler) PreviewHelmDeploy(c *gin.Context) {
 		queryInput.ImageTag,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrap(err, "preview helm release manifests"), helmapierrs.ChartNotFound)
+		bkerrs.AbortWithErr(c, wrapDeployErr(err, "preview helm release manifests"), helmapierrs.ChartNotFound)
 		return
 	}
 
@@ -215,11 +214,13 @@ func (h *Handler) CreateHelmDeploy(c *gin.Context) {
 	// 进行锁检查防止并发部署，如果出错则需要及时释放
 	deployLock, err := helmdeploy.NewDeployLock(ctx, app.ID, env.Name, input.TrafficLaneName)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "new deploy lock"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "new deploy lock"))
 		return
 	}
 	if ok := deployLock.Acquire(ctx); !ok {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeAborted, "concurrency deploy conflict occurred"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeAborted, i18n.Msg("a deployment is already in progress, please try again later"),
+		))
 		return
 	}
 
@@ -247,9 +248,7 @@ func (h *Handler) CreateHelmDeploy(c *gin.Context) {
 	)
 	if err != nil {
 		deployLock.Release(ctx)
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err, bkerrs.ErrCodeInternalServerError, "enqueue polling deploy status task",
-		))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "enqueue polling deploy status task"))
 		return
 	}
 
@@ -289,14 +288,16 @@ func (h *Handler) PreviewRollbackHelmDeploy(c *gin.Context) {
 	// 获取回滚目标部署记录
 	record, err := h.getDeployRecordForRollback(ctx, app.ID, uriInput.DeployID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "get deploy record"))
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(
+			err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid deploy record"),
+		))
 		return
 	}
 
 	// 获取版本之间的 Manifests 差异
 	result, err := helmdeploy.PreviewRollbackHelmRelease(ctx, record)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "diff helm release manifests"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "diff helm release manifests"))
 		return
 	}
 
@@ -344,18 +345,22 @@ func (h *Handler) RollbackHelmDeploy(c *gin.Context) {
 	// 获取回滚目标部署记录
 	record, err := h.getDeployRecordForRollback(ctx, app.ID, uriInput.DeployID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "get deploy record"))
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(
+			err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid deploy record"),
+		))
 		return
 	}
 
 	// 进行锁检查防止并发部署，如果出错则需要及时释放
 	deployLock, err := helmdeploy.NewDeployLock(ctx, app.ID, uriInput.EnvName, input.TrafficLaneName)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "new deploy lock"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "new deploy lock"))
 		return
 	}
 	if ok := deployLock.Acquire(ctx); !ok {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeAborted, "concurrency deploy conflict occurred"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeAborted, i18n.Msg("a deployment is already in progress, please try again later"),
+		))
 		return
 	}
 
@@ -381,9 +386,7 @@ func (h *Handler) RollbackHelmDeploy(c *gin.Context) {
 	)
 	if err != nil {
 		deployLock.Release(ctx)
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err, bkerrs.ErrCodeInternalServerError, "enqueue polling deploy status task",
-		))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "enqueue polling deploy status task"))
 		return
 	}
 
@@ -431,13 +434,23 @@ func (h *Handler) DeleteHelmDeploy(c *gin.Context) {
 	)
 	if err != nil {
 		metricStatus = metrics.StatusErr
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "get latest deploy record"))
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "get latest deploy record"),
+			bkerrs.WhenIs(
+				helmdeploy.ErrLatestDeployRecordNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("latest deploy record not found"),
+			),
+		)
 		return
 	}
 	// 检查提供的部署记录 ID 是否与最新一次的一致
 	if record.ID.Hex() != uriInput.DeployID {
 		metricStatus = metrics.StatusErr
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidArgument, "must provide latest deploy record id"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidArgument, i18n.Msg("the latest deploy record ID is required"),
+		))
 		return
 	}
 
@@ -445,18 +458,14 @@ func (h *Handler) DeleteHelmDeploy(c *gin.Context) {
 	deployInfo := genDeployInfo(app.WorkspaceID, app.ID, uriInput.EnvName, queryInput.TrafficLaneName)
 	if err = helmdeploy.UninstallHelmRelease(ctx, record); err != nil {
 		metricStatus = metrics.StatusErr
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError, "uninstall helm release for %s", deployInfo,
-		))
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "uninstall helm release for %s", deployInfo))
 		return
 	}
 	// 修改状态为已卸载
 	record.Status = helm.StatusUninstalled
 	if err = helmdeploy.UpdateRecord(ctx, h.registry.DB, record); err != nil {
 		metricStatus = metrics.StatusErr
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError, "update deploy record for %s", deployInfo,
-		))
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "update deploy record for %s", deployInfo))
 		return
 	}
 

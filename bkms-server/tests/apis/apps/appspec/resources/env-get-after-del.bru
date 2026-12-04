@@ -17,7 +17,7 @@ assert {
 
 tests {
   test("should return not found after deleting env resources override", () => {
-    expect(res.body.error.message).to.contains("env resources not found");
+    expect(res.body.error.message).to.contains("environment configuration not found");
   });
 }
 

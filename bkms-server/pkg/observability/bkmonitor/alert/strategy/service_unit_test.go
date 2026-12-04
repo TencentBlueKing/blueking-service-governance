@@ -586,23 +586,43 @@ var _ = Describe("AlertStrategyServiceRealDB", func() {
 				EffectiveScope: EffectiveScope{Type: EffectiveScopeAll},
 			})
 			createStrategy(&AlertStrategy{
-				WorkspaceID: "test-ws", AppID: "app-1", AppName: "demo-app", StrategyCode: "scope_env_type", Enabled: true,
+				WorkspaceID:    "test-ws",
+				AppID:          "app-1",
+				AppName:        "demo-app",
+				StrategyCode:   "scope_env_type",
+				Enabled:        true,
 				EffectiveScope: EffectiveScope{Type: EffectiveScopeEnvType, EnvTypes: []string{"production"}},
 			})
 			createStrategy(&AlertStrategy{
-				WorkspaceID: "test-ws", AppID: "app-1", AppName: "demo-app", StrategyCode: "scope_specific_env", Enabled: true,
+				WorkspaceID:    "test-ws",
+				AppID:          "app-1",
+				AppName:        "demo-app",
+				StrategyCode:   "scope_specific_env",
+				Enabled:        true,
 				EffectiveScope: EffectiveScope{Type: EffectiveScopeSpecificEnvs, EnvIDs: []bson.ObjectID{env.ID}},
 			})
 			createStrategy(&AlertStrategy{
-				WorkspaceID: "test-ws", AppID: "app-1", AppName: "demo-app", StrategyCode: "disabled_all", Enabled: false,
+				WorkspaceID:    "test-ws",
+				AppID:          "app-1",
+				AppName:        "demo-app",
+				StrategyCode:   "disabled_all",
+				Enabled:        false,
 				EffectiveScope: EffectiveScope{Type: EffectiveScopeAll},
 			})
 			createStrategy(&AlertStrategy{
-				WorkspaceID: "test-ws", AppID: "app-1", AppName: "demo-app", StrategyCode: "other_env_type", Enabled: true,
+				WorkspaceID:    "test-ws",
+				AppID:          "app-1",
+				AppName:        "demo-app",
+				StrategyCode:   "other_env_type",
+				Enabled:        true,
 				EffectiveScope: EffectiveScope{Type: EffectiveScopeEnvType, EnvTypes: []string{"development"}},
 			})
 			createStrategy(&AlertStrategy{
-				WorkspaceID: "test-ws", AppID: "app-1", AppName: "demo-app", StrategyCode: "other_specific_env", Enabled: true,
+				WorkspaceID:    "test-ws",
+				AppID:          "app-1",
+				AppName:        "demo-app",
+				StrategyCode:   "other_specific_env",
+				Enabled:        true,
 				EffectiveScope: EffectiveScope{Type: EffectiveScopeSpecificEnvs, EnvIDs: []bson.ObjectID{otherEnvID}},
 			})
 

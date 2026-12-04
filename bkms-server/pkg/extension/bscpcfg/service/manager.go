@@ -38,6 +38,13 @@ import (
 	bscpworkload "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/bscpcfg"
 )
 
+var (
+	// ErrWorkspaceNotBoundToBSCP 工作空间未绑定 BSCP 项目
+	ErrWorkspaceNotBoundToBSCP = errors.New("workspace is not bound to a BSCP project")
+	// ErrWorkspaceBSCPCredentialNotReady 工作空间已绑定 BSCP 项目但缺少 BSCP 凭证
+	ErrWorkspaceBSCPCredentialNotReady = errors.New("workspace bscp credential is not ready")
+)
+
 // Manager 应用配置管理业务管理器。
 type Manager struct {
 	client bscpapi.ConfigClient
@@ -81,7 +88,7 @@ func (m *Manager) InitMetadata(
 
 	// 检查 workspace 是否已绑定 BSCP 项目
 	if params.BscpBizID == "" || params.BscpProjectID == "" {
-		return nil, errors.New("workspace is not bound to a BSCP project")
+		return nil, ErrWorkspaceNotBoundToBSCP
 	}
 
 	// 获取或创建后置脚本
@@ -124,9 +131,6 @@ func (m *Manager) CreateEnvBinding(
 	// 1. 检查 Metadata 是否存在（空间是否开启配置管理由接口层校验）
 	meta, err := m.metadata.Get(ctx, model.ByApp(params.AppID))
 	if err != nil {
-		if errors.Is(err, model.ErrMetadataNotFound) {
-			return nil, errors.New("bscpcfg metadata is not initialized")
-		}
 		return nil, errors.Wrap(err, "get metadata")
 	}
 
@@ -198,10 +202,10 @@ func bscpProject(ws *workspace.Workspace) (string, int64, error) {
 	bizID := ws.BkSystems.BkCCBizID
 	projectID := ws.BkSystems.BkBSCPProjectID
 	if projectID == "" {
-		return "", 0, errors.New("workspace is not bound to a BSCP project")
+		return "", 0, ErrWorkspaceNotBoundToBSCP
 	}
 	if ws.BkSystems.BscpCredentialID == "" {
-		return "", 0, errors.New("workspace bscp credential is not ready")
+		return "", 0, ErrWorkspaceBSCPCredentialNotReady
 	}
 	return bizID, cast.ToInt64(projectID), nil
 }

@@ -25,13 +25,30 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/ownership"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/portpool"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/portpool/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
+	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 )
+
+var invalidPortPoolConfigRule = bkerrs.WhenIs(
+	portpool.ErrInvalidConfig,
+	bkerrs.ErrCodeInvalidRequest,
+	i18n.Msg("port pool configuration is invalid"),
+)
+
+func portPoolNotFoundRule(name, envID string) bkerrs.Rule {
+	return bkerrs.WhenIs(
+		portpool.ErrConfigNotFound,
+		bkerrs.ErrCodeNotFound,
+		i18n.Msg("port pool configuration %s not found in environment %s"),
+		name, envID,
+	)
+}
 
 // Handler handles Gin port-pool API requests.
 type Handler struct {
@@ -72,7 +89,7 @@ func (h *Handler) ListPortPools(c *gin.Context) {
 
 	configs, err := portpool.NewPortPoolService(h.registry.DB).ListByEnv(ctx, env)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list portpool configs"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list port pool configurations"))
 		return
 	}
 
@@ -126,7 +143,17 @@ func (h *Handler) CreatePortPool(c *gin.Context) {
 	}
 
 	if err = portpool.NewPortPoolService(h.registry.DB).Create(ctx, config, env); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create portpool config"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create port pool configuration"),
+			invalidPortPoolConfigRule,
+			bkerrs.WhenIs(
+				ownership.ErrNotOwned,
+				bkerrs.ErrCodeAlreadyExists,
+				i18n.Msg("port pool %s already exists in the namespace and belongs to another environment or app"),
+				config.Name,
+			),
+		)
 		return
 	}
 
@@ -180,15 +207,12 @@ func (h *Handler) UpdatePortPool(c *gin.Context) {
 
 	result, err := portpool.NewPortPoolService(h.registry.DB).Update(ctx, env, uriInput.Name, poolItems)
 	if err != nil {
-		if errors.Is(err, portpool.ErrConfigNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound,
-				"portpool config(%s) not found in env(%s)",
-				uriInput.Name, uriInput.EnvID,
-			))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update portpool config"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update port pool configuration"),
+			portPoolNotFoundRule(uriInput.Name, uriInput.EnvID),
+			invalidPortPoolConfigRule,
+		)
 		return
 	}
 
@@ -237,20 +261,20 @@ func (h *Handler) DeletePortPool(c *gin.Context) {
 	ppSvc := portpool.NewPortPoolService(h.registry.DB)
 	existingConfig, err := ppSvc.Get(ctx, env, uriInput.Name)
 	if err != nil {
-		if errors.Is(err, portpool.ErrConfigNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound,
-				"portpool config(%s) not found in env(%s)",
-				uriInput.Name, uriInput.EnvID,
-			))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get portpool config"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get port pool configuration"),
+			portPoolNotFoundRule(uriInput.Name, uriInput.EnvID),
+		)
 		return
 	}
 
 	if err = ppSvc.Delete(ctx, env, uriInput.Name); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete portpool config"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete port pool configuration"),
+			portPoolNotFoundRule(uriInput.Name, uriInput.EnvID),
+		)
 		return
 	}
 

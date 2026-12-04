@@ -78,13 +78,13 @@ func (v *ScopeValidator) traceOwnerRefChain(ctx context.Context, kind, namespace
 	// 从集群获取资源对象
 	resGVR, err := discovery.GetGroupVersionResource(v.clusterCfg, kind, "")
 	if err != nil {
-		return errors.Wrapf(ErrNodeNotInSnapshot, "resolve GVR for %s: %v", kind, err)
+		return errors.Wrapf(err, "resolve GVR for %s", kind)
 	}
 
 	cli := k8sclient.NewWithGVR(v.clusterCfg, *resGVR)
 	obj, err := cli.Get(ctx, namespace, name, metav1.GetOptions{})
 	if err != nil {
-		return errors.Wrapf(ErrNodeNotInSnapshot, "get %s/%s/%s from cluster: %v", kind, namespace, name, err)
+		return errors.Wrapf(err, "get %s/%s/%s from cluster", kind, namespace, name)
 	}
 
 	// 遍历 ownerReferences

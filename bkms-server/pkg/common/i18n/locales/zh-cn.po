@@ -1,6 +1,7 @@
 # bkms-server 面向用户文案的中文翻译。
 # msgid 为源码中的英文原文（printf 格式串），msgstr 为译文；参数可用 %[n]s 调整顺序。
 # 运行 `make i18n` 追加未翻译的原文（msgstr 留空），留空的条目运行时回退到英文原文。
+
 msgid ""
 msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -178,323 +179,1449 @@ msgstr "参数 %s 类型错误，应为 %s"
 
 #: pkg/observability/bkmonitor/alert/strategy/store.go
 msgid "AlertStrategy not found"
-msgstr ""
+msgstr "告警策略不存在"
 
 #: pkg/observability/bkmonitor/apm_store.go
 msgid "ApmInstConfig already exists"
-msgstr ""
+msgstr "APM 实例配置已存在"
 
 #: pkg/observability/bkmonitor/apm_store.go
 msgid "ApmInstConfig not found"
-msgstr ""
+msgstr "APM 实例配置不存在"
 
 #: pkg/observability/bkmonitor/dashboard/store.go
 msgid "AppDashboard duplicate uid error"
-msgstr ""
+msgstr "应用仪表盘 UID 重复"
 
 #: pkg/observability/bkmonitor/dashboard/store.go
 msgid "AppDashboard not found"
-msgstr ""
+msgstr "应用仪表盘不存在"
 
 #: pkg/observability/bkmonitor/alert/strategy/store.go
 msgid "alert strategy displayName already exists in app"
-msgstr ""
+msgstr "应用下已存在同名告警策略"
 
 #: pkg/workload/envvars/store.go
 msgid "an env var with the same key already exists in this scope"
-msgstr ""
+msgstr "当前作用域下已存在同名环境变量"
 
 #: pkg/core/app/appcfg/store.go
 msgid "app config file already exists"
-msgstr ""
+msgstr "应用配置文件已存在"
 
 #: pkg/core/app/appcfg/store_def.go
 msgid "app config file def already exists"
-msgstr ""
+msgstr "应用配置文件定义已存在"
 
 #: pkg/core/app/appcfg/store_def.go
 msgid "app config file def not found"
-msgstr ""
+msgstr "应用配置文件定义不存在"
 
 #: pkg/core/app/appcfg/store.go
 msgid "app config file not found"
-msgstr ""
+msgstr "应用配置文件不存在"
 
 #: pkg/core/app/appcfg/version.go
 msgid "app config file version already exists"
-msgstr ""
+msgstr "应用配置文件版本已存在"
 
 #: pkg/core/app/appcfg/version.go
 msgid "app config file version not found"
-msgstr ""
+msgstr "应用配置文件版本不存在"
 
 #: pkg/deploy/appmodel/store.go
 msgid "app model deploy record not found"
-msgstr ""
+msgstr "应用模型部署记录不存在"
 
 #: pkg/workload/appmodelcore/appmodel/store.go
 msgid "app model not found"
-msgstr ""
+msgstr "应用模型不存在"
 
 #: pkg/deploy/appmodel/resource_snapshot_store.go
 msgid "app model resource snapshot row not found"
-msgstr ""
+msgstr "应用模型资源快照不存在"
 
 #: pkg/workload/appmodelcore/appmodel/store.go
 msgid "app model with the same appID already exists"
-msgstr ""
+msgstr "该应用的应用模型已存在"
 
 #: pkg/core/app/store.go
 msgid "application already exists"
-msgstr ""
+msgstr "应用已存在"
 
 #: pkg/workload/appmodelcore/appdefaults/store.go
 msgid "application default rule already exists for this environment type"
-msgstr ""
+msgstr "该环境类型已存在应用默认规则"
 
 #: pkg/workload/appmodelcore/appdefaults/store.go
 msgid "application default rule not found"
-msgstr ""
+msgstr "应用默认规则不存在"
 
 #: pkg/core/app/store.go
 msgid "application not found"
-msgstr ""
+msgstr "应用不存在"
 
 #: pkg/bkintegrations/bkci/store.go
 msgid "bkci project not found"
-msgstr ""
+msgstr "蓝盾项目不存在"
 
 #: pkg/bkintegrations/bkrepo/store.go
 msgid "bkrepo project not found"
-msgstr ""
+msgstr "制品库项目不存在"
 
 #: pkg/bkintegrations/bkrepo/store.go
 msgid "bkrepo repository not found"
-msgstr ""
+msgstr "制品库仓库不存在"
 
 #: pkg/extension/bscpcfg/model/env_binding_store.go
 msgid "bscpcfg env binding already exists"
-msgstr ""
+msgstr "BSCP 配置环境绑定已存在"
 
 #: pkg/extension/bscpcfg/model/env_binding_store.go
 msgid "bscpcfg env binding not found"
-msgstr ""
+msgstr "BSCP 配置环境绑定不存在"
 
 #: pkg/extension/bscpcfg/model/metadata_store.go
 msgid "bscpcfg metadata already exists"
-msgstr ""
+msgstr "BSCP 配置元信息已存在"
 
 #: pkg/extension/bscpcfg/model/metadata_store.go
 msgid "bscpcfg metadata not found"
-msgstr ""
+msgstr "BSCP 配置元信息不存在"
 
 #: pkg/build/autodeploy/store.go
 msgid "build auto deploy record not found"
-msgstr ""
+msgstr "构建后自动部署记录不存在"
 
 #: pkg/build/image/store.go
 msgid "build config not found"
-msgstr ""
+msgstr "构建配置不存在"
 
 #: pkg/bkintegrations/bkci/store.go
 msgid "build node binding not found"
-msgstr ""
+msgstr "构建机关联不存在"
 
 #: pkg/build/image/store.go
 msgid "build record not found"
-msgstr ""
+msgstr "构建记录不存在"
 
 #: pkg/core/env/clusteraddon/store.go
 msgid "cluster addon def not found"
-msgstr ""
+msgstr "集群插件定义不存在"
 
 #: pkg/core/workspace/comp_store.go
 msgid "component already exists"
-msgstr ""
+msgstr "组件已存在"
 
 #: pkg/extension/component/store.go
 msgid "component def already exists"
-msgstr ""
+msgstr "组件定义已存在"
 
 #: pkg/extension/component/store.go
 msgid "component def not found"
-msgstr ""
+msgstr "组件定义不存在"
 
 #: pkg/core/workspace/comp_store.go
 msgid "component not found"
-msgstr ""
+msgstr "组件不存在"
 
 #: pkg/workload/image/customruntime/store.go
 msgid "custom runtime image not found"
-msgstr ""
+msgstr "自定义运行时镜像不存在"
 
 #: pkg/workload/appmodelcore/frameworkcfgtmpl/store.go
 msgid "framework config template conflicts with an existing one"
-msgstr ""
+msgstr "框架配置模板与已有模板冲突"
 
 #: pkg/workload/appmodelcore/frameworkcfgtmpl/store.go
 msgid "framework config template not found"
-msgstr ""
+msgstr "框架配置模板不存在"
 
 #: pkg/extension/addon/gpa/store.go
 msgid "gpa config for this environment already exists"
-msgstr ""
+msgstr "该环境的 GPA 配置已存在"
 
 #: pkg/extension/addon/gpa/store.go
 msgid "gpa config not found"
-msgstr ""
+msgstr "GPA 配置不存在"
 
 #: pkg/extension/component/helm/store.go
 msgid "helm app component not found"
-msgstr ""
+msgstr "Helm 应用组件不存在"
 
 #: pkg/build/chart/store.go
 msgid "helm chart build record not found"
-msgstr ""
+msgstr "Helm Chart 构建记录不存在"
 
 #: pkg/deploy/helm/store.go
 msgid "helm deploy record not found"
-msgstr ""
+msgstr "Helm 部署记录不存在"
 
 #: pkg/workload/helmcore/credential/store.go
 msgid "helm repo credential not found"
-msgstr ""
+msgstr "Helm 仓库凭证不存在"
 
 #: pkg/extension/addon/hostport/store.go
 msgid "hostport config not found"
-msgstr ""
+msgstr "HostPort 配置不存在"
 
 #: pkg/workload/image/registry/store.go
 msgid "image registry not found"
-msgstr ""
+msgstr "镜像仓库不存在"
 
 #: pkg/workload/image/snapshot/store.go
 msgid "image snapshot not found"
-msgstr ""
+msgstr "镜像快照不存在"
 
 #: pkg/misc/audit/store.go
 msgid "operation record not found"
-msgstr ""
+msgstr "操作记录不存在"
 
 #: pkg/bkintegrations/bkci/store.go
 msgid "pipeline not found"
-msgstr ""
+msgstr "流水线不存在"
 
 #: pkg/bkintegrations/bkci/store.go
 msgid "pipeline template not found"
-msgstr ""
+msgstr "流水线模板不存在"
 
 #: pkg/platmgt/admin/store.go
 msgid "platform administrator role binding already exists"
-msgstr ""
+msgstr "平台管理员角色绑定已存在"
 
 #: pkg/platmgt/admin/store.go
 msgid "platform administrator role binding not found"
-msgstr ""
+msgstr "平台管理员角色绑定不存在"
 
 #: pkg/extension/addon/polaris/accesspoint/store.go
 msgid "polaris access point name already exists"
-msgstr ""
+msgstr "北极星接入点名称已存在"
 
 #: pkg/extension/addon/polaris/accesspoint/store.go
 msgid "polaris access point not found"
-msgstr ""
+msgstr "北极星接入点不存在"
 
 #: pkg/extension/addon/polaris/accesspoint/store.go
 msgid "polaris cluster binding already exists"
-msgstr ""
+msgstr "北极星集群绑定已存在"
 
 #: pkg/extension/addon/polaris/accesspoint/store.go
 msgid "polaris cluster binding not found"
-msgstr ""
+msgstr "北极星集群绑定不存在"
 
 #: pkg/extension/addon/polaris/store.go
 msgid "polaris config name already exists"
-msgstr ""
+msgstr "北极星配置名称已存在"
 
 #: pkg/extension/addon/polaris/store.go
 msgid "polaris config not found"
-msgstr ""
+msgstr "北极星配置不存在"
 
 #: pkg/extension/rainbowtconf/models.go
 msgid "rainbow tconf entry already exists"
-msgstr ""
+msgstr "七彩石配置已存在"
 
 #: pkg/extension/rainbowtconf/models.go
 msgid "rainbow tconf entry not found"
-msgstr ""
+msgstr "七彩石配置不存在"
 
 #: pkg/deploy/releasestrategy/store.go
 msgid "release strategy name already exists"
-msgstr ""
+msgstr "发布策略名称已存在"
 
 #: pkg/deploy/releasestrategy/store.go
 msgid "release strategy not found"
-msgstr ""
+msgstr "发布策略不存在"
 
 #: pkg/workload/image/snapshot/store.go
 msgid "repo snapshot status not found"
-msgstr ""
-
-#: pkg/bkintegrations/bkci/store.go
-msgid "repository not found"
-msgstr ""
+msgstr "代码仓库快照状态不存在"
 
 #: pkg/workload/image/runtime/store.go
 msgid "runtime image already exists"
-msgstr ""
+msgstr "运行时镜像已存在"
 
 #: pkg/workload/image/runtime/store.go
 msgid "runtime image not found"
-msgstr ""
+msgstr "运行时镜像不存在"
 
 #: pkg/workload/envvars/store.go
 msgid "scoped env var not found"
-msgstr ""
+msgstr "环境变量不存在"
 
 #: pkg/workload/networking/store.go
 msgid "service already exists"
-msgstr ""
+msgstr "服务已存在"
 
 #: pkg/extension/depservice/model/binding_store.go
 msgid "service binding name already exists"
-msgstr ""
+msgstr "服务绑定名称已存在"
 
 #: pkg/extension/depservice/model/binding_store.go
 msgid "service binding not found"
-msgstr ""
+msgstr "服务绑定不存在"
 
 #: pkg/extension/depservice/model/instance_store.go
 msgid "service instance name already exists"
-msgstr ""
+msgstr "服务实例名称已存在"
 
 #: pkg/extension/depservice/model/instance_store.go
 msgid "service instance not found"
-msgstr ""
+msgstr "服务实例不存在"
 
 #: pkg/extension/depservice/model/service_store.go
 msgid "service not found"
-msgstr ""
+msgstr "服务不存在"
 
 #: pkg/platmgt/workspace/admin/store.go
 msgid "temporary admin record already exists"
-msgstr ""
+msgstr "临时管理员记录已存在"
 
 #: pkg/platmgt/workspace/admin/store.go
 msgid "temporary admin record not found"
-msgstr ""
+msgstr "临时管理员记录不存在"
 
 #: pkg/extension/cfgswitch/model/models.go
 msgid "workspace cfg switch already exists"
-msgstr ""
+msgstr "工作空间配置开关已存在"
 
 #: pkg/extension/cfgswitch/model/models.go
 msgid "workspace cfg switch not found"
-msgstr ""
+msgstr "工作空间配置开关不存在"
 
 #: pkg/core/workspace/store.go
 msgid "workspace id or bcs project already used"
-msgstr ""
+msgstr "工作空间 ID 或 BCS 项目已被使用"
+
+#: pkg/workload/instance/serializer/instance.go
+msgid "%s %q is not a valid IP address"
+msgstr "参数 %s 的值 %q 不是合法的 IP 地址"
+
+#: pkg/extension/bscpcfg/serializer/serializer.go
+msgid "%s must not be blank"
+msgstr "%s 不能为空"
+
+#: pkg/extension/depservice/handler/redis.go
+msgid "Redis instance %s not found"
+msgstr "Redis 实例 %s 不存在"
+
+#: pkg/extension/depservice/handler/redis.go
+msgid "Redis instance configuration is invalid"
+msgstr "Redis 实例配置不合法"
+
+#: pkg/workload/instance/handler/admin_cmd.go
+msgid "TAF admin commands are unavailable for this app"
+msgstr "当前应用不支持 TAF 管理命令"
+
+#: pkg/workload/instance/handler/weterm.go
+msgid "WeTerm is not supported"
+msgstr "暂不支持 WeTerm"
+
+#: pkg/deploy/handler/helm_deploy.go
+msgid "a deployment is already in progress, please try again later"
+msgstr "已有部署正在进行，请稍后重试"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "a required BlueKing system resource already exists"
+msgstr "所需蓝鲸系统资源已存在"
+
+#: pkg/observability/bkmonitor/alert/handler/helpers.go
+msgid "alert strategy not found"
+msgstr "告警策略不存在"
+
+#: pkg/workload/instance/serializer/instance.go
+msgid "all=true cannot be used together with page or pageSize"
+msgstr "all=true 不能与 page 或 pageSize 同时使用"
+
+#: pkg/observability/bkmonitor/alert/handler/alert.go
+msgid "an alert strategy with this display name already exists in the app"
+msgstr "应用中已存在使用该展示名称的告警策略"
+
+#: pkg/common/bkerrs/apm.go
+msgid "apm config is missing for environment %s"
+msgstr "环境 %s 缺少 APM 配置"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "apm not found for environment %s"
+msgstr "环境 %s 的 APM 不存在"
+
+#: pkg/core/app/handler/app.go
+msgid "app %s already exists"
+msgstr "应用 %s 已存在"
+
+#: pkg/core/app/handler/app.go
+msgid "app %s not found"
+msgstr "应用 %s 不存在"
+
+#: pkg/observability/bkmonitor/alert/handler/helpers.go
+msgid "app %s not found in workspace %s"
+msgstr "工作空间 %[2]s 中不存在应用 %[1]s"
+
+#: pkg/server/ginutils/perm/validate.go
+msgid "app ID is required"
+msgstr "应用 ID 不能为空"
+
+#: pkg/observability/bkmonitor/dashboard/handler/handler.go
+msgid "app dashboard binding not found"
+msgstr "应用仪表盘绑定不存在"
+
+#: pkg/workload/envvars/handler/scoped_env_var.go
+msgid "app env var %s already exists"
+msgstr "应用环境变量 %s 已存在"
+
+#: pkg/workload/envvars/handler/scoped_env_var.go
+msgid "app env var %s not found"
+msgstr "应用环境变量 %s 不存在"
+
+#: pkg/core/app/handler/app.go
+msgid "app has active deployments, please remove them first"
+msgstr "应用存在活跃部署，请先移除"
+
+#: pkg/deploy/handler/appmodel_deploy_steps.go
+msgid "app type %s does not match expected framework %s"
+msgstr "应用类型 %s 与预期框架 %s 不匹配"
+
+#: pkg/workload/envvars/handler/scoped_env_var.go
+msgid "app type %s does not support app-defined env vars"
+msgstr "应用类型 %s 不支持应用直接定义环境变量"
+
+#: pkg/build/autodeploy/handler/build_auto_deploy.go
+msgid "app type %s does not support build auto deploy"
+msgstr "应用类型 %s 不支持构建后自动部署"
+
+#: pkg/core/app/handler/app_bkmsapp.go
+msgid "app type %s does not support startup configuration"
+msgstr "应用类型 %s 不支持启动配置"
+
+#: pkg/build/chart/handler/helm_chart.go
+msgid "app type %s is not Helm-based"
+msgstr "应用类型 %s 不是基于 Helm 的类型"
+
+#: pkg/deploy/handler/appmodel_deploy_steps.go
+msgid "app type %s is not supported"
+msgstr "不支持应用类型 %s"
+
+#: pkg/core/app/handler/app_taf.go
+msgid "appModelSpec.tafSpec is required"
+msgstr "appModelSpec.tafSpec 不能为空"
+
+#: pkg/core/app/handler/app_trpc.go
+msgid "appModelSpec.trpcSpec is required"
+msgstr "appModelSpec.trpcSpec 不能为空"
+
+#: pkg/extension/bscpcfg/serializer/serializer.go
+msgid "at least one field must be provided"
+msgstr "至少需要提供一个字段"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "batch release action is not allowed in the current state"
+msgstr "当前状态不允许执行该分批发布操作"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "batch release is in progress, complete, skip or roll it back first"
+msgstr "分批发布进行中，请先完成、跳过或回滚"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "batch release is switching to the latest deployment, please try again later"
+msgstr "分批发布正在切换到最新部署，请稍后重试"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "batch release status has changed, please refresh and try again"
+msgstr "分批发布状态已变化，请刷新后重试"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "batch release workload not found"
+msgstr "分批发布工作负载不存在"
+
+#: pkg/bkintegrations/handler/bcs.go
+msgid "bcs project %s not found"
+msgstr "BCS 项目 %s 不存在"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "bk monitor project is not ready for workspace %s"
+msgstr "工作空间 %s 的蓝鲸监控项目尚未就绪"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "bkCCBizID and bkCIProjectID cannot both be empty"
+msgstr "bkCCBizID 与 bkCIProjectID 不能同时为空"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "bkCCBizID and bkCIProjectID cannot both be provided"
+msgstr "bkCCBizID 与 bkCIProjectID 不能同时提供"
+
+#: pkg/bkintegrations/handler/bkci.go
+msgid "bkci pipeline %s not found"
+msgstr "蓝盾流水线 %s 不存在"
+
+#: pkg/bkintegrations/handler/bkci_build_node.go
+msgid "bkci project of the workspace is not initialized"
+msgstr "工作空间的蓝盾项目尚未初始化"
+
+
+#: pkg/core/app/handler/app_taf.go
+msgid "bkmsApp apps must use startup configuration"
+msgstr "bkmsApp 应用必须使用启动配置"
+
+#: pkg/extension/bscpcfg/handler/env_binding.go
+msgid "bscp config binding already exists for app %s in environment %s"
+msgstr "应用 %s 在环境 %s 中已存在 BSCP 配置绑定"
+
+#: pkg/extension/bscpcfg/handler/env_binding.go
+msgid "bscp config binding not found for environment %s"
+msgstr "环境 %s 的 BSCP 配置绑定不存在"
+
+#: pkg/extension/bscpcfg/handler/env_binding.go
+msgid "bscp config metadata not found for app %s"
+msgstr "应用 %s 的 BSCP 配置元信息不存在"
+
+#: pkg/extension/bscpcfg/handler/metadata.go
+msgid "bscp config metadata not found, please initialize it first"
+msgstr "BSCP 配置元信息不存在，请先初始化"
+
+#: pkg/build/autodeploy/handler/build_auto_deploy.go
+msgid "build auto deploy only supports non-production environments, promote and deploy separately"
+msgstr "构建后自动部署仅支持非生产环境，请先发布再单独部署"
+
+#: pkg/build/build/handler/build.go
+msgid "build configuration not found"
+msgstr "构建配置不存在"
+
+#: pkg/bkintegrations/handler/bkci_build_node.go
+msgid "build node agent is offline"
+msgstr "构建机 Agent 已离线"
+
+#: pkg/bkintegrations/handler/bkci_build_node.go
+msgid "build node not found in the bkci project"
+msgstr "蓝盾项目中不存在该构建机"
+
+#: pkg/build/trigger/handler/callback.go
+msgid "build trigger callback credential is required"
+msgstr "构建触发回调凭证不能为空"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "built-in release strategy cannot be modified or deleted"
+msgstr "内置发布策略不可修改或删除"
+
+#: pkg/extension/component/handler/component_def.go
+msgid "builtin component definition %s cannot be deleted"
+msgstr "内置组件定义 %s 不能删除"
+
+#: pkg/extension/component/handler/component_def.go
+msgid "builtin component definition %s cannot be updated"
+msgstr "内置组件定义 %s 不能更新"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
+msgid "builtin framework config template is read-only"
+msgstr "内置框架配置模板为只读"
+
+#: pkg/platmgt/workspace/imageregistry/handler/handler.go
+msgid "builtin image registry not found"
+msgstr "内置镜像仓库不存在"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "cannot access the code repository, check the credentials for a private repository"
+msgstr "无权访问该代码库，私有仓库请填写正确的仓库账号和密码"
+
+#: pkg/workload/image/handler/custom_build.go
+msgid "cannot access the image registry, check the workspace image registry credentials"
+msgstr "无法访问镜像仓库，请检查工作空间镜像仓库凭证"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "cannot derive a code repository alias from the repository URL"
+msgstr "无法由仓库地址生成代码库别名，请检查仓库地址"
+
+#: pkg/core/env/clusteraddon/handler/cluster_addon.go
+msgid "cluster %s not found in workspace %s"
+msgstr "工作空间 %[2]s 中不存在集群 %[1]s"
+
+#: pkg/core/env/clusteraddon/handler/env_cluster_addon.go
+msgid "cluster addon %s not found"
+msgstr "集群组件 %s 不存在"
+
+#: pkg/core/env/clusteraddon/handler/env_cluster_addon.go
+msgid "cluster addon is being installed or updated, please try again later"
+msgstr "集群组件正在安装或更新，请稍后重试"
+
+#: pkg/core/env/clusteraddon/handler/env_cluster_addon.go
+msgid "cluster addon is being uninstalled, please try again later"
+msgstr "集群组件正在卸载，请稍后重试"
+
+#: pkg/core/env/clusteraddon/handler/env_cluster_addon.go
+msgid "cluster addon is not applicable to this cluster"
+msgstr "该集群组件不适用于此集群"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "cluster info is not configured for environment %s"
+msgstr "环境 %s 未配置集群信息"
+
+#: pkg/extension/addon/polaris/accesspoint/errors.go
+msgid "cluster is not bound to any polaris access point"
+msgstr "集群未绑定任何北极星接入点"
+
+#: pkg/extension/addon/polaris/accesspoint/errors.go
+msgid "cluster is used by polaris configs"
+msgstr "集群正被北极星配置使用"
+
+#: pkg/extension/addon/polaris/accesspoint/errors.go
+msgid "cluster resolves to a polaris access point different from the polaris configs"
+msgstr "集群解析到的北极星接入点与北极星配置不一致"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "code repository alias is required"
+msgstr "代码库别名不能为空"
+
+#: pkg/build/build/handler/config_builder.go
+msgid "code repository configuration is required"
+msgstr "代码仓库配置不能为空"
+
+#: pkg/bkintegrations/bkci/store.go
+#: pkg/core/coderepo/store.go
+msgid "code repository not found"
+msgstr "代码仓库不存在"
+
+#: pkg/build/autodeploy/handler/build_auto_deploy.go
+msgid "code revision is required"
+msgstr "代码版本不能为空"
+
+#: pkg/common/bkerrs/component.go
+msgid "component %s is not installed in cluster %s"
+msgstr "集群 %[2]s 未安装组件 %[1]s"
+
+#: pkg/core/workspace/handler/component.go
+msgid "component %s is referenced by other apps and cannot be deleted"
+msgstr "组件 %s 被其他应用引用，无法删除"
+
+#: pkg/core/app/handler/component.go
+msgid "component %s not found in app %s"
+msgstr "应用 %[2]s 中不存在组件 %[1]s"
+
+#: pkg/core/workspace/handler/component.go
+msgid "component %s not found in workspace %s"
+msgstr "工作空间 %[2]s 中不存在组件 %[1]s"
+
+#: pkg/core/app/handler/component.go
+msgid "component %s references a workspace component and cannot be updated"
+msgstr "组件 %s 引用了工作空间组件，无法更新"
+
+#: pkg/extension/component/handler/component_def.go
+msgid "component definition %s is still referenced by %d app components and %d workspace components, cannot be deleted"
+msgstr "组件定义 %s 仍被 %d 个应用组件和 %d 个工作空间组件引用，不能删除"
+
+#: pkg/extension/component/handler/component_def.go
+msgid "component definition %s not found"
+msgstr "组件定义 %s 不存在"
+
+#: pkg/extension/component/handler/component_def.go
+msgid "component definition %s:%s already exists"
+msgstr "组件定义 %s:%s 已存在"
+
+#: pkg/core/workspace/handler/component.go
+msgid "component definition %s:%s not found"
+msgstr "组件定义 %s:%s 不存在"
+
+#: pkg/extension/component/handler/component_def.go
+msgid "component definition is invalid"
+msgstr "组件定义不合法"
+
+#: pkg/extension/component/handler/preview.go
+msgid "component definition preview is invalid"
+msgstr "组件定义预览不合法"
+
+#: pkg/extension/component/handler/preview.go
+msgid "component instance preview is invalid"
+msgstr "组件实例预览不合法"
+
+#: pkg/core/app/handler/component.go
+msgid "component name %s already exists in app %s"
+msgstr "应用 %[2]s 中已存在名称为 %[1]s 的组件"
+
+#: pkg/core/app/handler/component.go
+msgid "component name already exists in app %s"
+msgstr "应用 %s 中已存在同名组件"
+
+#: pkg/common/bkerrs/app_cfg.go
+msgid "config file %q already exists at mount dir %q"
+msgstr "挂载目录 %[2]q 下已存在配置文件 %[1]q"
+
+#: pkg/core/app/appcfg/handler/app_config_file.go
+msgid "config file content is invalid"
+msgstr "配置文件内容不合法"
+
+#: pkg/core/app/appcfg/handler/app_config_file.go
+msgid "config file content is not valid YAML"
+msgstr "配置文件内容不是合法的 YAML"
+
+#: pkg/core/app/appcfg/appcfgfiledef/handler.go
+msgid "config file definition not found"
+msgstr "配置文件定义不存在"
+
+#: pkg/extension/bscpcfg/handler/handler.go
+msgid "config management (bscp) is not enabled for workspace %s, contact the platform administrator"
+msgstr "工作空间 %s 未启用配置管理（BSCP），请联系平台管理员"
+
+#: pkg/workload/image/handler/custom_build.go
+msgid "custom build image %s not found"
+msgstr "自定义构建镜像 %s 不存在"
+
+#: pkg/build/build/handler/config_builder.go
+msgid "custom image tag must include a prefix, revision, or build time"
+msgstr "自定义镜像标签必须包含前缀、版本或构建时间中的至少一项"
+
+#: pkg/build/build/handler/config_builder.go
+msgid "custom image tag prefix must be at most %d characters"
+msgstr "自定义镜像标签前缀不能超过 %d 个字符"
+
+#: pkg/observability/bkmonitor/dashboard/handler/dashboard.go
+msgid "dashboard UID is required"
+msgstr "仪表盘 UID 不能为空"
+
+#: pkg/observability/bkmonitor/dashboard/handler/handler.go
+msgid "dashboard does not exist"
+msgstr "仪表盘不存在"
+
+#: pkg/observability/bkmonitor/dashboard/handler/handler.go
+msgid "dashboard is already bound to the app"
+msgstr "仪表盘已绑定到该应用"
+
+#: pkg/extension/depservice/handler/redis.go
+msgid "dependency service resource not found"
+msgstr "依赖服务资源不存在"
+
+#: pkg/core/app/handler/app.go
+msgid "deploy overview is only supported for tRPC and TAF apps, got type %q"
+msgstr "当前类型为 %q，部署总览仅支持 tRPC 和 TAF 应用"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "deploy record not found"
+msgstr "部署记录不存在"
+
+#: pkg/observability/instancelog/errors.go
+msgid "deploy record not found for app %s in environment %s"
+msgstr "应用 %s 在环境 %s 中不存在部署记录"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "development mode configuration is invalid"
+msgstr "开发模式配置不合法"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "development mode is not enabled for app %s in environment %s"
+msgstr "应用 %s 在环境 %s 中未启用开发模式"
+
+#: pkg/extension/component/devmode/handler/restart.go
+msgid "development mode mount path is empty for app %s in environment %s"
+msgstr "应用 %s 在环境 %s 中的开发模式挂载路径为空"
+
+#: pkg/workload/envvars/handler/preview.go
+msgid "env file content is invalid"
+msgstr "环境变量文件内容不合法"
+
+#: pkg/workload/envvars/handler/upload.go
+msgid "env file is required"
+msgstr "必须上传环境变量文件"
+
+#: pkg/workload/envvars/handler/upload.go
+msgid "env file must not be empty"
+msgstr "环境变量文件不能为空"
+
+#: pkg/workload/envvars/handler/upload.go
+msgid "env file must not exceed %d bytes"
+msgstr "环境变量文件不能超过 %d 字节"
+
+#: pkg/common/bkerrs/envvars.go
+msgid "env var %s already exists in this scope"
+msgstr "当前作用域下已存在环境变量 %s"
+
+#: pkg/workload/envvars/handler/import_export.go
+msgid "envName is required when scope is %s"
+msgstr "scope 为 %s 时 envName 不能为空"
+
+#: pkg/core/app/handler/app.go
+msgid "environment %q has a deployment and must remain visible"
+msgstr "环境 %q 已有部署，必须保持可见"
+
+#: pkg/core/app/visible_env.go
+msgid "environment %q is not in the app's visible environments"
+msgstr "环境 %q 不在应用的可见环境中"
+
+#: pkg/core/app/handler/app.go
+msgid "environment %q is the parent of a feature environment and must remain visible"
+msgstr "环境 %q 是特性环境的父环境，必须保持可见"
+
+#: pkg/core/env/clusteraddon/handler/env_cluster_addon.go
+msgid "environment %s has no cluster configured"
+msgstr "环境 %s 未配置集群"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "environment %s is a production environment, publish is not allowed"
+msgstr "环境 %s 是生产环境，不允许发布"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "environment %s is not in scope of polaris config %s and has not been deployed"
+msgstr "环境 %[1]s 不在北极星配置 %[2]s 的作用范围内且尚未部署"
+
+#: pkg/extension/component/devmode/handler/restart.go
+msgid "environment %s not found"
+msgstr "环境 %s 不存在"
+
+#: pkg/server/ginutils/perm/validate.go
+msgid "environment ID is required"
+msgstr "环境 ID 不能为空"
+
+#: pkg/workload/appmodelcore/appspec/handler/common.go
+msgid "environment configuration not found"
+msgstr "环境配置不存在"
+
+#: pkg/extension/depservice/handler/binding.go
+msgid "environment instance mapping is invalid"
+msgstr "环境实例映射不合法"
+
+#: pkg/server/ginutils/perm/validate.go
+msgid "environment name is required"
+msgstr "环境名称不能为空"
+
+#: pkg/extension/depservice/handler/binding.go
+msgid "environment variables are invalid"
+msgstr "环境变量不合法"
+
+#: pkg/extension/component/devmode/handler/publish_record.go
+msgid "environments not found: %v"
+msgstr "以下环境不存在：%v"
+
+#: pkg/extension/component/devmode/serializer/publish_record.go
+msgid "exactly one of envNames, envTypes or recordIDs is required"
+msgstr "envNames、envTypes 或 recordIDs 必须且只能指定一个"
+
+#: pkg/extension/component/devmode/serializer/restart.go
+msgid "exactly one of envs, envTypes or instances is required"
+msgstr "envs、envTypes 或 instances 必须且只能指定一个"
+
+#: pkg/workload/instance/handler/port_forward.go
+msgid "failed to establish the port-forward WebSocket connection"
+msgstr "无法建立端口转发 WebSocket 连接"
+
+#: pkg/workload/envvars/handler/upload.go
+msgid "failed to read the uploaded env file"
+msgstr "读取上传的环境变量文件失败"
+
+#: pkg/extension/addon/gpa/handler/gpa.go
+msgid "gpa config for app %s in environment %s not found"
+msgstr "应用 %s 在环境 %s 中的 GPA 配置不存在"
+
+#: pkg/extension/addon/gpa/handler/gpa.go
+msgid "gpa is not supported in federation environments"
+msgstr "联邦环境不支持 GPA"
+
+#: pkg/build/build/handler/config_builder.go
+msgid "image configuration is required"
+msgstr "镜像配置不能为空"
+
+#: pkg/workload/image/handler/custom_build.go
+msgid "image does not belong to the workspace image registry"
+msgstr "镜像不属于该工作空间的镜像仓库"
+
+#: pkg/platmgt/workspace/imageregistry/handler/handler.go
+msgid "image registry authentication failed or push permission denied"
+msgstr "镜像仓库认证失败或没有推送权限"
+
+#: pkg/platmgt/workspace/imageregistry/handler/handler.go
+msgid "image registry is unreachable"
+msgstr "镜像仓库不可达"
+
+#: pkg/platmgt/workspace/imageregistry/handler/handler.go
+msgid "image registry namespace does not exist or is inaccessible"
+msgstr "镜像仓库命名空间不存在或无法访问"
+
+#: pkg/platmgt/workspace/imageregistry/handler/handler.go
+msgid "image registry password is required"
+msgstr "镜像仓库密码不能为空"
+
+#: pkg/workload/image/handler/image.go
+msgid "image repository is empty or not found"
+msgstr "镜像仓库为空或不存在"
+
+#: pkg/workload/image/handler/image.go
+msgid "image tag %q not found"
+msgstr "镜像标签 %q 不存在"
+
+#: pkg/workload/image/handler/image.go
+msgid "image tag %q not found, refresh images first if it was just pushed"
+msgstr "镜像标签 %q 不存在；如果刚推送该镜像，请先刷新镜像列表"
+
+#: pkg/bkintegrations/handler/kubeinsight.go
+msgid "inspection report not found"
+msgstr "巡检报告不存在"
+
+#: pkg/workload/instance/handler/log.go
+msgid "instance %s not found"
+msgstr "实例 %s 不存在"
+
+#: pkg/observability/instancelog/errors.go
+msgid "instance %s not found in app %s and environment %s"
+msgstr "应用 %[2]s 的环境 %[3]s 中不存在实例 %[1]s"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "instanceIDs is required when not targeting all instances"
+msgstr "未选择全部实例时 instanceIDs 不能为空"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "instances not found: %v"
+msgstr "以下实例不存在：%v"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "invalid BlueKing system configuration"
+msgstr "蓝鲸系统配置不合法"
+
+#: pkg/core/app/handler/app.go
+msgid "invalid Helm repository credentials"
+msgstr "Helm 仓库凭据不合法"
+
+#: pkg/extension/depservice/handler/redis.go
+msgid "invalid Redis instance ID"
+msgstr "Redis 实例 ID 不合法"
+
+#: pkg/core/app/handler/app_taf.go
+msgid "invalid TAF configuration"
+msgstr "TAF 配置不合法"
+
+#: pkg/observability/bkmonitor/alert/handler/alert.go
+msgid "invalid alert strategy ID"
+msgstr "告警策略 ID 不合法"
+
+#: pkg/workload/appmodelcore/appspec/handler/common.go
+msgid "invalid application configuration"
+msgstr "应用配置不合法"
+
+#: pkg/workload/appmodelcore/appdefaults/handler/common.go
+msgid "invalid application default rule"
+msgstr "应用默认规则不合法"
+
+#: pkg/workload/appmodelcore/appdefaults/handler/common.go
+msgid "invalid application default rule ID"
+msgstr "应用默认规则 ID 不合法"
+
+#: pkg/core/app/handler/app_bkmsapp.go
+msgid "invalid bkmsApp configuration"
+msgstr "bkmsApp 配置不合法"
+
+#: pkg/core/app/handler/app.go
+msgid "invalid build configuration"
+msgstr "构建配置不合法"
+
+#: pkg/build/build/handler/build.go
+msgid "invalid build image configuration"
+msgstr "构建镜像配置不合法"
+
+#: pkg/build/autodeploy/handler/build_auto_deploy.go
+msgid "invalid build image reference"
+msgstr "构建镜像引用不合法"
+
+#: pkg/build/build/handler/config_builder.go
+msgid "invalid build source type"
+msgstr "构建来源类型不合法"
+
+#: pkg/build/build/handler/config_builder.go
+msgid "invalid code repository configuration"
+msgstr "代码仓库配置不合法"
+
+#: pkg/build/autodeploy/handler/build_auto_deploy.go
+msgid "invalid code revision"
+msgstr "代码版本不合法"
+
+#: pkg/core/app/appcfg/apierrs/apierrs.go
+msgid "invalid config file configuration"
+msgstr "配置文件配置不合法"
+
+#: pkg/core/app/appcfg/appcfgfiledef/handler.go
+msgid "invalid config file definition ID"
+msgstr "配置文件定义 ID 不合法"
+
+#: pkg/extension/depservice/handler/redis.go
+msgid "invalid dependency service request"
+msgstr "依赖服务请求不合法"
+
+#: pkg/deploy/handler/helm_deploy.go
+msgid "invalid deploy record"
+msgstr "部署记录不合法"
+
+#: pkg/server/ginutils/perm/validate.go
+msgid "invalid environment ID %s"
+msgstr "环境 ID %s 不合法"
+
+#: pkg/workload/appmodelcore/appspec/handler/common.go
+msgid "invalid environment configuration"
+msgstr "环境配置不合法"
+
+#: pkg/workload/appmodelcore/appspec/handler/probe.go
+msgid "invalid environment probe configuration"
+msgstr "环境探针配置不合法"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
+msgid "invalid framework config template"
+msgstr "框架配置模板不合法"
+
+#: pkg/platmgt/workspace/imageregistry/handler/handler.go
+msgid "invalid image registry address, expected host/namespace without a protocol prefix"
+msgstr "镜像仓库地址不合法，应为不带协议前缀的 host/namespace"
+
+#: pkg/build/build/handler/config_builder.go
+msgid "invalid image registry credentials"
+msgstr "镜像仓库凭证不合法"
+
+#: pkg/build/build/handler/build.go
+msgid "invalid platform build image configuration"
+msgstr "平台构建镜像配置不合法"
+
+#: pkg/platmgt/admin/handler/handler.go
+msgid "invalid platform role code"
+msgstr "平台角色代码不合法"
+
+#: pkg/extension/addon/polaris/accesspoint/errors.go
+msgid "invalid polaris access point"
+msgstr "北极星接入点不合法"
+
+#: pkg/extension/rainbowtconf/handler/handler.go
+msgid "invalid rainbow tconf URL"
+msgstr "七彩石 URL 不合法"
+
+#: pkg/extension/component/devmode/handler/publish_record.go
+msgid "invalid record ID %q"
+msgstr "记录 ID %q 不合法"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "invalid release strategy batch target"
+msgstr "发布策略批次目标值不合法"
+
+#: pkg/workload/envvars/handler/scoped_env_var.go
+msgid "invalid scoped env var ID"
+msgstr "作用域环境变量 ID 不合法"
+
+#: pkg/workload/envvars/handler/scoped_env_var.go
+msgid "invalid scoped env var scope"
+msgstr "作用域环境变量的作用域不合法"
+
+#: pkg/extension/component/devmode/handler/publish_record.go
+msgid "invalid since %q, expected RFC3339 format"
+msgstr "since %q 不合法，应为 RFC3339 格式"
+
+#: pkg/core/app/handler/app_bkmsapp.go
+msgid "invalid startup configuration"
+msgstr "启动配置不合法"
+
+#: pkg/core/app/handler/app_trpc.go
+msgid "invalid tRPC configuration"
+msgstr "tRPC 配置不合法"
+
+#: pkg/workload/topology/handler/topology.go
+msgid "invalid topology node ID"
+msgstr "拓扑节点 ID 不合法"
+
+#: pkg/observability/bkmonitor/usergroup/handler/handler.go
+msgid "invalid user group input"
+msgstr "告警组输入不合法"
+
+#: pkg/deploy/handler/helm_deploy.go
+msgid "latest deploy record not found"
+msgstr "最新部署记录不存在"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "no active BCS user token found"
+msgstr "未找到有效的 BCS 用户令牌"
+
+#: pkg/bkintegrations/handler/bcs.go
+msgid "no active bcs auth info found, please create one in the bcs platform"
+msgstr "未找到有效的 BCS 认证信息，请先在 BCS 平台创建"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "no batch release is in progress"
+msgstr "当前没有进行中的分批发布"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "no deployment record found for this environment"
+msgstr "未找到该环境的部署记录"
+
+#: pkg/server/ginutils/perm/validate.go
+msgid "no permission to create apps in the workspace"
+msgstr "无权限在该工作空间下创建应用"
+
+#: pkg/server/ginutils/perm/validate.go
+msgid "no permission to perform this operation on the app"
+msgstr "无权限对该应用执行此操作"
+
+#: pkg/build/autodeploy/handler/build_auto_deploy.go
+msgid "no permission to perform this operation on the environment"
+msgstr "无权限对该环境执行此操作"
+
+#: pkg/core/env/handler/env.go
+msgid "no permission to perform this operation on the workspace"
+msgstr "无权限对该工作空间执行此操作"
+
+#: pkg/workload/instance/handler/port_forward.go
+msgid "no permission to use port-forward in this environment"
+msgstr "无权限在该环境使用端口转发"
+
+#: pkg/bkintegrations/handler/bkci_build_node.go
+msgid "no permission to use the build node in bkci"
+msgstr "无权限在蓝盾中使用该构建机"
+
+#: pkg/extension/component/devmode/handler/restart.go
+msgid "no restart target specified"
+msgstr "未指定重启目标"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "no running instances found"
+msgstr "未找到运行中的实例"
+
+#: pkg/observability/bkmonitor/alert/handler/alert.go
+msgid "one or more environment IDs are invalid"
+msgstr "一个或多个环境 ID 不合法"
+
+#: pkg/bkintegrations/handler/bkci_build_node.go
+msgid "only Linux build nodes are supported"
+msgstr "仅支持 Linux 构建机"
+
+#: pkg/core/app/handler/app_taf.go
+msgid "only TAF apps support TAF configuration"
+msgstr "仅 TAF 应用支持 TAF 配置"
+
+#: pkg/core/app/handler/app_trpc.go
+msgid "only tRPC apps support tRPC configuration"
+msgstr "仅 tRPC 应用支持 tRPC 配置"
+
+#: pkg/workload/instance/serializer/instance.go
+msgid "page is required"
+msgstr "page 不能为空"
+
+#: pkg/workload/instance/serializer/instance.go
+msgid "page must be between %d and %d"
+msgstr "page 必须在 %d 到 %d 之间"
+
+#: pkg/workload/instance/serializer/instance.go
+msgid "pageSize is required"
+msgstr "pageSize 不能为空"
+
+#: pkg/workload/instance/serializer/instance.go
+msgid "pageSize must be one of 5, 10, 20, 50, 100"
+msgstr "pageSize 必须为 5、10、20、50、100 之一"
+
+#: pkg/build/build/handler/config_builder.go
+msgid "pipeline configuration is required"
+msgstr "流水线配置不能为空"
+
+#: pkg/core/app/appcfg/handler/app_config_file.go
+msgid "plain environment instances cannot be deleted through this API"
+msgstr "无法通过此接口删除普通配置文件的环境实例"
+
+#: pkg/platmgt/admin/handler/handler.go
+msgid "platform administrator permission required"
+msgstr "需要平台管理员权限"
+
+#: pkg/platmgt/workspace/admin/handler/handler.go
+msgid "platform workspace not found"
+msgstr "平台工作空间不存在"
+
+#: pkg/extension/addon/polaris/accesspoint/errors.go
+msgid "polaris access point connectivity test failed"
+msgstr "北极星接入点连通性测试失败"
+
+#: pkg/extension/addon/polaris/accesspoint/errors.go
+msgid "polaris access point is still in use"
+msgstr "北极星接入点仍在使用中"
+
+#: pkg/extension/addon/polaris/accesspoint/errors.go
+msgid "polaris access point is unreachable"
+msgstr "北极星接入点不可达"
+
+#: pkg/extension/addon/polaris/accesspoint/errors.go
+msgid "polaris access point was modified concurrently, please reload and retry"
+msgstr "北极星接入点已被并发修改，请重新加载后重试"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "polaris config %s not found in app %s"
+msgstr "应用 %[2]s 中不存在北极星配置 %[1]s"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "polaris config name already exists in app %s"
+msgstr "应用 %s 中已存在同名北极星配置"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "polaris config operator cannot be empty"
+msgstr "北极星配置负责人不能为空"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "polaris service not found"
+msgstr "北极星服务不存在"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "polaris token is invalid or has no write permission"
+msgstr "北极星 Token 无效或没有写权限"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "polarisToken is required when importing an existing polaris service"
+msgstr "导入已有北极星服务时 polarisToken 不能为空"
+
+#: pkg/extension/component/portpool/handler/portpool.go
+msgid "port pool configuration %s not found in environment %s"
+msgstr "环境 %[2]s 中不存在端口池配置 %[1]s"
+
+#: pkg/extension/component/portpool/handler/portpool.go
+msgid "port pool configuration is invalid"
+msgstr "端口池配置不合法"
+
+#: pkg/workload/instance/handler/port_forward.go
+msgid "port-forward is not allowed in production environments"
+msgstr "正式环境不允许使用端口转发"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "publish is not supported because the cluster API is not configured"
+msgstr "集群 API 未配置，不支持发布"
+
+#: pkg/extension/component/devmode/handler/preflight.go
+msgid "publish is not supported because the environment cluster configuration is incomplete"
+msgstr "环境集群配置不完整，不支持发布"
+
+#: pkg/extension/rainbowtconf/handler/handler.go
+msgid "rainbow tconf is not enabled for this workspace, contact the platform administrator"
+msgstr "该工作空间未启用七彩石，请联系平台管理员"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "ranking all instances is not supported for app type %s, specify instances instead"
+msgstr "应用类型 %s 不支持对全部实例排名，请改为指定实例"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "repository URL must be an HTTP(S) URL ending with .git and without embedded credentials"
+msgstr "仓库地址须为不含账号密码、以 .git 结尾的 HTTP(S) 地址"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "repository password is required when the username is provided or changed"
+msgstr "填写或修改仓库账号时需要填写仓库密码"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "repository username and password are required to build with bkci"
+msgstr "使用蓝盾构建时，代码库需要填写仓库账号和密码"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "repository username is required when a password is provided"
+msgstr "填写仓库密码时需要填写仓库账号"
+
+#: pkg/deploy/handler/appmodel_deploy_steps.go
+msgid "resource snapshot not found"
+msgstr "资源快照不存在"
+
+#: pkg/workload/instance/handler/watch.go
+msgid "resourceVersion has expired, list instances again"
+msgstr "resourceVersion 已过期，请重新获取实例列表"
+
+#: pkg/workload/instance/serializer/instance.go
+msgid "resourceVersion is required"
+msgstr "resourceVersion 不能为空"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "rollout component is not installed in the cluster"
+msgstr "集群未安装 Rollout 组件"
+
+#: pkg/workload/envvars/handler/scoped_env_var.go
+msgid "scoped env var %s not found"
+msgstr "作用域环境变量 %s 不存在"
+
+#: pkg/workload/envvars/handler/scoped_env_var.go
+msgid "sensitive env var cannot be changed to non-sensitive"
+msgstr "敏感环境变量不能改为非敏感环境变量"
+
+#: pkg/misc/audit/handler/operation_record.go
+msgid "startedAt and endedAt must be RFC3339 timestamps"
+msgstr "startedAt 和 endedAt 必须是 RFC3339 格式的时间"
+
+#: pkg/workload/instance/handler/admin_cmd.go
+msgid "tRPC admin commands are unavailable for this app"
+msgstr "当前应用不支持 tRPC 管理命令"
+
+#: pkg/platmgt/workspace/admin/handler/handler.go
+msgid "temporary admin already exists"
+msgstr "临时管理员已存在"
+
+#: pkg/common/bkerrs/build_log.go
+msgid "the build log has expired or been cleaned up"
+msgstr "构建日志已过期或已被清理"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "the code repository is unreachable, check that the repository URL is correct and accessible"
+msgstr "无法访问该代码库，请确认仓库地址正确且可访问"
+
+#: pkg/common/bkerrs/app_cfg.go
+msgid "the config file has been modified by another user, please refresh and try again"
+msgstr "配置文件已被其他用户修改，请刷新后重试"
+
+#: pkg/core/app/appcfg/handler/app_config_file_version.go
+msgid "the current active version cannot be deleted"
+msgstr "当前生效版本不能删除"
+
+#: pkg/core/app/appcfg/appcfgfiledef/handler.go
+msgid "the default environment cannot be reset"
+msgstr "默认环境不能重置"
+
+#: pkg/deploy/handler/helpers.go
+msgid "the environment shares a namespace and does not support this deployment"
+msgstr "该环境与其他环境共用命名空间，不支持此次部署"
+
+#: pkg/deploy/handler/helm_deploy.go
+msgid "the latest deploy record ID is required"
+msgstr "必须提供最新部署记录 ID"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "the polaris service still has instances, please delete them first"
+msgstr "北极星服务仍有实例，请先删除实例"
+
+#: pkg/core/app/appcfg/handler/app_config_file_version.go
+msgid "the selected versions must belong to the same config file"
+msgstr "所选版本必须属于同一个配置文件"
+
+#: pkg/core/app/appcfg/handler/app_config_file.go
+msgid "this API cannot update the selected config file"
+msgstr "此接口无法更新所选配置文件"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "this code repository type is not supported"
+msgstr "不支持该代码库类型"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "this field can only be set for platform-created polaris services"
+msgstr "该字段仅可用于平台创建的北极星服务"
+
+#: pkg/core/coderepo/apierrs/apierrs.go
+msgid "this operation is not supported for the code repository type"
+msgstr "该代码库类型不支持此操作"
+
+#: pkg/deploy/handler/helpers.go
+msgid "this operation requires an AppModel app"
+msgstr "此操作要求应用为 AppModel 类型"
+
+#: pkg/workload/topology/handler/topology.go
+msgid "topology node not found"
+msgstr "拓扑节点不存在"
+
+#: pkg/common/bkerrs/admin_cmds.go
+msgid "trpc admin configuration of environment %s is incorrect"
+msgstr "环境 %s 的 tRPC admin 配置不正确"
+
+#: pkg/core/app/handler/app.go
+msgid "unsupported app type %s"
+msgstr "不支持的应用类型 %s"
+
+#: pkg/workload/envvars/handler/import_export.go
+msgid "unsupported export scope"
+msgstr "不支持的导出范围"
+
+#: pkg/observability/bkmonitor/usergroup/handler/handler.go
+msgid "user group not found in the workspace"
+msgstr "工作空间中不存在该告警组"
+
+#: pkg/deploy/handler/helpers.go
+msgid "values file not found"
+msgstr "Values 文件不存在"
+
+#: pkg/workload/instance/handler/instance.go
+msgid "weight and isolate cannot both be empty"
+msgstr "权重和隔离状态不能同时为空"
+
+#: pkg/deploy/batchrelease/apierror.go
+msgid "workload does not support batch release"
+msgstr "工作负载不支持分批发布"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "workspace %s already exists"
+msgstr "工作空间 %s 已存在"
+
+#: pkg/server/ginutils/perm/validate.go
+msgid "workspace %s not found"
+msgstr "工作空间 %s 不存在"
+
+#: pkg/server/ginutils/perm/validate.go
+msgid "workspace ID is required"
+msgstr "工作空间 ID 不能为空"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "workspace ID or BCS project is already in use"
+msgstr "工作空间 ID 或 BCS 项目已被占用"
+
+#: pkg/platmgt/workspace/admin/handler/handler.go
+msgid "workspace admin already exists"
+msgstr "工作空间管理员已存在"
+
+#: pkg/platmgt/workspace/admin/handler/handler.go
+msgid "workspace admin not found"
+msgstr "工作空间管理员不存在"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "workspace has active deployments, please remove them first"
+msgstr "工作空间存在活跃部署，请先移除这些部署"
+
+#: pkg/build/autodeploy/handler/build_auto_deploy.go
+msgid "workspace image registry credential is not configured"
+msgstr "工作空间镜像仓库凭证未配置"
+
+#: pkg/workload/image/handler/custom_build.go
+msgid "workspace image registry is not configured"
+msgstr "工作空间未配置镜像仓库"
+
+#: pkg/extension/bscpcfg/handler/metadata.go
+msgid "workspace is not bound to a bscp project, bind a bscp project first"
+msgstr "工作空间未绑定 BSCP 项目，请先绑定 BSCP 项目"
+
+#: pkg/extension/bscpcfg/handler/env_binding.go
+msgid "workspace is not bound to a business"
+msgstr "工作空间未绑定业务"
+
+#: pkg/extension/addon/polaris/handler/polaris.go
+msgid "polaris resource name %s generated for environment %s is invalid"
+msgstr "为环境 %[2]s 生成的北极星资源名 %[1]s 不合法"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
+msgid "template content is not valid TAF config"
+msgstr "模板内容不是合法的 TAF 配置"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
+msgid "template content is not valid YAML"
+msgstr "模板内容不是合法的 YAML"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
+msgid "template content is required"
+msgstr "模板内容不能为空"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
+msgid "template name %s is reserved for the builtin template"
+msgstr "模板名称 %s 为内置模板保留，请换一个名称"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
+msgid "template name cannot exceed %d characters"
+msgstr "模板名称不能超过 %d 个字符"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
+msgid "template name is required"
+msgstr "模板名称不能为空"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
+msgid "this framework and language do not support framework config templates"
+msgstr "该框架和语言不支持框架配置模板"
+
+#: pkg/extension/component/portpool/handler/portpool.go
+msgid "port pool %s already exists in the namespace and belongs to another environment or app"
+msgstr "端口池 %s 已在命名空间中存在，且属于其他环境或应用"
+
+#: pkg/extension/bscpcfg/handler/handler.go
+msgid "the BSCP credential of the workspace is missing, contact the platform administrator"
+msgstr "工作空间缺少 BSCP 凭证，请联系平台管理员"
+
+#: pkg/extension/bscpcfg/handler/handler.go
+msgid "the workspace is not bound to a BSCP project, contact the platform administrator"
+msgstr "工作空间未绑定 BSCP 项目，请联系平台管理员"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "APM app %d not found in BK-Monitor"
+msgstr "蓝鲸监控中不存在 APM 应用 %d"
+
+#: pkg/core/app/handler/app.go
+msgid "feature environments cannot be set as visible environments: %s"
+msgstr "特性环境不能设为可见环境：%s"
 
 #: pkg/core/workspace/cluster/apierrs/apierrs.go
 msgid "cluster does not belong to the BCS project of the workspace"
@@ -527,10 +1654,6 @@ msgstr "集群 Token 仍被 %d 个集群使用，不能删除"
 #: pkg/core/workspace/cluster/store.go
 msgid "cluster token not found"
 msgstr "集群 Token 不存在"
-
-#: pkg/core/coderepo/store.go
-msgid "code repository not found"
-msgstr "代码仓库不存在"
 
 #: pkg/core/workspace/cluster/apierrs/apierrs.go
 msgid "default cluster token was changed concurrently, please retry"
@@ -571,3 +1694,35 @@ msgstr "只有平台管理员可以创建或修改全局生效的组件定义"
 #: pkg/extension/component/handler/component_def.go
 msgid "workspaces managing the component definition are required"
 msgstr "需要指定管理该组件定义的工作空间"
+
+#: pkg/deploy/batchrelease/apierrs/apierrs.go
+msgid "previous batch release is not finished, deploy with the same batches or update all instances at once"
+msgstr "上一次分批发布尚未结束，请沿用相同批次部署，或改为全量更新实例"
+
+#: pkg/core/app/handler/app.go
+msgid "visible environments do not exist: %s"
+msgstr "可见环境不存在：%s"
+
+#: pkg/core/app/handler/component.go
+msgid "app %s model not found"
+msgstr "应用 %s 的应用模型不存在"
+
+#: pkg/workload/instance/handler/admin_cmd.go
+msgid "TAF admin configuration of environment %s is incorrect"
+msgstr "环境 %s 的 TAF admin 配置不正确"
+
+#: pkg/extension/addon/polaris/apierrs/apierrs.go
+msgid "polaris namespace is not available for the access point"
+msgstr "该北极星命名空间不在接入点可选范围内"
+
+#: pkg/extension/addon/polaris/apierrs/apierrs.go
+msgid "scope environments are required to determine the polaris access point"
+msgstr "需要选择生效环境以确定北极星接入点"
+
+#: pkg/extension/addon/polaris/apierrs/apierrs.go
+msgid "scope environments must use the same polaris access point"
+msgstr "生效环境必须使用同一个北极星接入点"
+
+#: pkg/extension/addon/polaris/apierrs/apierrs.go
+msgid "the polaris access point does not support weight factor or dynamic weight"
+msgstr "该北极星接入点不支持权重因子与动态权重"

@@ -45,6 +45,7 @@ var _ = Describe("Template validation", func() {
 		func(framework, language string) {
 			_, _, err := ResolveGroup(framework, language)
 			Expect(errors.Is(err, ErrInvalidTemplate)).To(BeTrue())
+			Expect(errors.Is(err, ErrGroupUnsupported)).To(BeTrue())
 		},
 		Entry("blank framework", "blank", "go"),
 		Entry("unsupported language", "trpc", "nodejs"),
@@ -63,24 +64,24 @@ var _ = Describe("Template validation", func() {
 
 	DescribeTable(
 		"rejects invalid definitions",
-		func(def Definition, format appcfg.FileFormat, substr string) {
+		func(def Definition, format appcfg.FileFormat, reason error) {
 			_, err := def.normalize(format)
 			Expect(errors.Is(err, ErrInvalidTemplate)).To(BeTrue())
-			Expect(err.Error()).To(ContainSubstring(substr))
+			Expect(errors.Is(err, reason)).To(BeTrue())
 		},
 		Entry("empty name", Definition{Name: " ", FileName: "a.yaml", Content: "a: 1"},
-			appcfg.FileFormatYAML, "name is required"),
+			appcfg.FileFormatYAML, ErrNameRequired),
 		Entry(
 			"too long name",
 			Definition{Name: strings.Repeat("名", MaxNameLength+1), FileName: "a.yaml", Content: "a: 1"},
 			appcfg.FileFormatYAML,
-			"name exceeds",
+			ErrNameTooLong,
 		),
 		Entry("reserved name", Definition{Name: BuiltinName, FileName: "a.yaml", Content: "a: 1"},
-			appcfg.FileFormatYAML, "reserved"),
+			appcfg.FileFormatYAML, ErrNameReserved),
 		Entry("blank content", Definition{Name: "t", FileName: "a.yaml", Content: "\n "},
-			appcfg.FileFormatYAML, "content is required"),
+			appcfg.FileFormatYAML, ErrContentRequired),
 		Entry("invalid yaml", Definition{Name: "t", FileName: "a.yaml", Content: "a: [1"},
-			appcfg.FileFormatYAML, "not valid YAML"),
+			appcfg.FileFormatYAML, ErrContentNotYAML),
 	)
 })

@@ -204,7 +204,7 @@ var _ = Describe("Service", func() {
 		_, err = svc.ResolveTarget(ctx, "myapp", "test", "pod-1", 8080)
 
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("pod does not belong to current application environment"))
+		Expect(errors.Is(err, ErrPodNotFound)).To(BeTrue())
 	})
 
 	It("rejects a pod that is not running", func() {

@@ -67,7 +67,7 @@ func (h *Handler) ListAppEnvVars(c *gin.Context) {
 
 	am, err := h.getEnvEffectiveAppModel(ctx, app.ID, env.Name)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get env effective app model"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get env effective app model"))
 		return
 	}
 
@@ -78,7 +78,7 @@ func (h *Handler) ListAppEnvVars(c *gin.Context) {
 	)
 	envVars, err := envvars.BuildAppEnvVars(ctx, app, am, env, reader)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build app env vars"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build app env vars"))
 		return
 	}
 
@@ -128,7 +128,7 @@ func (h *Handler) ListEnvBgEnvVars(c *gin.Context) {
 	)
 	bgVars, err := reader.ListEnvBgVars(ctx, *env)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list env background env vars"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list env background env vars"))
 		return
 	}
 
@@ -173,13 +173,13 @@ func (h *Handler) ListAppBgEnvVars(c *gin.Context) {
 	env, err := store.Of(h.registry.DB, envmodel.EnvMeta).
 		Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, uriInput.EnvName))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeNotFound, "get env by name"))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "get environment %s", uriInput.EnvName))
 		return
 	}
 
 	am, err := h.getEnvEffectiveAppModel(ctx, app.ID, env.Name)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get env effective app model"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get env effective app model"))
 		return
 	}
 
@@ -190,7 +190,7 @@ func (h *Handler) ListAppBgEnvVars(c *gin.Context) {
 	)
 	bgVars, err := reader.ListAppBgVars(ctx, *env, app, am)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list app background env vars"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list app background env vars"))
 		return
 	}
 

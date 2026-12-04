@@ -208,13 +208,13 @@ func (s *TafAdminService) GetAdminConfig(ctx context.Context) (string, int32, er
 	// 获取配置文件内容
 	frameworkFile, err := s.Stores.MountableFileProvider.GetFrameworkMountableFile(ctx, s.App.ID, s.Env.Name)
 	if err != nil {
-		return "", 0, errors.Wrap(err, "get taf config content")
+		return "", 0, errors.Wrapf(admincommand.ErrInvalidConfig, "get taf config content: %v", err)
 	}
 
 	// 使用 TarsGo conf 包解析 TAF 配置
 	tafConf := conf.New()
 	if err = tafConf.InitFromString(frameworkFile.Content); err != nil {
-		return "", 0, errors.Wrap(err, "parse taf config")
+		return "", 0, errors.Wrapf(admincommand.ErrInvalidConfig, "parse taf config: %v", err)
 	}
 
 	// 获取 local 字段（尝试 /taf 和 /tars 两种根路径）
@@ -223,7 +223,7 @@ func (s *TafAdminService) GetAdminConfig(ctx context.Context) (string, int32, er
 		localEndpoint = tafConf.GetString("/tars/application/server<local>")
 	}
 	if localEndpoint == "" {
-		return "", 0, errors.New("'local' field not found in config file")
+		return "", 0, errors.Wrap(admincommand.ErrInvalidConfig, "'local' field not found in config file")
 	}
 
 	// 从 endpoint 解析监听 IP 和端口号
@@ -233,8 +233,11 @@ func (s *TafAdminService) GetAdminConfig(ctx context.Context) (string, int32, er
 	}
 
 	if !slices.Contains(allowedAdminIPs, ip) {
-		return "", 0, errors.Errorf("admin server binding IP can only be %s,"+
-			" binding other IPs will cause inaccessibility, current IP: %s", strings.Join(allowedAdminIPs, ", "), ip,
+		return "", 0, errors.Wrapf(
+			admincommand.ErrInvalidConfig,
+			"admin server binding IP can only be %s, binding other IPs will cause inaccessibility, current IP: %s",
+			strings.Join(allowedAdminIPs, ", "),
+			ip,
 		)
 	}
 
@@ -246,14 +249,19 @@ func (s *TafAdminService) GetAdminConfig(ctx context.Context) (string, int32, er
 func (s *TafAdminService) parseEndpoint(ctx context.Context, endpoint string) (ip string, port int32, err error) {
 	renderedEndpoint, err := s.matchConfigValue(ctx, endpoint)
 	if err != nil {
-		return "", 0, errors.Wrapf(err, "render endpoint '%s'", endpoint)
+		return "", 0, errors.Wrapf(admincommand.ErrInvalidConfig, "render endpoint '%s': %v", endpoint, err)
 	}
 	parts := strings.Fields(renderedEndpoint)
 	for i, part := range parts {
 		if part == "-p" && i+1 < len(parts) {
 			parsePort, err := strconv.ParseInt(parts[i+1], 10, 32)
 			if err != nil {
-				return "", 0, errors.Wrapf(err, "invalid port number '%s'", parts[i+1])
+				return "", 0, errors.Wrapf(
+					admincommand.ErrInvalidConfig,
+					"invalid port number '%s': %v",
+					parts[i+1],
+					err,
+				)
 			}
 			port = int32(parsePort)
 		}
@@ -263,10 +271,10 @@ func (s *TafAdminService) parseEndpoint(ctx context.Context, endpoint string) (i
 		}
 	}
 	if ip == "" {
-		return "", 0, errors.New("ip (-h) not found in endpoint string")
+		return "", 0, errors.Wrap(admincommand.ErrInvalidConfig, "ip (-h) not found in endpoint string")
 	}
 	if port == 0 {
-		return "", 0, errors.New("port (-p) not found in endpoint string")
+		return "", 0, errors.Wrap(admincommand.ErrInvalidConfig, "port (-p) not found in endpoint string")
 	}
 	return ip, port, nil
 }

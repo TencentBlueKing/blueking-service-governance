@@ -97,7 +97,7 @@ func (h *Handler) CreateAppService(c *gin.Context) {
 	}
 
 	if err = h.services().Create(ctx, svc); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "create app service"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "create app service"))
 		return
 	}
 
@@ -135,7 +135,7 @@ func (h *Handler) ListAppServices(c *gin.Context) {
 		ctx, networking.ByApp(appObj.ID), store.Desc("createdAt"),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list app services"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list app services"))
 		return
 	}
 
@@ -198,7 +198,7 @@ func (h *Handler) UpdateAppService(c *gin.Context) {
 	)
 	// 更新内容全为空时不做任何修改
 	if err != nil && !errors.Is(err, store.ErrNoFieldsToUpdate) {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "update app service"))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "update app service %s", uriInput.Name))
 		return
 	}
 
@@ -237,7 +237,7 @@ func (h *Handler) DeleteAppService(c *gin.Context) {
 		ctx, networking.ByAppAndName(appObj.ID, uriInput.Name),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "delete app service"))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "delete app service %s", uriInput.Name))
 		return
 	}
 
@@ -273,7 +273,7 @@ func (h *Handler) ListTrafficLaneCandidateApps(c *gin.Context) {
 
 	apps, err := store.Of(h.registry.DB, app.AppMeta).List(ctx, app.InWorkspace(ws.ID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list apps"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list apps"))
 		return
 	}
 
@@ -283,7 +283,7 @@ func (h *Handler) ListTrafficLaneCandidateApps(c *gin.Context) {
 
 	grouped, err := networking.GroupByAppID(ctx, h.services(), lo.Keys(appNames))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "group services by app id"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "group services by app id"))
 		return
 	}
 

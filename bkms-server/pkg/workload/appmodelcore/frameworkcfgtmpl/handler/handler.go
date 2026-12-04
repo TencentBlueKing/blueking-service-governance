@@ -21,12 +21,13 @@ package handler
 
 import (
 	"context"
-	"errors"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
@@ -80,7 +81,7 @@ func (h *Handler) ListTemplates(c *gin.Context) {
 		Language:  query.Language,
 	})
 	if err != nil {
-		bkerrs.AbortWithErr(c, apiError(err, "list framework templates"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list framework templates"), templateRules)
 		return
 	}
 	data := lo.Map(views, func(view *frameworkcfgtmpl.View, _ int) *serializer.TemplateOutputObj {
@@ -117,7 +118,7 @@ func (h *Handler) GetTemplate(c *gin.Context) {
 
 	view, err := frameworkcfgtmpl.Get(ctx, h.registry.DB, workspace.ID, uri.TemplateID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, apiError(err, "get framework template"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get framework template"), templateRules)
 		return
 	}
 	ginutils.OK(c, serializer.TemplateOutput{Data: new(serializer.TemplateOutputObj).FromView(view)})
@@ -154,7 +155,7 @@ func (h *Handler) CreateTemplate(c *gin.Context) {
 
 	created, err := frameworkcfgtmpl.Create(ctx, h.registry.DB, workspace.ID, input.ToParams(auth.MustGetUser(ctx).ID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, apiError(err, "create framework template"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "create framework template"), templateRules)
 		return
 	}
 	recordAudit(ctx, workspace.ID, audit.OperationTypeCreate, created.ID, nil, created)
@@ -196,7 +197,7 @@ func (h *Handler) UpdateTemplate(c *gin.Context) {
 		ctx, h.registry.DB, workspace.ID, uri.TemplateID, input.ToParams(auth.MustGetUser(ctx).ID),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, apiError(err, "update framework template"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "update framework template"), templateRules)
 		return
 	}
 	recordAudit(ctx, workspace.ID, audit.OperationTypeUpdate, after.ID, before, after)
@@ -232,7 +233,7 @@ func (h *Handler) DeleteTemplate(c *gin.Context) {
 
 	deleted, err := frameworkcfgtmpl.Delete(ctx, h.registry.DB, workspace.ID, uri.TemplateID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, apiError(err, "delete framework template"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "delete framework template"), templateRules)
 		return
 	}
 	recordAudit(ctx, workspace.ID, audit.OperationTypeDelete, deleted.ID, deleted, nil)
@@ -269,7 +270,7 @@ func (h *Handler) SetDefaultTemplate(c *gin.Context) {
 
 	before, after, err := frameworkcfgtmpl.SetDefault(ctx, h.registry.DB, workspace.ID, uri.TemplateID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, apiError(err, "set default framework template"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "set default framework template"), templateRules)
 		return
 	}
 	if !before.IsDefault {
@@ -292,19 +293,31 @@ func withoutContent(view *frameworkcfgtmpl.View) *frameworkcfgtmpl.View {
 	return &copied
 }
 
-func apiError(err error, operation string) error {
-	switch {
-	case errors.Is(err, frameworkcfgtmpl.ErrTemplateNotFound):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, operation)
-	case errors.Is(err, frameworkcfgtmpl.ErrTemplateConflict):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeAlreadyExists, operation)
-	case errors.Is(err, frameworkcfgtmpl.ErrInvalidTemplate),
-		errors.Is(err, frameworkcfgtmpl.ErrBuiltinReadOnly):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, operation)
-	default:
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, operation)
-	}
-}
+// templateRules 把模板服务的业务错误映射为接口错误，其他错误由错误出口按内部错误处理。
+var templateRules = bkerrs.Rules(
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrTemplateNotFound, bkerrs.ErrCodeNotFound,
+		i18n.Msg("framework config template not found")),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrTemplateConflict, bkerrs.ErrCodeAlreadyExists,
+		i18n.Msg("framework config template conflicts with an existing one")),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrGroupUnsupported, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("this framework and language do not support framework config templates")),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrNameRequired, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("template name is required")),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrNameTooLong, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("template name cannot exceed %d characters"), frameworkcfgtmpl.MaxNameLength),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrNameReserved, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("template name %s is reserved for the builtin template"), frameworkcfgtmpl.BuiltinName),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrContentRequired, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("template content is required")),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrContentNotYAML, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("template content is not valid YAML")),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrContentNotTAF, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("template content is not valid TAF config")),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrInvalidTemplate, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("invalid framework config template")),
+	bkerrs.WhenIs(frameworkcfgtmpl.ErrBuiltinReadOnly, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("builtin framework config template is read-only")),
+)
 
 func recordAudit(
 	ctx context.Context,

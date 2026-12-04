@@ -41,4 +41,19 @@ var _ = Describe("Translations in locale files", func() {
 				"msgid %q in locale files is no longer referenced in source, remove it or run `make i18n`", msgid)
 		}
 	})
+
+	It("should translate every message referenced in source", func() {
+		msgs, err := extract.Messages(filepath.Join("..", "..", ".."), "pkg", "cmd")
+		Expect(err).NotTo(HaveOccurred())
+
+		for _, lang := range supportedLangs {
+			if lang == SourceLang {
+				continue
+			}
+			for _, m := range msgs {
+				Expect(messages.entries[lang]).To(HaveKey(m.ID),
+					"msgid %q has no %s translation, run `make i18n` and fill in the msgstr", m.ID, lang)
+			}
+		}
+	})
 })

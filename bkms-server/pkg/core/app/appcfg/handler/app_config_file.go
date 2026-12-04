@@ -89,14 +89,12 @@ func (h *Handler) CreateAppConfigFile(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-
 	ctx := c.Request.Context()
 	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-
 	baseID, err := h.validateBaseAppConfigFileID(ctx, app.ID, input.Type, input.BaseAppConfigFileID)
 	if err != nil {
 		bkerrs.AbortInvalidArg(
@@ -106,7 +104,6 @@ func (h *Handler) CreateAppConfigFile(c *gin.Context) {
 		)
 		return
 	}
-
 	fileFormat := appcfg.FileFormat(input.FileFormat)
 	sourceType := appcfg.ContentSourceType(input.ContentSourceType)
 	bscpCfg, err := h.validateBSCPConfig(ctx, sourceType, input.BscpConfig, fileFormat)
@@ -114,7 +111,6 @@ func (h *Handler) CreateAppConfigFile(c *gin.Context) {
 		bkerrs.AbortWithErr(c, pkgerrors.Wrap(err, "validate BSCP config"), appcfgapierrs.BSCPConfigRules)
 		return
 	}
-
 	envName := appcfg.EnvNameDefault
 	if input.EnvName != nil {
 		envName = *input.EnvName
@@ -145,7 +141,8 @@ func (h *Handler) CreateAppConfigFile(c *gin.Context) {
 		if attachErr != nil {
 			bkerrs.AbortWithErr(
 				c,
-				bkerrs.Wrap(attachErr, bkerrs.ErrCodeInvalidArgument, "attaching framework env overlay"),
+				pkgerrors.Wrap(attachErr, "attaching framework env overlay"),
+				appcfgapierrs.InvalidConfigSpec,
 			)
 			return
 		}
@@ -153,11 +150,14 @@ func (h *Handler) CreateAppConfigFile(c *gin.Context) {
 	} else {
 		obj, err = acfService.Create(ctx, params)
 		if err != nil {
-			bkerrs.AbortWithErr(c, pkgerrors.Wrap(err, "creating app config file"))
+			bkerrs.AbortWithErr(
+				c,
+				pkgerrors.Wrap(err, "creating app config file"),
+				appcfgapierrs.InvalidConfigSpec,
+			)
 			return
 		}
 	}
-
 	h.addAppConfigFileAudit(ctx, app, obj.EnvName, audit.OperationTypeCreate, nil,
 		buildAppConfigFileAuditData(obj, input.Name))
 	ginutils.OK(c, slz.CreateAppConfigFileOutput{
@@ -402,7 +402,7 @@ func (h *Handler) DeleteAppConfigFile(c *gin.Context) {
 				bkerrs.AbortWithErr(c, bkerrs.Wrap(
 					appcfg.ErrPlainEnvInstanceDeleteNotAllowed,
 					bkerrs.ErrCodeInvalidArgument,
-					"plain env instance cannot be deleted via legacy API",
+					i18n.Msg("plain environment instances cannot be deleted through this API"),
 				))
 				return
 			}
@@ -671,7 +671,7 @@ func (h *Handler) updateContentOrOverlay(
 	expectedCurrentVersion *int64,
 ) (*slz.UpdateAppConfigFileContentOutput, error) {
 	if fileType != appcfg.AppConfigFileTypeNormal && fileType != appcfg.AppConfigFileTypeOverlay {
-		return nil, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument, "invalid values file type: %s", fileType)
+		return nil, bkerrs.Errorf(bkerrs.ErrCodeInternalServerError, "invalid values file type: %s", fileType)
 	}
 	app, acf, err := h.validateAndGetAppConfigFile(ctx, appID, id, perm.TypeEdit)
 	if err != nil {
@@ -680,12 +680,16 @@ func (h *Handler) updateContentOrOverlay(
 	oldAcf := *acf
 
 	if validateErr := validateFileContent(content, acf.GetConfigFormat()); validateErr != nil {
-		return nil, bkerrs.Wrap(validateErr, bkerrs.ErrCodeInvalidArgument, "validate file content")
+		return nil, bkerrs.Wrap(
+			validateErr,
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("config file content is not valid YAML"),
+		)
 	}
 
 	editor, err := appcfg.NewAppConfigFileEditor(h.registry.DB, acf)
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "creating values file editor")
+		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "creating values file editor")
 	}
 
 	if fileType == appcfg.AppConfigFileTypeNormal {
@@ -694,7 +698,11 @@ func (h *Handler) updateContentOrOverlay(
 		err = editor.SetOverlayContent(content)
 	}
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "setting content")
+		return nil, bkerrs.Wrap(
+			err,
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("this API cannot update the selected config file"),
+		)
 	}
 
 	compiledContent, err := editor.GetCompiledContent(ctx)
@@ -705,11 +713,23 @@ func (h *Handler) updateContentOrOverlay(
 	arranger := arrangement.NewAppArranger()
 	validatedRet, err := arranger.ValidateFileContent(ctx, app, []byte(compiledContent), acf.GetConfigFormat())
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "validating file content")
+		return nil, bkerrs.Wrap(
+			err,
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("config file content is invalid"),
+		)
 	}
 
 	operator := auth.MustGetUser(ctx).ID
-	if err = h.persistContentUpdate(ctx, app, &oldAcf, acf, operator, description, expectedCurrentVersion); err != nil {
+	if err = h.persistContentUpdate(
+		ctx,
+		app,
+		&oldAcf,
+		acf,
+		operator,
+		description,
+		expectedCurrentVersion,
+	); err != nil {
 		return nil, err
 	}
 

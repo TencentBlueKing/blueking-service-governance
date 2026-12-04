@@ -20,6 +20,7 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/cmdb"
@@ -44,16 +45,13 @@ func (h *Handler) ListBKCCAuthorizedBusinesses(c *gin.Context) {
 	ctx := c.Request.Context()
 	cmdbSvc, err := cmdb.NewService(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial cmdb service"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial cmdb service"))
 		return
 	}
 
 	details, err := cmdbSvc.ListBusinessesWithLevel2Details(ctx)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list user businesses with level2 details"),
-		)
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list user businesses with level2 details"))
 		return
 	}
 

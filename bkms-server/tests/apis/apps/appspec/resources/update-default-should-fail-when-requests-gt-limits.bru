@@ -29,7 +29,8 @@ assert {
 
 tests {
   test("should return error when requests is larger than limits", () => {
-    expect(res.body.error.message).to.contains("resource_request_lte_limit");
+    expect(res.body.error.message).to.equal("invalid application configuration");
+    expect(res.body.error.details[0].message).to.contain("resource_request_lte_limit");
   });
 }
 

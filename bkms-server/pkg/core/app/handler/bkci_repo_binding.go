@@ -19,10 +19,14 @@
 package handler
 
 import (
+	"github.com/pkg/errors"
+
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 )
 
@@ -78,17 +82,12 @@ func resolveHelmGitRepo(helmSource *bkmsapp.HelmSource) error {
 	gitRepo := helmSource.GitRepoConfig
 	provider, err := sourcectl.Resolve(string(gitRepo.Type))
 	if err != nil {
-		return coderepo.ToBkErr(err, "resolve source provider of helm git repository")
+		return bkerrs.Match(errors.Wrap(err, "resolve source provider of helm git repository"), coderepoapierrs.Rules)
 	}
 	alias, err := coderepo.ResolveAlias(provider, gitRepo.RepoURL, gitRepo.RepoAlias)
 	if err != nil {
-		return coderepo.ToBkErr(err, "resolve alias of helm git repository")
+		return bkerrs.Match(errors.Wrap(err, "resolve alias of helm git repository"), coderepoapierrs.Rules)
 	}
 	gitRepo.Type, gitRepo.RepoAlias = bkmsapp.GitRepoType(provider.Name), alias
 	return nil
-}
-
-// toRepositoryBkErr 保存代码库失败的接口错误
-func toRepositoryBkErr(err error) error {
-	return coderepo.ToBkErr(err, "save workspace repositories")
 }

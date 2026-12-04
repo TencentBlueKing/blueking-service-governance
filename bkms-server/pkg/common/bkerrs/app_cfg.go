@@ -18,18 +18,21 @@
 
 package bkerrs
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+)
 
 // WrapAppConfigFileMountIdentityConflict 包装为「同应用下文件名 + 挂载目录已存在」错误。
 // mountDir 为空表示该文件不挂载目录（如 Helm values），冲突只按文件名判断。
-func WrapAppConfigFileMountIdentityConflict(err error, appID, name, mountDir string) error {
+func WrapAppConfigFileMountIdentityConflict(err error, appID, name, mountDir string) *Error {
 	wrappedErr := Wrapf(
 		err,
 		ErrCodeAlreadyExists,
-		"app config file %q already exists at mount dir %q, appID: %s",
+		i18n.Msg("config file %q already exists at mount dir %q"),
 		name,
 		mountDir,
-		appID,
 	)
 	return wrappedErr.SetDetails(
 		NewDetail(
@@ -47,13 +50,11 @@ func WrapAppConfigFileMountIdentityConflict(err error, appID, name, mountDir str
 }
 
 // WrapAppConfigFileVersionConflict 包装为应用配置文件版本冲突错误
-func WrapAppConfigFileVersionConflict(err error, appID, configFileID string) error {
-	wrappedErr := Wrapf(
+func WrapAppConfigFileVersionConflict(err error, appID, configFileID string) *Error {
+	wrappedErr := Wrap(
 		err,
 		ErrCodeAborted,
-		"app config file version conflict, appID: %s, configFileID: %s",
-		appID,
-		configFileID,
+		i18n.Msg("the config file has been modified by another user, please refresh and try again"),
 	)
 	return wrappedErr.SetDetails(
 		NewDetail(

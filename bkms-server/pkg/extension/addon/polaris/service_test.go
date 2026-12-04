@@ -41,6 +41,7 @@ import (
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	polarisapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/apierrs"
 	polarisenvvars "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/envvars"
 	depenvvars "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/envvars"
 	polarisprovider "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/provider/polaris"
@@ -247,6 +248,10 @@ var _ = Describe("PolarisConfigService", func() {
 			app.Name = strings.Repeat("a", 34)
 			err := service.Create(ctx, app, newConfig(environment.Name), false)
 			Expect(errors.Is(err, polaris.ErrInvalidResourceName)).To(BeTrue())
+			var nameErr *polaris.InvalidResourceNameError
+			Expect(errors.As(err, &nameErr)).To(BeTrue())
+			Expect(nameErr.EnvName).To(Equal(environment.Name))
+			Expect(nameErr.Name).To(ContainSubstring(app.Name))
 		})
 
 		It("rejects creating a config before creating the polaris service", func() {
@@ -257,7 +262,6 @@ var _ = Describe("PolarisConfigService", func() {
 
 				err := service.Create(ctx, app, newConfig(environment.Name, sharedEnv.Name), true)
 				Expect(errors.Is(err, polaris.ErrInvalidResourceName)).To(BeTrue())
-				Expect(polaris.IsClientRequestError(err)).To(BeTrue())
 				Expect(createSvc.Times()).To(BeZero())
 				Expect(configStore.List(ctx, polaris.ByApp(app.ID))).To(BeEmpty())
 			})
@@ -324,7 +328,7 @@ var _ = Describe("PolarisConfigService", func() {
 		It("should require the service token on the platform access point", func() {
 			_, err := service.GetImportedService(ctx, app, "", "imported-service", "Test", "")
 			Expect(err).To(MatchError(polaris.ErrServiceTokenRequired))
-			Expect(polaris.IsClientRequestError(err)).To(BeTrue())
+			Expect(polarisapierrs.ClientRules(err)).NotTo(BeNil())
 		})
 
 		It("should reject a namespace outside the fixed list on the platform access point", func() {

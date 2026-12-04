@@ -27,13 +27,14 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	clusteraddon "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
+	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -82,7 +83,7 @@ func (h *Handler) ListEnvClusterAddons(c *gin.Context) {
 
 	if env.Cluster.ClusterID == "" {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument,
-			"environment %s has no cluster configured", uriInput.EnvID))
+			i18n.Msg("environment %s has no cluster configured"), uriInput.EnvID))
 		return
 	}
 
@@ -95,13 +96,13 @@ func (h *Handler) respondAddonList(c *gin.Context, target clusteraddon.ClusterTa
 
 	addonDefs, err := clusteraddon.ListDefs(ctx, h.addonDefs())
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list cluster addon defs"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list cluster addon defs"))
 		return
 	}
 
 	repoIndex, repoErr := clusteraddon.FetchRepoIndex(ctx)
 	if repoErr != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(repoErr, bkerrs.ErrCodeInternalServerError, "fetch helm repo index"))
+		bkerrs.AbortInternal(c, errors.Wrap(repoErr, "fetch helm repo index"))
 		return
 	}
 
@@ -147,7 +148,7 @@ func (h *Handler) UpsertEnvClusterAddon(c *gin.Context) {
 
 	if env.Cluster.ClusterID == "" {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument,
-			"environment %s has no cluster configured", uriInput.EnvID))
+			i18n.Msg("environment %s has no cluster configured"), uriInput.EnvID))
 		return
 	}
 
@@ -181,27 +182,36 @@ func (h *Handler) upsertAddon(
 ) error {
 	addonDef, err := h.addonDefs().Get(ctx, clusteraddon.ByName(addonName))
 	if err != nil {
-		if errors.Is(err, clusteraddon.ErrClusterAddonDefNotFound) {
-			return bkerrs.Errorf(bkerrs.ErrCodeNotFound, "cluster addon %s not found", addonName)
-		}
-		return bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get cluster addon def %s", addonName)
+		return bkerrs.Match(errors.Wrapf(err, "get cluster addon def %s", addonName), bkerrs.WhenIs(
+			clusteraddon.ErrClusterAddonDefNotFound,
+			bkerrs.ErrCodeNotFound,
+			i18n.Msg("cluster addon %s not found"),
+			addonName,
+		))
 	}
 
 	namespace := addonDef.GetNamespace(input.Namespace)
 
 	installLock := clusteraddon.NewInstallLock(target.ClusterID, namespace, addonName)
 	if ok := installLock.Acquire(ctx); !ok {
-		return bkerrs.New(bkerrs.ErrCodeAborted, "concurrent install/update conflict occurred")
+		return bkerrs.New(
+			bkerrs.ErrCodeAborted,
+			i18n.Msg("cluster addon is being installed or updated, please try again later"),
+		)
 	}
 	defer installLock.Release(ctx)
 
 	if err = clusteraddon.InstallOrUpgradeClusterAddon(
 		ctx, addonDef, target, namespace, input.ChartVersion, input.Values,
 	); err != nil {
-		if errors.Is(err, clusteraddon.ErrAddonNotApplicable) {
-			return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "deploy cluster addon")
-		}
-		return bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "deploy cluster addon %s", addonName)
+		return bkerrs.Match(
+			bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "deploy cluster addon %s", addonName),
+			bkerrs.WhenIs(
+				clusteraddon.ErrAddonNotApplicable,
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("cluster addon is not applicable to this cluster"),
+			),
+		)
 	}
 	return nil
 }
@@ -239,7 +249,7 @@ func (h *Handler) DeleteEnvClusterAddon(c *gin.Context) {
 	clusterID := env.Cluster.ClusterID
 	if clusterID == "" {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument,
-			"environment %s has no cluster configured", uriInput.EnvID))
+			i18n.Msg("environment %s has no cluster configured"), uriInput.EnvID))
 		return
 	}
 
@@ -247,15 +257,12 @@ func (h *Handler) DeleteEnvClusterAddon(c *gin.Context) {
 		ctx, clusteraddon.ByName(uriInput.AddonName),
 	)
 	if err != nil {
-		if errors.Is(err, clusteraddon.ErrClusterAddonDefNotFound) {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Errorf(bkerrs.ErrCodeNotFound, "cluster addon %s not found", uriInput.AddonName),
-			)
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError,
-			"get cluster addon def %s", uriInput.AddonName))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "get cluster addon def %s", uriInput.AddonName), bkerrs.WhenIs(
+			clusteraddon.ErrClusterAddonDefNotFound,
+			bkerrs.ErrCodeNotFound,
+			i18n.Msg("cluster addon %s not found"),
+			uriInput.AddonName,
+		))
 		return
 	}
 
@@ -263,14 +270,16 @@ func (h *Handler) DeleteEnvClusterAddon(c *gin.Context) {
 
 	installLock := clusteraddon.NewInstallLock(clusterID, namespace, uriInput.AddonName)
 	if ok := installLock.Acquire(ctx); !ok {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeAborted, "concurrent uninstall conflict occurred"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeAborted,
+			i18n.Msg("cluster addon is being uninstalled, please try again later"),
+		))
 		return
 	}
 	defer installLock.Release(ctx)
 
 	if err = clusteraddon.UninstallClusterAddon(ctx, addonDef, env.WorkspaceID, clusterID, namespace); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError,
-			"uninstall cluster addon %s", uriInput.AddonName))
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "uninstall cluster addon %s", uriInput.AddonName))
 		return
 	}
 

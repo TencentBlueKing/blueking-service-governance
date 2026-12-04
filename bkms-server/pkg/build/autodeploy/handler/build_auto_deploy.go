@@ -28,10 +28,11 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
@@ -152,11 +153,11 @@ func (h *Handler) createAppModelBuildDeploy(c *gin.Context, expectedFramework st
 
 	buildService, err := h.newBuildService()
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "init build service"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "init build service"))
 		return
 	}
 
-	// 触发构建并登记自动部署；参数类失败由 buildAutoDeployErrCode 映射
+	// 触发构建并登记自动部署；参数类失败由 buildAutoDeployAPIError 映射
 	buildRecord, err := build.StartAndScheduleBuild(
 		c.Request.Context(),
 		buildService,
@@ -173,7 +174,8 @@ func (h *Handler) createAppModelBuildDeploy(c *gin.Context, expectedFramework st
 		},
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, buildAutoDeployErrCode(err), "start build auto deploy"))
+		bkerrs.AbortWithErr(c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "start build auto deploy"), buildAutoDeployRules)
 		return
 	}
 
@@ -196,7 +198,7 @@ func bindBuildDeployRequest(
 
 	rev, err := revision.Resolve(input.RevisionType, input.Revision, input.Branch)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "resolve code revision"))
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid code revision"))
 		return serializer.AppEnvURIInput{}, serializer.CreateAppModelBuildDeployInput{}, revision.CodeRevision{}, false
 	}
 
@@ -220,19 +222,25 @@ func (h *Handler) prepareBuildAutoDeploy(
 	// build-deploys 接口只要求是 AppModel 应用，旧专属接口还要求框架一致
 	if !appruntime.IsAppModelType(app.Type) ||
 		(expectedFramework != "" && mods.Of(app).Stack.Framework != expectedFramework) {
-		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument, "invalid app type: %s", app.Type))
+		bkerrs.AbortWithErr(c, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("app type %s does not support build auto deploy"),
+			app.Type,
+		))
 		return nil, false
 	}
 
 	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(err, app.WorkspaceID, "check env deploy perm"))
+		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
+			err, app.WorkspaceID, i18n.Msg("no permission to perform this operation on the environment"),
+		))
 		return nil, false
 	}
 
 	env, err := store.Of(h.registry.DB, envmodel.EnvMeta).
 		Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, uriInput.EnvName))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "get env"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get env for build auto deploy"))
 		return nil, false
 	}
 
@@ -242,7 +250,9 @@ func (h *Handler) prepareBuildAutoDeploy(
 			c,
 			bkerrs.Errorf(
 				bkerrs.ErrCodeInvalidArgument,
-				"build auto deploy only supports non-production env, please promote and deploy separately",
+				i18n.Msg(
+					"build auto deploy only supports non-production environments, promote and deploy separately",
+				),
 			),
 		)
 		return nil, false
@@ -256,19 +266,22 @@ func (h *Handler) prepareBuildAutoDeploy(
 	return app, true
 }
 
-// buildAutoDeployErrCode 把构建启动失败映射成接口错误码
+// buildAutoDeployRules 把构建启动失败中的参数问题映射成接口错误
 // StartAndScheduleBuild 内部会跑构建前置校验，镜像引用填错或缺凭证属参数问题，
 // 与保存构建配置时的错误码保持一致；其余失败仍按内部错误上报
-func buildAutoDeployErrCode(err error) bkerrs.ErrCode {
-	switch {
-	case build.IsImageReferenceInvalid(err) || errors.Is(err, build.ErrWorkspaceImageCredentialMissing):
-		return bkerrs.ErrCodeInvalidArgument
-	case errors.Is(err, revision.ErrRequired), errors.Is(err, coderepo.ErrRepositoryCredentialRequired):
-		return bkerrs.ErrCodeInvalidRequest
-	default:
-		return bkerrs.ErrCodeInternalServerError
-	}
-}
+var buildAutoDeployRules = bkerrs.Rules(
+	func(err error) *bkerrs.Error {
+		if !build.IsImageReferenceInvalid(err) {
+			return nil
+		}
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid build image reference"))
+	},
+	bkerrs.WhenIs(build.ErrWorkspaceImageCredentialMissing, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("workspace image registry credential is not configured")),
+	bkerrs.WhenIs(revision.ErrRequired, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("code revision is required")),
+	coderepoapierrs.RepositoryCredentialRequired,
+)
 
 func supportsBuildAutoDeployEnvType(envType string) bool {
 	return bkmsenv.IsValidEnvType(envType) && !bkmsenv.IsProductionType(bkmsenv.Type(envType))

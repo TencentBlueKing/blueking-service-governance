@@ -55,14 +55,14 @@ func ResolveGroup(framework, language string) (Group, appcfg.FileFormat, error) 
 	stack := appruntime.Stack{Type: appruntime.AppTypeBKMSApp, Framework: framework, Language: language}
 	// mods.Resolve 为兼容存量应用允许缺语言，模板必须落到具体语言，先做严格校验。
 	if err := appruntime.ValidateStack(stack); err != nil {
-		return group, "", errors.Wrapf(ErrInvalidTemplate, "framework %q language %q: %v", framework, language, err)
+		return group, "", errors.Wrapf(ErrGroupUnsupported, "framework %q language %q: %v", framework, language, err)
 	}
 	set, err := mods.Resolve(stack)
 	if err != nil {
-		return group, "", errors.Wrapf(ErrInvalidTemplate, "framework %q language %q: %v", framework, language, err)
+		return group, "", errors.Wrapf(ErrGroupUnsupported, "framework %q language %q: %v", framework, language, err)
 	}
 	if !set.FrameworkFile.Supported {
-		return group, "", errors.Wrapf(ErrInvalidTemplate, "framework %q has no framework config file", framework)
+		return group, "", errors.Wrapf(ErrGroupUnsupported, "framework %q has no framework config file", framework)
 	}
 	return group, appcfg.FileFormat(set.FrameworkFile.Props.Format), nil
 }
@@ -73,16 +73,20 @@ func (d Definition) normalize(format appcfg.FileFormat) (Definition, error) {
 	d.Name = strings.TrimSpace(d.Name)
 	switch {
 	case d.Name == "":
-		return d, errors.Wrap(ErrInvalidTemplate, "name is required")
+		return d, errors.WithStack(ErrNameRequired)
 	case utf8.RuneCountInString(d.Name) > MaxNameLength:
-		return d, errors.Wrapf(ErrInvalidTemplate, "name exceeds %d characters", MaxNameLength)
+		return d, errors.Wrapf(ErrNameTooLong, "name exceeds %d characters", MaxNameLength)
 	case d.Name == BuiltinName:
-		return d, errors.Wrapf(ErrInvalidTemplate, "name %q is reserved for the builtin template", BuiltinName)
+		return d, errors.Wrapf(ErrNameReserved, "name %q", BuiltinName)
 	case strings.TrimSpace(d.Content) == "":
-		return d, errors.Wrap(ErrInvalidTemplate, "content is required")
+		return d, errors.WithStack(ErrContentRequired)
 	}
 	if err := (appcfg.FrameworkPolicy{}).ValidateContent(d.Content, format); err != nil {
-		return d, errors.Wrapf(ErrInvalidTemplate, "%v", err)
+		reason := ErrContentNotYAML
+		if format == appcfg.FileFormatTAF {
+			reason = ErrContentNotTAF
+		}
+		return d, errors.Wrapf(reason, "%v", err)
 	}
 	return d, nil
 }

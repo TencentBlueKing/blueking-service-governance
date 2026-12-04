@@ -45,6 +45,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	accesspointapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -430,7 +431,7 @@ var _ = Describe("Manager", func() {
 			_, err := manager.Create(ctx, workspaceID, createParams("tse"))
 
 			Expect(err).To(MatchError(accesspoint.ErrAccessPointNameExists))
-			apiErr := accesspoint.APIError(err, "create").(*bkerrs.Error)
+			apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeAlreadyExists))
 		})
 
@@ -440,7 +441,7 @@ var _ = Describe("Manager", func() {
 			_, err := manager.Create(ctx, workspaceID, createParams("tse"))
 
 			Expect(err).To(MatchError(accesspoint.ErrConnectivityFailed))
-			apiErr := accesspoint.APIError(err, "create").(*bkerrs.Error)
+			apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			Expect(apiErr.Error()).To(ContainSubstring("reason networkUnreachable"))
 			Expect(apiErr.Details()).To(BeEmpty())
@@ -466,7 +467,7 @@ var _ = Describe("Manager", func() {
 				_, err := manager.Create(ctx, workspaceID, params)
 
 				Expect(err).To(MatchError(accesspoint.ErrAccessPointInvalid))
-				apiErr := accesspoint.APIError(err, "create").(*bkerrs.Error)
+				apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 				Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidArgument))
 			},
 			Entry("blank name", func(p *accesspoint.CreateParams) { p.Name = "  " }),
@@ -635,7 +636,7 @@ var _ = Describe("Manager", func() {
 			err := deleteAP()
 
 			Expect(err).To(MatchError(accesspoint.ErrAccessPointInUse))
-			apiErr := accesspoint.APIError(err, "delete").(*bkerrs.Error)
+			apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			Expect(apiErr.Details()).To(Equal(bkerrs.Details{bkerrs.NewDetail(
 				bkerrs.ErrDetailCodePolarisAccessPointInUse,
@@ -744,7 +745,7 @@ var _ = Describe("Manager", func() {
 			_, err := manager.ListNamespaces(ctx, workspaceID, p.ID.Hex())
 
 			Expect(err).To(MatchError(accesspoint.ErrAccessPointUnreachable))
-			apiErr := accesspoint.APIError(err, "list namespaces").(*bkerrs.Error)
+			apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
 		})
 

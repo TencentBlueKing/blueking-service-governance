@@ -118,12 +118,12 @@ func (h *Handler) ListComponentDefs(c *gin.Context) {
 		ctx, queryInput.ToListOpt(), store.TenantWithPlatform(component.BuiltinShared()),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list component defs"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list component defs"))
 		return
 	}
 	counts, err := component.ListInstanceCounts(ctx, h.instanceCounts(), compDefs)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list component defs"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list component defs"))
 		return
 	}
 
@@ -167,11 +167,12 @@ func (h *Handler) CreateComponentDef(c *gin.Context) {
 
 	defs := h.componentDefs()
 	alreadyExists := bkerrs.Errorf(
-		bkerrs.ErrCodeAlreadyExists, "component def(%s:%s) already exists", compDef.Name, compDef.Version,
+		bkerrs.ErrCodeAlreadyExists, i18n.Msg("component definition %s:%s already exists"),
+		compDef.Name, compDef.Version,
 	)
 	builtinExists, err := component.BuiltinDefExists(ctx, defs, compDef.Name, compDef.Version)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create component def"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "check builtin component definition"))
 		return
 	}
 	if builtinExists {
@@ -184,7 +185,7 @@ func (h *Handler) CreateComponentDef(c *gin.Context) {
 			bkerrs.AbortWithErr(c, alreadyExists)
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create component def"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "create component definition"))
 		return
 	}
 
@@ -232,17 +233,21 @@ func (h *Handler) PatchComponentDef(c *gin.Context) {
 		if errors.Is(err, component.ErrComponentDefNotFound) {
 			bkerrs.AbortWithErr(
 				c,
-				bkerrs.Errorf(bkerrs.ErrCodeNotFound, "component def(%s) not found", uriInput.CompDefName),
+				bkerrs.Errorf(
+					bkerrs.ErrCodeNotFound,
+					i18n.Msg("component definition %s not found"),
+					uriInput.CompDefName,
+				),
 			)
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get component def"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get component definition"))
 		return
 	}
 	if existingCompDef.IsBuiltin {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"builtin component def(%s) cannot be updated",
+			i18n.Msg("builtin component definition %s cannot be updated"),
 			uriInput.CompDefName,
 		))
 		return
@@ -258,12 +263,12 @@ func (h *Handler) PatchComponentDef(c *gin.Context) {
 	// Patch binding 只能校验本次传入的增量字段，无法校验与存量数据合并后的跨字段约束。
 	// 因此需要在 ToModel 合并后校验完整模型，例如 patchers 和 specs 不能同时为空。
 	if err = component.ValidateComponentDef(nextCompDef); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "validate component def"))
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("component definition is invalid"))
 		return
 	}
 
 	if err = component.UpsertDef(ctx, defs, nextCompDef); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update component def"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "update component definition"))
 		return
 	}
 
@@ -308,13 +313,13 @@ func (h *Handler) DeleteComponentDef(c *gin.Context) {
 			ginutils.OK(c, serializer.EmptyOutput{})
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get component def"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get component definition for deletion"))
 		return
 	}
 	if existingCompDef.IsBuiltin {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"builtin component def(%s) cannot be deleted",
+			i18n.Msg("builtin component definition %s cannot be deleted"),
 			uriInput.CompDefName,
 		))
 		return
@@ -326,14 +331,16 @@ func (h *Handler) DeleteComponentDef(c *gin.Context) {
 	counts := h.instanceCounts()
 	countsByKey, err := component.ListInstanceCounts(ctx, counts, []component.ComponentDef{*existingCompDef})
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get component instance count"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get component instance count"))
 		return
 	}
 	count := countsByKey[existingCompDef.Key()]
 	if count.AppCompInstanceCount > 0 || count.WorkspaceCompInstanceCount > 0 {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"component def(%s) is still referenced by %d app component(s) and %d workspace component(s), cannot be deleted",
+			i18n.Msg(
+				"component definition %s is still referenced by %d app components and %d workspace components, cannot be deleted",
+			),
 			uriInput.CompDefName,
 			count.AppCompInstanceCount,
 			count.WorkspaceCompInstanceCount,
@@ -342,11 +349,11 @@ func (h *Handler) DeleteComponentDef(c *gin.Context) {
 	}
 
 	if err = defs.DeleteIfExists(ctx, component.ByNameVersion(name, version)); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete component def"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete component definition"))
 		return
 	}
 	if err = counts.DeleteIfExists(ctx, component.ByDef(name, version)); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete component instance count"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete component instance count"))
 		return
 	}
 

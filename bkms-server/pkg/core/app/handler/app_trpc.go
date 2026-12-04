@@ -20,11 +20,11 @@ package handler
 
 import (
 	"context"
-	"errors"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
@@ -72,35 +72,43 @@ func (h *Handler) UpdateAppTrpcSpec(c *gin.Context) {
 
 	// 新接口创建的 bkmsApp 应用只能通过 startup-config 修改，避免把旧字段写回新应用
 	if app.Type == bkmsapp.AppTypeBKMSApp {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "bkmsApp app must use startup-config"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("bkmsApp apps must use startup configuration"),
+		))
 		return
 	}
 
 	// 检查应用框架
 	if mods.Of(app).Stack.Framework != appruntime.FrameworkTRPC {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "only tRPC app supports trpc spec"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("only tRPC apps support tRPC configuration"),
+		))
 		return
 	}
 
 	if input.AppModelSpec == nil || input.AppModelSpec.TrpcSpec == nil {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "appModelSpec.trpcSpec is required"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("appModelSpec.trpcSpec is required"),
+		))
 		return
 	}
 
 	// 更新 AppModel 应用配置（复用现有逻辑）
 	if err = h.updateTrpcApp(ctx, app, input.AppModelSpec); err != nil {
-		code := bkerrs.ErrCodeInternalServerError
-		if errors.Is(err, appcfg.ErrInvalidConfigSpec) {
-			code = bkerrs.ErrCodeInvalidRequest
-		}
-		if errors.Is(err, appcfg.ErrAppConfigFileDefAlreadyExists) {
-			spec := input.AppModelSpec.TrpcSpec
-			bkerrs.AbortWithErr(c, bkerrs.WrapAppConfigFileMountIdentityConflict(
-				err, app.ID, spec.FileName, spec.FilePath,
-			))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, code, "update trpc app"))
+		spec := input.AppModelSpec.TrpcSpec
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update tRPC app"),
+			mountIdentityConflictRule(app.ID, spec.FileName, spec.FilePath),
+			bkerrs.WhenIs(
+				appcfg.ErrInvalidConfigSpec,
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("invalid tRPC configuration"),
+			),
+		)
 		return
 	}
 
@@ -147,4 +155,11 @@ func (h *Handler) updateTrpcApp(
 		audit.WithAppID(app.ID),
 	)
 	return nil
+}
+
+// mountIdentityConflictRule 把配置文件定义重复映射为带挂载信息详情的冲突错误，tRPC 与 TAF 应用共用
+func mountIdentityConflictRule(appID, fileName, filePath string) bkerrs.Rule {
+	return bkerrs.WhenIsFunc(appcfg.ErrAppConfigFileDefAlreadyExists, func(err error) *bkerrs.Error {
+		return bkerrs.WrapAppConfigFileMountIdentityConflict(err, appID, fileName, filePath)
+	})
 }

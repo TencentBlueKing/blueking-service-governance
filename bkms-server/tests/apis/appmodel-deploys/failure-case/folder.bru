@@ -14,8 +14,7 @@ script:pre-request {
   //
   // Bootstrap a workspace, an environment, and a Helm app once. The Helm app
   // is reused to exercise representative "wrong app type" branches on
-  // trpc-deploys / taf-deploys endpoints (validateAppModelDeployAppEnv returns
-  // `not appmodel app`; getLatest*DeployStatus returns `invalid app type`).
+  // trpc-deploys / taf-deploys endpoints.
   const common = require("./common");
 
   if (!bru.getVar("appmodelDeployFailReady")) {
@@ -37,8 +36,7 @@ script:pre-request {
         namespace: namespace
       }
     });
-    // Helm app is enough to trigger the "not appmodel app" / "invalid app type"
-    // branches; we do NOT deploy it.
+    // Helm app is enough to trigger unsupported app type branches; we do NOT deploy it.
     await common.createHelmApp({
       id: helmAppID,
       name: helmAppID,

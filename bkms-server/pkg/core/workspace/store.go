@@ -142,7 +142,10 @@ func EnsureIDAvailable(ctx context.Context, workspaces *WorkspaceStore, id strin
 // 写操作只接受 TenantAll / TenantOf，传 TenantWithPlatform 会返回错误
 func Update(ctx context.Context, workspaces *WorkspaceStore, ws *Workspace, scope ...store.TenantOpt) error {
 	mutable := store.UpdateSelected("displayName", "description", "bkSystems", "imageRegistryType", "state", "updater")
-	if err := workspaces.Update(ctx, ws, append(store.ScopeOpts(scope), mutable, ByWorkspaceID(ws.ID))...); err != nil {
+	if err := workspaces.Update(
+		ctx,
+		ws,
+		append(store.ScopeOpts(scope), mutable, ByWorkspaceID(ws.ID))...); err != nil {
 		return errors.Wrapf(err, "update workspace %s", ws.ID)
 	}
 	return nil

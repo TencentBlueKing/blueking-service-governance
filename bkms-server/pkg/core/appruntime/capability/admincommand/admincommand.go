@@ -20,12 +20,17 @@
 package admincommand
 
 import (
+	"github.com/pkg/errors"
+
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod"
 )
 
 // Protocol admin 命令的协议。
 type Protocol string
+
+// ErrInvalidConfig indicates the admin command capability is enabled but its runtime config is invalid.
+var ErrInvalidConfig = errors.New("invalid admin command config")
 
 const (
 	// ProtocolTRPC tRPC admin，基于 HTTP。

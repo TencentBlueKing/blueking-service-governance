@@ -20,12 +20,12 @@
 package handler
 
 import (
-	"errors"
-
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	platmgtworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/workspace/serializer"
@@ -76,7 +76,7 @@ func (h *GinHandler) ListPlatWorkspaces(c *gin.Context) {
 
 	items, err := h.service().List(c.Request.Context(), query.ToListOptions())
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list platform workspaces"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list platform workspaces"))
 		return
 	}
 
@@ -112,10 +112,7 @@ func (h *GinHandler) GetPlatWorkspaceStats(c *gin.Context) {
 	// 查找状态统计数据
 	stats, err := h.service().GetStateStatistics(c.Request.Context())
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get platform workspace state statistics"),
-		)
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get platform workspace state statistics"))
 		return
 	}
 
@@ -153,9 +150,12 @@ func (h *GinHandler) GetPlatWorkspace(c *gin.Context) {
 	item, err := h.service().Get(c.Request.Context(), path.WorkspaceID)
 	if err != nil {
 		if errors.Is(err, bkmsworkspace.ErrWorkspaceNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "platform workspace not found"))
+			bkerrs.AbortWithErr(
+				c,
+				bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, i18n.Msg("platform workspace not found")),
+			)
 		} else {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get platform workspace"))
+			bkerrs.AbortWithErr(c, errors.Wrap(err, "get platform workspace"))
 		}
 		return
 	}

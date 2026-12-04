@@ -29,6 +29,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	bkciapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -85,7 +86,8 @@ func (h *Handler) DownloadHelmChartBuildLogs(c *gin.Context) {
 		return
 	}
 	if err := buildlog.WriteDownloadBuildLogs(c, deps.Service, deps.BKCIClient, deps.Query); err != nil {
-		bkerrs.AbortWithErr(c, wrapBuildLogHTTPError(err, deps.Query))
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "aggregate build logs"),
+			buildLogUnavailableRule(deps.Query))
 		return
 	}
 }
@@ -95,8 +97,8 @@ func (h *Handler) prepareBuildLogDeps(
 	c *gin.Context,
 ) (*buildLogDeps, error) {
 	var uriInput serializer.BuildLogURIInput
-	if err := c.ShouldBindUri(&uriInput); err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "bind uri")
+	if err := ginutils.BindURI(c, &uriInput); err != nil {
+		return nil, err
 	}
 
 	ctx := c.Request.Context()
@@ -113,12 +115,12 @@ func (h *Handler) prepareBuildLogDeps(
 	record, err := store.Of(h.registry.DB, helmchartbuild.RecordMeta).
 		Get(ctx, helmchartbuild.ByBuild(app.ID, uriInput.BuildID))
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "get chart build record")
+		return nil, errors.Wrapf(err, "get app %s chart build record %s", app.ID, uriInput.BuildID)
 	}
 	project, err := store.Of(h.registry.DB, bkciproject.ProjectMeta).
 		Get(ctx, bkciproject.ByWorkspace(record.WorkspaceID))
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "get bkci project")
+		return nil, errors.Wrapf(err, "get bkci project of workspace %s", record.WorkspaceID)
 	}
 
 	svc := buildlog.NewService()
@@ -144,18 +146,21 @@ func buildLogQueryFromRecord(
 	}
 }
 
-func wrapBuildLogHTTPError(err error, query *buildlog.BuildLogQuery) *bkerrs.Error {
-	switch {
-	// 过期或已清理日志在蓝盾无法拉取，特殊处理页面提示
-	case errors.Is(err, bkciapi.BuildLogExpired), errors.Is(err, bkciapi.BuildLogCleaned):
+// buildLogUnavailableRule 过期或已清理的日志在蓝盾无法拉取，返回带详情的错误供页面特殊提示
+func buildLogUnavailableRule(query *buildlog.BuildLogQuery) bkerrs.Rule {
+	return func(err error) *bkerrs.Error {
+		if !errors.Is(err, bkciapi.BuildLogExpired) && !errors.Is(err, bkciapi.BuildLogCleaned) {
+			return nil
+		}
 		return bkerrs.WrapBuildLogUnavailable(err, query.AppID, query.BuildID)
-	default:
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "aggregate build logs")
 	}
 }
 
 func buildLogSSEErrorOutput(err error, query *buildlog.BuildLogQuery) any {
-	wrappedErr := wrapBuildLogHTTPError(err, query)
+	wrappedErr := buildLogUnavailableRule(query)(err)
+	if wrappedErr == nil {
+		wrappedErr = bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "aggregate build logs")
+	}
 	details := wrappedErr.Details()
 	return bkerrs.GinErrorOutput{
 		Error: bkerrs.GinError{

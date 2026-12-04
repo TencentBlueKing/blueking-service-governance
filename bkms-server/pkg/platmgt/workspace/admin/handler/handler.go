@@ -20,11 +20,11 @@
 package handler
 
 import (
-	"errors"
-
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
@@ -71,7 +71,7 @@ func (h *Handler) GetWorkspaceRoleStatus(c *gin.Context) {
 	status, err := h.workspaceAdminService().
 		GetRoleStatus(c.Request.Context(), path.WorkspaceID, query.RoleCode, query.Username)
 	if err != nil {
-		bkerrs.AbortWithErr(c, toAPIError(err, "get platform workspace role status"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get platform workspace role status"), workspaceAdminRules)
 		return
 	}
 
@@ -104,7 +104,7 @@ func (h *Handler) GrantWorkspaceAdmin(c *gin.Context) {
 	_, err := h.workspaceAdminService().
 		GrantAdmin(c.Request.Context(), path.WorkspaceID, auth.MustGetUser(c.Request.Context()).ID, input.Temporary())
 	if err != nil {
-		bkerrs.AbortWithErr(c, toAPIError(err, "grant platform workspace admin"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "grant platform workspace admin"), workspaceAdminRules)
 		return
 	}
 
@@ -136,7 +136,7 @@ func (h *Handler) RevokeWorkspaceAdmin(c *gin.Context) {
 	_, err := h.workspaceAdminService().
 		RevokeAdmin(c.Request.Context(), path.WorkspaceID, auth.MustGetUser(c.Request.Context()).ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, toAPIError(err, "revoke platform workspace admin"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "revoke platform workspace admin"), workspaceAdminRules)
 		return
 	}
 
@@ -147,17 +147,14 @@ func (h *Handler) workspaceAdminService() *workspaceadmin.Service {
 	return workspaceadmin.NewService(h.registry.DB, perm.NewManager())
 }
 
-func toAPIError(err error, internalMessage string) error {
-	switch {
-	case errors.Is(err, bkmsworkspace.ErrWorkspaceNotFound):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "platform workspace not found")
-	case errors.Is(err, workspaceadmin.ErrWorkspaceAdminAlreadyExists):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "workspace admin already exists")
-	case errors.Is(err, workspaceadmin.ErrWorkspaceAdminNotFound):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "workspace admin not found")
-	case errors.Is(err, workspaceadmin.ErrTempAdminAlreadyExists):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeAlreadyExists, "temporary admin already exists")
-	default:
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, internalMessage)
-	}
-}
+// workspaceAdminRules 把工作空间管理员的业务错误映射为接口错误，其他错误由错误出口处理。
+var workspaceAdminRules = bkerrs.Rules(
+	bkerrs.WhenIs(bkmsworkspace.ErrWorkspaceNotFound, bkerrs.ErrCodeNotFound,
+		i18n.Msg("platform workspace not found")),
+	bkerrs.WhenIs(workspaceadmin.ErrWorkspaceAdminAlreadyExists, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("workspace admin already exists")),
+	bkerrs.WhenIs(workspaceadmin.ErrWorkspaceAdminNotFound, bkerrs.ErrCodeNotFound,
+		i18n.Msg("workspace admin not found")),
+	bkerrs.WhenIs(workspaceadmin.ErrTempAdminAlreadyExists, bkerrs.ErrCodeAlreadyExists,
+		i18n.Msg("temporary admin already exists")),
+)

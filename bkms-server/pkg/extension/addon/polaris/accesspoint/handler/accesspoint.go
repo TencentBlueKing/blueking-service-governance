@@ -21,10 +21,12 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	accesspointapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
@@ -80,7 +82,7 @@ func (h *Handler) ListAccessPoints(c *gin.Context) {
 
 	result, err := h.manager().List(ctx, uri.WorkspaceID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "list polaris access points"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list polaris access points"), accesspointapierrs.Rules)
 		return
 	}
 	outputs := make([]*slz.AccessPointOutput, 0, len(result.AccessPoints))
@@ -126,7 +128,7 @@ func (h *Handler) CreateAccessPoint(c *gin.Context) {
 		Token:       input.Token,
 	})
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "create polaris access point"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "create polaris access point"), accesspointapierrs.Rules)
 		return
 	}
 
@@ -178,7 +180,7 @@ func (h *Handler) UpdateAccessPoint(c *gin.Context) {
 		Token:       input.Token,
 	})
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "update polaris access point"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "update polaris access point"), accesspointapierrs.Rules)
 		return
 	}
 
@@ -191,7 +193,11 @@ func (h *Handler) UpdateAccessPoint(c *gin.Context) {
 	)
 	boundClusterCount, err := mgr.CountBoundClusters(ctx, uri.WorkspaceID, after.ID.Hex())
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "count clusters bound to polaris access point"))
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "count clusters bound to polaris access point"),
+			accesspointapierrs.Rules,
+		)
 		return
 	}
 	ginutils.OK(c, slz.AccessPointResponse{Data: slz.NewAccessPointOutput(after, boundClusterCount)})
@@ -225,7 +231,7 @@ func (h *Handler) DeleteAccessPoint(c *gin.Context) {
 
 	p, err := h.manager().Delete(ctx, uri.WorkspaceID, uri.AccessPointID, polaris.ListConfigUsagesByAccessPoint)
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "delete polaris access point"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "delete polaris access point"), accesspointapierrs.Rules)
 		return
 	}
 
@@ -273,7 +279,7 @@ func (h *Handler) TestConnectivity(c *gin.Context) {
 		Token:       input.Token,
 	})
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "test polaris access point connectivity"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "test polaris access point connectivity"), accesspointapierrs.Rules)
 		return
 	}
 	ginutils.OK(c, slz.ConnectivityTestResponse{Data: slz.NewConnectivityTestOutput(report)})
@@ -307,7 +313,7 @@ func (h *Handler) ListNamespaces(c *gin.Context) {
 
 	namespaces, err := h.manager().ListNamespaces(ctx, uri.WorkspaceID, uri.AccessPointID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "list polaris access point namespaces"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list polaris access point namespaces"), accesspointapierrs.Rules)
 		return
 	}
 	ginutils.OK(c, slz.NamespacesResponse{Data: namespaces})
@@ -346,7 +352,7 @@ func (h *Handler) ReplaceClusters(c *gin.Context) {
 
 	before, after, err := h.bindings().ReplaceClusters(ctx, ws, uri.AccessPointID, input.ClusterIDs)
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "bind clusters to polaris access point"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "bind clusters to polaris access point"), accesspointapierrs.Rules)
 		return
 	}
 
@@ -389,7 +395,7 @@ func (h *Handler) ListClusters(c *gin.Context) {
 
 	views, err := h.bindings().ListClusters(ctx, ws)
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "list polaris clusters"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list polaris clusters"), accesspointapierrs.Rules)
 		return
 	}
 	outputs := make([]*slz.PolarisClusterOutput, 0, len(views))
@@ -432,7 +438,7 @@ func (h *Handler) BindCluster(c *gin.Context) {
 
 	before, after, err := h.bindings().BindCluster(ctx, ws, uri.ClusterID, *input.AccessPointID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "bind cluster to polaris access point"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "bind cluster to polaris access point"), accesspointapierrs.Rules)
 		return
 	}
 
@@ -486,7 +492,7 @@ func (h *Handler) ListOperatorValues(c *gin.Context) {
 
 	views, err := h.bindings().ListOperatorValues(ctx, ws, query.AccessPointID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, accesspoint.APIError(err, "list polaris operator values"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list polaris operator values"), accesspointapierrs.Rules)
 		return
 	}
 	ginutils.OK(c, slz.PolarisOperatorValuesListResponse{Data: slz.NewPolarisOperatorValuesListOutput(views)})

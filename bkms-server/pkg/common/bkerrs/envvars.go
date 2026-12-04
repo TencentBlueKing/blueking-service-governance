@@ -18,9 +18,11 @@
 
 package bkerrs
 
+import "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+
 // WrapScopedEnvVarKeyConflict 包装同一作用域内环境变量 Key 重复的错误。
-func WrapScopedEnvVarKeyConflict(err error, workspaceID, scopeType, scopeValue, key string) error {
-	return Wrap(err, ErrCodeAlreadyExists, "scoped env var key conflict").SetDetails(
+func WrapScopedEnvVarKeyConflict(err error, workspaceID, scopeType, scopeValue, key string) *Error {
+	return Wrapf(err, ErrCodeAlreadyExists, i18n.Msg("env var %s already exists in this scope"), key).SetDetails(
 		NewDetail(
 			ErrDetailCodeScopedEnvVarKeyConflict,
 			"an env var with the same key already exists in this scope",

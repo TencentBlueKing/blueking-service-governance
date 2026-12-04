@@ -444,9 +444,7 @@ func checkResourceNamesInEnvs(app *bkmsapp.Application, configName string, envs 
 func checkResourceNames(env *bkmsenv.Environment, names ...string) error {
 	for _, name := range names {
 		if err := resname.Validate(name); err != nil {
-			return errors.Wrapf(
-				ErrInvalidResourceName, "resource name %s in env %s: %v", name, env.Name, err,
-			)
+			return errors.WithStack(&InvalidResourceNameError{Name: name, EnvName: env.Name, Reason: err})
 		}
 	}
 	return nil

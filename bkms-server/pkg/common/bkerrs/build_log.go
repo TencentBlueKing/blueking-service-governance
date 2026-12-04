@@ -18,11 +18,15 @@
 
 package bkerrs
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+)
 
 // WrapBuildLogUnavailable 包装为构建日志已过期或已清理错误
 func WrapBuildLogUnavailable(err error, appID, buildID string) *Error {
-	wrappedErr := Wrapf(err, ErrCodeNotFound, "build log unavailable, appID: %s, buildID: %s", appID, buildID)
+	wrappedErr := Wrap(err, ErrCodeNotFound, i18n.Msg("the build log has expired or been cleaned up"))
 	return wrappedErr.SetDetails(
 		NewDetail(
 			ErrDetailCodeBuildLogUnavailable,

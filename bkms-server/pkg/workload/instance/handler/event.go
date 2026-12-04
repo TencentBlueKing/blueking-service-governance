@@ -19,10 +19,9 @@
 package handler
 
 import (
-	"errors"
-
 	"github.com/TencentBlueKing/gopkg/mapx"
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 
@@ -86,14 +85,14 @@ func (h *Handler) ListEvents(c *gin.Context) {
 			})
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get latest deploy record"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get latest deploy record"))
 		return
 	}
 
 	// 获取环境信息，用于获取 BCS 项目 Code
 	env, err := h.envs().Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, uriInput.EnvName))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "get env by name"))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "get environment %s", uriInput.EnvName))
 		return
 	}
 
@@ -105,22 +104,22 @@ func (h *Handler) ListEvents(c *gin.Context) {
 	}
 	// 通过部署记录的 LabelSelector 从集群获取关联的 Pod，将 Pod 事件一并查询
 	if len(record.LabelSelector) == 0 {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInternalServerError, "deploy record label selector is empty"))
+		bkerrs.AbortInternal(c, errors.New("deploy record label selector is empty"))
 		return
 	}
 	clusterCfg, err := cluster.NewConfigForWorkspace(ctx, record.WorkspaceID, record.ClusterID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build cluster config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build cluster config"))
 		return
 	}
 	podClient := k8sclient.NewPodClient(clusterCfg)
 	labelSelector := labels.SelectorFromSet(record.LabelSelector).String()
 	pods, err := podClient.List(ctx, record.Namespace, metav1.ListOptions{LabelSelector: labelSelector})
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError,
-			"list namespace %s labelSelector [%s] pods", record.Namespace, labelSelector,
-		))
+		bkerrs.AbortInternal(
+			c,
+			errors.Wrapf(err, "list namespace %s labelSelector [%s] pods", record.Namespace, labelSelector),
+		)
 		return
 	}
 	for _, pod := range pods.Items {
@@ -134,7 +133,7 @@ func (h *Handler) ListEvents(c *gin.Context) {
 	// 创建 ClusterResources API 客户端
 	client, err := clusterresources.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial cluster resources client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initialize cluster resources client"))
 		return
 	}
 	// 调用 ClusterResources API 获取事件列表
@@ -154,9 +153,7 @@ func (h *Handler) ListEvents(c *gin.Context) {
 		},
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list events from cluster resources"),
-		)
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list events from cluster resources"))
 		return
 	}
 

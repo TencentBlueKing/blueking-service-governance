@@ -469,6 +469,7 @@ var _ = Describe("RepositoryStore", func() {
 		It("should return error when repository not found", func() {
 			repository, err := s.Get(ctx, ByWorkspaceAndAlias("workspace-999", "bkms"))
 			Expect(err).To(HaveOccurred())
+			Expect(err).To(MatchError(ContainSubstring("code repository not found")))
 			Expect(errors.Is(err, ErrRepositoryNotFound)).To(BeTrue())
 			Expect(repository).To(BeNil())
 		})

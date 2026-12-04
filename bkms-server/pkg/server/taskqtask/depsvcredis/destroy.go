@@ -79,7 +79,12 @@ func destroySubmit(ctx context.Context, objID bson.ObjectID, args DestroyArgs) e
 		return failWithStopErr(ctx, args.InstanceID, model.DeleteFailedStatus, err)
 	}
 
-	if err = model.PatchInstanceConfig(ctx, db, objID, map[string]any{configKeyDestroyTicketID: ticketID}); err != nil {
+	if err = model.PatchInstanceConfig(
+		ctx,
+		db,
+		objID,
+		map[string]any{configKeyDestroyTicketID: ticketID},
+	); err != nil {
 		persistErr := errors.Wrapf(err, "persist destroyTicketID=%d after DBM submit", ticketID)
 		return failWithStopErr(ctx, args.InstanceID, model.DeleteFailedStatus, persistErr)
 	}

@@ -19,15 +19,16 @@
 package handler
 
 import (
-	"fmt"
-
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	bkciproject "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
@@ -58,19 +59,19 @@ func (h *Handler) ListBkCIOAuthGitProjects(c *gin.Context) {
 	ctx := c.Request.Context()
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace project"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace project"))
 		return
 	}
 
 	client, err := bkci.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkci client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkci client"))
 		return
 	}
 
 	projects, err := client.ListOAuthGitProjects(ctx, project.Code, queryInput.Keyword)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list bkci oauth git projects"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list bkci oauth git projects"))
 		return
 	}
 
@@ -104,19 +105,19 @@ func (h *Handler) GetBkCIOAuthUrl(c *gin.Context) {
 	ctx := c.Request.Context()
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace project"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace project"))
 		return
 	}
 
 	client, err := bkci.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkci client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkci client"))
 		return
 	}
 
 	url, err := client.GetOAuthUrl(ctx, project.Code)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get bkci oauth url"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get bkci oauth url"))
 		return
 	}
 
@@ -149,13 +150,13 @@ func (h *Handler) ListBkCIPipelines(c *gin.Context) {
 	ctx := c.Request.Context()
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace project"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace project"))
 		return
 	}
 
 	client, err := bkci.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkci client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkci client"))
 		return
 	}
 
@@ -167,7 +168,7 @@ func (h *Handler) ListBkCIPipelines(c *gin.Context) {
 		queryInput.PageSize,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list bkci pipelines"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list bkci pipelines"))
 		return
 	}
 
@@ -201,19 +202,28 @@ func (h *Handler) GetBkCIPipeline(c *gin.Context) {
 	ctx := c.Request.Context()
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get bkci project"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get bkci project"))
 		return
 	}
 
 	client, err := bkci.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkci client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkci client"))
 		return
 	}
 
 	pipeline, err := client.GetPipeline(ctx, project.Code, uriInput.PipelineID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get bkci pipeline"))
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "get bkci pipeline"),
+			bkerrs.WhenIs(
+				bkci.ObjectNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("bkci pipeline %s not found"),
+				uriInput.PipelineID,
+			),
+		)
 		return
 	}
 
@@ -243,19 +253,28 @@ func (h *Handler) GetBkCIPipelineVariables(c *gin.Context) {
 	ctx := c.Request.Context()
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace project"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace project"))
 		return
 	}
 
 	client, err := bkci.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkci client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkci client"))
 		return
 	}
 
 	pipeline, err := client.GetPipeline(ctx, project.Code, uriInput.PipelineID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get bkci pipeline"))
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "get bkci pipeline"),
+			bkerrs.WhenIs(
+				bkci.ObjectNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("bkci pipeline %s not found"),
+				uriInput.PipelineID,
+			),
+		)
 		return
 	}
 
@@ -328,7 +347,7 @@ func (h *Handler) listRepositoryRefs(c *gin.Context, kind sourcectl.RefKind) {
 		},
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, coderepo.ToBkErr(err, fmt.Sprintf("list repository %ss", kind)))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "list repository %ss", kind), coderepoapierrs.Rules)
 		return
 	}
 

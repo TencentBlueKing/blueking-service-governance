@@ -24,6 +24,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/trigger"
 	triggerserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/trigger/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 )
 
@@ -54,7 +55,7 @@ func (h *Handler) HandleBuildTriggerPolicyCallback(c *gin.Context) {
 	// FIXME(后续子需求): 校验应用独享回调凭证内容，并做限流；当前仅要求 header 存在
 	if c.GetHeader(triggerserializer.CallbackCredentialHeader) == "" {
 		bkerrs.AbortWithErr(c, bkerrs.New(
-			bkerrs.ErrCodeUnauthenticated, "build trigger callback credential is required",
+			bkerrs.ErrCodeUnauthenticated, i18n.Msg("build trigger callback credential is required"),
 		))
 		return
 	}

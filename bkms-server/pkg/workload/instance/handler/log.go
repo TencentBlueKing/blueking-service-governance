@@ -20,8 +20,11 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/instancelog"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
@@ -71,13 +74,31 @@ func (h *Handler) ListAppInstanceLogs(c *gin.Context) {
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(
-			c, instancelog.WrapManagerError(err, uriInput.AppID, uriInput.EnvName, uriInput.InstanceID),
+			c,
+			errors.Wrapf(
+				err,
+				"create instance log manager for app %s environment %s instance %s",
+				uriInput.AppID,
+				uriInput.EnvName,
+				uriInput.InstanceID,
+			),
+			bkerrs.WhenIs(
+				appmodeldeploy.ErrDeployRecordNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("deploy record not found"),
+			),
+			bkerrs.WhenIs(
+				instancelog.ErrInstanceNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("instance %s not found"),
+				uriInput.InstanceID,
+			),
 		)
 		return
 	}
 	result, err := mgr.ListLogs(ctx, uriInput.InstanceID, queryInput.Previous, queryInput.TailLines)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list app instance logs"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list app instance logs"))
 		return
 	}
 

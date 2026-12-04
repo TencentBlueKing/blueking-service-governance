@@ -28,6 +28,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
@@ -79,14 +80,14 @@ func (h *Handler) GetApmServiceName(c *gin.Context) {
 
 	appModel, err := store.Of(h.registry.DB, appmodel.AppModelMeta).Get(ctx, appmodel.ByApp(app.ID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "getting app model"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get app model"))
 		return
 	}
 	appModel, _, err = appspec.ModelForEnv(
 		ctx, h.registry.DB, app.ID, env.Name, appModel,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "applying env app spec"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "apply environment app spec"))
 		return
 	}
 
@@ -95,7 +96,7 @@ func (h *Handler) GetApmServiceName(c *gin.Context) {
 	)
 	frameworkFile, err := cfgProvider.GetFrameworkMountableFile(ctx, app.ID, env.Name)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "getting env content"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get environment content"))
 		return
 	}
 
@@ -108,7 +109,7 @@ func (h *Handler) GetApmServiceName(c *gin.Context) {
 		),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "building app env vars"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build app environment variables"))
 		return
 	}
 
@@ -119,8 +120,7 @@ func (h *Handler) GetApmServiceName(c *gin.Context) {
 			bkerrs.AbortWithErr(c, bkerrs.WrapAPMConfigMissing(svcErr, app.ID, env.Name))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(svcErr, bkerrs.ErrCodeInternalServerError,
-			"resolve apm service name for app %s env %s", app.ID, env.Name))
+		bkerrs.AbortInternal(c, errors.Wrapf(svcErr, "resolve apm service name for app %s env %s", app.ID, env.Name))
 		return
 	}
 
@@ -158,13 +158,13 @@ func (h *Handler) ListApms(c *gin.Context) {
 
 	client, err := bkmapi.NewMonitorClient(auth.MustGetUser(ctx).ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "new bkmonitor client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "new bkmonitor client"))
 		return
 	}
 
 	resp, err := client.ListApmApp(ctx, cast.ToInt64(ws.BkSystems.BkMonitorProjectID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "list apm app"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list apm apps"))
 		return
 	}
 
@@ -180,7 +180,7 @@ func (h *Handler) ListApms(c *gin.Context) {
 
 	apmMap, err := bkmmodel.GetApmIDMap(ctx, h.registry.DB, ws.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "list apm from store"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list apm from store"))
 		return
 	}
 
@@ -258,13 +258,14 @@ func (h *Handler) CreateEnvApm(c *gin.Context) {
 
 	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(env.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
 		return
 	}
 	if ws.BkSystems.BkMonitorProjectID == "" {
 		bkerrs.AbortWithErr(
 			c,
-			bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest, "bk monitor project is not ready for workspace %s", ws.ID),
+			bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("bk monitor project is not ready for workspace %s"), ws.ID),
 		)
 		return
 	}
@@ -282,7 +283,7 @@ func (h *Handler) CreateEnvApm(c *gin.Context) {
 		},
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create and bind apm to env"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "create and bind apm to environment"))
 		return
 	}
 
@@ -330,7 +331,7 @@ func (h *Handler) BindApmToEnv(c *gin.Context) {
 
 	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(env.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
 		return
 	}
 
@@ -345,12 +346,21 @@ func (h *Handler) BindApmToEnv(c *gin.Context) {
 		},
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get or create apm"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get or create apm"),
+			bkerrs.WhenIs(
+				bkmapi.ErrApmAppNotFound,
+				bkerrs.ErrCodeInvalidArgument,
+				i18n.Msg("APM app %d not found in BK-Monitor"),
+				cast.ToInt64(uriInput.ApmID),
+			),
+		)
 		return
 	}
 
 	if err = apmSvc.BindToEnv(ctx, apm, env.ID, env.Name); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "bind apm to env"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "bind apm to environment"))
 		return
 	}
 
@@ -386,14 +396,10 @@ func (h *Handler) GetEnvApm(c *gin.Context) {
 
 	apm, err := store.Of(h.registry.DB, bkmmodel.ApmInstConfigMeta).Get(ctx, bkmmodel.ApmBoundToEnv(env.ID))
 	if err != nil {
-		if errors.Is(err, bkmmodel.ErrApmInstConfigNotFound) {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Errorf(bkerrs.ErrCodeNotFound, "apm not found for environment %s", uriInput.EnvID),
-			)
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get apm by env id"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get apm by environment ID"),
+			bkerrs.WhenIs(bkmmodel.ErrApmInstConfigNotFound, bkerrs.ErrCodeNotFound,
+				i18n.Msg("apm not found for environment %s"), uriInput.EnvID),
+		)
 		return
 	}
 
@@ -445,7 +451,7 @@ func (h *Handler) GetInstanceTimeSeries(c *gin.Context) {
 		Username:   auth.MustGetUser(ctx).ID,
 	})
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "query instance metrics"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "query instance metrics"))
 		return
 	}
 
@@ -534,7 +540,7 @@ func (h *Handler) RankInstances(c *gin.Context) {
 		Username:     auth.MustGetUser(ctx).ID,
 	})
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "rank instances"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "rank instances"))
 		return
 	}
 
@@ -551,13 +557,16 @@ func (h *Handler) getRankWorkload(ctx context.Context, target *instanceMonitorTa
 	if !appruntime.IsAppModelType(target.app.Type) {
 		return "", "", bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidArgument,
-			"ranking all instances is not supported for app type %s, specify instances instead", target.app.Type,
+			i18n.Msg(
+				"ranking all instances is not supported for app type %s, specify instances instead",
+			),
+			target.app.Type,
 		)
 	}
 	kind, name, err := appmodeldeploy.GetLatestWorkload(ctx, h.registry.DB, target.app.ID, target.env.Name, "")
 	if err != nil {
 		if errors.Is(err, appmodeldeploy.ErrDeployRecordNotFound) {
-			return "", "", bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "deploy record not found")
+			return "", "", bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, i18n.Msg("deploy record not found"))
 		}
 		return "", "", bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get deployed workload")
 	}
@@ -585,12 +594,12 @@ func (h *Handler) validateInstanceMonitorTarget(
 	}
 	if ws.BkSystems.BkMonitorProjectID == "" {
 		return nil, bkerrs.Errorf(
-			bkerrs.ErrCodeInvalidRequest, "bk monitor project is not ready for workspace %s", ws.ID,
+			bkerrs.ErrCodeInvalidRequest, i18n.Msg("bk monitor project is not ready for workspace %s"), ws.ID,
 		)
 	}
 	if env.Cluster.ClusterID == "" || env.Cluster.Namespace == "" {
 		return nil, bkerrs.Errorf(
-			bkerrs.ErrCodeInvalidRequest, "cluster info is not configured for environment %s", env.Name,
+			bkerrs.ErrCodeInvalidRequest, i18n.Msg("cluster info is not configured for environment %s"), env.Name,
 		)
 	}
 	return &instanceMonitorTarget{
@@ -633,7 +642,7 @@ func (h *Handler) ListDashboardDirectoryTree(c *gin.Context) {
 			bkerrs.Wrapf(
 				err,
 				bkerrs.ErrCodeInvalidRequest,
-				"bk monitor project is not ready for workspace %s",
+				i18n.Msg("bk monitor project is not ready for workspace %s"),
 				ws.ID,
 			),
 		)
@@ -642,13 +651,13 @@ func (h *Handler) ListDashboardDirectoryTree(c *gin.Context) {
 
 	client, err := bkmapi.NewMonitorClient(auth.MustGetUser(ctx).ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "new bkmonitor client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "new bkmonitor client"))
 		return
 	}
 
 	tree, err := client.GetDashboardDirectoryTree(ctx, bkMonitorProjectID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "list dashboard directory tree"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list dashboard directory tree"))
 		return
 	}
 
