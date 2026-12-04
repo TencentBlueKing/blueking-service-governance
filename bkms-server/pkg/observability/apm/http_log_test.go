@@ -33,7 +33,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/apm/apitracking"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/apitracking"
 )
 
 type trackingHandler struct{}
@@ -123,7 +123,7 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 
 	It("logs an authenticated cli request in a single access log record", func() {
 		code := serve(request{
-			path: basePath + "/apps/foo?keyword=x&access_token=secret", userAgent: cliUA, authed: true,
+			path: basePath + "/apps/foo?page=1&access_token=secret", userAgent: cliUA, authed: true,
 		})
 		Expect(code).To(Equal(http.StatusOK))
 
@@ -144,7 +144,7 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 			HaveKeyWithValue("method", http.MethodGet),
 			HaveKeyWithValue("route", basePath+"/apps/:appID"),
 			HaveKeyWithValue("path", basePath+"/apps/foo"),
-			HaveKeyWithValue("query", "keyword=x&access_token=***"),
+			HaveKeyWithValue("query", "page=1&access_token=***"),
 			HaveKeyWithValue("status", BeNumerically("==", http.StatusOK)),
 		)))
 	})
@@ -198,19 +198,22 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 		)))
 	})
 
-	It("logs a non-cli access token request", func() {
+	It("logs a non-browser, non-cli request as other client", func() {
 		code := serve(request{
 			path: basePath + "/apps/foo", userAgent: "curl/8.0", authed: true, credential: `{"accessToken":"x"}`,
 		})
 		Expect(code).To(Equal(http.StatusOK))
 
-		Expect(records()).To(ConsistOf(HaveKeyWithValue("client", apitracking.ClientToken)))
+		Expect(records()).To(ConsistOf(HaveKeyWithValue("client", apitracking.ClientOther)))
 	})
 
-	It("logs an unauthenticated request of unknown client", func() {
+	It("classifies an unauthenticated browser request as web by user agent", func() {
 		Expect(serve(request{path: basePath + "/apps/foo", userAgent: browserUA})).To(Equal(http.StatusUnauthorized))
 
-		Expect(records()).To(ConsistOf(HaveKeyWithValue("client", apitracking.ClientUnknown)))
+		Expect(records()).To(ConsistOf(SatisfyAll(
+			HaveKeyWithValue("client", apitracking.ClientWeb),
+			HaveKeyWithValue("username", ""),
+		)))
 	})
 
 	It("falls back to method and route for closure handlers", func() {

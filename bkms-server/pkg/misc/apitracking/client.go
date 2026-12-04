@@ -25,9 +25,6 @@ import (
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
-
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
 )
 
 const (
@@ -45,21 +42,20 @@ const (
 
 	cliUserAgentPrefix   = "bkms-cli/"
 	restyUserAgentPrefix = "go-resty/"
+	// browserUserAgentMarker 主流浏览器 UA 都包含该标记
+	browserUserAgentMarker = "Mozilla/"
 	// maxVersionLen 版本号最大长度
 	maxVersionLen = 64
 )
 
-// 客户端类型
+// 客户端类型，按 User-Agent 区分
 const (
 	// ClientCLI bkms-cli
 	ClientCLI = "cli"
-	// ClientWeb 前端，bk_ticket / bk_token 认证
+	// ClientWeb 浏览器
 	ClientWeb = "web"
-
-	// ClientToken 非 CLI 的 access token 调用方
-	ClientToken = "token"
-	// ClientUnknown 认证失败且非 CLI
-	ClientUnknown = "unknown"
+	// ClientOther 脚本、服务等其他调用方
+	ClientOther = "other"
 )
 
 // maxUserAgentLen UA 最大长度
@@ -138,14 +134,10 @@ func hasBearerToken(r *http.Request) bool {
 	return len(parts) == 2 && parts[0] == "Bearer"
 }
 
-// clientType 按认证凭据区分非 CLI 客户端：cookie 为 web，access token 为 token。
-func clientType(cred auth.UserCredential) string {
-	switch cred.CredKey() {
-	case usertoken.CredentialBkTicket, usertoken.CredentialBkToken:
+// clientType 按 User-Agent 区分非 CLI 客户端：浏览器为 web，其余为 other。
+func clientType(userAgent string) string {
+	if strings.Contains(userAgent, browserUserAgentMarker) {
 		return ClientWeb
-	case auth.CredKeyAccessToken:
-		return ClientToken
-	default:
-		return ClientUnknown
 	}
+	return ClientOther
 }

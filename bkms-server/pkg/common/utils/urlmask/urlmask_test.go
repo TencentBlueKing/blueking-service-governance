@@ -34,17 +34,22 @@ var _ = Describe("Query", func() {
 			Expect(urlmask.Query(raw)).To(Equal(expected))
 		},
 		Entry("empty", "", ""),
-		Entry("no sensitive keys", "keyword=foo&page=1", "keyword=foo&page=1"),
+		Entry("no sensitive keys", "q=foo&page=1", "q=foo&page=1"),
 		Entry("token and ticket", "access_token=a&bk_ticket=b", "access_token=***&bk_ticket=***"),
 		Entry("secret, password and credential", "appSecret=a&Password=b&credential=c",
 			"appSecret=***&Password=***&credential=***"),
-		Entry("key suffix", "api_key=a&apiKey=b&keyword=c", "api_key=***&apiKey=***&keyword=c"),
+		Entry("key as substring", "api_key=a&apiKey=b&key_id=c&keyword=d",
+			"api_key=***&apiKey=***&key_id=***&keyword=***"),
+		Entry("sentry terms", "Authorization=a&jwt=b&pwd=c&session_id=d&sid=e&csrf=f&xsrf_token=g&sso=h&saml=i",
+			"Authorization=***&jwt=***&pwd=***&session_id=***&sid=***&csrf=***&xsrf_token=***&sso=***&saml=***"),
 		Entry("repeated values", "token=a&token=b", "token=***&token=***"),
 		Entry("keeps order and encoding", "z=1&q=a+b%20c&token=x&a=%E4%B8%AD", "z=1&q=a+b%20c&token=***&a=%E4%B8%AD"),
 		Entry("escaped sensitive key", "access%5Ftoken=x", "access%5Ftoken=***"),
-		Entry("empty values", "keyword=&token=", "keyword=&token=***"),
+		Entry("empty values", "q=&token=", "q=&token=***"),
 		Entry("key without value", "token&page=1", "token&page=1"),
 		Entry("malformed values", "a=%zz&token=%zz", "a=%zz&token=***"),
+		Entry("undecodable key", "access_t%zzken=x&page=1", "access_t%zzken=***&page=1"),
+		Entry("semicolon in part", "page=1;token=x&q=1", "page=***&q=1"),
 	)
 
 	It("truncates long query", func() {
@@ -67,6 +72,8 @@ var _ = Describe("URL", func() {
 		Entry("without query", "https://bkms.example.com/apps", "https://bkms.example.com/apps"),
 		Entry("with sensitive query", "https://bkms.example.com/apps?bk_token=x&tab=env",
 			"https://bkms.example.com/apps?bk_token=***&tab=env"),
+		Entry("strips user info and fragment", "https://alice:secret@bkms.example.com/apps?tab=env#token=x",
+			"https://bkms.example.com/apps?tab=env"),
 		Entry("malformed", "http://[::1", urlmask.Masked),
 	)
 })

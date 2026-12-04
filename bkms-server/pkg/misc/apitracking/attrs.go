@@ -39,7 +39,6 @@ const (
 type userInfo struct {
 	username string
 	tenantID string
-	cred     auth.UserCredential
 }
 
 // Attrs 返回追踪字段，未匹配路由时为 nil；须在 c.Next() 后调用
@@ -53,7 +52,7 @@ func Attrs(c *gin.Context, names *HandlerNames) []slog.Attr {
 	user := requestUser(req.Context())
 	client := ClientCLI
 	if !isCLI {
-		client = clientType(user.cred)
+		client = clientType(req.UserAgent())
 	}
 	return []slog.Attr{
 		slog.String("event", EventName),
@@ -76,13 +75,12 @@ func Attrs(c *gin.Context, names *HandlerNames) []slog.Attr {
 	}
 }
 
-// requestUser 返回用户名、租户与凭据，认证失败时用户名与租户为空
+// requestUser 返回用户名与租户，认证失败时为空
 func requestUser(ctx context.Context) userInfo {
 	var info userInfo
 	if result, ok := auth.GetResult(ctx); ok {
 		info.username = result.RequestUser.GetID()
 		info.tenantID = result.RequestUser.GetTenantID()
-		info.cred = result.RequestUser.Credential()
 	}
 	if resolved, ok := tenant.GetTenantID(ctx); ok {
 		info.tenantID = resolved

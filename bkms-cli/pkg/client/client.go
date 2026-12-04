@@ -125,9 +125,11 @@ func bizHeaders() map[string]string {
 }
 
 // ValidateAccessToken 通过 AccessToken 获取用户名信息
+//
+// token 放在 Authorization 请求头中传递，不放在 URL 查询参数里，避免 token 进入网关、代理的访问日志。
 func (c *SvcBasedClient) ValidateAccessToken(accessToken string) (string, error) {
 	resp, err := c.authCli.R().
-		SetQueryParam("access_token", accessToken).
+		SetAuthToken(accessToken).
 		Get("/user_token/validate")
 	if err != nil {
 		return "", errors.Wrap(err, "failed to connect bkms server, please check your network")

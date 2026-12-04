@@ -18,7 +18,7 @@ bkms-cli 无自动升级，旧版本持续调用旧接口，导致接口无法�
 |---|---|
 | `event` | 固定为 `api_call`，用于过滤 |
 | `schema` | 字段版本，当前为 `1` |
-| `client` | `cli` / `web` / `token` / `unknown`，见下文 |
+| `client` | `cli` / `web` / `other`，见下文 |
 | `cli_version` | 仅 CLI，见下文 |
 | `os` / `arch` | 仅 CLI，取自 UA，v1.0.3 起 |
 | `device_id` | 仅 CLI，取自 `X-Bkms-Device-Id`，格式非法时为 `invalid` |
@@ -33,15 +33,16 @@ bkms-cli 无自动升级，旧版本持续调用旧接口，导致接口无法�
 
 ### 客户端识别
 
+只看请求头，不依赖认证结果，也不读取凭据。
+
 | 条件 | `client` | `cli_version` |
 |---|---|---|
 | UA 为 `bkms-cli/<semver>` | `cli` | `<semver>` |
 | UA 为 `bkms-cli/dev` | `cli` | `dev` |
 | UA 为 `bkms-cli/<非法版本>` | `cli` | `invalid` |
-| Bearer 认证 + UA 以 `go-resty/` 开头 | `cli` | `<1.0.3` |
-| bk_ticket / bk_token 认证 | `web` | |
-| 其他 access token 认证 | `token` | |
-| 其他 | `unknown` | |
+| UA 以 `go-resty/` 开头，且带 `Authorization: Bearer` | `cli` | `<1.0.3` |
+| UA 含 `Mozilla/`（浏览器） | `web` | |
+| 其他（脚本、服务等） | `other` | |
 
 v1.0.1、v1.0.2 未声明 UA，使用 resty 默认 UA。
 
@@ -55,7 +56,12 @@ v1.0.1、v1.0.2 未声明 UA，使用 resty 默认 UA。
 
 - 记录明文 `username`，与 CloudTrail、K8s audit 等服务端审计一致；操作审计也已记录用户名。
 - 不记录凭据请求头、请求体、响应体。
-- query 与访问日志的 `request.query`、`request.referer` 均脱敏：参数名含 `token`、`ticket`、`secret`、`password`、`passwd`、`credential`，或以 `key` 结尾时，值替换为 `***`（`pkg/common/utils/urlmask`）。
+- query 与访问日志的 `request.query`、`request.referer` 均脱敏（`pkg/common/utils/urlmask`），规则参考 sentry-go 的 `data_collection_filter.go`：
+  - 参数名（不区分大小写）包含以下任一片段时，值替换为 `***`：`auth`、`bearer`、`credential(s)`、`csrf`、`identity`、`jwt`、`key`、`passwd`、`password`、`pwd`、`saml`、`secret`、`session`、`sid`、`sso`、`token`、`xsrf`、`ticket`。采用子串匹配，宁可误伤（如 `keyword`），不漏脱敏。
+  - 参数名无法 URL 解码，或片段中含 `;` 时，无法可靠判断参数名，一律脱敏。
+  - referer 额外清除用户信息（`user:pass@`）与片段（`#...`）。
+- 脱敏只在服务端做：CLI 发出的是真实 API 请求，参数不能在发送前脱敏；服务端同时接收 Web、脚本等其他调用方的请求，不能依赖客户端。CLI 本地 debug 日志只输出 path，不输出 query。
+- `/user_token/validate` 改为从 `Authorization: Bearer` 读取 token，新版 CLI 不再把 token 放在 URL 中，避免进入网关、代理的访问日志；`access_token` 查询参数仅为兼容已发布的 CLI 保留。
 - 设备 ID 只上报 HMAC 后的值。
 
 ## CLI 改动

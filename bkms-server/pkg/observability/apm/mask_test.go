@@ -29,7 +29,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/apm/apitracking"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/apitracking"
 )
 
 var _ = Describe("HTTPLogMiddleware", func() {

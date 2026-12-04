@@ -25,8 +25,6 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 )
 
 var _ = Describe("IdentifyCLI", func() {
@@ -93,13 +91,20 @@ var _ = Describe("IdentifyCLI", func() {
 })
 
 var _ = Describe("clientType", func() {
-	DescribeTable("classifies by credential",
-		func(cred auth.UserCredential, expected string) {
-			Expect(clientType(cred)).To(Equal(expected))
+	DescribeTable(
+		"classifies by user agent",
+		func(userAgent, expected string) {
+			Expect(clientType(userAgent)).To(Equal(expected))
 		},
-		Entry("bk_token", auth.UserCredential{BkToken: "x"}, ClientWeb),
-		Entry("bk_ticket", auth.UserCredential{BkTicket: "x"}, ClientWeb),
-		Entry("access token", auth.UserCredential{AccessToken: "x"}, ClientToken),
-		Entry("empty", auth.UserCredential{}, ClientUnknown),
+		Entry(
+			"chrome",
+			"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/157.0.0.0",
+			ClientWeb,
+		),
+		Entry("firefox", "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0", ClientWeb),
+		Entry("curl", "curl/8.0", ClientOther),
+		Entry("python requests", "python-requests/2.32", ClientOther),
+		Entry("resty without bearer token", "go-resty/2.17.0 (https://github.com/go-resty/resty)", ClientOther),
+		Entry("empty", "", ClientOther),
 	)
 })
