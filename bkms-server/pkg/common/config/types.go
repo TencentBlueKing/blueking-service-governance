@@ -417,10 +417,15 @@ type HelmConfig struct {
 }
 
 // HelmRepoFetchConfig Helm 仓库拉取安全策略
+//
+// 按仓库主机名解析出的 IP 判断，优先级从高到低：
+//  1. 链路本地（如云元数据地址）、组播、未指定地址等非全局单播地址：总是拒绝，白名单也不放行
+//  2. 环回、私网地址以及 DeniedCIDRs 中的地址：主机在 AllowedInternalHosts 中时放行，否则拒绝
+//  3. 其余公网地址：放行
 type HelmRepoFetchConfig struct {
-	// AllowedInternalHosts 允许访问内网/私网地址的仓库主机名或 IP（精确匹配）
+	// AllowedInternalHosts 允许访问内网/私网地址的仓库主机名或 IP（精确匹配），优先于 DeniedCIDRs
 	AllowedInternalHosts []string
-	// DeniedCIDRs 额外禁止访问的内网网段（如 CGNAT 或集群网段）
+	// DeniedCIDRs 额外视为内网、默认拒绝的网段，用于环回与私网以外的内部网段（如 CGNAT 或集群网段）
 	DeniedCIDRs []string `validate:"dive,cidr"`
 	// InsecureSkipTLSVerifyHosts 跳过 TLS 证书校验的仓库主机名或 IP（精确匹配）
 	InsecureSkipTLSVerifyHosts []string

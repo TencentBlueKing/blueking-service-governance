@@ -302,7 +302,7 @@ func (h *Handler) GetWorkspaceImageRegistryCredential(c *gin.Context) {
 	// 记录谁获取了凭据，记录内容不能包含密码
 	go audit.AddOperationRecordAsync(
 		ctx,
-		audit.OperationTypeView,
+		audit.OperationTypeViewSecret,
 		audit.ResourceTypeWorkspace,
 		ws.ID,
 		audit.WithAttribute(audit.AttributeImageRegistry),
