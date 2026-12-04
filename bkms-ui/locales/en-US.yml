@@ -2599,7 +2599,6 @@ BSCP: BSCP
 '{0} 个集群待处理': '{0} clusters need action'
 '查看并处理各集群的 bcs-polaris-operator': 'View and handle bcs-polaris-operator on each cluster'
 '全部安装 {0}': 'Install all {0}'
-全部安装: Install all
 包含需安装、重试、可更新的集群: Includes clusters to install, retry, or update
 '已全部安装，无需重复点击': 'Already installed on all clusters. No need to click again'
 '请先为 {0} 选择 Chart 版本': 'Select a Chart version for {0} first'
@@ -2634,10 +2633,9 @@ BSCP: BSCP
 '当前没有集群绑定该接入点，删除后不影响已部署的应用。': 'No cluster is bound to this access point. Deleting it does not affect deployed applications.'
 '当前空间的容器项目下还没有集群': 'The container project of this workspace has no clusters yet'
 '接入点仍绑定着集群，暂不能删除': 'This access point still has bound clusters and cannot be deleted'
-'接入点已绑定集群，不能删除': 'This access point has bound clusters and cannot be deleted'
+'请先编辑接入点，在「绑定集群」里取消勾选以下集群：': 'Edit this access point first and deselect the following clusters under Bound clusters:'
 '绑定的集群需要安装 bcs-polaris-operator，连接这套北极星后才能注册和发现服务': 'Bound clusters need bcs-polaris-operator connected to this Polaris before services can register and be discovered'
 '绑定集群': 'Bound clusters'
-'请先编辑该接入点，在「绑定集群」里取消勾选以下集群：': 'Edit this access point first and deselect these clusters under Bound clusters:'
 '还没有绑定集群': 'No clusters bound yet'
 '添加集群': 'Add cluster'
 '没有可添加的集群': 'No clusters to add'
@@ -2656,8 +2654,6 @@ BSCP: BSCP
 '已绑定其他接入点（{0}）': 'Bound to other access points ({0})'
 '没有未绑定的集群': 'No unbound clusters'
 '集群上现有和以后新建的环境都会连到这个接入点。保存后还需要在集群上安装或更新 bcs-polaris-operator，组件连上后服务才能注册到这套北极星。': 'Existing and future environments on the cluster connect to this access point. After saving, install or update bcs-polaris-operator on the cluster; services register to this Polaris once it is connected.'
-'现有和以后新建的环境，都会连到这个接入点': 'Existing and future environments connect to this access point'
-'保存后还要安装或更新 bcs-polaris-operator，连上后服务才能注册': 'After saving, install or update bcs-polaris-operator. Services can register only after it connects'
 '搜索集群 ID、集群名称、环境': 'Search cluster ID, name, or environment'
 '集群上的环境正被北极星配置使用，不能更换接入点。请先在应用里把这些环境从北极星配置的可用环境中移除': 'Environments on this cluster are used by Polaris settings, so its access point cannot be changed. Remove these environments from the Polaris settings in the applications first'
 '全部（{0}）': 'All ({0})'

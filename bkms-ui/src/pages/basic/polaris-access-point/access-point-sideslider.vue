@@ -460,19 +460,7 @@
               theme="primary"
               @click="installPanelRef?.installAll()"
             >
-              <span class="inline-flex items-center">
-                {{ $t('全部安装') }}
-                <span
-                  class="ml-[4px] h-[16px] rounded-bkms-full px-[6px] text-[12px] leading-[16px]"
-                  :class="
-                    installPanelRef?.installAllDisabled || !(installPanelRef?.pendingCount || 0)
-                      ? 'bg-bkms-neutral-7 bkms-text-disabled'
-                      : 'bkms-bg-card bkms-text-brand'
-                  "
-                >
-                  {{ installPanelRef?.pendingCount || 0 }}
-                </span>
-              </span>
+              {{ $t('全部安装 {0}', [installPanelRef?.pendingCount || 0]) }}
             </Button>
           </span>
         </template>

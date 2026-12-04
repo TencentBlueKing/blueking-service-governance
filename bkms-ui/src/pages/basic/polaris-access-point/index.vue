@@ -598,28 +598,26 @@
       InfoBox({
         type: 'warning',
         width: 480,
-        title: t('接入点已绑定集群，不能删除'),
+        title: t('接入点仍绑定着集群，暂不能删除'),
         content: h('div', { class: 'text-[12px] leading-[20px] bkms-text-body' }, [
-          h('div', { class: 'mb-[12px]' }, t('请先编辑该接入点，在「绑定集群」里取消勾选以下集群：')),
+          h('div', { class: 'mb-[12px]' }, t('请先编辑接入点，在「绑定集群」里取消勾选以下集群：')),
           h(
             'div',
-            { class: 'rounded-bkms-base border border-solid border-bkms-line-light' },
+            { class: 'rounded-bkms-base border border-solid border-bkms-line-light overflow-y-auto max-h-[180px]' },
             row.boundClusters.map((cluster, index) =>
               h(
                 'div',
                 {
                   class: [
-                    'flex min-h-[36px] items-center px-[16px] py-[6px]',
+                    'flex min-h-[36px] items-center gap-[8px] px-[16px] py-[6px] rounded-bkms-base',
                     index % 2 ? 'bkms-bg-head' : 'bkms-bg-card',
                   ],
                 },
                 [
-                  h('div', { class: 'min-w-0 leading-[18px]' }, [
-                    h('div', { class: 'truncate' }, cluster.clusterID),
-                    cluster.clusterName
-                      ? h('div', { class: 'truncate bkms-text-secondary' }, cluster.clusterName)
-                      : null,
-                  ]),
+                  h('span', { class: 'min-w-0 truncate' }, cluster.clusterID),
+                  cluster.clusterName
+                    ? h('span', { class: 'min-w-0 truncate bkms-text-secondary' }, cluster.clusterName)
+                    : null,
                 ],
               ),
             ),
