@@ -303,3 +303,58 @@ var _ = Describe("APIHandler.CreateToken", func() {
 		})
 	})
 })
+
+var _ = Describe("APIHandler.ValidateToken", func() {
+	var tokenClient *usertoken.MockTokenClient
+
+	BeforeEach(func() {
+		gin.SetMode(gin.TestMode)
+		tokenClient = usertoken.NewMockTokenClient(GinkgoT())
+	})
+
+	doRequest := func(target, authorization string) *httptest.ResponseRecorder {
+		r := gin.New()
+		r.GET("/user_token/validate", NewHandler(Config{}, tokenClient).ValidateToken)
+
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		if authorization != "" {
+			req.Header.Set("Authorization", authorization)
+		}
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w
+	}
+
+	It("reads the token from the bearer authorization header", func() {
+		tokenClient.EXPECT().GetUserInfo(mock.Anything, "header-token").Return("alice", nil)
+
+		w := doRequest("/user_token/validate", "Bearer header-token")
+
+		Expect(w.Code).To(Equal(http.StatusOK))
+		Expect(w.Body.String()).To(MatchJSON(`{"username":"alice"}`))
+	})
+
+	It("falls back to the access_token query parameter for released clients", func() {
+		tokenClient.EXPECT().GetUserInfo(mock.Anything, "query-token").Return("alice", nil)
+
+		w := doRequest("/user_token/validate?access_token=query-token", "")
+
+		Expect(w.Code).To(Equal(http.StatusOK))
+		Expect(w.Body.String()).To(MatchJSON(`{"username":"alice"}`))
+	})
+
+	It("prefers the header when both the header and the query parameter are present", func() {
+		tokenClient.EXPECT().GetUserInfo(mock.Anything, "header-token").Return("alice", nil)
+
+		w := doRequest("/user_token/validate?access_token=query-token", "Bearer header-token")
+
+		Expect(w.Code).To(Equal(http.StatusOK))
+	})
+
+	It("rejects the request when no token is provided", func() {
+		w := doRequest("/user_token/validate", "Basic dXNlcjpwYXNz")
+
+		Expect(w.Code).To(Equal(http.StatusBadRequest))
+		Expect(w.Body.String()).To(ContainSubstring("access_token is required."))
+	})
+})

@@ -163,7 +163,7 @@ func authenticate(
 	}
 
 	userCredential := authBackend.GetUserCredential(request)
-	accessToken := getAccessToken(request)
+	accessToken := BearerToken(request)
 
 	ctx, cancel := context.WithTimeout(ctx, authTimeout)
 	defer cancel()
@@ -247,8 +247,8 @@ func injectResult(ctx context.Context, result Result) context.Context {
 	return ctx
 }
 
-// getAccessToken 获取 Authorization 请求头中的 Bearer access token。
-func getAccessToken(request *http.Request) string {
+// BearerToken 获取 Authorization 请求头中的 Bearer access token，不存在时返回空字符串。
+func BearerToken(request *http.Request) string {
 	parts := strings.Fields(request.Header.Get("Authorization"))
 	if len(parts) != 2 || parts[0] != "Bearer" {
 		return ""
