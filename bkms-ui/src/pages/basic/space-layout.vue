@@ -36,15 +36,14 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, onMounted, ref, watch } from 'vue';
+  import { computed, ref, watch } from 'vue';
 
   import { useRouter } from 'vue-router';
   import { getBasicMenuList } from '~/composables/use-router-menu';
-  import { NavigationItem } from '~/config/navigation/types';
 
   const router = useRouter();
 
-  const menuList = ref<NavigationItem[]>([]);
+  const menuList = computed(getBasicMenuList);
   const activeKey = ref<string>(
     (Array.isArray(router.currentRoute.value.params.menuName)
       ? router.currentRoute.value.params.menuName[0]
@@ -70,10 +69,6 @@
         menuName: key as string,
       },
     });
-  });
-
-  onMounted(() => {
-    menuList.value = getBasicMenuList();
   });
 </script>
 

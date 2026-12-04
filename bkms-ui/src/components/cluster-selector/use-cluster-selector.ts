@@ -44,6 +44,45 @@ type CompatibleClusterOutput = ClusterOutput & {
   clusterName?: string;
 };
 
+type LoadClusters = (id: string) => Promise<CompatibleClusterOutput[]>;
+
+const loadProjectClusters: LoadClusters = projectID =>
+  ApiServerService.ListClustersByProject({ projectID }, { validateCode: false });
+
+export function groupClusterOptions(items: ClusterSelectorItem[], t: (key: string) => string, keyword = '') {
+  const groups: Record<ClusterGroupType, ClusterSelectorGroup> = {
+    virtual: { type: 'virtual', title: 'vCluster', list: [] },
+    managed: { type: 'managed', title: t('托管集群'), list: [] },
+    independent: { type: 'independent', title: t('自建集群'), list: [] },
+    shared: { type: 'shared', title: t('共享集群'), list: [] },
+  };
+  const searchKey = keyword.toLocaleLowerCase();
+
+  for (const item of items) {
+    if (!item.id.toLocaleLowerCase().includes(searchKey) && !item.name.toLocaleLowerCase().includes(searchKey))
+      continue;
+
+    if (item.type === 'virtual') {
+      groups.virtual.list.push(item);
+    } else if (item.isShared) {
+      groups.shared.list.push(item);
+    } else {
+      groups.independent.list.push(item);
+    }
+  }
+
+  return Object.values(groups).filter(group => group.list.length);
+}
+
+export function toClusterSelectorItem(item: CompatibleClusterOutput): ClusterSelectorItem {
+  return {
+    ...item,
+    id: item.id || item.clusterID || '',
+    name: item.name || item.clusterName || item.id || item.clusterID || '',
+    type: item.type as ClusterGroupType | undefined,
+  };
+}
+
 export default function useClusterSelector(
   // emits: any,
   projectId: string,
@@ -66,56 +105,7 @@ export default function useClusterSelector(
     }
   };
   // 集群分类数据
-  const clusterListByType = computed(() =>
-    clusterList.value
-      .filter(item => {
-        const clusterID = item.id.toLocaleLowerCase();
-        const clusterName = item.name.toLocaleLowerCase();
-        const searchKey = keyword.value?.toLocaleLowerCase();
-        return clusterID?.includes(searchKey) || clusterName?.includes(searchKey);
-      })
-      .reduce<ClusterSelectorGroup[]>(
-        (list, item) => {
-          if (item.type === 'virtual') {
-            const data = list.find(item => item.type === 'virtual');
-            // 虚拟集群属于共享集群中的一种
-            data?.list.push(item);
-          } else if (item?.isShared) {
-            // 共享集群
-            const data = list.find(item => item.type === 'shared');
-            data?.list.push(item);
-          } else {
-            // 独立集群
-            const data = list.find(item => item.type === 'independent');
-            data?.list.push(item);
-          }
-          return list;
-        },
-        [
-          {
-            type: 'virtual',
-            list: [],
-            title: 'vCluster',
-          },
-          {
-            type: 'managed',
-            list: [],
-            title: t('托管集群'),
-          },
-          {
-            type: 'independent',
-            list: [],
-            title: t('自建集群'),
-          },
-          {
-            type: 'shared',
-            list: [],
-            title: t('共享集群'),
-          },
-        ],
-      )
-      .filter(item => !!item.list.length),
-  );
+  const clusterListByType = computed(() => groupClusterOptions(clusterList.value, t, keyword.value));
   // 当前场景的集群分类数据
   const clusterData = computed<ClusterSelectorGroup[]>(() => {
     if (Array.isArray(clusterType)) {
@@ -127,18 +117,11 @@ export default function useClusterSelector(
   });
   const isClusterDataEmpty = computed(() => clusterData.value.every(item => !item.list.length));
 
-  async function getClusterList(projectId: string) {
-    if (!projectId) return;
+  async function getClusterList(id: string, loadClusters = loadProjectClusters) {
+    if (!id) return;
     loading.value = true;
-    const res = await ApiServerService.ListClustersByProject({ projectID: projectId }, { validateCode: false }).catch(
-      () => [],
-    );
-    clusterList.value = (res || []).map((item: CompatibleClusterOutput) => ({
-      ...item,
-      id: item.id || item.clusterID || '',
-      name: item.name || item.clusterName || item.id || item.clusterID || '',
-      type: item.type as ClusterGroupType | undefined,
-    }));
+    const res = await loadClusters(id).catch(() => []);
+    clusterList.value = (res || []).map(toClusterSelectorItem);
     loading.value = false;
   }
 
