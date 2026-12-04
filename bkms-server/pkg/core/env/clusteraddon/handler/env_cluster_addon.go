@@ -99,7 +99,7 @@ func (h *Handler) respondAddonList(c *gin.Context, target clusteraddon.ClusterTa
 		return
 	}
 
-	repoIndex, repoErr := clusteraddon.FetchRepoIndex()
+	repoIndex, repoErr := clusteraddon.FetchRepoIndex(ctx)
 	if repoErr != nil {
 		bkerrs.AbortWithErr(c, bkerrs.Wrap(repoErr, bkerrs.ErrCodeInternalServerError, "fetch helm repo index"))
 		return

@@ -398,6 +398,15 @@ svcConf:
     toolchainBaseURL: ""
     # 内置蓝盾制品库 Helm 仓库地址模板，用于生成 HelmRepo 供 Helm SDK 下载 Chart（需拼接具体项目 ID）
     builtinRepoURLTmpl: ""
+    # Helm 仓库拉取安全策略
+    repoFetch:
+      # 允许访问内网/私网地址的仓库主机名或 IP（精确匹配），优先于 deniedCIDRs；
+      # 链路本地（如云元数据地址）、组播等地址即使在白名单中也会拒绝
+      allowedInternalHosts: []
+      # 额外视为内网、默认拒绝的网段，用于环回与私网以外的内部网段（如 CGNAT 或集群网段）
+      deniedCIDRs: []
+      # 跳过 TLS 证书校验的仓库主机名或 IP（精确匹配）
+      insecureSkipTLSVerifyHosts: []
   # 镜像构建相关配置
   imageBuild:
     # 镜像构建工具链下载基础 URL（流水线中使用，需拼接具体工具名称）

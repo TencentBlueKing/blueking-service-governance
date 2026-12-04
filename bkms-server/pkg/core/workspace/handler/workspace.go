@@ -33,6 +33,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/cmdb"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
@@ -50,6 +51,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor"
+	platmgtadmin "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
@@ -259,7 +261,60 @@ func (h *Handler) GetWorkspace(c *gin.Context) {
 	}
 
 	ginutils.OK(c, serializer.GetWorkspaceOutput{
-		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry),
+		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry, h.canEditWorkspace(ctx, ws.ID)),
+	})
+}
+
+// GetWorkspaceImageRegistryCredential 获取工作空间镜像仓库凭据。
+//
+//	@ID			GetWorkspaceImageRegistryCredential
+//	@Summary	获取工作空间镜像仓库凭据（含密码），需要空间编辑权限
+//	@Tags		workspace
+//	@Produce	json
+//	@Security	BkUserInfo
+//	@Security	BkUserCredential
+//	@Param		workspaceID	path		string	true	"工作空间 ID"
+//	@Success	200			{object}	serializer.GetWorkspaceImageRegistryCredentialOutput
+//	@Failure	400			{object}	bkerrs.GinErrorOutput
+//	@Router		/workspaces/{workspaceID}/image-registry/credential [get]
+func (h *Handler) GetWorkspaceImageRegistryCredential(c *gin.Context) {
+	var uriInput serializer.WorkspaceURIInput
+	if err := ginutils.BindURI(c, &uriInput); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	ws, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	imageRegistry, err := store.Of(h.registry.DB, bkmsreg.ImageRegistryMeta).Get(
+		ctx, bkmsreg.ByWorkspaceAndType(ws.ID, ws.ImageRegistryType),
+	)
+	if err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "get image registry of workspace %s", ws.ID))
+		return
+	}
+
+	// 记录谁获取了凭据，记录内容不能包含密码
+	go audit.AddOperationRecordAsync(
+		ctx,
+		audit.OperationTypeViewSecret,
+		audit.ResourceTypeWorkspace,
+		ws.ID,
+		audit.WithAttribute(audit.AttributeImageRegistry),
+		audit.WithWorkspaceID(ws.ID),
+	)
+
+	ginutils.OK(c, serializer.GetWorkspaceImageRegistryCredentialOutput{
+		Data: &serializer.ImageRegistryCredentialOutputObj{
+			Registry: imageRegistry.Registry,
+			Username: imageRegistry.Username,
+			Password: imageRegistry.Password,
+		},
 	})
 }
 
@@ -542,6 +597,12 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 		return
 	}
 
+	// 必须在创建外部资源与授予空间管理员之前完成鉴权
+	if err := h.validateWorkspaceCreatable(ctx); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
 	// 先确认 ID 可用：EnsureBkSystems 与 InitWorkspaceUser 会按 ID 创建/复用外部资源和权限，
 	// 等到写库撞唯一索引时副作用已经落到已存在的工作空间上
 	if err := workspace.EnsureIDAvailable(ctx, h.workspaces(), input.ID); err != nil {
@@ -652,7 +713,7 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 	)
 
 	ginutils.JSON(c, http.StatusOK, serializer.CreateWorkspaceOutput{
-		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry),
+		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry, h.canEditWorkspace(ctx, ws.ID)),
 	})
 }
 
@@ -987,6 +1048,28 @@ func (h *Handler) DeleteWorkspace(c *gin.Context) {
 	)
 
 	ginutils.OK(c, serializer.EmptyOutput{})
+}
+
+// canEditWorkspace 当前用户是否有空间编辑权限
+// 只用于前端决定是否开放查看凭据等操作，鉴权失败按无权限处理
+func (h *Handler) canEditWorkspace(ctx context.Context, workspaceID string) bool {
+	return perm.NewManager().HasEditWorkspacePerm(ctx, workspaceID) == nil
+}
+
+// validateWorkspaceCreatable checks whether the current user can create workspaces:
+// platform administrators always can, other users need the create permission granted in IAM.
+func (h *Handler) validateWorkspaceCreatable(ctx context.Context) error {
+	isPlatAdmin, err := platmgtadmin.NewService(h.registry.DB).IsAdmin(ctx, auth.MustGetUser(ctx).ID)
+	if err != nil {
+		return errors.Wrap(err, "check platform administrator permission")
+	}
+	if isPlatAdmin {
+		return nil
+	}
+	if err = perm.NewManager().HasCreateWorkspacePerm(ctx); err != nil {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, i18n.Msg("no permission to create workspaces"))
+	}
+	return nil
 }
 
 // hasActiveDeploymentsInWorkspace checks whether any app in the workspace has

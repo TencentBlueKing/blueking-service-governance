@@ -21,19 +21,17 @@ package repo
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"sort"
 	"unicode/utf8"
 
 	"github.com/pkg/errors"
-	"helm.sh/helm/v3/pkg/action"
-	"helm.sh/helm/v3/pkg/cli"
-	"helm.sh/helm/v3/pkg/getter"
-	"helm.sh/helm/v3/pkg/repo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/file"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm"
 )
 
 // chartFileMaxSize 单个文本文件最大读取字节数（超过则置 Content 为空，仅返回元信息）
@@ -83,47 +81,28 @@ func NewReader(config *bkmsapp.HelmRepoConfig) *Reader {
 }
 
 // withExtractedChart 下载并解压指定版本的 Chart 到临时目录，回调中可访问 chartDir，函数返回时自动清理
-func (r *Reader) withExtractedChart(version Version, fn func(chartDir string) error) error {
+func (r *Reader) withExtractedChart(ctx context.Context, version Version, fn func(chartDir string) error) error {
 	root, err := os.MkdirTemp("", "repo-src-helm-*")
 	if err != nil {
 		return errors.Wrap(err, "creating temp dir")
 	}
 	defer os.RemoveAll(root)
 
-	// 通过 Helm SDK 查找 Chart 在仓库中的下载地址（带认证，支持跳过 TLS 校验）
-	chartURL, err := repo.FindChartInAuthAndTLSRepoURL(
-		r.config.RepoURL, r.config.Username, r.config.Password,
-		r.config.ChartName, version.Name, "", "", "", true,
-		getter.All(&cli.EnvSettings{}),
+	chartDir, err := helm.PullChart(
+		ctx, root, r.config.RepoURL, r.config.Username, r.config.Password, r.config.ChartName, version.Name,
 	)
 	if err != nil {
-		return errors.Wrap(err, "finding chart in repo")
-	}
-
-	// 使用 Helm SDK 的 Pull action 下载并解压 Chart
-	pull := action.NewPullWithOpts(action.WithConfig(&action.Configuration{}))
-	pull.Settings = &cli.EnvSettings{}
-	pull.DestDir = root
-	pull.Version = version.Name
-	pull.Username = r.config.Username
-	pull.Password = r.config.Password
-	pull.Untar = true
-	pull.UntarDir = root
-
-	if _, err = pull.Run(chartURL); err != nil {
 		return errors.Wrap(err, "pulling chart")
 	}
-
-	chartDir := filepath.Join(root, r.config.ChartName)
 	return fn(chartDir)
 }
 
 // ReadFile reads the file from the helm chart repository
 // - version: the version of the repository
 // - name: the name of the file to read
-func (r *Reader) ReadFile(version Version, name string) ([]byte, error) {
+func (r *Reader) ReadFile(ctx context.Context, version Version, name string) ([]byte, error) {
 	var content []byte
-	err := r.withExtractedChart(version, func(chartDir string) error {
+	err := r.withExtractedChart(ctx, version, func(chartDir string) error {
 		// Chart 文件已下载并解压到临时目录，安全读取目标文件（防止路径穿越）
 		c, rerr := file.SafeReadFile(chartDir, name)
 		if rerr != nil {
@@ -143,9 +122,9 @@ func (r *Reader) ReadFile(version Version, name string) ([]byte, error) {
 
 // ReadChartTree 下载并解压指定 Chart 版本，返回该 Chart 根目录及其全部子文件构成的树形结构
 // 文本文件且大小未超过 chartFileMaxSize 时会一并填充 Content；二进制或超大文件仅返回元信息
-func (r *Reader) ReadChartTree(version Version) (*FileNode, error) {
+func (r *Reader) ReadChartTree(ctx context.Context, version Version) (*FileNode, error) {
 	var root *FileNode
-	err := r.withExtractedChart(version, func(chartDir string) error {
+	err := r.withExtractedChart(ctx, version, func(chartDir string) error {
 		node, berr := buildChartFileNode(chartDir, "", filepath.Base(chartDir))
 		if berr != nil {
 			return berr
@@ -230,8 +209,8 @@ func isBinary(data []byte) bool {
 //
 // 内部委托给 FetchIndex + Index.ListChartEntries，
 // 再将 []ChartEntry 映射为 []Version，以便与 ListPaginatedChartEntries 共用同一套 index.yaml 下载+解析实现。
-func (r *Reader) ListVersions() ([]Version, error) {
-	repoIndex, err := FetchIndex(r.config)
+func (r *Reader) ListVersions(ctx context.Context) ([]Version, error) {
+	repoIndex, err := FetchIndex(ctx, r.config)
 	if err != nil {
 		return nil, errors.Wrap(err, "fetching helm repo index")
 	}

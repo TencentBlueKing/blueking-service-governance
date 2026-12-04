@@ -20,15 +20,21 @@
 package handler
 
 import (
-	"errors"
+	"context"
+	"slices"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
+	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
+	platmgtadmin "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -50,6 +56,40 @@ func (h *Handler) componentDefs() *component.ComponentDefStore {
 
 func (h *Handler) instanceCounts() *component.InstanceCountStore {
 	return store.Of(h.registry.DB, component.InstanceCountMeta)
+}
+
+// validateCompDefWritable 校验当前用户能否写入组件定义（修改时同时传入修改前、后两份）：
+// 平台管理员不受限；其他用户只能写 workspace 生效范围且指定了管理空间的定义，
+// 并且需要对其中每个可用空间与管理空间都有编辑权限。
+func (h *Handler) validateCompDefWritable(ctx context.Context, defs ...*component.ComponentDef) error {
+	isPlatAdmin, err := platmgtadmin.NewService(h.registry.DB).IsAdmin(ctx, auth.MustGetUser(ctx).ID)
+	if err != nil {
+		return errors.Wrap(err, "check platform administrator permission")
+	}
+	if isPlatAdmin {
+		return nil
+	}
+
+	permMgr := perm.NewManager()
+	for _, def := range defs {
+		if def.ScopeType != component.ScopeTypeWorkspace {
+			return bkerrs.New(
+				bkerrs.ErrCodeNoPermission,
+				i18n.Msg("only platform administrators can create or modify global component definitions"),
+			)
+		}
+		if len(def.ManagedByWorkspaceIDs) == 0 {
+			return bkerrs.New(
+				bkerrs.ErrCodeInvalidRequest, i18n.Msg("workspaces managing the component definition are required"),
+			)
+		}
+		for _, wsID := range lo.Uniq(append(slices.Clone(def.ScopeWorkspaceIDs), def.ManagedByWorkspaceIDs...)) {
+			if err = permMgr.HasEditWorkspacePerm(ctx, wsID); err != nil {
+				return bkerrs.WrapIAMNoPermission(err, wsID, "check workspace perm")
+			}
+		}
+	}
+	return nil
 }
 
 // ListComponentDefs 获取组件定义列表。
@@ -120,6 +160,11 @@ func (h *Handler) CreateComponentDef(c *gin.Context) {
 	compDef := input.ToModel(auth.MustGetUser(c.Request.Context()).ID)
 
 	ctx := c.Request.Context()
+	if err := h.validateCompDefWritable(ctx, compDef); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
 	defs := h.componentDefs()
 	alreadyExists := bkerrs.Errorf(
 		bkerrs.ErrCodeAlreadyExists, "component def(%s:%s) already exists", compDef.Name, compDef.Version,
@@ -205,6 +250,11 @@ func (h *Handler) PatchComponentDef(c *gin.Context) {
 
 	oldCompDef := *existingCompDef
 	nextCompDef := input.ToModel(existingCompDef, auth.MustGetUser(ctx).ID)
+	// 修改前后都要有权限，避免改动全局定义，或把定义扩到全局、无权限的空间
+	if err = h.validateCompDefWritable(ctx, &oldCompDef, nextCompDef); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 	// Patch binding 只能校验本次传入的增量字段，无法校验与存量数据合并后的跨字段约束。
 	// 因此需要在 ToModel 合并后校验完整模型，例如 patchers 和 specs 不能同时为空。
 	if err = component.ValidateComponentDef(nextCompDef); err != nil {
@@ -267,6 +317,10 @@ func (h *Handler) DeleteComponentDef(c *gin.Context) {
 			"builtin component def(%s) cannot be deleted",
 			uriInput.CompDefName,
 		))
+		return
+	}
+	if err = h.validateCompDefWritable(ctx, existingCompDef); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 	counts := h.instanceCounts()

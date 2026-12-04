@@ -45,10 +45,10 @@ type HelmSourceInput struct {
 
 // HelmRepoConfigInput is the Helm repo config input.
 type HelmRepoConfigInput struct {
-	// 仓库地址
-	RepoURL string `json:"repoURL" binding:"required,url"`
+	// 仓库地址，仅支持 http / https
+	RepoURL string `json:"repoURL" binding:"required,http_url"`
 	// Chart 名称
-	ChartName string `json:"chartName" binding:"required"`
+	ChartName string `json:"chartName" binding:"required,helm_chart_name"`
 	// 用户名（可选）
 	Username *string `json:"username"`
 	// 密码（可选）
@@ -62,7 +62,7 @@ type BCSRepoConfigInput struct {
 	// 仓库名称
 	RepoName string `json:"repoName" binding:"required"`
 	// Chart 名称
-	ChartName string `json:"chartName" binding:"required"`
+	ChartName string `json:"chartName" binding:"required,helm_chart_name"`
 }
 
 // HelmGitRepoConfigInput is the Helm Git repo config input.

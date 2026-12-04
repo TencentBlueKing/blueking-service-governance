@@ -25,6 +25,15 @@ tests {
     expect(res.body.data.description).to.equal("updated description")
     expect(res.body.data.imageRegistry.username).to.equal("testuser")
   });
+
+  test("should not expose image registry password", () => {
+    expect(res.body.data.imageRegistry).to.not.have.property('password');
+  });
+
+  test("should tell whether current user can view the credential", () => {
+    // 测试环境的权限管理器放行所有权限
+    expect(res.body.data.imageRegistry.credentialViewable).to.equal(true);
+  });
 }
 
 settings {

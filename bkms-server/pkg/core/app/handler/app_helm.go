@@ -26,10 +26,12 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
@@ -83,6 +85,10 @@ func (h *Handler) UpdateHelmSpec(c *gin.Context) {
 		existingHelmRepo = app.HelmSpec.HelmSource.HelmRepoConfig
 	}
 	if helmSource.HelmRepoConfig != nil && input.HelmSpec.HelmSource.HelmRepoConfig != nil {
+		if err = helm.ValidateRepoURL(helmSource.HelmRepoConfig.RepoURL); err != nil {
+			bkerrs.AbortInvalidArg(c, err, i18n.Msg("helm repository address is not allowed"))
+			return
+		}
 		if err = helmSource.HelmRepoConfig.SetUserPass(
 			existingHelmRepo,
 			input.HelmSpec.HelmSource.HelmRepoConfig.Username,

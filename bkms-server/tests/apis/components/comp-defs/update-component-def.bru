@@ -62,6 +62,12 @@ assert {
   res.body: isJson
 }
 
+script:pre-request {
+  // 只有平台管理员能修改全局生效范围的组件定义
+  const {userInfo} = require("./helpers/tenancy");
+  req.setHeader("X-Bk-Authed-User-Info", userInfo(bru.getVar("platAdminSeedUser")));
+}
+
 tests {
   test("should update component definition successfully", () => {
     console.log(res.body)

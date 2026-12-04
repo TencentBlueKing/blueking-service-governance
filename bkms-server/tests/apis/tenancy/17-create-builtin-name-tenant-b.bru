@@ -35,8 +35,9 @@ body:json {
     "specs": [
       "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: \"{{ .name }}-config\"\ndata:\n  serviceName: \"{{ .serviceName }}\""
     ],
-    "scopeType": "global",
-    "scopeWorkspaceIDs": []
+    "scopeType": "workspace",
+    "scopeWorkspaceIDs": ["{{tenancyWorkspaceIDB}}"],
+    "managedByWorkspaceIDs": ["{{tenancyWorkspaceIDB}}"]
   }
 }
 

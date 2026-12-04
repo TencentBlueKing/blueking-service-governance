@@ -547,3 +547,27 @@ msgstr "集群 Token 格式不合法"
 #: pkg/core/workspace/cluster/store.go
 msgid "workspace cluster not found"
 msgstr "集群未接入该工作空间"
+
+#: pkg/infras/helm/apierrs/apierrs.go
+msgid "chart or chart version not found in the helm repository"
+msgstr "Helm 仓库中不存在指定的 Chart 或版本"
+
+#: pkg/server/ginutils/csrf.go
+msgid "cross-origin write requests are not allowed"
+msgstr "不允许跨站发起写请求"
+
+#: pkg/core/app/handler/app.go
+msgid "helm repository address is not allowed"
+msgstr "不允许使用该 Helm 仓库地址"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "no permission to create workspaces"
+msgstr "没有创建工作空间的权限"
+
+#: pkg/extension/component/handler/component_def.go
+msgid "only platform administrators can create or modify global component definitions"
+msgstr "只有平台管理员可以创建或修改全局生效的组件定义"
+
+#: pkg/extension/component/handler/component_def.go
+msgid "workspaces managing the component definition are required"
+msgstr "需要指定管理该组件定义的工作空间"

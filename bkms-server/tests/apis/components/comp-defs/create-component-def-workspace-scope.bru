@@ -36,7 +36,8 @@ body:json {
       "apiVersion: v1\nkind: PersistentVolumeClaim\nmetadata:\n  name: \"{{ .name }}-pvc\"\nspec:\n  storageClassName: \"{{ .storageType }}\"\n  accessModes:\n    - ReadWriteOnce\n  resources:\n    requests:\n      storage: \"{{ .capacity }}Gi\""
     ],
     "scopeType": "workspace",
-    "scopeWorkspaceIDs": ["{{workspaceID}}"]
+    "scopeWorkspaceIDs": ["{{workspaceID}}"],
+    "managedByWorkspaceIDs": ["{{workspaceID}}"]
   }
 }
 

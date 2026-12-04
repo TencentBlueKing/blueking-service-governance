@@ -48,13 +48,20 @@ body:json {
       "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: \"{{ .name }}-config\"\ndata:\n  instanceKey: \"{{ .instanceKey }}\"\n  serviceName: \"{{ .serviceName }}\"\n  servicePort: \"{{ .servicePort }}\"\n  enabled: \"{{ .enabled }}\""
     ],
     "scopeType": "global",
-    "scopeWorkspaceIDs": []
+    "scopeWorkspaceIDs": [],
+    "managedByWorkspaceIDs": ["{{workspaceID}}"]
   }
 }
 
 assert {
   res.status: eq 200
   res.body: isJson
+}
+
+script:pre-request {
+  // 只有平台管理员能创建全局生效范围的组件定义
+  const {userInfo} = require("./helpers/tenancy");
+  req.setHeader("X-Bk-Authed-User-Info", userInfo(bru.getVar("platAdminSeedUser")));
 }
 
 script:post-response {

@@ -123,13 +123,14 @@ type ImageRegistryInput struct {
 }
 
 // ImageRegistryOutputObj is the JSON representation of image registry info.
+// 不含密码，密码通过 GetWorkspaceImageRegistryCredential 单独获取。
 type ImageRegistryOutputObj struct {
 	// 镜像仓库地址
 	Registry string `json:"registry"`
 	// 镜像仓库用户名
 	Username string `json:"username"`
-	// 镜像仓库密码
-	Password string `json:"password"`
+	// 当前用户能否查看凭据（需要空间编辑权限）
+	CredentialViewable bool `json:"credentialViewable"`
 }
 
 // WorkspaceInfoOutputObj is the JSON representation of workspace brief info.
@@ -200,12 +201,12 @@ type WorkspaceDetailOutputObj struct {
 func (o *WorkspaceDetailOutputObj) FromModel(
 	ws workspace.Workspace,
 	imageRegistry *bkmsreg.ImageRegistry,
+	credentialViewable bool,
 ) *WorkspaceDetailOutputObj {
-	irOutput := &ImageRegistryOutputObj{}
+	irOutput := &ImageRegistryOutputObj{CredentialViewable: credentialViewable}
 	if imageRegistry != nil {
 		irOutput.Registry = imageRegistry.Registry
 		irOutput.Username = imageRegistry.Username
-		irOutput.Password = imageRegistry.Password
 	}
 	*o = WorkspaceDetailOutputObj{
 		ID:                ws.ID,
@@ -328,6 +329,25 @@ type AppDeployedEnvOutputObj struct {
 // GetWorkspaceOutput is the JSON response for GetWorkspace.
 type GetWorkspaceOutput struct {
 	Data *WorkspaceDetailOutputObj `json:"data"`
+}
+
+// -----------------------------------------------------------------------------
+// GetWorkspaceImageRegistryCredential
+// -----------------------------------------------------------------------------
+
+// ImageRegistryCredentialOutputObj is the JSON representation of image registry credential.
+type ImageRegistryCredentialOutputObj struct {
+	// 镜像仓库地址
+	Registry string `json:"registry"`
+	// 镜像仓库用户名
+	Username string `json:"username"`
+	// 镜像仓库密码
+	Password string `json:"password"`
+}
+
+// GetWorkspaceImageRegistryCredentialOutput is the JSON response for GetWorkspaceImageRegistryCredential.
+type GetWorkspaceImageRegistryCredentialOutput struct {
+	Data *ImageRegistryCredentialOutputObj `json:"data"`
 }
 
 // -----------------------------------------------------------------------------
