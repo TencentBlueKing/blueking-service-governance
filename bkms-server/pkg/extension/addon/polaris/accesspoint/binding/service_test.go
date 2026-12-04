@@ -95,7 +95,7 @@ var _ = Describe("Service", func() {
 	}
 
 	BeforeEach(func() {
-		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "ws-admin"})
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("ws-admin"))
 		diApp := fxtest.New(GinkgoT(), binding.FxModule, env.FxModule, fx.Populate(&svc, &envSvc))
 		diApp.RequireStart()
 		DeferCleanup(diApp.RequireStop)

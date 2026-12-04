@@ -1,0 +1,31 @@
+docs {
+  测的是：服务端完全按凭据所属用户决定请求租户，忽略客户端传入的 X-Bk-Tenant-Id 请求头。
+  租户 B 的用户即使伪造租户 A 的 X-Bk-Tenant-Id 请求头访问租户 A 的工作空间，仍按租户 B 隔离，返回 404。
+}
+
+meta {
+  name: 03-ignore-foreign-tenant-header
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{serviceURL}}/workspaces/{{tenancyWorkspaceID}}
+  body: none
+  auth: inherit
+}
+
+script:pre-request {
+  const {actAs} = require("./helpers/tenancy");
+  actAs(req, "B");
+  req.setHeader("X-Bk-Tenant-Id", bru.getVar("tenancyTenantA"));
+}
+
+assert {
+  res.status: eq 404
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

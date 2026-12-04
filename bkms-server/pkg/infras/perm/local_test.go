@@ -192,7 +192,7 @@ func (f *fakeIAMServicer) EnvActionIsAllowed(
 // ctxWithUser returns a context that carries the given username, mimicking
 // the auth middleware that injects auth.User into the request context.
 func ctxWithUser(username string) context.Context {
-	return context.WithValue(context.Background(), ctxkey.AuthUser, auth.User{ID: username})
+	return context.WithValue(context.Background(), ctxkey.AuthUser, auth.NewUserByID(username))
 }
 
 var _ = Describe("LocalManager", func() {

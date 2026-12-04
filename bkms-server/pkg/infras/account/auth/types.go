@@ -18,7 +18,15 @@
 
 package auth
 
-import "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
+import (
+	"encoding/json"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/userprofile"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
+)
 
 const (
 	// BKAuthKey for http header or trpc metadata
@@ -30,42 +38,110 @@ const (
 	CredKeyAccessToken = "access_token"
 )
 
-// RequestUser 表示请求上下文中的用户身份。
+// RequestUser 表示请求上下文中的用户身份（已认证的 User 或未认证的 AnonymousUser）。
 type RequestUser interface {
 	GetID() string
-	GetTenantID() string
-	GetTimeZone() string
+	GetProfile() userprofile.Profile
 	Credential() UserCredential
 	IsAuthenticated() bool
 }
 
-// User 为完成认证的用户信息。
+// User 为完成认证的请求用户对象，组合可用状态的用户资料（Profile）与本次请求的认证凭据（Cred）。
 type User struct {
-	// ID 是用户 ID。
-	ID string `json:"id"`
-	// TenantID 是认证上游返回的登录态所属租户，部分认证路径可能为空。
-	TenantID string `json:"tenantId,omitempty"`
-	// TimeZone 是认证上游返回的用户时区（IANA 时区名），部分认证路径可能为空。
-	TimeZone string `json:"timeZone,omitempty"`
+	// ID 是用户唯一标识（与 Profile.Username 一致）。
+	// 作为兼容特例保留导出字段，避免全仓存量调用点大规模改动；其余用户资料属性统一通过 Profile 访问。
+	ID string
 
-	// Cred 是用户认证凭据。
-	Cred UserCredential `json:"credential,omitempty"`
+	// Profile 是当前用户的资料；经认证链路写入请求上下文时始终处于已持久化且 TenantID 有效的可用状态。
+	Profile userprofile.Profile
+
+	// Cred 是本次请求携带的用户认证凭据。
+	Cred UserCredential
 }
 
-// GetID 返回用户 ID。
+// NewUser 根据用户资料与请求认证凭据构造 User，保持 ID 与 Profile.Username 一致。
+func NewUser(profile userprofile.Profile, cred UserCredential) User {
+	return User{
+		ID:      profile.Username,
+		Profile: profile,
+		Cred:    cred,
+	}
+}
+
+// NewUserByID 根据用户名（及至多一个可选凭据）构造 User，供单测或命令行工具等不经 HTTP 认证链路的场景使用；
+// 传入超过一个凭据时直接 panic。
+func NewUserByID(id string, cred ...UserCredential) User {
+	if len(cred) > 1 {
+		panic("auth: NewUserByID accepts at most one UserCredential")
+	}
+	var c UserCredential
+	if len(cred) == 1 {
+		c = cred[0]
+	}
+	return NewUser(userprofile.Profile{Username: id}, c)
+}
+
+// GetID 返回用户唯一标识（username）。
 func (u User) GetID() string { return u.ID }
 
-// GetTenantID 返回认证结果中的租户 ID。
-func (u User) GetTenantID() string { return u.TenantID }
-
-// GetTimeZone 返回认证结果中的用户时区。
-func (u User) GetTimeZone() string { return u.TimeZone }
+// GetProfile 返回当前用户的 Profile。
+func (u User) GetProfile() userprofile.Profile { return u.Profile }
 
 // Credential 返回用户认证凭据。
 func (u User) Credential() UserCredential { return u.Cred }
 
 // IsAuthenticated 对 User 恒为 true。
 func (u User) IsAuthenticated() bool { return true }
+
+// userJSON 是 User 在异步任务（taskq envelope）等 JSON 序列化场景下的对外快照投影：
+// 保留历史字段名（id / tenantId / timeZone）并排除 userprofile.Profile 的持久化元数据（_id / createdAt / updatedAt）。
+// 若 userprofile.Profile 新增业务字段，下方 profileFieldsGuard 会在编译期报错，提醒评估是否同步到此结构。
+type userJSON struct {
+	ID       string         `json:"id"`
+	TenantID string         `json:"tenantId,omitempty"`
+	TimeZone string         `json:"timeZone,omitempty"`
+	Cred     UserCredential `json:"credential,omitempty"`
+}
+
+// profileFieldsGuard 在编译期校验 userprofile.Profile 的字段集合是否变更，防止新增字段时遗漏同步 userJSON。
+var _ = func(p userprofile.Profile) {
+	type profileFieldsGuard struct {
+		ID        bson.ObjectID
+		TenantID  string
+		Username  string
+		TimeZone  string
+		CreatedAt time.Time
+		UpdatedAt time.Time
+	}
+	_ = profileFieldsGuard(p)
+}
+
+// MarshalJSON 保持与存量 taskq 异步消息一致的 JSON 结构，避免泄漏 MongoDB 零值 _id / 时间戳字段。
+func (u User) MarshalJSON() ([]byte, error) {
+	return json.Marshal(userJSON{
+		ID:       u.ID,
+		TenantID: u.Profile.TenantID,
+		TimeZone: u.Profile.TimeZone,
+		Cred:     u.Cred,
+	})
+}
+
+// UnmarshalJSON 反序列化时同步恢复 ID 与内含的 Profile。
+func (u *User) UnmarshalJSON(data []byte) error {
+	var raw userJSON
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	*u = NewUser(
+		userprofile.Profile{
+			Username: raw.ID,
+			TenantID: raw.TenantID,
+			TimeZone: raw.TimeZone,
+		},
+		raw.Cred,
+	)
+	return nil
+}
 
 // AnonymousUser 表示未认证的匿名用户。
 type AnonymousUser struct {
@@ -75,11 +151,8 @@ type AnonymousUser struct {
 // GetID 返回空用户 ID。
 func (u AnonymousUser) GetID() string { return "" }
 
-// GetTenantID 对匿名用户恒为空。
-func (u AnonymousUser) GetTenantID() string { return "" }
-
-// GetTimeZone 对匿名用户恒为空。
-func (u AnonymousUser) GetTimeZone() string { return "" }
+// GetProfile 对匿名用户返回零值 Profile。
+func (u AnonymousUser) GetProfile() userprofile.Profile { return userprofile.Profile{} }
 
 // Credential 返回已捕获但尚未通过认证的凭据。
 func (u AnonymousUser) Credential() UserCredential { return u.Cred }

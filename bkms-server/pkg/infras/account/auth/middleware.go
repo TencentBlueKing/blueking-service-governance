@@ -21,56 +21,68 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/ctxkey"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth/backends"
+	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/userprofile"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
 const (
 	// authTimeout 调用认证后端服务的超时时间。
 	authTimeout = 10 * time.Second
+	// missingTenantErrorMsg 是多租户模式下凭据已识别用户但无法确定所属租户时的统一提示文案。
+	missingTenantErrorMsg = "user tenant cannot be determined from credential, please re-login"
 )
 
-// Config 是用户认证中间件配置。
+// Config 是用户认证器配置。
 type Config struct {
-	// BackendType 是用于认证的后端类型，例如 bk_ticket 或 bk_token。
+	// BackendType 是短期登录票据使用的后端类型，例如 bk_ticket 或 bk_token（默认 bk_token）。
 	BackendType string
 	// LoginURL 是登录页根地址，用于拼接 /plain/；未配网关时也作为直连校验的 host。
 	LoginURL string
+	// AuthBaseURL 是蓝鲸 API 网关令牌服务基础地址，供 APIGatewayTokenClient 使用。
+	AuthBaseURL string
+	// SSMBaseURL 是蓝鲸 SSM 服务基础地址；BackendType 为 bk_token 且非空时供 SSMTokenClient 使用。
+	SSMBaseURL string
 	// EnableBkLoginUserinfoAuth 为 true 时，bk_token 认证走 bk-login 网关 userinfo。
 	EnableBkLoginUserinfoAuth bool
-	// BkApiUrlTmpl 是蓝鲸网关地址模板，仅在 EnableBkLoginUserinfoAuth 时用于构造 bk-login 客户端。
+	// EnableMultiTenantMode 控制是否启用多租户模式：
+	// 关闭时上层统一将用户租户规整为 default；开启时要求能确定非空的用户租户。
+	EnableMultiTenantMode bool
+	// BkApiUrlTmpl 是蓝鲸网关地址模板，走 API 网关时用于构造 bk-login 客户端。
 	BkApiUrlTmpl string
 	// BkLoginStage 是 bk-login 网关 stage；为空时由 sdk 默认使用 prod。
 	BkLoginStage string
-	// BkAppCode 应用 ID，走 API 网关时需要。
+	// BkAppCode 应用 ID，走 API 网关或调用令牌服务时需要。
 	BkAppCode string
-	// BkAppSecret 应用密钥，走 API 网关时需要。
+	// BkAppSecret 应用密钥，走 API 网关或调用令牌服务时需要。
 	BkAppSecret string
-	// AllowSetUserInHeader 允许通过请求头直接设置已认证用户。
-	// 该选项仅可用于本地开发和测试。
+	// AllowSetUserInHeader 允许通过请求头直接设置已认证用户，仅可用于本地开发和测试。
 	AllowSetUserInHeader bool
 }
 
 // Result 表示完整的用户认证结果，包括认证失败的请求。
 type Result struct {
-	// RequestUser 是认证结果中的用户信息，可能是未认证的匿名用户。
+	// RequestUser 是认证结果中的用户信息；仅当已通过认证且持有有效 Profile 时为 User，否则为 AnonymousUser。
 	RequestUser RequestUser
 
 	// LoginURL 是提供给客户端的有效登录地址。
 	LoginURL string
 	// ErrorMsg 是认证过程中发生的错误信息，认证成功时为空。
 	ErrorMsg string
+
+	// internalErr 记录上层持久化或读取本地用户资料时的基础设施故障，返回 500。
+	internalErr error
+	// missingTenant 标记凭据本身已识别用户但无法确定所属租户（多租户模式下返回 400 提示重新登录，区别于 401）。
+	missingTenant bool
 }
 
 type resultContextKey struct{}
@@ -81,177 +93,278 @@ func GetResult(ctx context.Context) (Result, bool) {
 	return result, ok
 }
 
-// Optional 尝试认证当前用户，无论认证是否成功都会继续处理请求。
-// 在一些特殊的不强制要求用户认证的 API 中使用。
-func Optional(cfg Config, tokenClient usertoken.TokenClient) (gin.HandlerFunc, error) {
+// Authenticator 串联底层凭据解析器（UserResolver），并在上层统一完成租户规整、Profile 持久化与请求上下文注入。
+//
+// 分层处理链路：
+//
+//	HTTP Request
+//	  │
+//	  ├─ 1. HeaderUserResolver   (仅 AllowSetUserInHeader: 解析请求头)
+//	  ├─ 2. LoginTicketResolver  (Cookie/Header 短期票据 ──> AuthBackend)
+//	  │     └─ AuthenticateLogin 到此为止，供 /user_token/token 复用
+//	  └─ 3. AccessTokenResolver  (Bearer 长期令牌 ──> TokenClient, UsernameOnly=true)
+//	  │
+//	  ▼ 产出 ResolvedUser（解析器层不涉及 DB / 模式 / Profile）
+//	Authenticator.resolveProfile（上层规整租户并落库/读取 Profile）
+//	  ├─ 短期票据 / 测试头: 规整 TenantID（单租户="default"，多租户要求非空）──> userprofile.Sync
+//	  └─ 长期令牌 (UsernameOnly): 单租户读取或初始化 default Profile；多租户 userprofile.GetByUsername
+//	  │
+//	  ▼ 产出 User(Profile)
+//	注入 ctx: User(Profile) + Profile.TenantID
+//
+// 外部客户端按 Config 选型：
+//
+//	AuthBackend (短期票据):
+//	  ├─ bk_ticket ──> BkTicketAuthBackend (直连 LoginURL，仅单租户模式支持)
+//	  └─ bk_token / ""
+//	       ├─ EnableMultiTenantMode || EnableBkLoginUserinfoAuth ──> BkTokenApigwAuthBackend (网关 userinfo，含租户/时区)
+//	       └─ 其他情况 ──> BkTokenAuthBackend (直连 LoginURL，仅用户名)
+//
+//	TokenClient (长期令牌，可通过 TokenClient() 复用于签发/刷新):
+//	  ├─ (bk_token / "") && SSMBaseURL != "" ──> SSMTokenClient (直连蓝鲸 SSM)
+//	  └─ 其他情况 ──> APIGatewayTokenClient (调用 AuthBaseURL)
+type Authenticator struct {
+	loginURL              string
+	tokenClient           usertoken.TokenClient
+	loginResolver         UserResolver
+	requestResolver       UserResolver
+	db                    *mongo.Database
+	enableMultiTenantMode bool
+}
+
+// NewAuthenticator 根据配置构造完整的 Authenticator。
+func NewAuthenticator(
+	ctx context.Context,
+	cfg Config,
+	db *mongo.Database,
+) (*Authenticator, error) {
 	authBackend, backendType, err := getBackend(cfg)
 	if err != nil {
 		return nil, err
 	}
-	return middleware(authBackend, backendType, tokenClient, cfg.AllowSetUserInHeader, false), nil
+	tokenClient := newTokenClient(ctx, cfg, backendType)
+
+	return newAuthenticatorWithDeps(
+		authBackend,
+		backendType,
+		tokenClient,
+		db,
+		cfg.AllowSetUserInHeader,
+		cfg.EnableMultiTenantMode,
+	), nil
 }
 
-// Required 认证当前用户，认证失败时中止请求。
-// 应该作为项目最主要的默认认证中间件使用。
-func Required(cfg Config, tokenClient usertoken.TokenClient) (gin.HandlerFunc, error) {
-	authBackend, backendType, err := getBackend(cfg)
-	if err != nil {
-		return nil, err
-	}
-	return middleware(authBackend, backendType, tokenClient, cfg.AllowSetUserInHeader, true), nil
-}
-
-// 制造中间件函数的工厂函数。
-// Args:
-//   - authBackend: 用于认证的后端服务对象。
-//   - backendType: 认证后端类型，例如 bk_ticket 或 bk_token。
-//   - tokenClient: 用于访问用户令牌服务的客户端对象。
-//   - allowSetUserInHeader: 是否允许通过请求头直接设置已认证用户。
-//   - abortWhenUnauthorized: 是否在认证失败时中止请求。
-func middleware(
+func newAuthenticatorWithDeps(
 	authBackend AuthBackend,
 	backendType string,
 	tokenClient usertoken.TokenClient,
+	db *mongo.Database,
 	allowSetUserInHeader bool,
-	abortWhenUnauthorized bool,
-) gin.HandlerFunc {
-	return func(c *gin.Context) {
-		result := authenticate(
-			c.Request.Context(),
-			c.Request,
-			authBackend,
-			backendType,
-			tokenClient,
-			allowSetUserInHeader,
-		)
-		ctx := injectResult(c.Request.Context(), result)
-		c.Request = c.Request.WithContext(ctx)
+	enableMultiTenantMode bool,
+) *Authenticator {
+	var loginChain []UserResolver
+	if allowSetUserInHeader {
+		loginChain = append(loginChain, NewHeaderUserResolver())
+	}
+	loginChain = append(loginChain, NewLoginTicketResolver(authBackend, backendType))
 
-		if abortWhenUnauthorized && !result.RequestUser.IsAuthenticated() {
-			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{
-				"error": gin.H{
-					"code":    "UNAUTHENTICATED",
-					"message": "unauthorized",
-					"system":  "bkms",
-					"module":  "bkms-server",
-					"details": []map[string]any{},
-				},
-			})
+	requestChain := append(
+		append([]UserResolver(nil), loginChain...),
+		NewAccessTokenResolver(tokenClient),
+	)
+
+	return &Authenticator{
+		loginURL:              authBackend.GetLoginUrl(),
+		tokenClient:           tokenClient,
+		loginResolver:         ChainUserResolvers(loginChain...),
+		requestResolver:       ChainUserResolvers(requestChain...),
+		db:                    db,
+		enableMultiTenantMode: enableMultiTenantMode,
+	}
+}
+
+// Optional 返回不中止未认证请求的中间件；一旦认证成功，会同时向请求上下文注入可用的 Profile 与请求租户。
+func (a *Authenticator) Optional() gin.HandlerFunc {
+	return a.middleware(false)
+}
+
+// Required 返回要求有效用户认证并注入可用 Profile 与请求租户上下文的中间件。
+func (a *Authenticator) Required() gin.HandlerFunc {
+	return a.middleware(true)
+}
+
+// AuthenticateLogin 仅通过短期登录票据（及开发模式下测试头）解析用户，并在上层完成租户规整与 Profile 持久化。
+// 供 /user_token/token 等基于浏览器登录态签发长期访问令牌的接口直接复用。
+func (a *Authenticator) AuthenticateLogin(ctx context.Context, request *http.Request) (User, bool, error) {
+	resolved, matched, err := a.loginResolver.Resolve(ctx, request)
+	if !matched || err != nil {
+		return User{}, matched, err
+	}
+	profile, err := a.resolveProfile(ctx, resolved)
+	if err != nil {
+		return User{}, true, err
+	}
+	return NewUser(*profile, resolved.Cred), true, nil
+}
+
+// TokenClient 返回构造时初始化的访问令牌客户端，供令牌签发、刷新与校验接口共享同一实例。
+func (a *Authenticator) TokenClient() usertoken.TokenClient {
+	return a.tokenClient
+}
+
+func (a *Authenticator) middleware(abortWhenUnauthorized bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		result := a.authenticate(c.Request.Context(), c.Request)
+		ctx := injectResult(c.Request.Context(), result)
+
+		if result.RequestUser.IsAuthenticated() {
+			//tenancy:allow set-tenant 认证中间件根据已认证用户 Profile.TenantID 注入请求租户
+			ctx = tenant.WithTenantID(ctx, result.RequestUser.GetProfile().TenantID)
+		} else if abortWhenUnauthorized {
+			a.abortUnauthorized(c, ctx, result)
 			return
+		} else if result.internalErr != nil {
+			log.Errorf(ctx, "optional authenticate failed: %v", result.internalErr)
 		}
+
+		c.Request = c.Request.WithContext(ctx)
 		c.Next()
 	}
 }
 
-// 完成用户认证的核心函数，供中间件调用。
-// TODO: 这里应一次产出完整当前用户（id/租户/名字/状态）并按登录态缓存，供 tenant
-// 等后置校验只读 request.user，不再各自回源。见 tenant.verifyTenantAccess。
-func authenticate(
-	ctx context.Context,
-	request *http.Request,
-	authBackend AuthBackend,
-	backendType string,
-	tokenClient usertoken.TokenClient,
-	allowSetUserInHeader bool,
-) Result {
-	result := Result{RequestUser: AnonymousUser{}, LoginURL: authBackend.GetLoginUrl()}
-	if allowSetUserInHeader {
-		if user, err := getUserFromHeaders(request); err == nil {
-			result.RequestUser = user
-			return result
-		}
-	}
-
-	userCredential := authBackend.GetUserCredential(request)
-	accessToken := getAccessToken(request)
+func (a *Authenticator) authenticate(ctx context.Context, request *http.Request) Result {
+	result := Result{RequestUser: AnonymousUser{}, LoginURL: a.loginURL}
 
 	ctx, cancel := context.WithTimeout(ctx, authTimeout)
 	defer cancel()
 
-	var userInfo *backends.UserInfo
-	cred := UserCredential{}
-	var err error
-	// 首先尝试使用 credentials 认证，如果未提供，则使用 access token。
-	switch {
-	case userCredential != "":
-		userInfo, err = authBackend.GetUserInfo(ctx, userCredential)
-		cred = newCredential(backendType, userCredential)
-	case accessToken != "":
-		var username string
-		username, err = tokenClient.GetUserInfo(ctx, accessToken)
-		userInfo = &backends.UserInfo{ID: username}
-		cred = UserCredential{AccessToken: accessToken}
-	default:
-		err = errors.New("no token or access token can be found")
+	resolved, matched, err := a.requestResolver.Resolve(ctx, request)
+	if !matched {
+		result.ErrorMsg = "no token or access token can be found"
+		return result
 	}
-
 	if err != nil {
-		result.RequestUser = AnonymousUser{Cred: cred}
-		result.ErrorMsg = fmt.Sprintf("calling backend service: %s", err)
+		result.RequestUser = AnonymousUser{Cred: resolved.Cred}
+		result.ErrorMsg = err.Error()
 		return result
 	}
 
-	result.RequestUser = User{ID: userInfo.ID, TenantID: userInfo.TenantID, TimeZone: userInfo.TimeZone, Cred: cred}
+	profile, err := a.resolveProfile(ctx, resolved)
+	if err != nil {
+		result.RequestUser = AnonymousUser{Cred: resolved.Cred}
+		if errors.Is(err, tenant.ErrTenantIDRequired) {
+			result.missingTenant = true
+			result.ErrorMsg = missingTenantErrorMsg
+		} else {
+			result.internalErr = err
+			result.ErrorMsg = err.Error()
+		}
+		return result
+	}
+
+	result.RequestUser = NewUser(*profile, resolved.Cred)
 	return result
 }
 
-// 用于保存来自于请求头的用户信息，供测试和开发环境使用。
-type headerUserInfo struct {
-	UserID string `json:"userId"`
-	// TenantID 用户所属租户，可选；多租户模式下 tenant 中间件据此校验租户头，不再回源 bk-user
-	TenantID string `json:"tenantId"`
-	// TimeZone 用户时区，可选
-	TimeZone string `json:"timeZone"`
+// resolveProfile 在认证上层统一完成租户规整与用户资料持久化/读取，保证返回的 Profile 始终完整可用。
+func (a *Authenticator) resolveProfile(ctx context.Context, resolved ResolvedUser) (*userprofile.Profile, error) {
+	if resolved.UsernameOnly {
+		return a.resolveUsernameOnlyProfile(ctx, resolved.Username)
+	}
+	tenantID, err := a.normalizeTenantID(resolved.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	profile, err := userprofile.Sync(ctx, a.db, tenantID, resolved.Username, resolved.TimeZone)
+	if err != nil {
+		return nil, errors.Wrapf(err, "sync user profile %s", resolved.Username)
+	}
+	return profile, nil
 }
 
-// 从请求头中获取用户信息，仅在允许通过请求头设置用户的环境中使用。
-func getUserFromHeaders(request *http.Request) (User, error) {
-	rawUserInfo := request.Header.Get(BKAuthKey)
-	if rawUserInfo == "" {
-		return User{}, errors.Errorf("%s header is empty", BKAuthKey)
+func (a *Authenticator) resolveUsernameOnlyProfile(
+	ctx context.Context,
+	username string,
+) (*userprofile.Profile, error) {
+	profile, err := userprofile.GetByUsername(ctx, a.db, username)
+	if err == nil {
+		if !a.enableMultiTenantMode {
+			return profile, nil
+		}
+		if profile.TenantID == "" {
+			return nil, tenant.ErrTenantIDRequired
+		}
+		return profile, nil
 	}
-	userInfo := headerUserInfo{}
-	if err := json.Unmarshal([]byte(rawUserInfo), &userInfo); err != nil {
-		return User{}, errors.Wrapf(err, "unmarshal %s header", BKAuthKey)
+	if !errors.Is(err, store.ErrNotFound) {
+		return nil, errors.Wrapf(err, "get user profile %s", username)
 	}
-	if userInfo.UserID == "" {
-		return User{}, errors.Errorf("%s header does not contain an authenticated user", BKAuthKey)
+	if a.enableMultiTenantMode {
+		return nil, tenant.ErrTenantIDRequired
 	}
-
-	user := User{ID: userInfo.UserID, TenantID: userInfo.TenantID, TimeZone: userInfo.TimeZone}
-	// Get the optional credential field
-	rawCredential := request.Header.Get(BKCredentialKey)
-	if rawCredential == "" {
-		return user, nil
+	//tenancy:allow default-tenant 单租户模式下首次使用长期访问令牌时以 default 租户初始化用户 Profile
+	created, err := userprofile.Upsert(ctx, a.db, tenant.DefaultTenantID, username, "")
+	if err != nil {
+		return nil, errors.Wrapf(err, "init user profile %s in default tenant", username)
 	}
-	if err := json.Unmarshal([]byte(rawCredential), &user.Cred); err != nil {
-		return User{}, errors.Wrapf(err, "unmarshal %s header", BKCredentialKey)
-	}
-	return user, nil
+	return created, nil
 }
 
-func newCredential(backendType, userCredential string) UserCredential {
-	if backendType == config.AuthBackendBkTicket {
-		return UserCredential{BkTicket: userCredential}
+func (a *Authenticator) normalizeTenantID(rawTenantID string) (string, error) {
+	if !a.enableMultiTenantMode {
+		//tenancy:allow default-tenant 单租户模式下已认证用户的所属租户固定规整为 default
+		return tenant.DefaultTenantID, nil
 	}
-	return UserCredential{BkToken: userCredential}
+	if rawTenantID == "" {
+		return "", tenant.ErrTenantIDRequired
+	}
+	return rawTenantID, nil
 }
 
-// Inject the auth user to the context
+func (a *Authenticator) abortUnauthorized(c *gin.Context, ctx context.Context, result Result) {
+	switch {
+	case result.internalErr != nil:
+		log.Errorf(ctx, "authenticate request failed: %v", result.internalErr)
+		abortAuthError(
+			c,
+			http.StatusInternalServerError,
+			"INTERNAL_SERVER_ERROR",
+			"internal server error",
+		)
+	case result.missingTenant:
+		abortAuthError(
+			c,
+			http.StatusBadRequest,
+			"INVALID_REQUEST",
+			missingTenantErrorMsg,
+		)
+	default:
+		abortAuthError(
+			c,
+			http.StatusUnauthorized,
+			"UNAUTHENTICATED",
+			"unauthorized",
+		)
+	}
+}
+
+// abortAuthError 输出与 bkerrs.GinErrorOutput 一致的错误信封（不直接 import bkerrs 以避免 auth -> bkerrs -> perm -> auth 循环依赖）。
+func abortAuthError(c *gin.Context, status int, code, message string) {
+	c.AbortWithStatusJSON(status, gin.H{
+		"error": gin.H{
+			"code":    code,
+			"message": message,
+			"system":  "bkms",
+			"module":  "bkms-server",
+			"details": []map[string]any{},
+		},
+	})
+}
+
 func injectResult(ctx context.Context, result Result) context.Context {
 	ctx = context.WithValue(ctx, resultContextKey{}, result)
-	// Set user to the context if it's authenticated
 	if user, ok := result.RequestUser.(User); ok {
-		ctx = context.WithValue(ctx, ctxkey.AuthUser, user)
+		ctx = WithUser(ctx, user)
 	}
 	return ctx
-}
-
-// getAccessToken 获取 Authorization 请求头中的 Bearer access token。
-func getAccessToken(request *http.Request) string {
-	parts := strings.Fields(request.Header.Get("Authorization"))
-	if len(parts) != 2 || parts[0] != "Bearer" {
-		return ""
-	}
-	return parts[1]
 }

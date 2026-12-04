@@ -245,7 +245,7 @@ func buildBSCPOptions(ctx context.Context, db *mongo.Database, ws workspace.Work
 // getBizName 查询业务名称；名称仅用于权限中心展示，查询失败时退化为业务 ID
 func getBizName(ctx context.Context, ws workspace.Workspace) string {
 	bizID := ws.BkSystems.BkCCBizID
-	client, err := bkcc.New(auth.User{ID: ws.Creator})
+	client, err := bkcc.New(auth.NewUserByID(ws.Creator))
 	if err != nil {
 		log.Warnf(ctx, "workspace %s init bkcc client failed, use biz id as name: %v", ws.ID, err)
 		return bizID

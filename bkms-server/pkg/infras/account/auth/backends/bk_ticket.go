@@ -27,6 +27,7 @@ import (
 	"github.com/spf13/cast"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/httpcli"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
 )
 
 // BkTicketAuthBackend 用于上云版本的用户登录和信息获取。
@@ -42,14 +43,7 @@ func (b *BkTicketAuthBackend) GetLoginUrl() string {
 
 // GetUserCredential 获取用户票据。
 func (b *BkTicketAuthBackend) GetUserCredential(request *http.Request) string {
-	if userToken := request.Header.Get("X-User-Bk-Ticket"); userToken != "" {
-		return userToken
-	}
-	cookie, err := request.Cookie("bk_ticket")
-	if err != nil {
-		return ""
-	}
-	return cookie.Value
+	return usertoken.ExtractLoginCredential(request, usertoken.CredentialBkTicket)
 }
 
 // GetUserInfo 获取用户信息。

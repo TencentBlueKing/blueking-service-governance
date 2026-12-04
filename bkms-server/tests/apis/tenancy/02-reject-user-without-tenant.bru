@@ -1,0 +1,28 @@
+docs {
+  测的是：多租户模式下，若当前凭据无法确定用户所属租户，认证中间件直接拒绝请求（400）。
+}
+
+meta {
+  name: 02-reject-user-without-tenant
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{serviceURL}}/workspaces/{{tenancyWorkspaceID}}
+  body: none
+  auth: inherit
+}
+
+script:pre-request {
+  req.setHeader("X-Bk-Authed-User-Info", JSON.stringify({userId: "tenancy-user-no-tenant"}));
+}
+
+assert {
+  res.status: eq 400
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

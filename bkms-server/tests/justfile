@@ -79,16 +79,13 @@ _up-multi-tenant mode compose_files:
     #!/usr/bin/env bash
     set -euo pipefail
     generated=configs/config.multi-tenant.generated.yaml
-    # 只替换两个开关，其余配置与单租户保持一致，避免两份配置各自演进
+    # 只替换多租户开关，其余配置与单租户保持一致，避免两份配置各自演进
     sed -e 's/^\(  enableMultiTenantMode:\) false/\1 true/' \
-        -e 's/^\(  enableBkUserTenantVerify:\) false/\1 true/' \
         configs/config.yaml > "${generated}"
-    for key in enableMultiTenantMode enableBkUserTenantVerify; do
-        if ! grep -Eq "^  ${key}: true" "${generated}"; then
-            echo "ERROR: failed to enable ${key} in ${generated}, check configs/config.yaml" >&2
-            exit 1
-        fi
-    done
+    if ! grep -Eq "^  enableMultiTenantMode: true" "${generated}"; then
+        echo "ERROR: failed to enable enableMultiTenantMode in ${generated}, check configs/config.yaml" >&2
+        exit 1
+    fi
     export BKMS_APITEST_CONFIG="./${generated}"
     export BKMS_API_TEST_TENANT_ID="${BKMS_API_TEST_TENANT_ID:-tenant-a}"
     export RUN_MULTI_TENANT_API_TESTS=1

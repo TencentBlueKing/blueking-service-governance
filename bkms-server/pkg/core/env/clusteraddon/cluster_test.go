@@ -36,7 +36,7 @@ var _ = Describe("Non-shared clusters", func() {
 	var ctx context.Context
 
 	BeforeEach(func() {
-		ctx = auth.WithUser(context.Background(), auth.User{ID: "tester"})
+		ctx = auth.WithUser(context.Background(), auth.NewUserByID("tester"))
 	})
 
 	// mockStubBCS 不依赖配置中的 useStubBCS，固定使用 stub BCS 客户端

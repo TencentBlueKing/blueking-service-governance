@@ -98,7 +98,7 @@ var _ = Describe("Poller RunTick", func() {
 	}
 
 	BeforeEach(func() {
-		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "alice"})
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("alice"))
 		db = testutil.NewDB(GinkgoT())
 		pipelineStore = store.Of(db, bkci.PipelineMeta)
 		autoDeployStore = store.Of(db, autodeploy.RecordMeta)

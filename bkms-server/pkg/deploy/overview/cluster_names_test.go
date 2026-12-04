@@ -38,14 +38,14 @@ var _ = Describe("queryClusterNames", func() {
 	})
 
 	It("maps cluster IDs to BCS display names", func() {
-		ctx := auth.WithUser(context.Background(), auth.User{ID: "tester"})
+		ctx := auth.WithUser(context.Background(), auth.NewUserByID("tester"))
 		rows := []EnvRow{
 			{Cluster: ClusterInfo{ProjectCode: "proj-a", ClusterID: "BCS-K8S-1"}},
 			{Cluster: ClusterInfo{ProjectCode: "proj-a", ClusterID: "BCS-K8S-2"}},
 		}
 
 		mockey.PatchConvey("bcs returns cluster names", GinkgoT(), func() {
-			stub := bcs.NewStub(auth.User{ID: "tester"})
+			stub := bcs.NewStub(auth.NewUserByID("tester"))
 			mockey.Mock(bcs.New).Return(stub, nil).Build()
 			mockey.Mock((*bcs.StubApiClient).GetProject).Return(&bcs.Project{
 				ID:   "proj-id-a",

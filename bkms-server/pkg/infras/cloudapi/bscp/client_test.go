@@ -51,7 +51,7 @@ var _ = Describe("DisableBSCP", func() {
 		config.G.FeatureIntegrations.DisableBSCP = true
 		// stub 也不能绕过开关
 		config.G.Development.UseStubBSCP = true
-		user := auth.User{ID: "admin"}
+		user := auth.NewUserByID("admin")
 
 		client, err := New(user)
 		Expect(err).To(MatchError(ErrDisabled))
@@ -64,7 +64,7 @@ var _ = Describe("DisableBSCP", func() {
 
 	It("should create clients when not disabled", func() {
 		config.G.Development.UseStubBSCP = true
-		user := auth.User{ID: "admin"}
+		user := auth.NewUserByID("admin")
 
 		client, err := New(user)
 		Expect(err).NotTo(HaveOccurred())

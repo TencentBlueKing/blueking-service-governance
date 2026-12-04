@@ -195,13 +195,20 @@ func validateTenantDependencies(cfg *Config) error {
 	if !cfg.Tenant.EnableMultiTenantMode {
 		return nil
 	}
-	if !cfg.FeatureIntegrations.EnableBkUserTenantVerify {
-		return errors.New(
-			"featureIntegrations.enableBkUserTenantVerify is required when tenant.enableMultiTenantMode is enabled",
+	if cfg.Account.BackendType != AuthBackendBkToken {
+		return errors.Errorf(
+			"account.backendType must be %q when tenant.enableMultiTenantMode is enabled, got %q",
+			AuthBackendBkToken,
+			cfg.Account.BackendType,
 		)
 	}
 	if cfg.BkPlatUrls.BkApiUrlTmpl == "" {
 		return errors.New("bkPlatUrls.bkApiUrlTmpl is required when tenant.enableMultiTenantMode is enabled")
+	}
+	if cfg.BkApp.Code == "" || cfg.BkApp.Secret == "" {
+		return errors.New(
+			"bkApp.code and bkApp.secret are required when tenant.enableMultiTenantMode is enabled",
+		)
 	}
 	return nil
 }
