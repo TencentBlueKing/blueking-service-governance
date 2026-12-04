@@ -154,6 +154,16 @@
               </template>
             </TableColumn>
             <TableColumn
+              v-if="accessPointEnabled"
+              field="polarisAccessPointID"
+              :label="$t('北极星接入点')"
+              min-width="160"
+            >
+              <template #default="{ row }">
+                {{ (row as PolarisConfigOutputWithAccessPoint).accessPointName || getAccessPointName(getConfigAccessPointID(row, envList)) }}
+              </template>
+            </TableColumn>
+            <TableColumn
               field="instanceKey"
               :label="$t('实例名称')"
               min-width="160"
@@ -314,6 +324,7 @@
   import { Plus, Share } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
+  import type { PolarisConfigOutputWithAccessPoint } from '~/@types/polaris-config-access-point';
   import { PolarisConfigOutputObj } from '~/@types/v1/polaris-config';
   import { AppService, PolarisConfigService } from '~/api/modules/v1';
   import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
@@ -324,6 +335,7 @@
   import { useElementHeight } from '~/composables/use-element-height';
   import useEnvManager, { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import { useErrorHandler } from '~/composables/use-error-handler';
+  import usePolarisAccessPoints, { getConfigAccessPointID } from '~/composables/use-polaris-access-points';
   import useSearchFilter from '~/composables/use-search-filter';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
@@ -375,6 +387,9 @@
   const { handleError } = useErrorHandler();
 
   const { envList, envNameMapping, getAppEnvList, generateEnvNameMapping } = useEnvManager();
+  const { getAccessPoint, getAccessPointName, accessPointEnabled } = usePolarisAccessPoints(
+    () => appDetailStore.appDetail?.workspaceID,
+  );
   const originalList = ref<PolarisConfigOutputObj[]>([]); // 全量数据，表格数据由它派生
 
   /** SearchSelect 数据配置 */
@@ -812,7 +827,10 @@
 
   function handleToPolarisProject(row: PolarisConfigOutputObj) {
     const { polarisNamespace, polarisName } = row;
-    const url = `${import.meta.env.BK_POLARIS_URL}/#/services/info/instance/${polarisNamespace}/${polarisName}`;
+    // 后端返回所属接入点时优先用它，未返回时按生效环境推导
+    const accessPointID = getConfigAccessPointID(row, envList.value);
+    const consoleURL = getAccessPoint(accessPointID)?.consoleURL || import.meta.env.BK_POLARIS_URL;
+    const url = `${consoleURL}/#/services/info/instance/${polarisNamespace}/${polarisName}`;
     window.open(url);
   }
 

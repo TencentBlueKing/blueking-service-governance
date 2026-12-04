@@ -39,12 +39,28 @@
   import { computed, onMounted, ref, watch } from 'vue';
 
   import { useRouter } from 'vue-router';
+  import usePolarisAccessPoints from '~/composables/use-polaris-access-points';
   import { getBasicMenuList } from '~/composables/use-router-menu';
   import { NavigationItem } from '~/config/navigation/types';
+  import { useSpaceStore } from '~/stores/space';
+
+  const POLARIS_ACCESS_POINT_MENU = 'polarisAccessPoint';
 
   const router = useRouter();
+  const spaceStore = useSpaceStore();
+  const { accessPointEnabled, loaded } = usePolarisAccessPoints(() => spaceStore.currentSpace);
 
-  const menuList = ref<NavigationItem[]>([]);
+  const baseMenuList = ref<NavigationItem[]>([]);
+  /** 平台统一提供北极星时（内部版）不需要空间登记接入点 */
+  const menuList = computed(() =>
+    accessPointEnabled.value
+      ? baseMenuList.value
+      : baseMenuList.value.map(item =>
+          'children' in item
+            ? { ...item, children: item.children.filter(child => child.key !== POLARIS_ACCESS_POINT_MENU) }
+            : item,
+        ),
+  );
   const activeKey = ref<string>(
     (Array.isArray(router.currentRoute.value.params.menuName)
       ? router.currentRoute.value.params.menuName[0]
@@ -72,8 +88,12 @@
     });
   });
 
+  watch([loaded, accessPointEnabled], ([isLoaded, enabled]) => {
+    if (isLoaded && !enabled && activeKey.value === POLARIS_ACCESS_POINT_MENU) activeKey.value = 'info';
+  });
+
   onMounted(() => {
-    menuList.value = getBasicMenuList();
+    baseMenuList.value = getBasicMenuList();
   });
 </script>
 
