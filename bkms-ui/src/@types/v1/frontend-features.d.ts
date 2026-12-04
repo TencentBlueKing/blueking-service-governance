@@ -36,6 +36,11 @@ export interface FrontendFeaturesOutput {
    */
   enableWeTerm?: boolean;
   /**
+   * 集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，
+   * 所有集群都使用平台 Token
+   */
+  enableWorkspaceClusterToken?: boolean;
+  /**
    * 是否允许空间自建北极星接入点并按集群绑定。为 false 时前端隐藏接入点管理、集群绑定、组件安装等入口，
    * 所有集群都使用平台托管接入点
    */
@@ -44,11 +49,6 @@ export interface FrontendFeaturesOutput {
    * 已启用的代码源，按配置中的顺序
    */
   sourceProviders?: SourceProviderOutput[];
-  /**
-   * 集群 Token 是否由空间登记（bcs.clusterTokenSource 为 workspace）。为 false 时前端隐藏集群管理入口，
-   * 所有集群都使用平台 Token
-   */
-  workspaceClusterToken?: boolean;
 }
 
 export interface SourceProviderOutput {

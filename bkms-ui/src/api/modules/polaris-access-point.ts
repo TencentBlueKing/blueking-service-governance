@@ -160,6 +160,8 @@ function mapOperatorStatus(status?: string): PolarisClusterOperator['status'] {
   if (status === 'deployed') return 'deployed';
   if (status === 'failed') return 'failed';
   if (/install|upgrade|pending|progress/i.test(status)) return 'installing';
+  // Helm release 查询失败（如集群不可达）时 status 为 unknown，不能当成已安装
+  if (/unknown/i.test(status)) return 'queryFailed';
   return undefined;
 }
 
@@ -168,7 +170,8 @@ function toOperator(
   addon?: ClusterAddonInfoOutput,
 ): PolarisClusterOperator {
   const installInfo = addon?.installInfo;
-  const installed = !!installInfo?.status && installInfo.status !== 'uninstalled';
+  const status = mapOperatorStatus(installInfo?.status);
+  const installed = status !== 'queryFailed' && !!installInfo?.status && installInfo.status !== 'uninstalled';
   // accessPointID 是期望绑定；实际指向只能从 release 的北极星 values 比对得出
   const configMatches = installed && comparePolarisValues(item.values, parseYamlValues(installInfo?.currentValues)).matched;
   return {
@@ -182,7 +185,7 @@ function toOperator(
     installedAccessPointID: configMatches ? item.accessPointID : undefined,
     message: installInfo?.message,
     namespace: installInfo?.namespace || DEFAULT_NAMESPACE,
-    status: mapOperatorStatus(installInfo?.status),
+    status,
   };
 }
 
@@ -296,6 +299,8 @@ export const PolarisAccessPointService = {
 
   /**
    * 组件状态：期望 values 来自 operator-values，安装状态/版本来自集群插件接口。
+   * 查询范围以集群绑定关系（各接入点 boundClusters 的并集）为准，
+   * operator-values 可能滞后于绑定关系，不能用它的 clusters 决定请求范围。
    * 集群数量有限，用 Promise.all 并发查询。
    */
   listClusterOperators: async (
@@ -304,23 +309,38 @@ export const PolarisAccessPointService = {
   ): Promise<PolarisClusterOperator[]> => {
     const cfg = withConfig(config);
     // 查询失败必须让页面看到，不能静默返回 [] 冒充「未安装」
-    const valuesResult = await PolarisAccessPointsService.listPolarisOperatorValues(
-      { workspaceID: params.workspaceID },
-      cfg,
-    );
+    const [valuesResult, clusters] = await Promise.all([
+      PolarisAccessPointsService.listPolarisOperatorValues({ workspaceID: params.workspaceID }, cfg),
+      PolarisAccessPointsService.listPolarisClusters({ workspaceID: params.workspaceID }, cfg),
+    ]);
     const addonName = valuesResult.addonName || POLARIS_ADDON_NAME;
-    const clusterValues = valuesResult.clusters || [];
+    const valuesByCluster = new Map(
+      (valuesResult.clusters || [])
+        .filter(item => item.clusterID)
+        .map(item => [item.clusterID as string, item]),
+    );
+    const clusterByID = new Map(
+      (clusters || [])
+        .filter(cluster => !!cluster.clusterID && !!cluster.accessPointID)
+        .map(cluster => [cluster.clusterID as string, cluster]),
+    );
+    const clusterIDs = [...clusterByID.keys()];
     const addons = await Promise.all(
-      clusterValues.map(async item => {
-        if (!item.clusterID) return undefined;
+      clusterIDs.map(async clusterID => {
+        // 空间维度接口返回裸 {addons}，无 data 包装，必须取完整响应体
         const result = await ClusterAddonService.listClusterAddons(
-          { clusterID: item.clusterID, workspaceID: params.workspaceID },
-          cfg,
+          { clusterID, workspaceID: params.workspaceID },
+          { ...cfg, needRes: true },
         );
         return (result?.addons || []).find(addon => addon.name === addonName);
       }),
     );
-    return clusterValues.map((item, index) => toOperator(item, addons[index]));
+    return clusterIDs.map((clusterID, index) =>
+      toOperator(
+        valuesByCluster.get(clusterID) || { clusterID, accessPointID: clusterByID.get(clusterID)?.accessPointID },
+        addons[index],
+      ),
+    );
   },
 
   /** 安装/更新组件：以 currentValues 为基础覆盖期望 values，再调集群插件接口 */
@@ -333,7 +353,7 @@ export const PolarisAccessPointService = {
     // 写操作前置查询失败必须终止，不能拿空配置去 upsert
     const [valuesResult, addonResult] = await Promise.all([
       PolarisAccessPointsService.listPolarisOperatorValues({ accessPointID, workspaceID }, cfg),
-      ClusterAddonService.listClusterAddons({ clusterID, workspaceID }, cfg),
+      ClusterAddonService.listClusterAddons({ clusterID, workspaceID }, { ...cfg, needRes: true }),
     ]);
     const target = valuesResult.clusters?.find(item => item.clusterID === clusterID);
     if (!target?.values || !Object.keys(target.values).length) {
@@ -388,7 +408,7 @@ export const PolarisAccessPointService = {
       try {
         const result = await ClusterAddonService.listClusterAddons(
           { clusterID, workspaceID: params.workspaceID },
-          cfg,
+          { ...cfg, needRes: true },
         );
         addon = (result?.addons || []).find(item => item.name === POLARIS_ADDON_NAME);
       } catch {

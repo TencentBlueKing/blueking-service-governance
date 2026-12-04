@@ -112,7 +112,7 @@ export interface PolarisClusterOperator {
   /** 安装失败的原因 */
   message?: string;
   namespace: string;
-  status?: 'deployed' | 'failed' | 'installing';
+  status?: 'deployed' | 'failed' | 'installing' | 'queryFailed';
 }
 
 /** 引用了某个环境的北极星配置（真实接口不返回，仅保留类型兼容） */

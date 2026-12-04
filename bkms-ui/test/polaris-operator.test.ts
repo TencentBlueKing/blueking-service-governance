@@ -105,6 +105,18 @@ describe('getPolarisOperatorState', () => {
     expect(getPolarisOperatorState(makeOperator({ configMatches: false, status: 'failed' }), 'ap-1')).toBe('failed');
     expect(getPolarisOperatorState(makeOperator({ installed: false }), 'ap-1')).toBe('notInstalled');
   });
+
+  it('集群不可达时判定为查询失败，不误报为待更新', () => {
+    const operator = makeOperator({
+      installed: true,
+      configMatches: false,
+      status: 'queryFailed',
+    });
+    expect(getPolarisOperatorState(operator, 'ap-1')).toBe('queryFailed');
+    expect(getPolarisOperatorState(makeOperator({ installed: false, status: 'queryFailed' }), 'ap-1')).toBe(
+      'queryFailed',
+    );
+  });
 });
 
 describe('地址展示 helper', () => {

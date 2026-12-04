@@ -6,9 +6,28 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { TestCodeRepositoryConnectivityRequest, EmptyOutput, ListCodeRepositoryRefsRequest, RefOutput } from '~/@types/v1/code-repositories';
+import type { ListCodeRepositoriesRequest, ListCodeRepositoriesData, TestCodeRepositoryConnectivityRequest, EmptyOutput, ListCodeRepositoryRefsRequest, RefOutput } from '~/@types/v1/code-repositories';
 
 export const CodeRepositoriesService = {
+  /**
+   * 列出已登记的代码库
+   *
+   * 返回工作空间已登记的代码库及其蓝盾登记信息，不返回密码
+   *
+   * @method GET
+   * @path /workspaces/{workspaceID}/code-repositories
+   * @tag code-repositories
+   * @param workspaceID path string required 工作空间 ID
+   * @param keyword query string 别名或地址关键字，忽略大小写
+   * @param page query number required 页码，最小为 1
+   * @param pageSize query number required 每页数量，可选值: 5, 10, 20, 50, 100
+   * @response 200 ListCodeRepositoriesOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  listCodeRepositories: async <Request extends ListCodeRepositoriesRequest = ListCodeRepositoriesRequest, ResponseData = ListCodeRepositoriesData>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/code-repositories')(params, config),
   /**
    * 测试代码库连通性
    *
