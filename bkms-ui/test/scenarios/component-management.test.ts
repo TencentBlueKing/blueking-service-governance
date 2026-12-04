@@ -54,6 +54,8 @@ const mocks = vi.hoisted(() => ({
   outputValue: { current: { patchers: [] as unknown[], specs: [] as unknown[] } },
   inputValid: { current: true },
   outputValid: { current: true },
+  /** 当前用户是否为平台管理员：控制「所有空间可见」选项可用性 */
+  hasPlatformRole: false,
 }));
 
 vi.mock('~/api/modules/v1', () => ({
@@ -67,6 +69,10 @@ vi.mock('~/api/modules/v1', () => ({
 
 vi.mock('~/stores/space', () => ({
   useSpaceStore: () => ({ currentSpace: 'ws-under-test' }),
+}));
+
+vi.mock('~/stores/user', () => ({
+  useUserStore: () => ({ hasPlatformRole: mocks.hasPlatformRole }),
 }));
 
 // InfoBox / Message 是命令式 API，mock 后由用例控制弹窗与断言调用参数；
@@ -245,6 +251,7 @@ async function openWizard(mode: 'component' | 'edit' = 'component') {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.hasPlatformRole = false;
   mocks.inputValue.current = [];
   mocks.outputValue.current = { patchers: [], specs: [] };
   mocks.inputValid.current = true;
@@ -271,6 +278,22 @@ describe('组件管理：新建/编辑向导', () => {
       expect(screen.getByRole('radio', { name: '所有空间可见' })).not.toBeChecked();
     });
 
+    it('当非平台管理员新建组件时，应禁用"所有空间可见"选项', async () => {
+      await openWizard('component');
+
+      expect(screen.getByRole('radio', { name: '所有空间可见' })).toBeDisabled();
+    });
+
+    it('当平台管理员新建组件时，应允许选择"所有空间可见"', async () => {
+      mocks.hasPlatformRole = true;
+      await openWizard('component');
+
+      const publicRadio = screen.getByRole('radio', { name: '所有空间可见' });
+      expect(publicRadio).toBeEnabled();
+      await userEvent.click(publicRadio);
+      expect(publicRadio).toBeChecked();
+    });
+
     it('当用户编辑组件时，应显示"编辑组件"及组件名、组件 ID 不可修改且回显使用范围与描述', async () => {
       await openWizard('edit');
 
@@ -279,8 +302,32 @@ describe('组件管理：新建/编辑向导', () => {
       const nameInput = screen.getByPlaceholderText(NAME_PLACEHOLDER);
       expect(nameInput).toBeDisabled();
       expect(nameInput).toHaveValue('exist-comp');
-      expect(screen.getByRole('radio', { name: '所有空间可见' })).toBeChecked();
+      const publicRadio = screen.getByRole('radio', { name: '所有空间可见' });
+      expect(publicRadio).toBeChecked();
+      expect(publicRadio).toBeDisabled();
       expect(screen.getByDisplayValue('原始描述')).toBeInTheDocument();
+    });
+
+    it('当非平台管理员编辑全局组件时，应禁用整个使用范围选择，避免误收窄且无法切回', async () => {
+      await openWizard('edit');
+
+      const privateRadio = screen.getByRole('radio', { name: '仅本空间可见' });
+      const publicRadio = screen.getByRole('radio', { name: '所有空间可见' });
+      expect(privateRadio).toBeDisabled();
+      expect(publicRadio).toBeDisabled();
+      expect(publicRadio).toBeChecked();
+    });
+
+    it('当平台管理员编辑全局组件时，应允许切换使用范围', async () => {
+      mocks.hasPlatformRole = true;
+      await openWizard('edit');
+
+      const privateRadio = screen.getByRole('radio', { name: '仅本空间可见' });
+      const publicRadio = screen.getByRole('radio', { name: '所有空间可见' });
+      expect(privateRadio).toBeEnabled();
+      expect(publicRadio).toBeEnabled();
+      await userEvent.click(privateRadio);
+      expect(privateRadio).toBeChecked();
     });
   });
 
@@ -444,6 +491,9 @@ describe('组件管理：新建/编辑向导', () => {
 
     it('当用户编辑提交成功时，应提示"组件更新成功"、关闭弹层并刷新列表', async () => {
       await openWizard('edit');
+      // 非平台管理员编辑全局组件：范围不可切换，提交保持 global（H2 提交行为）
+      expect(screen.getByRole('radio', { name: '仅本空间可见' })).toBeDisabled();
+      expect(screen.getByRole('radio', { name: '所有空间可见' })).toBeDisabled();
       await gotoStep2('edit');
 
       await userEvent.click(screen.getByRole('button', { name: '提交' }));
