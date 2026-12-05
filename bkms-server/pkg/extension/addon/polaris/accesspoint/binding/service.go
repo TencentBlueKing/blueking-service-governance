@@ -19,9 +19,9 @@
 // Package binding 管理集群与北极星接入点的绑定，提供绑定变更、集群绑定视图查询、已绑定集群上组件的期望 values，
 // 以及环境切换集群前的校验。
 //
-// 候选集群为空间 BCS 项目下的全部集群（含共享集群），不按集群状态过滤，包含没有环境的集群；
+// 候选集群取自 cluster.WorkspaceClusterMgr.ListAvailable，不按集群状态过滤，包含没有环境的集群。
 // 集群上有环境（含特性环境）被北极星配置使用时，集群不能解绑或换绑。
-// 共享集群上的组件不由平台维护，空间只能绑定接入点，不能安装组件，因此不提供它的组件 values。
+// 共享集群上的组件不由空间维护，空间只能绑定接入点，不能安装组件，因此不提供它的组件 values。
 package binding
 
 import (
@@ -35,9 +35,9 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
@@ -83,7 +83,7 @@ type ClusterView struct {
 // 返回替换前后绑定的集群 ID，均按集群 ID 升序。接入点不存在或不属于该空间时返回 ErrAccessPointNotFound。
 //
 // 全部校验通过后才写库：
-//   - clusterIDs 必须是空间 BCS 项目下的集群，否则返回 ErrAccessPointInvalid；
+//   - clusterIDs 必须是候选集群，否则返回 ErrAccessPointInvalid；
 //   - 待解绑或从其他接入点换绑的集群上，若有环境正被北极星配置使用，返回 *accesspoint.ClusterInUseError
 func (s *Service) ReplaceClusters(
 	ctx context.Context, ws *bkmsworkspace.Workspace, accessPointID string, clusterIDs []string,
@@ -132,7 +132,7 @@ func (s *Service) ReplaceClusters(
 // 已是目标状态时不写库。返回变更前后集群绑定的接入点 ID，未绑定时为空。
 //
 // 校验规则：
-//   - 集群必须是空间 BCS 项目下的集群，否则返回 ErrAccessPointInvalid；
+//   - 集群必须是候选集群，否则返回 ErrAccessPointInvalid；
 //   - 接入点不存在或不属于该空间时返回 ErrAccessPointNotFound；
 //   - 换绑或解绑时，若集群上有环境正被北极星配置使用，返回 *accesspoint.ClusterInUseError
 func (s *Service) BindCluster(
@@ -184,9 +184,9 @@ func (s *Service) BindCluster(
 // ListClusters 返回空间的集群绑定视图：候选集群及其环境、绑定的接入点、是否被使用。
 // 有环境的集群排在前面、无环境的排在后面，每组内按集群 ID 排序；BCS 查询失败时直接返回错误，不返回部分结果
 func (s *Service) ListClusters(ctx context.Context, ws *bkmsworkspace.Workspace) ([]ClusterView, error) {
-	clusters, err := clusteraddon.ListProjectClusters(ctx, ws.BkSystems.BkBCSProjectID)
+	clusters, err := s.listCandidateClusters(ctx, ws)
 	if err != nil {
-		return nil, errors.Wrapf(err, "list candidate clusters of workspace %s", ws.ID)
+		return nil, err
 	}
 	views, err := s.buildViews(ctx, ws.ID, clusters)
 	if err != nil {
@@ -327,22 +327,31 @@ func (s *Service) getAccessPoint(
 	return p, nil
 }
 
+// listCandidateClusters 返回空间的全部候选集群
+func (s *Service) listCandidateClusters(ctx context.Context, ws *bkmsworkspace.Workspace) ([]bcs.Cluster, error) {
+	clusters, err := cluster.NewWorkspaceClusterMgr(s.db, ws.ID).ListAvailable(ctx, ws.BkSystems.BkBCSProjectID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list candidate clusters of workspace %s", ws.ID)
+	}
+	return clusters, nil
+}
+
 // candidateClusters 返回 clusterIDs 对应的候选集群（顺序与 BCS 返回的一致）。
-// 任一集群不是空间 BCS 项目下的集群时返回 ErrAccessPointInvalid；clusterIDs 为空时不查询 BCS
+// 任一集群不是候选集群时返回 ErrAccessPointInvalid；clusterIDs 为空时不查询 BCS
 func (s *Service) candidateClusters(
 	ctx context.Context, ws *bkmsworkspace.Workspace, clusterIDs []string,
 ) ([]bcs.Cluster, error) {
 	if len(clusterIDs) == 0 {
 		return nil, nil
 	}
-	clusters, err := clusteraddon.ListProjectClusters(ctx, ws.BkSystems.BkBCSProjectID)
+	clusters, err := s.listCandidateClusters(ctx, ws)
 	if err != nil {
-		return nil, errors.Wrapf(err, "list candidate clusters of workspace %s", ws.ID)
+		return nil, err
 	}
 	invalid := lo.Without(clusterIDs, lo.Map(clusters, func(c bcs.Cluster, _ int) string { return c.ID })...)
 	if len(invalid) > 0 {
 		return nil, errors.Wrapf(accesspoint.ErrAccessPointInvalid,
-			"clusters %v are not clusters of the workspace bcs project", invalid)
+			"clusters %v are not candidate clusters of the workspace", invalid)
 	}
 	return lo.Filter(clusters, func(c bcs.Cluster, _ int) bool { return slices.Contains(clusterIDs, c.ID) }), nil
 }

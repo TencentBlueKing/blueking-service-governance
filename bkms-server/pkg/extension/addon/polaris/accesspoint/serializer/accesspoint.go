@@ -85,7 +85,7 @@ type PolarisClusterBindInput struct {
 
 // AccessPointClustersInput 全量替换接入点绑定集群的请求
 type AccessPointClustersInput struct {
-	// 绑定到该接入点的集群 ID，须为空间 BCS 项目下的集群（含共享集群）；传空数组表示解除全部绑定
+	// 绑定到该接入点的集群 ID，须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；传空数组表示解除全部绑定
 	ClusterIDs []string `json:"clusterIDs" binding:"required"`
 }
 

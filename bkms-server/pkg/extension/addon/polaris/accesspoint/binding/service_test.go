@@ -41,6 +41,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
 	accesspointapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/apierrs"
@@ -93,6 +94,15 @@ var _ = Describe("Service", func() {
 	replace := func(p *accesspoint.PolarisAccessPoint, clusterIDs ...string) error {
 		_, _, err := svc.ReplaceClusters(ctx, ws, p.ID.Hex(), clusterIDs)
 		return err
+	}
+
+	// registerClusters 把集群接入空间，用例结束后删除
+	registerClusters := func(clusterIDs ...string) {
+		wcStore := store.Of(db, cluster.WorkspaceClusterMeta)
+		Expect(wcStore.CreateMany(ctx, lo.Map(clusterIDs, func(id string, _ int) *cluster.WorkspaceCluster {
+			return &cluster.WorkspaceCluster{WorkspaceID: ws.ID, ClusterID: id, TokenID: "token-id"}
+		}))).To(Succeed())
+		DeferCleanup(func() { _, _ = wcStore.DeleteMany(ctx, cluster.InWorkspace(ws.ID)) })
 	}
 
 	BeforeEach(func() {
@@ -379,6 +389,20 @@ var _ = Describe("Service", func() {
 			Expect(err).To(MatchError(accesspoint.ErrAccessPointInvalid))
 			Expect(bindStore.Count(ctx, accesspoint.InWorkspace(ws.ID))).To(BeZero())
 		})
+
+		It("should reject a cluster not registered to the workspace when workspace cluster tokens are used", func() {
+			useWorkspaceClusterTokens()
+			registerClusters(clusterA)
+			p := dbfactory.PolarisAccessPoint(ctx, apStore, ws.ID)
+
+			_, _, err := svc.BindCluster(ctx, ws, clusterB, p.ID.Hex())
+			Expect(err).To(MatchError(accesspoint.ErrAccessPointInvalid))
+
+			_, after, err := svc.BindCluster(ctx, ws, clusterA, p.ID.Hex())
+			Expect(err).NotTo(HaveOccurred())
+			Expect(after).To(Equal(p.ID.Hex()))
+			Expect(boundClusters(p)).To(Equal([]string{clusterA}))
+		})
 	})
 
 	Describe("ListClusters", func() {
@@ -436,6 +460,17 @@ var _ = Describe("Service", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(views).To(HaveLen(4))
 			Expect(views).To(HaveEach(HaveField("Envs", BeEmpty())))
+		})
+
+		It("should only list clusters registered to the workspace when workspace cluster tokens are used", func() {
+			useWorkspaceClusterTokens()
+			registerClusters(sharedID, clusterB)
+
+			views, err := svc.ListClusters(ctx, ws)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(lo.Map(views, func(v binding.ClusterView, _ int) string { return v.Cluster.ID })).
+				To(Equal([]string{clusterB, sharedID}))
 		})
 
 		It("should fail instead of returning a partial list when bcs fails", func() {
@@ -548,7 +583,28 @@ var _ = Describe("Service", func() {
 			Expect(bcsQueried).To(Equal([]string{bcsProjectID}))
 		})
 
-		It("should fail when bcs fails to tell shared clusters", func() {
+		It("should skip clusters not registered to the workspace when workspace cluster tokens are used", func() {
+			useWorkspaceClusterTokens()
+			registerClusters(clusterA, clusterC, sharedID)
+
+			views, err := svc.ListOperatorValues(ctx, ws, "")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(lo.Map(views, func(v binding.OperatorValuesView, _ int) string { return v.ClusterID })).
+				To(Equal([]string{clusterA, clusterC}))
+		})
+
+		It("should skip clusters no longer in the bcs project", func() {
+			bcsClusters = lo.Reject(bcsClusters, func(c bcs.Cluster, _ int) bool { return c.ID == clusterC })
+
+			views, err := svc.ListOperatorValues(ctx, ws, "")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(lo.Map(views, func(v binding.OperatorValuesView, _ int) string { return v.ClusterID })).
+				To(Equal([]string{clusterA, clusterB}))
+		})
+
+		It("should fail when bcs fails to list candidate clusters", func() {
 			bcsErr = errors.New("bcs unavailable")
 
 			_, err := svc.ListOperatorValues(ctx, ws, "")
