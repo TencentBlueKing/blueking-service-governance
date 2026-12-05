@@ -19707,7 +19707,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "返回适用于该集群的全部插件（含未安装的），每项带安装状态、当前 chart 版本与 values。\n集群必须是空间绑定的 BCS 项目下的非共享集群",
+                "description": "返回适用于该集群的全部插件（含未安装的），每项带安装状态、当前 chart 版本与 values。\n集群必须是空间绑定的 BCS 项目下的非共享集群；开启空间集群 Token 时还须已接入空间",
                 "produces": [
                     "application/json"
                 ],
@@ -19764,7 +19764,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "集群必须是空间绑定的 BCS 项目下的非共享集群，可以没有环境。\n与环境维度的接口共用安装锁，同一集群命名空间内的同一插件同时只允许一个安装或卸载操作。",
+                "description": "集群必须是空间绑定的 BCS 项目下的非共享集群，可以没有环境；开启空间集群 Token 时还须已接入空间。\n与环境维度的接口共用安装锁，同一集群命名空间内的同一插件同时只允许一个安装或卸载操作。",
                 "consumes": [
                     "application/json"
                 ],
@@ -21640,7 +21640,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "全量替换接入点绑定的集群，传空数组表示解除全部绑定；集群须为空间 BCS 项目下的集群（含共享集群），已绑定其他接入点的集群会被换绑。\n待解绑或换绑的集群上有环境正被北极星配置使用时拒绝修改（详情码 POLARIS_CLUSTER_IN_USE），全部校验通过后才写入",
+                "description": "全量替换接入点绑定的集群，传空数组表示解除全部绑定；集群须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；已绑定其他接入点的集群会被换绑。\n待解绑或换绑的集群上有环境正被北极星配置使用时拒绝修改（详情码 POLARIS_CLUSTER_IN_USE），全部校验通过后才写入",
                 "consumes": [
                     "application/json"
                 ],
@@ -21754,7 +21754,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "候选集群为空间 BCS 项目下的全部集群，含共享集群和没有环境的集群；有环境的集群排在前面，每组内按集群 ID 排序。\n共享集群可以绑定接入点，但集群上的组件由平台维护，空间不能安装，前端按 isShared 隐藏安装入口。\nenvs 含特性环境；inUse 为 true 表示集群上有环境被北极星配置使用，不能解绑或换绑",
+                "description": "候选集群为空间 BCS 项目下的全部集群，含共享集群和没有环境的集群，开启空间集群 Token 时只含已接入空间的集群。\n有环境的集群排在前面，每组内按集群 ID 排序。\n共享集群可以绑定接入点，但集群上的组件由平台维护，空间不能安装，前端按 isShared 隐藏安装入口。\nenvs 含特性环境；inUse 为 true 表示集群上有环境被北极星配置使用，不能解绑或换绑",
                 "produces": [
                     "application/json"
                 ],
@@ -21798,7 +21798,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "集群须为空间 BCS 项目下的集群（含共享集群）；已绑定其他接入点时换绑，accessPointID 传空字符串表示解绑。\n换绑或解绑时，集群上有环境正被北极星配置使用则拒绝（详情码 POLARIS_CLUSTER_IN_USE）；返回变更后集群绑定的接入点 ID",
+                "description": "集群须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；已绑定其他接入点时换绑，accessPointID 传空字符串表示解绑。\n换绑或解绑时，集群上有环境正被北极星配置使用则拒绝（详情码 POLARIS_CLUSTER_IN_USE）；返回变更后集群绑定的接入点 ID",
                 "consumes": [
                     "application/json"
                 ],
@@ -21861,7 +21861,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "返回已绑定接入点的集群上由接入点推导出的北极星相关 values，按集群 ID 排序。\n共享集群上的组件由平台维护，空间不能安装，不在结果中。\n不读取集群内的 release，也不返回安装状态。\nvalues 只含 args[name=polaris_api_type]、env 中的北极星地址、鉴权方式与集群、BCS 项目标识，\n以及 authProxy.bcsPolarisPlatformID，不含 Token。\n安装或更新时以集群插件接口返回的 currentValues 为基础覆盖这些键（args 按 name 合并），\n再调用集群插件安装接口",
+                "description": "返回已绑定接入点的集群上由接入点推导出的北极星相关 values，按集群 ID 排序。\n共享集群上的组件由平台维护，开启空间集群 Token 时未接入空间的集群也不能安装组件，均不在结果中。\n不读取集群内的 release，也不返回安装状态。\nvalues 只含 args[name=polaris_api_type]、env 中的北极星地址、鉴权方式与集群、BCS 项目标识，\n以及 authProxy.bcsPolarisPlatformID，不含 Token。\n安装或更新时以集群插件接口返回的 currentValues 为基础覆盖这些键（args 按 name 合并），\n再调用集群插件安装接口",
                 "produces": [
                     "application/json"
                 ],
@@ -24848,7 +24848,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "clusterIDs": {
-                    "description": "绑定到该接入点的集群 ID，须为空间 BCS 项目下的集群（含共享集群）；传空数组表示解除全部绑定",
+                    "description": "绑定到该接入点的集群 ID，须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；传空数组表示解除全部绑定",
                     "type": "array",
                     "items": {
                         "type": "string"

@@ -116,6 +116,10 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
 
 ### 4.4 移除空间集群要先解绑
 
+集群绑定的候选集群取自 `WorkspaceClusterMgr.ListAvailable`：开启空间集群 Token（`bcs.clusterTokenSource=workspace`）时
+只含已接入空间的集群，未接入的集群没有可用的 Token，既不能建环境也不能装组件，绑定没有意义；否则为空间 BCS 项目下的全部集群。
+组件期望 values 只返回非共享的候选集群。
+
 集群从空间移除后，它的绑定记录不会出现在集群绑定视图中，却仍会阻止删除接入点。
 因此 `binding` 包向 `workspace/cluster` 注册 `PreRemoveHook`（`polaris.check_cluster_binding`），
 集群仍绑定接入点时返回 `cluster.ClusterInUseError{PolarisBound: true}`，需先解绑再移除。

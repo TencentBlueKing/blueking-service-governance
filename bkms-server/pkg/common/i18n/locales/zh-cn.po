@@ -547,3 +547,7 @@ msgstr "集群 Token 格式不合法"
 #: pkg/core/workspace/cluster/store.go
 msgid "workspace cluster not found"
 msgstr "集群未接入该工作空间"
+
+#: pkg/core/env/clusteraddon/handler/cluster_addon.go
+msgid "installing or updating cluster addons on shared cluster %s is not allowed"
+msgstr "不允许安装或更新共享集群 %s 上的集群插件"

@@ -421,6 +421,71 @@ var _ = Describe("Workspace cluster", func() {
 		})
 	})
 
+	Describe("WorkspaceClusterMgr.ListAvailable", func() {
+		BeforeEach(func() {
+			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00003", "BCS-K8S-00001")
+		})
+
+		It("should list all project clusters when the switch is off", func() {
+			setBCSConfig(bcsConfig(config.ClusterTokenSourcePlatform))
+
+			clusters, err := clusterMgr.ListAvailable(ctx, projectID)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(lo.Map(clusters, func(c bcs.Cluster, _ int) string { return c.ID })).
+				To(Equal([]string{"BCS-K8S-00001", "BCS-K8S-00002", "BCS-K8S-00003"}))
+		})
+
+		It("should only list clusters registered to the workspace when the switch is on", func() {
+			setBCSConfig(bcsConfig(config.ClusterTokenSourceWorkspace))
+
+			clusters, err := clusterMgr.ListAvailable(ctx, projectID)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(lo.Map(clusters, func(c bcs.Cluster, _ int) string { return c.ID })).
+				To(Equal([]string{"BCS-K8S-00001", "BCS-K8S-00003"}))
+		})
+	})
+
+	Describe("WorkspaceClusterMgr.GetAvailable", func() {
+		BeforeEach(func() {
+			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00003")
+		})
+
+		It("should return any project cluster including shared ones when the switch is off", func() {
+			setBCSConfig(bcsConfig(config.ClusterTokenSourcePlatform))
+
+			c, err := clusterMgr.GetAvailable(ctx, projectID, "BCS-K8S-00001")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(c.Name).To(Equal("dedicated-1"))
+
+			c, err = clusterMgr.GetAvailable(ctx, projectID, "BCS-K8S-00003")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(c.IsShared).To(BeTrue())
+		})
+
+		It("should reject a cluster not registered to the workspace when the switch is on", func() {
+			setBCSConfig(bcsConfig(config.ClusterTokenSourceWorkspace))
+
+			_, err := clusterMgr.GetAvailable(ctx, projectID, "BCS-K8S-00001")
+			Expect(errors.Is(err, cluster.ErrClusterNotRegistered)).To(BeTrue())
+
+			c, err := clusterMgr.GetAvailable(ctx, projectID, "BCS-K8S-00003")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(c.ID).To(Equal("BCS-K8S-00003"))
+		})
+
+		DescribeTable("should reject a cluster outside the bcs project",
+			func(bcsProjectID, clusterID string) {
+				_, err := clusterMgr.GetAvailable(ctx, bcsProjectID, clusterID)
+
+				Expect(errors.Is(err, cluster.ErrClusterNotInProject)).To(BeTrue())
+			},
+			Entry("unknown cluster", "proj-any", "BCS-K8S-99999"),
+			Entry("empty bcs project id", "", "BCS-K8S-00001"),
+		)
+	})
+
 	Describe("WorkspaceClusterMgr.SwitchToken", func() {
 		It("should switch to another token", func() {
 			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")

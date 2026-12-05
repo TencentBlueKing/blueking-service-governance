@@ -317,7 +317,7 @@ func (h *Handler) ListNamespaces(c *gin.Context) {
 //
 //	@ID				ReplacePolarisAccessPointClusters
 //	@Summary		替换北极星接入点绑定的集群
-//	@Description	全量替换接入点绑定的集群，传空数组表示解除全部绑定；集群须为空间 BCS 项目下的集群（含共享集群），已绑定其他接入点的集群会被换绑。
+//	@Description	全量替换接入点绑定的集群，传空数组表示解除全部绑定；集群须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；已绑定其他接入点的集群会被换绑。
 //	@Description	待解绑或换绑的集群上有环境正被北极星配置使用时拒绝修改（详情码 POLARIS_CLUSTER_IN_USE），全部校验通过后才写入
 //	@Tags			polaris-access-points
 //	@Accept			json
@@ -364,7 +364,8 @@ func (h *Handler) ReplaceClusters(c *gin.Context) {
 //
 //	@ID				ListPolarisClusters
 //	@Summary		获取北极星集群绑定视图
-//	@Description	候选集群为空间 BCS 项目下的全部集群，含共享集群和没有环境的集群；有环境的集群排在前面，每组内按集群 ID 排序。
+//	@Description	候选集群为空间 BCS 项目下的全部集群，含共享集群和没有环境的集群，开启空间集群 Token 时只含已接入空间的集群。
+//	@Description	有环境的集群排在前面，每组内按集群 ID 排序。
 //	@Description	共享集群可以绑定接入点，但集群上的组件由平台维护，空间不能安装，前端按 isShared 隐藏安装入口。
 //	@Description	envs 含特性环境；inUse 为 true 表示集群上有环境被北极星配置使用，不能解绑或换绑
 //	@Tags			polaris-access-points
@@ -404,7 +405,7 @@ func (h *Handler) ListClusters(c *gin.Context) {
 //
 //	@ID				BindPolarisCluster
 //	@Summary		绑定集群的北极星接入点
-//	@Description	集群须为空间 BCS 项目下的集群（含共享集群）；已绑定其他接入点时换绑，accessPointID 传空字符串表示解绑。
+//	@Description	集群须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；已绑定其他接入点时换绑，accessPointID 传空字符串表示解绑。
 //	@Description	换绑或解绑时，集群上有环境正被北极星配置使用则拒绝（详情码 POLARIS_CLUSTER_IN_USE）；返回变更后集群绑定的接入点 ID
 //	@Tags			polaris-access-points
 //	@Accept			json
@@ -457,7 +458,7 @@ func (h *Handler) BindCluster(c *gin.Context) {
 //	@ID				ListPolarisOperatorValues
 //	@Summary		获取北极星组件的期望 values
 //	@Description	返回已绑定接入点的集群上由接入点推导出的北极星相关 values，按集群 ID 排序。
-//	@Description	共享集群上的组件由平台维护，空间不能安装，不在结果中。
+//	@Description	共享集群上的组件由平台维护，开启空间集群 Token 时未接入空间的集群也不能安装组件，均不在结果中。
 //	@Description	不读取集群内的 release，也不返回安装状态。
 //	@Description	values 只含 args[name=polaris_api_type]、env 中的北极星地址、鉴权方式与集群、BCS 项目标识，
 //	@Description	以及 authProxy.bcsPolarisPlatformID，不含 Token。
