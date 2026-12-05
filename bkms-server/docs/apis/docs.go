@@ -33995,11 +33995,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "envDisplayName": {
-                    "description": "环境展示名称，环境已删除或记录未关联环境时为空",
+                    "description": "环境展示名称，未关联环境或无法获取时为空",
                     "type": "string"
                 },
                 "envKind": {
-                    "description": "环境类别（standard/feature），环境已删除或记录未关联环境时为空",
+                    "description": "环境类别（standard/feature），未关联环境或无法获取时为空",
                     "type": "string"
                 },
                 "envName": {

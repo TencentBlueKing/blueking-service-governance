@@ -97,7 +97,7 @@ func (h *Handler) ListOperationRecords(c *gin.Context) {
 	}
 
 	envNames := lo.Map(page.Items, func(record audit.OperationRecord, _ int) string { return record.Group.EnvName })
-	envMap, err := envmodel.GetEnvMapByNames(ctx, h.registry.DB, uriInput.WorkspaceID, envNames)
+	envMap, err := audit.ResolveEnvMapByNames(ctx, h.registry.DB, uriInput.WorkspaceID, envNames)
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "list environments of records"))
 		return

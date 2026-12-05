@@ -114,9 +114,9 @@ type OperationGroupOutputObj struct {
 	WorkspaceID string `json:"workspaceID"`
 	AppID       string `json:"appID"`
 	EnvName     string `json:"envName"`
-	// 环境展示名称，环境已删除或记录未关联环境时为空
+	// 环境展示名称，未关联环境或无法获取时为空
 	EnvDisplayName string `json:"envDisplayName"`
-	// 环境类别（standard/feature），环境已删除或记录未关联环境时为空
+	// 环境类别（standard/feature），未关联环境或无法获取时为空
 	EnvKind string `json:"envKind"`
 }
 
