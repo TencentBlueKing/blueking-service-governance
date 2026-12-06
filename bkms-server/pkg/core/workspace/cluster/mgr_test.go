@@ -484,8 +484,8 @@ var _ = Describe("Workspace cluster", func() {
 
 		It("should count envs on each registered cluster", func() {
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001", "BCS-K8S-00002")
-			createEnvOn("BCS-K8S-00001")
-			createEnvOn("BCS-K8S-00001")
+			first := createEnvOn("BCS-K8S-00001")
+			second := createEnvOn("BCS-K8S-00001")
 
 			result, err := clusterMgr.List(ctx, "")
 
@@ -493,28 +493,39 @@ var _ = Describe("Workspace cluster", func() {
 			Expect(result.Clusters).To(HaveLen(2))
 			Expect(result.EnvCounts).To(HaveKeyWithValue("BCS-K8S-00001", 2))
 			Expect(result.EnvCounts).NotTo(HaveKey("BCS-K8S-00002"))
+			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
+				{ID: first.ID.Hex(), Name: first.Name, DisplayName: first.DisplayName},
+				{ID: second.ID.Hex(), Name: second.Name, DisplayName: second.DisplayName},
+			}))
+			Expect(result.Envs).NotTo(HaveKey("BCS-K8S-00002"))
 			Expect(result.Tokens).To(HaveLen(1))
 		})
 
 		It("should count envs created before the cluster was registered", func() {
-			createEnvOn("BCS-K8S-00001")
+			env := createEnvOn("BCS-K8S-00001")
 			createEnvOn("BCS-K8S-00003")
 
 			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001", "BCS-K8S-00002")
 
 			Expect(result.EnvCounts).To(Equal(map[string]int{"BCS-K8S-00001": 1}))
+			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
+				{ID: env.ID.Hex(), Name: env.Name, DisplayName: env.DisplayName},
+			}))
 		})
 
 		It("should list only clusters using the given token", func() {
 			first := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
 			mustRegister(cluster.TokenRef{Token: tokenB}, "BCS-K8S-00002")
-			createEnvOn("BCS-K8S-00001")
+			env := createEnvOn("BCS-K8S-00001")
 
 			result, err := clusterMgr.List(ctx, first.Token.ID.Hex())
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Clusters).To(ConsistOf(HaveField("ClusterID", "BCS-K8S-00001")))
 			Expect(result.EnvCounts).To(HaveKeyWithValue("BCS-K8S-00001", 1))
+			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
+				{ID: env.ID.Hex(), Name: env.Name, DisplayName: env.DisplayName},
+			}))
 
 			upperID := strings.ToUpper(first.Token.ID.Hex())
 			result, err = clusterMgr.List(ctx, upperID)

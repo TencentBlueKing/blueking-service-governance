@@ -15317,6 +15317,45 @@ const docTemplate = `{
                 }
             }
         },
+        "/i18n/setlang/": {
+            "post": {
+                "description": "通过 blueking_language cookie 持久化站点语言偏好；当前支持 zh-cn、en，也接受 zh-CN、en-US 等别名",
+                "consumes": [
+                    "application/x-www-form-urlencoded"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "account"
+                ],
+                "summary": "Set current site language",
+                "operationId": "SetLanguage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Language",
+                        "name": "language",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/account.SetLanguageOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/account.LegacyErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/kube-insight/reports": {
             "get": {
                 "security": [
@@ -19552,7 +19591,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "按接入时间排序，包含使用的 Token、使用该集群的环境数量与权限检测状态。\ntokenID 可选，只返回使用该 Token 的集群",
+                "description": "按接入时间排序，包含使用的 Token、使用该集群的环境（含特性环境，按创建时间排序）与权限检测状态。\ntokenID 可选，只返回使用该 Token 的集群",
                 "produces": [
                     "application/json"
                 ],
@@ -22970,6 +23009,15 @@ const docTemplate = `{
                 },
                 "message": {
                     "description": "错误信息",
+                    "type": "string"
+                }
+            }
+        },
+        "account.SetLanguageOutput": {
+            "type": "object",
+            "properties": {
+                "language": {
+                    "description": "生效后的语言；当前支持 zh-cn、en",
                     "type": "string"
                 }
             }
@@ -39470,6 +39518,23 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.WorkspaceClusterEnvOutput": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "description": "环境展示名称",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "环境 ID",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "环境名称",
+                    "type": "string"
+                }
+            }
+        },
         "serializer.WorkspaceClusterListResponse": {
             "type": "object",
             "properties": {
@@ -39509,8 +39574,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "envCount": {
-                    "description": "使用该集群的环境数量（含特性环境）",
+                    "description": "使用该集群的环境数量（含特性环境），等于 envs 的长度",
                     "type": "integer"
+                },
+                "envs": {
+                    "description": "使用该集群的环境（含特性环境），按创建时间排序；没有环境时为空数组",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.WorkspaceClusterEnvOutput"
+                    }
                 },
                 "isFederation": {
                     "description": "是否为联邦 Host 集群，按配置 bcs.federationClusterIDs 判断",

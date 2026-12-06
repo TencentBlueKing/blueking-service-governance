@@ -37,14 +37,26 @@ type TokenListResult struct {
 	ClusterCounts map[string]int
 }
 
+// ClusterEnv 使用某个集群的环境
+type ClusterEnv struct {
+	// ID 环境 ID
+	ID string
+	// Name 环境名称
+	Name string
+	// DisplayName 环境展示名称
+	DisplayName string
+}
+
 // WorkspaceClusterListResult 空间已接入的集群
 type WorkspaceClusterListResult struct {
 	// Clusters 按接入时间排序
 	Clusters []WorkspaceCluster
 	// Tokens Token ID 到 Token 的映射
 	Tokens map[string]ClusterToken
-	// EnvCounts 集群 ID 到使用它的环境数量（含特性环境）的映射
+	// EnvCounts 集群 ID 到使用它的环境数量（含特性环境）的映射，与 Envs 中对应列表的长度一致
 	EnvCounts map[string]int
+	// Envs 集群 ID 到使用它的环境（含特性环境）的映射，按环境创建时间排序
+	Envs map[string][]ClusterEnv
 }
 
 // Candidate 可接入的集群
@@ -62,9 +74,11 @@ type RegisterResult struct {
 	Token *ClusterToken
 	// TokenCreated Token 是否为本次接入新建的
 	TokenCreated bool
-	// EnvCounts 集群 ID 到使用它的环境数量（含特性环境）的映射。
+	// EnvCounts 集群 ID 到使用它的环境数量（含特性环境）的映射，与 Envs 中对应列表的长度一致。
 	// 开关打开前环境可以建在未接入的集群上，所以新接入的集群也可能已有环境
 	EnvCounts map[string]int
+	// Envs 集群 ID 到使用它的环境（含特性环境）的映射，按环境创建时间排序
+	Envs map[string][]ClusterEnv
 }
 
 // SwitchTokenResult 更换集群 Token 的结果

@@ -30,6 +30,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
 )
@@ -38,6 +39,8 @@ const (
 	tokenRequestTimeout = 10 * time.Second
 	// defaultTimeZone 是认证上游未返回用户时区时的兜底值
 	defaultTimeZone = "Asia/Shanghai"
+	// langCookieMaxAge 是语言偏好的 cookie 保留时长（1 年）
+	langCookieMaxAge = 365 * 24 * 60 * 60
 )
 
 // Config contains account API runtime configuration.
@@ -192,6 +195,34 @@ func (h *APIHandler) GetCurrentUser(c *gin.Context) {
 		// 未配置用户管理地址时为空，前端据此隐藏个人中心入口
 		PersonalCenterURL: h.personalCenterURL(),
 	})
+}
+
+// SetLanguage sets the current site language preference in cookie.
+//
+//	@ID			SetLanguage
+//	@Summary	Set current site language
+//	@Description	通过 blueking_language cookie 持久化站点语言偏好；当前支持 zh-cn、en，也接受 zh-CN、en-US 等别名
+//	@Tags		account
+//	@Accept		x-www-form-urlencoded
+//	@Produce	json
+//	@Param		language	formData	string	true	"Language"
+//	@Success	200			{object}	SetLanguageOutput
+//	@Failure	400			{object}	LegacyErrorOutput
+//	@Router		/i18n/setlang/ [post]
+func (h *APIHandler) SetLanguage(c *gin.Context) {
+	lang, ok := i18n.ParseLang(c.PostForm("language"))
+	if !ok {
+		writeLegacyError(c, "unsupported language")
+		return
+	}
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     i18n.LangCookieName,
+		Value:    string(lang),
+		Path:     "/",
+		MaxAge:   langCookieMaxAge,
+		SameSite: http.SameSiteLaxMode,
+	})
+	c.JSON(http.StatusOK, SetLanguageOutput{Language: string(lang)})
 }
 
 func (h *APIHandler) personalCenterURL() string {

@@ -30,6 +30,12 @@ type CurrentUserOutput struct {
 	PersonalCenterURL string `json:"personalCenterURL"`
 }
 
+// SetLanguageOutput 是切换站点语言接口的响应
+type SetLanguageOutput struct {
+	// 生效后的语言；当前支持 zh-cn、en
+	Language string `json:"language"`
+}
+
 // LegacyErrorOutput 是 account 接口沿用的历史错误响应格式
 type LegacyErrorOutput struct {
 	// 错误信息
