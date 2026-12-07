@@ -13777,6 +13777,41 @@
                 }
             }
         },
+        "/code-repositories/source-providers": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "返回平台已启用的代码源，按配置中的顺序",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "code-repositories"
+                ],
+                "summary": "列出已启用的代码源",
+                "operationId": "ListSourceProviders",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListSourceProvidersOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/component-defs": {
             "get": {
                 "security": [
@@ -31176,13 +31211,6 @@
                 "polarisWorkspaceAccessPoint": {
                     "description": "是否允许空间自建北极星接入点并按集群绑定。为 false 时前端隐藏接入点管理、集群绑定、组件安装等入口，\n所有集群都使用平台托管接入点",
                     "type": "boolean"
-                },
-                "sourceProviders": {
-                    "description": "已启用的代码源，按配置中的顺序",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/serializer.SourceProviderOutput"
-                    }
                 }
             }
         },
@@ -32182,7 +32210,7 @@
                     "type": "string"
                 },
                 "type": {
-                    "description": "代码源名称，取值见前端开关 sourceProviders",
+                    "description": "代码源名称，取值见 code-repositories/source-providers 接口",
                     "type": "string",
                     "maxLength": 32
                 },
@@ -33854,6 +33882,17 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/serializer.RuntimeImagesOutputObjs"
+                }
+            }
+        },
+        "serializer.ListSourceProvidersOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.SourceProviderOutput"
+                    }
                 }
             }
         },
@@ -36705,7 +36744,7 @@
                     "maxLength": 64
                 },
                 "type": {
-                    "description": "代码源名称，取值见前端开关 sourceProviders",
+                    "description": "代码源名称，取值见 code-repositories/source-providers 接口",
                     "type": "string",
                     "maxLength": 32
                 },
@@ -36828,7 +36867,7 @@
                     "maxLength": 64
                 },
                 "type": {
-                    "description": "代码源名称，取值见前端开关 sourceProviders",
+                    "description": "代码源名称，取值见 code-repositories/source-providers 接口",
                     "type": "string",
                     "maxLength": 32
                 },

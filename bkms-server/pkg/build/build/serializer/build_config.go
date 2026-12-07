@@ -69,7 +69,7 @@ type TagConfigInput struct {
 
 // RepositoryBuildConfigInput is the JSON representation of source repo build config.
 type RepositoryBuildConfigInput struct {
-	// 代码源名称，取值见前端开关 sourceProviders
+	// 代码源名称，取值见 code-repositories/source-providers 接口
 	Type string `json:"type" binding:"required,max=32"`
 	// 默认构建分支
 	DefaultBranch string `json:"defaultBranch" binding:"required,min=1,max=255"`

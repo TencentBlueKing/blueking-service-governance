@@ -28,6 +28,8 @@ type Handler interface {
 	ListRefs(c *gin.Context)
 	// List 列出已登记的代码库
 	List(c *gin.Context)
+	// ListSourceProviders 列出已启用的代码源
+	ListSourceProviders(c *gin.Context)
 }
 
 // Register 注册代码库路由
@@ -35,4 +37,5 @@ func Register(rg *gin.RouterGroup, h Handler) {
 	rg.POST("/workspaces/:workspaceID/code-repositories/connectivity-test", h.TestConnectivity)
 	rg.POST("/workspaces/:workspaceID/code-repositories/refs", h.ListRefs)
 	rg.GET("/workspaces/:workspaceID/code-repositories", h.List)
+	rg.GET("/code-repositories/source-providers", h.ListSourceProviders)
 }

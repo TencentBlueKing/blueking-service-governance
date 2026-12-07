@@ -67,7 +67,7 @@ type BCSRepoConfigInput struct {
 
 // HelmGitRepoConfigInput is the Helm Git repo config input.
 type HelmGitRepoConfigInput struct {
-	// 代码源名称，取值见前端开关 sourceProviders
+	// 代码源名称，取值见 code-repositories/source-providers 接口
 	Type string `json:"type" binding:"required,max=32"`
 	// 代码库别名，仅 bkci_git 代码源使用
 	RepoAlias string `json:"repoAlias" binding:"omitempty,max=256"`
