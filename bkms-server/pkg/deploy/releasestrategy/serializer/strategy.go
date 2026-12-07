@@ -20,11 +20,13 @@
 package serializer
 
 import (
+	"context"
 	"strings"
 	"time"
 
 	"github.com/samber/lo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy"
 )
 
@@ -124,14 +126,26 @@ type ReleaseStrategyOutputObj struct {
 	UpdatedAt *time.Time `json:"updatedAt"`
 }
 
+// StrategyDisplayName 返回策略的展示名称：内置策略按 ctx 语言翻译，其余原样返回。
+// 按 ID 识别内置策略，部署快照中保存的历史名称也能正确翻译
+func StrategyDisplayName(ctx context.Context, id, name string) string {
+	if msgid, ok := releasestrategy.BuiltinStrategyName(id); ok {
+		return i18n.T(ctx, msgid)
+	}
+	return name
+}
+
 // FromModel fills output fields from a release strategy model.
-func (o *ReleaseStrategyOutputObj) FromModel(s releasestrategy.ReleaseStrategy) *ReleaseStrategyOutputObj {
+func (o *ReleaseStrategyOutputObj) FromModel(
+	ctx context.Context,
+	s releasestrategy.ReleaseStrategy,
+) *ReleaseStrategyOutputObj {
 	builtin := s.IsBuiltin()
 	*o = ReleaseStrategyOutputObj{
 		ID:          s.ID.Hex(),
 		IsBuiltin:   builtin,
 		WorkspaceID: s.WorkspaceID,
-		Name:        s.Name,
+		Name:        StrategyDisplayName(ctx, s.ID.Hex(), s.Name),
 		Description: s.Description,
 		Batches:     NewBatchOutputObjs(s.Batches),
 		Creator:     s.Creator,

@@ -29,6 +29,7 @@ import (
 
 	"github.com/chai2010/gettext-go/po"
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 )
 
 //go:embed locales/*.po
@@ -126,6 +127,17 @@ func Translate(ctx context.Context, msgid string) (string, bool) {
 		return msgid, false
 	}
 	return msgstr, true
+}
+
+// Translations 返回原文 msgid 在各支持语言下的文案（未格式化、已去重），没有译文的语言使用原文；
+// 用于判断用户输入是否与某条内置文案在任一语言下相同
+func Translations(msgid string) []string {
+	return lo.Uniq(lo.Map(supportedLangs, func(lang Lang, _ int) string {
+		if msgstr, ok := messages.translate(lang, msgid); ok {
+			return msgstr
+		}
+		return msgid
+	}))
 }
 
 // Msg 标记面向用户、需要翻译的原文（对应 gettext 的 N_()），`make i18n` 只提取被标记的原文：

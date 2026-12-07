@@ -109,7 +109,7 @@ func (h *Handler) ListOperationRecords(c *gin.Context) {
 		if e, ok := envMap[record.Group.EnvName]; ok {
 			env = &e
 		}
-		results = append(results, new(serializer.OperationRecordOutputObj).FromModel(record, env))
+		results = append(results, new(serializer.OperationRecordOutputObj).FromModel(ctx, record, env))
 	}
 
 	ginutils.OK(c, serializer.ListOperationRecordsOutput{
@@ -132,12 +132,13 @@ func (h *Handler) ListOperationRecords(c *gin.Context) {
 //	@Failure		500	{object}	bkerrs.GinErrorOutput
 //	@Router			/operation-records/filter-options [get]
 func (h *Handler) ListOperationRecordFilterOptions(c *gin.Context) {
+	ctx := c.Request.Context()
 	// 可选的资源类型
 	resourceTypes := make([]*serializer.FilterOptionOutputObj, 0, len(audit.AllResourceTypes))
 	for _, resourceType := range audit.AllResourceTypes {
 		resourceTypes = append(resourceTypes, &serializer.FilterOptionOutputObj{
 			Value:       string(resourceType),
-			DisplayName: resourceType.DisplayName(),
+			DisplayName: serializer.ResourceTypeDisplayName(ctx, resourceType),
 		})
 	}
 	// 可选的操作类型
@@ -145,7 +146,7 @@ func (h *Handler) ListOperationRecordFilterOptions(c *gin.Context) {
 	for _, operationType := range audit.AllOperationTypes {
 		operationTypes = append(operationTypes, &serializer.FilterOptionOutputObj{
 			Value:       string(operationType),
-			DisplayName: operationType.DisplayName(),
+			DisplayName: serializer.OperationTypeDisplayName(ctx, operationType),
 		})
 	}
 	// 可选的操作结果
@@ -153,7 +154,7 @@ func (h *Handler) ListOperationRecordFilterOptions(c *gin.Context) {
 	for _, result := range audit.AllOperationResults {
 		operationResults = append(operationResults, &serializer.FilterOptionOutputObj{
 			Value:       string(result),
-			DisplayName: result.DisplayName(),
+			DisplayName: serializer.ResultDisplayName(ctx, result),
 		})
 	}
 

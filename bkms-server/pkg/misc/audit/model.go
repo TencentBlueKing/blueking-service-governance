@@ -99,49 +99,6 @@ var AllOperationTypes = []OperationType{
 	OperationTypeViewSecret,
 }
 
-// DisplayName 操作类型展示用名称 TODO 国际化
-func (t OperationType) DisplayName() string {
-	switch t {
-	case OperationTypeCreate:
-		return "创建"
-	case OperationTypeUpdate:
-		return "更新"
-	case OperationTypeRollback:
-		return "回滚"
-	case OperationTypeDelete:
-		return "删除"
-	case OperationTypeBuild:
-		return "构建"
-	case OperationTypeDeploy:
-		return "部署"
-	case OperationTypeUninstall:
-		return "卸载"
-	case OperationTypeScale:
-		return "扩缩容"
-	case OperationTypeGray:
-		return "灰度"
-	case OperationTypeExecute:
-		return "执行"
-	case OperationTypePublish:
-		return "热更新"
-	case OperationTypeRestart:
-		return "进程重启"
-	case OperationTypeContinue:
-		return "继续发布"
-	case OperationTypePause:
-		return "暂停"
-	case OperationTypeBackward:
-		return "回退上一批"
-	case OperationTypeSkip:
-		return "跳过剩余批次"
-	case OperationTypeViewSecret:
-		return "查看敏感信息"
-	default:
-		// 默认返回原始值
-		return string(t)
-	}
-}
-
 // ResourceType 资源类型
 type ResourceType string
 
@@ -183,37 +140,6 @@ var AllResourceTypes = []ResourceType{
 	ResourceTypeDashboard,
 	ResourceTypeFrameworkConfigTemplate,
 	ResourceTypeBuildNode,
-}
-
-// DisplayName 资源类型展示用名称 TODO 国际化
-func (t ResourceType) DisplayName() string {
-	switch t {
-	case ResourceTypeWorkspace:
-		return "工作空间"
-	case ResourceTypeEnv:
-		return "环境"
-	case ResourceTypeApp:
-		return "应用"
-	case ResourceTypeInstance:
-		return "应用实例"
-	case ResourceTypeComponentDef:
-		return "组件定义"
-	case ResourceTypeClusterAddon:
-		return "集群插件"
-	case ResourceTypePortPool:
-		return "端口池"
-	case ResourceTypeAlertStrategy:
-		return "告警策略"
-	case ResourceTypeDashboard:
-		return "仪表盘"
-	case ResourceTypeFrameworkConfigTemplate:
-		return "框架配置模板"
-	case ResourceTypeBuildNode:
-		return "构建机"
-	default:
-		// 默认返回原始值
-		return string(t)
-	}
 }
 
 // Attribute 资源属性
@@ -278,71 +204,6 @@ const (
 	AttributeWorkspaceCluster Attribute = "workspaceCluster"
 )
 
-// DisplayName 属性展示用名称 TODO 国际化
-func (t Attribute) DisplayName() string {
-	switch t {
-	case AttributeDisplayName:
-		return "展示名称"
-	case AttributeHelmSpec:
-		return "Helm 配置"
-	case AttributeAppModel:
-		return "应用模型"
-	case AttributeAppConfigFile:
-		return "配置文件"
-	case AttributeBuildConfig:
-		return "构建配置"
-	case AttributeUserRole:
-		return "空间角色"
-	case AttributeAppComponents:
-		return "应用组件"
-	case AttributeWorkspaceComponent:
-		return "空间组件"
-	case AttributeWorkspaceAppSpecDefaults:
-		return "应用默认配置"
-	case AttributeReleaseStrategy:
-		return "发布策略"
-	case AttributeReplicas:
-		return "副本数"
-	case AttributeInstance:
-		return "应用实例"
-	case AttributeWebConsole:
-		return "WebConsole"
-	case AttributeWeTerm:
-		return "WeTerm"
-	case AttributePortForward:
-		return "端口转发"
-	case AttributeAdminCommand:
-		return "管理命令"
-	case AttributeEnvVars:
-		return "环境变量"
-	case AttributeHelmChart:
-		return "Helm Chart"
-	case AttributeScopedEnvVars:
-		return "作用域环境变量"
-	case AttributePolaris:
-		return "北极星"
-	case AttributeGPA:
-		return "自动扩缩容配置"
-	case AttributeHostPort:
-		return "HostPort 端口映射"
-	case AttributeVisibleEnvNames:
-		return "可见环境"
-	case AttributeImageRegistry:
-		return "镜像仓库"
-	case AttributeBatchRelease:
-		return "分批发布"
-	case AttributePolarisAccessPoint:
-		return "北极星接入点"
-	case AttributeClusterToken:
-		return "集群 Token"
-	case AttributeWorkspaceCluster:
-		return "空间集群"
-	default:
-		// 默认返回原始值
-		return string(t)
-	}
-}
-
 // Result 操作结果
 type Result string
 
@@ -355,19 +216,6 @@ const (
 
 // AllOperationResults 所有操作结果
 var AllOperationResults = []Result{ResultSuccess, ResultFailed}
-
-// DisplayName 操作结果展示用名称 TODO 国际化
-func (r Result) DisplayName() string {
-	switch r {
-	case ResultSuccess:
-		return "成功"
-	case ResultFailed:
-		return "失败"
-	default:
-		// 默认返回原始值
-		return string(r)
-	}
-}
 
 // OperationData 操作数据
 type OperationData struct {

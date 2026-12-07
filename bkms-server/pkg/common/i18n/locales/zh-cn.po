@@ -1746,3 +1746,235 @@ msgstr "该北极星接入点不支持权重因子与动态权重"
 #: pkg/core/env/clusteraddon/handler/cluster_addon.go
 msgid "installing or updating cluster addons on shared cluster %s is not allowed"
 msgstr "不允许安装或更新共享集群 %s 上的集群插件"
+
+#: pkg/deploy/releasestrategy/builtin.go
+msgid "Three-batch gray release (1 pod, 50%, full)"
+msgstr "分三批灰度(1个,50%,全量)"
+
+#: pkg/deploy/releasestrategy/builtin.go
+msgid "Four-batch gray release (1 pod, 33%, 66%, full)"
+msgstr "分四批灰度(1个,33%,66%,全量)"
+
+#: pkg/deploy/releasestrategy/builtin.go
+msgid "Five-batch gray release (1 pod, 25%, 50%, 75%, full)"
+msgstr "分五批灰度(1个,25%,50%,75%,全量)"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Create"
+msgstr "创建"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Update"
+msgstr "更新"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Rollback"
+msgstr "回滚"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Delete"
+msgstr "删除"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Build"
+msgstr "构建"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Deploy"
+msgstr "部署"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Uninstall"
+msgstr "卸载"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Scale"
+msgstr "扩缩容"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Gray Release"
+msgstr "灰度"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Execute"
+msgstr "执行"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Hot Update"
+msgstr "热更新"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Process Restart"
+msgstr "进程重启"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Continue Release"
+msgstr "继续发布"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Pause"
+msgstr "暂停"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Rollback Previous Batch"
+msgstr "回退上一批"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Skip Remaining Batches"
+msgstr "跳过剩余批次"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "View Sensitive Information"
+msgstr "查看敏感信息"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Workspace"
+msgstr "工作空间"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Environment"
+msgstr "环境"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Application"
+msgstr "应用"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Application Instance"
+msgstr "应用实例"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Component Definition"
+msgstr "组件定义"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Cluster Addon"
+msgstr "集群插件"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Port Pool"
+msgstr "端口池"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Alert Strategy"
+msgstr "告警策略"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Dashboard"
+msgstr "仪表盘"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Framework Config Template"
+msgstr "框架配置模板"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Build Node"
+msgstr "构建机"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Display Name"
+msgstr "展示名称"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Helm Configuration"
+msgstr "Helm 配置"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Application Model"
+msgstr "应用模型"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Configuration File"
+msgstr "配置文件"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Build Configuration"
+msgstr "构建配置"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Workspace Role"
+msgstr "空间角色"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Application Components"
+msgstr "应用组件"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Workspace Component"
+msgstr "空间组件"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Application Default Configuration"
+msgstr "应用默认配置"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Release Strategy"
+msgstr "发布策略"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Replicas"
+msgstr "副本数"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Port Forward"
+msgstr "端口转发"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Admin Command"
+msgstr "管理命令"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Environment Variables"
+msgstr "环境变量"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Scoped Environment Variables"
+msgstr "作用域环境变量"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Polaris"
+msgstr "北极星"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Auto Scaling Configuration"
+msgstr "自动扩缩容配置"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "HostPort Mapping"
+msgstr "HostPort 端口映射"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Visible Environments"
+msgstr "可见环境"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Image Registry"
+msgstr "镜像仓库"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Batch Release"
+msgstr "分批发布"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Polaris Access Point"
+msgstr "北极星接入点"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Cluster Token"
+msgstr "集群 Token"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Workspace Cluster"
+msgstr "空间集群"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Success"
+msgstr "成功"
+
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Failed"
+msgstr "失败"
+
+#: pkg/platmgt/admin/role.go
+msgid "Platform Administrator"
+msgstr "平台管理员"

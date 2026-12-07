@@ -20,6 +20,7 @@ package i18n
 
 import (
 	"context"
+	"slices"
 
 	"github.com/samber/lo"
 	"golang.org/x/text/language"
@@ -93,6 +94,11 @@ func match(tags ...language.Tag) Lang {
 		return DefaultLang
 	}
 	return supportedLangs[idx]
+}
+
+// SupportedLangs 返回支持的语言列表
+func SupportedLangs() []Lang {
+	return slices.Clone(supportedLangs)
 }
 
 // WithLang 将语言写入 ctx

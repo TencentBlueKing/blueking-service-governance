@@ -19,6 +19,7 @@
 package serializer_test
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
@@ -26,6 +27,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit/serializer"
@@ -106,7 +108,10 @@ var _ = Describe("List operation records query input", func() {
 
 var _ = Describe("Operation record output", func() {
 	record := audit.OperationRecord{
-		Group: audit.OperationGroup{WorkspaceID: "workspace-1", AppID: "demo-app", EnvName: "feat-demo-abcde"},
+		OperationType: audit.OperationTypeDeploy,
+		ResourceType:  audit.ResourceTypeApp,
+		Attribute:     audit.AttributePortForward,
+		Group:         audit.OperationGroup{WorkspaceID: "workspace-1", AppID: "demo-app", EnvName: "feat-demo-abcde"},
 	}
 
 	It("fills env display name and kind when env exists", func() {
@@ -116,14 +121,26 @@ var _ = Describe("Operation record output", func() {
 			Kind:        envmodel.EnvironmentKindFeature,
 		}
 
-		output := new(serializer.OperationRecordOutputObj).FromModel(record, env)
+		output := new(serializer.OperationRecordOutputObj).FromModel(context.Background(), record, env)
 		Expect(output.Group.EnvName).To(Equal("feat-demo-abcde"))
 		Expect(output.Group.EnvDisplayName).To(Equal("需求联调"))
 		Expect(output.Group.EnvKind).To(Equal("feature"))
 	})
 
+	It("translates enum display names by ctx language", func() {
+		output := new(serializer.OperationRecordOutputObj).FromModel(
+			i18n.WithLang(context.Background(), i18n.LangEN),
+			record,
+			nil,
+		)
+
+		Expect(output.OperationTypeDisplayName).To(Equal("Deploy"))
+		Expect(output.ResourceTypeDisplayName).To(Equal("Application"))
+		Expect(output.AttributeDisplayName).To(Equal("Port Forward"))
+	})
+
 	It("leaves env display name and kind empty when env is missing", func() {
-		output := new(serializer.OperationRecordOutputObj).FromModel(record, nil)
+		output := new(serializer.OperationRecordOutputObj).FromModel(context.Background(), record, nil)
 		Expect(output.Group.EnvName).To(Equal("feat-demo-abcde"))
 		Expect(output.Group.EnvDisplayName).To(BeEmpty())
 		Expect(output.Group.EnvKind).To(BeEmpty())

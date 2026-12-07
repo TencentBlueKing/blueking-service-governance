@@ -134,6 +134,20 @@ var _ = Describe("Translate", func() {
 	})
 })
 
+var _ = Describe("Translations", func() {
+	It("should return the text in every supported language", func() {
+		Expect(Translations("resource not found")).To(ConsistOf("资源不存在", "resource not found"))
+	})
+
+	It("should return only the source text when no translation exists", func() {
+		Expect(Translations("no such message")).To(Equal([]string{"no such message"}))
+	})
+
+	It("should keep percent signs unformatted", func() {
+		Expect(Translations("100% of %s")).To(Equal([]string{"100% of %s"}))
+	})
+})
+
 var _ = Describe("T", func() {
 	It("should translate and format the message", func() {
 		ctx := WithLang(context.Background(), LangZH)

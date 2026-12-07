@@ -64,7 +64,7 @@ func (h *Handler) ListRoles(c *gin.Context) {
 	roles := admin.Roles()
 	data := make([]*serializer.RoleOutput, 0, len(roles))
 	for _, roleInfo := range roles {
-		data = append(data, serializer.NewRoleOutput(roleInfo))
+		data = append(data, serializer.NewRoleOutput(c.Request.Context(), roleInfo))
 	}
 	ginutils.OK(c, serializer.ListRolesResponse{Data: data})
 }
