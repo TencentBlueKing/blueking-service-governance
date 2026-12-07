@@ -11459,9 +11459,6 @@ definitions:
       creator:
         description: 接入人
         type: string
-      envCount:
-        description: 使用该集群的环境数量（含特性环境），等于 envs 的长度
-        type: integer
       envs:
         description: 使用该集群的环境（含特性环境），按创建时间排序；没有环境时为空数组
         items:

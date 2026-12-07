@@ -31,13 +31,12 @@ import (
 var _ = Describe("NewWorkspaceClusterOutput", func() {
 	wc := &cluster.WorkspaceCluster{ClusterID: "BCS-K8S-00001", ClusterName: "dedicated-1"}
 
-	It("outputs the envs using the cluster and counts them", func() {
+	It("outputs the envs using the cluster", func() {
 		out := slz.NewWorkspaceClusterOutput(wc, nil, []cluster.ClusterEnv{
 			{ID: "env-1", Name: "prod", DisplayName: "Production"},
 			{ID: "env-2", Name: "feat-x", DisplayName: "feat-x"},
 		})
 
-		Expect(out.EnvCount).To(Equal(2))
 		Expect(out.Envs).To(Equal([]slz.WorkspaceClusterEnvOutput{
 			{ID: "env-1", Name: "prod", DisplayName: "Production"},
 			{ID: "env-2", Name: "feat-x", DisplayName: "feat-x"},
@@ -48,7 +47,6 @@ var _ = Describe("NewWorkspaceClusterOutput", func() {
 		payload, err := json.Marshal(slz.NewWorkspaceClusterOutput(wc, nil, nil))
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(string(payload)).To(ContainSubstring(`"envCount":0`))
 		Expect(string(payload)).To(ContainSubstring(`"envs":[]`))
 	})
 })

@@ -179,8 +179,6 @@ type WorkspaceClusterOutput struct {
 	IsFederation bool `json:"isFederation"`
 	// 使用的 Token；Token 记录缺失时为 null
 	Token *WorkspaceClusterTokenOutput `json:"token"`
-	// 使用该集群的环境数量（含特性环境），等于 envs 的长度
-	EnvCount int `json:"envCount"`
 	// 使用该集群的环境（含特性环境），按创建时间排序；没有环境时为空数组
 	Envs []WorkspaceClusterEnvOutput `json:"envs"`
 	// 权限检测结果
@@ -223,7 +221,6 @@ func NewWorkspaceClusterOutput(
 		ClusterName:  a.ClusterName,
 		IsShared:     a.IsShared,
 		IsFederation: bkmsenv.IsFederationCluster(a.ClusterID),
-		EnvCount:     len(envOutputs),
 		Envs:         envOutputs,
 		Check:        ClusterCheckOutput{Status: cluster.CheckStatusUnchecked},
 		Creator:      a.Creator,
