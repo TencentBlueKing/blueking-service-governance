@@ -99,17 +99,22 @@ interceptors.response.use(
 
     // 无权限
     if (response.status === 403) {
-      // 默认请求仍提示“无权限”；权限检查页可关闭统一提示，避免和页面内容重复。
       config.interceptorErr &&
         Message({
           theme: 'error',
-          message: traceId
-            ? {
-                overview: appendTraceId('无权限', traceId),
-                details: appendTraceIdToDetails({}, traceId),
-                type: 'json',
-              }
-            : '无权限',
+          actions: [
+            {
+              id: 'assistant',
+              disabled: true,
+            },
+          ],
+          message: {
+            code: response.status,
+            overview: appendTraceId(res?.error?.message || window.i18n.t('请求异常'), traceId),
+            suggestion: '',
+            type: 'json',
+            details: appendTraceIdToDetails(res?.error || {}, traceId),
+          },
         });
       // 保留后端错误体和 Trace ID，供关闭默认提示的页面识别具体权限错误。
       attachTraceId(res, traceId);
