@@ -18,6 +18,7 @@
 
 import { describe, expect, it } from 'vitest';
 import {
+  groupDeployedEnvItemsByType,
   groupDeployedEnvs,
   isDeployedEnvType,
   isFeatureEnvKind,
@@ -25,8 +26,8 @@ import {
 } from '~/composables/use-deployed-envs';
 
 /**
- * 覆盖制品管理「已部署环境」的分组规则（特性环境适配需求）：
- * 特性环境的 envType 继承自来源环境，「已部署环境」列表达的是环境分类，
+ * 覆盖「已部署环境」的分组规则（特性环境适配需求）：
+ * 特性环境的 type/envType 继承自来源环境，「已部署环境」列表达的是环境分类，
  * 因此特性环境与其继承的分类合并计数、不单列「特性」；只部署过特性环境时也要能正常展示。
  */
 
@@ -85,6 +86,60 @@ describe('groupDeployedEnvs', () => {
   it('没有部署环境时返回空数组', () => {
     expect(groupDeployedEnvs(undefined)).toEqual([]);
     expect(groupDeployedEnvs([])).toEqual([]);
+  });
+});
+
+describe('groupDeployedEnvItemsByType', () => {
+  /** 首页 workspace 接口字段形态：kind / type / displayName / name */
+  type HomeDeployedEnv = {
+    deployStatus?: string;
+    displayName?: string;
+    kind?: string;
+    name?: string;
+    type?: string;
+  };
+
+  it('首页字段按 type 归组：特性并入分类、保留原始条目、无「特性」标签', () => {
+    const featureOnly: HomeDeployedEnv = {
+      deployStatus: 'deployed',
+      displayName: 'porterlin',
+      kind: 'feature',
+      name: 'porterlin',
+      type: 'development',
+    };
+    const groups = groupDeployedEnvItemsByType(
+      [
+        { displayName: '测试', kind: 'standard', name: 'test', type: 'test' },
+        {
+          deployStatus: 'deployed',
+          displayName: 'jinhua_特性test_11_19',
+          kind: 'feature',
+          name: 'feat-test',
+          type: 'test',
+        },
+        featureOnly,
+      ] satisfies HomeDeployedEnv[],
+      env => env.type,
+    );
+
+    expect(groups.map(group => group.key)).toEqual(['development', 'test']);
+    expect(groups.map(group => group.label)).not.toContain('特性');
+    expect(groups[0].items).toEqual([featureOnly]);
+    expect(groups[1].items.map(item => item.displayName)).toEqual(['测试', 'jinhua_特性test_11_19']);
+  });
+
+  it('首页字段非法或缺失 type 的条目不入组', () => {
+    const groups = groupDeployedEnvItemsByType(
+      [
+        { displayName: '无类型', kind: 'feature', name: 'no-type' },
+        { displayName: '未知类型', kind: 'feature', name: 'bad-type', type: 'unknown' },
+        { displayName: '开发', kind: 'standard', name: 'dev', type: 'development' },
+      ] satisfies HomeDeployedEnv[],
+      env => env.type,
+    );
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].items.map(item => item.name)).toEqual(['dev']);
   });
 });
 

@@ -24,6 +24,14 @@ export const FEATURE_ENV_KIND = 'feature';
 /** 标准环境类型展示顺序 */
 export const DEPLOYED_ENV_TYPES = ['development', 'test', 'staging', 'production'] as const;
 
+/** 按标准环境分类归组后的通用结果，保留原始条目供调用方渲染 */
+export interface DeployedEnvGroup<T> {
+  items: T[];
+  key: DeployedEnvType;
+  label: string;
+  tagClass: string;
+}
+
 /** 镜像与 Helm Chart 列表返回的已部署环境最小结构 */
 export interface DeployedEnvItem {
   envDisplayName?: string;
@@ -45,6 +53,37 @@ export interface DeployedEnvTag {
 export type DeployedEnvType = (typeof DEPLOYED_ENV_TYPES)[number];
 
 /**
+ * 按标准环境分类归组任意条目。特性环境的 type 继承自来源环境，
+ * 「已部署环境」列只表达环境分类，因此与其继承类型合并，不再单列「特性」。
+ */
+export function groupDeployedEnvItemsByType<T>(
+  items: T[] | undefined,
+  getType: (item: T) => string | undefined,
+): DeployedEnvGroup<T>[] {
+  if (!items?.length) return [];
+
+  const buckets: Record<DeployedEnvType, T[]> = {
+    development: [],
+    production: [],
+    staging: [],
+    test: [],
+  };
+
+  for (const item of items) {
+    const envType = getType(item);
+    if (!isDeployedEnvType(envType)) continue;
+    buckets[envType].push(item);
+  }
+
+  return DEPLOYED_ENV_TYPES.filter(envType => buckets[envType].length > 0).map(envType => ({
+    items: buckets[envType],
+    key: envType,
+    label: envTypeMap[envType]?.name || envType,
+    tagClass: envTypeTagClassMap[envType],
+  }));
+}
+
+/**
  * 对已部署环境按环境分类归组。特性环境的 envType 是它继承自来源环境的类型，
  * 「已部署环境」列只表达环境分类，因此特性环境与其继承的类型合并计数，不再单列。
  */
@@ -52,26 +91,12 @@ export function groupDeployedEnvs(
   deployedEnvs: DeployedEnvItem[] | undefined,
   translate: (envName: string) => string = envName => envName,
 ): DeployedEnvTag[] {
-  if (!deployedEnvs?.length) return [];
-
-  const typeDisplayNames: Record<DeployedEnvType, string[]> = {
-    development: [],
-    staging: [],
-    production: [],
-    test: [],
-  };
-
-  deployedEnvs.forEach(env => {
-    if (!isDeployedEnvType(env.envType)) return;
-    typeDisplayNames[env.envType].push(resolveDeployedEnvDisplayName(env, translate));
-  });
-
-  return DEPLOYED_ENV_TYPES.filter(envType => typeDisplayNames[envType].length > 0).map(envType => ({
-    count: typeDisplayNames[envType].length,
-    displayNames: typeDisplayNames[envType],
-    key: envType,
-    label: envTypeMap[envType]?.name || envType,
-    tagClass: envTypeTagClassMap[envType],
+  return groupDeployedEnvItemsByType(deployedEnvs, env => env.envType).map(group => ({
+    count: group.items.length,
+    displayNames: group.items.map(env => resolveDeployedEnvDisplayName(env, translate)),
+    key: group.key,
+    label: group.label,
+    tagClass: group.tagClass,
   }));
 }
 
