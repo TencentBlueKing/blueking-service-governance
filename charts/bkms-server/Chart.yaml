@@ -2,8 +2,8 @@ apiVersion: v2
 name: bkms-server
 description: A Helm chart for bkms server
 type: application
-version: 1.0.0-alpha.30
-appVersion: v1.0.0-alpha.30
+version: 1.0.0-alpha.31
+appVersion: v1.0.0-alpha.31
 dependencies:
   - name: common
     repository: https://charts.bitnami.com/bitnami

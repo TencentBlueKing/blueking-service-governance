@@ -1,5 +1,7 @@
 {{- $db := fromYaml (include "bkms-server.database.default" .) -}}
 {{- $redis := fromYaml (include "bkms-server.redis.default" .) -}}
+{{- $svcConf := deepCopy (omit .Values.svcConf "asynq") -}}
+{{- $_ := set $svcConf.account "cookieDomain" (.Values.global.bkDomain | default "") -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -36,4 +38,4 @@ data:
       maxRetry: {{ .Values.svcConf.asynq.maxRetry }}
       retryInterval: {{ .Values.svcConf.asynq.retryInterval }}
     # 业务相关配置
-    {{- toYaml (omit .Values.svcConf "asynq") | nindent 4 }}
+    {{- toYaml $svcConf | nindent 4 }}

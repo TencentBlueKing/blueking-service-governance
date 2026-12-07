@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	. "github.com/onsi/ginkgo/v2"
@@ -30,9 +31,82 @@ import (
 	"github.com/stretchr/testify/mock"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
 )
+
+var _ = Describe("SetLanguage", func() {
+	var handlerCfg Config
+
+	BeforeEach(func() {
+		gin.SetMode(gin.TestMode)
+		handlerCfg = Config{}
+	})
+
+	request := func(language string) *httptest.ResponseRecorder {
+		router := gin.New()
+		Register(router.Group(""), NewHandler(handlerCfg, nil), nil)
+
+		body := strings.NewReader(url.Values{"language": {language}}.Encode())
+		req := httptest.NewRequest(http.MethodPost, "/i18n/setlang/", body)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec
+	}
+
+	It("sets the blueking language cookie with the normalized language", func() {
+		rec := request("zh-CN")
+
+		Expect(rec.Code).To(Equal(http.StatusOK))
+		Expect(rec.Body.String()).To(MatchJSON(`{"language":"zh-cn"}`))
+		cookies := rec.Result().Cookies()
+		Expect(cookies).To(HaveLen(1))
+		Expect(cookies[0].Name).To(Equal(i18n.LangCookieName))
+		Expect(cookies[0].Value).To(Equal("zh-cn"))
+		Expect(cookies[0].Path).To(Equal("/"))
+		Expect(cookies[0].Domain).To(BeEmpty())
+		Expect(cookies[0].HttpOnly).To(BeFalse())
+	})
+
+	It("writes the cookie on the configured domain", func() {
+		handlerCfg.CookieDomain = "bk.example.com"
+
+		rec := request("en")
+
+		Expect(rec.Code).To(Equal(http.StatusOK))
+		Expect(rec.Header().Get("Set-Cookie")).To(ContainSubstring("Domain=bk.example.com"))
+	})
+
+	It("accepts english locale aliases", func() {
+		rec := request("en-US")
+
+		Expect(rec.Code).To(Equal(http.StatusOK))
+		Expect(rec.Body.String()).To(MatchJSON(`{"language":"en"}`))
+		Expect(rec.Result().Cookies()).To(ContainElement(HaveField("Value", "en")))
+	})
+
+	It("accepts chinese without a region", func() {
+		rec := request("zh")
+
+		Expect(rec.Code).To(Equal(http.StatusOK))
+		Expect(rec.Body.String()).To(MatchJSON(`{"language":"zh-cn"}`))
+		Expect(rec.Result().Cookies()).To(ContainElement(HaveField("Value", "zh-cn")))
+	})
+
+	DescribeTable("rejects missing or unsupported languages",
+		func(language string) {
+			rec := request(language)
+
+			Expect(rec.Code).To(Equal(http.StatusBadRequest))
+			Expect(rec.Body.String()).To(MatchJSON(`{"code":"1000","message":"unsupported language"}`))
+			Expect(rec.Result().Cookies()).To(BeEmpty())
+		},
+		Entry("unsupported", "fr"),
+		Entry("empty", ""),
+	)
+})
 
 var _ = Describe("GetCurrentUser", func() {
 	var handlerCfg Config

@@ -19,6 +19,8 @@
 package i18n
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 )
 
@@ -28,9 +30,17 @@ const LangCookieName = "blueking_language"
 // Middleware 协商当前请求的语言并写入请求 ctx，需注册在会输出错误响应的中间件之前
 func Middleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		cookie, _ := c.Cookie(LangCookieName)
-		lang := Negotiate(cookie, c.GetHeader("Accept-Language"))
+		lang := Negotiate(langCookie(c.Request), c.GetHeader("Accept-Language"))
 		c.Request = c.Request.WithContext(WithLang(c.Request.Context(), lang))
 		c.Next()
 	}
+}
+
+// langCookie 返回请求中最后一个语言 cookie 的值
+func langCookie(r *http.Request) string {
+	cookies := r.CookiesNamed(LangCookieName)
+	if len(cookies) == 0 {
+		return ""
+	}
+	return cookies[len(cookies)-1].Value
 }

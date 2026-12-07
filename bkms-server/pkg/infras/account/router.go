@@ -27,6 +27,7 @@ type Handler interface {
 	RefreshToken(c *gin.Context)
 	ValidateToken(c *gin.Context)
 	GetCurrentUser(c *gin.Context)
+	SetLanguage(c *gin.Context)
 }
 
 // Register registers account routes.
@@ -41,4 +42,6 @@ func Register(rg *gin.RouterGroup, h Handler, optionalAuth gin.HandlerFunc) {
 
 	// 简单的当前用户信息的 API
 	rg.GET("/simple_account/info", optionalAuth, h.GetCurrentUser)
+	// 站点语言切换
+	rg.POST("/i18n/setlang/", h.SetLanguage)
 }
