@@ -40,7 +40,7 @@
         :clearable="props.mode === 'create'"
         :placeholder="isSelected ? '' : displayPlaceholder"
         @blur="handleBlur"
-        @enter="emit('enter')"
+        @enter="guardEnter(() => emit('enter'))"
         @focus="handleFocus"
         @keydown="handleKeydown"
         @paste="handlePaste"
@@ -77,6 +77,7 @@
 
   import { Input } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
 
   import SensitiveValuePlaceholder from './sensitive-value-placeholder.vue';
 
@@ -102,6 +103,7 @@
   const value = defineModel<string>({ default: '' });
   const modified = defineModel<boolean>('modified', { default: false });
   const { t } = useI18n();
+  const { guardEnter } = useImeEnterGuard();
 
   const inputRef = ref<InstanceType<typeof Input>>();
   const state = ref<InputState>(props.mode === 'edit' ? 'unchanged' : 'editing');

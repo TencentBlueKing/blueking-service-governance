@@ -21,3 +21,11 @@
      - override 返回空串：该字段不参与 URL 同步，挂载时从 URL 移除
      - hook 卸载只清理本页声明字段，外部注入参数（如 envName）由消费页自行清理
      - 跨页保留 query：同菜单切换应用由 detail.vue 的 push 携带；跨菜单切换不沿用，走页面默认值
+
+5. 回车事件的输入法守卫（use-ime-enter.ts）
+   - bkui-vue 的 Input 在输入法组合中按 Enter 上屏时也会触发 @enter（组件内部先抛 enter 再判断组合态），原生 @keydown.enter 同理，表现为选词回车直接提交/搜索
+   - 绑定时统一用 `const { guardEnter } = useImeEnterGuard()` 包装：
+     - `@enter="guardEnter(handleSubmit)"`
+     - `@enter="guardEnter(() => saveRow(row))"`
+     - `@keydown.enter="guardEnter(handleEnter)"`
+   - 上游自 bkui-vue 3.x 起已修复（eventHandler 开头判 isComposing）；本项目锁 2.0.2-beta.97，升级前不要移除守卫

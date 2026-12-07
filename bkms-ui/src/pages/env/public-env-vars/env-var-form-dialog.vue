@@ -64,7 +64,7 @@
             v-model="formData.value"
             v-model:modified="sensitiveValueModified"
             :mode="sensitiveValueInputMode"
-            @enter="handleSubmit"
+            @enter="guardEnter(handleSubmit)"
             @reset="clearValueValidate"
           />
           <Input
@@ -72,7 +72,7 @@
             v-model.trim="formData.value"
             clearable
             :maxlength="4096"
-            @enter="handleSubmit"
+            @enter="guardEnter(handleSubmit)"
           />
         </Form.FormItem>
 
@@ -168,6 +168,7 @@
   import { EnvvarsService } from '~/api/modules/v1';
   import { BKMS_REGEX } from '~/common/const';
   import SensitiveValueInput from '~/components/editable-variable-table/sensitive-value-input.vue';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
   import { getScopeDisplay } from '~/composables/use-scope-display';
 
   interface Emits {
@@ -188,6 +189,7 @@
   const emit = defineEmits<Emits>();
 
   const { t } = useI18n();
+  const { guardEnter } = useImeEnterGuard();
 
   interface FormData {
     description: string;

@@ -152,7 +152,7 @@
               type="number"
               @blur="commitLimit"
               @change="commitLimit"
-              @enter="commitLimit"
+              @enter="guardEnter(commitLimit)"
             >
               <template #prefix>
                 <span class="bkms-prefix-label">Limit</span>
@@ -238,7 +238,7 @@
                     v-model="customOffsetText"
                     :placeholder="$t('按照提示输入')"
                     size="small"
-                    @enter="handleCustomOffsetConfirm"
+                    @enter="guardEnter(handleCustomOffsetConfirm)"
                   >
                     <template #suffix>
                       <i
@@ -396,6 +396,7 @@
   import IntervalSelector from '~/components/interval-selector.vue';
   import SortDropdown from '~/components/sort-dropdown.vue';
   import UnderLineTips from '~/components/under-line-tips.vue';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
   import useInterval from '~/composables/use-interval';
   import {
     fetchRankedMonitorInstances,
@@ -448,6 +449,7 @@
   }
 
   const { t } = useI18n();
+  const { guardEnter } = useImeEnterGuard();
 
   const isShow = defineModel<boolean>('isShow');
 

@@ -34,7 +34,7 @@
         class="flex-1 h-full px-[10px] text-[12px] bkms-text-body outline-none bg-transparent placeholder-bkms-navy-5"
         :placeholder="t('搜索资源名称')"
         @focus="handleFocus"
-        @keydown.enter="handleEnter"
+        @keydown.enter="guardEnter(handleEnter)"
       />
       <!-- 清除按钮 -->
       <span
@@ -135,6 +135,7 @@
   import { onClickOutside } from '@vueuse/core';
   import { useI18n } from 'vue-i18n';
   import { TopologyNodeOutputObj } from '~/@types/v1/topology';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
 
   import { KIND_ICON_ASIDE_MAP } from './constants';
 
@@ -162,6 +163,7 @@
   }>();
 
   const { t } = useI18n();
+  const { guardEnter } = useImeEnterGuard();
 
   const inputRef = ref<HTMLInputElement>();
   const searchWrapperRef = ref<HTMLDivElement>();

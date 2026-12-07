@@ -175,7 +175,7 @@
                               v-model.trim="popoverFormData.fileName"
                               :maxlength="100"
                               :placeholder="$t('请输入')"
-                              @enter="handleConfirm"
+                              @enter="guardEnter(handleConfirm)"
                             />
                           </Form.FormItem>
                         </Form>
@@ -222,6 +222,7 @@
   import KeyValue from '~/components/key-value.vue';
   import MsEditor from '~/components/monaco-editor/ms-editor.vue';
   import StartupCommandInput from '~/components/startup-command-input.vue';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
 
   import FrameworkTemplateSelect from '../components/framework-template-select.vue';
   import { useAppConfigCommon } from '../composables/use-app-config-common';
@@ -255,6 +256,7 @@
   }>();
 
   const { t } = useI18n();
+  const { guardEnter } = useImeEnterGuard();
 
   const {
     editorErr,

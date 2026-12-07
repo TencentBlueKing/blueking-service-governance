@@ -82,7 +82,7 @@
               :placeholder="createPlaceholder({ type: 'input', labels: ['版本号'] })"
               type="search"
               @clear="handleClearSearch"
-              @enter="handleSearch"
+              @enter="guardEnter(handleSearch)"
             />
           </div>
         </template>
@@ -248,6 +248,7 @@
   import Layout from '~/components/skeleton/skeleton-layout';
   import useAppEnvNameMapping from '~/composables/use-app-env-name-mapping';
   import { groupDeployedEnvs } from '~/composables/use-deployed-envs';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
   import usePageConf from '~/composables/use-page';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
@@ -266,6 +267,7 @@
   const { formatDateString } = useTime();
   const appDetailStore = useAppDetail();
   const { t } = useI18n();
+  const { guardEnter } = useImeEnterGuard();
   const { fetchEnvNameDisplayMap, getEnvDisplayName } = useAppEnvNameMapping();
 
   const isNotGitRepo = computed(() => appDetailStore?.appDetail?.helmSpec?.helmSource?.repoType !== 'GitRepo');
