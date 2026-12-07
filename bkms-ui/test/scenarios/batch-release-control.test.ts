@@ -95,9 +95,10 @@ vi.mock('vue-i18n', async importOriginal => {
       return value === undefined ? raw : String(value);
     });
   };
+  const { ref } = await import('vue');
   return {
     ...((await importOriginal<object>()) as object),
-    useI18n: () => ({ te: () => true, t: interpolate }),
+    useI18n: () => ({ locale: ref('zh-CN'), te: () => true, t: interpolate }),
   };
 });
 
