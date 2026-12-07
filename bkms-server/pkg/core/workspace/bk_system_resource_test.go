@@ -127,6 +127,7 @@ var _ = Describe("BK system resources", func() {
 
 		It("marks bound resources and bkmonitor without bkms prefix as unsupported", func() {
 			ws.BkSystems.IsBoundExistedBKCIProject = true
+			ws.BkSystems.IsBoundExistedBCSProject = true
 			ws.BkSystems.BkBCSProjectCode = "existing"
 
 			resources := ListBkSystemResources(ctx, ws)
@@ -134,6 +135,20 @@ var _ = Describe("BK system resources", func() {
 			Expect(lo.Map(resources, func(r BkSystemResource, _ int) BkSystemResourceOrigin { return r.Origin })).
 				To(HaveEach(BkSystemResourceBound))
 			Expect(resourceOf(BkSystemBKMonitor).BlockedReason).To(Equal(BkSystemResourceUnsupported))
+		})
+
+		It("takes the origin of bkmonitor from bcs when only the bcs project is bound", func() {
+			ws.BkSystems.IsBoundExistedBCSProject = true
+
+			resources := ListBkSystemResources(ctx, ws)
+
+			Expect(lo.SliceToMap(resources, func(r BkSystemResource) (BkSystem, BkSystemResourceOrigin) {
+				return r.System, r.Origin
+			})).To(Equal(map[BkSystem]BkSystemResourceOrigin{
+				BkSystemBKCI:      BkSystemResourceCreated,
+				BkSystemBKMonitor: BkSystemResourceBound,
+				BkSystemBCS:       BkSystemResourceBound,
+			}))
 		})
 
 		It("skips bkmonitor before the workspace is activated", func() {

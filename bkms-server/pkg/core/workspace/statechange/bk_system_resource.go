@@ -186,10 +186,6 @@ func ListBkSystemResources(ctx context.Context, ws *workspace.Workspace) []BkSys
 
 // bkSystemResourcesOf 根据空间记录的平台项目生成平台资源，名称暂为资源 ID，平台侧状态待查询
 func bkSystemResourcesOf(ws *workspace.Workspace) []BkSystemResource {
-	// TODO: 独立 BCS 模式下绑定已有 BCS 项目时 IsBoundExistedBKCIProject 为 false，BCS 项目会被标记为新建，
-	// 需持久化 BCS 项目的来源后按平台分别判断
-	origin := lo.Ternary(ws.BkSystems.IsBoundExistedBKCIProject, BkSystemResourceBound, BkSystemResourceCreated)
-
 	var resources []BkSystemResource
 	for _, newPlatformResource := range bkSystemResourceBuilders {
 		p, ok := newPlatformResource(ws.BkSystems)
@@ -200,7 +196,7 @@ func bkSystemResourcesOf(ws *workspace.Workspace) []BkSystemResource {
 			System:        p.system(),
 			ID:            p.id(),
 			Name:          p.id(),
-			Origin:        origin,
+			Origin:        bkSystemResourceOriginOf(ws.BkSystems, p.system()),
 			State:         BkSystemResourceUnknown,
 			BlockedReason: p.blockedReason(),
 			platform:      p,
@@ -240,4 +236,17 @@ func (r BkSystemResource) updateEnabledState(ctx context.Context, enabled bool) 
 		result.Reason, result.Detail, result.RequestID = failure.reason, failure.detail, failure.requestID
 	}
 	return result
+}
+
+// bkSystemResourceOriginOf 平台资源的来源，即创建空间时是绑定已有资源还是随空间新建。
+//
+//   - 蓝盾项目：取 IsBoundExistedBKCIProject。
+//   - 容器项目：取 IsBoundExistedBCSProject。未开启独立 BCS 项目时容器项目复用蓝盾项目，该字段与蓝盾一致；
+//     开启时蓝盾项目总是新建，容器项目可能绑定已有项目，两者可能不同。
+//   - 监控空间：与容器项目一一对应（按容器项目 Code 定位），来源随容器项目，不随蓝盾项目。
+//
+// 该字段上线前创建的空间没有 IsBoundExistedBCSProject，容器项目与监控空间一律视为新建
+func bkSystemResourceOriginOf(sys workspace.BkSystems, system BkSystem) BkSystemResourceOrigin {
+	bound := lo.Ternary(system == BkSystemBKCI, sys.IsBoundExistedBKCIProject, sys.IsBoundExistedBCSProject)
+	return lo.Ternary(bound, BkSystemResourceBound, BkSystemResourceCreated)
 }
