@@ -6,9 +6,24 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { ListCodeRepositoriesRequest, ListCodeRepositoriesData, TestCodeRepositoryConnectivityRequest, EmptyOutput, ListCodeRepositoryRefsRequest, RefOutput } from '~/@types/v1/code-repositories';
+import type { ListSourceProvidersRequest, SourceProviderOutput, ListCodeRepositoriesRequest, ListCodeRepositoriesData, TestCodeRepositoryConnectivityRequest, EmptyOutput, ListCodeRepositoryRefsRequest, RefOutput } from '~/@types/v1/code-repositories';
 
 export const CodeRepositoriesService = {
+  /**
+   * 列出已启用的代码源
+   *
+   * 返回平台已启用的代码源，按配置中的顺序
+   *
+   * @method GET
+   * @path /code-repositories/source-providers
+   * @tag code-repositories
+   * @response 200 ListSourceProvidersOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  listSourceProviders: async <Request extends ListSourceProvidersRequest = ListSourceProvidersRequest, ResponseData = SourceProviderOutput[]>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/code-repositories/source-providers')(params, config),
   /**
    * 列出已登记的代码库
    *

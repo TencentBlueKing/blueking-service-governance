@@ -29,7 +29,7 @@ export const WorkspaceClustersService = {
   /**
    * 获取已接入的集群
    *
-   * 按接入时间排序，包含使用的 Token、使用该集群的环境数量与权限检测状态。
+   * 按接入时间排序，包含使用的 Token、使用该集群的环境（含特性环境，按创建时间排序）与权限检测状态。
    * tokenID 可选，只返回使用该 Token 的集群
    *
    * @method GET

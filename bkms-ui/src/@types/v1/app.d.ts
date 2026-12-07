@@ -398,7 +398,7 @@ export interface RepoBuildConfigInput {
    */
   sourceDir?: string;
   /**
-   * 代码源名称，取值见前端开关 sourceProviders
+   * 代码源名称，取值见 code-repositories/source-providers 接口
    */
   type: string;
   /**
@@ -595,7 +595,7 @@ export interface HelmGitRepoConfigInput {
    */
   sourceDir: string;
   /**
-   * 代码源名称，取值见前端开关 sourceProviders
+   * 代码源名称，取值见 code-repositories/source-providers 接口
    */
   type: string;
   /**
