@@ -183,7 +183,9 @@ func NewFeatureEnvService(
 //
 // BCS 网关对非 admin 用户只允许查看、列出共享集群上的命名空间，空间配置的 Token 新建命名空间会被拒绝；
 // 使用平台 Token 时（通常为 BCS admin，不受此限制）不校验。
-// 命名空间初始化失败不会使创建失败（见 Create），不在此拦截的话要到首次部署才会报 ErrUnauthorized
+// 本校验在落库前执行，只拦截可预先判断的情况；Token 无权限等只能在创建命名空间时发现的错误，
+// 由 Create 在落库后回滚环境记录。
+// 集群未接入时透传 ErrClusterNotRegistered，由全局错误规则提示用户先在集群管理中接入集群
 func (s *FeatureEnvService) validateIndependentNamespace(ctx context.Context, input CreateFeatureEnvInput) error {
 	clusterID := input.SourceEnv.Cluster.ClusterID
 	if !config.WorkspaceClusterTokensEnabled() || clusterID == "" {
@@ -191,10 +193,7 @@ func (s *FeatureEnvService) validateIndependentNamespace(ctx context.Context, in
 	}
 	wc, err := wscluster.NewWorkspaceClusterMgr(s.db, input.App.WorkspaceID).Get(ctx, clusterID)
 	if err != nil {
-		if errors.Is(err, wscluster.ErrClusterNotRegistered) {
-			return errors.Wrapf(ErrInvalidFeatureEnvInput, "source environment %s: %v", input.SourceEnv.Name, err)
-		}
-		return errors.Wrapf(err, "get workspace cluster %s", clusterID)
+		return errors.Wrapf(err, "get workspace cluster %s of source environment %s", clusterID, input.SourceEnv.Name)
 	}
 	if wc.IsShared {
 		return errors.Wrapf(
@@ -248,7 +247,7 @@ func ListAppFeatEnvs(
 // 关键约束：
 // - sourceEnv 必须是应用可见的标准环境，且与应用属于同一个 workspace；
 // - name / namespace 由平台按 feat-<appID>-<index> 自动生成，调用方不能指定；
-// - 集群的 namespace 也是自动生成，将由后台自动完成初始化；
+// - 集群的 namespace 也是自动生成，并在创建时同步初始化；初始化失败时回滚环境记录并返回错误；
 // - NsType 为 NsTypeShared 时改为复用来源环境的 namespace，不创建 namespace，并生成 resPrefix 区分资源；
 // - 按需复制来源环境的自定义变量；之后双方独立修改，不持续同步；
 func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvInput) (*model.Environment, error) {
@@ -314,7 +313,6 @@ func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvIn
 	}
 
 	// 先落库再创建 namespace：避免 K8s 成功而 Mongo 失败时留下无法通过环境记录回收的孤儿 namespace。
-	// namespace 初始化失败时仍返回已创建的环境记录，仅记录错误日志。
 	if err = s.namespaceInitializer.Initialize(
 		ctx,
 		env.WorkspaceID,
@@ -323,13 +321,10 @@ func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvIn
 		featureEnvOwnerLabels(env),
 	); err != nil {
 		metrics.FeatureEnvNamespaceInitFailed()
-		// TODO: 后续应更好处理此种状况（例如标记 createFailed、支持重试补建 namespace）。
-		log.ErrorAttrs(ctx, "TODO: initialize feature env namespace failed",
-			slog.String("env_id", env.ID.Hex()),
-			slog.String("cluster_id", env.Cluster.ClusterID),
-			slog.String("namespace", env.Cluster.Namespace),
-			slog.Any("error", err),
-		)
+		return nil, s.rollbackCreatedEnv(ctx, *env, errors.Wrapf(
+			err, "initialize namespace %s on cluster %s for feature environment %s",
+			env.Cluster.Namespace, env.Cluster.ClusterID, env.Name,
+		))
 	}
 	return env, nil
 }
@@ -351,36 +346,43 @@ func (s *FeatureEnvService) createEnv(ctx context.Context, env *model.Environmen
 	return nil
 }
 
-// copyEnvVars 复制来源环境的变量，失败时通过删除 Hook 清理目标环境。
+// copyEnvVars 复制来源环境的变量，失败时回滚目标环境。
 func (s *FeatureEnvService) copyEnvVars(ctx context.Context, source, target model.Environment) error {
 	err := s.envVarStore.CopyEnvVars(ctx, source, target)
 	if err == nil {
 		return nil
 	}
+	return s.rollbackCreatedEnv(ctx, target, errors.Wrapf(
+		err, "copy variables from environment %s to feature environment %s", source.Name, target.Name,
+	))
+}
 
-	// 请求取消后仍尝试清理；Hook 失败时保留环境，便于通过正常删除流程重试。
+// rollbackCreatedEnv 在创建流程失败后通过删除 Hook 清理依赖并删除环境记录，返回 cause 或清理失败的错误。
+//
+// 请求取消后仍尝试清理；清理失败时保留环境，便于通过正常删除流程重试。
+func (s *FeatureEnvService) rollbackCreatedEnv(ctx context.Context, env model.Environment, cause error) error {
 	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), featureEnvCleanupTimeout)
 	defer cancel()
-	if cleanupErr := runDeleteHooks(cleanupCtx, target); cleanupErr != nil {
+	if cleanupErr := runDeleteHooks(cleanupCtx, env); cleanupErr != nil {
 		return errors.Wrapf(
 			cleanupErr,
-			"copy variables failed (%v); clean up dependencies for feature environment %s (id: %s); delete this environment before retrying",
-			err,
-			target.Name,
-			target.ID.Hex(),
+			"%v; clean up dependencies for feature environment %s (id: %s); delete this environment before retrying",
+			cause,
+			env.Name,
+			env.ID.Hex(),
 		)
 	}
 	if cleanupErr := store.Of(s.db, model.EnvMeta).
-		DeleteIfExists(cleanupCtx, store.ByID(target.ID)); cleanupErr != nil {
+		DeleteIfExists(cleanupCtx, store.ByID(env.ID)); cleanupErr != nil {
 		return errors.Wrapf(
 			cleanupErr,
-			"copy variables failed (%v); delete feature environment %s (id: %s); delete this environment before retrying",
-			err,
-			target.Name,
-			target.ID.Hex(),
+			"%v; delete feature environment %s (id: %s); delete this environment before retrying",
+			cause,
+			env.Name,
+			env.ID.Hex(),
 		)
 	}
-	return errors.Wrapf(err, "copy variables from environment %s to feature environment %s", source.Name, target.Name)
+	return cause
 }
 
 func validateCreateFeatureEnvInputStruct(sl validator.StructLevel) {
