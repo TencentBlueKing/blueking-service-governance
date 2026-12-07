@@ -1,18 +1,18 @@
 meta {
-  name: disable-bk-system-resources
+  name: disable-linked-system-resources
   type: http
   seq: 11
 }
 
 post {
-  url: {{serviceURL}}/workspaces/{{imageRegistryWsID}}/bk-system-resources/disable
+  url: {{serviceURL}}/workspaces/{{imageRegistryWsID}}/linked-system-resources/disable
   body: json
   auth: inherit
 }
 
 body:json {
   {
-    "bkSystemResources": ["bkci"]
+    "linkedSystemResources": ["bkci"]
   }
 }
 
@@ -22,8 +22,8 @@ assert {
 }
 
 tests {
-  test("should disable BK system resources of a disabled workspace", () => {
-    const results = res.body.data.bkSystemResources;
+  test("should disable linked resources of a disabled workspace", () => {
+    const results = res.body.data.linkedSystemResources;
     expect(results).to.have.lengthOf(1);
     expect(results[0].system).to.equal("bkci");
     expect(results[0].success).to.equal(true);

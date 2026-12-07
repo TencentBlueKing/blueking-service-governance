@@ -27,11 +27,11 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/statechange"
 )
 
-var _ = Describe("BK system resource serializer", func() {
-	DescribeTable("DisableWorkspaceBkSystemResourcesInput validation",
+var _ = Describe("Linked resource serializer", func() {
+	DescribeTable("DisableWorkspaceLinkedSystemResInput validation",
 		func(systems []statechange.BkSystem, valid bool) {
-			err := binding.Validator.ValidateStruct(serializer.DisableWorkspaceBkSystemResourcesInput{
-				BkSystemResources: systems,
+			err := binding.Validator.ValidateStruct(serializer.DisableWorkspaceLinkedSystemResInput{
+				LinkedSystemRes: systems,
 			})
 			Expect(err == nil).To(Equal(valid))
 		},
@@ -44,11 +44,11 @@ var _ = Describe("BK system resource serializer", func() {
 	DescribeTable("SetWorkspaceStateInput validation",
 		func(systems []statechange.BkSystem, valid bool) {
 			err := binding.Validator.ValidateStruct(serializer.SetWorkspaceStateInput{
-				State: "Disabled", BkSystemResources: systems,
+				State: "Disabled", LinkedSystemRes: systems,
 			})
 			Expect(err == nil).To(Equal(valid))
 		},
-		Entry("without BK system resources", nil, true),
+		Entry("without linked resources", nil, true),
 		Entry("with bkmonitor", []statechange.BkSystem{"bkmonitor"}, true),
 		Entry("with unknown system", []statechange.BkSystem{"bcs"}, false),
 	)

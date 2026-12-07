@@ -44,7 +44,7 @@ func (p bkciProject) system() BkSystem { return BkSystemBKCI }
 
 func (p bkciProject) id() string { return p.code }
 
-func (p bkciProject) blockedReason() BkSystemResourceBlockedReason { return "" }
+func (p bkciProject) blockedReason() LinkedSystemResBlockedReason { return "" }
 
 func (p bkciProject) get(ctx context.Context) (platformResourceInfo, error) {
 	client, err := bkciapi.New(auth.MustGetUser(ctx))
@@ -70,18 +70,18 @@ func (p bkciProject) updateEnabledState(ctx context.Context, enabled bool) error
 	return nil
 }
 
-// classifyError 将 BKCI 返回的错误归类为统一的平台资源失败原因。
+// classifyError 将 BKCI 返回的错误归类为统一的关联资源失败原因。
 func (p bkciProject) classifyError(err error) platformFailure {
 	var apiErr *bkciapi.APIError
 	if errors.As(err, &apiErr) {
-		reason := BkSystemResourceFailureUnknown
+		reason := LinkedSystemResFailureUnknown
 		switch {
 		case apiErr.HTTPStatus == http.StatusUnauthorized, apiErr.HTTPStatus == http.StatusForbidden:
-			reason = BkSystemResourceFailurePermission
+			reason = LinkedSystemResFailurePermission
 		case apiErr.HTTPStatus == http.StatusNotFound, apiErr.Status == bkciapi.ProjectNotExistStatus:
-			reason = BkSystemResourceFailureNotFound
+			reason = LinkedSystemResFailureNotFound
 		case apiErr.HTTPStatus == http.StatusTooManyRequests, apiErr.HTTPStatus >= http.StatusInternalServerError:
-			reason = BkSystemResourceFailureUnavailable
+			reason = LinkedSystemResFailureUnavailable
 		}
 		return platformFailure{
 			reason:    reason,
@@ -90,11 +90,11 @@ func (p bkciProject) classifyError(err error) platformFailure {
 		}
 	}
 	if errors.Is(err, bkciapi.ObjectNotFound) {
-		return platformFailure{reason: BkSystemResourceFailureNotFound, detail: err.Error()}
+		return platformFailure{reason: LinkedSystemResFailureNotFound, detail: err.Error()}
 	}
 	var netErr net.Error
 	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) {
-		return platformFailure{reason: BkSystemResourceFailureUnavailable, detail: err.Error()}
+		return platformFailure{reason: LinkedSystemResFailureUnavailable, detail: err.Error()}
 	}
-	return platformFailure{reason: BkSystemResourceFailureUnknown, detail: err.Error()}
+	return platformFailure{reason: LinkedSystemResFailureUnknown, detail: err.Error()}
 }

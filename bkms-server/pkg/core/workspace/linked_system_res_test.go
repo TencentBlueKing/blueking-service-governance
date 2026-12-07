@@ -40,18 +40,18 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkmonitor"
 )
 
-// bkSystemResourceView 平台资源的导出字段，用于断言
-type bkSystemResourceView struct {
+// linkedSystemResView 关联资源的导出字段，用于断言
+type linkedSystemResView struct {
 	System        BkSystem
 	ID            string
 	Name          string
-	Origin        BkSystemResourceOrigin
-	State         BkSystemResourceState
-	BlockedReason BkSystemResourceBlockedReason
+	Origin        LinkedSystemResOrigin
+	State         LinkedSystemResState
+	BlockedReason LinkedSystemResBlockedReason
 }
 
-func toBkSystemResourceView(r BkSystemResource, _ int) bkSystemResourceView {
-	return bkSystemResourceView{
+func toLinkedSystemResView(r LinkedSystemRes, _ int) linkedSystemResView {
+	return linkedSystemResView{
 		System:        r.System,
 		ID:            r.ID,
 		Name:          r.Name,
@@ -61,7 +61,7 @@ func toBkSystemResourceView(r BkSystemResource, _ int) bkSystemResourceView {
 	}
 }
 
-var _ = Describe("BK system resources", func() {
+var _ = Describe("Linked resources", func() {
 	var (
 		originalCfg *config.Config
 		ctx         context.Context
@@ -69,16 +69,16 @@ var _ = Describe("BK system resources", func() {
 		ws          *Workspace
 	)
 
-	// resourceOf 返回空间在指定平台的平台资源
-	resourceOf := func(sys BkSystem) BkSystemResource {
-		r, ok := lo.Find(ListBkSystemResources(ctx, ws), func(r BkSystemResource) bool { return r.System == sys })
+	// resourceOf 返回空间在指定平台的关联资源
+	resourceOf := func(sys BkSystem) LinkedSystemRes {
+		r, ok := lo.Find(ListLinkedSystemRes(ctx, ws), func(r LinkedSystemRes) bool { return r.System == sys })
 		Expect(ok).To(BeTrue(), "workspace has no %s resource", sys)
 		return r
 	}
 
-	// disable 停用指定平台的平台资源，返回启停结果
-	disable := func(sys BkSystem) BkSystemResourceResult {
-		return UpdateBkSystemResourcesEnabledState(ctx, []BkSystemResource{resourceOf(sys)}, false)[0]
+	// disable 停用指定平台的关联资源，返回启停结果
+	disable := func(sys BkSystem) LinkedSystemResResult {
+		return UpdateLinkedSystemResEnabledState(ctx, []LinkedSystemRes{resourceOf(sys)}, false)[0]
 	}
 
 	BeforeEach(func() {
@@ -105,22 +105,22 @@ var _ = Describe("BK system resources", func() {
 		config.G = originalCfg
 	})
 
-	Describe("ListBkSystemResources", func() {
+	Describe("ListLinkedSystemRes", func() {
 		It("lists bkci, bkmonitor and bcs resources in order", func() {
-			resources := ListBkSystemResources(ctx, ws)
+			resources := ListLinkedSystemRes(ctx, ws)
 
-			Expect(lo.Map(resources, toBkSystemResourceView)).To(Equal([]bkSystemResourceView{
+			Expect(lo.Map(resources, toLinkedSystemResView)).To(Equal([]linkedSystemResView{
 				{
 					System: BkSystemBKCI, ID: code, Name: "Stub Project",
-					Origin: BkSystemResourceCreated, State: BkSystemResourceReady,
+					Origin: LinkedSystemResCreated, State: LinkedSystemResReady,
 				},
 				{
 					System: BkSystemBKMonitor, ID: "-100001", Name: "Stub 项目",
-					Origin: BkSystemResourceCreated, State: BkSystemResourceReady,
+					Origin: LinkedSystemResCreated, State: LinkedSystemResReady,
 				},
 				{
 					System: BkSystemBCS, ID: code, Name: fmt.Sprintf("Stub 项目 (%s)", code),
-					Origin: BkSystemResourceCreated, State: BkSystemResourceReady, BlockedReason: BkSystemResourceUnsupported,
+					Origin: LinkedSystemResCreated, State: LinkedSystemResReady, BlockedReason: LinkedSystemResUnsupported,
 				},
 			}))
 		})
@@ -130,33 +130,33 @@ var _ = Describe("BK system resources", func() {
 			ws.BkSystems.IsBoundExistedBCSProject = true
 			ws.BkSystems.BkBCSProjectCode = "existing"
 
-			resources := ListBkSystemResources(ctx, ws)
+			resources := ListLinkedSystemRes(ctx, ws)
 
-			Expect(lo.Map(resources, func(r BkSystemResource, _ int) BkSystemResourceOrigin { return r.Origin })).
-				To(HaveEach(BkSystemResourceBound))
-			Expect(resourceOf(BkSystemBKMonitor).BlockedReason).To(Equal(BkSystemResourceUnsupported))
+			Expect(lo.Map(resources, func(r LinkedSystemRes, _ int) LinkedSystemResOrigin { return r.Origin })).
+				To(HaveEach(LinkedSystemResBound))
+			Expect(resourceOf(BkSystemBKMonitor).BlockedReason).To(Equal(LinkedSystemResUnsupported))
 		})
 
 		It("takes the origin of bkmonitor from bcs when only the bcs project is bound", func() {
 			ws.BkSystems.IsBoundExistedBCSProject = true
 
-			resources := ListBkSystemResources(ctx, ws)
+			resources := ListLinkedSystemRes(ctx, ws)
 
-			Expect(lo.SliceToMap(resources, func(r BkSystemResource) (BkSystem, BkSystemResourceOrigin) {
+			Expect(lo.SliceToMap(resources, func(r LinkedSystemRes) (BkSystem, LinkedSystemResOrigin) {
 				return r.System, r.Origin
-			})).To(Equal(map[BkSystem]BkSystemResourceOrigin{
-				BkSystemBKCI:      BkSystemResourceCreated,
-				BkSystemBKMonitor: BkSystemResourceBound,
-				BkSystemBCS:       BkSystemResourceBound,
+			})).To(Equal(map[BkSystem]LinkedSystemResOrigin{
+				BkSystemBKCI:      LinkedSystemResCreated,
+				BkSystemBKMonitor: LinkedSystemResBound,
+				BkSystemBCS:       LinkedSystemResBound,
 			}))
 		})
 
 		It("skips bkmonitor before the workspace is activated", func() {
 			ws.BkSystems.BkMonitorProjectID = ""
 
-			resources := ListBkSystemResources(ctx, ws)
+			resources := ListLinkedSystemRes(ctx, ws)
 
-			Expect(lo.Map(resources, func(r BkSystemResource, _ int) BkSystem { return r.System })).
+			Expect(lo.Map(resources, func(r LinkedSystemRes, _ int) BkSystem { return r.System })).
 				To(Equal([]BkSystem{BkSystemBKCI, BkSystemBCS}))
 		})
 
@@ -168,7 +168,7 @@ var _ = Describe("BK system resources", func() {
 
 				r := resourceOf(BkSystemBKCI)
 
-				Expect(r.BlockedReason).To(Equal(BkSystemResourceNoPermission))
+				Expect(r.BlockedReason).To(Equal(LinkedSystemResNoPermission))
 				Expect(r.Operable()).To(BeFalse())
 			})
 		})
@@ -181,7 +181,7 @@ var _ = Describe("BK system resources", func() {
 
 				r := resourceOf(BkSystemBKCI)
 
-				Expect(r.State).To(Equal(BkSystemResourceUnknown))
+				Expect(r.State).To(Equal(LinkedSystemResUnknown))
 				Expect(r.Operable()).To(BeTrue())
 			})
 		})
@@ -193,20 +193,20 @@ var _ = Describe("BK system resources", func() {
 					Return(nil, errors.New("bkmonitor down")).Build()
 				mockey.Mock((*bcs.StubApiClient).GetProject).Return(nil, errors.New("bcs down")).Build()
 
-				resources := ListBkSystemResources(ctx, ws)
+				resources := ListLinkedSystemRes(ctx, ws)
 
-				Expect(lo.Map(resources, toBkSystemResourceView)).To(Equal([]bkSystemResourceView{
+				Expect(lo.Map(resources, toLinkedSystemResView)).To(Equal([]linkedSystemResView{
 					{
 						System: BkSystemBKCI, ID: code, Name: code,
-						Origin: BkSystemResourceCreated, State: BkSystemResourceUnknown,
+						Origin: LinkedSystemResCreated, State: LinkedSystemResUnknown,
 					},
 					{
 						System: BkSystemBKMonitor, ID: "-100001", Name: "-100001",
-						Origin: BkSystemResourceCreated, State: BkSystemResourceUnknown,
+						Origin: LinkedSystemResCreated, State: LinkedSystemResUnknown,
 					},
 					{
 						System: BkSystemBCS, ID: code, Name: code,
-						Origin: BkSystemResourceCreated, State: BkSystemResourceUnknown, BlockedReason: BkSystemResourceUnsupported,
+						Origin: LinkedSystemResCreated, State: LinkedSystemResUnknown, BlockedReason: LinkedSystemResUnsupported,
 					},
 				}))
 			})
@@ -215,19 +215,19 @@ var _ = Describe("BK system resources", func() {
 
 	Describe("setting enabled", func() {
 		It("disables and re-enables bkci and bkmonitor resources", func() {
-			targets := ListBkSystemResources(ctx, ws)[:2]
+			targets := ListLinkedSystemRes(ctx, ws)[:2]
 
 			Expect(
-				UpdateBkSystemResourcesEnabledState(ctx, targets, false),
+				UpdateLinkedSystemResEnabledState(ctx, targets, false),
 			).To(HaveEach(HaveField("Success", BeTrue())))
-			Expect(resourceOf(BkSystemBKCI).State).To(Equal(BkSystemResourceDisabled))
-			Expect(resourceOf(BkSystemBKMonitor).State).To(Equal(BkSystemResourceDisabled))
+			Expect(resourceOf(BkSystemBKCI).State).To(Equal(LinkedSystemResDisabled))
+			Expect(resourceOf(BkSystemBKMonitor).State).To(Equal(LinkedSystemResDisabled))
 
 			Expect(
-				UpdateBkSystemResourcesEnabledState(ctx, targets, true),
+				UpdateLinkedSystemResEnabledState(ctx, targets, true),
 			).To(HaveEach(HaveField("Success", BeTrue())))
-			Expect(resourceOf(BkSystemBKCI).State).To(Equal(BkSystemResourceReady))
-			Expect(resourceOf(BkSystemBKMonitor).State).To(Equal(BkSystemResourceReady))
+			Expect(resourceOf(BkSystemBKCI).State).To(Equal(LinkedSystemResReady))
+			Expect(resourceOf(BkSystemBKMonitor).State).To(Equal(LinkedSystemResReady))
 		})
 
 		It("calls bkmonitor with the bcs project code instead of the space ID", func() {
@@ -251,7 +251,7 @@ var _ = Describe("BK system resources", func() {
 			result := disable(BkSystemBCS)
 
 			Expect(result.Success).To(BeFalse())
-			Expect(result.Reason).To(Equal(BkSystemResourceFailureUnknown))
+			Expect(result.Reason).To(Equal(LinkedSystemResFailureUnknown))
 		})
 
 		It("keeps going and returns the platform message when one resource fails", func() {
@@ -261,52 +261,52 @@ var _ = Describe("BK system resources", func() {
 					Message: "no perm", RequestID: "req-1",
 				}).Build()
 
-				results := UpdateBkSystemResourcesEnabledState(ctx, ListBkSystemResources(ctx, ws)[:2], false)
+				results := UpdateLinkedSystemResEnabledState(ctx, ListLinkedSystemRes(ctx, ws)[:2], false)
 
-				Expect(results[0]).To(Equal(BkSystemResourceResult{
+				Expect(results[0]).To(Equal(LinkedSystemResResult{
 					System: BkSystemBKCI, ID: code, Name: "Stub Project",
-					Reason: BkSystemResourceFailurePermission, Detail: "no perm", RequestID: "req-1",
+					Reason: LinkedSystemResFailurePermission, Detail: "no perm", RequestID: "req-1",
 				}))
 				Expect(results[1].Success).To(BeTrue())
 			})
 		})
 
 		DescribeTable("classifies bkci errors",
-			func(err error, expected BkSystemResourceFailureReason) {
+			func(err error, expected LinkedSystemResFailureReason) {
 				mockey.PatchConvey("bkci error", GinkgoT(), func() {
 					mockey.Mock((*bkci.StubApiClient).SetProjectEnabled).Return(err).Build()
 					Expect(disable(BkSystemBKCI).Reason).To(Equal(expected))
 				})
 			},
-			Entry("forbidden", &bkci.APIError{HTTPStatus: http.StatusForbidden}, BkSystemResourceFailurePermission),
+			Entry("forbidden", &bkci.APIError{HTTPStatus: http.StatusForbidden}, LinkedSystemResFailurePermission),
 			Entry("project not exist status", &bkci.APIError{
 				HTTPStatus: http.StatusOK, Status: bkci.ProjectNotExistStatus,
-			}, BkSystemResourceFailureNotFound),
+			}, LinkedSystemResFailureNotFound),
 			Entry("service unavailable", &bkci.APIError{HTTPStatus: http.StatusServiceUnavailable},
-				BkSystemResourceFailureUnavailable),
+				LinkedSystemResFailureUnavailable),
 			Entry("unrecognized business error", &bkci.APIError{HTTPStatus: http.StatusOK, Status: 2100001},
-				BkSystemResourceFailureUnknown),
-			Entry("object not found", bkci.ObjectNotFound, BkSystemResourceFailureNotFound),
-			Entry("deadline exceeded", context.DeadlineExceeded, BkSystemResourceFailureUnavailable),
+				LinkedSystemResFailureUnknown),
+			Entry("object not found", bkci.ObjectNotFound, LinkedSystemResFailureNotFound),
+			Entry("deadline exceeded", context.DeadlineExceeded, LinkedSystemResFailureUnavailable),
 			Entry("network error", &net.OpError{Op: "dial", Err: errors.New("connection refused")},
-				BkSystemResourceFailureUnavailable),
-			Entry("other error", errors.New("boom"), BkSystemResourceFailureUnknown),
+				LinkedSystemResFailureUnavailable),
+			Entry("other error", errors.New("boom"), LinkedSystemResFailureUnknown),
 		)
 
 		DescribeTable("classifies bkmonitor errors",
-			func(err error, expected BkSystemResourceFailureReason) {
+			func(err error, expected LinkedSystemResFailureReason) {
 				mockey.PatchConvey("bkmonitor error", GinkgoT(), func() {
 					mockey.Mock((*bkmonitor.StubClient).SetBkmsSpaceStatus).Return(err).Build()
 					Expect(disable(BkSystemBKMonitor).Reason).To(Equal(expected))
 				})
 			},
 			Entry("not found code", &bkmonitor.APIError{HTTPStatus: http.StatusOK, Code: 404},
-				BkSystemResourceFailureNotFound),
+				LinkedSystemResFailureNotFound),
 			Entry("app not authorized", &bkmonitor.APIError{HTTPStatus: http.StatusForbidden},
-				BkSystemResourceFailureUnknown),
+				LinkedSystemResFailureUnknown),
 			Entry("server error", &bkmonitor.APIError{HTTPStatus: http.StatusBadGateway},
-				BkSystemResourceFailureUnavailable),
-			Entry("space not found", bkmonitor.ErrSpaceNotFound, BkSystemResourceFailureNotFound),
+				LinkedSystemResFailureUnavailable),
+			Entry("space not found", bkmonitor.ErrSpaceNotFound, LinkedSystemResFailureNotFound),
 		)
 
 		It("returns the raw bkmonitor message and request ID", func() {

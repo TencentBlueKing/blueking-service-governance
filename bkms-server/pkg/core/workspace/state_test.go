@@ -58,9 +58,9 @@ var _ = Describe("WorkspaceStateChanger", func() {
 		return got.State
 	}
 
-	// resourceState 查询指定平台资源在平台侧的状态
-	resourceState := func(sys BkSystem) BkSystemResourceState {
-		for _, r := range ListBkSystemResources(ctx, ws) {
+	// resourceState 查询指定关联资源在平台侧的状态
+	resourceState := func(sys BkSystem) LinkedSystemResState {
+		for _, r := range ListLinkedSystemRes(ctx, ws) {
 			if r.System == sys {
 				return r.State
 			}
@@ -95,18 +95,18 @@ var _ = Describe("WorkspaceStateChanger", func() {
 	})
 
 	Describe("Disable", func() {
-		It("disables the workspace and then the requested BK system resources", func() {
+		It("disables the workspace and then the requested linked resources", func() {
 			change, err := changer.Disable(ctx, []BkSystem{BkSystemBKCI})
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(change.Before.State).To(Equal(StateReady))
 			Expect(change.After.State).To(Equal(StateDisabled))
-			Expect(change.BkSystemResources).To(HaveLen(1))
-			Expect(change.BkSystemResources[0].System).To(Equal(BkSystemBKCI))
-			Expect(change.BkSystemResources[0].Success).To(BeTrue())
+			Expect(change.LinkedSystemRes).To(HaveLen(1))
+			Expect(change.LinkedSystemRes[0].System).To(Equal(BkSystemBKCI))
+			Expect(change.LinkedSystemRes[0].Success).To(BeTrue())
 			Expect(stateInDB()).To(Equal(StateDisabled))
-			Expect(resourceState(BkSystemBKCI)).To(Equal(BkSystemResourceDisabled))
-			Expect(resourceState(BkSystemBKMonitor)).To(Equal(BkSystemResourceReady))
+			Expect(resourceState(BkSystemBKCI)).To(Equal(LinkedSystemResDisabled))
+			Expect(resourceState(BkSystemBKMonitor)).To(Equal(LinkedSystemResReady))
 		})
 
 		It("keeps the workspace unchanged when a requested resource is not operable", func() {
@@ -115,7 +115,7 @@ var _ = Describe("WorkspaceStateChanger", func() {
 
 			_, err := changer.Disable(ctx, []BkSystem{BkSystemBKMonitor})
 
-			Expect(err).To(MatchError(ErrBkSystemResourceNotOperable))
+			Expect(err).To(MatchError(ErrLinkedSystemResNotOperable))
 			Expect(stateInDB()).To(Equal(StateReady))
 		})
 
@@ -138,16 +138,16 @@ var _ = Describe("WorkspaceStateChanger", func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 
-		It("enables the disabled BK system resources and then the workspace", func() {
+		It("enables the disabled linked resources and then the workspace", func() {
 			change, err := changer.Enable(ctx)
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(change.Before.State).To(Equal(StateDisabled))
 			Expect(change.After.State).To(Equal(StateReady))
-			Expect(change.BkSystemResources).To(HaveEach(HaveField("Success", BeTrue())))
+			Expect(change.LinkedSystemRes).To(HaveEach(HaveField("Success", BeTrue())))
 			Expect(stateInDB()).To(Equal(StateReady))
-			Expect(resourceState(BkSystemBKCI)).To(Equal(BkSystemResourceReady))
-			Expect(resourceState(BkSystemBKMonitor)).To(Equal(BkSystemResourceReady))
+			Expect(resourceState(BkSystemBKCI)).To(Equal(LinkedSystemResReady))
+			Expect(resourceState(BkSystemBKMonitor)).To(Equal(LinkedSystemResReady))
 		})
 
 		It("keeps the workspace disabled and returns all results when a resource fails to enable", func() {
@@ -158,79 +158,79 @@ var _ = Describe("WorkspaceStateChanger", func() {
 
 				_, err := changer.Enable(ctx)
 
-				var enableErr *BkSystemResourcesEnableError
+				var enableErr *LinkedSystemResEnableError
 				Expect(errors.As(err, &enableErr)).To(BeTrue())
 				Expect(enableErr.Results).To(HaveLen(2))
 				Expect(enableErr.Failed()).To(ConsistOf(HaveField("System", BkSystemBKCI)))
-				Expect(enableErr.Failed()[0].Reason).To(Equal(BkSystemResourceFailurePermission))
+				Expect(enableErr.Failed()[0].Reason).To(Equal(LinkedSystemResFailurePermission))
 				Expect(stateInDB()).To(Equal(StateDisabled))
 			})
 		})
 	})
 
-	Describe("DisableBkSystemResources", func() {
-		It("disables BK system resources of a disabled workspace", func() {
+	Describe("DisableLinkedSystemRes", func() {
+		It("disables linked resources of a disabled workspace", func() {
 			_, err := changer.Disable(ctx, nil)
 			Expect(err).NotTo(HaveOccurred())
 
-			results, err := changer.DisableBkSystemResources(ctx, []BkSystem{BkSystemBKMonitor})
+			results, err := changer.DisableLinkedSystemRes(ctx, []BkSystem{BkSystemBKMonitor})
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(results).To(ConsistOf(HaveField("System", BkSystemBKMonitor)))
-			Expect(resourceState(BkSystemBKMonitor)).To(Equal(BkSystemResourceDisabled))
+			Expect(resourceState(BkSystemBKMonitor)).To(Equal(LinkedSystemResDisabled))
 		})
 
 		It("rejects the request when the workspace is not disabled", func() {
-			_, err := changer.DisableBkSystemResources(ctx, []BkSystem{BkSystemBKCI})
+			_, err := changer.DisableLinkedSystemRes(ctx, []BkSystem{BkSystemBKCI})
 
 			Expect(err).To(MatchError(ErrWorkspaceNotDisabled))
-			Expect(resourceState(BkSystemBKCI)).To(Equal(BkSystemResourceReady))
+			Expect(resourceState(BkSystemBKCI)).To(Equal(LinkedSystemResReady))
 		})
 	})
 })
 
-var _ = Describe("SelectBkSystemResourcesToDisable", func() {
-	resources := []BkSystemResource{
+var _ = Describe("SelectLinkedSystemResToDisable", func() {
+	resources := []LinkedSystemRes{
 		{System: BkSystemBKCI, ID: "bkms-demo"},
-		{System: BkSystemBKMonitor, ID: "-100", BlockedReason: BkSystemResourceUnsupported},
-		{System: BkSystemBCS, ID: "bkms-demo", BlockedReason: BkSystemResourceUnsupported},
+		{System: BkSystemBKMonitor, ID: "-100", BlockedReason: LinkedSystemResUnsupported},
+		{System: BkSystemBCS, ID: "bkms-demo", BlockedReason: LinkedSystemResUnsupported},
 	}
 
 	It("returns requested operable resources", func() {
-		targets, err := SelectBkSystemResourcesToDisable(resources, []BkSystem{BkSystemBKCI})
+		targets, err := SelectLinkedSystemResToDisable(resources, []BkSystem{BkSystemBKCI})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(targets).To(Equal(resources[:1]))
 	})
 
 	It("returns no targets when no system is requested", func() {
-		targets, err := SelectBkSystemResourcesToDisable(resources, nil)
+		targets, err := SelectLinkedSystemResToDisable(resources, nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(targets).To(BeEmpty())
 	})
 
 	DescribeTable("rejects resources that can not be disabled",
-		func(resources []BkSystemResource, sys BkSystem) {
-			_, err := SelectBkSystemResourcesToDisable(resources, []BkSystem{sys})
-			Expect(err).To(MatchError(ErrBkSystemResourceNotOperable))
+		func(resources []LinkedSystemRes, sys BkSystem) {
+			_, err := SelectLinkedSystemResToDisable(resources, []BkSystem{sys})
+			Expect(err).To(MatchError(ErrLinkedSystemResNotOperable))
 		},
 		Entry("unsupported resource", resources, BkSystemBKMonitor),
-		Entry("resource without manage permission", []BkSystemResource{
-			{System: BkSystemBKCI, BlockedReason: BkSystemResourceNoPermission},
+		Entry("resource without manage permission", []LinkedSystemRes{
+			{System: BkSystemBKCI, BlockedReason: LinkedSystemResNoPermission},
 		}, BkSystemBKCI),
 		Entry("system not linked", resources[:1], BkSystemBKMonitor),
 	)
 })
 
-var _ = Describe("SelectBkSystemResourcesToEnable", func() {
+var _ = Describe("SelectLinkedSystemResToEnable", func() {
 	It("selects operable or permission-blocked resources that are not confirmed ready", func() {
-		resources := []BkSystemResource{
-			{System: BkSystemBKCI, State: BkSystemResourceDisabled, BlockedReason: BkSystemResourceNoPermission},
-			{System: BkSystemBKMonitor, State: BkSystemResourceUnknown},
-			{System: BkSystemBCS, State: BkSystemResourceReady, BlockedReason: BkSystemResourceUnsupported},
+		resources := []LinkedSystemRes{
+			{System: BkSystemBKCI, State: LinkedSystemResDisabled, BlockedReason: LinkedSystemResNoPermission},
+			{System: BkSystemBKMonitor, State: LinkedSystemResUnknown},
+			{System: BkSystemBCS, State: LinkedSystemResReady, BlockedReason: LinkedSystemResUnsupported},
 		}
-		Expect(SelectBkSystemResourcesToEnable(resources)).To(Equal(resources[:2]))
+		Expect(SelectLinkedSystemResToEnable(resources)).To(Equal(resources[:2]))
 
-		resources[1].State = BkSystemResourceReady
-		Expect(SelectBkSystemResourcesToEnable(resources)).To(Equal(resources[:1]))
+		resources[1].State = LinkedSystemResReady
+		Expect(SelectLinkedSystemResToEnable(resources)).To(Equal(resources[:1]))
 	})
 })

@@ -43,7 +43,7 @@ func (p bcsProject) system() BkSystem { return BkSystemBCS }
 
 func (p bcsProject) id() string { return p.code }
 
-func (p bcsProject) blockedReason() BkSystemResourceBlockedReason { return BkSystemResourceUnsupported }
+func (p bcsProject) blockedReason() LinkedSystemResBlockedReason { return LinkedSystemResUnsupported }
 
 func (p bcsProject) get(ctx context.Context) (platformResourceInfo, error) {
 	client, err := bcsapi.New(auth.MustGetUser(ctx))
@@ -58,13 +58,13 @@ func (p bcsProject) get(ctx context.Context) (platformResourceInfo, error) {
 }
 
 func (p bcsProject) updateEnabledState(context.Context, bool) error {
-	return errors.Wrapf(ErrBkSystemResourceNotOperable, "bcs project %s", p.code)
+	return errors.Wrapf(ErrLinkedSystemResNotOperable, "bcs project %s", p.code)
 }
 
 func (p bcsProject) classifyError(err error) platformFailure {
 	var netErr net.Error
 	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &netErr) {
-		return platformFailure{reason: BkSystemResourceFailureUnavailable, detail: err.Error()}
+		return platformFailure{reason: LinkedSystemResFailureUnavailable, detail: err.Error()}
 	}
-	return platformFailure{reason: BkSystemResourceFailureUnknown, detail: err.Error()}
+	return platformFailure{reason: LinkedSystemResFailureUnknown, detail: err.Error()}
 }

@@ -32,29 +32,29 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
-// stateLockTimeoutSeconds 需覆盖持锁期间查询与启停平台资源的外部调用耗时
+// stateLockTimeoutSeconds 需覆盖持锁期间查询与启停关联资源的外部调用耗时
 const stateLockTimeoutSeconds = 60
 
 var (
 	// ErrStateChanging 空间正在被其他请求启停
 	ErrStateChanging = errors.New("workspace state is being changed by another request")
-	// ErrWorkspaceNotDisabled 空间未停用，不能单独停用平台资源
+	// ErrWorkspaceNotDisabled 空间未停用，不能单独停用关联资源
 	ErrWorkspaceNotDisabled = errors.New("workspace is not disabled")
 )
 
-// BkSystemResourcesEnableError 启用空间时有平台资源启用失败，空间保持停用
-type BkSystemResourcesEnableError struct {
-	// Results 本次全部平台资源的启用结果，包括启用成功的
-	Results []BkSystemResourceResult
+// LinkedSystemResEnableError 启用空间时有关联资源启用失败，空间保持停用
+type LinkedSystemResEnableError struct {
+	// Results 本次全部关联资源的启用结果，包括启用成功的
+	Results []LinkedSystemResResult
 }
 
-func (e *BkSystemResourcesEnableError) Error() string {
-	return fmt.Sprintf("enable BK system resources failed: %d of %d failed", len(e.Failed()), len(e.Results))
+func (e *LinkedSystemResEnableError) Error() string {
+	return fmt.Sprintf("enable linked resources failed: %d of %d failed", len(e.Failed()), len(e.Results))
 }
 
 // Failed 启用失败的结果
-func (e *BkSystemResourcesEnableError) Failed() []BkSystemResourceResult {
-	return lo.Reject(e.Results, func(r BkSystemResourceResult, _ int) bool { return r.Success })
+func (e *LinkedSystemResEnableError) Failed() []LinkedSystemResResult {
+	return lo.Reject(e.Results, func(r LinkedSystemResResult, _ int) bool { return r.Success })
 }
 
 // WorkspaceStateChange 一次工作空间启停的结果
@@ -63,13 +63,13 @@ type WorkspaceStateChange struct {
 	Before workspace.Workspace
 	// After 变更后的空间
 	After *workspace.Workspace
-	// BkSystemResources 本次一并启停的平台资源结果
-	BkSystemResources []BkSystemResourceResult
+	// LinkedSystemRes 本次一并启停的关联资源结果
+	LinkedSystemRes []LinkedSystemResResult
 }
 
-// WorkspaceStateChanger 启停工作空间，并一并启停空间的平台资源。
+// WorkspaceStateChanger 启停工作空间，并一并启停空间的关联资源。
 //
-// 每个操作都持有空间启停锁，避免空间状态与平台资源状态被并发修改得不一致
+// 每个操作都持有空间启停锁，避免空间状态与关联资源状态被并发修改得不一致
 type WorkspaceStateChanger struct {
 	db          *mongo.Database
 	workspaceID string
@@ -80,9 +80,9 @@ func NewWorkspaceStateChanger(db *mongo.Database, workspaceID string) *Workspace
 	return &WorkspaceStateChanger{db: db, workspaceID: workspaceID}
 }
 
-// Disable 停用空间，再停用 systems 指定的平台资源。
+// Disable 停用空间，再停用 systems 指定的关联资源。
 //
-// 平台资源在空间停用前校验，校验不通过时空间保持原状；空间停用后单个资源停用失败不影响空间。
+// 关联资源在空间停用前校验，校验不通过时空间保持原状；空间停用后单个资源停用失败不影响空间。
 // 调用方须先确认空间没有活跃部署：部署模块依赖 workspace 包，无法在此检查
 func (s *WorkspaceStateChanger) Disable(ctx context.Context, systems []BkSystem) (*WorkspaceStateChange, error) {
 	ws, release, err := s.acquire(ctx)
@@ -91,24 +91,24 @@ func (s *WorkspaceStateChanger) Disable(ctx context.Context, systems []BkSystem)
 	}
 	defer release()
 
-	var targets []BkSystemResource
+	var targets []LinkedSystemRes
 	if len(systems) > 0 {
-		if targets, err = SelectBkSystemResourcesToDisable(ListBkSystemResources(ctx, ws), systems); err != nil {
-			return nil, errors.Wrapf(err, "select BK system resources of workspace %s to disable", ws.ID)
+		if targets, err = SelectLinkedSystemResToDisable(ListLinkedSystemRes(ctx, ws), systems); err != nil {
+			return nil, errors.Wrapf(err, "select linked resources of workspace %s to disable", ws.ID)
 		}
 	}
 	change := &WorkspaceStateChange{Before: *ws, After: ws}
 	if err = s.updateState(ctx, ws, workspace.StateDisabled); err != nil {
 		return nil, err
 	}
-	change.BkSystemResources = UpdateBkSystemResourcesEnabledState(ctx, targets, false)
+	change.LinkedSystemRes = UpdateLinkedSystemResEnabledState(ctx, targets, false)
 	return change, nil
 }
 
 // Enable 启用空间。
 //
-// 空间依赖平台资源，从停用恢复时先启用全部已停用的平台资源，
-// 任一资源启用失败则空间保持停用，并返回 *BkSystemResourcesEnableError
+// 空间依赖关联资源，从停用恢复时先启用全部已停用的关联资源，
+// 任一资源启用失败则空间保持停用，并返回 *LinkedSystemResEnableError
 func (s *WorkspaceStateChanger) Enable(ctx context.Context) (*WorkspaceStateChange, error) {
 	ws, release, err := s.acquire(ctx)
 	if err != nil {
@@ -118,9 +118,9 @@ func (s *WorkspaceStateChanger) Enable(ctx context.Context) (*WorkspaceStateChan
 
 	change := &WorkspaceStateChange{Before: *ws, After: ws}
 	if ws.State == workspace.StateDisabled {
-		targets := SelectBkSystemResourcesToEnable(ListBkSystemResources(ctx, ws))
-		change.BkSystemResources = UpdateBkSystemResourcesEnabledState(ctx, targets, true)
-		enableErr := &BkSystemResourcesEnableError{Results: change.BkSystemResources}
+		targets := SelectLinkedSystemResToEnable(ListLinkedSystemRes(ctx, ws))
+		change.LinkedSystemRes = UpdateLinkedSystemResEnabledState(ctx, targets, true)
+		enableErr := &LinkedSystemResEnableError{Results: change.LinkedSystemRes}
 		if len(enableErr.Failed()) > 0 {
 			return nil, errors.Wrapf(enableErr, "enable workspace %s", ws.ID)
 		}
@@ -131,10 +131,10 @@ func (s *WorkspaceStateChanger) Enable(ctx context.Context) (*WorkspaceStateChan
 	return change, nil
 }
 
-// DisableBkSystemResources 停用已停用空间的平台资源（补停），单个资源停用失败不影响其他资源
-func (s *WorkspaceStateChanger) DisableBkSystemResources(
+// DisableLinkedSystemRes 停用已停用空间的关联资源（补停），单个资源停用失败不影响其他资源
+func (s *WorkspaceStateChanger) DisableLinkedSystemRes(
 	ctx context.Context, systems []BkSystem,
-) ([]BkSystemResourceResult, error) {
+) ([]LinkedSystemResResult, error) {
 	ws, release, err := s.acquire(ctx)
 	if err != nil {
 		return nil, err
@@ -144,11 +144,11 @@ func (s *WorkspaceStateChanger) DisableBkSystemResources(
 	if ws.State != workspace.StateDisabled {
 		return nil, errors.Wrapf(ErrWorkspaceNotDisabled, "workspace %s is %s", ws.ID, ws.State)
 	}
-	targets, err := SelectBkSystemResourcesToDisable(ListBkSystemResources(ctx, ws), systems)
+	targets, err := SelectLinkedSystemResToDisable(ListLinkedSystemRes(ctx, ws), systems)
 	if err != nil {
-		return nil, errors.Wrapf(err, "select BK system resources of workspace %s to disable", ws.ID)
+		return nil, errors.Wrapf(err, "select linked resources of workspace %s to disable", ws.ID)
 	}
-	return UpdateBkSystemResourcesEnabledState(ctx, targets, false), nil
+	return UpdateLinkedSystemResEnabledState(ctx, targets, false), nil
 }
 
 // acquire 获取空间启停锁，并在持锁后重新读取空间。
@@ -186,36 +186,36 @@ func (s *WorkspaceStateChanger) updateState(
 	return nil
 }
 
-// SelectBkSystemResourcesToDisable 从平台资源中选出要停用的资源，保持 resources 的顺序。
+// SelectLinkedSystemResToDisable 从关联资源中选出要停用的资源，保持 resources 的顺序。
 //
-// systems 中的平台未关联或不能启停时返回 ErrBkSystemResourceNotOperable
-func SelectBkSystemResourcesToDisable(resources []BkSystemResource, systems []BkSystem) ([]BkSystemResource, error) {
+// systems 中的平台未关联或不能启停时返回 ErrLinkedSystemResNotOperable
+func SelectLinkedSystemResToDisable(resources []LinkedSystemRes, systems []BkSystem) ([]LinkedSystemRes, error) {
 	for _, sys := range systems {
-		r, ok := lo.Find(resources, func(r BkSystemResource) bool { return r.System == sys })
+		r, ok := lo.Find(resources, func(r LinkedSystemRes) bool { return r.System == sys })
 		if !ok {
-			return nil, errors.Wrapf(ErrBkSystemResourceNotOperable, "workspace has no %s resource", sys)
+			return nil, errors.Wrapf(ErrLinkedSystemResNotOperable, "workspace has no %s resource", sys)
 		}
 		if !r.Operable() {
-			return nil, errors.Wrapf(ErrBkSystemResourceNotOperable, "%s resource %s: %s", sys, r.ID, r.BlockedReason)
+			return nil, errors.Wrapf(ErrLinkedSystemResNotOperable, "%s resource %s: %s", sys, r.ID, r.BlockedReason)
 		}
 	}
-	return lo.Filter(resources, func(r BkSystemResource, _ int) bool { return lo.Contains(systems, r.System) }), nil
+	return lo.Filter(resources, func(r LinkedSystemRes, _ int) bool { return lo.Contains(systems, r.System) }), nil
 }
 
-// SelectBkSystemResourcesToEnable 选出启用空间时需要一并启用的资源：平台支持启停且未确认处于启用中。
+// SelectLinkedSystemResToEnable 选出启用空间时需要一并启用的资源：平台支持启停且未确认处于启用中。
 //
 // 当前用户没有管理权限的已停用资源也会被选出，启用失败后空间保持停用
-func SelectBkSystemResourcesToEnable(resources []BkSystemResource) []BkSystemResource {
-	return lo.Filter(resources, func(r BkSystemResource, _ int) bool {
-		return r.BlockedReason != BkSystemResourceUnsupported && r.State != BkSystemResourceReady
+func SelectLinkedSystemResToEnable(resources []LinkedSystemRes) []LinkedSystemRes {
+	return lo.Filter(resources, func(r LinkedSystemRes, _ int) bool {
+		return r.BlockedReason != LinkedSystemResUnsupported && r.State != LinkedSystemResReady
 	})
 }
 
-// UpdateBkSystemResourcesEnabledState 按顺序启用或停用资源，单个资源失败不影响其他资源
-func UpdateBkSystemResourcesEnabledState(
-	ctx context.Context, resources []BkSystemResource, enabled bool,
-) []BkSystemResourceResult {
-	return lo.Map(resources, func(r BkSystemResource, _ int) BkSystemResourceResult {
+// UpdateLinkedSystemResEnabledState 按顺序启用或停用资源，单个资源失败不影响其他资源
+func UpdateLinkedSystemResEnabledState(
+	ctx context.Context, resources []LinkedSystemRes, enabled bool,
+) []LinkedSystemResResult {
+	return lo.Map(resources, func(r LinkedSystemRes, _ int) LinkedSystemResResult {
 		return r.updateEnabledState(ctx, enabled)
 	})
 }

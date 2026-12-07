@@ -43,53 +43,53 @@ var _ = Describe("StateChangeRules", func() {
 		},
 		Entry("state lock held by another request", statechange.ErrStateChanging, bkerrs.ErrCodeAborted),
 		Entry("workspace not disabled", statechange.ErrWorkspaceNotDisabled, bkerrs.ErrCodeInvalidRequest),
-		Entry("resource not operable", statechange.ErrBkSystemResourceNotOperable, bkerrs.ErrCodeInvalidRequest),
+		Entry("resource not operable", statechange.ErrLinkedSystemResNotOperable, bkerrs.ErrCodeInvalidRequest),
 		Entry("other error", errors.New("boom"), bkerrs.ErrCode("")),
 	)
 
-	Describe("BK system resources enable error", func() {
-		enableErr := func(reasons ...statechange.BkSystemResourceFailureReason) error {
-			results := []statechange.BkSystemResourceResult{{System: statechange.BkSystemBCS, Success: true}}
+	Describe("Linked resources enable error", func() {
+		enableErr := func(reasons ...statechange.LinkedSystemResFailureReason) error {
+			results := []statechange.LinkedSystemResResult{{System: statechange.BkSystemBCS, Success: true}}
 			for _, reason := range reasons {
-				results = append(results, statechange.BkSystemResourceResult{
+				results = append(results, statechange.LinkedSystemResResult{
 					System: statechange.BkSystemBKCI, Reason: reason,
 				})
 			}
-			return &statechange.BkSystemResourcesEnableError{Results: results}
+			return &statechange.LinkedSystemResEnableError{Results: results}
 		}
 
 		DescribeTable("keeps caller-fixable failures as invalid request",
-			func(reason statechange.BkSystemResourceFailureReason) {
+			func(reason statechange.LinkedSystemResFailureReason) {
 				Expect(matchCode(enableErr(reason))).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			},
-			Entry("resource not found", statechange.BkSystemResourceFailureNotFound),
-			Entry("no permission", statechange.BkSystemResourceFailurePermission),
+			Entry("resource not found", statechange.LinkedSystemResFailureNotFound),
+			Entry("no permission", statechange.LinkedSystemResFailurePermission),
 		)
 
 		DescribeTable("maps platform failures to internal server error",
-			func(reason statechange.BkSystemResourceFailureReason) {
+			func(reason statechange.LinkedSystemResFailureReason) {
 				Expect(matchCode(enableErr(reason))).To(Equal(bkerrs.ErrCodeInternalServerError))
 			},
-			Entry("platform unavailable", statechange.BkSystemResourceFailureUnavailable),
-			Entry("unrecognized platform error", statechange.BkSystemResourceFailureUnknown),
+			Entry("platform unavailable", statechange.LinkedSystemResFailureUnavailable),
+			Entry("unrecognized platform error", statechange.LinkedSystemResFailureUnknown),
 		)
 
 		It("returns internal server error when any failure is a platform fault", func() {
 			err := enableErr(
-				statechange.BkSystemResourceFailurePermission,
-				statechange.BkSystemResourceFailureUnavailable,
+				statechange.LinkedSystemResFailurePermission,
+				statechange.LinkedSystemResFailureUnavailable,
 			)
 			Expect(matchCode(err)).To(Equal(bkerrs.ErrCodeInternalServerError))
 		})
 
 		It("adds one detail for each failed resource", func() {
 			var apiErr *bkerrs.Error
-			Expect(errors.As(bkerrs.Match(enableErr(statechange.BkSystemResourceFailureNotFound),
+			Expect(errors.As(bkerrs.Match(enableErr(statechange.LinkedSystemResFailureNotFound),
 				stateChangeRules), &apiErr)).To(BeTrue())
 
 			details := apiErr.Details()
 			Expect(details.AsMaps()).To(ConsistOf(SatisfyAll(
-				HaveKeyWithValue("code", bkerrs.ErrDetailCodeBkSystemResourceEnableFailed),
+				HaveKeyWithValue("code", bkerrs.ErrDetailCodeLinkedSystemResEnableFailed),
 				HaveKeyWithValue("module", string(statechange.BkSystemBKCI)),
 			)))
 		})

@@ -1624,15 +1624,15 @@ msgid "feature environments cannot be set as visible environments: %s"
 msgstr "特性环境不能设为可见环境：%s"
 
 #: pkg/core/workspace/handler/workspace.go
-msgid "failed to enable BK system resources, the workspace stays disabled"
-msgstr "平台资源启用失败，工作空间保持停用"
+msgid "failed to enable linked resources, the workspace stays disabled"
+msgstr "关联资源启用失败，工作空间保持停用"
 
 #: pkg/core/workspace/handler/workspace.go
-msgid "BK system resources can only be disabled separately after the workspace is disabled"
-msgstr "工作空间停用后才能单独停用平台资源"
+msgid "Linked resources can only be disabled separately after the workspace is disabled"
+msgstr "工作空间停用后才能单独停用关联资源"
 
 #: pkg/core/workspace/handler/workspace.go
-msgid "the BK system resource is not linked to the workspace or can not be disabled by BKMS"
+msgid "the resource is not linked to the workspace or can not be disabled by BKMS"
 msgstr "工作空间未关联该资源，或该资源不支持由 BKMS 停用"
 
 #: pkg/core/workspace/handler/workspace.go

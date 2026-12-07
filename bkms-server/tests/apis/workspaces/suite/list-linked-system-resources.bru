@@ -1,11 +1,11 @@
 meta {
-  name: list-bk-system-resources
+  name: list-linked-system-resources
   type: http
   seq: 8
 }
 
 get {
-  url: {{serviceURL}}/workspaces/{{imageRegistryWsID}}/bk-system-resources
+  url: {{serviceURL}}/workspaces/{{imageRegistryWsID}}/linked-system-resources
   body: none
   auth: inherit
 }
@@ -16,7 +16,7 @@ assert {
 }
 
 tests {
-  test("should list BK system resources of the workspace", () => {
+  test("should list linked resources of the workspace", () => {
     const resources = res.body.data;
     const bkci = resources.find((p) => p.system === "bkci");
     const bcs = resources.find((p) => p.system === "bcs");

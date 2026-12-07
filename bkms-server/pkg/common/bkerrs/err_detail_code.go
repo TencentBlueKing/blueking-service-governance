@@ -87,6 +87,6 @@ const (
 	// ErrDetailCodeInvalidField 请求参数中的字段不合法，message 形如 "<字段>: <校验规则>"
 	ErrDetailCodeInvalidField ErrDetailCode = "INVALID_FIELD"
 
-	// ErrDetailCodeBkSystemResourceEnableFailed 启用工作空间时平台资源启用失败（通过 module 区分平台）
-	ErrDetailCodeBkSystemResourceEnableFailed ErrDetailCode = "BK_SYSTEM_RESOURCE_ENABLE_FAILED"
+	// ErrDetailCodeLinkedSystemResEnableFailed 启用工作空间时关联资源启用失败（通过 module 区分平台）
+	ErrDetailCodeLinkedSystemResEnableFailed ErrDetailCode = "LINKED_SYSTEM_RESOURCE_ENABLE_FAILED"
 )
