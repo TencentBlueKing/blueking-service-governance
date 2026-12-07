@@ -20,7 +20,7 @@
   <div class="password-input-wrapper">
     <!-- 已有密码（编辑态入口）：6个圆点占位，点击进入编辑 -->
     <div
-      v-if="!isEditing && isEditMode && props.hasCredential"
+      v-if="!isEditing && isEditMode && props.hasCredential && (!credentialMode || !modelValue)"
       class="flex items-center h-[32px] px-[10px] border border-solid bkms-line-input rounded-bkms-field cursor-text text-[14px] bkms-text-body bkms-bg-card leading-[30px] hover:bkms-line-hover"
       @click="handlePlaceholderClick"
     >
@@ -30,15 +30,17 @@
     <Input
       v-else
       ref="inputRef"
-      v-model.trim="localValue"
+      v-model="inputValue"
+      :class="{ 'credential-password-modified': credentialMode && isEditMode && !!modelValue }"
       :placeholder="$t('请输入密码')"
       type="password"
     >
       <template #suffix>
         <div class="flex items-center pr-[8px]">
           <i
-            v-if="isEditMode"
+            v-if="isEditMode && (!credentialMode || !!modelValue)"
             class="bkms-icon bkms-icon-redo cursor-pointer bkms-text-disabled text-[16px] hover:bkms-text-title"
+            :data-testid="credentialMode ? 'git-repo-restore' : undefined"
             @click="handleReset"
           />
         </div>
@@ -48,7 +50,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { nextTick, ref, watch } from 'vue';
+  import { computed, nextTick, ref, watch } from 'vue';
 
   import { Input } from 'bkui-vue';
 
@@ -58,15 +60,25 @@
   const modified = defineModel<boolean>('modified', { default: false });
 
   /** 是否为编辑模式（编辑场景下接口不返回密码，需由父组件显式告知） */
-  const props = withDefaults(defineProps<{ hasCredential?: boolean; isEditMode?: boolean }>(), {
-    isEditMode: false,
-    hasCredential: true,
-  });
+  const props = withDefaults(
+    defineProps<{ credentialMode?: boolean; hasCredential?: boolean; isEditMode?: boolean }>(),
+    {
+      credentialMode: false,
+      hasCredential: true,
+      isEditMode: false,
+    },
+  );
 
   /** 是否处于编辑态（显示真实输入框） */
-  const isEditing = ref(false);
+  const isEditing = ref(props.credentialMode && !!modelValue.value);
   /** 输入框内的本地值 */
-  const localValue = ref('');
+  const localValue = ref(props.credentialMode ? modelValue.value : '');
+  const inputValue = computed({
+    get: () => localValue.value,
+    set: value => {
+      localValue.value = props.credentialMode ? value : value.trim();
+    },
+  });
   /** 输入框组件实例引用 */
   const inputRef = ref<InstanceType<typeof Input>>();
   /** 标记是否为内部更新，用于避免 watch 循环 */
@@ -116,7 +128,7 @@
     if (val !== localValue.value) {
       isProgrammaticUpdate.value = true;
       localValue.value = val;
-      isEditing.value = false;
+      isEditing.value = props.credentialMode && !!val;
       modified.value = false;
       nextTick(() => {
         isProgrammaticUpdate.value = false;
@@ -124,3 +136,19 @@
     }
   });
 </script>
+
+<style lang="postcss" scoped>
+  .credential-password-modified.bk-input,
+  .credential-password-modified.bk-input:hover,
+  .credential-password-modified.bk-input.is-focused {
+    background-color: var(--bkms-warning-7);
+    border-color: var(--bkms-warning-2);
+    box-shadow: none;
+  }
+
+  .credential-password-modified.bk-input :deep([class~='bk-input--text']),
+  .credential-password-modified.bk-input :deep([class~='bk-input--suffix-icon']),
+  .credential-password-modified.bk-input :deep(input) {
+    background-color: var(--bkms-warning-7);
+  }
+</style>

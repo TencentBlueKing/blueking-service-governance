@@ -9,7 +9,9 @@
 - `rollback-version`：把某个应用配置文件回滚到指定历史版本。
 - `delete-version`：删除某个应用配置文件的指定历史版本。
 
-当同一个应用和环境下存在多个配置文件时，使用 `--name` 指定文件名。这主要指 Helm 应用，其 values 配置文件通常在应用中存在多份，必须用 `--name` 来明确选择目标文件。
+`--env` 仅适用于 trpc / TAF 应用；Helm 应用没有按环境的配置文件，只操作应用级配置。命令不提供按文件名选择的参数，若同一应用和环境下匹配到多个配置文件，会报错 `multiple app config files found` 并列出候选文件。
+
+`view` 指定 `--env` 但该环境尚无专属配置时，会提示并回退展示默认配置；`edit` 指定 `--env` 但该环境尚无专属配置时，会自动为该环境创建覆盖配置。
 
 ## 常用场景
 
@@ -76,9 +78,6 @@ bkms-cli app app-cfg-file view --app demo
 # 查看默认环境，并用 JSON 输出
 bkms-cli app app-cfg-file view --app demo -o json
 
-# Helm 应用存在多个应用级配置文件时，通过 --name 指定文件名
-bkms-cli app app-cfg-file view --app demo --name values -o json
-
 # 使用内置 jq 表达式提取默认环境的 content，保存为可编辑文件
 bkms-cli app app-cfg-file view --app demo -o 'jq=.content' > values.yaml
 
@@ -96,9 +95,6 @@ bkms-cli app app-cfg-file view --app demo --env prod -o 'jq=.overlayContent // .
 ```bash
 # 使用本地文件内容更新默认环境配置文件
 bkms-cli app app-cfg-file edit --app demo -f values.yaml
-
-# Helm 应用存在多个应用级配置文件时，通过 --name 指定文件名
-bkms-cli app app-cfg-file edit --app demo --name values -f values.yaml
 
 # 使用本地文件内容更新 prod 环境配置文件
 bkms-cli app app-cfg-file edit --app demo --env prod -f values-prod.yaml
@@ -123,9 +119,6 @@ bkms-cli app app-cfg-file list-versions --app demo
 
 # 列出 prod 环境配置文件的全部历史版本
 bkms-cli app app-cfg-file list-versions --app demo --env prod
-
-# Helm 应用存在多个应用级配置文件时，通过 --name 指定文件名
-bkms-cli app app-cfg-file list-versions --app demo --name values -o json
 ```
 
 ## view-version
@@ -141,9 +134,6 @@ bkms-cli app app-cfg-file view-version --app demo --env prod --version 7 -o json
 
 # 按版本记录 ID 查看历史版本内容
 bkms-cli app app-cfg-file view-version --app demo --env prod --version-id version-record-7 -o json
-
-# Helm 应用存在多个应用级配置文件时，通过 --name 指定文件名
-bkms-cli app app-cfg-file view-version --app demo --name values --version 3
 ```
 
 ## rollback-version
@@ -159,9 +149,6 @@ bkms-cli app app-cfg-file rollback-version --app demo --env prod --version-id ve
 
 # 回滚并记录描述
 bkms-cli app app-cfg-file rollback-version --app demo --env prod --version 7 --description "rollback prod values"
-
-# Helm 应用存在多个应用级配置文件时，通过 --name 指定文件名
-bkms-cli app app-cfg-file rollback-version --app demo --name values --version 3
 ```
 
 ## delete-version
@@ -174,7 +161,4 @@ bkms-cli app app-cfg-file delete-version --app demo --version 7
 
 # 按版本记录 ID 删除 prod 环境配置文件历史版本
 bkms-cli app app-cfg-file delete-version --app demo --env prod --version-id version-record-7
-
-# Helm 应用存在多个应用级配置文件时，通过 --name 指定文件名
-bkms-cli app app-cfg-file delete-version --app demo --name values --version 3
 ```

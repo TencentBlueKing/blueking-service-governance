@@ -23,10 +23,12 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	devmode "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/devmode"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/devmode/serializer"
@@ -89,7 +91,7 @@ func (h *Handler) CreateDevModePublishRecords(c *gin.Context) {
 	})
 
 	if err = store.Of(h.registry.DB, devmode.PublishRecordMeta).CreateMany(ctx, records); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create devmode publish records"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "create development mode publish records"))
 		return
 	}
 	recordIDs := lo.Map(records, func(r *devmode.PublishRecord, _ int) string { return r.ID.Hex() })
@@ -181,7 +183,7 @@ func (h *Handler) ListDevModePublishRecords(c *gin.Context) {
 			id, parseErr := bson.ObjectIDFromHex(raw)
 			if parseErr != nil {
 				bkerrs.AbortWithErr(c, bkerrs.Errorf(
-					bkerrs.ErrCodeInvalidArgument, "invalid record id %q", raw,
+					bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid record ID %q"), raw,
 				))
 				return
 			}
@@ -195,9 +197,7 @@ func (h *Handler) ListDevModePublishRecords(c *gin.Context) {
 	envs, err := store.Of(h.registry.DB, envmodel.EnvMeta).
 		List(ctx, envmodel.InWorkspace(app.WorkspaceID), envmodel.AvailableToApp(app.ID), envmodel.NewestFirst())
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError, "list envs of app %s", app.ID,
-		))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "list environments of app %s", app.ID))
 		return
 	}
 	var envNames []string
@@ -211,7 +211,7 @@ func (h *Handler) ListDevModePublishRecords(c *gin.Context) {
 		})
 		if len(notFound) > 0 {
 			bkerrs.AbortWithErr(c, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound, "environments not found: %v", notFound,
+				bkerrs.ErrCodeNotFound, i18n.Msg("environments not found: %v"), notFound,
 			))
 			return
 		}
@@ -238,7 +238,7 @@ func (h *Handler) respondPublishRecords(
 ) {
 	result, err := store.Of(h.registry.DB, devmode.PublishRecordMeta).ListPage(ctx, page, pageSize, opts...)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list devmode publish records"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list development mode publish records"))
 		return
 	}
 
@@ -258,7 +258,7 @@ func parseSince(raw string) (*time.Time, error) {
 	since, err := time.Parse(time.RFC3339, raw)
 	if err != nil {
 		return nil, bkerrs.Errorf(
-			bkerrs.ErrCodeInvalidArgument, "invalid since %q, expect RFC3339 format", raw,
+			bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid since %q, expected RFC3339 format"), raw,
 		)
 	}
 	return &since, nil

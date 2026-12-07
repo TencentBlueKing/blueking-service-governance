@@ -21,6 +21,7 @@ package admincmd_test
 
 import (
 	"context"
+	"errors"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -32,6 +33,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/capability/admincommand"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
@@ -255,6 +257,7 @@ var _ = Describe("TafAdminService", func() {
 			It("should return error because host IP is not valid", func() {
 				_, _, err := newAdminService().GetAdminConfig(ctx)
 				Expect(err).To(HaveOccurred())
+				Expect(errors.Is(err, admincommand.ErrInvalidConfig)).To(BeTrue())
 				Expect(err.Error()).To(ContainSubstring("admin server binding IP can only be 0.0.0.0, 127.0.0.1"))
 			})
 		})
@@ -274,6 +277,7 @@ var _ = Describe("TafAdminService", func() {
 			It("should return error because port is not a valid number", func() {
 				_, _, err := newAdminService().GetAdminConfig(ctx)
 				Expect(err).To(HaveOccurred())
+				Expect(errors.Is(err, admincommand.ErrInvalidConfig)).To(BeTrue())
 				Expect(err.Error()).To(ContainSubstring("invalid port number"))
 			})
 		})
@@ -282,6 +286,7 @@ var _ = Describe("TafAdminService", func() {
 			It("should return error", func() {
 				_, _, err := newAdminService().GetAdminConfig(ctx)
 				Expect(err).To(HaveOccurred())
+				Expect(errors.Is(err, admincommand.ErrInvalidConfig)).To(BeTrue())
 			})
 		})
 
@@ -300,6 +305,7 @@ var _ = Describe("TafAdminService", func() {
 			It("should return error about missing local field", func() {
 				_, _, err := newAdminService().GetAdminConfig(ctx)
 				Expect(err).To(HaveOccurred())
+				Expect(errors.Is(err, admincommand.ErrInvalidConfig)).To(BeTrue())
 				Expect(err.Error()).To(ContainSubstring("'local' field not found"))
 			})
 		})

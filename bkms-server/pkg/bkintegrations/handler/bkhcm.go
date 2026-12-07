@@ -20,6 +20,7 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/serializer"
@@ -52,13 +53,13 @@ func (h *Handler) ListBkHCMRegions(c *gin.Context) {
 	ctx := c.Request.Context()
 	client, err := bkhcm.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkhcm client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkhcm client"))
 		return
 	}
 
 	regions, err := client.ListRegions(ctx, bodyInput.Filter, bodyInput.Page)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list bkhcm regions"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list bkhcm regions"))
 		return
 	}
 
@@ -100,13 +101,13 @@ func (h *Handler) ListBkHCMSubnets(c *gin.Context) {
 	ctx := c.Request.Context()
 	client, err := bkhcm.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkhcm client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkhcm client"))
 		return
 	}
 
 	subnets, err := client.ListSubnets(ctx, uriInput.BkBizID, bodyInput.Filter, bodyInput.Page)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list bkhcm subnets"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list bkhcm subnets"))
 		return
 	}
 
@@ -156,13 +157,13 @@ func (h *Handler) ListBkHCMVPCs(c *gin.Context) {
 	ctx := c.Request.Context()
 	client, err := bkhcm.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkhcm client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkhcm client"))
 		return
 	}
 
 	vpcs, err := client.ListVPCs(ctx, uriInput.BkBizID, bodyInput.Filter, bodyInput.Page)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list bkhcm vpcs"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list bkhcm vpcs"))
 		return
 	}
 
@@ -209,13 +210,13 @@ func (h *Handler) ListBkHCMZones(c *gin.Context) {
 	ctx := c.Request.Context()
 	client, err := bkhcm.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkhcm client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkhcm client"))
 		return
 	}
 
 	zones, err := client.ListZones(ctx, uriInput.Region, bodyInput.Filter, bodyInput.Page)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list bkhcm zones"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list bkhcm zones"))
 		return
 	}
 
@@ -257,13 +258,13 @@ func (h *Handler) CreateBkHCMLoadBalancerApplication(c *gin.Context) {
 	ctx := c.Request.Context()
 	client, err := bkhcm.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkhcm client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkhcm client"))
 		return
 	}
 
 	applicationID, err := client.CreateBizApplicationForCreateLoadBalancer(ctx, bodyInput.ToReq())
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create load balancer application"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "create load balancer application"))
 		return
 	}
 

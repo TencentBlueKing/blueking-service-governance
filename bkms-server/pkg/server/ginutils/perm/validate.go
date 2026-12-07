@@ -26,6 +26,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
@@ -82,7 +83,9 @@ func ValidateWorkspaceByID(
 		return nil, bkerrs.New(bkerrs.ErrCodeInternalServerError, "invalid permission type")
 	}
 	if err != nil {
-		return nil, bkerrs.WrapIAMNoPermission(err, ws.ID, "check workspace perm")
+		return nil, bkerrs.WrapIAMNoPermission(
+			err, ws.ID, i18n.Msg("no permission to perform this operation on the workspace"),
+		)
 	}
 	return ws, nil
 }
@@ -106,7 +109,7 @@ func ValidateWorkspaceForAppCreate(
 
 	err = perm.NewManager().HasCreateAppPerm(ctx, ws.ID)
 	if err != nil {
-		return nil, bkerrs.WrapIAMNoPermission(err, ws.ID, "check app perm")
+		return nil, bkerrs.WrapIAMNoPermission(err, ws.ID, i18n.Msg("no permission to create apps in the workspace"))
 	}
 	return ws, nil
 }
@@ -117,13 +120,13 @@ func getWorkspaceByID(
 	workspaceID string,
 ) (*workspace.Workspace, error) {
 	if workspaceID == "" {
-		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "workspaceID is required")
+		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("workspace ID is required"))
 	}
 
 	ws, err := store.Of(registry.DB, workspace.Meta).Get(ctx, workspace.ByWorkspaceID(workspaceID))
 	if err != nil {
 		if errors.Is(err, workspace.ErrWorkspaceNotFound) {
-			return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "workspace %s not found", workspaceID)
+			return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, i18n.Msg("workspace %s not found"), workspaceID)
 		}
 		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace")
 	}
@@ -148,18 +151,18 @@ func ValidateEnvByID(
 	permType Type,
 ) (*envmodel.Environment, error) {
 	if envID == "" {
-		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "envID is required")
+		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("environment ID is required"))
 	}
 
 	envBsonID, err := bson.ObjectIDFromHex(envID)
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "invalid env id")
+		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid environment ID %s"), envID)
 	}
 
 	env, err := store.Of(registry.DB, envmodel.EnvMeta).GetByID(ctx, envBsonID)
 	if err != nil {
 		if errors.Is(err, envmodel.ErrEnvNotFound) {
-			return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "environment %s not found", envID)
+			return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, i18n.Msg("environment %s not found"), envID)
 		}
 		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get environment %s", envID)
 	}
@@ -178,7 +181,9 @@ func ValidateEnvByID(
 		return nil, bkerrs.Errorf(bkerrs.ErrCodeInternalServerError, "invalid permission type: %v", permType)
 	}
 	if err != nil {
-		return nil, bkerrs.WrapIAMNoPermission(err, env.WorkspaceID, "check env perm")
+		return nil, bkerrs.WrapIAMNoPermission(
+			err, env.WorkspaceID, i18n.Msg("no permission to perform this operation on the environment"),
+		)
 	}
 	return env, nil
 }
@@ -201,13 +206,13 @@ func ValidateAppByID(
 	permType Type,
 ) (*bkmsapp.Application, error) {
 	if appID == "" {
-		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "appID is required")
+		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("app ID is required"))
 	}
 
 	app, err := store.Of(registry.DB, bkmsapp.AppMeta).Get(ctx, bkmsapp.ByID(appID))
 	if err != nil {
 		if errors.Is(err, bkmsapp.ErrAppNotFound) {
-			return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "app %s not found", appID)
+			return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, i18n.Msg("app %s not found"), appID)
 		}
 		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get app")
 	}
@@ -224,7 +229,9 @@ func ValidateAppByID(
 		return nil, bkerrs.New(bkerrs.ErrCodeInternalServerError, "invalid permission type")
 	}
 	if err != nil {
-		return nil, bkerrs.WrapIAMNoPermission(err, app.WorkspaceID, "check app perm")
+		return nil, bkerrs.WrapIAMNoPermission(
+			err, app.WorkspaceID, i18n.Msg("no permission to perform this operation on the app"),
+		)
 	}
 	return app, nil
 }
@@ -253,14 +260,14 @@ func ValidateAppEnvByName(
 		return nil, nil, err
 	}
 	if envName == "" {
-		return nil, nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "envName is required")
+		return nil, nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("environment name is required"))
 	}
 
 	env, err := store.Of(registry.DB, envmodel.EnvMeta).
 		Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, envName))
 	if err != nil {
 		if errors.Is(err, envmodel.ErrEnvNotFound) {
-			return nil, nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "environment %s not found", envName)
+			return nil, nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, i18n.Msg("environment %s not found"), envName)
 		}
 		return nil, nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get env %s by name", envName)
 	}

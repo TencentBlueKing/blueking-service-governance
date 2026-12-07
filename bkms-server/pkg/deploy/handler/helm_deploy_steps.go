@@ -94,14 +94,15 @@ func (h *Handler) execHelmAppDeploySteps(
 ) (string, error) {
 	deployInfo := genDeployInfo(app.WorkspaceID, app.ID, env.Name, trafficLaneName)
 	// 1. 部署前检查
-	if err := deploypkg.NewPreDeployChecker(h.registry.DB, h.newSnapshotService()).Do(ctx, &deploypkg.PreDeployCheckParams{
-		WorkspaceID:     app.WorkspaceID,
-		EnvName:         env.Name,
-		TrafficLaneName: trafficLaneName,
-		AppType:         app.Type,
-		AppID:           app.ID,
-		ImageTag:        imageTag,
-	}); err != nil {
+	if err := deploypkg.NewPreDeployChecker(h.registry.DB, h.newSnapshotService()).
+		Do(ctx, &deploypkg.PreDeployCheckParams{
+			WorkspaceID:     app.WorkspaceID,
+			EnvName:         env.Name,
+			TrafficLaneName: trafficLaneName,
+			AppType:         app.Type,
+			AppID:           app.ID,
+			ImageTag:        imageTag,
+		}); err != nil {
 		return "", errors.Wrapf(err, "pre deploy check %s", deployInfo)
 	}
 	// 登记须晚于部署前检查，早于下发资源（集群中有应用资源时环境不能被删除）
@@ -200,14 +201,15 @@ func (h *Handler) getDeployRecordForRollback(ctx context.Context, appID, deployI
 func (h *Handler) execHelmAppRollbackSteps(ctx context.Context, record *helmdeploy.Record) (string, error) {
 	deployInfo := genDeployInfo(record.WorkspaceID, record.AppID, record.EnvName, record.TrafficLaneName)
 	// 1. 部署前检查
-	if err := deploypkg.NewPreDeployChecker(h.registry.DB, h.newSnapshotService()).Do(ctx, &deploypkg.PreDeployCheckParams{
-		WorkspaceID:     record.WorkspaceID,
-		EnvName:         record.EnvName,
-		TrafficLaneName: record.TrafficLaneName,
-		AppType:         bkmsapp.AppTypeHelm,
-		AppID:           record.AppID,
-		ImageTag:        record.ImageTag,
-	}); err != nil {
+	if err := deploypkg.NewPreDeployChecker(h.registry.DB, h.newSnapshotService()).
+		Do(ctx, &deploypkg.PreDeployCheckParams{
+			WorkspaceID:     record.WorkspaceID,
+			EnvName:         record.EnvName,
+			TrafficLaneName: record.TrafficLaneName,
+			AppType:         bkmsapp.AppTypeHelm,
+			AppID:           record.AppID,
+			ImageTag:        record.ImageTag,
+		}); err != nil {
 		return "", errors.Wrapf(err, "pre deploy check %s", deployInfo)
 	}
 

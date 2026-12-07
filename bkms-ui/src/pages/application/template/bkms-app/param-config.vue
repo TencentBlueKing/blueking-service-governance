@@ -68,6 +68,7 @@
           >
             <Button.ButtonGroup class="flex items-center">
               <Button
+                v-if="!frontendFeatures.sourceProvidersUnavailable"
                 class="flex-1"
                 :selected="builderType === 'codeRepository'"
                 @click="handleChangeBuilderType('codeRepository')"
@@ -81,18 +82,15 @@
               >
             </Button.ButtonGroup>
           </Form.FormItem>
-          <template v-if="builderType === 'codeRepository'">
-            <Form.FormItem
-              :label="$t('代码库')"
-              property="buildConfig.repoBuildConfig.repoURL"
-              required
-            >
-              <GitSelector
-                v-model="formData.buildConfig.repoBuildConfig.repoURL"
-                :workspace="formData.workspaceID"
-                @change="handleProjectChange"
-              />
-            </Form.FormItem>
+          <template v-if="builderType === 'codeRepository' && !frontendFeatures.sourceProvidersUnavailable">
+            <GitRepositoryForm
+              ref="gitRepositoryRef"
+              :config="formData.buildConfig.repoBuildConfig"
+              :controller="gitController"
+              :label-width="135"
+              layout="horizontal"
+              :workspace="formData.workspaceID"
+            />
             <Form.FormItem
               class="flex-none"
               :label="$t('默认分支')"
@@ -375,18 +373,21 @@
     getStartCommandPlaceholder,
   } from '~/composables/use-platform-build';
   import BuildOutputHint from '~/pages/application/components/build-output-hint.vue';
+  import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
   import GoBuildArgs from '~/pages/application/components/go-build-args.vue';
   import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
   import { useSpaceStore } from '~/stores/space';
 
   import PipelineConfig from '../components/pipeline-config.vue';
   import { type BKMSAppForm, createPlatformBuildConfig } from './use-create-app';
 
-  import type { BkCIOAuthGitProjectOutput } from '~/@types/v1/bkintegrations-bkci';
+  import type { GitRepositoryController } from '~/composables/use-git-repository-credentials';
 
   const props = withDefaults(
     defineProps<{
       form: BKMSAppForm;
+      gitController?: GitRepositoryController;
       platformBuildSupported: boolean;
       requiresBuilderImage?: boolean;
     }>(),
@@ -398,6 +399,7 @@
   const { t } = useI18n();
 
   const spaceStore = useSpaceStore();
+  const frontendFeatures = useFrontendFeaturesStore();
 
   /** 空间镜像仓库信息（供 ImageModeSelect 复用，避免 builder/runner 两个实例重复请求 getWorkspace） */
   const workspaceRepoInfo = ref<null | { password: string; repositoryAddress: string; username: string }>(null);
@@ -414,6 +416,7 @@
   );
   const formRef = ref<InstanceType<typeof Form> | null>(null);
   const startupCommandRef = ref<InstanceType<typeof StartupCommandInput> | null>(null);
+  const gitRepositoryRef = ref<InstanceType<typeof GitRepositoryForm> | null>(null);
   async function validate() {
     try {
       handleArtifactDirBlur();
@@ -426,7 +429,8 @@
         const configValid = await pipelineConfigRef.value.configValidate();
         return formValid && startupValid && pipelineValid && configValid.valid;
       }
-      return formValid && startupValid;
+      if (!formValid || !startupValid) return false;
+      return builderType.value !== 'codeRepository' || Boolean(await gitRepositoryRef.value?.ensureReady());
     } catch {
       return false;
     }
@@ -616,12 +620,8 @@
     () => formData.value.buildConfig.sourceType as 'codeRepository' | 'pipeline',
   );
   function handleChangeBuilderType(type: typeof builderType.value) {
+    if (type === 'pipeline') delete formData.value.buildConfig.repoBuildConfig.password;
     formData.value.buildConfig.sourceType = type;
-  }
-
-  // 设置别名
-  function handleProjectChange(data: BkCIOAuthGitProjectOutput) {
-    formData.value.buildConfig.repoBuildConfig.repoAlias = data?.alias ?? '';
   }
 
   const isPipelineEnabled = ref(false);
@@ -674,7 +674,6 @@
 
   // 构建参数变化
   function handleDockerBuildArgsChange(newArgs: Record<string, string> | undefined) {
-    formData.value.buildConfig.repoBuildConfig.type = 'TGit';
     formData.value.buildConfig.repoBuildConfig.dockerBuildArgs = newArgs ?? {};
   }
 
@@ -739,7 +738,8 @@
       workspaceRepoInfo.value = {
         repositoryAddress: registry.registry,
         username: registry.username ?? '',
-        password: registry.password ?? '',
+        // 详情接口不再返回密码，推送指引会在用户查看/复制时按需请求
+        password: '',
       };
     } catch (err) {
       console.error('Failed to fetch workspace image registry:', err);
@@ -753,6 +753,7 @@
     validate,
     getValue,
     getAppIDAutoSuffix,
+    focusGitRepository: () => gitRepositoryRef.value?.focus(),
   });
 </script>
 

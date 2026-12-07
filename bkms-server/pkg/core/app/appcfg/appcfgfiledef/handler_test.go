@@ -20,7 +20,9 @@ package appcfgfiledef
 
 import (
 	stdErrors "errors"
+	"net/http/httptest"
 
+	"github.com/gin-gonic/gin"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
@@ -29,22 +31,31 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 )
 
-var _ = Describe("errCodeForDefError", func() {
+var _ = Describe("abortWithInvalidConfigSpec", func() {
+	newContext := func() *gin.Context {
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		return ctx
+	}
+
 	It("maps invalid config spec errors to invalid argument", func() {
+		ctx := newContext()
 		err := errors.Wrap(appcfg.ErrInvalidConfigSpec, "not effective")
 
-		Expect(errCodeForDefError(err)).To(Equal(bkerrs.ErrCodeInvalidArgument))
-	})
+		abortWithInvalidConfigSpec(ctx, err, "load env file")
 
-	It("maps an existing def to already exists", func() {
-		err := errors.Wrap(appcfg.ErrAppConfigFileDefAlreadyExists, "name taken")
-
-		Expect(errCodeForDefError(err)).To(Equal(bkerrs.ErrCodeAlreadyExists))
+		var apiErr *bkerrs.Error
+		Expect(stdErrors.As(ctx.Errors.Last().Err, &apiErr)).To(BeTrue())
+		Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidArgument))
 	})
 
 	It("keeps unknown errors as internal server error", func() {
+		ctx := newContext()
 		err := stdErrors.New("db down")
 
-		Expect(errCodeForDefError(err)).To(Equal(bkerrs.ErrCodeInternalServerError))
+		abortWithInvalidConfigSpec(ctx, err, "load env file")
+
+		var apiErr *bkerrs.Error
+		Expect(stdErrors.As(ctx.Errors.Last().Err, &apiErr)).To(BeTrue())
+		Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInternalServerError))
 	})
 })

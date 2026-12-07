@@ -24,8 +24,8 @@ assert {
 }
 
 tests {
-  test("should ask bkmsApp apps to use startup-config", () => {
-    expect(JSON.stringify(res.body)).to.include("bkmsApp app must use startup-config");
+  test("should ask bkmsApp apps to use startup configuration", () => {
+    expect(JSON.stringify(res.body)).to.include("bkmsApp apps must use startup configuration");
   });
 }
 

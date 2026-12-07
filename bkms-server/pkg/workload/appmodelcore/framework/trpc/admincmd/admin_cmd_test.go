@@ -21,6 +21,7 @@ package admincmd_test
 
 import (
 	"context"
+	"errors"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -193,12 +194,14 @@ var _ = Describe("TrpcAdminService", func() {
 			It("should return error for non-numeric port", func() {
 				_, err := adminService.ResolvePort(ctx, "abc")
 				Expect(err).To(HaveOccurred())
+				Expect(errors.Is(err, admincommand.ErrInvalidConfig)).To(BeTrue())
 				Expect(err.Error()).To(ContainSubstring("unknown port config value"))
 			})
 
 			It("should return error for empty port", func() {
 				_, err := adminService.ResolvePort(ctx, "")
 				Expect(err).To(HaveOccurred())
+				Expect(errors.Is(err, admincommand.ErrInvalidConfig)).To(BeTrue())
 			})
 		})
 
@@ -247,6 +250,7 @@ var _ = Describe("TrpcAdminService", func() {
 				// 验证结果
 				if expectError {
 					Expect(err).To(HaveOccurred())
+					Expect(errors.Is(err, admincommand.ErrInvalidConfig)).To(BeTrue())
 					Expect(err.Error()).To(ContainSubstring(errorMsg))
 				} else {
 					Expect(err).NotTo(HaveOccurred())

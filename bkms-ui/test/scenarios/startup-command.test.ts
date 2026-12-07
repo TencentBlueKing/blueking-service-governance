@@ -45,6 +45,10 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
+vi.mock('vue-router', async () => {
+  const { createRouterMock } = await import('../helpers/mock-router');
+  return createRouterMock({ route: { params: { space: 'ws-1' } } });
+});
 vi.mock('bkui-vue', async importOriginal => ({
   ...(await importOriginal<object>()),
   Message: mocks.message,
@@ -57,6 +61,11 @@ vi.mock('~/api/modules/v1', () => ({
   },
 }));
 vi.mock('~/api/modules/v1/app', () => ({ AppService: {} }));
+vi.mock('~/api/modules/v1/frontend-features', () => ({
+  FrontendFeaturesService: {
+    getFrontendFeatures: vi.fn().mockResolvedValue({ sourceProviders: [{ name: 'TGit', spec: 'bkci_git' }] }),
+  },
+}));
 vi.mock('~/api/modules/bkmsserver', () => ({ ApiServerService: { GetApp: mocks.getApp } }));
 // 模拟真实选择器的契约：初始化加载完成后上抛 loading=false，
 // 宿主的 ensureTemplateReady() 校验守卫随初始化完成而放行。
@@ -166,6 +175,12 @@ describe('启动命令输入', () => {
 });
 
 const createPageStubs = {
+  GitRepositoryForm: defineComponent({
+    setup(_props, { expose }) {
+      expose({ ensureReady: async () => true, focus: () => undefined });
+    },
+    template: '<div />',
+  }),
   // 渲染 title 插槽：tRPC 宿主的模板选择器位于 #title，
   // 需其随插槽挂载后上抛 loading=false。
   ToggleCard: { template: '<div><slot name="title" /><slot /></div>' },
@@ -189,7 +204,6 @@ function mountBlankParameters(form = createBKMSAppForm('ws-1', 'blank', 'python'
       mocks: i18nGlobalMocks,
       stubs: {
         ...createPageStubs,
-        GitSelector: { inheritAttrs: false, template: '<div />' },
         CardRadio: true,
         GoBuildArgs: true,
       },

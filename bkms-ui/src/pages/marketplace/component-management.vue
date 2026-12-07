@@ -78,10 +78,24 @@
                     property="isPublic"
                   >
                     <Radio.Group v-model="formData.isPublic">
-                      <Radio :label="false">
+                      <Radio
+                        v-bk-tooltips="{
+                          content: t('仅平台管理员可修改所有空间可见组件的使用范围'),
+                          disabled: canChangeScope,
+                        }"
+                        :label="false"
+                        :disabled="!canChangeScope"
+                      >
                         <span class="text-[14px]">{{ t('仅本空间可见') }}</span>
                       </Radio>
-                      <Radio :label="true">
+                      <Radio
+                        v-bk-tooltips="{
+                          content: t('仅平台管理员可设置为所有空间可见'),
+                          disabled: canSetGlobalComponent,
+                        }"
+                        :label="true"
+                        :disabled="!canSetGlobalComponent"
+                      >
                         <span class="text-[14px]">{{ t('所有空间可见') }}</span>
                       </Radio>
                     </Radio.Group>
@@ -210,6 +224,7 @@
   import { BUILTIN_VARS_SYMBOL, REFRESH_TABLE_SIGNAL } from '~/pages/marketplace/components/params-table/constants';
   import RefVarPanel from '~/pages/marketplace/components/ref-var-panel.vue';
   import { useSpaceStore } from '~/stores/space';
+  import { useUserStore } from '~/stores/user';
 
   import type { ComponentDefOutputObj, PropertyDefInput } from '~/@types/v1/component-defs';
   import type { OutputTemplateData } from '~/pages/marketplace/components/component-ouput/component-output-template.vue';
@@ -256,11 +271,18 @@
   const emits = defineEmits<IEmit>();
 
   const spaceStore = useSpaceStore();
+  const userStore = useUserStore();
+  const canSetGlobalComponent = computed(() => userStore.hasPlatformRole);
 
   // 引入国际化
   const { t } = useI18n();
   const isEditMode = ref(false); // 是否为编辑模式
   const currentEditComponent = ref<ComponentDefOutputObj>(); // 当前编辑的组件数据
+  /** 非平台管理员编辑全局组件时禁止收窄范围：收窄后无法自行切回，且影响其他空间 */
+  const isEditingGlobalComponent = computed(
+    () => isEditMode.value && currentEditComponent.value?.scopeType === 'global',
+  );
+  const canChangeScope = computed(() => canSetGlobalComponent.value || !isEditingGlobalComponent.value);
   /** 编辑模式下当前组件的 properties，传给 ComponentInputTemplate 初始化 */
   const inputData = ref<PropertyDefInput[]>([]);
   /** 编辑模式下当前组件的输出模板数据，传给 ComponentOutputTemplate 初始化 */
@@ -343,14 +365,19 @@
   async function handleCommit() {
     isLoading.value = true;
 
+    // 非平台管理员编辑全局组件时强制保持原范围，防止表单状态被意外改写导致全局组件被收窄
+    const scopeType = (canChangeScope.value && !formData.value.isPublic ? 'workspace' : 'global') as
+      | 'global'
+      | 'workspace';
+
     // 公共参数
     const baseParams = {
       compDefName: formData.value.name,
       description: formData.value.description,
       patchers: outputData.value?.patchers ?? [],
       specs: outputData.value?.specs ?? [],
-      scopeType: (formData.value.isPublic ? 'global' : 'workspace') as 'global' | 'workspace',
-      scopeWorkspaceIDs: formData.value.isPublic ? [] : [spaceStore.currentSpace],
+      scopeType,
+      scopeWorkspaceIDs: scopeType === 'global' ? [] : [spaceStore.currentSpace],
       managedByWorkspaceIDs: [spaceStore.currentSpace],
     } satisfies {
       [key: string]: unknown;

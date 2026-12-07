@@ -28,6 +28,7 @@
       class="w-full"
     >
       <Radio.Button
+        v-if="!features.sourceProvidersUnavailable"
         class="w-full"
         :label="REPO_TYPE_GIT"
         >{{ $t('源码仓库') }}</Radio.Button
@@ -40,19 +41,17 @@
     </Radio.Group>
   </Form.FormItem>
   <!-- 源码 -->
-  <template v-if="repoType === REPO_TYPE_GIT">
-    <Form.FormItem
-      :label="$t('代码库')"
-      :property="`${prefix}helmSource.gitRepoConfig.repoURL`"
-      required
-      :rules="rules.gitRepo.repoURL"
-    >
-      <GitSelector
-        v-model="gitRepoConfig.repoURL"
+  <template v-if="repoType === REPO_TYPE_GIT && !features.sourceProvidersUnavailable">
+    <div data-test-id="helm-chart-git-repository">
+      <GitRepositoryForm
+        ref="gitRepositoryRef"
+        :baseline="baseline"
+        :config="gitRepoConfig"
+        :is-edit-mode="isEditMode"
+        :layout="isEditMode ? 'vertical' : 'horizontal'"
         :workspace="spaceStore.currentSpace"
-        @change="handleRepoURLChange"
       />
-    </Form.FormItem>
+    </div>
     <Form.FormItem
       :label="$t('分支')"
       :property="`${prefix}helmSource.gitRepoConfig.revision`"
@@ -146,14 +145,20 @@
   </template>
 </template>
 <script setup lang="ts">
-  import { computed, onMounted, ref, watch } from 'vue';
+  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
   import { Form, Input, Radio } from 'bkui-vue';
   import { cloneDeep, isEqual } from 'lodash-es';
+  import {
+    type GitRepositoryConfig,
+    clearGitPasswords,
+    serializeGitRepository,
+  } from '~/composables/use-git-repository-credentials';
+  import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
   import { useSpaceStore } from '~/stores/space';
 
   import type { HelmGitRepoConfigInput, HelmRepoConfigInput, HelmSourceInput, HelmSpecInput } from '~/@types/v1/app';
-  import type { BkCIOAuthGitProjectOutput } from '~/@types/v1/bkintegrations-bkci';
 
   // repoType 常量
   const REPO_TYPE_GIT = 'GitRepo';
@@ -161,6 +166,7 @@
   // const REPO_TYPE_BCS = 'BCSRepo';
 
   interface IProps {
+    baseline?: GitRepositoryConfig;
     initialData?: HelmSpecInput;
     isEditMode?: boolean;
     validatePrefix?: string;
@@ -174,6 +180,7 @@
   /** 记录是否有凭证（username 有值），用于控制 PasswordInput 占位符显示 */
   const hasInitialCredential = ref(false);
   const passwordModified = ref(false);
+  const gitRepositoryRef = ref<InstanceType<typeof GitRepositoryForm> | null>(null);
   const prefix = computed(() => (props.validatePrefix ? `${props.validatePrefix}.` : ''));
 
   // repoType 计算属性，简化模板中使用
@@ -185,6 +192,7 @@
   });
 
   const spaceStore = useSpaceStore();
+  const features = useFrontendFeaturesStore();
 
   // 表单校验规则
   const rules = computed(() => ({
@@ -196,13 +204,6 @@
       },
     ],
     gitRepo: {
-      repoURL: [
-        {
-          required: true,
-          trigger: 'blur',
-          validator: () => !!helmSpecData.value.helmSource.gitRepoConfig?.repoURL,
-        },
-      ],
       revision: [
         {
           required: true,
@@ -237,7 +238,7 @@
   }));
   // 默认配置
   const GIT_REPO_CONFIG_DEFAULT: HelmGitRepoConfigInput = {
-    type: 'TGit',
+    type: '',
     repoAlias: '',
     repoURL: '',
     revision: '',
@@ -258,7 +259,7 @@
   // 创建默认 HelmSpec
   const getDefaultHelmSpec = (): HelmSpecInput => ({
     helmSource: {
-      repoType: REPO_TYPE_GIT,
+      repoType: features.sourceProvidersUnavailable ? REPO_TYPE_HELM : REPO_TYPE_GIT,
       gitRepoConfig: cloneDeep(GIT_REPO_CONFIG_DEFAULT),
       helmRepoConfig: cloneDeep(HELM_REPO_CONFIG_DEFAULT),
       bcsRepoConfig: { projectCode: '', repoName: '', chartName: '' },
@@ -291,11 +292,6 @@
     passwordModified.value = false;
   };
 
-  // 仓库地址变更
-  function handleRepoURLChange(project: BkCIOAuthGitProjectOutput) {
-    helmSpecData.value.helmSource.gitRepoConfig!.repoAlias = project.alias!;
-  }
-
   // 桥接计算属性，解决模板中深层可选属性的类型安全问题
   const gitRepoConfig = computed({
     get: () => helmSpecData.value.helmSource.gitRepoConfig!,
@@ -312,13 +308,33 @@
 
   const valueFiles = computed(() => helmSpecData.value?.helmSource.valueFiles?.join(','));
 
+  function clearGitDraft() {
+    clearGitPasswords(
+      gitRepositoryRef.value?.invalidate,
+      helmSpecData.value.helmSource?.gitRepoConfig,
+      gitRepoCache.value,
+    );
+  }
+
+  async function ensureGitReady() {
+    return repoType.value !== REPO_TYPE_GIT || Boolean(await gitRepositoryRef.value?.ensureReady());
+  }
+
   function getPasswordModified(): boolean {
     return passwordModified.value;
   }
 
   // 暴露 getValue 方法供父组件调用
   function getValue(): HelmSpecInput | null {
-    return cloneDeep(helmSpecData.value);
+    const value = cloneDeep(helmSpecData.value);
+    if (value.helmSource.repoType === REPO_TYPE_GIT && value.helmSource.gitRepoConfig) {
+      value.helmSource.gitRepoConfig = serializeGitRepository(
+        value.helmSource.gitRepoConfig,
+        features.sourceProviders,
+        gitRepositoryRef.value?.username,
+      );
+    }
+    return value;
   }
 
   function handleValuesFileChange(v: string) {
@@ -333,7 +349,8 @@
 
     // 1. 缓存旧配置
     if (oldRepoType === REPO_TYPE_GIT) {
-      gitRepoCache.value = cloneDeep(helmSpecData.value.helmSource.gitRepoConfig!);
+      clearGitDraft();
+      gitRepoCache.value = cloneDeep(helmSpecData.value.helmSource.gitRepoConfig ?? GIT_REPO_CONFIG_DEFAULT);
     } else if (oldRepoType === REPO_TYPE_HELM) {
       helmRepoCache.value = cloneDeep(helmSpecData.value.helmSource.helmRepoConfig!);
     }
@@ -371,5 +388,15 @@
     initHelmSpecData();
   });
 
-  defineExpose({ getPasswordModified, getValue });
+  watch(
+    [() => features.sourceProvidersUnavailable, repoType],
+    ([unavailable, currentType]) => {
+      if (unavailable && !props.isEditMode && currentType === REPO_TYPE_GIT) repoType.value = REPO_TYPE_HELM;
+    },
+    { immediate: true },
+  );
+
+  onBeforeUnmount(clearGitDraft);
+
+  defineExpose({ clearGitDraft, ensureGitReady, getPasswordModified, getValue });
 </script>

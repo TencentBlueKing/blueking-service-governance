@@ -32,11 +32,12 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/chart/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
-	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	helmdeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/helm"
+	helmapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
@@ -80,7 +81,9 @@ func (h *Handler) CreateHelmChartBuild(c *gin.Context) {
 	// 在调用构建服务前校验格式：服务内会消耗语义化版本号，参数错误时不应浪费版本号
 	rev, err := revision.Resolve(input.RevisionType, input.Revision, input.Branch)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "resolve code revision"))
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(
+			err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid code revision"),
+		))
 		return
 	}
 
@@ -94,12 +97,11 @@ func (h *Handler) CreateHelmChartBuild(c *gin.Context) {
 	buildSvc := helmchartbuild.NewChartBuildService(h.registry.DB)
 	result, err := buildSvc.ExecuteChartBuild(ctx, app, input.BumpType, rev)
 	if err != nil {
-		errCode := lo.Ternary(
-			errors.Is(err, revision.ErrRequired),
-			bkerrs.ErrCodeInvalidRequest,
-			bkerrs.ErrCodeInternalServerError,
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "trigger helm chart build"),
+			bkerrs.WhenIs(revision.ErrRequired, bkerrs.ErrCodeInvalidRequest, i18n.Msg("code revision is required")),
 		)
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, errCode, "trigger helm chart build"))
 		return
 	}
 
@@ -113,9 +115,7 @@ func (h *Handler) CreateHelmChartBuild(c *gin.Context) {
 		asynq.ProcessIn(chartbuildpoll.PollingInterval()),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err, bkerrs.ErrCodeInternalServerError, "enqueue polling helm chart build status task",
-		))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "enqueue polling helm chart build status task"))
 		return
 	}
 
@@ -157,7 +157,7 @@ func (h *Handler) GetHelmChartSemver(c *gin.Context) {
 
 	counter, err := semver.Get(ctx, h.registry.DB, app.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get helm chart semver"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get helm chart semver"))
 		return
 	}
 
@@ -216,15 +216,13 @@ func (h *Handler) ListAppHelmCharts(c *gin.Context) {
 
 	repoConfig, err := h.resolveRepoConfig(ctx, app)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve helm repo config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve helm repo config"))
 		return
 	}
 
-	repoIndex, err := helmrepo.FetchIndex(repoConfig)
+	repoIndex, err := helmrepo.FetchIndex(ctx, repoConfig)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError, "fetch helm repo index for app %s", app.ID,
-		))
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "fetch helm repo index for app %s", app.ID))
 		return
 	}
 	paged := repoIndex.ListPaginatedChartEntries(
@@ -236,7 +234,7 @@ func (h *Handler) ListAppHelmCharts(c *gin.Context) {
 
 	envMap, err := envmodel.GetAppEnvMap(ctx, h.registry.DB, app.WorkspaceID, app.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list environments"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list environments"))
 		return
 	}
 	deployedEnvsMap, err := h.buildHelmChartDeployedEnvsMap(ctx, app.ID, envMap)
@@ -293,9 +291,7 @@ func (h *Handler) ListHelmChartBuildRecords(c *gin.Context) {
 		helmchartbuild.ByApp(app.ID), helmchartbuild.KeywordMatches(queryInput.Keyword), helmchartbuild.NewestFirst(),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError, "list helm chart build records for app %s", app.ID,
-		))
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "list helm chart build records for app %s", app.ID))
 		return
 	}
 
@@ -341,17 +337,16 @@ func (h *Handler) GetHelmChartFiles(c *gin.Context) {
 
 	repoConfig, err := h.resolveRepoConfig(ctx, app)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve helm repo config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve helm repo config"))
 		return
 	}
 
 	reader := helmrepo.NewReader(repoConfig)
-	root, err := reader.ReadChartTree(helmrepo.Version{Name: uriInput.ChartVersion})
+	root, err := reader.ReadChartTree(ctx, helmrepo.Version{Name: uriInput.ChartVersion})
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError,
-			"read chart tree for app %s version %s", app.ID, uriInput.ChartVersion,
-		))
+		bkerrs.AbortWithErr(c, errors.Wrapf(
+			err, "read chart tree for app %s version %s", app.ID, uriInput.ChartVersion,
+		), helmapierrs.ChartNotFound)
 		return
 	}
 
@@ -392,14 +387,14 @@ func (h *Handler) ListChartVersions(c *gin.Context) {
 
 	repoConfig, err := h.resolveRepoConfig(ctx, app)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve helm repo config"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve helm repo config"))
 		return
 	}
 
 	reader := helmrepo.NewReader(repoConfig)
-	versions, err := reader.ListVersions()
+	versions, err := reader.ListVersions(ctx)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "listing versions"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list chart versions"))
 		return
 	}
 
@@ -444,10 +439,11 @@ func (h *Handler) GetValuesFile(c *gin.Context) {
 	}
 
 	reader := helmrepo.NewReader(repoConfig)
-	content, err := reader.ReadFile(helmrepo.Version{Name: uriInput.ChartVersion}, "values.yaml")
+	content, err := reader.ReadFile(ctx, helmrepo.Version{Name: uriInput.ChartVersion}, "values.yaml")
 	if err != nil {
-		log.Error(ctx, errors.Wrap(err, "reading app config file").Error())
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "reading app config file"))
+		bkerrs.AbortWithErr(c, errors.Wrapf(
+			err, "read values.yaml of app %s version %s", app.ID, uriInput.ChartVersion,
+		), helmapierrs.ChartNotFound)
 		return
 	}
 
@@ -465,7 +461,9 @@ func (h *Handler) validateHelmApp(
 		return nil, err
 	}
 	if !appruntime.IsHelmBasedType(app.Type) {
-		return nil, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument, "app type is not helm based, but %s", app.Type)
+		return nil, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidArgument, i18n.Msg("app type %s is not Helm-based"), app.Type,
+		)
 	}
 	return app, nil
 }

@@ -61,6 +61,8 @@ var (
 	ErrConfigNotFound = errors.New("portpool config not found")
 	// ErrConfigNameExists 端口池配置名称已存在
 	ErrConfigNameExists = errors.New("portpool config name already exists")
+	// ErrInvalidConfig 端口池配置不符合业务约束
+	ErrInvalidConfig = errors.New("invalid portpool config")
 )
 
 // PortPoolService 端口池服务，直接操作 K8s ApiServer
@@ -77,7 +79,7 @@ func NewPortPoolService(db *mongo.Database) *PortPoolService {
 func (s *PortPoolService) Create(ctx context.Context, config *PortPoolConfig, env *bkmsenv.Environment) error {
 	fillEmptyItemNames(config.PoolItems)
 	if err := validateItemNamesUnique(config.PoolItems); err != nil {
-		return errors.Wrap(err, "validate portpool")
+		return errors.Wrapf(ErrInvalidConfig, "validate portpool: %v", err)
 	}
 
 	k8sClient, err := s.newK8sClient(ctx, env.WorkspaceID, env.Cluster.ClusterID)
@@ -203,12 +205,12 @@ func (s *PortPoolService) Update(
 
 	// 校验 itemName 不重复
 	if err = validateItemNamesUnique(newItems); err != nil {
-		return nil, errors.Wrap(err, "validate poolItems")
+		return nil, errors.Wrapf(ErrInvalidConfig, "validate poolItems: %v", err)
 	}
 
 	// 校验 item 更新限制
 	if err = validateItemUpdate(oldItems, newItems); err != nil {
-		return nil, errors.Wrap(err, "validate poolItems")
+		return nil, errors.Wrapf(ErrInvalidConfig, "validate poolItems: %v", err)
 	}
 
 	// 替换 poolItems

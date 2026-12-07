@@ -172,12 +172,18 @@ export default function useEnvManager() {
   }
 
   /**
-   * 获取环境列表
+   * 获取环境列表。
+   * 传入 workspaceID 时以它为准（创建应用等页面的路由空间）；否则用全局当前空间。
+   * 两者都为空时不发请求，避免打出 /workspaces//envs。
    */
-  async function handleGetEnvList() {
+  async function handleGetEnvList(workspaceID = spaceStore.currentSpace) {
+    if (!workspaceID) {
+      envList.value = [];
+      return envList.value;
+    }
     loading.value = true;
     const data = await ApiServerService.ListEnvs({
-      workspaceID: spaceStore.currentSpace,
+      workspaceID,
     }).catch(() => []);
     loading.value = false;
     envList.value = data;

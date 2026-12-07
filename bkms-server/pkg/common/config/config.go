@@ -64,32 +64,9 @@ func WorkspaceClusterTokensEnabled() bool {
 // Load 加载项目配置，返回配置对象和错误信息（如果有的话），同时也会设置模块级全部变量
 // `G` 以方便其他模块读取。
 func Load(ctx context.Context, cfgFile string) (*Config, error) {
-	var cfg Config
-
-	// 检查配置文件是否存在
-	if _, err := os.Stat(cfgFile); err != nil {
-		if os.IsNotExist(err) {
-			return nil, errors.Errorf("config file %s not found", cfgFile)
-		}
-		return nil, errors.Wrapf(err, "config file %s unavailable", cfgFile)
-	}
-
-	// 使用 viper 从 cfgFile 加载配置
-	vp := viper.New()
-	vp.SetConfigFile(cfgFile)
-	setDefaultConfigValues(vp)
-
-	// logger 尚未初始化，使用 slog 默认 handler（Go 1.21+ 默认输出到 stderr），
-	// 确保配置错误场景下仍能看到启动日志。
-	logger := slog.Default()
-	logger.Info("loading config from file", "filename", cfgFile)
-
-	if err := vp.ReadInConfig(); err != nil {
-		return nil, errors.Wrapf(err, "read config file %s", cfgFile)
-	}
-
-	if err := vp.Unmarshal(&cfg); err != nil {
-		return nil, errors.Wrapf(err, "unmarshal config file %s", cfgFile)
+	cfg, err := readConfigFile(cfgFile)
+	if err != nil {
+		return nil, err
 	}
 
 	if cfg.Encrypt.Secret != "" {
@@ -107,6 +84,10 @@ func Load(ctx context.Context, cfgFile string) (*Config, error) {
 
 	if err := validate.Struct(cfg.HTTPServer); err != nil {
 		return nil, errors.Wrap(err, "validate HTTPServerConfig")
+	}
+
+	if err := validate.Struct(cfg.Helm); err != nil {
+		return nil, errors.Wrap(err, "validate HelmConfig")
 	}
 
 	if err := validateAccounts(&cfg); err != nil {
@@ -135,6 +116,37 @@ func Load(ctx context.Context, cfgFile string) (*Config, error) {
 	// 设置全局环境变量
 	G = &cfg
 	return &cfg, nil
+}
+
+// readConfigFile 从 cfgFile 读取配置，未配置的项使用默认值
+func readConfigFile(cfgFile string) (Config, error) {
+	var cfg Config
+
+	// 检查配置文件是否存在
+	if _, err := os.Stat(cfgFile); err != nil {
+		if os.IsNotExist(err) {
+			return cfg, errors.Errorf("config file %s not found", cfgFile)
+		}
+		return cfg, errors.Wrapf(err, "config file %s unavailable", cfgFile)
+	}
+
+	// 使用 viper 从 cfgFile 加载配置
+	vp := viper.New()
+	vp.SetConfigFile(cfgFile)
+	setDefaultConfigValues(vp)
+
+	// logger 尚未初始化，使用 slog 默认 handler（Go 1.21+ 默认输出到 stderr），
+	// 确保配置错误场景下仍能看到启动日志。
+	logger := slog.Default()
+	logger.Info("loading config from file", "filename", cfgFile)
+
+	if err := vp.ReadInConfig(); err != nil {
+		return cfg, errors.Wrapf(err, "read config file %s", cfgFile)
+	}
+	if err := vp.Unmarshal(&cfg); err != nil {
+		return cfg, errors.Wrapf(err, "unmarshal config file %s", cfgFile)
+	}
+	return cfg, nil
 }
 
 // ValidateSourceProviders 校验代码源：至少一个、名称唯一、至少启用一个

@@ -30,6 +30,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   message: vi.fn(),
+  handleGetEnvList: vi.fn(),
 }));
 
 vi.mock('bkui-vue', () => ({ Message: mocks.message }));
@@ -38,8 +39,13 @@ vi.mock('vue-i18n', () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
 
+vi.mock('vue-router', async () => {
+  const { createRouterMock } = await import('./helpers/mock-router');
+  return createRouterMock({ route: { params: { space: 'ws-from-route' } } });
+});
+
 vi.mock('~/composables/use-env-manager', () => ({
-  default: () => ({ envList: { value: [] }, handleGetEnvList: vi.fn() }),
+  default: () => ({ envList: { value: [] }, handleGetEnvList: mocks.handleGetEnvList }),
 }));
 
 vi.mock('~/api/modules/bkmsserver', () => ({
@@ -66,6 +72,14 @@ function setupCommon(): AppConfigCommon {
 describe('useAppConfigCommon 模板加载守卫', () => {
   beforeEach(() => {
     mocks.message.mockClear();
+    mocks.handleGetEnvList.mockClear();
+  });
+
+  it('进入框架配置时按路由上的工作空间拉环境列表', async () => {
+    setupCommon();
+    await vi.waitFor(() => {
+      expect(mocks.handleGetEnvList).toHaveBeenCalledWith('ws-from-route');
+    });
   });
 
   it('初始处于模板加载态：ensureTemplateReady 阻止提交并提示', () => {

@@ -33,6 +33,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/cmdb"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
@@ -50,6 +51,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor"
+	platmgtadmin "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
@@ -99,7 +101,7 @@ func (h *Handler) GetUserStatistics(c *gin.Context) {
 	// 获取所有工作空间列表
 	workspaces, err := h.workspaces().List(ctx)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list workspaces"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list workspaces"))
 		return
 	}
 	// 如果没有工作空间，则返回空统计数据，避免请求权限管理器
@@ -114,7 +116,7 @@ func (h *Handler) GetUserStatistics(c *gin.Context) {
 	workspaceIDs := lo.Map(workspaces, func(w workspace.Workspace, _ int) string { return w.ID })
 	hasPermWorkspaceIDs, err := perm.NewManager().FilterViewableWorkspaces(ctx, workspaceIDs)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "filter workspaces perm"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "filter viewable workspaces"))
 		return
 	}
 
@@ -144,7 +146,7 @@ func (h *Handler) GetUserStatistics(c *gin.Context) {
 		return countErr
 	})
 	if err = g.Wait(); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "count apps and envs by workspace"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "count apps and environments by workspace"))
 		return
 	}
 
@@ -201,14 +203,14 @@ func (h *Handler) ListWorkspaceRoleMemberGroups(c *gin.Context) {
 	// 获取角色列表
 	roles, err := client.ListRoles(ctx, ws.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list roles"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list workspace roles"))
 		return
 	}
 	for _, r := range roles {
 		// 获取指定角色下的成员
 		members, lErr := client.ListRoleMembers(ctx, r.ID)
 		if lErr != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(lErr, bkerrs.ErrCodeInternalServerError, "list role members"))
+			bkerrs.AbortInternal(c, errors.Wrap(lErr, "list workspace role members"))
 			return
 		}
 		groups = append(groups, &serializer.RoleMemberGroupOutputObj{
@@ -254,12 +256,65 @@ func (h *Handler) GetWorkspace(c *gin.Context) {
 		ctx, bkmsreg.ByWorkspaceAndType(ws.ID, ws.ImageRegistryType),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get image registry"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace image registry"))
 		return
 	}
 
 	ginutils.OK(c, serializer.GetWorkspaceOutput{
-		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry),
+		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry, h.canEditWorkspace(ctx, ws.ID)),
+	})
+}
+
+// GetWorkspaceImageRegistryCredential 获取工作空间镜像仓库凭据。
+//
+//	@ID			GetWorkspaceImageRegistryCredential
+//	@Summary	获取工作空间镜像仓库凭据（含密码），需要空间编辑权限
+//	@Tags		workspace
+//	@Produce	json
+//	@Security	BkUserInfo
+//	@Security	BkUserCredential
+//	@Param		workspaceID	path		string	true	"工作空间 ID"
+//	@Success	200			{object}	serializer.GetWorkspaceImageRegistryCredentialOutput
+//	@Failure	400			{object}	bkerrs.GinErrorOutput
+//	@Router		/workspaces/{workspaceID}/image-registry/credential [get]
+func (h *Handler) GetWorkspaceImageRegistryCredential(c *gin.Context) {
+	var uriInput serializer.WorkspaceURIInput
+	if err := ginutils.BindURI(c, &uriInput); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	ws, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	imageRegistry, err := store.Of(h.registry.DB, bkmsreg.ImageRegistryMeta).Get(
+		ctx, bkmsreg.ByWorkspaceAndType(ws.ID, ws.ImageRegistryType),
+	)
+	if err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "get image registry of workspace %s", ws.ID))
+		return
+	}
+
+	// 记录谁获取了凭据，记录内容不能包含密码
+	go audit.AddOperationRecordAsync(
+		ctx,
+		audit.OperationTypeViewSecret,
+		audit.ResourceTypeWorkspace,
+		ws.ID,
+		audit.WithAttribute(audit.AttributeImageRegistry),
+		audit.WithWorkspaceID(ws.ID),
+	)
+
+	ginutils.OK(c, serializer.GetWorkspaceImageRegistryCredentialOutput{
+		Data: &serializer.ImageRegistryCredentialOutputObj{
+			Registry: imageRegistry.Registry,
+			Username: imageRegistry.Username,
+			Password: imageRegistry.Password,
+		},
 	})
 }
 
@@ -278,8 +333,8 @@ func (h *Handler) GetWorkspace(c *gin.Context) {
 //	@Router			/workspaces [get]
 func (h *Handler) ListWorkspaces(c *gin.Context) {
 	var queryInput serializer.ListWorkspacesQueryInput
-	if err := c.ShouldBindQuery(&queryInput); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "bind query"))
+	if err := ginutils.BindQuery(c, &queryInput); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -290,7 +345,7 @@ func (h *Handler) ListWorkspaces(c *gin.Context) {
 		ctx, workspace.KeywordMatches(lo.FromPtr(queryInput.Keyword)),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list workspaces"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list workspaces"))
 		return
 	}
 
@@ -306,7 +361,7 @@ func (h *Handler) ListWorkspaces(c *gin.Context) {
 
 	allowedWorkspaceSet, err := perm.NewManager().FilterViewableWorkspaces(ctx, workspaceIDs)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, "check workspace perm"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "filter viewable workspaces"))
 		return
 	}
 
@@ -338,8 +393,8 @@ func (h *Handler) ListWorkspaces(c *gin.Context) {
 //	@Router			/workspaces-overview [get]
 func (h *Handler) ListWorkspacesOverview(c *gin.Context) {
 	var queryInput serializer.ListWorkspacesOverviewQueryInput
-	if err := c.ShouldBindQuery(&queryInput); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "bind query"))
+	if err := ginutils.BindQuery(c, &queryInput); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -349,10 +404,7 @@ func (h *Handler) ListWorkspacesOverview(c *gin.Context) {
 	// 查询所有 workspace 并按当前用户操作时间排序
 	workspaces, err := workspace.ListSortByOpTime(ctx, h.registry.DB, username)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list workspaces sorted by user op"),
-		)
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list workspaces sorted by user operation time"))
 		return
 	}
 	if len(workspaces) == 0 {
@@ -364,7 +416,7 @@ func (h *Handler) ListWorkspacesOverview(c *gin.Context) {
 	workspaceIDs := lo.Map(workspaces, func(ws workspace.WorkspaceWithOpTime, _ int) string { return ws.ID })
 	allowedWorkspaceSet, err := perm.NewManager().FilterViewableWorkspaces(ctx, workspaceIDs)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, "check workspace perm"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "filter viewable workspaces"))
 		return
 	}
 
@@ -529,7 +581,10 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 		// bkccID 与 bkCIProjectID 不能同时为空
 		bkerrs.AbortWithErr(
 			c,
-			bkerrs.New(bkerrs.ErrCodeInvalidRequest, "bkCCBizID and bkCIProjectID cannot both be empty"),
+			bkerrs.New(
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("bkCCBizID and bkCIProjectID cannot both be empty"),
+			),
 		)
 		return
 	}
@@ -537,19 +592,33 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 		// 新建容器项目时传 bkCCBizID，绑定已有容器项目时传 bkCIProjectID，两者不能同时传入
 		bkerrs.AbortWithErr(
 			c,
-			bkerrs.New(bkerrs.ErrCodeInvalidRequest, "bkCCBizID and bkCIProjectID cannot both be provided"),
+			bkerrs.New(
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("bkCCBizID and bkCIProjectID cannot both be provided"),
+			),
 		)
+		return
+	}
+
+	// 必须在创建外部资源与授予空间管理员之前完成鉴权
+	if err := h.validateWorkspaceCreatable(ctx); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
 	// 先确认 ID 可用：EnsureBkSystems 与 InitWorkspaceUser 会按 ID 创建/复用外部资源和权限，
 	// 等到写库撞唯一索引时副作用已经落到已存在的工作空间上
 	if err := workspace.EnsureIDAvailable(ctx, h.workspaces(), input.ID); err != nil {
-		code := lo.Ternary(
-			errors.Is(err, workspace.ErrWorkspaceAlreadyExists),
-			bkerrs.ErrCodeAlreadyExists, bkerrs.ErrCodeInternalServerError,
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrapf(err, "check workspace ID %s", input.ID),
+			bkerrs.WhenIs(
+				workspace.ErrWorkspaceAlreadyExists,
+				bkerrs.ErrCodeAlreadyExists,
+				i18n.Msg("workspace %s already exists"),
+				input.ID,
+			),
 		)
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, code, "check workspace id"))
 		return
 	}
 
@@ -562,7 +631,21 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 		input.BkCCBizID,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, ClassifyEnsureBkSystemsErr(err), "ensure blueking system"))
+		code := ClassifyEnsureBkSystemsErr(err)
+		switch code {
+		case bkerrs.ErrCodeInvalidRequest:
+			bkerrs.AbortWithErr(
+				c,
+				bkerrs.Wrap(err, code, i18n.Msg("invalid BlueKing system configuration")),
+			)
+		case bkerrs.ErrCodeAlreadyExists:
+			bkerrs.AbortWithErr(
+				c,
+				bkerrs.Wrap(err, code, i18n.Msg("a required BlueKing system resource already exists")),
+			)
+		default:
+			bkerrs.AbortInternal(c, errors.Wrap(err, "ensure BlueKing systems"))
+		}
 		return
 	}
 
@@ -578,7 +661,7 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 			reg.Username,
 			reg.Password,
 		); err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "ensure image registry"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "ensure workspace image registry"))
 			return
 		}
 		imageRegistryType = bkmsreg.ImageRegistryTypeExternal
@@ -587,7 +670,7 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 	// 初始化工作空间管理员用户
 	managers := lo.Uniq(append(input.Managers, auth.MustGetUser(ctx).ID))
 	if err = workspace.InitWorkspaceUser(ctx, input.ID, input.DisplayName, managers, *bkSystem); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "init workspace user"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initialize workspace users"))
 		return
 	}
 
@@ -603,18 +686,22 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 		Creator:   auth.MustGetUser(ctx).ID,
 	}
 	if err = workspace.Create(ctx, h.workspaces(), ws); err != nil {
-		code := lo.Ternary(
-			errors.Is(err, workspace.ErrWorkspaceConflict),
-			bkerrs.ErrCodeAlreadyExists, bkerrs.ErrCodeInternalServerError,
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "create workspace in database"),
+			bkerrs.WhenIs(
+				workspace.ErrWorkspaceConflict,
+				bkerrs.ErrCodeAlreadyExists,
+				i18n.Msg("workspace ID or BCS project is already in use"),
+			),
 		)
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, code, "create workspace in DB"))
 		return
 	}
 
 	// 创建工作空间默认环境（production, development, test 等）
 	imageRegistry, err := workspace.GetWorkspaceImageRegistry(ctx, h.registry.DB, ws.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get image registry"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace image registry"))
 		return
 	}
 	envSvc := bkmsenv.NewEnvService(h.registry.DB)
@@ -634,10 +721,7 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 	if err = taskq.Enqueue(ctx, workspacetask.Initialization.NewTask(workspacetask.InitializationArgs{
 		WorkspaceID: ws.ID,
 	})); err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "enqueue workspace init task"),
-		)
+		bkerrs.AbortInternal(c, errors.Wrap(err, "enqueue workspace initialization task"))
 		return
 	}
 
@@ -652,7 +736,7 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 	)
 
 	ginutils.JSON(c, http.StatusOK, serializer.CreateWorkspaceOutput{
-		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry),
+		Data: new(serializer.WorkspaceDetailOutputObj).FromModel(*ws, imageRegistry, h.canEditWorkspace(ctx, ws.ID)),
 	})
 }
 
@@ -693,7 +777,7 @@ func (h *Handler) UpdateWorkspaceInfo(c *gin.Context) {
 
 	// 保存更新
 	if err = workspace.Update(ctx, h.workspaces(), ws); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update workspace in DB"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "update workspace in database"))
 		return
 	}
 
@@ -745,12 +829,12 @@ func (h *Handler) AddWorkspaceUser(c *gin.Context) {
 
 	role, err := permMgr.GetRole(ctx, ws.ID, uriInput.RoleCode)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get role"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace role"))
 		return
 	}
 
 	if err = permMgr.AddRoleForUsers(ctx, role.ID, input.UserIDs); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "add role for users"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "add workspace role for users"))
 		return
 	}
 
@@ -813,13 +897,13 @@ func (h *Handler) RemoveWorkspaceUser(c *gin.Context) {
 	for _, roleCode := range perm.RoleCodes() {
 		role, err := permMgr.GetRole(ctx, ws.ID, roleCode)
 		if err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get role"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace role"))
 			return
 		}
 
 		members, err := permMgr.ListRoleMembers(ctx, role.ID)
 		if err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list role members"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "list workspace role members"))
 			return
 		}
 		if !lo.Contains(members, uriInput.UserID) {
@@ -827,7 +911,7 @@ func (h *Handler) RemoveWorkspaceUser(c *gin.Context) {
 		}
 
 		if err := permMgr.DeleteRoleForUsers(ctx, role.ID, []string{uriInput.UserID}); err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete role for users"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "delete workspace role for users"))
 			return
 		}
 		userRoleCode = roleCode
@@ -895,23 +979,20 @@ func (h *Handler) SetWorkspaceState(c *gin.Context) {
 	if workspace.State(input.State) == workspace.StateDisabled {
 		hasActive, checkErr := h.hasActiveDeploymentsInWorkspace(ctx, ws.ID)
 		if checkErr != nil {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Wrap(checkErr, bkerrs.ErrCodeInternalServerError, "check active deployments"),
-			)
+			bkerrs.AbortInternal(c, errors.Wrap(checkErr, "check active workspace deployments"))
 			return
 		}
 		if hasActive {
 			bkerrs.AbortWithErr(c,
 				bkerrs.New(bkerrs.ErrCodeInvalidRequest,
-					"workspace has active deployments, please remove them first"))
+					i18n.Msg("workspace has active deployments, please remove them first")))
 			return
 		}
 	}
 
 	// 保存更新
 	if err = workspace.Update(ctx, h.workspaces(), ws); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update workspace in DB"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "update workspace in database"))
 		return
 	}
 
@@ -960,19 +1041,19 @@ func (h *Handler) DeleteWorkspace(c *gin.Context) {
 
 	// 删除工作空间下所有空间组件
 	if err = workspace.DeleteComponentsOf(ctx, h.registry.DB, ws.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete workspace components"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete workspace components"))
 		return
 	}
 
 	// 删除工作空间下所有角色
 	if err = perm.NewManager().DeleteAllRolesByWorkspaceID(ctx, ws.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete all roles by workspace ID"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete all workspace roles"))
 		return
 	}
 
 	// 删除工作空间
 	if err = workspace.Delete(ctx, h.workspaces(), ws.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "delete workspace in DB"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "delete workspace in database"))
 		return
 	}
 
@@ -987,6 +1068,28 @@ func (h *Handler) DeleteWorkspace(c *gin.Context) {
 	)
 
 	ginutils.OK(c, serializer.EmptyOutput{})
+}
+
+// canEditWorkspace 当前用户是否有空间编辑权限
+// 只用于前端决定是否开放查看凭据等操作，鉴权失败按无权限处理
+func (h *Handler) canEditWorkspace(ctx context.Context, workspaceID string) bool {
+	return perm.NewManager().HasEditWorkspacePerm(ctx, workspaceID) == nil
+}
+
+// validateWorkspaceCreatable checks whether the current user can create workspaces:
+// platform administrators always can, other users need the create permission granted in IAM.
+func (h *Handler) validateWorkspaceCreatable(ctx context.Context) error {
+	isPlatAdmin, err := platmgtadmin.NewService(h.registry.DB).IsAdmin(ctx, auth.MustGetUser(ctx).ID)
+	if err != nil {
+		return errors.Wrap(err, "check platform administrator permission")
+	}
+	if isPlatAdmin {
+		return nil
+	}
+	if err = perm.NewManager().HasCreateWorkspacePerm(ctx); err != nil {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, i18n.Msg("no permission to create workspaces"))
+	}
+	return nil
 }
 
 // hasActiveDeploymentsInWorkspace checks whether any app in the workspace has

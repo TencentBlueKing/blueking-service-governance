@@ -19,12 +19,28 @@
 package portpool
 
 import (
+	"context"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/pkg/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 )
+
+var _ = Describe("PortPoolService", func() {
+	It("should classify invalid user configuration", func() {
+		config := &PortPoolConfig{PoolItems: []PoolItem{
+			{ItemName: "duplicated"},
+			{ItemName: "duplicated"},
+		}}
+
+		err := (&PortPoolService{}).Create(context.Background(), config, &bkmsenv.Environment{})
+
+		Expect(errors.Is(err, ErrInvalidConfig)).To(BeTrue())
+	})
+})
 
 var _ = Describe("validateItemNamesUnique", func() {
 	It("should pass when item names are unique", func() {

@@ -134,10 +134,13 @@ var _ = Describe("CodeRepo Handler", func() {
 
 		It("returns a readable error for a wrong password", func() {
 			rec := post("/workspaces/ws-1/code-repositories/connectivity-test", map[string]any{
-				"type": testutil.BareGitSourceProviderName, "repoURL": repo.URL, "username": testutil.GitServerUsername(), "password": "wrong",
+				"type":     testutil.BareGitSourceProviderName,
+				"repoURL":  repo.URL,
+				"username": testutil.GitServerUsername(),
+				"password": "wrong",
 			})
 			Expect(rec.Code).To(Equal(http.StatusBadRequest))
-			Expect(rec.Body.String()).To(ContainSubstring("无权访问该代码库"))
+			Expect(rec.Body.String()).To(ContainSubstring("cannot access the code repository"))
 		})
 
 		It("accesses a public repository without a credential", func() {
@@ -153,7 +156,9 @@ var _ = Describe("CodeRepo Handler", func() {
 				"type": config.LegacySourceProviderName, "repoURL": repo.URL, "repoAlias": "group/app",
 			})
 			Expect(rec.Code).To(Equal(http.StatusBadRequest))
-			Expect(rec.Body.String()).To(ContainSubstring("该代码库类型不支持此操作"))
+			Expect(
+				rec.Body.String(),
+			).To(ContainSubstring("this operation is not supported for the code repository type"))
 		})
 
 		It("rejects an unknown source provider", func() {
@@ -161,7 +166,7 @@ var _ = Describe("CodeRepo Handler", func() {
 				"type": "unknown", "repoURL": repo.URL, "username": "u", "password": "p",
 			})
 			Expect(rec.Code).To(Equal(http.StatusBadRequest))
-			Expect(rec.Body.String()).To(ContainSubstring("不支持该代码库类型"))
+			Expect(rec.Body.String()).To(ContainSubstring("this code repository type is not supported"))
 		})
 	})
 
@@ -182,7 +187,11 @@ var _ = Describe("CodeRepo Handler", func() {
 
 		It("validates the query", func() {
 			rec := post("/workspaces/ws-1/code-repositories/refs", map[string]any{
-				"type": testutil.BareGitSourceProviderName, "repoURL": repo.URL, "kind": "commit", "page": 1, "pageSize": 10,
+				"type":     testutil.BareGitSourceProviderName,
+				"repoURL":  repo.URL,
+				"kind":     "commit",
+				"page":     1,
+				"pageSize": 10,
 			})
 			Expect(rec.Code).To(Equal(http.StatusBadRequest))
 		})

@@ -23,7 +23,7 @@
 
 自建接入点只登记 `clientHosts`（IP 或域名，1–10 个），端口固定：OpenAPI 为 `8090`，SDK 为 `8091`。
 OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用全部地址（`host:8091`）。
-地址由用户填写、平台主动访问，为避免 SSRF：不允许回环、链路本地（含云元数据地址）与未指定地址，域名解析到这些地址时在建立连接前拒绝；
+地址由用户填写、平台主动访问，为避免 SSRF：建立连接前按解析后的 IP 拒绝回环、链路本地（含云元数据地址）与未指定地址；
 不跟随重定向；非北极星的响应不回显响应体。内网私有地址不限制，自建北极星通常就部署在内网。
 
 两类接入点的差异全部表达为能力字段（`accesspoint.Capabilities`，`CapabilitiesOf(kind)`）。**后端只看能力，不判断接入点类型或版本**。
@@ -120,6 +120,28 @@ OpenAPI 只用第一个地址（`http://{clientHosts[0]}:8090`），SDK 使用�
 因此 `binding` 包向 `workspace/cluster` 注册 `PreRemoveHook`（`polaris.check_cluster_binding`），
 集群仍绑定接入点时返回 `cluster.ClusterInUseError{PolarisBound: true}`，需先解绑再移除。
 检查由本模块注册而不是由 `workspace/cluster` 直接查询绑定，核心模块不依赖北极星。
+
+### 4.5 北极星配置按接入点路由（05）
+
+- **推导与固定**：创建配置时对生效环境逐个调用 `ResolveByCluster`，所有环境必须得到同一个接入点，
+  否则返回 `ErrAccessPointMismatch`（错误信息带上两个环境名），集群未绑定返回 `ErrClusterNotBound`（带环境名）；
+  生效范围为空时使用平台托管接入点，不可用时返回 `ErrScopeEnvRequired`。结果写入 `PolarisConfig.accessPointID`。
+  修改生效范围时只校验新加入的环境，它们的集群必须绑定到配置固定的接入点。
+- **OpenAPI 路由**：`PolarisPlatformManager` 用 `depservice.WithPlanConfig` 在单次调用内覆盖 `polaris/default` 方案的
+  `baseUrl`，并带上接入点 Token（`X-Polaris-Token`）与 `isUntrusted` 标记，不修改库中的方案。
+  创建时 provider 把 `accessPointID` 写入依赖服务实例的配置，更新与删除按实例记录解析接入点；
+  导入已有服务的接口带可选的 `accessPointID`，为空表示平台托管接入点。解析失败返回错误，不回退平台托管接入点。
+- **能力落地**：
+  - `serviceTokenRequired=false` 时导入不要求、不校验服务 Token；PolarisConfig CR 的 `token` 每次下发时取接入点的 Token，
+    因此更换接入点 Token 后下次部署或重新绑定即生效；为 true 时沿用配置中的服务 Token。
+  - `injectClientToken=false` 时环境变量不含 `{instanceKey}_polarisToken`。
+  - `weightFactor=false` 时拒绝开启权重因子与动态权重（`ErrWeightFactorUnsupported`），关闭请求直接忽略；
+    CR 不下发 `dynamicWeight`，调整环境权重的 JSON Patch 也只改权重。
+  - 命名空间（`AccessPoint.AllowsNamespace`）：`fixed` 只允许固定列表（`ErrInvalidNamespace`）；
+    `live` 不预先读取北极星，命名空间不存在时按北极星服务端的配置处理：默认开启 `namespace.autoCreate`，
+    创建服务时会自动创建命名空间；查询已有服务时返回服务不存在。
+- **tRPC 框架地址**：暂不实现，`PolarisRegistryPatcher` 不向框架配置注入北极星地址。
+- **输出**：配置的创建、更新、查询输出 `accessPointID`（存量配置为 `platform`）与 `accessPointName`。
 
 ## 5. 数据模型
 

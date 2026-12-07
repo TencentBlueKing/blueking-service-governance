@@ -19,14 +19,13 @@
 package clusteraddon
 
 import (
-	"os"
+	"context"
 
 	"github.com/pkg/errors"
-	"helm.sh/helm/v3/pkg/cli"
-	"helm.sh/helm/v3/pkg/getter"
 	"helm.sh/helm/v3/pkg/repo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm"
 )
 
 // GetConfigHelmRepoInfo 从全局配置获取 Helm 仓库信息
@@ -49,29 +48,12 @@ func NewRepoIndex(index *repo.IndexFile) *RepoIndex {
 
 // FetchRepoIndex 从全局配置的 Helm 仓库下载 index.yaml 并返回 RepoIndex
 // NOTE: 后续考虑是否需要增加一个内存缓存， 避免重复获取 helm 仓库信息
-func FetchRepoIndex() (*RepoIndex, error) {
+func FetchRepoIndex(ctx context.Context) (*RepoIndex, error) {
 	repoURL, username, password := GetConfigHelmRepoInfo()
 
-	entry := &repo.Entry{
-		URL:      repoURL,
-		Username: username,
-		Password: password,
-	}
-
-	chartRepo, err := repo.NewChartRepository(entry, getter.All(&cli.EnvSettings{}))
+	indexFile, err := helm.FetchIndex(ctx, repoURL, username, password)
 	if err != nil {
-		return nil, errors.Wrap(err, "creating chart repository")
-	}
-
-	indexFilePath, err := chartRepo.DownloadIndexFile()
-	if err != nil {
-		return nil, errors.Wrap(err, "downloading helm repo index")
-	}
-	defer os.Remove(indexFilePath)
-
-	indexFile, err := repo.LoadIndexFile(indexFilePath)
-	if err != nil {
-		return nil, errors.Wrap(err, "loading helm repo index file")
+		return nil, errors.Wrap(err, "fetching cluster addon helm repo index")
 	}
 
 	return &RepoIndex{index: indexFile}, nil

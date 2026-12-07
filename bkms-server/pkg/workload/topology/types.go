@@ -286,8 +286,12 @@ type EdgeReason struct {
 	TargetFieldPath string
 }
 
-// ErrNodeNotInSnapshot 节点 ID 未通过快照范围校验（不属于当前部署的资源快照范围）
-var ErrNodeNotInSnapshot = errors.New("node does not belong to the current resource snapshot")
+var (
+	// ErrInvalidNodeID 节点 ID 无法解码或格式不合法。
+	ErrInvalidNodeID = errors.New("invalid topology node ID")
+	// ErrNodeNotInSnapshot 节点 ID 未通过快照范围校验（不属于当前部署的资源快照范围）
+	ErrNodeNotInSnapshot = errors.New("node does not belong to the current resource snapshot")
+)
 
 // NodeDetail 节点详情领域模型
 type NodeDetail struct {
@@ -349,13 +353,15 @@ func EncodeNodeID(kind, namespace, name string) string {
 func DecodeNodeID(encoded string) (kind, namespace, name string, err error) {
 	decoded, err := base64.RawURLEncoding.DecodeString(encoded)
 	if err != nil {
-		return "", "", "", errors.Wrap(err, "decode node ID")
+		return "", "", "", errors.Wrapf(ErrInvalidNodeID, "decode node ID %q: %v", encoded, err)
 	}
 
 	parts := strings.SplitN(string(decoded), "/", 3)
 	if len(parts) != 3 {
-		return "", "", "", errors.Errorf(
-			"invalid node ID format, expected 3 parts separated by '/', got %d", len(parts),
+		return "", "", "", errors.Wrapf(
+			ErrInvalidNodeID,
+			"expected 3 parts separated by '/', got %d",
+			len(parts),
 		)
 	}
 	return parts[0], parts[1], parts[2], nil

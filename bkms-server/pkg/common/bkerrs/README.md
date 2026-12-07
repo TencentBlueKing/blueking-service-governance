@@ -16,16 +16,39 @@ handler 用 `bkerrs` 决定**错误码**与**给用户看的文案**；`bkerrs.E
 | 场景 | 写法 |
 | - | - |
 | 错误已由下层定好错误码，如 `ginutils.BindURI`、`perm.ValidateXxx` | `AbortWithErr(c, err)`，原样透传，不要再包装 |
-| **默认**：service / store 调用返回的错误 | `AbortWithErr(c, errors.Wrap(err, "<在做什么>"))`，不需要选错误码：store 的"不存在 / 已存在"返回 404 / 409，其余为 500 |
+| **默认**：service / store 调用返回的错误，查询条件来自本次请求 | `AbortWithErr(c, errors.Wrap(err, "<在做什么>"))`，不需要选错误码：store 的"不存在 / 已存在"返回 404 / 409，其余为 500 |
 | 部分领域错误应返回特定的 4xx | 同上再传入规则：`AbortWithErr(c, errors.Wrap(err, "<在做什么>"), rules...)`，见[规则](#规则) |
 | 错误整体表示用户输入格式不合法 / 不符合业务规则 / 用户请求的资源不存在 | `AbortInvalidArg` / `AbortInvalidRequest` / `AbortNotFound(c, err, i18n.Msg("<用户文案>"))` |
-| 失败不可能由用户造成，如调用下游接口、按系统生成的 ID 查询 | `AbortInternal(c, errors.Wrap(err, "<在做什么>"))` |
+| 失败不可能由用户造成：调用下游接口；按系统生成的 ID 查询；按已加载、已校验的资源查询它的关联数据 | `AbortInternal(c, errors.Wrap(err, "<在做什么>"))` |
 | 同上，但部分领域错误仍要按规则返回 4xx，如系统创建默认环境时命名空间被占用 | `AbortWithErr(c, bkerrs.Wrap(err, ErrCodeInternalServerError, "<在做什么>"), rules...)` |
 
 `errors` 指 `github.com/pkg/errors`。快捷函数的第三个参数一定是用户文案；`AbortInternal` 没有这个参数，因为内部错误统一返回通用文案，开发者上下文和默认写法一样用 `errors.Wrap` 附加。
+快捷函数不接受格式化参数，文案需要带动态值时改用 `AbortWithErr(c, bkerrs.Wrapf(err, code, i18n.Msg("... %s"), v))`。
 
-判断是否用 `AbortInternal` 时问一句："用户传了错误的 ID 时会不会走到这里？"会的话用默认写法，否则用户会收到 500 而不是 404。
-现有代码中大量 `bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "...")` 是历史写法，新代码不要照抄。
+判断是否用 `AbortInternal` 时问一句："用户传了错误的 ID 时会不会走到这里？"会的话用默认写法，否则用户会收到 500 而不是 404。从 URL、query、body 直接取出的 ID 即使原本由系统生成，也算用户输入，除非本 handler 已通过 `perm.Validate*` 或前面的查询确认它存在。
+反过来，查询条件来自已经加载的资源时，"不存在"说明数据不一致，应当是 500 而不是 404：
+
+```go
+app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView) // 应用不存在已在这里返回 404
+...
+// ✗ 构建配置缺失时返回 404 "build config not found"，用户无法据此采取任何行动
+bkerrs.AbortWithErr(c, errors.Wrap(err, "get build config"))
+// ✓ 按已校验的 app.ID 查询，缺失属于内部错误
+bkerrs.AbortInternal(c, errors.Wrap(err, "get build config"))
+```
+
+只有 List、Count 这类不会返回"不存在 / 已存在"的调用，两种写法结果相同，按默认写法即可。
+
+### 不中止请求的 helper
+
+handler 包内返回 `error` 的 helper（由 handler `AbortWithErr(c, err)` 透传）无法调用快捷函数，需要自己决定错误码：
+
+- 用户错误：`bkerrs.New` / `Errorf` / `Wrap` / `Wrapf` 搭配 4xx 错误码与 `i18n.Msg` 用户文案
+- 必须是 500 的错误（同上表"失败不可能由用户造成"）：`bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "<在做什么>")`，msg 是开发者上下文，不标记
+- 其余错误：`errors.Wrap`，交给错误出口按类别定码
+
+除此之外，不要在 handler 中直接写不带规则的 `AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "..."))`：
+它是迁移前的历史写法，改用上表的默认写法、`AbortInternal`，或需要按规则返回 4xx 时的最后一种写法。`ErrCodeInternalError` 同样是历史遗留，不要使用。
 
 ## msg 怎么写
 
@@ -33,7 +56,7 @@ handler 用 `bkerrs` 决定**错误码**与**给用户看的文案**；`bkerrs.E
 
 | | 用户文案 | 开发者上下文 |
 | - | - | - |
-| 出现在 | `AbortInvalidArg` / `AbortInvalidRequest` / `AbortNotFound` 的 `msg`；`WhenIs` / `Errorf` / `Wrapf` 的 `format`；错误码不是内部错误的 `New` / `Wrap` 的 `msg` | `errors.Wrap` / `Wrapf`；错误码为内部错误的 `New` / `Wrap` |
+| 出现在 | `AbortInvalidArg` / `AbortInvalidRequest` / `AbortNotFound` 的 `msg`；`WrapIAMNoPermission` 的 `msg`；`WhenIs` / `Errorf` / `Wrapf` 的 `format`；错误码不是内部错误的 `New` / `Wrap` 的 `msg` | `errors.Wrap` / `Wrapf`；错误码为内部错误的 `New` / `Wrap` |
 | 谁会看到 | 用户（作为响应的 `message`） | 只出现在日志与错误详情中 |
 | 怎么写 | 站在用户角度、完整描述问题的一句话 | 简短说明"在做什么"，用 `Wrapf` 带上标识 |
 | `i18n.Msg` | **必须标记**，并运行 `make i18n` 补充 `zh-cn.po` 译文 | **不要标记** |
@@ -118,10 +141,18 @@ bkerrs.AbortWithErr(c, errors.Wrap(err, "update cfg switch"),
 
 ## 注意事项
 
-- 不要写 `bkerrs.New(code, err.Error())`：丢弃了原始错误链，文案也无法翻译。改用 `WhenIs` 规则或 `Wrap(err, code, i18n.Msg("..."))`
+- 不要写 `bkerrs.New(code, err.Error())`：丢弃了原始错误链，文案也无法翻译。改用 `WhenIs` 规则或 `Wrap(err, code, i18n.Msg("..."))`，具体原因保留在错误详情中
+- 下层用 `errors.Wrapf(ErrX, "...: %v", err)` 把原因折叠进哨兵错误时，原因只剩字符串，无法再用 `errors.Is` / `As` 识别。
+  handler 只需识别 `ErrX` 时可以这样写；用户需要其中的值（如 `errors.Wrapf(ErrX, "name %s", name)` 中的 `name`）或要匹配原因时，
+  让下层返回携带该字段的错误类型（实现 `Is` 匹配哨兵），handler 用 `WhenAs` 取出
+- 已有含义相同的 msgid 时直接复用，不要新增近似重复的文案
 - 不要给开发者上下文加 `i18n.Msg`：不会展示给用户，只会产生无用的翻译条目
 - 不要把已经是 `bkerrs.Error` 的错误再包装为其他错误码：内层的错误码、文案与详情都会丢失
 - 不要在 model / service / store 中使用 `bkerrs`：错误码由 handler 决定
+- 错误码与 `details[].code` 是接口契约，前端会据此分支处理（如七彩石地址校验依赖 `INVALID_ARGUMENT`）；修改前先在 `bkms-ui` 中搜索
+- 只把确定由用户造成的错误定为 4xx。存量代码中有把内部失败标成 4xx 的（如 List 失败返回 `INVALID_REQUEST`），
+  确认被调函数不会返回用户输入错误后，改为默认写法或 `AbortInternal`
+- 改动导致状态码变化时（如 500 变 404），更新或新增断言该状态码的单元测试，并同步 `tests/apis/**/*.bru` 中的断言。测试请求不带语言头，响应为英文原文
 
 ## FAQ
 

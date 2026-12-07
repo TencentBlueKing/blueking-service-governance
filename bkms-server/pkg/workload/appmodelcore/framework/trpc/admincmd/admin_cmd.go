@@ -372,7 +372,7 @@ func (s *TrpcAdminService) ResolvePort(
 
 	renderedPort, err := s.MatchConfigValue(ctx, portConfig)
 	if err != nil {
-		return 0, errors.Wrapf(err, "render port config value")
+		return 0, errors.Wrapf(admincommand.ErrInvalidConfig, "render port config value: %v", err)
 	}
 
 	port, err = strconv.ParseInt(renderedPort, 10, 32)
@@ -380,7 +380,7 @@ func (s *TrpcAdminService) ResolvePort(
 		return int32(port), nil
 	}
 
-	return 0, errors.Wrapf(err, "unknown port config value: %s", portConfig)
+	return 0, errors.Wrapf(admincommand.ErrInvalidConfig, "unknown port config value: %s: %v", portConfig, err)
 }
 
 // MatchConfigValue 查找配置中的变量
@@ -420,19 +420,21 @@ func (s *TrpcAdminService) Precheck(ctx context.Context) error {
 
 	ipConfig := s.GetAdminIP(cfg)
 	if ipConfig == "" {
-		return errors.New("admin server IP is not configured in trpc config")
+		return errors.Wrap(admincommand.ErrInvalidConfig, "admin server IP is not configured in trpc config")
 	}
 
 	// 渲染可能包含环境变量的 IP 配置
 	resolvedIP, err := s.MatchConfigValue(ctx, ipConfig)
 	if err != nil {
-		return errors.Wrapf(err, "resolve admin IP config")
+		return errors.Wrapf(admincommand.ErrInvalidConfig, "resolve admin IP config: %v", err)
 	}
 
 	// 检查 IP 是否为 0.0.0.0 或 127.0.0.1
 	if resolvedIP != "0.0.0.0" && resolvedIP != "127.0.0.1" {
-		return errors.Errorf("admin server binding IP can only be 0.0.0.0 or 127.0.0.1,"+
-			" binding other IPs will cause inaccessibility, current IP: %s", resolvedIP,
+		return errors.Wrapf(
+			admincommand.ErrInvalidConfig,
+			"admin server binding IP can only be 0.0.0.0 or 127.0.0.1, binding other IPs will cause "+
+				"inaccessibility, current IP: %s", resolvedIP,
 		)
 	}
 
@@ -449,7 +451,11 @@ func (s *TrpcAdminService) GetAdminPort(cfg *AdminConfig) (string, error) {
 	case admincommand.TrpcLayoutNestedPrefixed:
 		return cfg.Server.Admin.AdminPort, nil
 	default:
-		return "", errors.Errorf("unsupported admin config layout: %s", s.Props.ConfigLayout)
+		return "", errors.Wrapf(
+			admincommand.ErrInvalidConfig,
+			"unsupported admin config layout: %s",
+			s.Props.ConfigLayout,
+		)
 	}
 }
 
@@ -457,12 +463,12 @@ func (s *TrpcAdminService) GetAdminPort(cfg *AdminConfig) (string, error) {
 func (s *TrpcAdminService) GetAdminConfig(ctx context.Context) (*AdminConfig, error) {
 	frameworkFile, err := s.MountableFileProvider.GetFrameworkMountableFile(ctx, s.App.ID, s.Env.Name)
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrapf(admincommand.ErrInvalidConfig, "get framework config file: %v", err)
 	}
 
 	cfg := new(AdminConfig)
 	if err = yaml.Unmarshal([]byte(frameworkFile.Content), cfg); err != nil {
-		return nil, errors.Wrapf(err, "unmarshal trpc config")
+		return nil, errors.Wrapf(admincommand.ErrInvalidConfig, "unmarshal trpc config: %v", err)
 	}
 
 	return cfg, nil

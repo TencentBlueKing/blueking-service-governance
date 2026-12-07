@@ -24,12 +24,14 @@ import (
 
 	"github.com/TencentBlueKing/gopkg/mapx"
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
@@ -81,13 +83,24 @@ func (h *Handler) validateAppAndGetDeployRecord(
 
 	// 目前只支持查看 AppModel 类型应用实例
 	if !appruntime.IsAppModelType(app.Type) {
-		return nil, nil, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument, "invalid app type: %s", app.Type)
+		return nil, nil, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("app type %s is not supported"),
+			app.Type,
+		)
 	}
 
 	// 按环境 + 泳道取最新部署记录；未命中与 List 一样 404，Watch 也建不成连接
 	record, err := appmodeldeploy.GetLatestRecord(ctx, h.registry.DB, app.ID, uriInput.EnvName, trafficLaneName)
 	if err != nil {
-		return nil, nil, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "deploy record not found")
+		return nil, nil, bkerrs.Match(
+			errors.Wrap(err, "get latest deploy record"),
+			bkerrs.WhenIs(
+				appmodeldeploy.ErrDeployRecordNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("deploy record not found"),
+			),
+		)
 	}
 
 	return app, record, nil

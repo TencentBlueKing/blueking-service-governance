@@ -204,8 +204,9 @@ async function setupTenancyData() {
       'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: "{{ .name }}-config"\n' +
       'data:\n  serviceName: "{{ .serviceName }}"'
     ],
-    scopeType: 'global',
-    scopeWorkspaceIDs: []
+    scopeType: 'workspace',
+    scopeWorkspaceIDs: [wsID],
+    managedByWorkspaceIDs: [wsID]
   });
   bru.setVar('tenancyCompDefName', compDefName);
 

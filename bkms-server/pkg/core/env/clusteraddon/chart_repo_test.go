@@ -19,6 +19,8 @@
 package clusteraddon_test
 
 import (
+	"context"
+
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"helm.sh/helm/v3/pkg/chart"
@@ -66,7 +68,7 @@ var _ = Describe("RepoIndex", func() {
 	Describe("FetchRepoIndex with real helm registry (utdeps)", func() {
 		It("should fetch and parse real helm repo index", func() {
 			// 使用 utdeps 中的 ChartMuseum 服务测试真实的 Helm registry 交互
-			realIndex, err := clusteraddon.FetchRepoIndex()
+			realIndex, err := clusteraddon.FetchRepoIndex(context.Background())
 			if err != nil {
 				Skip("Helm registry not available: " + err.Error())
 			}
@@ -79,7 +81,7 @@ var _ = Describe("RepoIndex", func() {
 		})
 
 		It("should list all chart names from real registry", func() {
-			realIndex, err := clusteraddon.FetchRepoIndex()
+			realIndex, err := clusteraddon.FetchRepoIndex(context.Background())
 			if err != nil {
 				Skip("Helm registry not available: " + err.Error())
 			}

@@ -94,6 +94,7 @@
           ref="paramRef"
           class="mt-[16px]"
           :form="form"
+          :git-controller="gitController"
           :platform-build-supported="isRuntimeModSupported(runtime, 'platformBuild')"
           :requires-builder-image="isPlatformBuilderImageRequired(runtime)"
         />
@@ -143,6 +144,7 @@
         <Button
           v-if="step === 2 && hasFrameworkFile"
           class="min-w-[88px]"
+          :loading="submitting"
           theme="primary"
           @click="next"
           >{{ $t('下一步') }}</Button
@@ -167,7 +169,7 @@
   </ScrollLayout>
 </template>
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
   import { Alert, Button, Loading } from 'bkui-vue';
   import { useRoute, useRouter } from 'vue-router';
@@ -180,9 +182,11 @@
     isRuntimeModSupported,
   } from '~/composables/use-app-runtime';
   import { useFocusOnErrorField } from '~/composables/use-focus-on-error-field';
+  import { serializeGitRepository, useGitRepositoryCredentials } from '~/composables/use-git-repository-credentials';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
   import { useAppDetail } from '~/stores/app-detail';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
 
   import Result, { type IResultData } from '../../result.vue';
   import TafAppConfig from '../taf/app-config.vue';
@@ -202,6 +206,7 @@
   const route = useRoute();
   const router = useRouter();
   const appDetailStore = useAppDetail();
+  const frontendFeatures = useFrontendFeaturesStore();
   const { focusOnErrorField } = useFocusOnErrorField();
   const { definitions, loading, error, load } = useRuntimeDefinitions();
   const form = ref<BKMSAppForm | null>(null);
@@ -218,12 +223,18 @@
   const createdType = ref<IAppType>(APP_TYPES.BKMS_APP);
   const result = ref<IResultData>({ status: 'CREATING', name: '', msg: '' });
   const workspaceID = computed(() => String(route.params.space || ''));
+  const gitController = useGitRepositoryCredentials({
+    getConfig: () => form.value?.buildConfig.repoBuildConfig,
+    workspace: () => workspaceID.value,
+    active: () => form.value?.buildConfig.sourceType === 'codeRepository',
+  });
   const framework = computed(() => (typeof route.query.framework === 'string' ? route.query.framework : ''));
   const language = computed(() => (typeof route.query.language === 'string' ? route.query.language : ''));
   // 离开页面后，迟到的校验和创建响应不再推进步骤或写入全局应用上下文。
   let disposed = false;
   onBeforeUnmount(() => {
     disposed = true;
+    if (form.value) delete form.value.buildConfig.repoBuildConfig.password;
   });
   const runtime = computed(() => findRuntime(definitions.value, framework.value, language.value));
   const hasFrameworkFile = computed(() => isRuntimeModSupported(runtime.value, 'frameworkFile'));
@@ -258,9 +269,21 @@
   }));
   function createCurrentAppForm() {
     const currentForm = createBKMSAppForm(workspaceID.value, framework.value, language.value);
+    currentForm.buildConfig.repoBuildConfig.type = '';
     if (framework.value === APP_FRAMEWORKS.TRPC) currentForm.frameworkConfigFile.content = trpcTemplate;
+    if (frontendFeatures.sourceProvidersUnavailable) currentForm.buildConfig.sourceType = 'pipeline';
     return currentForm;
   }
+
+  watch(
+    () => frontendFeatures.sourceProvidersUnavailable,
+    unavailable => {
+      if (unavailable && form.value) {
+        delete form.value.buildConfig.repoBuildConfig.password;
+        form.value.buildConfig.sourceType = 'pipeline';
+      }
+    },
+  );
 
   watch([definitions, framework, language], () => {
     if (!definitions.value) return;
@@ -337,13 +360,27 @@
     submitting.value = true;
     try {
       if (!(await validateCurrentStep()) || !form.value || !runtime.value) return;
+      if (props.step === 3 && !(await gitController.ensureReady())) {
+        if (disposed) return;
+        emit('update-step', 2);
+        await nextTick();
+        paramRef.value?.focusGitRepository();
+        return;
+      }
+      if (disposed) return;
       await submit(buildBKMSAppPayload(form.value, runtime.value));
     } finally {
       if (!disposed) submitting.value = false;
     }
   }
   async function next() {
-    if (await collectParameters()) emit('update-step', 3);
+    if (submitting.value) return;
+    submitting.value = true;
+    try {
+      if (await collectParameters()) emit('update-step', 3);
+    } finally {
+      submitting.value = false;
+    }
   }
   async function previous() {
     if (props.step === 3) {
@@ -362,7 +399,15 @@
     emit('update-step', 2);
   }
   async function submit(params: ReturnType<typeof buildBKMSAppPayload>) {
+    const { buildConfig } = params;
+    if (buildConfig.repoBuildConfig) {
+      buildConfig.repoBuildConfig = serializeGitRepository(
+        buildConfig.repoBuildConfig,
+        frontendFeatures.sourceProviders,
+      );
+    }
     result.value = { status: 'CREATING', name: params.name, msg: '' };
+    if (form.value) delete form.value.buildConfig.repoBuildConfig.password;
     emit('update-step', 4);
     try {
       const app = await AppService.createBKMSApp(params, { interceptorErr: false });

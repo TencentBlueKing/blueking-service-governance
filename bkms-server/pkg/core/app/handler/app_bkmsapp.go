@@ -19,13 +19,13 @@
 package handler
 
 import (
-	"errors"
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/samber/lo"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
@@ -80,7 +80,7 @@ func (h *Handler) CreateBKMSApp(c *gin.Context) {
 	params := input.ToCreateParams()
 	// 写入构建配置前先校验，参数不合法时不留下任何数据
 	if err := lifecycle.ValidateCreate(app, params); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "validate bkmsApp"))
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("invalid bkmsApp configuration"))
 		return
 	}
 
@@ -90,11 +90,20 @@ func (h *Handler) CreateBKMSApp(c *gin.Context) {
 		return
 	}
 	if err = lifecycle.NewService(h.registry.DB).Create(ctx, app, params); err != nil {
-		code := bkerrs.ErrCodeInternalServerError
-		if errors.Is(err, lifecycle.ErrInvalidParams) || errors.Is(err, appcfg.ErrInvalidConfigSpec) {
-			code = bkerrs.ErrCodeInvalidRequest
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, code, "create bkmsApp"))
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "create bkmsApp"),
+			bkerrs.WhenIs(
+				lifecycle.ErrInvalidParams,
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("invalid bkmsApp configuration"),
+			),
+			bkerrs.WhenIs(
+				appcfg.ErrInvalidConfigSpec,
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("invalid bkmsApp configuration"),
+			),
+		)
 		return
 	}
 
@@ -135,20 +144,26 @@ func (h *Handler) UpdateAppStartupConfig(c *gin.Context) {
 	}
 	if app.Type != bkmsapp.AppTypeBKMSApp {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest,
-			"app type %s does not support startup-config, use trpc-spec or taf-spec", app.Type))
+			i18n.Msg("app type %s does not support startup configuration"), app.Type))
 		return
 	}
 	params, err := input.ToUpdateStartupConfigParams()
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "parse startup config"))
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("invalid startup configuration"))
 		return
 	}
 
 	oldModel, newModel, err := lifecycle.NewService(h.registry.DB).UpdateStartupConfig(ctx, app, params)
 	if err != nil {
-		code := lo.Ternary(errors.Is(err, lifecycle.ErrInvalidParams),
-			bkerrs.ErrCodeInvalidRequest, bkerrs.ErrCodeInternalServerError)
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, code, "update startup config"))
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update startup config"),
+			bkerrs.WhenIs(
+				lifecycle.ErrInvalidParams,
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("invalid startup configuration"),
+			),
+		)
 		return
 	}
 
@@ -179,7 +194,7 @@ func (h *Handler) UpdateAppStartupConfig(c *gin.Context) {
 func (h *Handler) GetAppRuntimeDefinitions(c *gin.Context) {
 	matrix, err := mods.Matrix()
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build runtime mod matrix"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build runtime mod matrix"))
 		return
 	}
 	ginutils.OK(c, serializer.GetAppRuntimeDefinitionsOutput{

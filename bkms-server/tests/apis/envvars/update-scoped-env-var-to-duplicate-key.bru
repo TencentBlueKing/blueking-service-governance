@@ -28,7 +28,7 @@ tests {
 
     expect(bru.getVar("envScopedKey")).to.not.equal(bru.getVar("envScopedOrderKey"));
     expect(error.code).to.equal("ALREADY_EXISTS");
-    expect(error.details).to.have.length(1);
+    expect(error.details).to.have.length(2);
     expect(error.details[0].code).to.equal("SCOPED_ENV_VAR_KEY_CONFLICT");
     expect(error.details[0].extras).to.deep.equal({
       workspaceID: bru.getVar("envvarsWorkspaceID"),

@@ -65,17 +65,15 @@ func abortDefWriteErr(c *gin.Context, err error, action, appID, name, mountDir s
 		bkerrs.AbortWithErr(c, bkerrs.WrapAppConfigFileMountIdentityConflict(err, appID, name, mountDir))
 		return
 	}
-	bkerrs.AbortWithErr(c, bkerrs.Wrap(err, errCodeForDefError(err), action))
+	abortWithInvalidConfigSpec(c, err, action)
 }
 
-func errCodeForDefError(err error) bkerrs.ErrCode {
-	if errors.Is(err, appcfg.ErrInvalidConfigSpec) {
-		return bkerrs.ErrCodeInvalidArgument
-	}
-	if errors.Is(err, appcfg.ErrAppConfigFileDefAlreadyExists) {
-		return bkerrs.ErrCodeAlreadyExists
-	}
-	return bkerrs.ErrCodeInternalServerError
+func abortWithInvalidConfigSpec(c *gin.Context, err error, action string) {
+	bkerrs.AbortWithErr(
+		c,
+		bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, action),
+		appcfgapierrs.InvalidConfigSpec,
+	)
 }
 
 // ListDefaultFilesWithDef 列出应用下所有配置文件定义及其默认文件信息，文件数量不多不分页。
@@ -267,7 +265,7 @@ func (h *Handler) GetAppCfgFileDetail(c *gin.Context) {
 	svc := h.newAppCfgFileDefService()
 	result, err := svc.GetEnvFileDetail(ctx, def, query.EnvName)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, errCodeForDefError(err), "loading env file detail"))
+		abortWithInvalidConfigSpec(c, err, "loading env file detail")
 		return
 	}
 
@@ -611,15 +609,11 @@ func (h *Handler) UpdateContent(c *gin.Context) {
 		},
 	})
 	if err != nil {
-		code := bkerrs.ErrCodeInternalServerError
-		if errors.Is(err, appcfg.ErrInvalidConfigSpec) {
-			code = bkerrs.ErrCodeInvalidArgument
-		}
 		if errors.Is(err, appcfg.ErrAppConfigFileVersionConflict) && result != nil && result.File != nil {
 			bkerrs.AbortWithErr(c, bkerrs.WrapAppConfigFileVersionConflict(err, def.AppID, result.File.ID.Hex()))
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, code, "upserting content"))
+		abortWithInvalidConfigSpec(c, err, "upserting content")
 		return
 	}
 
@@ -652,7 +646,10 @@ func (h *Handler) ResetEnvToDefault(c *gin.Context) {
 		return
 	}
 	if uriInput.EnvName == appcfg.EnvNameDefault {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidArgument, "default env cannot be reset"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("the default environment cannot be reset"),
+		))
 		return
 	}
 
@@ -756,14 +753,14 @@ func (h *Handler) getAppCfgFileDef(ctx *gin.Context, uri DefURIInput) (*appcfg.A
 	}
 	defID, err := bson.ObjectIDFromHex(uri.ID)
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "parsing def ID")
+		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid config file definition ID"))
 	}
 	def, err := store.Of(h.registry.DB, appcfg.AppConfigFileDefMeta).GetByID(ctx.Request.Context(), defID)
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "config file def not found")
+		return nil, errors.Wrap(err, "get config file definition")
 	}
 	if def.AppID != app.ID {
-		return nil, bkerrs.New(bkerrs.ErrCodeNotFound, "config file def not found")
+		return nil, bkerrs.New(bkerrs.ErrCodeNotFound, i18n.Msg("config file definition not found"))
 	}
 	return def, nil
 }

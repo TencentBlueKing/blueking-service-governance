@@ -29,6 +29,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	devmode "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/devmode"
@@ -115,7 +116,7 @@ func (h *Handler) RestartDevModeProcesses(c *gin.Context) {
 		ctx, app.ID, auth.MustGetUser(ctx).ID, buildRestartTargets(envTargets),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "prepare devmode restart records"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "prepare development mode restart records"))
 		return
 	}
 
@@ -141,7 +142,7 @@ func (h *Handler) RestartDevModeProcesses(c *gin.Context) {
 		for _, item := range prepared {
 			restarter.MarkFailed(ctx, item.RecordID, fmt.Sprintf("failed to enqueue restart task: %v", err))
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "enqueue devmode restart task"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "enqueue development mode restart task"))
 		return
 	}
 
@@ -177,7 +178,7 @@ func (h *Handler) resolveRestartTargets(
 		return h.resolveRestartTargetsByEnvTypes(ctx, app, input.EnvTypes.Types)
 
 	default:
-		return nil, nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, "no restart target specified")
+		return nil, nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("no restart target specified"))
 	}
 }
 
@@ -236,7 +237,9 @@ func (h *Handler) resolveRestartTargetByEnvName(
 		Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, envName))
 	if err != nil {
 		if errors.Is(err, envmodel.ErrEnvNotFound) {
-			return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "environment %s not found", envName)
+			return nil, bkerrs.Errorf(
+				bkerrs.ErrCodeNotFound, i18n.Msg("environment %s not found"), envName,
+			)
 		}
 		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get env %s by name", envName)
 	}
@@ -256,7 +259,10 @@ func (h *Handler) resolveRestartTarget(
 	}
 	if lo.FromPtr(devModeSpec.MountPath) == "" {
 		return nil, bkerrs.Errorf(
-			bkerrs.ErrCodeInvalidRequest, "devmode mount path is empty for app %s in environment %s", app.ID, env.Name,
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("development mode mount path is empty for app %s in environment %s"),
+			app.ID,
+			env.Name,
 		)
 	}
 	ids, err := h.resolveInstanceIDs(ctx, app.ID, env.Name, instanceIDs, len(instanceIDs) == 0)

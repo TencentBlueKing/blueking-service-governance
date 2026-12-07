@@ -132,7 +132,7 @@ var _ = Describe("Workspace serializer", func() {
 				Password: "secret",
 			}
 
-			output := new(serializer.WorkspaceDetailOutputObj).FromModel(ws, ir)
+			output := new(serializer.WorkspaceDetailOutputObj).FromModel(ws, ir, true)
 
 			Expect(output.ID).To(Equal("ws-detail"))
 			Expect(output.DisplayName).To(Equal("详情空间"))
@@ -146,7 +146,12 @@ var _ = Describe("Workspace serializer", func() {
 			Expect(output.ImageRegistry).NotTo(BeNil())
 			Expect(output.ImageRegistry.Registry).To(Equal("mirrors.tencent.com/bkpaas"))
 			Expect(output.ImageRegistry.Username).To(Equal("admin"))
-			Expect(output.ImageRegistry.Password).To(Equal("secret"))
+			Expect(output.ImageRegistry.CredentialViewable).To(BeTrue())
+
+			data, err := json.Marshal(output)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(data)).NotTo(ContainSubstring("secret"))
+			Expect(string(data)).NotTo(ContainSubstring(`"password"`))
 		})
 
 		It("handles nil image registry", func() {
@@ -156,7 +161,7 @@ var _ = Describe("Workspace serializer", func() {
 				State:             workspace.StateReady,
 			}
 
-			output := new(serializer.WorkspaceDetailOutputObj).FromModel(ws, nil)
+			output := new(serializer.WorkspaceDetailOutputObj).FromModel(ws, nil, false)
 
 			Expect(output.ImageRegistryType).To(Equal("builtin"))
 			Expect(output.ImageRegistry).NotTo(BeNil())

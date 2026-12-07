@@ -20,18 +20,20 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
+	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -58,23 +60,25 @@ func (h *Handler) CreateWorkspaceComponent(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
 	newComp := input.ToModel(uriInput.WorkspaceID)
 	if _, err := store.Of(h.registry.DB, component.ComponentDefMeta).
 		Get(ctx, component.ByNameVersion(newComp.Type, newComp.Version),
+			component.UsableInWorkspace(uriInput.WorkspaceID),
 			store.TenantWithPlatform(component.BuiltinShared())); err != nil {
-		if errors.Is(err, component.ErrComponentDefNotFound) {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Errorf(bkerrs.ErrCodeNotFound, "component def(%s:%s) not found", newComp.Type, newComp.Version),
-			)
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get component def"))
+		// 定义不存在或在该空间不可用时，由错误出口按 store 类别返回 404
+		bkerrs.AbortWithErr(c, errors.Wrapf(
+			err, "get component def %s:%s usable in workspace %s", newComp.Type, newComp.Version, uriInput.WorkspaceID,
+		))
 		return
 	}
 
 	if err := workspace.AddComponents(ctx, h.registry.DB, newComp); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "add workspace component"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "add workspace component"))
 		return
 	}
 
@@ -117,27 +121,33 @@ func (h *Handler) PatchWorkspaceComponent(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
 	oldComp, err := h.components().Get(ctx, workspace.ComponentByName(uriInput.WorkspaceID, uriInput.CompName))
 	if err != nil {
 		if errors.Is(err, workspace.ErrComponentNotFound) {
 			bkerrs.AbortWithErr(
 				c,
-				bkerrs.Errorf(
+				bkerrs.Wrapf(
+					err,
 					bkerrs.ErrCodeNotFound,
-					"component(%s) not found in workspace(%s)",
+					i18n.Msg("component %s not found in workspace %s"),
 					uriInput.CompName,
 					uriInput.WorkspaceID,
 				),
 			)
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace component"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace component"))
 		return
 	}
 
 	updateData := input.ToModel()
 	if err = workspace.UpdateComponent(ctx, h.registry.DB, oldComp.ID, updateData); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update workspace component"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "update workspace component"))
 		return
 	}
 
@@ -176,13 +186,18 @@ func (h *Handler) DeleteWorkspaceComponent(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
 	oldComp, err := h.components().Get(ctx, workspace.ComponentByName(uriInput.WorkspaceID, uriInput.CompName))
 	if err != nil {
 		if errors.Is(err, workspace.ErrComponentNotFound) {
 			ginutils.OK(c, serializer.EmptyOutput{})
 			return
 		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace component"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace component"))
 		return
 	}
 
@@ -190,20 +205,20 @@ func (h *Handler) DeleteWorkspaceComponent(c *gin.Context) {
 	compRefResolver := workspace.NewComponentRefResolver(h.registry.DB)
 	compRefMap, err := compRefResolver.BuildRefMap(ctx, uriInput.WorkspaceID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build component ref map"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build component reference map"))
 		return
 	}
 	if len(compRefMap[oldComp.Name]) > 0 {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
-			"component(%s) is referenced by other apps, cannot be deleted",
+			i18n.Msg("component %s is referenced by other apps and cannot be deleted"),
 			oldComp.Name,
 		))
 		return
 	}
 
 	if err = workspace.RemoveComponents(ctx, h.registry.DB, oldComp.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "remove workspace component"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "remove workspace component"))
 		return
 	}
 
@@ -240,16 +255,21 @@ func (h *Handler) ListWorkspaceComponents(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
 	comps, err := h.components().List(ctx, workspace.ComponentsIn(uriInput.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list workspace components"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list workspace components"))
 		return
 	}
 
 	compRefResolver := workspace.NewComponentRefResolver(h.registry.DB)
 	compRefMap, err := compRefResolver.BuildRefMap(ctx, uriInput.WorkspaceID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "build component ref map"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build component reference map"))
 		return
 	}
 

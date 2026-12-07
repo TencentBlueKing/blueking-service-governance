@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,9 +41,11 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/httpcli"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	accesspointapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -131,8 +134,8 @@ var _ = Describe("Manager", func() {
 		polarisURL string
 		// deadURL 一个已关闭、不可达的地址
 		deadURL string
-		// dialCheckMocker 放行回环地址，让被测代码能访问本机的 fake
-		dialCheckMocker *mockey.Mocker
+		// clientMocker 让被测代码的 HTTP 客户端放行回环地址，以访问本机的 fake
+		clientMocker *mockey.Mocker
 	)
 
 	createParams := func(name string) accesspoint.CreateParams {
@@ -175,7 +178,11 @@ var _ = Describe("Manager", func() {
 		polarisURL, deadURL = srv.URL, dead.URL
 
 		mockey.Mock(accesspoint.OpenAPIBaseURL).To(func(string) string { return polarisURL }).Build()
-		dialCheckMocker = mockey.Mock(accesspoint.CheckDialAddress).Return(nil).Build()
+		var newClient func(httpcli.AddressPolicy) *http.Client
+		clientMocker = mockey.Mock(httpcli.NewUntrustedClient).Origin(&newClient).
+			To(func(httpcli.AddressPolicy) *http.Client {
+				return newClient(httpcli.AddressPolicy{Allow: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}})
+			}).Build()
 	})
 
 	AfterEach(func() {
@@ -270,7 +277,7 @@ var _ = Describe("Manager", func() {
 		)
 
 		It("should refuse to connect when the host resolves to a loopback address", func() {
-			dialCheckMocker.UnPatch()
+			clientMocker.UnPatch()
 			polarisURL = strings.Replace(polarisURL, "127.0.0.1", "localhost", 1)
 
 			report := test(lo.ToPtr(validToken))
@@ -424,7 +431,7 @@ var _ = Describe("Manager", func() {
 			_, err := manager.Create(ctx, workspaceID, createParams("tse"))
 
 			Expect(err).To(MatchError(accesspoint.ErrAccessPointNameExists))
-			apiErr := accesspoint.APIError(err, "create").(*bkerrs.Error)
+			apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeAlreadyExists))
 		})
 
@@ -434,7 +441,7 @@ var _ = Describe("Manager", func() {
 			_, err := manager.Create(ctx, workspaceID, createParams("tse"))
 
 			Expect(err).To(MatchError(accesspoint.ErrConnectivityFailed))
-			apiErr := accesspoint.APIError(err, "create").(*bkerrs.Error)
+			apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			Expect(apiErr.Error()).To(ContainSubstring("reason networkUnreachable"))
 			Expect(apiErr.Details()).To(BeEmpty())
@@ -460,7 +467,7 @@ var _ = Describe("Manager", func() {
 				_, err := manager.Create(ctx, workspaceID, params)
 
 				Expect(err).To(MatchError(accesspoint.ErrAccessPointInvalid))
-				apiErr := accesspoint.APIError(err, "create").(*bkerrs.Error)
+				apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 				Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidArgument))
 			},
 			Entry("blank name", func(p *accesspoint.CreateParams) { p.Name = "  " }),
@@ -474,10 +481,6 @@ var _ = Describe("Manager", func() {
 			}),
 			Entry("client host with scheme", func(p *accesspoint.CreateParams) {
 				p.ClientHosts = []string{"http://10.0.0.1"}
-			}),
-			Entry("loopback client host", func(p *accesspoint.CreateParams) { p.ClientHosts = []string{"127.0.0.1"} }),
-			Entry("cloud metadata client host", func(p *accesspoint.CreateParams) {
-				p.ClientHosts = []string{"169.254.169.254"}
 			}),
 			Entry("too many client hosts", func(p *accesspoint.CreateParams) {
 				p.ClientHosts = nil
@@ -633,7 +636,7 @@ var _ = Describe("Manager", func() {
 			err := deleteAP()
 
 			Expect(err).To(MatchError(accesspoint.ErrAccessPointInUse))
-			apiErr := accesspoint.APIError(err, "delete").(*bkerrs.Error)
+			apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			Expect(apiErr.Details()).To(Equal(bkerrs.Details{bkerrs.NewDetail(
 				bkerrs.ErrDetailCodePolarisAccessPointInUse,
@@ -742,7 +745,7 @@ var _ = Describe("Manager", func() {
 			_, err := manager.ListNamespaces(ctx, workspaceID, p.ID.Hex())
 
 			Expect(err).To(MatchError(accesspoint.ErrAccessPointUnreachable))
-			apiErr := accesspoint.APIError(err, "list namespaces").(*bkerrs.Error)
+			apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
 		})
 

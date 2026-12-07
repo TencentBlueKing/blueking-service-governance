@@ -87,8 +87,11 @@ var _ = Describe("HelmRepoCredential store", func() {
 	insertRaw := func(prefix, password string) string {
 		workspaceID := prefix + stringx.Random(8)
 		_, err := credStore.Collection().InsertOne(ctx, bson.M{
-			"workspaceID": workspaceID, "credentialID": helmRepoCredentialID, "username": "admin", "password": password,
-			"tenantID": tenant.DefaultTenantID,
+			"workspaceID":  workspaceID,
+			"credentialID": helmRepoCredentialID,
+			"username":     "admin",
+			"password":     password,
+			"tenantID":     tenant.DefaultTenantID,
 		})
 		Expect(err).NotTo(HaveOccurred())
 		return workspaceID

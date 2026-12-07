@@ -25,7 +25,8 @@ assert {
 
 tests {
   test("should reject system-reserved label key", () => {
-    expect(res.body.error.message).to.contains("reserved by the system");
+    expect(res.body.error.message).to.equal("invalid application configuration");
+    expect(res.body.error.details[0].message).to.contain("reserved by the system");
   });
 }
 

@@ -109,8 +109,11 @@ var _ = Describe("Component patch migration", func() {
 		insertLegacyComponents = func() {
 			_, err := db.Collection(componentDefsCollection).InsertMany(ctx, []any{
 				bson.M{
-					"tenantID": tenant.DefaultTenantID, "name": "Demo", "version": component.DefaultComponentDefVersion,
-					"properties": bson.A{}, "output": "patcher:\n  spec.replicas: 2\n",
+					"tenantID":   tenant.DefaultTenantID,
+					"name":       "Demo",
+					"version":    component.DefaultComponentDefVersion,
+					"properties": bson.A{},
+					"output":     "patcher:\n  spec.replicas: 2\n",
 				},
 				bson.M{
 					"tenantID": platform, "name": importPolarisComponentName,

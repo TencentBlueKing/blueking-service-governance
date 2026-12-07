@@ -29,6 +29,7 @@ import (
 
 	imgbuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
@@ -109,35 +110,26 @@ func (h *Handler) ListAppImages(c *gin.Context) {
 		int(queryInput.PageSize),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "list app %s images", uriInput.AppID),
-		)
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "list app %s images", uriInput.AppID))
 		return
 	}
 
 	promotionMap, err := h.buildPromotionMap(ctx, uriInput.AppID, status)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "build promotion map for app %s", uriInput.AppID),
-		)
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "build promotion map for app %s", uriInput.AppID))
 		return
 	}
 
 	envMap, err := envmodel.GetAppEnvMap(ctx, h.registry.DB, app.WorkspaceID, app.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list environments"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list environments"))
 		return
 	}
 	productionEnvNames := serializer.ProductionEnvNames(envMap)
 
 	deployedEnvsMap, err := h.buildDeployedEnvsMap(ctx, app, uriInput.AppID)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "build deployed envs map for app %s", uriInput.AppID),
-		)
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "build deployed envs map for app %s", uriInput.AppID))
 		return
 	}
 
@@ -203,7 +195,11 @@ func (h *Handler) RefreshAppImages(c *gin.Context) {
 	if err != nil {
 		metricStatus = metrics.StatusErr
 		if errors.Is(err, snapshot.ErrRepoNotFound) {
-			err = bkerrs.Wrapf(err, bkerrs.ErrCodeNotFound, "refresh images for app %s", uriInput.AppID).SetDetails(
+			err = bkerrs.Wrap(
+				err,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("image repository is empty or not found"),
+			).SetDetails(
 				bkerrs.NewDetail(
 					bkerrs.ErrDetailCodeImageRepositoryNotFound,
 					"image repository is empty or not found",
@@ -211,6 +207,8 @@ func (h *Handler) RefreshAppImages(c *gin.Context) {
 					bkerrs.WithModule(bkerrs.ModuleName),
 				),
 			)
+		} else {
+			err = errors.Wrapf(err, "refresh images for app %s", uriInput.AppID)
 		}
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -253,10 +251,7 @@ func (h *Handler) PromoteAppImage(c *gin.Context) {
 	snapshotService := snapshot.NewService(h.registry.DB)
 	info, err := snapshotService.ResolveRepoKeyForApp(ctx, app.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "resolve repo key for app %s", app.ID),
-		)
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "resolve repo key for app %s", app.ID))
 		return
 	}
 
@@ -271,16 +266,14 @@ func (h *Handler) PromoteAppImage(c *gin.Context) {
 	); err != nil {
 		if errors.Is(err, promotion.ErrImageTagNotFound) {
 			bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-				err, bkerrs.ErrCodeNotFound,
-				"image tag %q not found in app %s images, please refresh images first if it was just pushed",
-				uriInput.Tag, app.ID,
+				err,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("image tag %q not found, refresh images first if it was just pushed"),
+				uriInput.Tag,
 			))
 			return
 		}
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "promote image %s:%s", app.ID, uriInput.Tag),
-		)
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "promote image %s:%s", app.ID, uriInput.Tag))
 		return
 	}
 
@@ -320,16 +313,12 @@ func (h *Handler) ListAppImageUsages(c *gin.Context) {
 	svc := tagdeletion.NewService(h.registry.DB)
 	usages, err := svc.ListImageUsages(ctx, uriInput.AppID, uriInput.Tag)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrapf(
-				err,
-				bkerrs.ErrCodeInternalServerError,
-				"check image usage %s for app %s",
-				uriInput.Tag,
-				uriInput.AppID,
-			),
-		)
+		bkerrs.AbortInternal(c, errors.Wrapf(
+			err,
+			"check image usage %s for app %s",
+			uriInput.Tag,
+			uriInput.AppID,
+		))
 		return
 	}
 
@@ -377,12 +366,23 @@ func (h *Handler) DeleteAppImage(c *gin.Context) {
 	svc := tagdeletion.NewService(h.registry.DB)
 	if err := svc.DeleteImageTag(ctx, uriInput.AppID, uriInput.Tag); err != nil {
 		metricStatus = metrics.StatusErr
-		code := bkerrs.ErrCodeInternalServerError
 		if reginfra.IsTagNotFound(err) {
-			code = bkerrs.ErrCodeNotFound
+			bkerrs.AbortWithErr(c, bkerrs.Wrapf(
+				err,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("image tag %q not found"),
+				uriInput.Tag,
+			))
+			return
 		}
-		wrappedErr := bkerrs.Wrapf(err, code, "delete image %s for app %s", uriInput.Tag, app.ID)
-		if code == bkerrs.ErrCodeInternalServerError && errors.Is(err, tagdeletion.ErrImageRepoAuthRequired) {
+		wrappedErr := bkerrs.Wrapf(
+			err,
+			bkerrs.ErrCodeInternalServerError,
+			"delete image %s for app %s",
+			uriInput.Tag,
+			app.ID,
+		)
+		if errors.Is(err, tagdeletion.ErrImageRepoAuthRequired) {
 			wrappedErr = wrappedErr.SetDetails(
 				bkerrs.NewDetail(
 					bkerrs.ErrDetailCodeImageRepositoryAuthRequired,
@@ -457,16 +457,12 @@ func (h *Handler) ListImageTagDeployRecords(c *gin.Context) {
 			deploytypes.NewestFirst(),
 		)
 		if listErr != nil {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Wrapf(
-					listErr,
-					bkerrs.ErrCodeInternalServerError,
-					"list app model deploy records for app %s tag %s",
-					uriInput.AppID,
-					uriInput.Tag,
-				),
-			)
+			bkerrs.AbortInternal(c, errors.Wrapf(
+				listErr,
+				"list app model deploy records for app %s tag %s",
+				uriInput.AppID,
+				uriInput.Tag,
+			))
 			return
 		}
 		total = recordPage.Total
@@ -481,9 +477,11 @@ func (h *Handler) ListImageTagDeployRecords(c *gin.Context) {
 			deploytypes.NewestFirst(),
 		)
 		if listErr != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-				listErr, bkerrs.ErrCodeInternalServerError,
-				"list helm deploy records for app %s tag %s", uriInput.AppID, uriInput.Tag,
+			bkerrs.AbortInternal(c, errors.Wrapf(
+				listErr,
+				"list helm deploy records for app %s tag %s",
+				uriInput.AppID,
+				uriInput.Tag,
 			))
 			return
 		}
@@ -538,10 +536,7 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 	snapshotService := snapshot.NewService(h.registry.DB)
 	repoInfo, err := snapshotService.ResolveRepoKeyForApp(ctx, app.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "resolve repo key for app %s", app.ID),
-		)
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "resolve repo key for app %s", app.ID))
 		return
 	}
 
@@ -552,10 +547,7 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 			ctx, h.promotions(), app.ID, repoInfo.RepoKey,
 		)
 		if listErr != nil {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Wrapf(listErr, bkerrs.ErrCodeInternalServerError, "list promoted tags for app %s", app.ID),
-			)
+			bkerrs.AbortInternal(c, errors.Wrapf(listErr, "list promoted tags for app %s", app.ID))
 			return
 		}
 		conds = append(conds, snapshot.TagIn(promotedTags))
@@ -570,8 +562,11 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 		conds...,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
-			err, bkerrs.ErrCodeInternalServerError, "list deployable image tags for app %s env %s", app.ID, env.Name,
+		bkerrs.AbortInternal(c, errors.Wrapf(
+			err,
+			"list deployable image tags for app %s env %s",
+			app.ID,
+			env.Name,
 		))
 		return
 	}

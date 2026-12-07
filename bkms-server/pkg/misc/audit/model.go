@@ -75,6 +75,8 @@ const (
 	OperationTypeBackward OperationType = "backward"
 	// OperationTypeSkip 分批发布跳过剩余批次操作
 	OperationTypeSkip OperationType = "skip"
+	// OperationTypeViewSecret 查看敏感信息操作，如获取镜像仓库凭据
+	OperationTypeViewSecret OperationType = "view_secret"
 )
 
 // AllOperationTypes 所有操作类型
@@ -94,6 +96,7 @@ var AllOperationTypes = []OperationType{
 	OperationTypePause,
 	OperationTypeBackward,
 	OperationTypeSkip,
+	OperationTypeViewSecret,
 }
 
 // DisplayName 操作类型展示用名称 TODO 国际化
@@ -131,6 +134,8 @@ func (t OperationType) DisplayName() string {
 		return "回退上一批"
 	case OperationTypeSkip:
 		return "跳过剩余批次"
+	case OperationTypeViewSecret:
+		return "查看敏感信息"
 	default:
 		// 默认返回原始值
 		return string(t)

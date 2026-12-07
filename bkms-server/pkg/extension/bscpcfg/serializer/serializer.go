@@ -20,7 +20,6 @@
 package serializer
 
 import (
-	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
@@ -29,6 +28,7 @@ import (
 	"github.com/go-playground/validator/v10"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/bscpcfg/model"
 	k8skind "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/kind"
 )
@@ -82,11 +82,11 @@ func normalizeMountPath(raw string) string {
 }
 
 func errBlankField(field string) error {
-	return bkerrs.New(bkerrs.ErrCodeInvalidArgument, fmt.Sprintf("%s must not be blank", field))
+	return bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument, i18n.Msg("%s must not be blank"), field)
 }
 
 func errNoField() error {
-	return bkerrs.New(bkerrs.ErrCodeInvalidArgument, "at least one field must be provided")
+	return bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("at least one field must be provided"))
 }
 
 // -------------------------------- URI Input --------------------------------

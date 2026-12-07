@@ -24,7 +24,7 @@ assert {
 
 tests {
   test("should return the error message", () => {
-    expect(res.body.error.message).to.contains('only normal app config file can set');
+    expect(res.body.error.message).to.equal('this API cannot update the selected config file');
   });
 }
 

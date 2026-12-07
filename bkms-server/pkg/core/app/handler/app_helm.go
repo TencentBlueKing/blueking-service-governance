@@ -26,10 +26,13 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
@@ -67,7 +70,7 @@ func (h *Handler) UpdateHelmSpec(c *gin.Context) {
 
 	helmSource := new(bkmsapp.HelmSource)
 	if err = mapstructure.Decode(input.HelmSpec.HelmSource, helmSource); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "decode helm source"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "decode helm source"))
 		return
 	}
 	if err = resolveHelmGitRepo(helmSource); err != nil {
@@ -83,24 +86,29 @@ func (h *Handler) UpdateHelmSpec(c *gin.Context) {
 		existingHelmRepo = app.HelmSpec.HelmSource.HelmRepoConfig
 	}
 	if helmSource.HelmRepoConfig != nil && input.HelmSpec.HelmSource.HelmRepoConfig != nil {
+		if err = helm.ValidateRepoURL(helmSource.HelmRepoConfig.RepoURL); err != nil {
+			bkerrs.AbortInvalidArg(c, err, i18n.Msg("helm repository address is not allowed"))
+			return
+		}
 		if err = helmSource.HelmRepoConfig.SetUserPass(
 			existingHelmRepo,
 			input.HelmSpec.HelmSource.HelmRepoConfig.Username,
 			input.HelmSpec.HelmSource.HelmRepoConfig.Password,
 		); err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "set user pass"))
+			bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid Helm repository credentials"))
 			return
 		}
 	}
 	if err = coderepo.SaveAll(
 		ctx, h.registry.DB, helmSourceRepositoriesToSave(app.WorkspaceID, helmSource),
 	); err != nil {
-		bkerrs.AbortWithErr(c, toRepositoryBkErr(err))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "save workspace repositories"), coderepoapierrs.Rules)
 		return
 	}
 
-	if err = h.apps().Update(ctx, map[string]any{"helmSpec.helmSource": helmSource}, bkmsapp.ByID(app.ID)); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update helm spec"))
+	if err = h.apps().
+		Update(ctx, map[string]any{"helmSpec.helmSource": helmSource}, bkmsapp.ByID(app.ID)); err != nil {
+		bkerrs.AbortInternal(c, errors.Wrap(err, "update helm spec"))
 		return
 	}
 
@@ -159,7 +167,8 @@ func (h *Handler) createHelmApp(ctx context.Context, app *bkmsapp.Application) e
 // deleteHelmApp 删除 Helm 类型应用
 func (h *Handler) deleteHelmApp(ctx context.Context, app *bkmsapp.Application) error {
 	// 删除所有关联的配置文件、def 及版本记录
-	if _, err := store.Of(h.registry.DB, appcfg.AppConfigFileMeta).DeleteMany(ctx, appcfg.FilesByApp(app.ID)); err != nil {
+	if _, err := store.Of(h.registry.DB, appcfg.AppConfigFileMeta).
+		DeleteMany(ctx, appcfg.FilesByApp(app.ID)); err != nil {
 		return errors.Wrap(err, "delete values files")
 	}
 	if _, err := store.Of(h.registry.DB, appcfg.AppConfigFileDefMeta).DeleteMany(

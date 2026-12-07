@@ -78,7 +78,12 @@ func disableSubmit(ctx context.Context, objID bson.ObjectID, args DisableArgs) e
 		return failWithStopErr(ctx, args.InstanceID, model.DeleteFailedStatus, err)
 	}
 
-	if err = model.PatchInstanceConfig(ctx, db, objID, map[string]any{configKeyDisableTicketID: ticketID}); err != nil {
+	if err = model.PatchInstanceConfig(
+		ctx,
+		db,
+		objID,
+		map[string]any{configKeyDisableTicketID: ticketID},
+	); err != nil {
 		persistErr := errors.Wrapf(err, "persist disableTicketID=%d after DBM submit", ticketID)
 		return failWithStopErr(ctx, args.InstanceID, model.DeleteFailedStatus, persistErr)
 	}

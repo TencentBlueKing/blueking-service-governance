@@ -28,6 +28,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/instance/serializer"
@@ -56,7 +57,10 @@ func (h *Handler) CreateAppInstanceWeTerm(c *gin.Context) {
 	}
 	envID := config.G.BCS.WeTermEnvID
 	if envID == "" {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeNotImplemented, "weterm is not supported"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeNotImplemented,
+			i18n.Msg("WeTerm is not supported"),
+		))
 		return
 	}
 

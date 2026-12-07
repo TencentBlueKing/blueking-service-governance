@@ -209,20 +209,25 @@
           >
             <template #value>
               <SecretToggle
-                v-if="imageRegistryInfo.display"
+                v-if="curSpace?.imageRegistry"
+                :before-show="handleCredentialReveal"
                 :value="imageRegistryInfo.display"
+                :disabled="!canViewCredential"
+                :disabled-tip="credentialDisabledTip"
               />
-              <Copy
-                v-if="imageRegistryInfo.copy"
-                v-bk-tooltips="{
-                  content: $t('复制凭据信息'),
-                }"
-                class="ml-[6px] cursor-pointer hover:bkms-text-brand"
-                fill="var(--bkms-neutral-4)"
-                :title="$t('复制')"
-                @click="copyText(imageRegistryInfo.copy)"
+              <span
+                v-if="curSpace?.imageRegistry"
+                v-bk-tooltips="credentialCopyTip"
               >
-              </Copy>
+                <Copy
+                  class="ml-[6px]"
+                  :class="canViewCredential ? 'cursor-pointer hover:bkms-text-brand' : 'cursor-not-allowed opacity-40'"
+                  fill="var(--bkms-neutral-4)"
+                  :title="$t('复制')"
+                  @click="handleCopyCredential"
+                >
+                </Copy>
+              </span>
             </template>
           </FieldItem>
         </div>
@@ -490,10 +495,12 @@
   import UserSelector from '~/components/user-selector.vue';
   import { useCopy } from '~/composables/use-copy';
   import useDebouncedRef from '~/composables/use-debounce';
+  import { useImageRegistryCredential } from '~/composables/use-image-registry-credential';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import useTableEmpty from '~/composables/use-table-empty';
   import useToLink from '~/composables/use-to-link';
   import { useSpaceStore } from '~/stores/space';
+  import { useUserStore } from '~/stores/user';
   import { useUserNameStore } from '~/stores/user-name';
 
   import PermissionContent from './permission-content.vue';
@@ -510,6 +517,7 @@
 
   const router = useRouter();
   const spaceStore = useSpaceStore();
+  const userStore = useUserStore();
   const userNameStore = useUserNameStore();
   const { handleToLink } = useToLink();
   const { copyText } = useCopy();
@@ -562,12 +570,13 @@
   const isLoading = ref(false);
   const curSpace = ref<WorkspaceDetailOutputObj>();
 
-  // 镜像仓库凭据信息（用于显示和复制）
+  // 详情接口不再返回密码，只有用户查看/复制时才按需请求凭据接口
+  const { credential, loadCredential } = useImageRegistryCredential();
   const imageRegistryInfo = computed(() => {
-    if (!curSpace.value?.imageRegistry) {
+    const { username = '', password = '' } = credential.value || {};
+    if (!password) {
       return { display: '', copy: '' };
     }
-    const { username, password } = curSpace.value.imageRegistry;
     return {
       display: `${username}：${password}`,
       copy: `${username} ${password}`,
@@ -625,9 +634,9 @@
         },
         { validateCode: false },
       );
-      curSpace.value = curRowData;
       await getListWorkspaceRoleMemberGroups();
 
+      curSpace.value = curRowData;
       Object.assign(formData, curRowData);
     } catch (err) {
       console.error(err);
@@ -658,6 +667,40 @@
   };
   const memberRoleMap = ref<Partial<Record<RoleCode, string[]>>>({});
   const memberData = ref<Row[]>([]);
+
+  const credentialDisabledTip = t('没有查看权限，请联系空间管理员');
+  // credentialViewable 由后端给出，是权限判断的依据；旧环境未返回时回退到本地角色判断
+  const canViewCredential = computed(() => {
+    const viewable = curSpace.value?.imageRegistry?.credentialViewable;
+    if (typeof viewable === 'boolean') return viewable;
+    if (userStore.roleInfo?.platRoleCode === 'admin') return true;
+    const username = userStore.currentUsername;
+    return !!username && !!memberRoleMap.value.admin?.includes(username);
+  });
+  const credentialCopyTip = computed(() => (canViewCredential.value ? t('复制凭据信息') : credentialDisabledTip));
+
+  async function loadCredentialForUser() {
+    try {
+      await loadCredential(spaceStore.currentSpace);
+      return true;
+    } catch (err) {
+      console.error(err);
+      Message({ theme: 'error', message: t('获取凭证失败，请稍后重试') });
+      return false;
+    }
+  }
+
+  async function handleCredentialReveal() {
+    return loadCredentialForUser();
+  }
+
+  async function handleCopyCredential() {
+    if (!canViewCredential.value) return;
+    if (!(await loadCredentialForUser())) return;
+    const { copy } = imageRegistryInfo.value;
+    if (copy) copyText(copy);
+  }
+
   const tableData = computed(() =>
     memberData.value.filter(item => {
       const result1 = memberType.value === 'all' || item.role.includes(memberType.value);

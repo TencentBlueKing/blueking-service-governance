@@ -26,6 +26,7 @@ import (
 
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/bcstoken"
@@ -49,13 +50,13 @@ func (h *Handler) ListBCSAuthorizedProjects(c *gin.Context) {
 	ctx := c.Request.Context()
 	client, err := bcs.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bcs client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bcs client"))
 		return
 	}
 
 	bcsProjects, err := client.ListAuthorizedProjects(ctx)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list bcs authorized projects"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list bcs authorized projects"))
 		return
 	}
 
@@ -65,13 +66,13 @@ func (h *Handler) ListBCSAuthorizedProjects(c *gin.Context) {
 		var bkciClient bkci.Client
 		bkciClient, err = bkci.New(auth.MustGetUser(ctx))
 		if err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bkci client"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "initial bkci client"))
 			return
 		}
 		var bkciProjects []bkci.Project
 		bkciProjects, err = bkciClient.ListProjects(ctx)
 		if err != nil {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list bkci managed projects"))
+			bkerrs.AbortInternal(c, errors.Wrap(err, "list bkci managed projects"))
 			return
 		}
 		bkciProjects = lo.Filter(bkciProjects, func(item bkci.Project, _ int) bool {
@@ -84,7 +85,7 @@ func (h *Handler) ListBCSAuthorizedProjects(c *gin.Context) {
 
 	workspaces, err := h.workspaces().List(ctx)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list workspaces"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list workspaces"))
 		return
 	}
 	boundProjectsMap := lo.SliceToMap(workspaces, func(item workspace.Workspace) (string, bool) {
@@ -133,19 +134,28 @@ func (h *Handler) GetBCSProject(c *gin.Context) {
 	ctx := c.Request.Context()
 	client, err := bcs.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bcs client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bcs client"))
 		return
 	}
 
 	project, err := client.GetProject(ctx, uriInput.ProjectID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get bcs project"))
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "get bcs project"),
+			bkerrs.WhenIs(
+				bcs.ErrProjectNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("bcs project %s not found"),
+				uriInput.ProjectID,
+			),
+		)
 		return
 	}
 
 	projectObj := new(slz.BCSProjectOutput)
 	if err = mapstructure.Decode(project, projectObj); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "decode bcs project"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "decode bcs project"))
 		return
 	}
 
@@ -174,13 +184,13 @@ func (h *Handler) ListClustersByProject(c *gin.Context) {
 	ctx := c.Request.Context()
 	client, err := bcs.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bcs client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bcs client"))
 		return
 	}
 
 	clusters, err := client.ListClustersByProject(ctx, uriInput.ProjectID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list clusters by bcs project"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list clusters by bcs project"))
 		return
 	}
 
@@ -225,13 +235,13 @@ func (h *Handler) ListNamespacesByCluster(c *gin.Context) {
 	ctx := c.Request.Context()
 	client, err := bcs.New(auth.MustGetUser(ctx))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial bcs client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial bcs client"))
 		return
 	}
 
 	namespaces, err := client.ListNamespacesByCluster(ctx, uriInput.ProjectID, uriInput.ClusterID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list namespaces by cluster"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list namespaces by cluster"))
 		return
 	}
 
@@ -264,15 +274,15 @@ func (h *Handler) GetBCSUserToken(c *gin.Context) {
 
 	token, err := bcstoken.GetActiveUserToken(ctx)
 	if err != nil {
-		if errors.Is(err, bcstoken.ErrNoActiveUserToken) {
-			bkerrs.AbortWithErr(c, bkerrs.Wrap(
-				errors.New("no active bcs auth info found, please create one in BCS platform"),
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get bcs auth info"),
+			bkerrs.WhenIs(
+				bcstoken.ErrNoActiveUserToken,
 				bkerrs.ErrCodeNotFound,
-				"no active bcs auth info",
-			))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get bcs auth info"))
+				i18n.Msg("no active bcs auth info found, please create one in the bcs platform"),
+			),
+		)
 		return
 	}
 

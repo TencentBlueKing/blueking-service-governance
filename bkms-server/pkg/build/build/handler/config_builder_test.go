@@ -259,7 +259,7 @@ var _ = Describe("buildConfigFromInput", func() {
 		}, nil)
 
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("custom tag must have at least one of"))
+		Expect(err.Error()).To(ContainSubstring("custom image tag must include a prefix"))
 	})
 
 	It("requires source-specific configuration", func() {
@@ -268,6 +268,6 @@ var _ = Describe("buildConfigFromInput", func() {
 		}, nil)
 
 		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("pipeline field is required"))
+		Expect(err.Error()).To(ContainSubstring("pipeline configuration is required"))
 	})
 })

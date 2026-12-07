@@ -21,6 +21,7 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/cfgswitch"
@@ -72,7 +73,7 @@ func (h *Handler) GetCfgSwitches(c *gin.Context) {
 
 	switches, err := model.ListOfWorkspace(ctx, h.registry.DB, ws.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list cfg switches"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list configuration switches"))
 		return
 	}
 

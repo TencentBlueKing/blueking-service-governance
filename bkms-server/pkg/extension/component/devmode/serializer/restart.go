@@ -24,6 +24,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators" // register global validators
 )
 
@@ -69,7 +70,10 @@ func (i *RestartInput) Validate() error {
 		return ok
 	})
 	if specified != 1 {
-		return bkerrs.New(bkerrs.ErrCodeInvalidArgument, "exactly one of envs, envTypes or instances is required")
+		return bkerrs.New(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("exactly one of envs, envTypes or instances is required"),
+		)
 	}
 	return nil
 }

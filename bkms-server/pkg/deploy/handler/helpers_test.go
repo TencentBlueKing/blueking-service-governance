@@ -24,10 +24,21 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 )
 
 var _ = Describe("wrapDeployErr", func() {
+	It("maps a user-selected missing values file to not found", func() {
+		err := wrapDeployErr(errors.Wrap(appcfg.ErrAppConfigFileNotFound, "get values file"), "execute deploy steps")
+
+		var bkErr *bkerrs.Error
+		Expect(errors.As(err, &bkErr)).To(BeTrue())
+		Expect(bkErr.Code()).To(Equal(bkerrs.ErrCodeNotFound))
+		Expect(bkErr.Error()).To(ContainSubstring("values file not found"))
+		Expect(errors.Is(err, appcfg.ErrAppConfigFileNotFound)).To(BeTrue())
+	})
+
 	It("maps shared namespace unsupported errors to invalid request with a detail code", func() {
 		cause := errors.Wrap(bkmsenv.ErrSharedNamespaceUnsupported, "components [redis] cannot be used in env feat-1")
 

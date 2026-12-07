@@ -4054,15 +4054,12 @@ definitions:
         minLength: 1
         type: string
       polarisNamespace:
-        description: 北极星环境（命名空间）
-        enum:
-        - Test
-        - Production
-        - Development
-        - Pre-release
+        description: 北极星环境（命名空间），可选值取决于生效环境所属的接入点
+        minLength: 1
         type: string
       polarisToken:
-        description: 北极星 Token（当 createNewService 为 false 时必填，为 true 时由平台创建后回填）
+        description: 北极星 Token（接入点要求服务 Token 且 createNewService 为 false 时必填，为 true
+          时由平台创建后回填）
         type: string
       registerMode:
         description: |-
@@ -6068,26 +6065,23 @@ definitions:
     type: object
   serializer.GetImportedPolarisServiceInput:
     properties:
+      accessPointID:
+        description: 北极星接入点 ID，不传表示平台托管接入点
+        type: string
       polarisName:
         description: 北极星实例名称
         minLength: 1
         type: string
       polarisNamespace:
-        description: 北极星环境（命名空间）
-        enum:
-        - Test
-        - Production
-        - Development
-        - Pre-release
+        description: 北极星环境（命名空间），可选值取决于接入点
+        minLength: 1
         type: string
       polarisToken:
-        description: 北极星 Token
-        minLength: 1
+        description: 北极星服务 Token；接入点要求服务 Token 时必填，否则忽略
         type: string
     required:
     - polarisName
     - polarisNamespace
-    - polarisToken
     type: object
   serializer.GetImportedPolarisServiceOutput:
     properties:
@@ -6205,6 +6199,11 @@ definitions:
       data:
         description: 应用配置文件内容
         type: string
+    type: object
+  serializer.GetWorkspaceImageRegistryCredentialOutput:
+    properties:
+      data:
+        $ref: '#/definitions/serializer.ImageRegistryCredentialOutputObj'
     type: object
   serializer.GetWorkspaceOutput:
     properties:
@@ -6423,7 +6422,7 @@ definitions:
         description: 密码（可选）
         type: string
       repoURL:
-        description: 仓库地址
+        description: 仓库地址，仅支持 http / https
         type: string
       username:
         description: 用户名（可选）
@@ -6540,6 +6539,18 @@ definitions:
     type: object
   serializer.ImageEmptyOutput:
     type: object
+  serializer.ImageRegistryCredentialOutputObj:
+    properties:
+      password:
+        description: 镜像仓库密码
+        type: string
+      registry:
+        description: 镜像仓库地址
+        type: string
+      username:
+        description: 镜像仓库用户名
+        type: string
+    type: object
   serializer.ImageRegistryInput:
     properties:
       password:
@@ -6573,9 +6584,9 @@ definitions:
     type: object
   serializer.ImageRegistryOutputObj:
     properties:
-      password:
-        description: 镜像仓库密码
-        type: string
+      credentialViewable:
+        description: 当前用户能否查看凭据（需要空间编辑权限）
+        type: boolean
       registry:
         description: 镜像仓库地址
         type: string
@@ -8251,6 +8262,12 @@ definitions:
     type: object
   serializer.PolarisConfigOutputObj:
     properties:
+      accessPointID:
+        description: 配置使用的北极星接入点 ID，创建时由生效环境推导并固定；存量配置为平台托管接入点 platform
+        type: string
+      accessPointName:
+        description: 配置使用的北极星接入点名称；接入点解析失败时为空
+        type: string
       appID:
         description: 所属应用 ID
         type: string
@@ -8402,6 +8419,12 @@ definitions:
     type: object
   serializer.PolarisNameOutputObj:
     properties:
+      accessPointID:
+        description: 配置使用的北极星接入点 ID
+        type: string
+      accessPointName:
+        description: 配置使用的北极星接入点名称；接入点解析失败时为空
+        type: string
       name:
         description: 配置名称
         type: string
@@ -11010,6 +11033,9 @@ definitions:
     type: object
   serializer.UpdateImportedPolarisInput:
     properties:
+      accessPointID:
+        description: 北极星接入点 ID，不传表示平台托管接入点；接入点需支持权重因子
+        type: string
       enableWeightFactor:
         description: 是否开启权重因子
         type: boolean
@@ -11018,12 +11044,8 @@ definitions:
         minLength: 1
         type: string
       polarisNamespace:
-        description: 北极星环境（命名空间）
-        enum:
-        - Test
-        - Production
-        - Development
-        - Pre-release
+        description: 北极星环境（命名空间），可选值取决于接入点
+        minLength: 1
         type: string
       polarisToken:
         description: 北极星 Token
@@ -24969,6 +24991,32 @@ paths:
       summary: 设为默认框架配置模板
       tags:
       - framework-config-templates
+  /workspaces/{workspaceID}/image-registry/credential:
+    get:
+      operationId: GetWorkspaceImageRegistryCredential
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.GetWorkspaceImageRegistryCredentialOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 获取工作空间镜像仓库凭据（含密码），需要空间编辑权限
+      tags:
+      - workspace
   /workspaces/{workspaceID}/info:
     put:
       consumes:

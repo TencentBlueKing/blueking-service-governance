@@ -25,6 +25,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/kubeinsight"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
@@ -59,37 +60,30 @@ func (h *Handler) GetLatestEnvReport(c *gin.Context) {
 	}
 
 	if environment.Cluster.ClusterID == "" {
-		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInternalServerError, "env with no cluster"))
+		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("environment %s has no cluster configured"), queryInput.EnvID))
 		return
 	}
 
 	client, err := kubeinsight.New()
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "initial kubeinsight client"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "initial kubeinsight client"))
 		return
 	}
 
 	report, pdfData, err := client.GetLatestClusterReport(ctx, environment.Cluster.ClusterID, queryInput.GeneratePDF)
 	if err != nil {
 		if errors.Is(err, kubeinsight.ErrReportNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "report not found"))
+			bkerrs.AbortNotFound(c, err, i18n.Msg("inspection report not found"))
 			return
 		}
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrapf(
-				err,
-				bkerrs.ErrCodeInternalServerError,
-				"get latest cluster report[%s]",
-				environment.Cluster.ClusterID,
-			),
-		)
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "get latest cluster report %s", environment.Cluster.ClusterID))
 		return
 	}
 
 	reportOutput := new(serializer.ClusterReportOutput)
 	if err = mapstructure.Decode(report, reportOutput); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalError, "decode report"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "decode report"))
 		return
 	}
 	reportOutput.PdfData = pdfData

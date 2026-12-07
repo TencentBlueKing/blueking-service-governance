@@ -28,6 +28,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/provider"
@@ -85,7 +86,7 @@ func (h *Handler) CreateRedisInstance(c *gin.Context) {
 
 	createParams := jsonInput.ToCreateParams()
 	if err := createParams.Validate(); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "validate redis create params"))
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("Redis instance configuration is invalid"))
 		return
 	}
 
@@ -258,7 +259,7 @@ func (h *Handler) loadRedisInstance(
 ) (*model.ServiceInstance, error) {
 	objID, err := bson.ObjectIDFromHex(instanceID)
 	if err != nil {
-		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "invalid instanceID")
+		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("invalid Redis instance ID"))
 	}
 
 	inst, err := h.serviceManager().GetServiceInstance(ctx, objID)
@@ -266,7 +267,9 @@ func (h *Handler) loadRedisInstance(
 		return nil, mapManagerErr(err, "get redis instance")
 	}
 	if inst.WorkspaceID != workspaceID || inst.ServiceName != provider.ServiceNameRedis {
-		return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, "redis instance %s not found", instanceID)
+		return nil, bkerrs.Errorf(
+			bkerrs.ErrCodeNotFound, i18n.Msg("Redis instance %s not found"), instanceID,
+		)
 	}
 	return inst, nil
 }
@@ -295,14 +298,29 @@ func mapManagerErr(err error, message string) error {
 	if err == nil {
 		return nil
 	}
-	if model.AsNotFoundError(err) {
-		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, message)
-	}
-	if errors.Is(err, model.ErrBindingNameExists) || errors.Is(err, model.ErrInstanceNameExists) {
-		return bkerrs.New(bkerrs.ErrCodeAlreadyExists, err.Error())
-	}
-	if errors.Is(err, depservice.ErrInvalidArgument) {
-		return bkerrs.New(bkerrs.ErrCodeInvalidRequest, err.Error())
-	}
-	return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, message)
+	return bkerrs.Match(bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, message), managerErrRules)
 }
+
+var managerErrRules = bkerrs.Rules(
+	func(err error) *bkerrs.Error {
+		if !model.AsNotFoundError(err) {
+			return nil
+		}
+		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, i18n.Msg("dependency service resource not found"))
+	},
+	bkerrs.WhenIs(
+		model.ErrBindingNameExists,
+		bkerrs.ErrCodeAlreadyExists,
+		i18n.Msg("service binding name already exists"),
+	),
+	bkerrs.WhenIs(
+		model.ErrInstanceNameExists,
+		bkerrs.ErrCodeAlreadyExists,
+		i18n.Msg("service instance name already exists"),
+	),
+	bkerrs.WhenIs(
+		depservice.ErrInvalidArgument,
+		bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("invalid dependency service request"),
+	),
+)

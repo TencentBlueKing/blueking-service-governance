@@ -20,8 +20,10 @@ package handler
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
@@ -59,13 +61,13 @@ func (h *Handler) ListAppDashboards(c *gin.Context) {
 
 	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(app.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
 		return
 	}
 
 	items, err := h.service.List(ctx, ws, app.ID, auth.MustGetUser(ctx).ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, h.wrapError(err, "list app dashboards"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list app dashboards"), dashboardRules)
 		return
 	}
 
@@ -104,12 +106,12 @@ func (h *Handler) CreateAppDashboard(c *gin.Context) {
 
 	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(app.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
 		return
 	}
 
 	if err = h.service.Create(ctx, ws, app.ID, bodyInput.UID, auth.MustGetUser(ctx).ID); err != nil {
-		bkerrs.AbortWithErr(c, h.wrapError(err, "create app dashboard"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "create app dashboard"), dashboardRules)
 		return
 	}
 
@@ -146,7 +148,9 @@ func (h *Handler) UpdateAppDashboard(c *gin.Context) {
 	}
 
 	if bodyInput.UID == nil {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "uid must be provided"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest, i18n.Msg("dashboard UID is required"),
+		))
 		return
 	}
 
@@ -159,7 +163,7 @@ func (h *Handler) UpdateAppDashboard(c *gin.Context) {
 
 	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(app.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
 		return
 	}
 
@@ -167,7 +171,7 @@ func (h *Handler) UpdateAppDashboard(c *gin.Context) {
 		UID: bodyInput.UID,
 	})
 	if err != nil {
-		bkerrs.AbortWithErr(c, h.wrapError(err, "update app dashboard"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "update app dashboard"), dashboardRules)
 		return
 	}
 
@@ -209,12 +213,12 @@ func (h *Handler) DeleteAppDashboard(c *gin.Context) {
 
 	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(app.WorkspaceID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get workspace"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
 		return
 	}
 
 	if err = h.service.Delete(ctx, uriInput.AppID, uriInput.UID); err != nil {
-		bkerrs.AbortWithErr(c, h.wrapError(err, "delete app dashboard"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "delete app dashboard"), dashboardRules)
 		return
 	}
 

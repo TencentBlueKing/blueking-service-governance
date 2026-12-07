@@ -121,7 +121,13 @@ func rewriteWriteErrIfClusterOccupied(
 	excludeEnvID bson.ObjectID,
 	originalErr error,
 ) error {
-	if conflictErr := findClusterNamespaceOccupant(ctx, db, cluster, resourcePrefix, excludeEnvID); conflictErr != nil {
+	if conflictErr := findClusterNamespaceOccupant(
+		ctx,
+		db,
+		cluster,
+		resourcePrefix,
+		excludeEnvID,
+	); conflictErr != nil {
 		return conflictErr
 	}
 	return originalErr

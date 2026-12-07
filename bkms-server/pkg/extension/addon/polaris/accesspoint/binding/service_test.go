@@ -43,6 +43,7 @@ import (
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	accesspointapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
@@ -173,7 +174,7 @@ var _ = Describe("Service", func() {
 
 			var inUse *accesspoint.ClusterInUseError
 			Expect(errors.As(err, &inUse)).To(BeTrue())
-			apiErr := accesspoint.APIError(err, "bind").(*bkerrs.Error)
+			apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 			Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			Expect(apiErr.Details()).To(Equal(bkerrs.Details{bkerrs.NewDetail(
 				bkerrs.ErrDetailCodePolarisClusterInUse,
@@ -465,7 +466,7 @@ var _ = Describe("Service", func() {
 
 				Expect(err).To(MatchError(accesspoint.ErrClusterNotBound))
 				Expect(err.Error()).To(ContainSubstring(app.ID + "/" + cfg.Name))
-				apiErr := accesspoint.APIError(err, "update env cluster").(*bkerrs.Error)
+				apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 				Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			})
 
@@ -476,7 +477,7 @@ var _ = Describe("Service", func() {
 				err := svc.ValidateEnvClusterChange(ctx, *envA, clusterB)
 
 				Expect(err).To(MatchError(accesspoint.ErrAccessPointMismatch))
-				apiErr := accesspoint.APIError(err, "update env cluster").(*bkerrs.Error)
+				apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 				Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			})
 
@@ -556,7 +557,7 @@ var _ = Describe("Service", func() {
 				_, err := svc.ListOperatorValues(ctx, ws, getID())
 
 				Expect(err).To(MatchError(accesspoint.ErrAccessPointNotFound))
-				apiErr := accesspoint.APIError(err, "list polaris operator values").(*bkerrs.Error)
+				apiErr := bkerrs.Match(err, accesspointapierrs.Rules).(*bkerrs.Error)
 				Expect(apiErr.Code()).To(Equal(bkerrs.ErrCodeNotFound))
 			},
 			Entry("platform", func() string { return accesspoint.PlatformID }),

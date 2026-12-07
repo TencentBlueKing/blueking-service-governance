@@ -28,6 +28,7 @@ import (
 	bkciproject "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
@@ -63,7 +64,7 @@ func (h *Handler) ListBkCIBuildNodes(c *gin.Context) {
 
 	candidates, err := bkciproject.NewBuildNodeManager(h.registry.DB, uriInput.WorkspaceID).ListCandidates(ctx)
 	if err != nil {
-		bkerrs.AbortWithErr(c, toBuildNodeAPIError(err, "list bkci build nodes"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list bkci build nodes"), buildNodeRules)
 		return
 	}
 
@@ -101,7 +102,7 @@ func (h *Handler) GetBuildNodeBinding(c *gin.Context) {
 
 	state, err := bkciproject.NewBuildNodeManager(h.registry.DB, uriInput.WorkspaceID).Get(ctx)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get build node binding"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get build node binding"))
 		return
 	}
 
@@ -139,7 +140,7 @@ func (h *Handler) BindBuildNode(c *gin.Context) {
 
 	res, err := bkciproject.NewBuildNodeManager(h.registry.DB, uriInput.WorkspaceID).Bind(ctx, input.NodeHashID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, toBuildNodeAPIError(err, "bind build node"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "bind build node"), buildNodeRules)
 		return
 	}
 
@@ -188,7 +189,7 @@ func (h *Handler) UnbindBuildNode(c *gin.Context) {
 
 	removed, err := bkciproject.NewBuildNodeManager(h.registry.DB, uriInput.WorkspaceID).Unbind(ctx)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "unbind build node"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "unbind build node"))
 		return
 	}
 
@@ -219,20 +220,16 @@ func (h *Handler) canEditWorkspace(ctx context.Context, workspaceID string) bool
 	return perm.NewManager().HasEditWorkspacePerm(ctx, workspaceID) == nil
 }
 
-// toBuildNodeAPIError 把构建机关联的业务错误映射为接口错误。文案使用英文，由前端拦截器直接展示
-func toBuildNodeAPIError(err error, internalMessage string) error {
-	switch {
-	case errors.Is(err, bkciproject.ErrProjectNotFound):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "bkci project of the workspace is not initialized")
-	case errors.Is(err, bkciproject.ErrBuildNodeNotFound):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "build node not found in the bkci project")
-	case errors.Is(err, bkciproject.ErrBuildNodeOffline):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "build node agent is offline")
-	case errors.Is(err, bkciproject.ErrBuildNodeOSUnsupported):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "only linux build nodes are supported")
-	case errors.Is(err, bkciproject.ErrBuildNodeNoUsePerm):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "no permission to use the build node in bkci")
-	default:
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, internalMessage)
-	}
-}
+// buildNodeRules 把构建机关联的业务错误映射为接口错误，其他错误由错误出口按内部错误处理。
+var buildNodeRules = bkerrs.Rules(
+	bkerrs.WhenIs(bkciproject.ErrProjectNotFound, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("bkci project of the workspace is not initialized")),
+	bkerrs.WhenIs(bkciproject.ErrBuildNodeNotFound, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("build node not found in the bkci project")),
+	bkerrs.WhenIs(bkciproject.ErrBuildNodeOffline, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("build node agent is offline")),
+	bkerrs.WhenIs(bkciproject.ErrBuildNodeOSUnsupported, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("only Linux build nodes are supported")),
+	bkerrs.WhenIs(bkciproject.ErrBuildNodeNoUsePerm, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("no permission to use the build node in bkci")),
+)

@@ -24,9 +24,11 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	httpresp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/http"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
@@ -93,7 +95,7 @@ func (h *Handler) ImportPublicScopedEnvVar(c *gin.Context) {
 	// 正式写入前复用 preview 的校验语义，确保用户在预览和导入阶段看到的
 	// scope 规则与格式规则完全一致。
 	if err := h.newImportService().ImportPublic(ctx, ws.ID, content); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "import public scoped env vars"))
+		bkerrs.AbortWithErr(c, wrapPreviewError(errors.Wrap(err, "import public scoped env vars")))
 		return
 	}
 	go audit.AddOperationRecordAsync(
@@ -152,7 +154,7 @@ func (h *Handler) ImportEnvScopedEnvVar(c *gin.Context) {
 	}
 	// 先走 preview，避免坏文件在目标 env scope 里产生部分写入。
 	if err := h.newImportService().ImportEnv(ctx, *environment, content); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "import env scoped env vars"))
+		bkerrs.AbortWithErr(c, wrapPreviewError(errors.Wrap(err, "import env scoped env vars")))
 		return
 	}
 	go audit.AddOperationRecordAsync(
@@ -218,7 +220,7 @@ func (h *Handler) ImportAppDefinedEnvVar(c *gin.Context) {
 	// 应用直接定义变量的导入沿用同一套 preview 契约，这样不支持的 scope
 	// 元数据会在修改 workload.envVars 之前就被拦住。
 	if err := h.newImportService().ImportApp(ctx, app, content); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "import app defined env vars"))
+		bkerrs.AbortWithErr(c, wrapPreviewError(errors.Wrap(err, "import app defined env vars")))
 		return
 	}
 	go audit.AddOperationRecordAsync(
@@ -265,7 +267,7 @@ func (h *Handler) ExportPublicScopedEnvVars(c *gin.Context) {
 
 	content, err := h.newExportService().ExportPublic(ctx, ws.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "export public scoped env vars"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "export public scoped env vars"))
 		return
 	}
 
@@ -307,7 +309,7 @@ func (h *Handler) ExportEnvScopedEnvVars(c *gin.Context) {
 
 	content, err := h.newExportService().ExportEnv(ctx, *environment)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "export env scoped env vars"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "export env scoped env vars"))
 		return
 	}
 
@@ -353,7 +355,7 @@ func (h *Handler) ExportAppEnvVars(c *gin.Context) {
 	case exportScopeEffectiveByEnv:
 		h.exportEffectiveAppEnvVars(ctx, c, uriInput.AppID, queryInput.EnvName)
 	default:
-		bkerrs.AbortWithErr(c, bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest, "unsupported export scope"))
+		bkerrs.AbortInvalidRequest(c, errors.New("unsupported export scope"), i18n.Msg("unsupported export scope"))
 	}
 }
 
@@ -370,7 +372,7 @@ func (h *Handler) exportAppDefinedEnvVars(ctx context.Context, c *gin.Context, a
 
 	content, err := h.newExportService().ExportAppDefined(ctx, app.ID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "export app defined env vars"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "export app defined env vars"))
 		return
 	}
 	writeEnvFileAttachment(
@@ -392,7 +394,7 @@ func (h *Handler) exportEffectiveAppEnvVars(
 			c,
 			bkerrs.Errorf(
 				bkerrs.ErrCodeInvalidRequest,
-				"envName is required when scope=%s",
+				i18n.Msg("envName is required when scope is %s"),
 				exportScopeEffectiveByEnv,
 			),
 		)
@@ -410,7 +412,7 @@ func (h *Handler) exportEffectiveAppEnvVars(
 
 	content, err := h.newExportService().ExportEffectiveAppEnv(ctx, app, environment)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "export effective app env vars"))
+		bkerrs.AbortInternal(c, errors.Wrap(err, "export effective app env vars"))
 		return
 	}
 	writeEnvFileAttachment(

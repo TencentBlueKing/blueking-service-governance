@@ -1,4 +1,22 @@
+docs {
+  只有平台管理员能创建、修改全局生效范围（global）的组件定义，相关用例会改用平台管理员身份发请求。
+
+  在 E2E docker-compose 环境中，`mongo-init` 会自动向 `plat_admin_role_bindings`
+  集合预置 `api-test-platform-admin` 的平台管理员角色绑定，可直接配合 `e2e.bru` 运行。
+
+  本地手工运行时，请先在测试库的 `plat_admin_role_bindings` 集合中插入一个平台管理员角色绑定，
+  然后把环境变量 `platAdminSeedUser` 改成该用户名。
+}
+
 meta {
   name: comp_defs
   seq: 1
+}
+
+script:pre-request {
+  const seedUser = bru.getEnvVar("platAdminSeedUser");
+  if (!seedUser || seedUser === "__REPLACE_WITH_PLAT_ADMIN_USER__") {
+    throw new Error("env var platAdminSeedUser is required; for local runs seed a platform admin role binding into plat_admin_role_bindings and set this variable");
+  }
+  bru.setVar("platAdminSeedUser", seedUser);
 }

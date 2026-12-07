@@ -24,6 +24,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	devmode "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component/devmode"
 )
 
@@ -102,7 +103,8 @@ func (i *ListPublishRecordsByScopeInput) Validate() error {
 	}, func(ok bool) bool { return ok })
 	if specified != 1 {
 		return bkerrs.New(
-			bkerrs.ErrCodeInvalidArgument, "exactly one of envNames, envTypes or recordIDs is required",
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("exactly one of envNames, envTypes or recordIDs is required"),
 		)
 	}
 	return nil

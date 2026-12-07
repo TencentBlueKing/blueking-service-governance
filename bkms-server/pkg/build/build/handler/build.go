@@ -32,10 +32,12 @@ import (
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
@@ -111,7 +113,7 @@ func (h *Handler) UpdateBuildConfig(c *gin.Context) {
 
 	dataBefore, err := h.buildConfigs().Get(ctx, imagebuild.ByApp(app.ID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get app %s build config", app.ID))
+		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "get app %s build config", app.ID))
 		return
 	}
 
@@ -134,9 +136,7 @@ func (h *Handler) UpdateBuildConfig(c *gin.Context) {
 	}
 
 	if err = imagebuild.UpdateConfig(ctx, h.buildConfigs(), cfg); err != nil {
-		bkerrs.AbortWithErr(
-			c, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "update app %s build config", app.ID),
-		)
+		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "update app %s build config", app.ID))
 		return
 	}
 
@@ -162,11 +162,12 @@ func (h *Handler) validatePlatformBuildImages(
 		return nil
 	}
 
-	errCode := bkerrs.ErrCodeInvalidArgument
 	if build.IsImageRegistryFailure(err) {
-		errCode = bkerrs.ErrCodeInternalServerError
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "validate platform build images")
 	}
-	return bkerrs.New(errCode, err.Error())
+	return bkerrs.Wrap(
+		err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid platform build image configuration"),
+	)
 }
 
 // ensureCodeRepositoryRegistered 保存构建配置引用的代码库
@@ -184,7 +185,7 @@ func (h *Handler) ensureCodeRepositoryRegistered(
 		Username:    cfg.CodeRepo.Username,
 		Password:    cfg.CodeRepo.Password,
 	}}); err != nil {
-		return coderepo.ToBkErr(err, "save workspace repositories")
+		return bkerrs.Match(pkgerrors.Wrap(err, "save workspace repositories"), coderepoapierrs.Rules)
 	}
 	return nil
 }
@@ -263,10 +264,7 @@ func (h *Handler) ListBuildRecords(c *gin.Context) {
 		imagebuild.ByApp(app.ID), imagebuild.RecordKeywordMatches(queryInput.Keyword), store.Desc("createdAt"),
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(
-			c,
-			bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "list app %s build records", app.ID),
-		)
+		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "list app %s build records", app.ID))
 		return
 	}
 
@@ -308,7 +306,7 @@ func (h *Handler) CreateBuild(c *gin.Context) {
 	}
 	rev, err := revision.Resolve(input.RevisionType, input.Revision, input.Branch)
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "resolve code revision"))
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid code revision"))
 		return
 	}
 
@@ -321,7 +319,7 @@ func (h *Handler) CreateBuild(c *gin.Context) {
 
 	buildService, err := h.newBuildService()
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "init build service"))
+		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "init build service"))
 		return
 	}
 
@@ -334,16 +332,8 @@ func (h *Handler) CreateBuild(c *gin.Context) {
 		build.StartOptions{},
 	)
 	if err != nil {
-		// StartAndScheduleBuild 内部会跑构建前置校验，镜像引用填错或缺凭证属参数问题，
-		// 与保存构建配置时的错误码保持一致；其余失败仍按内部错误上报
-		errCode := bkerrs.ErrCodeInternalServerError
-		switch {
-		case build.IsImageReferenceInvalid(err) || pkgerrors.Is(err, build.ErrWorkspaceImageCredentialMissing):
-			errCode = bkerrs.ErrCodeInvalidArgument
-		case pkgerrors.Is(err, revision.ErrRequired), pkgerrors.Is(err, coderepo.ErrRepositoryCredentialRequired):
-			errCode = bkerrs.ErrCodeInvalidRequest
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, errCode, "start and schedule build"))
+		bkerrs.AbortWithErr(c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "start and schedule build"), createBuildRules)
 		return
 	}
 
@@ -351,6 +341,22 @@ func (h *Handler) CreateBuild(c *gin.Context) {
 		Data: new(buildserializer.BuildRecordOutputObj).FromModel(*buildRecord),
 	})
 }
+
+// createBuildRules 把构建启动失败中的参数问题映射成接口错误
+// StartAndScheduleBuild 内部会跑构建前置校验，镜像引用填错或缺凭证属参数问题，
+// 与保存构建配置时的错误码保持一致；其余失败仍按内部错误上报
+var createBuildRules = bkerrs.Rules(
+	func(err error) *bkerrs.Error {
+		if !build.IsImageReferenceInvalid(err) {
+			return nil
+		}
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid build image configuration"))
+	},
+	bkerrs.WhenIs(build.ErrWorkspaceImageCredentialMissing, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("invalid build image configuration")),
+	bkerrs.WhenIs(revision.ErrRequired, bkerrs.ErrCodeInvalidRequest, i18n.Msg("code revision is required")),
+	coderepoapierrs.RepositoryCredentialRequired,
+)
 
 // GetRecommendedImageTag 获取应用推荐的镜像 Tag。
 //
@@ -386,7 +392,9 @@ func (h *Handler) GetRecommendedImageTag(c *gin.Context) {
 
 	cfg, err := h.buildConfigs().Get(ctx, imagebuild.ByApp(app.ID))
 	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, bkerrs.ErrCodeNotFound, "get app %s build config", app.ID))
+		bkerrs.AbortWithErr(c, pkgerrors.Wrapf(err, "get build config of app %s", app.ID), bkerrs.WhenIs(
+			imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound, i18n.Msg("build configuration not found"),
+		))
 		return
 	}
 
@@ -395,18 +403,13 @@ func (h *Handler) GetRecommendedImageTag(c *gin.Context) {
 	case imagebuild.VersionTypeSemver:
 		repoInfo, repoErr := imagebuild.ResolveImageRepoInfo(ctx, h.registry.DB, cfg, app.WorkspaceID, app.Name)
 		if repoErr != nil {
-			bkerrs.AbortWithErr(
-				c,
-				bkerrs.Wrapf(repoErr, bkerrs.ErrCodeInternalServerError, "resolve image repo info for app %s", app.ID),
-			)
+			bkerrs.AbortInternal(c, pkgerrors.Wrapf(repoErr, "resolve image repo info for app %s", app.ID))
 			return
 		}
 		client := registry.New(repoInfo.Username, repoInfo.Password, true)
 		tags, listErr := client.ListAllTags(ctx, repoInfo.RepoName)
 		if listErr != nil {
-			bkerrs.AbortWithErr(
-				c, bkerrs.Wrapf(listErr, bkerrs.ErrCodeInternalServerError, "list tags for %s", repoInfo.RepoName),
-			)
+			bkerrs.AbortInternal(c, pkgerrors.Wrapf(listErr, "list tags for %s", repoInfo.RepoName))
 			return
 		}
 		imageTag = imagebuild.GenerateRecommendedSemverImageTag(tags)

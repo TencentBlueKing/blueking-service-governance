@@ -26,6 +26,7 @@ type WorkspaceHandler interface {
 	ListWorkspaces(c *gin.Context)
 	ListWorkspacesOverview(c *gin.Context)
 	GetWorkspace(c *gin.Context)
+	GetWorkspaceImageRegistryCredential(c *gin.Context)
 	GetUserStatistics(c *gin.Context)
 	ListWorkspaceRoleMemberGroups(c *gin.Context)
 	// 创建与更新
@@ -51,6 +52,7 @@ func Register(rg *gin.RouterGroup, h WorkspaceHandler) {
 	rg.GET("/workspaces", h.ListWorkspaces)
 	rg.GET("/workspaces-overview", h.ListWorkspacesOverview)
 	rg.GET("/workspaces/:workspaceID", h.GetWorkspace)
+	rg.GET("/workspaces/:workspaceID/image-registry/credential", h.GetWorkspaceImageRegistryCredential)
 	rg.GET("/workspaces/:workspaceID/role-member-groups", h.ListWorkspaceRoleMemberGroups)
 	rg.GET("/user-statistics", h.GetUserStatistics)
 

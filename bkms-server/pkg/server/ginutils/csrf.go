@@ -16,36 +16,28 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package instancelog
+package ginutils
 
 import (
-	"errors"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
-	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 )
 
-// WrapManagerError maps instance log manager errors to bkms API errors.
-func WrapManagerError(err error, appID, envName, instanceID string) error {
-	switch {
-	case errors.Is(err, appmodeldeploy.ErrDeployRecordNotFound):
-		return bkerrs.Wrapf(
-			err,
-			bkerrs.ErrCodeNotFound,
-			"deploy record not found for app %s env %s",
-			appID,
-			envName,
-		)
-	case errors.Is(err, ErrInstanceNotFound):
-		return bkerrs.Wrapf(
-			err,
-			bkerrs.ErrCodeNotFound,
-			"instance %s not found in app %s env %s",
-			instanceID,
-			appID,
-			envName,
-		)
-	default:
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "new instance log manager")
+// CrossOriginProtection 拒绝跨站页面借用户 cookie 发起的写请求（CSRF）。
+// 依据浏览器自动携带的 Sec-Fetch-Site / Origin 判断请求来源，不带这两个头的非浏览器客户端直接放行。
+func CrossOriginProtection() gin.HandlerFunc {
+	cop := http.NewCrossOriginProtection()
+	return func(c *gin.Context) {
+		if err := cop.Check(c.Request); err != nil {
+			bkerrs.AbortWithErr(c, bkerrs.Wrap(
+				err, bkerrs.ErrCodeNoPermission, i18n.Msg("cross-origin write requests are not allowed"),
+			))
+			return
+		}
+		c.Next()
 	}
 }

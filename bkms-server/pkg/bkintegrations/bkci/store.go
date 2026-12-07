@@ -32,7 +32,7 @@ var (
 	// ErrPipelineNotFound 流水线未找到
 	ErrPipelineNotFound = errors.New("pipeline not found")
 	// ErrRepositoryNotFound 代码仓库未找到
-	ErrRepositoryNotFound = errors.New("repository not found")
+	ErrRepositoryNotFound = errors.New("code repository not found")
 	// ErrBuildNodeBindingNotFound 工作空间未关联构建机
 	ErrBuildNodeBindingNotFound = errors.New("build node binding not found")
 )

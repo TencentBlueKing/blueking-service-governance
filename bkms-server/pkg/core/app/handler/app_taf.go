@@ -20,11 +20,11 @@ package handler
 
 import (
 	"context"
-	"errors"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
@@ -72,35 +72,43 @@ func (h *Handler) UpdateAppTafSpec(c *gin.Context) {
 
 	// 新接口创建的 bkmsApp 应用只能通过 startup-config 修改，避免把旧字段写回新应用
 	if app.Type == bkmsapp.AppTypeBKMSApp {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "bkmsApp app must use startup-config"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("bkmsApp apps must use startup configuration"),
+		))
 		return
 	}
 
 	// 检查应用框架
 	if mods.Of(app).Stack.Framework != appruntime.FrameworkTAF {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "only TAF app supports taf spec"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("only TAF apps support TAF configuration"),
+		))
 		return
 	}
 
 	if input.AppModelSpec == nil || input.AppModelSpec.TafSpec == nil {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidRequest, "appModelSpec.tafSpec is required"))
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("appModelSpec.tafSpec is required"),
+		))
 		return
 	}
 
 	// 更新 AppModel 应用配置（复用现有逻辑）
 	if err = h.updateTafApp(ctx, app, input.AppModelSpec); err != nil {
-		code := bkerrs.ErrCodeInternalServerError
-		if errors.Is(err, appcfg.ErrInvalidConfigSpec) {
-			code = bkerrs.ErrCodeInvalidRequest
-		}
-		if errors.Is(err, appcfg.ErrAppConfigFileDefAlreadyExists) {
-			spec := input.AppModelSpec.TafSpec
-			bkerrs.AbortWithErr(c, bkerrs.WrapAppConfigFileMountIdentityConflict(
-				err, app.ID, spec.FileName, spec.FilePath,
-			))
-			return
-		}
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, code, "update taf app"))
+		spec := input.AppModelSpec.TafSpec
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update TAF app"),
+			mountIdentityConflictRule(app.ID, spec.FileName, spec.FilePath),
+			bkerrs.WhenIs(
+				appcfg.ErrInvalidConfigSpec,
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("invalid TAF configuration"),
+			),
+		)
 		return
 	}
 

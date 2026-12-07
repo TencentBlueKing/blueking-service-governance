@@ -370,7 +370,8 @@ func (s *FeatureEnvService) copyEnvVars(ctx context.Context, source, target mode
 			target.ID.Hex(),
 		)
 	}
-	if cleanupErr := store.Of(s.db, model.EnvMeta).DeleteIfExists(cleanupCtx, store.ByID(target.ID)); cleanupErr != nil {
+	if cleanupErr := store.Of(s.db, model.EnvMeta).
+		DeleteIfExists(cleanupCtx, store.ByID(target.ID)); cleanupErr != nil {
 		return errors.Wrapf(
 			cleanupErr,
 			"copy variables failed (%v); delete feature environment %s (id: %s); delete this environment before retrying",
