@@ -80,7 +80,10 @@
             </span>
           </template>
           <template #right>
-            <UserInfo />
+            <div class="flex items-center">
+              <LanguageSwitcher />
+              <UserInfo />
+            </div>
           </template>
         </FlexRow>
       </template>

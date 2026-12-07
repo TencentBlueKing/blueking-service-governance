@@ -67,6 +67,12 @@ export default ({ mode }: { mode: string }) => {
           secure: true,
           headers: { ...devIdentityHeaders },
         },
+        '/i18n': {
+          target: env.BK_API_BASE_URL,
+          changeOrigin: true,
+          secure: true,
+          headers: { ...devIdentityHeaders },
+        },
         '/bkms': {
           target: env.BK_API_BASE_URL,
           changeOrigin: true,

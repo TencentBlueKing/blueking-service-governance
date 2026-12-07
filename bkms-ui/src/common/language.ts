@@ -19,6 +19,8 @@
 /** 蓝鲸语言 cookie 名。取值是 zh-cn / en，缺省按中文处理。 */
 const BLUEKING_LANGUAGE_COOKIE = 'blueking_language';
 
+export type BluekingLanguageTag = 'en' | 'zh-cn';
+
 /**
  * 读取蓝鲸语言 cookie。
  * 未设置、空值或运行环境没有 document 时返回 zh-cn。
@@ -46,6 +48,6 @@ export function resolveLocale(language: string) {
 }
 
 /** 页面 lang 使用蓝鲸 tag，而不是词条文件名。 */
-export function toBluekingLanguageTag(locale: string) {
+export function toBluekingLanguageTag(locale: string): BluekingLanguageTag {
   return locale.trim().toLowerCase().startsWith('en') ? 'en' : 'zh-cn';
 }

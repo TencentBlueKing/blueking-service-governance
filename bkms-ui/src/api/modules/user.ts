@@ -19,12 +19,31 @@
 import Fetch from '~/api/fetch';
 
 import type { IUser } from '~/@types/api';
+import type { BluekingLanguageTag } from '~/common/language';
 
 const fetch = new Fetch({
   prefix: `${import.meta.env.BK_API_PREFIX}`,
 });
 
 const requestCurrentUser = fetch.get<unknown, unknown>('/simple_account/info');
+
+/**
+ * 按联调约定 POST /i18n/setlang/，body 为 application/x-www-form-urlencoded 的 language。
+ * 不走通用 Fetch：它会带上 X-Requested-With 等自定义头，跨域时先发 OPTIONS，而该接口只注册了 POST，预检会得到 405。
+ * 服务端把归一化后的语言写进 blueking_language cookie。失败时抛出带后端 message 的 Error。
+ */
+export async function setSiteLanguage(language: BluekingLanguageTag) {
+  const response = await globalThis.fetch(`${import.meta.env.BK_API_PREFIX}/i18n/setlang/`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ language }),
+  });
+  if (response.ok) return;
+  const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+  const message = typeof body?.message === 'string' ? body.message.trim() : '';
+  throw new Error(message);
+}
 
 /** 响应体没有 data 包裹，固定取完整 body。 */
 export function getUser() {

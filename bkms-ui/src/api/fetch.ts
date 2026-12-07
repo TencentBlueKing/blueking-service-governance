@@ -330,13 +330,7 @@ export default class ConsoleFetch {
       body = formData;
 
       // multipart boundary 必须由浏览器生成，不能沿用默认的 application/json。
-      const headers = new Headers(fetchConfig.headers as HeadersInit);
-      headers.delete('Content-Type');
-      const multipartHeaders: Record<string, string> = {};
-      headers.forEach((value, key) => {
-        multipartHeaders[key] = value;
-      });
-      fetchConfig.headers = multipartHeaders;
+      fetchConfig.headers = headersWithoutContentType(fetchConfig.headers);
     } else {
       body = isObject(params) ? JSON.stringify(parseData.params || {}) : (params as BodyInit | null | undefined);
     }
@@ -367,6 +361,20 @@ function appendFormDataValue(formData: FormData, key: string, value: unknown) {
     return;
   }
   formData.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+}
+
+function headersToRecord(headers: Headers) {
+  const record: Record<string, string> = {};
+  headers.forEach((value, key) => {
+    record[key] = value;
+  });
+  return record;
+}
+
+function headersWithoutContentType(headersInit: HeadersInit | undefined) {
+  const headers = new Headers(headersInit);
+  headers.delete('Content-Type');
+  return headersToRecord(headers);
 }
 
 function resolveLoginURL(res: ResponseData) {
