@@ -158,6 +158,7 @@ describe('GoBuildArgs feature flag', () => {
     const store = useFrontendFeaturesStore();
     const defaults = {
       enableGoProxyBuildArgsTips: false,
+      enableLinkedSystemResStateChange: false,
       polarisWorkspaceAccessPoint: false,
       enableWorkspaceClusterToken: false,
       enableMultiTenantMode: false,

@@ -200,7 +200,7 @@
               field="state"
               :label="$t('状态')"
               show-overflow="tooltip"
-              width="150"
+              :width="frontendFeaturesStore.enableLinkedSystemResStateChange ? 220 : 150"
             >
               <template #default="{ row }: { row: WorkspaceInfoOutputObj }">
                 <span
@@ -216,6 +216,31 @@
                   />
                   {{ $t('初始化中') }}
                 </span>
+                <div
+                  v-else-if="frontendFeaturesStore.enableLinkedSystemResStateChange"
+                  class="flex items-center"
+                >
+                  <Switcher
+                    :before-change="() => handleChangeStatus(row)"
+                    theme="primary"
+                    :value="row?.state === spaceStore.spaceState.Ready"
+                  />
+                  <span
+                    class="ml-[10px] cursor-pointer"
+                    @click="handleChangeStatus(row)"
+                  >
+                    {{ row?.state === spaceStore.spaceState.Ready ? $t('启用中') : $t('已停用') }}
+                  </span>
+                  <Button
+                    v-if="showStopLinkedProjects(row)"
+                    class="ml-[12px]"
+                    text
+                    theme="primary"
+                    @click="handleStopLinkedProjects(row)"
+                  >
+                    {{ $t('停用关联项目') }}
+                  </Button>
+                </div>
                 <div
                   v-else
                   class="flex"
@@ -233,7 +258,7 @@
                     "
                     trigger="click"
                     width="280"
-                    @confirm="() => handleChangeStatus(row)"
+                    @confirm="() => handleChangeStatusLegacy(row)"
                   >
                     <Switcher
                       :disabled="false"
@@ -288,6 +313,13 @@
       v-model:is-show="isShowCreateSpace"
       @confirm="getWorkspaceList"
     />
+    <WorkspaceStateDialog
+      v-if="frontendFeaturesStore.enableLinkedSystemResStateChange"
+      v-model:is-show="isShowStateDialog"
+      :mode="stateDialogMode"
+      :workspace="stateDialogWorkspace"
+      @done="getWorkspaceList"
+    />
   </div>
 </template>
 <script setup lang="ts">
@@ -301,6 +333,11 @@
   import { WorkspaceService } from '~/api/modules/v1';
   import { filterTimeFormat } from '~/common/util';
   import Layout from '~/components/skeleton/skeleton-layout';
+  import {
+    hasStoppableLinkedSystemResource,
+    mapWithConcurrency,
+  } from '~/components/workspace-state-dialog/linked-system';
+  import WorkspaceStateDialog from '~/components/workspace-state-dialog/workspace-state-dialog.vue';
   import { useLanguage } from '~/composables/use-language';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
@@ -435,6 +472,10 @@
       clearErrorType();
       // 根据当前 tab 状态设置分页总数
       pagination.value.count = curPageData.value.length;
+      // 补停标记后台刷新，不阻塞列表渲染
+      if (frontendFeaturesStore.enableLinkedSystemResStateChange) {
+        void refreshLinkedProjectFlags();
+      }
     } catch (err) {
       console.error(err);
       setTypeToError();
@@ -465,8 +506,18 @@
     });
   }
 
-  // 改变空间状态
-  async function handleChangeStatus(row: WorkspaceInfoOutputObj) {
+  // 改变空间状态（新版：关联资源弹窗；旧版：PopConfirm 后直接调启停接口）
+  const isShowStateDialog = ref(false);
+  const stateDialogWorkspace = ref<WorkspaceInfoOutputObj>();
+  const stateDialogMode = ref<'state' | 'stopLinked'>('state');
+  // 状态由弹窗提交后刷新列表决定，开关本身不切换
+  function handleChangeStatus(row: WorkspaceInfoOutputObj) {
+    stateDialogWorkspace.value = { ...row };
+    stateDialogMode.value = 'state';
+    isShowStateDialog.value = true;
+    return false;
+  }
+  async function handleChangeStatusLegacy(row: WorkspaceInfoOutputObj) {
     try {
       const currentState = row.state;
       const targetState =
@@ -485,6 +536,69 @@
     searchValue.value = [];
     getWorkspaceList();
   }
+  function handleStopLinkedProjects(row: WorkspaceInfoOutputObj) {
+    stateDialogWorkspace.value = { ...row };
+    stateDialogMode.value = 'stopLinked';
+    isShowStateDialog.value = true;
+  }
+
+  // 已停用且确实有关联项目才给出补停入口；没有关联项目时只改空间状态。
+  // 仅查当前可见页、限制并发，且不阻塞列表刷新。
+  const LINKED_FLAG_CONCURRENCY = 5;
+  const spacesWithLinkedProjects = ref<Record<string, boolean>>({});
+  let linkedProjectsRequestId = 0;
+
+  function getVisibleDisabledSpaces() {
+    const { current, limit } = pagination.value;
+    const start = (current - 1) * limit;
+    return curPageData.value
+      .slice(start, start + limit)
+      .filter((item): item is WorkspaceInfoOutputObj & { id: string } => {
+        return !!item.id && item.state === spaceStore.spaceState.Disabled;
+      });
+  }
+
+  async function refreshLinkedProjectFlags() {
+    // 入口只针对仍处于 Ready 且支持补停的 bkci/bkmonitor 资源；列表阶段不判断平台管理权限。
+    // 请求序号用于丢弃搜索或翻页期间返回的过期结果。
+    const requestId = ++linkedProjectsRequestId;
+    const disabledSpaces = getVisibleDisabledSpaces();
+    const next: Record<string, boolean> = { ...spacesWithLinkedProjects.value };
+    await mapWithConcurrency(disabledSpaces, LINKED_FLAG_CONCURRENCY, async space => {
+      const id = space.id;
+      try {
+        const resources = await WorkspaceService.listWorkspaceLinkedSystemRes(
+          { workspaceID: id },
+          { interceptorErr: false },
+        );
+        next[id] = hasStoppableLinkedSystemResource(resources);
+      } catch (error) {
+        console.error(error);
+        // 查不到时保留入口，弹窗里可以重试
+        next[id] = true;
+      }
+    });
+    if (requestId !== linkedProjectsRequestId) return;
+    spacesWithLinkedProjects.value = next;
+  }
+
+  function showStopLinkedProjects(row: WorkspaceInfoOutputObj) {
+    return row.state === spaceStore.spaceState.Disabled && !!row.id && !!spacesWithLinkedProjects.value[row.id];
+  }
+
+  watch(
+    [
+      () => pagination.value.current,
+      () => pagination.value.limit,
+      () => spaceStore.statusTab,
+      () => frontendFeaturesStore.enableLinkedSystemResStateChange,
+    ],
+    () => {
+      if (frontendFeaturesStore.enableLinkedSystemResStateChange) {
+        void refreshLinkedProjectFlags();
+      }
+    },
+  );
 
   // 空间数据统计
   const staticData = ref<UserStatisticsOutputObj>({

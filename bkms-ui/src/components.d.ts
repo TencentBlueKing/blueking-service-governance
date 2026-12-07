@@ -107,5 +107,7 @@ declare module 'vue' {
     UserInfo: typeof import('./components/user-info.vue')['default']
     UserSelector: typeof import('./components/user-selector.vue')['default']
     ViewDefaultEnvVars: typeof import('./components/view-default-env-vars/index.vue')['default']
+    WorkspaceLinkedSystemResult: typeof import('./components/workspace-state-dialog/workspace-linked-system-result.vue')['default']
+    WorkspaceStateDialog: typeof import('./components/workspace-state-dialog/workspace-state-dialog.vue')['default']
   }
 }

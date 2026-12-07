@@ -42,6 +42,8 @@ export const useFrontendFeaturesStore = defineStore('frontend-features', () => {
 
   // 默认关闭，仅在接口显式返回 enableGoProxyBuildArgsTips: true 时开启
   const enableGoProxyBuildArgsTips = computed(() => Boolean(features.value?.enableGoProxyBuildArgsTips));
+  // 默认关闭；字段存在且为 true 时才启用空间启停同步关联资源的新交互
+  const enableLinkedSystemResStateChange = computed(() => Boolean(features.value?.enableLinkedSystemResStateChange));
 
   function apply(features?: FrontendFeaturesOutput) {
     polarisWorkspaceAccessPoint.value = !!features?.polarisWorkspaceAccessPoint;
@@ -82,6 +84,7 @@ export const useFrontendFeaturesStore = defineStore('frontend-features', () => {
   return {
     features,
     enableGoProxyBuildArgsTips,
+    enableLinkedSystemResStateChange,
     getFrontendFeatures,
     polarisWorkspaceAccessPoint,
     enableWorkspaceClusterToken,
