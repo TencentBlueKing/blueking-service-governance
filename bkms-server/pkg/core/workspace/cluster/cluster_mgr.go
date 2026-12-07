@@ -81,8 +81,7 @@ func (m *WorkspaceClusterMgr) List(ctx context.Context, tokenID string) (*Worksp
 			tokenResult.Tokens,
 			func(t ClusterToken) (string, ClusterToken) { return t.ID.Hex(), t },
 		),
-		EnvCounts: envCountsOf(envs),
-		Envs:      envs,
+		Envs: envs,
 	}, nil
 }
 
@@ -169,7 +168,6 @@ func (m *WorkspaceClusterMgr) Register(
 		Clusters:     lo.FromSlicePtr(docs),
 		Token:        token,
 		TokenCreated: tokenCreated,
-		EnvCounts:    envCountsOf(envs),
 		Envs:         envs,
 	}, nil
 }
@@ -219,14 +217,13 @@ func (m *WorkspaceClusterMgr) Remove(ctx context.Context, clusterID string) (*Wo
 	if err != nil {
 		return nil, errors.Wrapf(err, "get workspace cluster %s in workspace %s", clusterID, m.workspaceID)
 	}
-	envs, err := m.envs.List(ctx, m.envsOnCluster(clusterID),
-		store.Asc("createdAt"), store.SelectFields("name", "displayName"))
+	envs, err := m.ListEnvs(ctx, clusterID)
 	if err != nil {
-		return nil, errors.Wrapf(err, "list envs on cluster %s in workspace %s", clusterID, m.workspaceID)
+		return nil, err
 	}
 	if len(envs) > 0 {
 		return nil, &ClusterInUseError{
-			Envs: lo.Map(envs, func(e envmodel.Environment, _ int) EnvRef {
+			Envs: lo.Map(envs, func(e ClusterEnv, _ int) EnvRef {
 				return EnvRef{Name: e.Name, DisplayName: e.DisplayName}
 			}),
 		}
@@ -300,18 +297,6 @@ func (m *WorkspaceClusterMgr) envsByCluster(ctx context.Context, opts ...store.O
 		})
 	}
 	return grouped, nil
-}
-
-func envCountsOf(envs map[string][]ClusterEnv) map[string]int {
-	counts := make(map[string]int, len(envs))
-	for clusterID, list := range envs {
-		counts[clusterID] = len(list)
-	}
-	return counts
-}
-
-func (m *WorkspaceClusterMgr) envsOnCluster(clusterID string) store.Opt {
-	return store.Combine(envmodel.InWorkspace(m.workspaceID), store.Where("cluster.clusterID", clusterID))
 }
 
 // deleteClusters 删除本次写入的空间集群，失败只记录日志

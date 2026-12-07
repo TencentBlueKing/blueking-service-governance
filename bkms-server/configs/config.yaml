@@ -21,6 +21,9 @@ account:
   # 配置后 usertoken 令牌相关功能改用 SSM；未配置时仍使用 authBaseURL。
   # 注意：切换后之前签发的 access token / refresh token 全部失效，CLI 等调用方需重新获取
   # ssmBaseURL: http://bkssm.example.com
+  # CookieDomain 是蓝鲸根域名（不带前导点），语言偏好 cookie 写在该域下与其他蓝鲸平台共享，
+  # 必须是 bkms 访问域名本身或其父域；不配置时只写在当前访问域名下
+  # cookieDomain: example.com
 # 蓝鲸平台地址配置
 bkPlatUrls:
   # 蓝鲸网关 API 地址模板

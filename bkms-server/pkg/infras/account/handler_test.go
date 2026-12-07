@@ -37,13 +37,16 @@ import (
 )
 
 var _ = Describe("SetLanguage", func() {
+	var handlerCfg Config
+
 	BeforeEach(func() {
 		gin.SetMode(gin.TestMode)
+		handlerCfg = Config{}
 	})
 
 	request := func(language string) *httptest.ResponseRecorder {
 		router := gin.New()
-		Register(router.Group(""), NewHandler(Config{}, nil), nil)
+		Register(router.Group(""), NewHandler(handlerCfg, nil), nil)
 
 		body := strings.NewReader(url.Values{"language": {language}}.Encode())
 		req := httptest.NewRequest(http.MethodPost, "/i18n/setlang/", body)
@@ -63,7 +66,17 @@ var _ = Describe("SetLanguage", func() {
 		Expect(cookies[0].Name).To(Equal(i18n.LangCookieName))
 		Expect(cookies[0].Value).To(Equal("zh-cn"))
 		Expect(cookies[0].Path).To(Equal("/"))
+		Expect(cookies[0].Domain).To(BeEmpty())
 		Expect(cookies[0].HttpOnly).To(BeFalse())
+	})
+
+	It("writes the cookie on the configured domain", func() {
+		handlerCfg.CookieDomain = "bk.example.com"
+
+		rec := request("en")
+
+		Expect(rec.Code).To(Equal(http.StatusOK))
+		Expect(rec.Header().Get("Set-Cookie")).To(ContainSubstring("Domain=bk.example.com"))
 	})
 
 	It("accepts english locale aliases", func() {
@@ -74,13 +87,25 @@ var _ = Describe("SetLanguage", func() {
 		Expect(rec.Result().Cookies()).To(ContainElement(HaveField("Value", "en")))
 	})
 
-	It("rejects unsupported languages", func() {
-		rec := request("fr")
+	It("accepts chinese without a region", func() {
+		rec := request("zh")
 
-		Expect(rec.Code).To(Equal(http.StatusBadRequest))
-		Expect(rec.Body.String()).To(MatchJSON(`{"code":"1000","message":"unsupported language"}`))
-		Expect(rec.Result().Cookies()).To(BeEmpty())
+		Expect(rec.Code).To(Equal(http.StatusOK))
+		Expect(rec.Body.String()).To(MatchJSON(`{"language":"zh-cn"}`))
+		Expect(rec.Result().Cookies()).To(ContainElement(HaveField("Value", "zh-cn")))
 	})
+
+	DescribeTable("rejects missing or unsupported languages",
+		func(language string) {
+			rec := request(language)
+
+			Expect(rec.Code).To(Equal(http.StatusBadRequest))
+			Expect(rec.Body.String()).To(MatchJSON(`{"code":"1000","message":"unsupported language"}`))
+			Expect(rec.Result().Cookies()).To(BeEmpty())
+		},
+		Entry("unsupported", "fr"),
+		Entry("empty", ""),
+	)
 })
 
 var _ = Describe("GetCurrentUser", func() {

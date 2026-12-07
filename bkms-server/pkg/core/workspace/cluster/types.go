@@ -53,9 +53,7 @@ type WorkspaceClusterListResult struct {
 	Clusters []WorkspaceCluster
 	// Tokens Token ID 到 Token 的映射
 	Tokens map[string]ClusterToken
-	// EnvCounts 集群 ID 到使用它的环境数量（含特性环境）的映射，与 Envs 中对应列表的长度一致
-	EnvCounts map[string]int
-	// Envs 集群 ID 到使用它的环境（含特性环境）的映射，按环境创建时间排序
+	// Envs 集群 ID 到使用它的环境（含特性环境）的映射，按环境创建时间排序；没有环境的集群不在其中
 	Envs map[string][]ClusterEnv
 }
 
@@ -74,10 +72,8 @@ type RegisterResult struct {
 	Token *ClusterToken
 	// TokenCreated Token 是否为本次接入新建的
 	TokenCreated bool
-	// EnvCounts 集群 ID 到使用它的环境数量（含特性环境）的映射，与 Envs 中对应列表的长度一致。
+	// Envs 集群 ID 到使用它的环境（含特性环境）的映射，按环境创建时间排序；没有环境的集群不在其中。
 	// 开关打开前环境可以建在未接入的集群上，所以新接入的集群也可能已有环境
-	EnvCounts map[string]int
-	// Envs 集群 ID 到使用它的环境（含特性环境）的映射，按环境创建时间排序
 	Envs map[string][]ClusterEnv
 }
 

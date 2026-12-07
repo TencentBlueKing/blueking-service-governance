@@ -21,6 +21,7 @@ package cluster_test
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/TencentBlueKing/gopkg/stringx"
 	"github.com/bytedance/mockey"
@@ -35,6 +36,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
+	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
@@ -481,8 +483,14 @@ var _ = Describe("Workspace cluster", func() {
 				},
 			})
 		}
+		// 连续创建的环境 createdAt 只有毫秒精度，可能相同，排序用例需要显式设置
+		setEnvCreatedAt := func(env *envmodel.Environment, createdAt time.Time) {
+			_, err := testutil.NewDB(GinkgoT()).Collection(envmodel.EnvMeta.Collection).
+				UpdateOne(ctx, bson.M{"_id": env.ID}, bson.M{"$set": bson.M{"createdAt": createdAt}})
+			Expect(err).NotTo(HaveOccurred())
+		}
 
-		It("should count envs on each registered cluster", func() {
+		It("should list envs on each registered cluster", func() {
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001", "BCS-K8S-00002")
 			first := createEnvOn("BCS-K8S-00001")
 			second := createEnvOn("BCS-K8S-00001")
@@ -491,8 +499,6 @@ var _ = Describe("Workspace cluster", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Clusters).To(HaveLen(2))
-			Expect(result.EnvCounts).To(HaveKeyWithValue("BCS-K8S-00001", 2))
-			Expect(result.EnvCounts).NotTo(HaveKey("BCS-K8S-00002"))
 			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
 				{ID: first.ID.Hex(), Name: first.Name, DisplayName: first.DisplayName},
 				{ID: second.ID.Hex(), Name: second.Name, DisplayName: second.DisplayName},
@@ -501,15 +507,14 @@ var _ = Describe("Workspace cluster", func() {
 			Expect(result.Tokens).To(HaveLen(1))
 		})
 
-		It("should count envs created before the cluster was registered", func() {
+		It("should list envs created before the cluster was registered", func() {
 			env := createEnvOn("BCS-K8S-00001")
 			createEnvOn("BCS-K8S-00003")
 
 			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001", "BCS-K8S-00002")
 
-			Expect(result.EnvCounts).To(Equal(map[string]int{"BCS-K8S-00001": 1}))
-			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
-				{ID: env.ID.Hex(), Name: env.Name, DisplayName: env.DisplayName},
+			Expect(result.Envs).To(Equal(map[string][]cluster.ClusterEnv{
+				"BCS-K8S-00001": {{ID: env.ID.Hex(), Name: env.Name, DisplayName: env.DisplayName}},
 			}))
 		})
 
@@ -522,7 +527,6 @@ var _ = Describe("Workspace cluster", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Clusters).To(ConsistOf(HaveField("ClusterID", "BCS-K8S-00001")))
-			Expect(result.EnvCounts).To(HaveKeyWithValue("BCS-K8S-00001", 1))
 			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
 				{ID: env.ID.Hex(), Name: env.Name, DisplayName: env.DisplayName},
 			}))
@@ -531,6 +535,55 @@ var _ = Describe("Workspace cluster", func() {
 			result, err = clusterMgr.List(ctx, upperID)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Clusters).To(ConsistOf(HaveField("ClusterID", "BCS-K8S-00001")))
+		})
+
+		It("should include feature envs and order envs by creation time", func() {
+			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
+			source := createEnvOn("BCS-K8S-00001")
+			feature := dbfactory.FeatEnv(ctx, envSvc,
+				&bkmsapp.Application{ID: "app-" + stringx.Random(6), WorkspaceID: workspaceID}, source)
+			other := createEnvOn("BCS-K8S-00001")
+			base := time.Now().Add(-time.Hour)
+			setEnvCreatedAt(source, base.Add(2*time.Minute))
+			setEnvCreatedAt(feature, base)
+			setEnvCreatedAt(other, base.Add(time.Minute))
+
+			result, err := clusterMgr.List(ctx, "")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
+				{ID: feature.ID.Hex(), Name: feature.Name, DisplayName: feature.DisplayName},
+				{ID: other.ID.Hex(), Name: other.Name, DisplayName: other.DisplayName},
+				{ID: source.ID.Hex(), Name: source.Name, DisplayName: source.DisplayName},
+			}))
+		})
+
+		It("should list envs of only the given cluster in the workspace", func() {
+			env := createEnvOn("BCS-K8S-00001")
+			createEnvOn("BCS-K8S-00002")
+			dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
+				WorkspaceID: "ws-" + stringx.Random(8),
+				Cluster: &envmodel.BizCluster{
+					ProjectCode: "proj", ClusterID: "BCS-K8S-00001", Namespace: "ns-" + stringx.Random(6),
+				},
+			})
+
+			envs, err := clusterMgr.ListEnvs(ctx, "BCS-K8S-00001")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(envs).To(Equal([]cluster.ClusterEnv{
+				{ID: env.ID.Hex(), Name: env.Name, DisplayName: env.DisplayName},
+			}))
+		})
+
+		It("should return an empty list when no env uses the cluster", func() {
+			createEnvOn("BCS-K8S-00001")
+
+			envs, err := clusterMgr.ListEnvs(ctx, "BCS-K8S-00003")
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(envs).NotTo(BeNil())
+			Expect(envs).To(BeEmpty())
 		})
 
 		It("should reject removing a cluster used by envs", func() {

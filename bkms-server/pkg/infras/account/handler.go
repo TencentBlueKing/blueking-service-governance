@@ -55,6 +55,8 @@ type Config struct {
 	PublicPathPrefix string
 	// BkUserURL 是用户管理页面根地址，用于拼接个人中心地址
 	BkUserURL string
+	// CookieDomain 是语言偏好 cookie 写入的域，为空时只写在当前访问域名下
+	CookieDomain string
 }
 
 // APIHandler implements the account Gin APIs.
@@ -219,6 +221,7 @@ func (h *APIHandler) SetLanguage(c *gin.Context) {
 		Name:     i18n.LangCookieName,
 		Value:    string(lang),
 		Path:     "/",
+		Domain:   h.cfg.CookieDomain,
 		MaxAge:   langCookieMaxAge,
 		SameSite: http.SameSiteLaxMode,
 	})
