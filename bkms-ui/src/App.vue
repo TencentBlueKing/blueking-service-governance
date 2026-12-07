@@ -26,6 +26,7 @@
   >
     <NoticeComponent
       :api-url="bkNoticeApiUrl"
+      :headers-fn="getNoticeRequestHeaders"
       @show-alert-change="handleShowAlertChange"
     />
     <Navigation
@@ -144,6 +145,12 @@
   });
 
   const isNoticeShow = ref(false);
+
+  // 公告网关按租户校验。社区版用户属于 system 等租户时，缺 X-Bk-Tenant-Id 会返回 CROSS_TENANT_FORBIDDEN。
+  function getNoticeRequestHeaders() {
+    const tenantId = userStore.tenantId;
+    return tenantId ? { 'X-Bk-Tenant-Id': tenantId } : undefined;
+  }
 
   // 蓝鲸平台相关配置hook
   const { platformConfig, getPlatformInfo } = usePlatform();
