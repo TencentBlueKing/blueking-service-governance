@@ -46,27 +46,72 @@ func Resolve(
 	// type. Environments without a matching rule need no initial AppSpec.
 	var envSpecs []*appspec.AppSpec
 	for _, env := range environments {
-		spec := &appspec.AppSpec{AppID: appID, EnvName: env.Name}
-		for _, rule := range rules {
-			if lo.Contains(rule.EnvTypes, env.Type) {
-				rule.applyTo(spec)
-			}
-		}
-		if spec.DevMode != nil {
-			// devMode 规则只带 enabled；路径来自能力声明。
-			// applyTo 与规则共享 section 指针，先复制再改路径。
-			if devModeProps.ScriptSet == "" {
-				spec.DevMode = nil
-			} else {
-				devMode := *spec.DevMode
-				devMode.SetPaths(devModeProps.WorkPath, devModeProps.MountPath)
-				spec.DevMode = &devMode
-			}
-		}
-		if spec.HasConfiguredSections() {
+		if spec := resolveEnvSpecForRules(appID, env.Name, rules, env.Type, devModeProps); spec != nil {
 			envSpecs = append(envSpecs, spec)
 		}
 	}
 
 	return &ResolvedAppSpec{Default: defaultSpec, Environments: envSpecs}, nil
+}
+
+// ResolveForEnv resolves the initial environment-level AppSpec for one
+// environment from the workspace's current rules, matching by envType.
+//
+// Returns nil when no rule matches the environment type, meaning the caller
+// has nothing to persist. devModeProps is only evaluated when a devMode rule
+// matches, so callers without dev-mode capability never resolve their tech
+// stack.
+//
+// 涉及集合：workspace_app_spec_rules
+func ResolveForEnv(
+	ctx context.Context,
+	db *mongo.Database,
+	workspaceID, appID, envName, envType string,
+	devModeProps func() devmode.Props,
+) (*appspec.AppSpec, error) {
+	rules, err := store.Of(db, RuleMeta).List(ctx, ByWorkspace(workspaceID))
+	if err != nil {
+		return nil, errors.Wrap(err, "list workspace application defaults")
+	}
+	// devMode 规则只带 enabled；路径来自能力声明，仅在命中时求值。
+	props := devmode.Props{}
+	for _, rule := range rules {
+		if rule.ConfigType == appspec.AppSpecSectionDevMode && lo.Contains(rule.EnvTypes, envType) {
+			props = devModeProps()
+			break
+		}
+	}
+	return resolveEnvSpecForRules(appID, envName, rules, envType, props), nil
+}
+
+// resolveEnvSpecForRules applies the rules matching envType to a new AppSpec
+// and fills in the devMode paths. Returns nil when the environment type
+// matches no rule, meaning no environment-level AppSpec is needed.
+func resolveEnvSpecForRules(
+	appID, envName string,
+	rules []Rule,
+	envType string,
+	devModeProps devmode.Props,
+) *appspec.AppSpec {
+	spec := &appspec.AppSpec{AppID: appID, EnvName: envName}
+	for _, rule := range rules {
+		if lo.Contains(rule.EnvTypes, envType) {
+			rule.applyTo(spec)
+		}
+	}
+	if spec.DevMode != nil {
+		// devMode 规则只带 enabled；路径来自能力声明。
+		// applyTo 与规则共享 section 指针，先复制再改路径。
+		if devModeProps.ScriptSet == "" {
+			spec.DevMode = nil
+		} else {
+			devMode := *spec.DevMode
+			devMode.SetPaths(devModeProps.WorkPath, devModeProps.MountPath)
+			spec.DevMode = &devMode
+		}
+	}
+	if !spec.HasConfiguredSections() {
+		return nil
+	}
+	return spec
 }

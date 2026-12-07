@@ -167,6 +167,120 @@ var _ = Describe("Application default resolution", func() {
 		Expect(*specs[production.Name].Resources.Replicas).To(Equal(int32(2)))
 		Expect(*specs[staging.Name].Resources.Replicas).To(Equal(int32(2)))
 	})
+
+	It("ResolveForEnv applies resources rules for the environment type", func() {
+		Expect(ruleStore.Create(ctx, resourcesRule(workspace.ID, "production"))).To(Succeed())
+
+		spec, err := appdefaults.ResolveForEnv(
+			ctx,
+			db,
+			workspace.ID,
+			"app-resolve-one",
+			"feat-app-1",
+			"production",
+			func() devmode.Props { return trpcProps() },
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(spec).NotTo(BeNil())
+		Expect(spec.AppID).To(Equal("app-resolve-one"))
+		Expect(spec.EnvName).To(Equal("feat-app-1"))
+		Expect(*spec.Resources.Replicas).To(Equal(int32(2)))
+		Expect(*spec.Resources.CPURequests).To(Equal("500m"))
+		Expect(*spec.Resources.CPULimits).To(Equal("1"))
+		Expect(*spec.Resources.MemoryRequests).To(Equal("1Gi"))
+		Expect(*spec.Resources.MemoryLimits).To(Equal("2Gi"))
+	})
+
+	It("ResolveForEnv derives devMode paths without polluting the rule", func() {
+		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "development", true))).To(Succeed())
+
+		spec, err := appdefaults.ResolveForEnv(
+			ctx,
+			db,
+			workspace.ID,
+			"app-resolve-dev-mode",
+			"feat-app-2",
+			"development",
+			func() devmode.Props { return trpcProps() },
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(spec).NotTo(BeNil())
+		Expect(*spec.DevMode.Enabled).To(BeTrue())
+		Expect(*spec.DevMode.WorkPath).To(Equal(devmode.TrpcWorkPath))
+		Expect(*spec.DevMode.MountPath).To(Equal(devmode.TrpcMountPath))
+
+		rules, err := ruleStore.List(ctx, appdefaults.ByWorkspace(workspace.ID))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(rules).To(HaveLen(1))
+		Expect(rules[0].Spec.DevMode.WorkPath).To(BeNil())
+	})
+
+	It("ResolveForEnv drops devMode for stacks without a script set", func() {
+		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "development", true))).To(Succeed())
+
+		spec, err := appdefaults.ResolveForEnv(
+			ctx,
+			db,
+			workspace.ID,
+			"app-resolve-blank",
+			"feat-app-3",
+			"development",
+			func() devmode.Props { return devmode.Props{} },
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(spec).To(BeNil())
+	})
+
+	It("ResolveForEnv returns nil when no rule matches the environment type", func() {
+		Expect(ruleStore.Create(ctx, resourcesRule(workspace.ID, "production"))).To(Succeed())
+
+		spec, err := appdefaults.ResolveForEnv(
+			ctx,
+			db,
+			workspace.ID,
+			"app-resolve-none",
+			"feat-app-4",
+			"test",
+			func() devmode.Props { return trpcProps() },
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(spec).To(BeNil())
+	})
+
+	It("ResolveForEnv returns nil without any rules", func() {
+		spec, err := appdefaults.ResolveForEnv(
+			ctx,
+			db,
+			workspace.ID,
+			"app-resolve-empty",
+			"feat-app-5",
+			"test",
+			func() devmode.Props { return trpcProps() },
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(spec).To(BeNil())
+	})
+
+	It("ResolveForEnv combines independent section rules for the environment type", func() {
+		Expect(ruleStore.Create(ctx, resourcesRule(workspace.ID, "staging"))).To(Succeed())
+		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "staging", true))).To(Succeed())
+
+		spec, err := appdefaults.ResolveForEnv(
+			ctx,
+			db,
+			workspace.ID,
+			"app-resolve-combined",
+			"feat-app-6",
+			"staging",
+			func() devmode.Props { return tafProps() },
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(spec).NotTo(BeNil())
+		Expect(*spec.Resources.Replicas).To(Equal(int32(2)))
+		Expect(*spec.DevMode.Enabled).To(BeTrue())
+		Expect(*spec.DevMode.WorkPath).To(Equal(devmode.TafWorkPath))
+		Expect(*spec.DevMode.MountPath).To(Equal(devmode.TafMountPath))
+	})
 })
 
 func resourcesRule(workspaceID string, envTypes ...string) *appdefaults.Rule {

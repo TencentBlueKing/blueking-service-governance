@@ -78,6 +78,7 @@ type FeatureEnvService struct {
 	db                   *mongo.Database
 	indexCounter         *store.Counter
 	envVarStore          FeatureEnvVarStore
+	appSpecInitializer   FeatureEnvAppSpecInitializer
 	namespaceInitializer FeatureEnvNamespaceInitializer
 	trafficManager       trafficmanager.TrafficManager
 }
@@ -87,6 +88,15 @@ type FeatureEnvVarStore interface {
 	// CopyEnvVars 将来源环境的自定义变量复制到新环境，保留描述与敏感标记。
 	// 复制失败时可能留下部分副本，由调用方执行环境删除 Hook 清理。
 	CopyEnvVars(ctx context.Context, source, target model.Environment) error
+}
+
+// FeatureEnvAppSpecInitializer 负责按工作空间级 AppSpec 规则为新建的特性环境
+// 生成初始环境级 AppSpec。抽象为接口是因为核心环境域不能依赖 workload 层的
+// appdefaults 规则包（appdefaults 反向依赖 env 的类型校验，直接引用会成 import cycle）。
+type FeatureEnvAppSpecInitializer interface {
+	// Initialize 按规则（匹配 env.Type）写入特性环境的初始环境级 AppSpec，
+	// 仅包含规则命中的 section；无规则命中时不写入任何数据。
+	Initialize(ctx context.Context, app *bkmsapp.Application, env *model.Environment) error
 }
 
 // FeatureEnvNamespaceInitializer 负责初始化特性环境使用的 Kubernetes namespace。
@@ -167,12 +177,14 @@ type CreateFeatureEnvInput struct {
 func NewFeatureEnvService(
 	db *mongo.Database,
 	envVarStore FeatureEnvVarStore,
+	appSpecInitializer FeatureEnvAppSpecInitializer,
 	namespaceInitializer FeatureEnvNamespaceInitializer,
 ) *FeatureEnvService {
 	return &FeatureEnvService{
 		db:                   db,
 		indexCounter:         model.NewFeatureEnvCounter(db),
 		envVarStore:          envVarStore,
+		appSpecInitializer:   appSpecInitializer,
 		namespaceInitializer: namespaceInitializer,
 		trafficManager:       trafficmanager.New(),
 	}
@@ -300,6 +312,14 @@ func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvIn
 	}
 	if err != nil {
 		return nil, err
+	}
+
+	// 按工作空间级规则（匹配继承的环境类型）为特性环境生成初始环境级 AppSpec，
+	// 与标准环境在应用创建时物化规则的行为保持一致；无规则命中时不写入。
+	if err = s.appSpecInitializer.Initialize(ctx, input.App, env); err != nil {
+		return nil, s.rollbackCreatedEnv(ctx, *env, errors.Wrapf(
+			err, "initialize app spec for feature environment %s", env.Name,
+		))
 	}
 
 	if input.CopyEnvVars {

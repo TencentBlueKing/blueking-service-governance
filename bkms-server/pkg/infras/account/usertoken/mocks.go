@@ -120,7 +120,7 @@ type MockTokenClient_GetToken_Call struct {
 //   - credentials map[string]string
 //   - envName string
 //   - needNewToken bool
-func (_e *MockTokenClient_Expecter) GetToken(ctx interface{}, username interface{}, credentials interface{}, envName interface{}, needNewToken interface{}) *MockTokenClient_GetToken_Call {
+func (_e *MockTokenClient_Expecter) GetToken(ctx any, username any, credentials any, envName any, needNewToken any) *MockTokenClient_GetToken_Call {
 	return &MockTokenClient_GetToken_Call{Call: _e.mock.On("GetToken", ctx, username, credentials, envName, needNewToken)}
 }
 
@@ -201,7 +201,7 @@ type MockTokenClient_GetUserInfo_Call struct {
 // GetUserInfo is a helper method to define mock.On call
 //   - ctx context.Context
 //   - token string
-func (_e *MockTokenClient_Expecter) GetUserInfo(ctx interface{}, token interface{}) *MockTokenClient_GetUserInfo_Call {
+func (_e *MockTokenClient_Expecter) GetUserInfo(ctx any, token any) *MockTokenClient_GetUserInfo_Call {
 	return &MockTokenClient_GetUserInfo_Call{Call: _e.mock.On("GetUserInfo", ctx, token)}
 }
 
@@ -271,7 +271,7 @@ type MockTokenClient_RefreshToken_Call struct {
 //   - refreshToken string
 //   - envName string
 //   - needNewToken bool
-func (_e *MockTokenClient_Expecter) RefreshToken(ctx interface{}, refreshToken interface{}, envName interface{}, needNewToken interface{}) *MockTokenClient_RefreshToken_Call {
+func (_e *MockTokenClient_Expecter) RefreshToken(ctx any, refreshToken any, envName any, needNewToken any) *MockTokenClient_RefreshToken_Call {
 	return &MockTokenClient_RefreshToken_Call{Call: _e.mock.On("RefreshToken", ctx, refreshToken, envName, needNewToken)}
 }
 

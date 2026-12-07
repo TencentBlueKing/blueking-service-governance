@@ -52,6 +52,7 @@ import (
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appdefaults"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars"
 )
 
@@ -279,6 +280,7 @@ func (h *Handler) CreateFeatureEnv(c *gin.Context) {
 	svc := bkmsenv.NewFeatureEnvService(
 		h.registry.DB,
 		envvars.NewFeatureEnvVarCopier(h.registry.DB),
+		appdefaults.NewFeatureEnvAppSpecInitializer(h.registry.DB),
 		bkmsenv.NewFeatureEnvNamespaceInitializer(),
 	)
 	featureEnv, err := svc.Create(ctx, bkmsenv.CreateFeatureEnvInput{
