@@ -79,25 +79,19 @@ func (h *Handler) CreateScopedEnvVar(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	ws, err := perm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, perm.TypeEdit)
-	if err != nil {
-		bkerrs.AbortWithErr(c, err)
-		return
-	}
-
 	scope, err := envvartypes.ParseScopedEnvVarScope(input.ScopeType, input.ScopeValue)
 	if err != nil {
 		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("invalid scoped env var scope"))
 		return
 	}
-	environment, err := h.validateScopedEnvVarScopeValue(ctx, ws.ID, scope)
+	environment, err := h.validateScopedEnvVarEditPerm(ctx, uriInput.WorkspaceID, scope)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
 	envVar := &envvars.ScopedEnvVar{
-		WorkspaceID: ws.ID,
+		WorkspaceID: uriInput.WorkspaceID,
 		ScopeType:   scope.ScopeType,
 		ScopeValue:  scope.ScopeValue,
 		Key:         input.Key,
@@ -108,7 +102,7 @@ func (h *Handler) CreateScopedEnvVar(c *gin.Context) {
 	if err = h.scopedEnvVars().Create(ctx, envVar); err != nil {
 		if errors.Is(err, envvars.ErrScopedEnvVarKeyConflict) {
 			bkerrs.AbortWithErr(c, bkerrs.WrapScopedEnvVarKeyConflict(
-				err, ws.ID, string(envVar.ScopeType), envVar.ScopeValue, envVar.Key,
+				err, uriInput.WorkspaceID, string(envVar.ScopeType), envVar.ScopeValue, envVar.Key,
 			))
 			return
 		}
@@ -116,13 +110,13 @@ func (h *Handler) CreateScopedEnvVar(c *gin.Context) {
 		return
 	}
 
-	obj, err := h.scopedEnvVars().Get(ctx, envvars.ByID(ws.ID, envVar.ID))
+	obj, err := h.scopedEnvVars().Get(ctx, envvars.ByID(uriInput.WorkspaceID, envVar.ID))
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "get created scoped env var"))
 		return
 	}
 
-	group := audit.OperationGroup{WorkspaceID: ws.ID}
+	group := audit.OperationGroup{WorkspaceID: uriInput.WorkspaceID}
 	if environment != nil {
 		group.EnvName = environment.Name
 		group.AppID = environment.OwnerAppID
@@ -131,7 +125,7 @@ func (h *Handler) CreateScopedEnvVar(c *gin.Context) {
 		ctx,
 		audit.OperationTypeCreate,
 		audit.ResourceTypeWorkspace,
-		ws.ID,
+		uriInput.WorkspaceID,
 		audit.WithAttribute(audit.AttributeScopedEnvVars),
 		audit.WithDataAfter(obj),
 		audit.WithGroup(group),
@@ -167,21 +161,22 @@ func (h *Handler) UpdateScopedEnvVar(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	ws, err := perm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, perm.TypeEdit)
-	if err != nil {
-		bkerrs.AbortWithErr(c, err)
-		return
-	}
-
 	id, err := bson.ObjectIDFromHex(uriInput.ScopedEnvVarID)
 	if err != nil {
 		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid scoped env var ID"))
 		return
 	}
 
-	oldObj, err := h.scopedEnvVars().Get(ctx, envvars.ByID(ws.ID, id))
+	oldObj, err := h.scopedEnvVars().Get(ctx, envvars.ByID(uriInput.WorkspaceID, id))
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "get scoped env var"), scopedEnvVarNotFound(uriInput.ScopedEnvVarID))
+		return
+	}
+	if _, err = h.validateScopedEnvVarEditPerm(ctx, uriInput.WorkspaceID, envvartypes.ScopedEnvVarScope{
+		ScopeType:  oldObj.ScopeType,
+		ScopeValue: oldObj.ScopeValue,
+	}); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -204,10 +199,10 @@ func (h *Handler) UpdateScopedEnvVar(c *gin.Context) {
 		Description: input.Description,
 		IsSensitive: input.IsSensitive,
 	}
-	if err = envvars.UpdateByID(ctx, h.registry.DB, ws.ID, id, updateData); err != nil {
+	if err = envvars.UpdateByID(ctx, h.registry.DB, uriInput.WorkspaceID, id, updateData); err != nil {
 		if errors.Is(err, envvars.ErrScopedEnvVarKeyConflict) {
 			bkerrs.AbortWithErr(c, bkerrs.WrapScopedEnvVarKeyConflict(
-				err, ws.ID, string(oldObj.ScopeType), oldObj.ScopeValue, input.Key,
+				err, uriInput.WorkspaceID, string(oldObj.ScopeType), oldObj.ScopeValue, input.Key,
 			))
 			return
 		}
@@ -219,7 +214,7 @@ func (h *Handler) UpdateScopedEnvVar(c *gin.Context) {
 		return
 	}
 
-	updatedObj, err := h.scopedEnvVars().Get(ctx, envvars.ByID(ws.ID, id))
+	updatedObj, err := h.scopedEnvVars().Get(ctx, envvars.ByID(uriInput.WorkspaceID, id))
 	if err != nil {
 		bkerrs.AbortWithErr(c,
 			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get updated scoped env var"),
@@ -228,13 +223,13 @@ func (h *Handler) UpdateScopedEnvVar(c *gin.Context) {
 		return
 	}
 
-	group := audit.OperationGroup{WorkspaceID: ws.ID}
+	group := audit.OperationGroup{WorkspaceID: uriInput.WorkspaceID}
 	h.setGroupEnvAndApp(ctx, &group, updatedObj)
 	go audit.AddOperationRecordAsync(
 		ctx,
 		audit.OperationTypeUpdate,
 		audit.ResourceTypeWorkspace,
-		ws.ID,
+		uriInput.WorkspaceID,
 		audit.WithAttribute(audit.AttributeScopedEnvVars),
 		audit.WithDataBefore(oldObj),
 		audit.WithDataAfter(updatedObj),
@@ -267,25 +262,26 @@ func (h *Handler) DeleteScopedEnvVar(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	ws, err := perm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, perm.TypeEdit)
-	if err != nil {
-		bkerrs.AbortWithErr(c, err)
-		return
-	}
-
 	id, err := bson.ObjectIDFromHex(uriInput.ScopedEnvVarID)
 	if err != nil {
 		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid scoped env var ID"))
 		return
 	}
 
-	obj, err := h.scopedEnvVars().Get(ctx, envvars.ByID(ws.ID, id))
+	obj, err := h.scopedEnvVars().Get(ctx, envvars.ByID(uriInput.WorkspaceID, id))
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "get scoped env var"), scopedEnvVarNotFound(uriInput.ScopedEnvVarID))
 		return
 	}
+	if _, err = h.validateScopedEnvVarEditPerm(ctx, uriInput.WorkspaceID, envvartypes.ScopedEnvVarScope{
+		ScopeType:  obj.ScopeType,
+		ScopeValue: obj.ScopeValue,
+	}); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 
-	if err = h.scopedEnvVars().Delete(ctx, envvars.ByID(ws.ID, id)); err != nil {
+	if err = h.scopedEnvVars().Delete(ctx, envvars.ByID(uriInput.WorkspaceID, id)); err != nil {
 		bkerrs.AbortWithErr(
 			c,
 			errors.Wrap(err, "delete scoped env var"),
@@ -294,13 +290,13 @@ func (h *Handler) DeleteScopedEnvVar(c *gin.Context) {
 		return
 	}
 
-	group := audit.OperationGroup{WorkspaceID: ws.ID}
+	group := audit.OperationGroup{WorkspaceID: uriInput.WorkspaceID}
 	h.setGroupEnvAndApp(ctx, &group, obj)
 	go audit.AddOperationRecordAsync(
 		ctx,
 		audit.OperationTypeDelete,
 		audit.ResourceTypeWorkspace,
-		ws.ID,
+		uriInput.WorkspaceID,
 		audit.WithAttribute(audit.AttributeScopedEnvVars),
 		audit.WithDataBefore(obj),
 		audit.WithGroup(group),
@@ -434,7 +430,7 @@ func (h *Handler) ListDetailedAppEnvVars(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppInAllEnvs(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -498,7 +494,7 @@ func (h *Handler) ListAppDefinedEnvVars(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppInAllEnvs(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -767,34 +763,21 @@ func (h *Handler) ListEnvAvailableEnvVars(c *gin.Context) {
 	ginutils.OK(c, serializer.ListEnvAvailableEnvVarsOutput{Data: data})
 }
 
-// validateScopedEnvVarScopeValue validates scopeValue and returns the environment for env scope.
-// It is intentionally kept outside go-playground/validator because env scope
-// validation needs registry/database access to ensure the named environment
-// exists in the current workspace.
-func (h *Handler) validateScopedEnvVarScopeValue(
+// validateScopedEnvVarEditPerm checks edit permission by scope:
+// single-env variables require env edit permission, while public variables
+// (workspace / envType) require workspace edit permission.
+func (h *Handler) validateScopedEnvVarEditPerm(
 	ctx context.Context,
 	workspaceID string,
 	scope envvartypes.ScopedEnvVarScope,
 ) (*envmodel.Environment, error) {
-	if scope.ScopeType != envvartypes.ScopeTypeEnv {
-		return nil, nil
+	if scope.ScopeType == envvartypes.ScopeTypeEnv {
+		return perm.ValidateEnvByName(ctx, h.registry, workspaceID, scope.ScopeValue, perm.TypeEdit)
 	}
-
-	// The caller has already checked workspace edit permission, so both standard
-	// and feature environments in this workspace are valid targets.
-	environment, err := store.Of(h.registry.DB, envmodel.EnvMeta).
-		Get(ctx, envmodel.ByName(workspaceID, scope.ScopeValue))
-	if err != nil {
-		if errors.Is(err, envmodel.ErrEnvNotFound) {
-			return nil, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound,
-				i18n.Msg("environment %s not found"),
-				scope.ScopeValue,
-			)
-		}
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get environment by workspace and name")
+	if _, err := perm.ValidateWorkspaceByID(ctx, h.registry, workspaceID, perm.TypeEdit); err != nil {
+		return nil, err
 	}
-	return environment, nil
+	return nil, nil
 }
 
 func (h *Handler) setGroupEnvAndApp(ctx context.Context, group *audit.OperationGroup, envVar *envvars.ScopedEnvVar) {

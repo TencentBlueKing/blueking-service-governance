@@ -33,6 +33,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
+	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 )
 
 // ListBkCIOAuthGitProjects 获取蓝盾授权 Git 项目列表
@@ -57,6 +58,10 @@ func (h *Handler) ListBkCIOAuthGitProjects(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace project"))
@@ -103,6 +108,10 @@ func (h *Handler) GetBkCIOAuthUrl(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace project"))
@@ -148,6 +157,10 @@ func (h *Handler) ListBkCIPipelines(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace project"))
@@ -200,6 +213,10 @@ func (h *Handler) GetBkCIPipeline(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "get bkci project"))
@@ -251,6 +268,10 @@ func (h *Handler) GetBkCIPipelineVariables(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 	project, err := h.bkciProjects().Get(ctx, bkciproject.ByWorkspace(uriInput.WorkspaceID))
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace project"))
@@ -339,8 +360,15 @@ func (h *Handler) listRepositoryRefs(c *gin.Context, kind sourcectl.RefKind) {
 		return
 	}
 
+	ctx := c.Request.Context()
+	// 使用平台级虚拟账号查询蓝盾代码库，必须先确认用户能查看该空间
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
 	refs, err := coderepo.ListRefs(
-		c.Request.Context(), h.registry.DB, uriInput.WorkspaceID,
+		ctx, h.registry.DB, uriInput.WorkspaceID,
 		queryInput.RepositoryID, sourcectl.BkCIRepoIDType(queryInput.RepositoryType),
 		sourcectl.RefsQuery{
 			Kind: kind, Search: queryInput.Search, Page: queryInput.Page, PageSize: queryInput.PageSize,
