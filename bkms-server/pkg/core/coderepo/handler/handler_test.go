@@ -196,4 +196,19 @@ var _ = Describe("CodeRepo Handler", func() {
 			Expect(rec.Code).To(Equal(http.StatusBadRequest))
 		})
 	})
+
+	Describe("ListSourceProviders", func() {
+		It("returns enabled source providers in the configured order", func() {
+			rec := get("/code-repositories/source-providers")
+			Expect(rec.Code).To(Equal(http.StatusOK))
+
+			var resp slz.ListSourceProvidersOutput
+			Expect(json.Unmarshal(rec.Body.Bytes(), &resp)).To(Succeed())
+			bkciGit, bareGit := testutil.BkCIGitSourceProvider(), testutil.BareGitSourceProvider()
+			Expect(resp.Data).To(Equal([]*slz.SourceProviderOutput{
+				{Name: bkciGit.Name, Spec: bkciGit.Spec, DisplayName: bkciGit.Label},
+				{Name: bareGit.Name, Spec: bareGit.Spec, DisplayName: bareGit.Label},
+			}))
+		})
+	})
 })

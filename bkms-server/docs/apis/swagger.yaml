@@ -5710,11 +5710,6 @@ definitions:
           是否允许空间自建北极星接入点并按集群绑定。为 false 时前端隐藏接入点管理、集群绑定、组件安装等入口，
           所有集群都使用平台托管接入点
         type: boolean
-      sourceProviders:
-        description: 已启用的代码源，按配置中的顺序
-        items:
-          $ref: '#/definitions/serializer.SourceProviderOutput'
-        type: array
     type: object
   serializer.FrontendFeaturesResponse:
     properties:
@@ -6407,7 +6402,7 @@ definitions:
         description: Helm Chart 目录
         type: string
       type:
-        description: 代码源名称，取值见前端开关 sourceProviders
+        description: 代码源名称，取值见 code-repositories/source-providers 接口
         maxLength: 32
         type: string
       username:
@@ -7516,6 +7511,13 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/serializer.RuntimeImagesOutputObjs'
+    type: object
+  serializer.ListSourceProvidersOutput:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/serializer.SourceProviderOutput'
+        type: array
     type: object
   serializer.ListTemplatesOutput:
     properties:
@@ -9500,7 +9502,7 @@ definitions:
         maxLength: 64
         type: string
       type:
-        description: 代码源名称，取值见前端开关 sourceProviders
+        description: 代码源名称，取值见 code-repositories/source-providers 接口
         maxLength: 32
         type: string
       username:
@@ -9592,7 +9594,7 @@ definitions:
         maxLength: 64
         type: string
       type:
-        description: 代码源名称，取值见前端开关 sourceProviders
+        description: 代码源名称，取值见 code-repositories/source-providers 接口
         maxLength: 32
         type: string
       username:
@@ -20445,6 +20447,27 @@ paths:
       summary: 获取 BSCP 配置项内容
       tags:
       - bkintegrations-bscp
+  /code-repositories/source-providers:
+    get:
+      description: 返回平台已启用的代码源，按配置中的顺序
+      operationId: ListSourceProviders
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.ListSourceProvidersOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 列出已启用的代码源
+      tags:
+      - code-repositories
   /component-defs:
     get:
       operationId: ListComponentDefs
