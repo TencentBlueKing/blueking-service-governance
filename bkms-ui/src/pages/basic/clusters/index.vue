@@ -256,11 +256,22 @@
             </template>
           </TableColumn>
           <TableColumn
-            field="envCount"
+            field="envs"
             :label="t('在用环境')"
             min-width="90"
           >
-            <template #default="{ row }">{{ row.envCount ? t('{0} 个', [row.envCount]) : '--' }}</template>
+            <template #default="{ row }">
+              <span
+                v-bk-tooltips="{
+                  content: getEnvTooltip(row),
+                  disabled: !getEnvCount(row),
+                  placement: 'top',
+                }"
+                :class="getEnvCount(row) ? 'cursor-default border-b border-dashed border-b-bkms-neutral-3' : undefined"
+              >
+                {{ getEnvLabel(row) }}
+              </span>
+            </template>
           </TableColumn>
           <TableColumn
             field="creator"
@@ -412,17 +423,20 @@
     },
     {
       name: t('在用环境'),
-      id: 'envCount',
+      id: 'envs',
       placeholder: t('在用环境'),
-      field: 'envCount',
+      field: 'envs',
       fuzzy: true,
       handleFilter: (row, values) => {
-        const count = row.envCount ?? 0;
-        const display = count ? t('{0} 个', [count]) : '--';
+        const count = getEnvCount(row);
+        const display = getEnvLabel(row).toLowerCase();
+        const envTexts = (row.envs ?? []).map(env => (env.displayName || env.name || '').toLowerCase());
         const queries = searchQueries(values);
         if (!queries.length) return true;
         return queries.some(query =>
-          /^\d+$/.test(query) ? String(count) === query : display.toLowerCase().includes(query),
+          /^\d+$/.test(query)
+            ? String(count) === query
+            : display.includes(query) || envTexts.some(text => text.includes(query)),
         );
       },
     },
@@ -488,6 +502,22 @@
 
   function getCreatedAt({ row }: { row: WorkspaceClusterOutput }) {
     return Date.parse(row.createdAt!);
+  }
+
+  function getEnvCount(row: WorkspaceClusterOutput) {
+    return row.envs?.length ?? 0;
+  }
+
+  function getEnvLabel(row: WorkspaceClusterOutput) {
+    const count = getEnvCount(row);
+    return count ? t('{0} 个', [count]) : '--';
+  }
+
+  function getEnvTooltip(row: WorkspaceClusterOutput) {
+    return (row.envs ?? [])
+      .map(env => env.displayName || env.name || '')
+      .filter(Boolean)
+      .join('、');
   }
 
   function getRelativeTime(createdAt: string) {

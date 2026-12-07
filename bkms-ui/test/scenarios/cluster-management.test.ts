@@ -84,7 +84,10 @@ const currentToken = { id: 'token-1', isDefault: true, masked: 'bkt-****abcd', c
 const cluster = {
   clusterID: 'BCS-K8S-1',
   clusterName: '在用集群',
-  envCount: 2,
+  envs: [
+    { id: 'env-1', name: 'test', displayName: '测试环境' },
+    { id: 'env-2', name: 'prod', displayName: '生产环境' },
+  ],
   check: { status: 'unchecked' },
   creator: 'tester',
   createdAt: '2026-01-01T00:00:00Z',
