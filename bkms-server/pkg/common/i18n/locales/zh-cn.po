@@ -1994,3 +1994,43 @@ msgstr "CPU 使用率过高"
 #: pkg/observability/bkmonitor/alert/strategy/default_templates.go
 msgid "High memory usage"
 msgstr "内存使用率过高"
+
+#: pkg/core/workspace/handler/role.go
+msgid "built-in roles cannot be modified, clone it as a custom role instead"
+msgstr "内置角色不可修改，请克隆为自定义角色后再编辑"
+
+#: pkg/core/workspace/handler/role.go
+msgid "cannot remove the last workspace admin"
+msgstr "不能移除最后一名工作空间管理员"
+
+#: pkg/core/env/handler/env.go
+msgid "cannot update type of feature environment"
+msgstr "不支持修改特性环境的类型"
+
+#: pkg/core/workspace/handler/role.go
+msgid "invalid role definition"
+msgstr "角色定义不合法"
+
+#: pkg/core/workspace/handler/role.go
+msgid "only workspace admins can manage roles and members"
+msgstr "只有工作空间管理员可以管理角色和成员"
+
+#: pkg/core/workspace/handler/role.go
+msgid "role %s not found"
+msgstr "角色 %s 不存在"
+
+#: pkg/core/workspace/handler/role.go
+msgid "role name %s already exists"
+msgstr "角色名称 %s 已存在"
+
+#: pkg/core/workspace/handler/role.go
+msgid "role name is required"
+msgstr "角色名称不能为空"
+
+#: pkg/bkintegrations/bkiam/role/store.go
+msgid "role not found"
+msgstr "角色不存在"
+
+#: pkg/platmgt/workspace/admin/handler/handler.go
+msgid "workspace role not found"
+msgstr "工作空间角色不存在"
