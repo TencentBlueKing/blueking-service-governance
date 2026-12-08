@@ -202,12 +202,10 @@ func SelectLinkedSystemResToDisable(resources []LinkedSystemRes, systems []BkSys
 	return lo.Filter(resources, func(r LinkedSystemRes, _ int) bool { return lo.Contains(systems, r.System) }), nil
 }
 
-// SelectLinkedSystemResToEnable 选出启用空间时需要一并启用的资源：平台支持启停且未确认处于启用中。
-//
-// 当前用户没有管理权限的已停用资源也会被选出，启用失败后空间保持停用
+// SelectLinkedSystemResToEnable 选出启用空间时需要一并启用的资源：平台支持启停且未确认处于启用中
 func SelectLinkedSystemResToEnable(resources []LinkedSystemRes) []LinkedSystemRes {
 	return lo.Filter(resources, func(r LinkedSystemRes, _ int) bool {
-		return r.BlockedReason != LinkedSystemResUnsupported && r.State != LinkedSystemResReady
+		return r.Operable() && r.State != LinkedSystemResReady
 	})
 }
 

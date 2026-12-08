@@ -160,7 +160,7 @@ var _ = Describe("Linked resources", func() {
 				To(Equal([]BkSystem{BkSystemBKCI, BkSystemBCS}))
 		})
 
-		It("reports missing manage permission", func() {
+		It("does not block bkci by the manage permission of the project detail", func() {
 			mockey.PatchConvey("no manage permission", GinkgoT(), func() {
 				mockey.Mock((*bkci.StubApiClient).GetProject).Return(&bkci.Project{
 					Code: code, Name: "蓝盾项目", Enabled: lo.ToPtr(true),
@@ -168,15 +168,15 @@ var _ = Describe("Linked resources", func() {
 
 				r := resourceOf(BkSystemBKCI)
 
-				Expect(r.BlockedReason).To(Equal(LinkedSystemResNoPermission))
-				Expect(r.Operable()).To(BeFalse())
+				Expect(r.BlockedReason).To(BeEmpty())
+				Expect(r.Operable()).To(BeTrue())
 			})
 		})
 
 		It("keeps bkci state unknown when bkci does not return the enabled state", func() {
 			mockey.PatchConvey("no enabled field", GinkgoT(), func() {
 				mockey.Mock((*bkci.StubApiClient).GetProject).Return(&bkci.Project{
-					Code: code, Name: "蓝盾项目", HasManagePerm: true,
+					Code: code, Name: "蓝盾项目",
 				}, nil).Build()
 
 				r := resourceOf(BkSystemBKCI)

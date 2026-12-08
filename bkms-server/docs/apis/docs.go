@@ -33163,7 +33163,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "blockedReason": {
-                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）",
+                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）",
                     "type": "string"
                 },
                 "id": {

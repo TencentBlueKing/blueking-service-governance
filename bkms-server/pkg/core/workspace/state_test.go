@@ -214,19 +214,16 @@ var _ = Describe("SelectLinkedSystemResToDisable", func() {
 			Expect(err).To(MatchError(ErrLinkedSystemResNotOperable))
 		},
 		Entry("unsupported resource", resources, BkSystemBKMonitor),
-		Entry("resource without manage permission", []LinkedSystemRes{
-			{System: BkSystemBKCI, BlockedReason: LinkedSystemResNoPermission},
-		}, BkSystemBKCI),
 		Entry("system not linked", resources[:1], BkSystemBKMonitor),
 	)
 })
 
 var _ = Describe("SelectLinkedSystemResToEnable", func() {
-	It("selects operable or permission-blocked resources that are not confirmed ready", func() {
+	It("selects operable resources that are not confirmed ready", func() {
 		resources := []LinkedSystemRes{
-			{System: BkSystemBKCI, State: LinkedSystemResDisabled, BlockedReason: LinkedSystemResNoPermission},
+			{System: BkSystemBKCI, State: LinkedSystemResDisabled},
 			{System: BkSystemBKMonitor, State: LinkedSystemResUnknown},
-			{System: BkSystemBCS, State: LinkedSystemResReady, BlockedReason: LinkedSystemResUnsupported},
+			{System: BkSystemBCS, State: LinkedSystemResDisabled, BlockedReason: LinkedSystemResUnsupported},
 		}
 		Expect(SelectLinkedSystemResToEnable(resources)).To(Equal(resources[:2]))
 

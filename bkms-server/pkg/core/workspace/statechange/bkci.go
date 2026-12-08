@@ -55,7 +55,8 @@ func (p bkciProject) get(ctx context.Context) (platformResourceInfo, error) {
 	if err != nil {
 		return platformResourceInfo{}, errors.Wrapf(err, "get bkci project %s", p.code)
 	}
-	return platformResourceInfo{name: proj.Name, enabled: proj.Enabled, noManagePerm: !proj.HasManagePerm}, nil
+	// 蓝盾项目详情接口的 managePermission 尚未启用，不能据此判断管理权限，无权限时由启停接口报错
+	return platformResourceInfo{name: proj.Name, enabled: proj.Enabled}, nil
 }
 
 // updateEnabledState 启用或停用蓝盾项目，蓝盾停用项目时会同时停用同名制品库项目

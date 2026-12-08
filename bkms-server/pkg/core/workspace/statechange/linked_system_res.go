@@ -70,8 +70,6 @@ type LinkedSystemResBlockedReason string
 const (
 	// LinkedSystemResUnsupported 平台不支持 BKMS 启停该资源
 	LinkedSystemResUnsupported LinkedSystemResBlockedReason = "unsupported"
-	// LinkedSystemResNoPermission 当前用户没有该资源的管理权限
-	LinkedSystemResNoPermission LinkedSystemResBlockedReason = "noPermission"
 )
 
 // LinkedSystemResFailureReason 关联资源启停失败的原因分类，前端据此展示处理建议
@@ -142,7 +140,7 @@ type platformResource interface {
 	id() string
 	// blockedReason 平台层面不能由 BKMS 启停的原因，为空表示平台支持
 	blockedReason() LinkedSystemResBlockedReason
-	// get 查询资源在平台侧的名称、启停状态与当前用户的管理权限
+	// get 查询资源在平台侧的名称与启停状态
 	get(ctx context.Context) (platformResourceInfo, error)
 	// updateEnabledState 启用或停用资源
 	updateEnabledState(ctx context.Context, enabled bool) error
@@ -155,8 +153,6 @@ type platformResourceInfo struct {
 	name string
 	// enabled 为 nil 表示平台没有返回启停状态
 	enabled *bool
-	// noManagePerm 当前用户没有资源的管理权限
-	noManagePerm bool
 }
 
 // platformFailure 平台调用失败的归类结果
@@ -210,7 +206,7 @@ func (r LinkedSystemRes) Operable() bool {
 	return r.BlockedReason == ""
 }
 
-// refresh 以 ctx 中的当前用户身份从平台查询资源名称、启停状态与管理权限
+// refresh 以 ctx 中的当前用户身份从平台查询资源名称与启停状态
 func (r *LinkedSystemRes) refresh(ctx context.Context) error {
 	info, err := r.platform.get(ctx)
 	if err != nil {
@@ -219,9 +215,6 @@ func (r *LinkedSystemRes) refresh(ctx context.Context) error {
 	r.Name = cmp.Or(info.name, r.Name)
 	if info.enabled != nil {
 		r.State = lo.Ternary(*info.enabled, LinkedSystemResReady, LinkedSystemResDisabled)
-	}
-	if info.noManagePerm && r.BlockedReason == "" {
-		r.BlockedReason = LinkedSystemResNoPermission
 	}
 	return nil
 }

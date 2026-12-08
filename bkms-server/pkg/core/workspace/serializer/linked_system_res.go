@@ -45,7 +45,7 @@ type LinkedSystemResOutputObj struct {
 	Origin string `json:"origin"`
 	// 平台侧状态，可选值：Ready（启用中）、Disabled（已停用）、Unknown（查询平台失败）
 	State string `json:"state"`
-	// 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）
+	// 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）
 	BlockedReason string `json:"blockedReason"`
 }
 
