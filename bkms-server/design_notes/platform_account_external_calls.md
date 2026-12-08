@@ -156,6 +156,7 @@ platformAccount:
 | 创建镜像仓库凭证 | `core/workspace/dependency.go` `CreateImageCredential` | 创建空间时填写外部镜像仓库；平台管理修改空间镜像仓库 | 本人 | 保持 |
 | 删除镜像仓库凭证 | `platmgt/workspace/imageregistry/manager.go` `deleteCredential` | 平台管理修改空间镜像仓库失败时回滚 | 本人 | 保持：仅平台管理员 |
 | 初始化制品库镜像仓库凭证 | `bkintegrations/bkrepo/manager.go` `initImageRegistryCredentials` | 创建空间 | 本人 | 保持 |
+| 空间关联蓝盾项目查询与启停 | `core/workspace/statechange/bkci.go` `get`、`updateEnabledState` | 停用/启用空间时查看和启停关联的蓝盾项目（同时影响同名制品库项目） | 本人 | 保持：须校验本人在蓝盾具备项目管理权限 |
 | Helm 仓库凭证兜底创建 | `workload/helmcore/credential/credential.go` `EnsureCredential`（本地没有凭证记录时才调用） | 创建空间；创建 Chart 版本；helm-git 应用的部署、部署预览，以及查看 Chart 列表、文件、版本、values | 本人 | 待处理 |
 
 ### 4.2 BSCP
@@ -183,8 +184,8 @@ BKMS 中 BSCP 有两种用法，身份不同：
 | 实例事件 | `workload/instance/handler/event.go` `ListEvents` | 查看实例事件（检查查看应用） | 虚拟账号；集群、命名空间取自部署记录 | 已改 |
 | 拓扑节点事件 | `workload/topology/service.go` `ListNodeEvents` | 查看拓扑节点事件（检查应用环境） | 虚拟账号；项目编码取自环境记录 | 已改 |
 | 部署总览中的集群名称 | `deploy/overview/cluster_names.go` `queryClusterNames` | 查看应用部署总览 | 应用凭证 + 虚拟账号用户名 | 已改；取不到时只是不显示集群名称 |
-| 空间可接入的集群 | `core/workspace/cluster/bcs_clusters.go` `listProjectClusters` | 空间设置中查看可接入的集群、接入集群（分别检查查看、编辑空间） | 应用凭证 + 虚拟账号用户名；项目取自空间记录 | 已改 |
-| 可安装集群插件的集群 | `core/env/clusteraddon/cluster.go` `ListClusters`、`GetCluster` | 空间级集群插件的查看、安装、删除；北极星接入点的集群绑定视图、绑定集群（均先检查空间权限） | 应用凭证 + 虚拟账号用户名；项目取自空间记录，集群须属于该项目 | 已改 |
+| 空间可用集群 | `core/workspace/cluster/bcs_clusters.go` `listProjectClusters` | 空间设置中查看可接入的集群、接入集群；空间级集群插件的查看、安装、删除；北极星接入点的集群绑定视图、绑定集群（均先检查空间权限） | 应用凭证 + 虚拟账号用户名；项目取自空间记录，集群须属于该项目 | 已改 |
+| 空间关联容器项目查询 | `core/workspace/statechange/bcs.go` `get` | 查看空间关联平台资源 | 应用凭证 + 本人用户名 | 保持：与空间关联资源查询一致 |
 | Web 终端 | `workload/instance/handler/webconsole.go` `CreateAppInstanceWebConsole` | 打开实例终端 | 应用凭证 + 本人用户名 | 保持：终端服务只检查应用白名单，用户名仅用于记录 |
 | 授权项目列表 | `bkintegrations/handler/bcs.go` `ListBCSAuthorizedProjects` | 创建空间、创建或编辑环境时选择容器项目 | 应用凭证 + 本人用户名 | 保持：BKMS 侧没有资源检查，必须按本人查 |
 | 项目详情、集群、命名空间列表 | `bkintegrations/handler/bcs.go` `GetBCSProject`、`ListClustersByProject`、`ListNamespacesByCluster` | 前端未调用 | 应用凭证 + 本人用户名 | 保持：同上 |
@@ -200,7 +201,7 @@ BKMS 中 BSCP 有两种用法，身份不同：
 | HCM | `bkintegrations/handler/bkhcm.go`：地域、子网、VPC、可用区列表，申请负载均衡；前端未调用 | 本人 | 保持：纯透传，BKMS 侧没有资源检查 |
 | CMDB | `bkintegrations/handler/bkcc.go` 授权业务列表（创建空间时选择业务）；`bkintegrations/cmdb` 创建空间时查业务；配置管理扩展授权时查业务名（见第 4.2 节） | 本人 | 保持 |
 | 制品库 | `bkintegrations/bkrepo/manager.go` `Initialize`：创建制品库项目和仓库（创建空间） | 应用凭证 + 本人用户名 | 保持 |
-| 监控 | APM 应用列表、创建与绑定（`observability/bkmonitor/apm_service.go`）；仪表盘；实例指标、实例排行；告警组；告警策略同步；告警事件；后台任务：部署成功后同步 APM 服务配置（`server/taskqtask/appmodeldeploypoll`，用部署记录创建人），空间初始化（`server/taskqtask/workspace`，用空间创建人） | 应用凭证 + 用户名 | 保持：不按该用户鉴权 |
+| 监控 | APM 应用列表、创建与绑定（`observability/bkmonitor/apm_service.go`）；仪表盘；实例指标、实例排行；告警组；告警策略同步；告警事件；空间关联监控空间查询与启停（`core/workspace/statechange/bkmonitor.go`）；后台任务：部署成功后同步 APM 服务配置（`server/taskqtask/appmodeldeploypoll`，用部署记录创建人），空间初始化（`server/taskqtask/workspace`，用空间创建人） | 应用凭证 + 用户名 | 保持：不按该用户鉴权 |
 | 只用应用凭证 | kubeinsight（环境的集群健康诊断）；DBM（依赖服务申请 Redis，`server/taskqtask/depsvcredis`）；`txcmdb`（创建空间时查业务）；`tof`（创建蓝盾项目时查组织架构）；用户管理（校验用户所属租户）；权限中心 | 不涉及用户 | 不受影响 |
 | 依赖服务保存的凭证 | 北极星（`extension/depservice/provider/polaris`，用接入时保存的 token） | 不涉及用户 | 不受影响 |
 
