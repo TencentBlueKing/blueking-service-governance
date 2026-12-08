@@ -22,7 +22,7 @@ import "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/c
 
 const kubeInsightDisabledMsg = i18n.Msg("kube-insight is disabled in current environment")
 
-// NewKubeInsightDisabled 当前环境关闭了 KubeInsight（集群诊断）对接（featureIntegrations.disableKubeInsight）
+// NewKubeInsightDisabled 当前环境未启用 KubeInsight（集群诊断）对接（featureIntegrations.enableKubeInsight 为 false）
 func NewKubeInsightDisabled() *Error {
 	return New(ErrCodeNotImplemented, kubeInsightDisabledMsg).SetDetails(
 		NewDetail(

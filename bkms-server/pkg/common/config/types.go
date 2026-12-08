@@ -468,27 +468,28 @@ type TenantConfig struct {
 	EnableMultiTenantMode bool
 }
 
-// FeatureIntegrationsConfig 控制可选平台集成与功能特性开关。
+// FeatureIntegrationsConfig 控制可选平台集成与功能特性开关，零值即默认行为。
 type FeatureIntegrationsConfig struct {
-	// EnableBkLoginUserinfoAuth 控制 bk_token 认证是否通过 bk-login 网关 userinfo 链路完成。
-	EnableBkLoginUserinfoAuth bool
-	// EnableBkUserTenantVerify 控制是否通过 bk-user 校验用户所属租户和状态。
-	EnableBkUserTenantVerify bool
-	// EnableIndependentBkRepo 制品库为独立部署：不接入权限中心，
-	// 接口改用制品库账号的 Basic 认证，而非平台账号认证；制品库成员需在制品库侧自行管理。
-	EnableIndependentBkRepo bool
-	// EnableIndependentBCSProject 控制 BCS 项目是否与蓝盾项目解耦。
-	// 为 true：蓝盾始终新建；新建容器则创建 BCS 项目，绑定已有容器则绑定已有 BCS 项目。
-	// 为 false：新建/绑定都按蓝盾项目处理，BCS ID/Code 复用蓝盾项目。
-	EnableIndependentBCSProject bool
+	// DisableBkLoginUserinfoAuth 关闭 bk-login 网关 userinfo 链路，bk_token 认证改为直连 account.loginURL 校验。
+	DisableBkLoginUserinfoAuth bool
+	// DisableBkUserTenantVerify 关闭通过 bk-user 校验用户所属租户和状态；开启多租户模式时不允许关闭。
+	DisableBkUserTenantVerify bool
+	// DisableIndependentBkRepo 制品库接入权限中心：接口使用平台账号认证，角色授予制品库权限。
+	// 为 false（默认）时制品库视为独立部署：不接入权限中心，接口使用制品库账号的 Basic 认证，
+	// 制品库成员需在制品库侧自行管理。
+	DisableIndependentBkRepo bool
+	// DisableIndependentBCSProject 控制 BCS 项目是否复用蓝盾项目。
+	// 为 false（默认）：蓝盾始终新建；新建容器则创建 BCS 项目，绑定已有容器则绑定已有 BCS 项目。
+	// 为 true：新建/绑定都按蓝盾项目处理，BCS ID/Code 复用蓝盾项目。
+	DisableIndependentBCSProject bool
 	// EnableGoProxyBuildArgsTips 启用 Go 模块代理（GOPROXY）构建参数提示，缺省为 false，显式开启后前端才展示相关提示与快捷添加入口
 	EnableGoProxyBuildArgsTips bool
-	// DisableBSCP 关闭 BSCP（服务配置中心）对接，用于未部署 BSCP 的环境。
-	// 开启后创建工作空间不再绑定 BSCP 项目，BSCP 相关接口直接返回未启用错误。
-	// 关闭期间创建的工作空间没有 BSCP 绑定，重新启用 BSCP 后需逐个执行 bind-bscp-project 命令补绑。
-	DisableBSCP bool
-	// DisableKubeInsight 关闭 KubeInsight（集群诊断）对接，开启后集群诊断相关接口直接返回未启用错误。
-	DisableKubeInsight bool
+	// EnableBSCP 启用 BSCP（服务配置中心）对接，缺省为 false，仅部署了 BSCP 的环境开启。
+	// 未启用时创建工作空间不绑定 BSCP 项目，BSCP 相关接口直接返回未启用错误。
+	// 未启用期间创建的工作空间没有 BSCP 绑定，启用 BSCP 后需逐个执行 bind-bscp-project 命令补绑。
+	EnableBSCP bool
+	// EnableKubeInsight 启用 KubeInsight（集群诊断）对接，缺省为 false，未启用时集群诊断相关接口直接返回未启用错误。
+	EnableKubeInsight bool
 }
 
 // --------------------------- 开发环境专用 ---------------------------

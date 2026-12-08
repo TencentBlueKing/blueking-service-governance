@@ -49,10 +49,10 @@ func NewFrontendFeaturesOutput(cfg *config.Config) *FrontendFeaturesOutput {
 		PolarisWorkspaceAccessPoint: cfg.Polaris.AllowWorkspaceAccessPoints,
 		EnableWorkspaceClusterToken: cfg.BCS.UseWorkspaceClusterTokens(),
 		EnableMultiTenantMode:       cfg.Tenant.EnableMultiTenantMode,
-		EnableIndependentBkRepo:     cfg.FeatureIntegrations.EnableIndependentBkRepo,
+		EnableIndependentBkRepo:     !cfg.FeatureIntegrations.DisableIndependentBkRepo,
 		EnableWeTerm:                cfg.BCS.WeTermEnvID != "",
-		EnableBSCP:                  !cfg.FeatureIntegrations.DisableBSCP,
-		EnableKubeInsight:           !cfg.FeatureIntegrations.DisableKubeInsight,
+		EnableBSCP:                  cfg.FeatureIntegrations.EnableBSCP,
+		EnableKubeInsight:           cfg.FeatureIntegrations.EnableKubeInsight,
 		EnableGoProxyBuildArgsTips:  cfg.FeatureIntegrations.EnableGoProxyBuildArgsTips,
 	}
 }

@@ -187,17 +187,17 @@ func setDefaultConfigValues(vp *viper.Viper) {
 }
 
 func validateBkLoginDependencies(cfg *Config) error {
-	if !cfg.FeatureIntegrations.EnableBkLoginUserinfoAuth || cfg.Account.BackendType != AuthBackendBkToken {
+	if cfg.FeatureIntegrations.DisableBkLoginUserinfoAuth || cfg.Account.BackendType != AuthBackendBkToken {
 		return nil
 	}
 	if cfg.BkPlatUrls.BkApiUrlTmpl == "" {
 		return errors.New(
-			"bkPlatUrls.bkApiUrlTmpl is required when featureIntegrations.enableBkLoginUserinfoAuth is enabled",
+			"bkPlatUrls.bkApiUrlTmpl is required unless featureIntegrations.disableBkLoginUserinfoAuth is true",
 		)
 	}
 	if cfg.BkApp.Code == "" || cfg.BkApp.Secret == "" {
 		return errors.New(
-			"bkApp.code and bkApp.secret are required when featureIntegrations.enableBkLoginUserinfoAuth is enabled",
+			"bkApp.code and bkApp.secret are required unless featureIntegrations.disableBkLoginUserinfoAuth is true",
 		)
 	}
 	return nil
@@ -207,9 +207,9 @@ func validateTenantDependencies(cfg *Config) error {
 	if !cfg.Tenant.EnableMultiTenantMode {
 		return nil
 	}
-	if !cfg.FeatureIntegrations.EnableBkUserTenantVerify {
+	if cfg.FeatureIntegrations.DisableBkUserTenantVerify {
 		return errors.New(
-			"featureIntegrations.enableBkUserTenantVerify is required when tenant.enableMultiTenantMode is enabled",
+			"featureIntegrations.disableBkUserTenantVerify must be false when tenant.enableMultiTenantMode is enabled",
 		)
 	}
 	if cfg.BkPlatUrls.BkApiUrlTmpl == "" {

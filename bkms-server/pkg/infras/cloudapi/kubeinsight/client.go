@@ -50,9 +50,9 @@ type ApiClient struct {
 	define.BkApiClient
 }
 
-// IsDisabled 返回当前环境是否关闭了 KubeInsight（集群诊断）对接
+// IsDisabled 返回当前环境是否未启用 KubeInsight（集群诊断）对接
 func IsDisabled() bool {
-	return config.G != nil && config.G.FeatureIntegrations.DisableKubeInsight
+	return config.G == nil || !config.G.FeatureIntegrations.EnableKubeInsight
 }
 
 // New 创建 KubeInsight API 客户端实例

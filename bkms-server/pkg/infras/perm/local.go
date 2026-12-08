@@ -385,7 +385,7 @@ func (m *LocalManager) CreateWorkspaceScopeBuiltinRoles(
 // bkRepoOptions 生成角色的制品库权限范围；独立部署的制品库未接入权限中心，不授予制品库权限，
 // 制品库成员需在制品库侧自行管理
 func bkRepoOptions(bkRepoProjectID string) *bkiam.BKRepoOptions {
-	if config.G.FeatureIntegrations.EnableIndependentBkRepo {
+	if !config.G.FeatureIntegrations.DisableIndependentBkRepo {
 		return nil
 	}
 	return &bkiam.BKRepoOptions{

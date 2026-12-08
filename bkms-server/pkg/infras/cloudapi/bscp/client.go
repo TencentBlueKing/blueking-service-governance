@@ -67,12 +67,12 @@ type ApiClient struct {
 // ModuleName 错误详情中标识 BSCP 的模块名
 const ModuleName = "bscp"
 
-// ErrDisabled 当前环境关闭了 BSCP 对接（featureIntegrations.disableBSCP）
-var ErrDisabled = errors.New("bscp integration is disabled by featureIntegrations.disableBSCP")
+// ErrDisabled 当前环境未启用 BSCP 对接（featureIntegrations.enableBSCP 为 false）
+var ErrDisabled = errors.New("bscp integration is disabled, set featureIntegrations.enableBSCP to enable it")
 
-// IsDisabled 返回当前环境是否关闭了 BSCP 对接
+// IsDisabled 返回当前环境是否未启用 BSCP 对接
 func IsDisabled() bool {
-	return config.G != nil && config.G.FeatureIntegrations.DisableBSCP
+	return config.G == nil || !config.G.FeatureIntegrations.EnableBSCP
 }
 
 // New 创建 BSCP API 客户端，根据配置返回真实客户端或 stub 客户端

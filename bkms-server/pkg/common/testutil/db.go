@@ -76,7 +76,7 @@ func SetUpGlobalDatabase() error {
 	// 跳过了 validateTenantDependencies（如 bkPlatUrls.bkApiUrlTmpl），单测不调用 bk-user，不需要这些配置
 	if os.Getenv(EnvMultiTenantMode) == "true" {
 		cfg.Tenant.EnableMultiTenantMode = true
-		cfg.FeatureIntegrations.EnableBkUserTenantVerify = true
+		cfg.FeatureIntegrations.DisableBkUserTenantVerify = false
 		log.Info(ctx, "Running tests in multi-tenant mode")
 	}
 

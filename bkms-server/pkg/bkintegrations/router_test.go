@@ -56,6 +56,7 @@ var _ = Describe("Register", func() {
 		gin.SetMode(gin.TestMode)
 		originalCfg = config.G
 		config.G = &config.Config{}
+		config.G.FeatureIntegrations.EnableBSCP = true
 
 		router = gin.New()
 		router.Use(bkerrs.ErrorHandler())
@@ -79,7 +80,7 @@ var _ = Describe("Register", func() {
 	})
 
 	It("should reject bscp routes with BSCP_DISABLED when bscp is disabled", func() {
-		config.G.FeatureIntegrations.DisableBSCP = true
+		config.G.FeatureIntegrations.EnableBSCP = false
 
 		rec := serve("/bscp/bizs")
 		Expect(rec.Code).To(Equal(http.StatusNotImplemented))
@@ -91,7 +92,7 @@ var _ = Describe("Register", func() {
 	})
 
 	It("should not affect non-bscp routes when bscp is disabled", func() {
-		config.G.FeatureIntegrations.DisableBSCP = true
+		config.G.FeatureIntegrations.EnableBSCP = false
 
 		rec := serve("/bkcc/businesses/authorized")
 		Expect(rec.Code).To(Equal(http.StatusOK))
