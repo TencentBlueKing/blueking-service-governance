@@ -535,8 +535,15 @@ func (h *Handler) loadWorkspaceOverviewApps(
 		return
 	}
 
-	appList := make([]*serializer.AppInfoOutputObj, 0, len(filteredAppDetails))
-	for _, ad := range filteredAppDetails {
+	wsObj.Apps = buildWorkspaceOverviewApps(filteredAppDetails, deployStatusMap)
+}
+
+func buildWorkspaceOverviewApps(
+	appDetails []bkmsapp.AppWithDetails,
+	deployStatusMap map[string][]deploystatus.AppDeployStatus,
+) []*serializer.AppInfoOutputObj {
+	appList := make([]*serializer.AppInfoOutputObj, 0, len(appDetails))
+	for _, ad := range appDetails {
 		appInfo := &serializer.AppInfoOutputObj{
 			ID:          ad.ID,
 			WorkspaceID: ad.WorkspaceID,
@@ -567,7 +574,7 @@ func (h *Handler) loadWorkspaceOverviewApps(
 		}
 		appList = append(appList, appInfo)
 	}
-	wsObj.Apps = appList
+	return appList
 }
 
 // CreateWorkspace 创建工作空间。

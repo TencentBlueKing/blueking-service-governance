@@ -517,11 +517,7 @@ func (h *Handler) ListApps(c *gin.Context) {
 		return
 	}
 
-	appIDs := make([]string, 0, len(apps))
-	for _, app := range apps {
-		appIDs = append(appIDs, app.ID)
-	}
-
+	appIDs := lo.Map(apps, func(app *bkmsapp.Application, _ int) string { return app.ID })
 	hasPermApps, err := perm.NewManager().FilterViewableApps(ctx, uriInput.WorkspaceID, appIDs)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "filter apps permission"))
@@ -545,18 +541,7 @@ func (h *Handler) ListApps(c *gin.Context) {
 		latestOperations = nil
 	}
 
-	// 查询应用在各环境下的部署状态
-	deployStatusService := deploystatus.NewDeployStatusService(h.registry.DB)
-	deployStatusMap, err := deployStatusService.ListForAppsInWorkspace(ctx, uriInput.WorkspaceID, filteredApps)
-	if err != nil {
-		bkerrs.AbortInternal(c, errors.Wrap(err, "list apps deploy statuses"))
-		return
-	}
-	// 只返回用户能查看该应用数据的环境
-	deployStatusMap, err = ginperm.FilterByViewableAppEnvsByApp(
-		ctx, h.registry, uriInput.WorkspaceID, deployStatusMap,
-		func(row deploystatus.AppDeployStatus) string { return row.EnvName },
-	)
+	deployStatusMap, err := h.listViewableAppDeployStatuses(ctx, uriInput.WorkspaceID, filteredApps)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -571,6 +556,23 @@ func (h *Handler) ListApps(c *gin.Context) {
 	}
 
 	ginutils.OK(c, serializer.ListAppsOutput{Data: output})
+}
+
+// listViewableAppDeployStatuses 查询应用在各环境下的部署状态，并过滤为调用者可查看的环境。
+func (h *Handler) listViewableAppDeployStatuses(
+	ctx context.Context,
+	workspaceID string,
+	apps []*bkmsapp.Application,
+) (map[string][]deploystatus.AppDeployStatus, error) {
+	deployStatusService := deploystatus.NewDeployStatusService(h.registry.DB)
+	deployStatusMap, err := deployStatusService.ListForAppsInWorkspace(ctx, workspaceID, apps)
+	if err != nil {
+		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list apps deploy statuses")
+	}
+	return ginperm.FilterByViewableAppEnvsByApp(
+		ctx, h.registry, workspaceID, deployStatusMap,
+		func(row deploystatus.AppDeployStatus) string { return row.EnvName },
+	)
 }
 
 // DeleteApp 删除单个应用。
