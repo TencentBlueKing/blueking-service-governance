@@ -153,6 +153,18 @@
   min-width: fit-content;
 }
 
+/* 业务侧把白底挂在 SearchSelect 根节点（21 处 bkms-bg-card），而圆角只在子容器上
+   （generated 的圆角覆写只改写库内已有的圆角声明，根节点库内没有圆角）。
+   根节点是 32px 方角块、子容器只有 30px，白底会从圆角外露白尖、底部多出 2px 白唇。
+   根节点补同值圆角，子容器撑满根节点，让边框与白底落在同一个框上 */
+.bkms-themed .bk-search-select {
+  border-radius: var(--bkms-radius-field);
+}
+
+.bkms-themed .bk-search-select .bk-search-select-container {
+  height: 100%;
+}
+
 /* #prefix slot 不渲染组件自带的 .bk-select--prefix-area，而 .has-prefix 又清掉 tag 的左内边距，
    多选 tag Select 的 10px 间距因此丢失；prefix prop 自带 10px margin，需排除避免双倍间距 */
 .bkms-themed .bk-select .bk-select-trigger .bk-select-tag.has-prefix:not(:has(.bk-select--prefix-area)) .bk-select-tag-wrapper {
