@@ -35,6 +35,7 @@ import (
 
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
 	k8sclient "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/client"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/gvr"
@@ -116,7 +117,7 @@ func (c *Collector) Collect(
 		}
 
 		if !loadedInst {
-			instances, err = polarisInfra.GetInstances(ctx, config.PolarisNamespace, config.PolarisName)
+			instances, err = c.getInstances(ctx, config)
 			if err != nil {
 				return nil, errors.Wrapf(
 					err,
@@ -140,6 +141,22 @@ func (c *Collector) Collect(
 		TotalHealthyInstanceCount:  healthyCount,
 		TotalHealthyInstanceWeight: healthyWeight,
 	}, nil
+}
+
+// getInstances 从配置固定的接入点查询北极星服务的全部实例
+func (c *Collector) getInstances(
+	ctx context.Context,
+	config *polaris.PolarisConfig,
+) ([]*polarisInfra.Instance, error) {
+	ap, err := accesspoint.NewResolver(c.db).ResolveForPolarisConfig(ctx, config)
+	if err != nil {
+		return nil, errors.Wrap(err, "resolve polaris access point")
+	}
+	instances, err := polarisInfra.GetInstances(ctx, ap.SDKEndpoint(), config.PolarisNamespace, config.PolarisName)
+	if err != nil {
+		return nil, errors.Wrap(err, "get instances")
+	}
+	return instances, nil
 }
 
 // CountMatched 按 Pod IP + 服务端口匹配北极星实例并统计。

@@ -26,6 +26,7 @@ import (
 
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -42,7 +43,9 @@ type OperatorValuesView struct {
 // ListOperatorValues 返回空间内已绑定接入点的集群上组件应使用的北极星 values，按集群 ID 排序；
 // accessPointID 非空时只返回绑定到该接入点的集群，接入点不存在或不属于该空间时返回 ErrAccessPointNotFound。
 //
-// 只读取绑定与接入点，不查询 BCS 与集群内的 release：组件的安装状态与当前 values 由集群插件接口提供
+// 只返回非共享的候选集群：共享集群上的组件由平台维护，不是候选集群的集群空间无法使用；
+// 为此有绑定时会查询候选集群，查询失败时返回错误。
+// 不查询集群内的 release：组件的安装状态与当前 values 由集群插件接口提供
 func (s *Service) ListOperatorValues(
 	ctx context.Context, ws *bkmsworkspace.Workspace, accessPointID string,
 ) ([]OperatorValuesView, error) {
@@ -58,6 +61,16 @@ func (s *Service) ListOperatorValues(
 	if err != nil {
 		return nil, errors.Wrapf(err, "list polaris bindings of workspace %s", ws.ID)
 	}
+	if len(bindings) == 0 {
+		return []OperatorValuesView{}, nil
+	}
+	clusters, err := s.listCandidateClusters(ctx, ws)
+	if err != nil {
+		return nil, err
+	}
+	installable := lo.Keyify(lo.FilterMap(clusters, func(c bcs.Cluster, _ int) (string, bool) {
+		return c.ID, !c.IsShared
+	}))
 	aps, err := s.accessPoints.List(ctx, accesspoint.InWorkspace(ws.ID))
 	if err != nil {
 		return nil, errors.Wrapf(err, "list polaris access points of workspace %s", ws.ID)
@@ -69,7 +82,7 @@ func (s *Service) ListOperatorValues(
 	// 仍绑定集群的接入点不允许删除，找不到接入点的绑定只可能来自并发删除，跳过即可
 	return lo.FilterMap(bindings, func(b accesspoint.PolarisClusterBinding, _ int) (OperatorValuesView, bool) {
 		p, ok := apByID[b.AccessPointID]
-		if !ok {
+		if !ok || !lo.HasKey(installable, b.ClusterID) {
 			return OperatorValuesView{}, false
 		}
 		return OperatorValuesView{

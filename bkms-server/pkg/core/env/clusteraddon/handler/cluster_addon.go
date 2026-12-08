@@ -40,7 +40,7 @@ import (
 //	@ID				ListClusterAddons
 //	@Summary		查询空间集群的集群插件及安装状态
 //	@Description	返回适用于该集群的全部插件（含未安装的），每项带安装状态、当前 chart 版本与 values。
-//	@Description	集群必须是空间绑定的 BCS 项目下的非共享集群
+//	@Description	集群必须是空间绑定的 BCS 项目下的非共享集群；开启空间集群 Token 时还须已接入空间
 //	@Tags			cluster-addon
 //	@Produce		json
 //	@Security		BkUserInfo
@@ -75,7 +75,7 @@ func (h *Handler) ListClusterAddons(c *gin.Context) {
 //
 //	@ID				UpsertClusterAddon
 //	@Summary		在空间集群上部署/更新集群插件
-//	@Description	集群必须是空间绑定的 BCS 项目下的非共享集群，可以没有环境。
+//	@Description	集群必须是空间绑定的 BCS 项目下的非共享集群，可以没有环境；开启空间集群 Token 时还须已接入空间。
 //	@Description	与环境维度的接口共用安装锁，同一集群命名空间内的同一插件同时只允许一个安装或卸载操作。
 //	@Tags			cluster-addon
 //	@Accept			json
@@ -139,22 +139,19 @@ func (h *Handler) validateCluster(
 	if err != nil {
 		return nil, err
 	}
-	if _, err = clusteraddon.GetCluster(ctx, ws.BkSystems.BkBCSProjectID, clusterID); err != nil {
-		if errors.Is(err, clusteraddon.ErrClusterNotFound) {
-			return nil, bkerrs.Wrapf(
-				err,
-				bkerrs.ErrCodeNotFound,
-				i18n.Msg("cluster %s not found in workspace %s"),
-				clusterID,
-				workspaceID,
-			)
-		}
-		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get cluster %s of workspace %s",
+	clusterMgr := cluster.NewWorkspaceClusterMgr(h.registry.DB, ws.ID)
+	c, err := clusterMgr.GetAvailable(ctx, ws.BkSystems.BkBCSProjectID, clusterID)
+	if errors.Is(err, cluster.ErrClusterNotInProject) {
+		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeNotFound, i18n.Msg("cluster %s not found in workspace %s"),
 			clusterID, workspaceID)
 	}
-	err = cluster.NewWorkspaceClusterMgr(h.registry.DB, ws.ID).CheckRegisteredIfRequired(ctx, clusterID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "check cluster %s of workspace %s", clusterID, workspaceID)
+	}
+	if c.IsShared {
+		return nil, bkerrs.Errorf(bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("installing or updating cluster addons on shared cluster %s is not allowed"),
+			clusterID)
 	}
 	return ws, nil
 }

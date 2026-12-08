@@ -101,6 +101,37 @@ func (m *WorkspaceClusterMgr) ListCandidates(ctx context.Context, bcsProjectID s
 	}), nil
 }
 
+// ListAvailable 返回空间可以使用的集群（含共享集群），顺序与 BCS 返回的一致：
+// 开关打开时只含已接入空间的集群，未接入的集群没有可用的 Token；开关关闭时为 BCS 项目下的全部集群
+func (m *WorkspaceClusterMgr) ListAvailable(ctx context.Context, bcsProjectID string) ([]bcs.Cluster, error) {
+	clusters, err := listProjectClusters(ctx, bcsProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if !config.WorkspaceClusterTokensEnabled() || len(clusters) == 0 {
+		return clusters, nil
+	}
+	registered, err := m.MapByClusterID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return lo.Filter(clusters, func(c bcs.Cluster, _ int) bool { return lo.HasKey(registered, c.ID) }), nil
+}
+
+// GetAvailable 返回空间可以使用的指定集群：集群不属于 BCS 项目时返回 ErrClusterNotInProject；
+// 开关打开且集群未接入空间时返回 ErrClusterNotRegistered
+func (m *WorkspaceClusterMgr) GetAvailable(ctx context.Context, bcsProjectID, clusterID string) (*bcs.Cluster, error) {
+	byID, err := projectClustersByID(ctx, bcsProjectID, []string{clusterID})
+	if err != nil {
+		return nil, err
+	}
+	if err = m.CheckRegisteredIfRequired(ctx, clusterID); err != nil {
+		return nil, err
+	}
+	c := byID[clusterID]
+	return &c, nil
+}
+
 // Register 把 BCS 项目下的集群接入空间。集群不属于项目时返回 ErrClusterNotInProject，
 // 已接入时返回 ErrWorkspaceClusterExists；ref 为新 Token 时先登记 Token
 func (m *WorkspaceClusterMgr) Register(

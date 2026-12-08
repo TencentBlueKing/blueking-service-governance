@@ -18,7 +18,11 @@
 
 package accesspoint
 
-import "slices"
+import (
+	"slices"
+
+	polarisinfra "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/polaris"
+)
 
 // Kind 接入点类型
 type Kind string
@@ -140,6 +144,11 @@ func (a *AccessPoint) AllowsNamespace(namespace string) bool {
 		return slices.Contains(FixedNamespaces, namespace)
 	}
 	return true
+}
+
+// SDKEndpoint 实例查询使用的 SDK 接入信息
+func (a *AccessPoint) SDKEndpoint() polarisinfra.Endpoint {
+	return polarisinfra.Endpoint{Name: a.Name, JoinPoint: a.JoinPoint, Addresses: a.SDKAddresses}
 }
 
 // Untrusted 接入地址是否由用户填写：空间自建接入点的地址由空间管理员登记，平台访问时需要防范 SSRF，

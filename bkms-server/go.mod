@@ -46,6 +46,7 @@ require (
 	github.com/hashicorp/go-set/v3 v3.0.1
 	github.com/jinzhu/copier v0.4.0
 	github.com/martinlindhe/base36 v1.1.1
+	github.com/maypok86/otter/v2 v2.3.0
 	github.com/mitchellh/mapstructure v1.5.0
 	github.com/nikolalohinski/gonja/v2 v2.8.0
 	github.com/onsi/ginkgo/v2 v2.32.0

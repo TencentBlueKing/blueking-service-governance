@@ -1742,3 +1742,7 @@ msgstr "生效环境必须使用同一个北极星接入点"
 #: pkg/extension/addon/polaris/apierrs/apierrs.go
 msgid "the polaris access point does not support weight factor or dynamic weight"
 msgstr "该北极星接入点不支持权重因子与动态权重"
+
+#: pkg/core/env/clusteraddon/handler/cluster_addon.go
+msgid "installing or updating cluster addons on shared cluster %s is not allowed"
+msgstr "不允许安装或更新共享集群 %s 上的集群插件"
