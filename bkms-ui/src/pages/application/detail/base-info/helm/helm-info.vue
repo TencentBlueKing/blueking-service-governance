@@ -61,7 +61,9 @@
           class="info-title shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
           :title="$t('基础信息')"
         >
-          <div class="grid grid-cols-[minmax(0,40%)_minmax(0,60%)] gap-[12px] gap-y-2 text-[12px] py-[16px] bkms-bg-card">
+          <div
+            class="grid grid-cols-[minmax(0,40%)_minmax(0,60%)] gap-[12px] gap-y-2 text-[12px] py-[16px] bkms-bg-card"
+          >
             <DetailItem
               class="!h-[20px]"
               :label="$t('类型')"
@@ -104,7 +106,9 @@
           :title="$t('Helm chart 配置')"
           @edit="showSourceConfig = true"
         >
-          <div class="grid grid-cols-[minmax(0,40%)_minmax(0,60%)] gap-[12px] gap-y-2 text-[12px] py-[16px] bkms-bg-card">
+          <div
+            class="grid grid-cols-[minmax(0,40%)_minmax(0,60%)] gap-[12px] gap-y-2 text-[12px] py-[16px] bkms-bg-card"
+          >
             <DetailItem
               class="!h-[20px]"
               :label="$t('Helm Chart 来源')"
@@ -189,7 +193,9 @@
           :title="$t('构建配置')"
           @edit="showBuildConfig = true"
         >
-          <div class="grid grid-cols-[minmax(0,40%)_minmax(0,60%)] gap-[12px] gap-y-2 text-[12px] py-[16px] bkms-bg-card">
+          <div
+            class="grid grid-cols-[minmax(0,40%)_minmax(0,60%)] gap-[12px] gap-y-2 text-[12px] py-[16px] bkms-bg-card"
+          >
             <DetailItem
               class="!h-[20px]"
               :label="$t('应用镜像来源')"
@@ -325,7 +331,7 @@
   import DeleteAppDialog from '~/pages/application/components/delete-app-dialog.vue';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
   import { useAppDetail } from '~/stores/app-detail';
-  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+  import { useSourceProvidersStore } from '~/stores/source-providers';
 
   import HelmBuildConfigSideslider from './helm-build-config.vue';
   import HelmSourceConfigSideslider from './helm-source-config.vue';
@@ -334,7 +340,7 @@
   const appDetailStore = useAppDetail();
 
   const appData = ref<AppDetailOutputObj>({} as AppDetailOutputObj);
-  const features = useFrontendFeaturesStore();
+  const sourceProviders = useSourceProvidersStore();
   const chartGitConfig = computed(() => {
     const source = appData.value?.helmSpec?.helmSource;
     return source?.repoType === 'GitRepo' ? source.gitRepoConfig : undefined;
@@ -344,10 +350,10 @@
     return build?.sourceType === 'codeRepository' ? build.repoBuildConfig : undefined;
   });
   const chartGitProvider = computed(() =>
-    resolveGitRepositoryProvider(chartGitConfig.value?.type, features.sourceProviders),
+    resolveGitRepositoryProvider(chartGitConfig.value?.type, sourceProviders.providers),
   );
   const buildGitProvider = computed(() =>
-    resolveGitRepositoryProvider(buildGitConfig.value?.type, features.sourceProviders),
+    resolveGitRepositoryProvider(buildGitConfig.value?.type, sourceProviders.providers),
   );
   const { repository: savedChartRepository } = useSavedGitRepository(
     () => appData.value?.workspaceID,

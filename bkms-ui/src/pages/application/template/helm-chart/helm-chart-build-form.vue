@@ -28,7 +28,7 @@
       @change="handleSourceTypeChange"
     >
       <Radio.Button
-        v-if="!features.sourceProvidersUnavailable"
+        v-if="!sourceProviders.unavailable"
         v-bk-tooltips="{
           content: $t('Agones 应用不支持该功能'),
           disabled: !forceDisableCodeRepo,
@@ -47,7 +47,7 @@
     </Radio.Group>
   </Form.FormItem>
   <!-- 代码仓库 -->
-  <template v-if="buildConfigData.sourceType === 'codeRepository' && !features.sourceProvidersUnavailable">
+  <template v-if="buildConfigData.sourceType === 'codeRepository' && !sourceProviders.unavailable">
     <div data-test-id="helm-build-git-repository">
       <GitRepositoryForm
         ref="gitRepositoryRef"
@@ -155,7 +155,7 @@
     serializeGitRepository,
   } from '~/composables/use-git-repository-credentials';
   import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
-  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+  import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
   import type { BuildConfigInput, RepoBuildConfigInput, TagConfigOutputObj } from '~/@types/v1/app';
@@ -184,7 +184,7 @@
   const emits = defineEmits<IEmit>();
 
   const spaceStore = useSpaceStore();
-  const features = useFrontendFeaturesStore();
+  const sourceProviders = useSourceProvidersStore();
 
   const buildConfigData = ref(props.modelValue);
   const gitRepositoryRef = ref<InstanceType<typeof GitRepositoryForm> | null>(null);
@@ -271,7 +271,7 @@
     if (value.sourceType === 'codeRepository' && value.repoBuildConfig) {
       value.repoBuildConfig = serializeGitRepository(
         value.repoBuildConfig,
-        features.sourceProviders,
+        sourceProviders.providers,
         gitRepositoryRef.value?.username,
       );
     }

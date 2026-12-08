@@ -95,7 +95,7 @@ export interface CreateTemplateInput {
    */
   language: string;
   /**
-   * 模板名称，同一框架、同一语言下不能重复，不能为「平台默认」
+   * 模板名称，同一框架、同一语言下不能重复，不能与任一语言下的平台内置模板名称相同
    */
   name: string;
 }
@@ -118,7 +118,7 @@ export interface UpdateTemplateInput {
    */
   isDefault?: boolean;
   /**
-   * 模板名称，同一框架、同一语言下不能重复，不能为「平台默认」
+   * 模板名称，同一框架、同一语言下不能重复，不能与任一语言下的平台内置模板名称相同
    */
   name: string;
 }

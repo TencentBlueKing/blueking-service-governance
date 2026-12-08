@@ -68,7 +68,7 @@
           >
             <Button.ButtonGroup class="flex items-center">
               <Button
-                v-if="!frontendFeatures.sourceProvidersUnavailable"
+                v-if="!sourceProviders.unavailable"
                 class="flex-1"
                 :selected="builderType === 'codeRepository'"
                 @click="handleChangeBuilderType('codeRepository')"
@@ -82,7 +82,7 @@
               >
             </Button.ButtonGroup>
           </Form.FormItem>
-          <template v-if="builderType === 'codeRepository' && !frontendFeatures.sourceProvidersUnavailable">
+          <template v-if="builderType === 'codeRepository' && !sourceProviders.unavailable">
             <GitRepositoryForm
               ref="gitRepositoryRef"
               :config="formData.buildConfig.repoBuildConfig"
@@ -376,7 +376,7 @@
   import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
   import GoBuildArgs from '~/pages/application/components/go-build-args.vue';
   import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
-  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+  import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
   import PipelineConfig from '../components/pipeline-config.vue';
@@ -399,7 +399,7 @@
   const { t } = useI18n();
 
   const spaceStore = useSpaceStore();
-  const frontendFeatures = useFrontendFeaturesStore();
+  const sourceProviders = useSourceProvidersStore();
 
   /** 空间镜像仓库信息（供 ImageModeSelect 复用，避免 builder/runner 两个实例重复请求 getWorkspace） */
   const workspaceRepoInfo = ref<null | { password: string; repositoryAddress: string; username: string }>(null);

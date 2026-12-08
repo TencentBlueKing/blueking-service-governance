@@ -25,22 +25,25 @@ import {
   serializeGitRepository,
   useGitRepositoryCredentials,
 } from '~/composables/use-git-repository-credentials';
-import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+import { useSourceProvidersStore } from '~/stores/source-providers';
 
-import type { SourceProviderOutput } from '~/@types/v1/frontend-features';
+import type { SourceProviderOutput } from '~/@types/v1/code-repositories';
 import type {
   GitRepositoryConfig,
   GitRepositoryCredentialsOptions,
 } from '~/composables/use-git-repository-credentials';
 
-const { getFrontendFeatures, listCodeRepositories, testConnectivity } = vi.hoisted(() => ({
-  getFrontendFeatures: vi.fn(),
+const { listSourceProviders, listCodeRepositories, testConnectivity } = vi.hoisted(() => ({
+  listSourceProviders: vi.fn(),
   listCodeRepositories: vi.fn(),
   testConnectivity: vi.fn(),
 }));
-vi.mock('~/api/modules/v1/frontend-features', () => ({ FrontendFeaturesService: { getFrontendFeatures } }));
 vi.mock('~/api/modules/v1/code-repositories', () => ({
-  CodeRepositoriesService: { listCodeRepositories, testCodeRepositoryConnectivity: testConnectivity },
+  CodeRepositoriesService: {
+    listSourceProviders,
+    listCodeRepositories,
+    testCodeRepositoryConnectivity: testConnectivity,
+  },
 }));
 
 const bareProvider: SourceProviderOutput = { name: 'Git', spec: 'bare_git', displayName: 'Git' };
@@ -66,7 +69,7 @@ describe('Git repository credentials', () => {
 
   beforeEach(() => {
     setActivePinia(createPinia());
-    getFrontendFeatures.mockReset().mockResolvedValue({ sourceProviders: [bareProvider] });
+    listSourceProviders.mockReset().mockResolvedValue([bareProvider]);
     listCodeRepositories.mockReset().mockResolvedValue({ count: 0, results: [] });
     testConnectivity.mockReset().mockResolvedValue({});
     Object.defineProperty(window, 'i18n', { configurable: true, value: { t: (key: string) => key } });
@@ -74,19 +77,19 @@ describe('Git repository credentials', () => {
   afterEach(() => scopes.splice(0).forEach(scope => scope.stop()));
 
   it('independently tracks a successful empty source list and a failed request', async () => {
-    const store = useFrontendFeaturesStore();
-    getFrontendFeatures.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce({ sourceProviders: [] });
-    const first = store.ensureSourceProviders();
-    const second = store.ensureSourceProviders();
+    const store = useSourceProvidersStore();
+    listSourceProviders.mockRejectedValueOnce(new Error('unavailable')).mockResolvedValueOnce([]);
+    const first = store.ensure();
+    const second = store.ensure();
     await expect(Promise.all([first, second])).resolves.toEqual([false, false]);
-    expect(getFrontendFeatures).toHaveBeenCalledTimes(1);
-    expect(store.sourceProvidersError).toBe(true);
-    await expect(store.ensureSourceProviders()).resolves.toBe(true);
-    expect(store.sourceProviders).toEqual([]);
-    expect(store.sourceProvidersLoaded).toBe(true);
-    expect(store.sourceProvidersError).toBe(false);
-    await store.ensureSourceProviders();
-    expect(getFrontendFeatures).toHaveBeenCalledTimes(2);
+    expect(listSourceProviders).toHaveBeenCalledTimes(1);
+    expect(store.error).toBe(true);
+    await expect(store.ensure()).resolves.toBe(true);
+    expect(store.providers).toEqual([]);
+    expect(store.loaded).toBe(true);
+    expect(store.error).toBe(false);
+    await store.ensure();
+    expect(listSourceProviders).toHaveBeenCalledTimes(2);
   });
 
   it.each(['TGit', 'GitHub', '', undefined])(
@@ -225,7 +228,7 @@ describe('Git repository credentials', () => {
   });
 
   it('does not use the connectivity endpoint for OAuth', async () => {
-    getFrontendFeatures.mockResolvedValue({ sourceProviders: [oauthProvider] });
+    listSourceProviders.mockResolvedValue([oauthProvider]);
     const { controller } = mount({ type: 'TGit', repoURL, repoAlias: 'team/app' });
     expect(await controller.ensureReady()).toBe(true);
     expect(testConnectivity).not.toHaveBeenCalled();

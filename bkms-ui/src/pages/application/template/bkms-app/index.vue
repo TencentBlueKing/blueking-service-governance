@@ -186,7 +186,7 @@
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
   import { useAppDetail } from '~/stores/app-detail';
-  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+  import { useSourceProvidersStore } from '~/stores/source-providers';
 
   import Result, { type IResultData } from '../../result.vue';
   import TafAppConfig from '../taf/app-config.vue';
@@ -206,7 +206,7 @@
   const route = useRoute();
   const router = useRouter();
   const appDetailStore = useAppDetail();
-  const frontendFeatures = useFrontendFeaturesStore();
+  const sourceProviders = useSourceProvidersStore();
   const { focusOnErrorField } = useFocusOnErrorField();
   const { definitions, loading, error, load } = useRuntimeDefinitions();
   const form = ref<BKMSAppForm | null>(null);
@@ -271,12 +271,12 @@
     const currentForm = createBKMSAppForm(workspaceID.value, framework.value, language.value);
     currentForm.buildConfig.repoBuildConfig.type = '';
     if (framework.value === APP_FRAMEWORKS.TRPC) currentForm.frameworkConfigFile.content = trpcTemplate;
-    if (frontendFeatures.sourceProvidersUnavailable) currentForm.buildConfig.sourceType = 'pipeline';
+    if (sourceProviders.unavailable) currentForm.buildConfig.sourceType = 'pipeline';
     return currentForm;
   }
 
   watch(
-    () => frontendFeatures.sourceProvidersUnavailable,
+    () => sourceProviders.unavailable,
     unavailable => {
       if (unavailable && form.value) {
         delete form.value.buildConfig.repoBuildConfig.password;
@@ -401,10 +401,7 @@
   async function submit(params: ReturnType<typeof buildBKMSAppPayload>) {
     const { buildConfig } = params;
     if (buildConfig.repoBuildConfig) {
-      buildConfig.repoBuildConfig = serializeGitRepository(
-        buildConfig.repoBuildConfig,
-        frontendFeatures.sourceProviders,
-      );
+      buildConfig.repoBuildConfig = serializeGitRepository(buildConfig.repoBuildConfig, sourceProviders.providers);
     }
     result.value = { status: 'CREATING', name: params.name, msg: '' };
     if (form.value) delete form.value.buildConfig.repoBuildConfig.password;

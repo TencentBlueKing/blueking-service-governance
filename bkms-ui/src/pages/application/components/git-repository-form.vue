@@ -24,7 +24,7 @@
     data-testid="git-repository-form"
   >
     <FormItem
-      v-if="features.sourceProviders.length > 1"
+      v-if="sourceProviders.providers.length > 1"
       :label="$t('代码仓库')"
       :label-width="labelWidth"
       required
@@ -35,7 +35,7 @@
         @change="controller.selectProvider"
       >
         <Select.Option
-          v-for="source in features.sourceProviders"
+          v-for="source in sourceProviders.providers"
           :key="source.name"
           :name="source.displayName"
           :value="source.name"
@@ -185,7 +185,7 @@
   import GitSelector from '~/components/git-selector.vue';
   import PasswordInput from '~/components/password-input.vue';
   import { useGitRepositoryCredentials } from '~/composables/use-git-repository-credentials';
-  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+  import { useSourceProvidersStore } from '~/stores/source-providers';
 
   import type { BkCIOAuthGitProjectOutput } from '~/@types/v1/bkintegrations-bkci';
   import type { GitRepositoryConfig, GitRepositoryController } from '~/composables/use-git-repository-credentials';
@@ -205,7 +205,7 @@
   const emit = defineEmits<{ change: [project: BkCIOAuthGitProjectOutput] }>();
   // 与同类表单一致，直接编辑父组件持有的表单数据。
   const formConfig = computed(() => props.config);
-  const features = useFrontendFeaturesStore();
+  const sourceProviders = useSourceProvidersStore();
   const controller =
     props.controller ??
     useGitRepositoryCredentials({

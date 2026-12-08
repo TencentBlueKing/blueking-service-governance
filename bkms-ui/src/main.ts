@@ -44,6 +44,7 @@ import { scopeIconSpriteIds } from '~/fonts/icon-sprite';
 import { registerMonitorChartApi } from '~/pages/application/detail/deploy/monitor-chart-bridge.js';
 import { isDesignerFrameLocation } from '~/pages/designer/preview/designer-route';
 import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+import { useSourceProvidersStore } from '~/stores/source-providers';
 import { useUserStore } from '~/stores/user';
 
 import App from './App.vue';
@@ -105,7 +106,7 @@ async function bootstrap() {
   });
   const userStore = useUserStore();
   if (res) userStore.setUserInfo(res);
-  await useFrontendFeaturesStore().load();
+  await Promise.all([useFrontendFeaturesStore().load(), useSourceProvidersStore().ensure()]);
   const userDisplayConfig = getUserDisplayConfig(userStore.tenantId);
   if (userDisplayConfig) BkUserDisplayName.configure(userDisplayConfig);
   registerMonitorChartApi(app);

@@ -24,14 +24,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PasswordInput from '~/components/password-input.vue';
 import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
 
-const { getFrontendFeatures, listCodeRepositories, testConnectivity } = vi.hoisted(() => ({
-  getFrontendFeatures: vi.fn(),
+const { listSourceProviders, listCodeRepositories, testConnectivity } = vi.hoisted(() => ({
+  listSourceProviders: vi.fn(),
   listCodeRepositories: vi.fn(),
   testConnectivity: vi.fn(),
 }));
-vi.mock('~/api/modules/v1/frontend-features', () => ({ FrontendFeaturesService: { getFrontendFeatures } }));
 vi.mock('~/api/modules/v1/code-repositories', () => ({
-  CodeRepositoriesService: { listCodeRepositories, testCodeRepositoryConnectivity: testConnectivity },
+  CodeRepositoriesService: {
+    listSourceProviders,
+    listCodeRepositories,
+    testCodeRepositoryConnectivity: testConnectivity,
+  },
 }));
 vi.mock('~/components/git-selector.vue', () => ({ default: { template: '<div data-testid="oauth-selector" />' } }));
 vi.mock('bkui-vue', () => {
@@ -92,9 +95,7 @@ const savedMetadata = {
 describe('Git repository form and password input', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    getFrontendFeatures
-      .mockReset()
-      .mockResolvedValue({ sourceProviders: [{ name: 'Git', spec: 'bare_git', displayName: 'Git' }] });
+    listSourceProviders.mockReset().mockResolvedValue([{ name: 'Git', spec: 'bare_git', displayName: 'Git' }]);
     listCodeRepositories.mockReset().mockResolvedValue({ count: 1, results: [savedMetadata] });
     testConnectivity.mockReset().mockResolvedValue({});
     Object.defineProperty(window, 'i18n', { configurable: true, value: { t: (key: string) => key } });
@@ -153,9 +154,7 @@ describe('Git repository form and password input', () => {
   });
 
   it('keeps OAuth in its normal form item', async () => {
-    getFrontendFeatures.mockResolvedValue({
-      sourceProviders: [{ name: 'TGit', spec: 'bkci_git', displayName: 'Git' }],
-    });
+    listSourceProviders.mockResolvedValue([{ name: 'TGit', spec: 'bkci_git', displayName: 'Git' }]);
     const wrapper = mount(GitRepositoryForm, {
       props: { config: reactive({ type: 'TGit' }), workspace: 'space' },
       global: globals,
@@ -193,12 +192,10 @@ describe('Git repository form and password input', () => {
   });
 
   it('switches between configured repository providers in their supplied order and clears old credentials', async () => {
-    getFrontendFeatures.mockResolvedValue({
-      sourceProviders: [
-        { name: 'ci-git', spec: 'bkci_git', displayName: 'OAuth Git' },
-        { name: 'direct-git', spec: 'bare_git', displayName: 'Direct Git' },
-      ],
-    });
+    listSourceProviders.mockResolvedValue([
+      { name: 'ci-git', spec: 'bkci_git', displayName: 'OAuth Git' },
+      { name: 'direct-git', spec: 'bare_git', displayName: 'Direct Git' },
+    ]);
     const config = reactive({ type: 'ci-git', username: '', password: '' });
     const wrapper = mount(GitRepositoryForm, { props: { config, workspace: 'space' }, global: globals });
     await flushPromises();

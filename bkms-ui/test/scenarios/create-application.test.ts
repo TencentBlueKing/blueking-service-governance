@@ -32,7 +32,7 @@ import { useAppStore } from '~/stores/apps';
 
 import { i18nGlobalMocks, i18nPlugin } from '../helpers/mock-i18n';
 
-import type { SourceProviderOutput } from '~/@types/v1/frontend-features';
+import type { SourceProviderOutput } from '~/@types/v1/code-repositories';
 import type * as GitRepositoryCredentialsModule from '~/composables/use-git-repository-credentials';
 
 const sourceProviders = vi.hoisted<SourceProviderOutput[]>(() => [
@@ -67,7 +67,10 @@ vi.mock('~/api/modules/v1/app', () => ({
   },
 }));
 vi.mock('~/api/modules/v1/frontend-features', () => ({
-  FrontendFeaturesService: { getFrontendFeatures: vi.fn().mockResolvedValue({ sourceProviders }) },
+  FrontendFeaturesService: { getFrontendFeatures: vi.fn().mockResolvedValue({}) },
+}));
+vi.mock('~/api/modules/v1/code-repositories', () => ({
+  CodeRepositoriesService: { listSourceProviders: vi.fn().mockResolvedValue(sourceProviders) },
 }));
 vi.mock('~/composables/use-git-repository-credentials', async importOriginal => {
   const actual = await importOriginal<typeof GitRepositoryCredentialsModule>();
