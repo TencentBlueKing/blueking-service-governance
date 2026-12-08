@@ -41,7 +41,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/database"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
-	polarisInfra "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/redis"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/apm"
@@ -95,8 +94,6 @@ func NewWebServerCmd() *cobra.Command {
 			redis.InitClient(ctx, cfg.Redis)
 			// 初始化通用任务框架投递端 client
 			taskq.InitClient(ctx, cfg.Asynq)
-			// 初始化北极星 SDK 客户端
-			polarisInfra.MustInitClient(ctx, cfg.Polaris.JoinPoint, cfg.Polaris.Address)
 			// 初始化所有 store 实例（必须在 database 初始化之后）
 			storereg.Init(ctx)
 			reg := storereg.G()

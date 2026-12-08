@@ -161,6 +161,22 @@ func (h *Handler) List(c *gin.Context) {
 	ginutils.OK(c, slz.NewListCodeRepositoriesOutput(result))
 }
 
+// ListSourceProviders 列出已启用的代码源
+//
+//	@ID				ListSourceProviders
+//	@Summary		列出已启用的代码源
+//	@Description	返回平台已启用的代码源，按配置中的顺序
+//	@Tags			code-repositories
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Success		200	{object}	slz.ListSourceProvidersOutput
+//	@Failure		400	{object}	bkerrs.GinErrorOutput
+//	@Router			/code-repositories/source-providers [get]
+func (h *Handler) ListSourceProviders(c *gin.Context) {
+	ginutils.OK(c, slz.NewListSourceProvidersOutput(sourcectl.Providers()))
+}
+
 // draftRepoController 按请求中尚未保存的代码库配置创建 RepoController，调用方用 apierrs.Rules 转换返回的错误
 func (h *Handler) draftRepoController(
 	c *gin.Context, input slz.RepositoryInput, workspaceID string,

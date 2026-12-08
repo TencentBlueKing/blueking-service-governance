@@ -3,6 +3,9 @@
 // 来源：apps/bkms-server/docs/apis/swagger.json
 // 模块：code-repositories
 
+export interface ListSourceProvidersRequest {
+}
+
 export interface ListCodeRepositoriesRequest {
   /**
    * 工作空间 ID
@@ -35,6 +38,10 @@ export type ListCodeRepositoryRefsRequest = ListRefsInput & {
    */
   workspaceID: string;
 };
+
+export interface ListSourceProvidersOutput {
+  data?: SourceProviderOutput[];
+}
 
 export interface ListCodeRepositoriesOutput {
   data?: ListCodeRepositoriesData;
@@ -164,4 +171,19 @@ export interface BkCIRegistrationOutput {
    * 蓝盾代码库类型
    */
   type?: string;
+}
+
+export interface SourceProviderOutput {
+  /**
+   * 展示名
+   */
+  displayName?: string;
+  /**
+   * 名称，即代码库配置的 type
+   */
+  name?: string;
+  /**
+   * 托管平台类型：bare_git 任意 Git 仓库（账号密码可选）/ bkci_git 蓝盾 OAuth 授权的 Git 仓库
+   */
+  spec?: "bare_git" | "bkci_git";
 }

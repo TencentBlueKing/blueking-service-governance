@@ -50,6 +50,20 @@ export type UpdateWorkspaceInfoRequest = UpdateWorkspaceInfoInput & {
   workspaceID: string;
 };
 
+export interface ListWorkspaceLinkedSystemResRequest {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+}
+
+export type DisableWorkspaceLinkedSystemResRequest = DisableWorkspaceLinkedSystemResInput & {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+};
+
 export interface ListWorkspaceRoleMemberGroupsRequest {
   /**
    * 工作空间 ID
@@ -159,6 +173,21 @@ export interface UpdateWorkspaceInfoInput {
   displayName: string;
 }
 
+export interface ListWorkspaceLinkedSystemResOutput {
+  data?: LinkedSystemResOutputObj[];
+}
+
+export interface DisableWorkspaceLinkedSystemResInput {
+  /**
+   * 要停用的关联资源所属平台，可选值：bkci、bkmonitor
+   */
+  linkedSystemResources: string[];
+}
+
+export interface DisableWorkspaceLinkedSystemResOutput {
+  data?: DisableWorkspaceLinkedSystemResOutputObj;
+}
+
 export interface ListWorkspaceRoleMemberGroupsOutput {
   data?: RoleMemberGroupOutputObj[];
 }
@@ -172,9 +201,60 @@ export interface AddWorkspaceUserInput {
 
 export interface SetWorkspaceStateInput {
   /**
+   * 停用空间时一并停用的关联资源所属平台，可选值：bkci、bkmonitor。
+   * 启用空间时忽略该字段，已停用的关联资源会全部一并启用
+   */
+  linkedSystemResources?: string[];
+  /**
    * 工作空间状态
    */
   state: "Ready" | "Disabled";
+}
+
+export interface SetWorkspaceStateOutput {
+  data?: SetWorkspaceStateOutputObj;
+}
+
+export interface SetWorkspaceStateOutputObj {
+  /**
+   * 本次一并启停的关联资源结果。启用时任一资源启用失败会返回错误，不会返回该结果
+   */
+  linkedSystemResources?: LinkedSystemResResultOutputObj[];
+  /**
+   * 操作后的工作空间状态
+   */
+  state?: string;
+}
+
+export interface LinkedSystemResResultOutputObj {
+  /**
+   * 平台返回的原始错误信息，仅用于排查
+   */
+  detail?: string;
+  /**
+   * 资源在平台的 ID
+   */
+  id?: string;
+  /**
+   * 资源在平台的名称
+   */
+  name?: string;
+  /**
+   * 失败原因，可选值：notFound、permission、unavailable、unknown；成功时为空
+   */
+  reason?: string;
+  /**
+   * 平台请求 ID
+   */
+  requestID?: string;
+  /**
+   * 是否成功
+   */
+  success?: boolean;
+  /**
+   * 所属平台
+   */
+  system?: string;
 }
 
 export interface RoleMemberGroupOutputObj {
@@ -198,6 +278,40 @@ export interface RoleMemberGroupOutputObj {
    * 用户组 ID
    */
   userGroupID?: string;
+}
+
+export interface DisableWorkspaceLinkedSystemResOutputObj {
+  /**
+   * 关联资源停用结果
+   */
+  linkedSystemResources?: LinkedSystemResResultOutputObj[];
+}
+
+export interface LinkedSystemResOutputObj {
+  /**
+   * 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）
+   */
+  blockedReason?: string;
+  /**
+   * 资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID
+   */
+  id?: string;
+  /**
+   * 资源在平台的名称，查询平台失败时为资源 ID
+   */
+  name?: string;
+  /**
+   * 来源，可选值：created（随空间创建）、bound（绑定的已有资源）
+   */
+  origin?: string;
+  /**
+   * 平台侧状态，可选值：Ready（启用中）、Disabled（已停用）、Unknown（查询平台失败）
+   */
+  state?: string;
+  /**
+   * 所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）
+   */
+  system?: string;
 }
 
 export interface ImageRegistryCredentialOutputObj {

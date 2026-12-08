@@ -108,6 +108,9 @@ type BkSystems struct {
 
 	// IsBoundExistedBKCIProject 是否关联已有蓝盾项目, true 代表关联已有项目, false 代表新建项目
 	IsBoundExistedBKCIProject bool `bson:"isBoundExistedBKCIProject"`
+	// IsBoundExistedBCSProject 是否关联已有 BCS 项目, true 代表关联已有项目, false 代表新建项目。
+	// 未开启独立 BCS 项目时 BCS 复用蓝盾项目，与 IsBoundExistedBKCIProject 一致
+	IsBoundExistedBCSProject bool `bson:"isBoundExistedBCSProject"`
 }
 
 // ResolveBkMonitorProjectID 解析并校验 workspace 上的 bkMonitorProjectID。

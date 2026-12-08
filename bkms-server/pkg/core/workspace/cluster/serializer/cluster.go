@@ -179,8 +179,8 @@ type WorkspaceClusterOutput struct {
 	IsFederation bool `json:"isFederation"`
 	// 使用的 Token；Token 记录缺失时为 null
 	Token *WorkspaceClusterTokenOutput `json:"token"`
-	// 使用该集群的环境数量（含特性环境）
-	EnvCount int `json:"envCount"`
+	// 使用该集群的环境（含特性环境），按创建时间排序；没有环境时为空数组
+	Envs []WorkspaceClusterEnvOutput `json:"envs"`
 	// 权限检测结果
 	Check ClusterCheckOutput `json:"check"`
 	// 接入人
@@ -193,16 +193,35 @@ type WorkspaceClusterOutput struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// NewWorkspaceClusterOutput 由空间集群构造输出，token 为 nil 表示 Token 记录缺失
+// WorkspaceClusterEnvOutput 使用该集群的环境
+type WorkspaceClusterEnvOutput struct {
+	// 环境 ID
+	ID string `json:"id"`
+	// 环境名称
+	Name string `json:"name"`
+	// 环境展示名称
+	DisplayName string `json:"displayName"`
+}
+
+// NewWorkspaceClusterOutput 由空间集群构造输出，token 为 nil 表示 Token 记录缺失。
+// envs 为使用该集群的环境，nil 按空列表输出
 func NewWorkspaceClusterOutput(
-	a *cluster.WorkspaceCluster, token *cluster.ClusterToken, envCount int,
+	a *cluster.WorkspaceCluster, token *cluster.ClusterToken, envs []cluster.ClusterEnv,
 ) *WorkspaceClusterOutput {
+	envOutputs := make([]WorkspaceClusterEnvOutput, 0, len(envs))
+	for _, env := range envs {
+		envOutputs = append(envOutputs, WorkspaceClusterEnvOutput{
+			ID:          env.ID,
+			Name:        env.Name,
+			DisplayName: env.DisplayName,
+		})
+	}
 	out := &WorkspaceClusterOutput{
 		ClusterID:    a.ClusterID,
 		ClusterName:  a.ClusterName,
 		IsShared:     a.IsShared,
 		IsFederation: bkmsenv.IsFederationCluster(a.ClusterID),
-		EnvCount:     envCount,
+		Envs:         envOutputs,
 		Check:        ClusterCheckOutput{Status: cluster.CheckStatusUnchecked},
 		Creator:      a.Creator,
 		CreatedAt:    a.CreatedAt,

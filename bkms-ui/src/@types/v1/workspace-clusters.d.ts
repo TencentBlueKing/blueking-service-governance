@@ -113,9 +113,9 @@ export interface WorkspaceClusterOutput {
    */
   creator?: string;
   /**
-   * 使用该集群的环境数量（含特性环境）
+   * 使用该集群的环境（含特性环境），按创建时间排序；没有环境时为空数组
    */
-  envCount?: number;
+  envs?: WorkspaceClusterEnvOutput[];
   /**
    * 是否为联邦 Host 集群，按配置 bcs.federationClusterIDs 判断
    */
@@ -143,6 +143,21 @@ export interface ClusterCheckOutput {
    * 检测状态；权限检测方式确定前固定为 unchecked（未检测）
    */
   status?: CheckStatus;
+}
+
+export interface WorkspaceClusterEnvOutput {
+  /**
+   * 环境展示名称
+   */
+  displayName?: string;
+  /**
+   * 环境 ID
+   */
+  id?: string;
+  /**
+   * 环境名称
+   */
+  name?: string;
 }
 
 export interface WorkspaceClusterTokenOutput {

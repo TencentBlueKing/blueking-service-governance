@@ -101,6 +101,7 @@ func ensureBkSystemsWithSharedProjectIdentity(
 		createProjResp.Code,
 		bkciProjectID,
 		isBoundExistedBKCIProject,
+		isBoundExistedBKCIProject,
 		cmdbInfo,
 		bscpBinding,
 	), nil
@@ -146,6 +147,7 @@ func ensureBkSystemsWithIndependentBCSProject(
 		bcsProject.Code,
 		createProjResp.Code,
 		false,
+		boundBCSProject != nil,
 		cmdbInfo,
 		bscpBinding,
 	), nil
@@ -216,7 +218,8 @@ func initializeIndependentBKCIResources(
 
 func buildBkSystems(
 	createProjResp *bkci.Project, bcsProjectID, bcsProjectCode, bkciProjectID string,
-	isBoundExistedBKCIProject bool, cmdbInfo *cmdb.BusinessDetail, bscpBinding *BscpBinding,
+	isBoundExistedBKCIProject, isBoundExistedBCSProject bool,
+	cmdbInfo *cmdb.BusinessDetail, bscpBinding *BscpBinding,
 ) *BkSystems {
 	return &BkSystems{
 		// 蓝盾项目 Code, 可读唯一字符串，如：bkce
@@ -237,6 +240,8 @@ func buildBkSystems(
 		BscpCredentialID: bscpBinding.CredentialID,
 		// 表明用户创建项目时是否绑定了已有的蓝盾项目
 		IsBoundExistedBKCIProject: isBoundExistedBKCIProject,
+		// 表明用户创建项目时是否绑定了已有的 BCS 项目
+		IsBoundExistedBCSProject: isBoundExistedBCSProject,
 		// 运营产品 ID
 		ObsProductID: cmdbInfo.ObsProductID,
 		// 运营产品名称

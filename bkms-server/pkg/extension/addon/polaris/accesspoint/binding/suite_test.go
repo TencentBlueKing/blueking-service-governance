@@ -51,3 +51,10 @@ func setPolarisConfig(cfg config.PolarisConfig) {
 	config.G.Polaris = cfg
 	DeferCleanup(func() { config.G.Polaris = origin })
 }
+
+// useWorkspaceClusterTokens 在当前用例内让集群 API 使用空间登记的集群 Token，用例结束后恢复
+func useWorkspaceClusterTokens() {
+	origin := config.G.BCS.ClusterTokenSource
+	config.G.BCS.ClusterTokenSource = config.ClusterTokenSourceWorkspace
+	DeferCleanup(func() { config.G.BCS.ClusterTokenSource = origin })
+}

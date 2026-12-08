@@ -32,6 +32,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
 	polarisinfra "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/polaris"
 	gstore "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -73,8 +74,11 @@ var _ = Describe("PolarisPlatformManager", func() {
 			mockey.PatchConvey("list Polaris service instances", GinkgoT(), func() {
 				mockey.Mock(polarisinfra.GetInstances).To(func(
 					_ context.Context,
+					endpoint polarisinfra.Endpoint,
 					namespace, serviceName string,
 				) ([]*polarisinfra.Instance, error) {
+					// 存量配置没有接入点 ID，从平台托管接入点查询
+					Expect(endpoint).To(Equal(accesspoint.PlatformSDKEndpoint()))
 					Expect(namespace).To(Equal("Test"))
 					Expect(serviceName).To(Equal("service-a"))
 					return []*polarisinfra.Instance{{IP: "127.0.0.1", Port: 8080}}, nil

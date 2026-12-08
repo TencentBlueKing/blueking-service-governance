@@ -38,6 +38,9 @@ type WorkspaceHandler interface {
 	// 状态与删除
 	SetWorkspaceState(c *gin.Context)
 	DeleteWorkspace(c *gin.Context)
+	// 关联资源
+	ListWorkspaceLinkedSystemRes(c *gin.Context)
+	DisableWorkspaceLinkedSystemRes(c *gin.Context)
 
 	// 组件管理
 	CreateWorkspaceComponent(c *gin.Context)
@@ -67,6 +70,10 @@ func Register(rg *gin.RouterGroup, h WorkspaceHandler) {
 	// 状态与删除
 	rg.PATCH("/workspaces/:workspaceID/state", h.SetWorkspaceState)
 	rg.DELETE("/workspaces/:workspaceID", h.DeleteWorkspace)
+
+	// 关联资源
+	rg.GET("/workspaces/:workspaceID/linked-system-resources", h.ListWorkspaceLinkedSystemRes)
+	rg.POST("/workspaces/:workspaceID/linked-system-resources/disable", h.DisableWorkspaceLinkedSystemRes)
 
 	// 组件管理
 	// 添加工作空间组件

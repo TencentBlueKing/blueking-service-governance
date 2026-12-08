@@ -324,7 +324,7 @@ func (h *Handler) ListCandidates(c *gin.Context) {
 //
 //	@ID				ListWorkspaceClusters
 //	@Summary		获取已接入的集群
-//	@Description	按接入时间排序，包含使用的 Token、使用该集群的环境数量与权限检测状态。
+//	@Description	按接入时间排序，包含使用的 Token、使用该集群的环境（含特性环境，按创建时间排序）与权限检测状态。
 //	@Description	tokenID 可选，只返回使用该 Token 的集群
 //	@Tags			workspace-clusters
 //	@Produce		json
@@ -360,7 +360,7 @@ func (h *Handler) ListClusters(c *gin.Context) {
 		if t, ok := result.Tokens[a.TokenID]; ok {
 			token = &t
 		}
-		outputs = append(outputs, slz.NewWorkspaceClusterOutput(a, token, result.EnvCounts[a.ClusterID]))
+		outputs = append(outputs, slz.NewWorkspaceClusterOutput(a, token, result.Envs[a.ClusterID]))
 	}
 	ginutils.OK(c, slz.WorkspaceClusterListResponse{Data: outputs})
 }
@@ -416,7 +416,7 @@ func (h *Handler) RegisterClusters(c *gin.Context) {
 			audit.WithDataAfter(clusterAuditData(a, result.Token)),
 			audit.WithWorkspaceID(uri.WorkspaceID),
 		)
-		outputs = append(outputs, slz.NewWorkspaceClusterOutput(a, result.Token, result.EnvCounts[a.ClusterID]))
+		outputs = append(outputs, slz.NewWorkspaceClusterOutput(a, result.Token, result.Envs[a.ClusterID]))
 	}
 	ginutils.OK(c, slz.WorkspaceClusterListResponse{Data: outputs})
 }
@@ -451,10 +451,10 @@ func (h *Handler) SwitchClusterToken(c *gin.Context) {
 	}
 
 	mgr := h.clusterMgr(uri.WorkspaceID)
-	// 更换 Token 不改变使用集群的环境，先统计：写入后再统计失败，会把已生效的修改报成失败
-	envCount, err := mgr.CountEnvs(ctx, uri.ClusterID)
+	// 更换 Token 不改变使用集群的环境，先读取：写入后再读取失败，会把已生效的修改报成失败
+	envs, err := mgr.ListEnvs(ctx, uri.ClusterID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrap(err, "count envs on cluster"))
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "list envs on cluster"))
 		return
 	}
 	result, err := mgr.SwitchToken(ctx, uri.ClusterID, input.ToRef())
@@ -476,7 +476,7 @@ func (h *Handler) SwitchClusterToken(c *gin.Context) {
 		)
 	}
 	ginutils.OK(c, slz.WorkspaceClusterResponse{
-		Data: slz.NewWorkspaceClusterOutput(result.After, result.Token, envCount),
+		Data: slz.NewWorkspaceClusterOutput(result.After, result.Token, envs),
 	})
 }
 

@@ -362,7 +362,7 @@ var _ = Describe("FeatureEnvService", func() {
 		Expect(remaining).To(BeEmpty())
 	})
 
-	It("still persists the feature environment when namespace creation fails", func() {
+	It("returns the error and removes the environment when namespace creation fails", func() {
 		app := dbfactory.Application(ctx, appStore)
 		sourceEnv := dbfactory.Env(ctx, envSvc, app.WorkspaceID)
 		_, err := envvars.CreateSimpleEnvScopeVar(ctx, db, *sourceEnv, "CONFIG_KEY", "source-value", "")
@@ -381,16 +381,56 @@ var _ = Describe("FeatureEnvService", func() {
 			CopyEnvVars: true,
 			NsType:      bkmsenv.NsTypeIndependent,
 		})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(featEnv.Name).To(Equal(namespace))
+		Expect(featEnv).To(BeNil())
+		Expect(errors.Is(err, initErr)).To(BeTrue())
+		Expect(err.Error()).To(ContainSubstring(namespace))
 
-		storedEnv, err := envStore.Get(ctx, model.AppEnvByName(app.WorkspaceID, app.ID, namespace))
+		_, err = envStore.Get(ctx, model.AppEnvByName(app.WorkspaceID, app.ID, namespace))
+		Expect(err).To(MatchError(model.ErrEnvNotFound))
+		copied, err := envvars.List(ctx, db, app.WorkspaceID, envvars.WithScopes(envvartypes.ScopeEnv(namespace)))
 		Expect(err).NotTo(HaveOccurred())
-		Expect(storedEnv.ID).To(Equal(featEnv.ID))
-		copied, err := envvars.List(ctx, db, app.WorkspaceID, envvars.WithScopes(envvartypes.ScopeEnv(featEnv.Name)))
+		Expect(copied).To(BeEmpty())
+		sourceVars, err := envvars.List(
+			ctx, db,
+			app.WorkspaceID,
+			envvars.WithScopes(envvartypes.ScopeEnv(sourceEnv.Name)),
+		)
 		Expect(err).NotTo(HaveOccurred())
-		Expect(copied).To(HaveLen(1))
-		Expect(copied[0].Value).To(Equal("source-value"))
+		Expect(sourceVars).To(HaveLen(1))
+	})
+
+	It("keeps the environment for retried deletion when cleanup after namespace failure fails", func() {
+		app := dbfactory.Application(ctx, appStore)
+		sourceEnv := dbfactory.Env(ctx, envSvc, app.WorkspaceID)
+		namespace := fmt.Sprintf("feat-%s-1", app.ID)
+		initErr := errors.New("namespace initialization failed")
+		nsInitializer.EXPECT().Initialize(
+			ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
+		).Return(initErr).Once()
+
+		bkmsenv.ResetHooksForTest()
+		allowCleanup := false
+		cleanupErr := errors.New("cleanup failed")
+		Expect(bkmsenv.RegisterDeleteHook("test.cleanup_failure", func(context.Context, model.Environment) error {
+			if !allowCleanup {
+				return cleanupErr
+			}
+			return nil
+		})).To(BeTrue())
+
+		_, err := service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
+			App: app, SourceEnv: sourceEnv, DisplayName: "cleanup failure", NsType: bkmsenv.NsTypeIndependent,
+		})
+		Expect(errors.Is(err, cleanupErr)).To(BeTrue())
+		Expect(err.Error()).To(ContainSubstring(initErr.Error()))
+		Expect(err.Error()).To(ContainSubstring("delete this environment before retrying"))
+		retainedEnv, getErr := envStore.Get(ctx, model.ByName(app.WorkspaceID, namespace))
+		Expect(getErr).NotTo(HaveOccurred())
+
+		allowCleanup = true
+		Expect(envSvc.Delete(ctx, retainedEnv.ID)).To(Succeed())
+		_, err = envStore.GetByID(ctx, retainedEnv.ID)
+		Expect(err).To(MatchError(model.ErrEnvNotFound))
 	})
 
 	It("returns domain conflict error when creating a feature env with an occupied cluster namespace", func() {
@@ -552,8 +592,9 @@ var _ = Describe("FeatureEnvService", func() {
 
 		It("rejects independent namespaces when the source cluster is not registered", func() {
 			_, err := createWithNsType(bkmsenv.NsTypeIndependent)
-			Expect(errors.Is(err, bkmsenv.ErrInvalidFeatureEnvInput)).To(BeTrue())
-			Expect(err).To(MatchError(ContainSubstring(cluster.ErrClusterNotRegistered.Error())))
+			Expect(errors.Is(err, cluster.ErrClusterNotRegistered)).To(BeTrue())
+			_, err = envStore.Get(ctx, model.ByName(app.WorkspaceID, fmt.Sprintf("feat-%s-1", app.ID)))
+			Expect(err).To(MatchError(model.ErrEnvNotFound))
 		})
 	})
 

@@ -59,6 +59,9 @@ type AccountConfig struct {
 	// 配置后 usertoken 令牌相关功能改用 SSM 签发和校验，未配置时仍使用 AuthBaseURL 指向的网关 token 服务。
 	// 两种服务签发的 token 互不认可，切换后之前签发的 access token / refresh token 全部失效，需重新获取
 	SSMBaseURL string `validate:"omitempty,url"`
+	// CookieDomain 是蓝鲸根域名（不带前导点），语言偏好 cookie 写在该域下，与其他蓝鲸平台共享；
+	// 必须是 bkms 访问域名本身或其父域，否则浏览器会丢弃 cookie。为空时只写在当前访问域名下
+	CookieDomain string `validate:"omitempty,hostname_rfc1123"`
 }
 
 // UseSSMTokenService 返回 usertoken 令牌相关功能是否使用 SSM，否则使用 AuthBaseURL 指向的网关 token 服务

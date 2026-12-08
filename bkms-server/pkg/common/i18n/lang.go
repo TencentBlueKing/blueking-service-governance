@@ -71,6 +71,22 @@ func Negotiate(cookie, acceptLanguage string) Lang {
 	return DefaultLang
 }
 
+// ParseLang 解析并规范化单个语言值；支持 zh/zh-CN/en/en-US 这类别名，不支持的值返回 false
+func ParseLang(raw string) (Lang, bool) {
+	if raw == "" {
+		return "", false
+	}
+	tag, err := language.Parse(raw)
+	if err != nil {
+		return "", false
+	}
+	_, idx, confidence := matcher.Match(tag)
+	if confidence == language.No {
+		return "", false
+	}
+	return supportedLangs[idx], true
+}
+
 func match(tags ...language.Tag) Lang {
 	_, idx, confidence := matcher.Match(tags...)
 	if confidence == language.No {

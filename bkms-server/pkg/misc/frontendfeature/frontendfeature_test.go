@@ -28,7 +28,6 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/frontendfeature"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/frontendfeature/handler"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/frontendfeature/serializer"
@@ -65,7 +64,6 @@ var _ = Describe("GetFrontendFeatures", func() {
 		Expect(getFeatures(config.Config{})).To(Equal(&slz.FrontendFeaturesOutput{
 			EnableBSCP:        true,
 			EnableKubeInsight: true,
-			SourceProviders:   []*slz.SourceProviderOutput{},
 		}))
 	})
 
@@ -85,20 +83,6 @@ var _ = Describe("GetFrontendFeatures", func() {
 			EnableIndependentBkRepo:    true,
 			EnableWeTerm:               true,
 			EnableGoProxyBuildArgsTips: true,
-			SourceProviders:            []*slz.SourceProviderOutput{},
-		}))
-	})
-
-	It("should return enabled source providers in the configured order", func() {
-		bkciGit, bareGit := testutil.BkCIGitSourceProvider(), testutil.BareGitSourceProvider()
-		disabled := bareGit
-		disabled.Name, disabled.Enabled = "Disabled", false
-		features := getFeatures(config.Config{
-			SourceProviders: []config.SourceProviderConfig{bareGit, disabled, bkciGit},
-		})
-		Expect(features.SourceProviders).To(Equal([]*slz.SourceProviderOutput{
-			{Name: bareGit.Name, Spec: bareGit.Spec, DisplayName: bareGit.Label},
-			{Name: bkciGit.Name, Spec: bkciGit.Spec, DisplayName: bkciGit.Label},
 		}))
 	})
 })

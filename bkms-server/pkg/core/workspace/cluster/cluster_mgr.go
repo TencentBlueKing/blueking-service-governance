@@ -56,7 +56,7 @@ func NewWorkspaceClusterMgr(db *mongo.Database, workspaceID string) *WorkspaceCl
 	}
 }
 
-// List 返回空间已接入的集群、所用的 Token 以及各集群被环境使用的数量。
+// List 返回空间已接入的集群、所用的 Token，以及各集群被哪些环境使用。
 // tokenID 非空时只返回使用该 Token 的集群
 func (m *WorkspaceClusterMgr) List(ctx context.Context, tokenID string) (*WorkspaceClusterListResult, error) {
 	filter := InWorkspace(m.workspaceID)
@@ -71,7 +71,7 @@ func (m *WorkspaceClusterMgr) List(ctx context.Context, tokenID string) (*Worksp
 	if err != nil {
 		return nil, errors.Wrapf(err, "list cluster tokens of workspace %s", m.workspaceID)
 	}
-	envCounts, err := m.countEnvsByCluster(ctx)
+	envs, err := m.envsByCluster(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +81,7 @@ func (m *WorkspaceClusterMgr) List(ctx context.Context, tokenID string) (*Worksp
 			tokenResult.Tokens,
 			func(t ClusterToken) (string, ClusterToken) { return t.ID.Hex(), t },
 		),
-		EnvCounts: envCounts,
+		Envs: envs,
 	}, nil
 }
 
@@ -99,6 +99,37 @@ func (m *WorkspaceClusterMgr) ListCandidates(ctx context.Context, bcsProjectID s
 	return lo.Map(clusters, func(c bcs.Cluster, _ int) Candidate {
 		return Candidate{Cluster: c, Registered: registered[c.ID]}
 	}), nil
+}
+
+// ListAvailable 返回空间可以使用的集群（含共享集群），顺序与 BCS 返回的一致：
+// 开关打开时只含已接入空间的集群，未接入的集群没有可用的 Token；开关关闭时为 BCS 项目下的全部集群
+func (m *WorkspaceClusterMgr) ListAvailable(ctx context.Context, bcsProjectID string) ([]bcs.Cluster, error) {
+	clusters, err := listProjectClusters(ctx, bcsProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if !config.WorkspaceClusterTokensEnabled() || len(clusters) == 0 {
+		return clusters, nil
+	}
+	registered, err := m.MapByClusterID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return lo.Filter(clusters, func(c bcs.Cluster, _ int) bool { return lo.HasKey(registered, c.ID) }), nil
+}
+
+// GetAvailable 返回空间可以使用的指定集群：集群不属于 BCS 项目时返回 ErrClusterNotInProject；
+// 开关打开且集群未接入空间时返回 ErrClusterNotRegistered
+func (m *WorkspaceClusterMgr) GetAvailable(ctx context.Context, bcsProjectID, clusterID string) (*bcs.Cluster, error) {
+	byID, err := projectClustersByID(ctx, bcsProjectID, []string{clusterID})
+	if err != nil {
+		return nil, err
+	}
+	if err = m.CheckRegisteredIfRequired(ctx, clusterID); err != nil {
+		return nil, err
+	}
+	c := byID[clusterID]
+	return &c, nil
 }
 
 // Register 把 BCS 项目下的集群接入空间。集群不属于项目时返回 ErrClusterNotInProject，
@@ -130,7 +161,7 @@ func (m *WorkspaceClusterMgr) Register(
 			lo.Map(existing, func(a WorkspaceCluster, _ int) string { return a.ClusterID }), m.workspaceID)
 	}
 
-	envCounts, err := m.countEnvsByCluster(ctx, store.Filter(bson.M{"cluster.clusterID": bson.M{"$in": clusterIDs}}))
+	envs, err := m.envsByCluster(ctx, store.Filter(bson.M{"cluster.clusterID": bson.M{"$in": clusterIDs}}))
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +199,7 @@ func (m *WorkspaceClusterMgr) Register(
 		Clusters:     lo.FromSlicePtr(docs),
 		Token:        token,
 		TokenCreated: tokenCreated,
-		EnvCounts:    envCounts,
+		Envs:         envs,
 	}, nil
 }
 
@@ -217,14 +248,13 @@ func (m *WorkspaceClusterMgr) Remove(ctx context.Context, clusterID string) (*Wo
 	if err != nil {
 		return nil, errors.Wrapf(err, "get workspace cluster %s in workspace %s", clusterID, m.workspaceID)
 	}
-	envs, err := m.envs.List(ctx, m.envsOnCluster(clusterID),
-		store.Asc("createdAt"), store.SelectFields("name", "displayName"))
+	envs, err := m.ListEnvs(ctx, clusterID)
 	if err != nil {
-		return nil, errors.Wrapf(err, "list envs on cluster %s in workspace %s", clusterID, m.workspaceID)
+		return nil, err
 	}
 	if len(envs) > 0 {
 		return nil, &ClusterInUseError{
-			Envs: lo.Map(envs, func(e envmodel.Environment, _ int) EnvRef {
+			Envs: lo.Map(envs, func(e ClusterEnv, _ int) EnvRef {
 				return EnvRef{Name: e.Name, DisplayName: e.DisplayName}
 			}),
 		}
@@ -238,13 +268,17 @@ func (m *WorkspaceClusterMgr) Remove(ctx context.Context, clusterID string) (*Wo
 	return wc, nil
 }
 
-// CountEnvs 返回空间内使用集群的环境数量（含特性环境）
-func (m *WorkspaceClusterMgr) CountEnvs(ctx context.Context, clusterID string) (int, error) {
-	n, err := m.envs.Count(ctx, m.envsOnCluster(clusterID))
+// ListEnvs 返回空间内使用该集群的环境（含特性环境），按创建时间排序
+func (m *WorkspaceClusterMgr) ListEnvs(ctx context.Context, clusterID string) ([]ClusterEnv, error) {
+	grouped, err := m.envsByCluster(ctx, store.Where("cluster.clusterID", clusterID))
 	if err != nil {
-		return 0, errors.Wrapf(err, "count envs on cluster %s in workspace %s", clusterID, m.workspaceID)
+		return nil, err
 	}
-	return int(n), nil
+	envs := grouped[clusterID]
+	if envs == nil {
+		return []ClusterEnv{}, nil
+	}
+	return envs, nil
 }
 
 // Get 返回空间集群，未接入时返回 ErrClusterNotRegistered
@@ -270,21 +304,30 @@ func (m *WorkspaceClusterMgr) MapByClusterID(ctx context.Context) (map[string]Wo
 	return lo.KeyBy(wcs, func(a WorkspaceCluster) string { return a.ClusterID }), nil
 }
 
-// countEnvsByCluster 返回空间内各集群被环境（含特性环境）使用的数量，opts 用于进一步筛选环境
-func (m *WorkspaceClusterMgr) countEnvsByCluster(ctx context.Context, opts ...store.Opt) (map[string]int, error) {
-	envs, err := m.envs.List(ctx,
-		append([]store.Opt{envmodel.InWorkspace(m.workspaceID), store.SelectFields("cluster")}, opts...)...)
+// envsByCluster 返回空间内各集群被哪些环境（含特性环境）使用，按环境创建时间排序。
+// opts 用于进一步筛选环境。没有环境的集群不出现在结果里
+func (m *WorkspaceClusterMgr) envsByCluster(ctx context.Context, opts ...store.Opt) (map[string][]ClusterEnv, error) {
+	envs, err := m.envs.List(ctx, append([]store.Opt{
+		envmodel.InWorkspace(m.workspaceID),
+		store.Asc("createdAt"),
+		store.SelectFields("name", "displayName", "cluster"),
+	}, opts...)...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "list envs of workspace %s", m.workspaceID)
 	}
-	return lo.CountValuesBy(
-		lo.Filter(envs, func(e envmodel.Environment, _ int) bool { return e.Cluster.ClusterID != "" }),
-		func(e envmodel.Environment) string { return e.Cluster.ClusterID },
-	), nil
-}
-
-func (m *WorkspaceClusterMgr) envsOnCluster(clusterID string) store.Opt {
-	return store.Combine(envmodel.InWorkspace(m.workspaceID), store.Where("cluster.clusterID", clusterID))
+	grouped := make(map[string][]ClusterEnv)
+	for i := range envs {
+		e := &envs[i]
+		if e.Cluster.ClusterID == "" {
+			continue
+		}
+		grouped[e.Cluster.ClusterID] = append(grouped[e.Cluster.ClusterID], ClusterEnv{
+			ID:          e.ID.Hex(),
+			Name:        e.Name,
+			DisplayName: e.DisplayName,
+		})
+	}
+	return grouped, nil
 }
 
 // deleteClusters 删除本次写入的空间集群，失败只记录日志

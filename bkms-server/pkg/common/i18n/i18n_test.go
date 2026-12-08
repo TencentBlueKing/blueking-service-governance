@@ -44,6 +44,33 @@ var _ = Describe("Negotiate", func() {
 	)
 })
 
+var _ = Describe("ParseLang", func() {
+	DescribeTable("should normalize supported languages and their aliases",
+		func(raw string, expected Lang) {
+			lang, ok := ParseLang(raw)
+			Expect(ok).To(BeTrue())
+			Expect(lang).To(Equal(expected))
+		},
+		Entry("canonical zh-cn", "zh-cn", LangZH),
+		Entry("upper case region", "zh-CN", LangZH),
+		Entry("chinese without region", "zh", LangZH),
+		Entry("traditional chinese", "zh-TW", LangZH),
+		Entry("canonical en", "en", LangEN),
+		Entry("english with region", "en-US", LangEN),
+	)
+
+	DescribeTable("should reject empty, malformed and unsupported values",
+		func(raw string) {
+			lang, ok := ParseLang(raw)
+			Expect(ok).To(BeFalse())
+			Expect(lang).To(BeEmpty())
+		},
+		Entry("empty", ""),
+		Entry("malformed", "!!"),
+		Entry("unsupported", "fr"),
+	)
+})
+
 var _ = Describe("Middleware", func() {
 	It("should store the negotiated language in request context", func() {
 		gin.SetMode(gin.TestMode)
@@ -56,6 +83,22 @@ var _ = Describe("Middleware", func() {
 
 		req := httptest.NewRequest(http.MethodGet, "/ping", nil)
 		req.AddCookie(&http.Cookie{Name: LangCookieName, Value: "en"})
+		router.ServeHTTP(httptest.NewRecorder(), req)
+
+		Expect(got).To(Equal(LangEN))
+	})
+
+	It("should use the last language cookie when several are sent", func() {
+		gin.SetMode(gin.TestMode)
+		var got Lang
+		router := gin.New()
+		router.Use(Middleware())
+		router.GET("/ping", func(c *gin.Context) {
+			got = LangFromContext(c.Request.Context())
+		})
+
+		req := httptest.NewRequest(http.MethodGet, "/ping", nil)
+		req.Header.Set("Cookie", LangCookieName+"=zh-cn; bk_uid=alice; "+LangCookieName+"=en")
 		router.ServeHTTP(httptest.NewRecorder(), req)
 
 		Expect(got).To(Equal(LangEN))

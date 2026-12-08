@@ -13780,6 +13780,41 @@ const docTemplate = `{
                 }
             }
         },
+        "/code-repositories/source-providers": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "返回平台已启用的代码源，按配置中的顺序",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "code-repositories"
+                ],
+                "summary": "列出已启用的代码源",
+                "operationId": "ListSourceProviders",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListSourceProvidersOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/component-defs": {
             "get": {
                 "security": [
@@ -15312,6 +15347,45 @@ const docTemplate = `{
                         "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/i18n/setlang/": {
+            "post": {
+                "description": "通过 blueking_language cookie 持久化站点语言偏好；当前支持 zh-cn、en，也接受 zh-CN、en-US 等别名",
+                "consumes": [
+                    "application/x-www-form-urlencoded"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "account"
+                ],
+                "summary": "Set current site language",
+                "operationId": "SetLanguage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Language",
+                        "name": "language",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/account.SetLanguageOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/account.LegacyErrorOutput"
                         }
                     }
                 }
@@ -19552,7 +19626,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "按接入时间排序，包含使用的 Token、使用该集群的环境数量与权限检测状态。\ntokenID 可选，只返回使用该 Token 的集群",
+                "description": "按接入时间排序，包含使用的 Token、使用该集群的环境（含特性环境，按创建时间排序）与权限检测状态。\ntokenID 可选，只返回使用该 Token 的集群",
                 "produces": [
                     "application/json"
                 ],
@@ -19707,7 +19781,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "返回适用于该集群的全部插件（含未安装的），每项带安装状态、当前 chart 版本与 values。\n集群必须是空间绑定的 BCS 项目下的非共享集群",
+                "description": "返回适用于该集群的全部插件（含未安装的），每项带安装状态、当前 chart 版本与 values。\n集群必须是空间绑定的 BCS 项目下的非共享集群；开启空间集群 Token 时还须已接入空间",
                 "produces": [
                     "application/json"
                 ],
@@ -19764,7 +19838,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "集群必须是空间绑定的 BCS 项目下的非共享集群，可以没有环境。\n与环境维度的接口共用安装锁，同一集群命名空间内的同一插件同时只允许一个安装或卸载操作。",
+                "description": "集群必须是空间绑定的 BCS 项目下的非共享集群，可以没有环境；开启空间集群 Token 时还须已接入空间。\n与环境维度的接口共用安装锁，同一集群命名空间内的同一插件同时只允许一个安装或卸载操作。",
                 "consumes": [
                     "application/json"
                 ],
@@ -21290,6 +21364,104 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{workspaceID}/linked-system-resources": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace"
+                ],
+                "summary": "获取工作空间的关联资源",
+                "operationId": "ListWorkspaceLinkedSystemRes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListWorkspaceLinkedSystemResOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/workspaces/{workspaceID}/linked-system-resources/disable": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace"
+                ],
+                "summary": "停用已停用工作空间的关联资源",
+                "operationId": "DisableWorkspaceLinkedSystemRes",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "停用关联资源请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.DisableWorkspaceLinkedSystemResInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.DisableWorkspaceLinkedSystemResOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{workspaceID}/operation-records": {
             "get": {
                 "security": [
@@ -21683,7 +21855,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "全量替换接入点绑定的集群，传空数组表示解除全部绑定；集群须为空间 BCS 项目下的非共享集群，已绑定其他接入点的集群会被换绑。\n待解绑或换绑的集群上有环境正被北极星配置使用时拒绝修改（详情码 POLARIS_CLUSTER_IN_USE），全部校验通过后才写入",
+                "description": "全量替换接入点绑定的集群，传空数组表示解除全部绑定；集群须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；已绑定其他接入点的集群会被换绑。\n待解绑或换绑的集群上有环境正被北极星配置使用时拒绝修改（详情码 POLARIS_CLUSTER_IN_USE），全部校验通过后才写入",
                 "consumes": [
                     "application/json"
                 ],
@@ -21797,7 +21969,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "候选集群为空间 BCS 项目下的全部非共享集群，含没有环境的集群；有环境的集群排在前面，每组内按集群 ID 排序。\nenvs 含特性环境；inUse 为 true 表示集群上有环境被北极星配置使用，不能解绑或换绑",
+                "description": "候选集群为空间 BCS 项目下的全部集群，含共享集群和没有环境的集群，开启空间集群 Token 时只含已接入空间的集群。\n有环境的集群排在前面，每组内按集群 ID 排序。\n共享集群可以绑定接入点，但集群上的组件由平台维护，空间不能安装，前端按 isShared 隐藏安装入口。\nenvs 含特性环境；inUse 为 true 表示集群上有环境被北极星配置使用，不能解绑或换绑",
                 "produces": [
                     "application/json"
                 ],
@@ -21841,7 +22013,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "集群须为空间 BCS 项目下的非共享集群；已绑定其他接入点时换绑，accessPointID 传空字符串表示解绑。\n换绑或解绑时，集群上有环境正被北极星配置使用则拒绝（详情码 POLARIS_CLUSTER_IN_USE）；返回变更后集群绑定的接入点 ID",
+                "description": "集群须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；已绑定其他接入点时换绑，accessPointID 传空字符串表示解绑。\n换绑或解绑时，集群上有环境正被北极星配置使用则拒绝（详情码 POLARIS_CLUSTER_IN_USE）；返回变更后集群绑定的接入点 ID",
                 "consumes": [
                     "application/json"
                 ],
@@ -21904,7 +22076,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "返回已绑定接入点的集群上由接入点推导出的北极星相关 values，按集群 ID 排序。\n不读取集群内的 release，也不返回安装状态。\nvalues 只含 args[name=polaris_api_type]、env 中的北极星地址、鉴权方式与集群、BCS 项目标识，\n以及 authProxy.bcsPolarisPlatformID，不含 Token。\n安装或更新时以集群插件接口返回的 currentValues 为基础覆盖这些键（args 按 name 合并），\n再调用集群插件安装接口",
+                "description": "返回已绑定接入点的集群上由接入点推导出的北极星相关 values，按集群 ID 排序。\n共享集群上的组件由平台维护，开启空间集群 Token 时未接入空间的集群也不能安装组件，均不在结果中。\n不读取集群内的 release，也不返回安装状态。\nvalues 只含 args[name=polaris_api_type]、env 中的北极星地址、鉴权方式与集群、BCS 项目标识，\n以及 authProxy.bcsPolarisPlatformID，不含 Token。\n安装或更新时以集群插件接口返回的 currentValues 为基础覆盖这些键（args 按 name 合并），\n再调用集群插件安装接口",
                 "produces": [
                     "application/json"
                 ],
@@ -22718,7 +22890,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_workspace_serializer.EmptyOutput"
+                            "$ref": "#/definitions/serializer.SetWorkspaceStateOutput"
                         }
                     },
                     "400": {
@@ -22872,6 +23044,15 @@ const docTemplate = `{
                 },
                 "message": {
                     "description": "错误信息",
+                    "type": "string"
+                }
+            }
+        },
+        "account.SetLanguageOutput": {
+            "type": "object",
+            "properties": {
+                "language": {
+                    "description": "生效后的语言；当前支持 zh-cn、en",
                     "type": "string"
                 }
             }
@@ -24891,7 +25072,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "clusterIDs": {
-                    "description": "绑定到该接入点的集群 ID，须为空间 BCS 项目下的非共享集群；传空数组表示解除全部绑定",
+                    "description": "绑定到该接入点的集群 ID，须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；传空数组表示解除全部绑定",
                     "type": "array",
                     "items": {
                         "type": "string"
@@ -30066,6 +30247,43 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.DisableWorkspaceLinkedSystemResInput": {
+            "type": "object",
+            "required": [
+                "linkedSystemResources"
+            ],
+            "properties": {
+                "linkedSystemResources": {
+                    "description": "要停用的关联资源所属平台，可选值：bkci、bkmonitor",
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "serializer.DisableWorkspaceLinkedSystemResOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.DisableWorkspaceLinkedSystemResOutputObj"
+                }
+            }
+        },
+        "serializer.DisableWorkspaceLinkedSystemResOutputObj": {
+            "type": "object",
+            "properties": {
+                "linkedSystemResources": {
+                    "description": "关联资源停用结果",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.LinkedSystemResResultOutputObj"
+                    }
+                }
+            }
+        },
         "serializer.EdgeReasonOutputObj": {
             "type": "object",
             "properties": {
@@ -31044,13 +31262,6 @@ const docTemplate = `{
                 "polarisWorkspaceAccessPoint": {
                     "description": "是否允许空间自建北极星接入点并按集群绑定。为 false 时前端隐藏接入点管理、集群绑定、组件安装等入口，\n所有集群都使用平台托管接入点",
                     "type": "boolean"
-                },
-                "sourceProviders": {
-                    "description": "已启用的代码源，按配置中的顺序",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/serializer.SourceProviderOutput"
-                    }
                 }
             }
         },
@@ -32050,7 +32261,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "type": {
-                    "description": "代码源名称，取值见前端开关 sourceProviders",
+                    "description": "代码源名称，取值见 code-repositories/source-providers 接口",
                     "type": "string",
                     "maxLength": 32
                 },
@@ -32767,6 +32978,68 @@ const docTemplate = `{
                 },
                 "type": {
                     "description": "处理器类型：EXEC 或 HTTP",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.LinkedSystemResOutputObj": {
+            "type": "object",
+            "properties": {
+                "blockedReason": {
+                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "资源在平台的名称，查询平台失败时为资源 ID",
+                    "type": "string"
+                },
+                "origin": {
+                    "description": "来源，可选值：created（随空间创建）、bound（绑定的已有资源）",
+                    "type": "string"
+                },
+                "state": {
+                    "description": "平台侧状态，可选值：Ready（启用中）、Disabled（已停用）、Unknown（查询平台失败）",
+                    "type": "string"
+                },
+                "system": {
+                    "description": "所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.LinkedSystemResResultOutputObj": {
+            "type": "object",
+            "properties": {
+                "detail": {
+                    "description": "平台返回的原始错误信息，仅用于排查",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "资源在平台的 ID",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "资源在平台的名称",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "失败原因，可选值：notFound、permission、unavailable、unknown；成功时为空",
+                    "type": "string"
+                },
+                "requestID": {
+                    "description": "平台请求 ID",
+                    "type": "string"
+                },
+                "success": {
+                    "description": "是否成功",
+                    "type": "boolean"
+                },
+                "system": {
+                    "description": "所属平台",
                     "type": "string"
                 }
             }
@@ -33663,6 +33936,17 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ListSourceProvidersOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.SourceProviderOutput"
+                    }
+                }
+            }
+        },
         "serializer.ListTemplatesOutput": {
             "type": "object",
             "properties": {
@@ -33766,6 +34050,17 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/serializer.WorkspaceComponentOutputObj"
+                    }
+                }
+            }
+        },
+        "serializer.ListWorkspaceLinkedSystemResOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.LinkedSystemResOutputObj"
                     }
                 }
             }
@@ -34856,6 +35151,10 @@ const docTemplate = `{
                 },
                 "inUse": {
                     "description": "集群上是否有环境被北极星配置使用；为 true 时不能解绑或换绑",
+                    "type": "boolean"
+                },
+                "isShared": {
+                    "description": "是否为共享集群；共享集群可以绑定接入点，但集群上的组件由平台维护，空间不能安装",
                     "type": "boolean"
                 }
             }
@@ -36500,7 +36799,7 @@ const docTemplate = `{
                     "maxLength": 64
                 },
                 "type": {
-                    "description": "代码源名称，取值见前端开关 sourceProviders",
+                    "description": "代码源名称，取值见 code-repositories/source-providers 接口",
                     "type": "string",
                     "maxLength": 32
                 },
@@ -36623,7 +36922,7 @@ const docTemplate = `{
                     "maxLength": 64
                 },
                 "type": {
-                    "description": "代码源名称，取值见前端开关 sourceProviders",
+                    "description": "代码源名称，取值见 code-repositories/source-providers 接口",
                     "type": "string",
                     "maxLength": 32
                 },
@@ -37518,6 +37817,14 @@ const docTemplate = `{
                 "state"
             ],
             "properties": {
+                "linkedSystemResources": {
+                    "description": "停用空间时一并停用的关联资源所属平台，可选值：bkci、bkmonitor。\n启用空间时忽略该字段，已停用的关联资源会全部一并启用",
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "state": {
                     "description": "工作空间状态",
                     "type": "string",
@@ -37525,6 +37832,30 @@ const docTemplate = `{
                         "Ready",
                         "Disabled"
                     ]
+                }
+            }
+        },
+        "serializer.SetWorkspaceStateOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.SetWorkspaceStateOutputObj"
+                }
+            }
+        },
+        "serializer.SetWorkspaceStateOutputObj": {
+            "type": "object",
+            "properties": {
+                "linkedSystemResources": {
+                    "description": "本次一并启停的关联资源结果。启用时任一资源启用失败会返回错误，不会返回该结果",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.LinkedSystemResResultOutputObj"
+                    }
+                },
+                "state": {
+                    "description": "操作后的工作空间状态",
+                    "type": "string"
                 }
             }
         },
@@ -39230,6 +39561,23 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.WorkspaceClusterEnvOutput": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "description": "环境展示名称",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "环境 ID",
+                    "type": "string"
+                },
+                "name": {
+                    "description": "环境名称",
+                    "type": "string"
+                }
+            }
+        },
         "serializer.WorkspaceClusterListResponse": {
             "type": "object",
             "properties": {
@@ -39268,9 +39616,12 @@ const docTemplate = `{
                     "description": "接入人",
                     "type": "string"
                 },
-                "envCount": {
-                    "description": "使用该集群的环境数量（含特性环境）",
-                    "type": "integer"
+                "envs": {
+                    "description": "使用该集群的环境（含特性环境），按创建时间排序；没有环境时为空数组",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.WorkspaceClusterEnvOutput"
+                    }
                 },
                 "isFederation": {
                     "description": "是否为联邦 Host 集群，按配置 bcs.federationClusterIDs 判断",

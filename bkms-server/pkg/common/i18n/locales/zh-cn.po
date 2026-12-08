@@ -1623,6 +1623,22 @@ msgstr "蓝鲸监控中不存在 APM 应用 %d"
 msgid "feature environments cannot be set as visible environments: %s"
 msgstr "特性环境不能设为可见环境：%s"
 
+#: pkg/core/workspace/handler/workspace.go
+msgid "failed to enable linked resources, the workspace stays disabled"
+msgstr "关联资源启用失败，工作空间保持停用"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "Linked resources can only be disabled separately after the workspace is disabled"
+msgstr "工作空间停用后才能单独停用关联资源"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "the resource is not linked to the workspace or can not be disabled by BKMS"
+msgstr "工作空间未关联该资源，或该资源不支持由 BKMS 停用"
+
+#: pkg/core/workspace/handler/workspace.go
+msgid "workspace state is being changed by another request, please retry later"
+msgstr "工作空间状态正在被其他请求修改，请稍后重试"
+
 #: pkg/core/workspace/cluster/apierrs/apierrs.go
 msgid "cluster does not belong to the BCS project of the workspace"
 msgstr "集群不属于工作空间关联的 BCS 项目"
@@ -1726,3 +1742,7 @@ msgstr "生效环境必须使用同一个北极星接入点"
 #: pkg/extension/addon/polaris/apierrs/apierrs.go
 msgid "the polaris access point does not support weight factor or dynamic weight"
 msgstr "该北极星接入点不支持权重因子与动态权重"
+
+#: pkg/core/env/clusteraddon/handler/cluster_addon.go
+msgid "installing or updating cluster addons on shared cluster %s is not allowed"
+msgstr "不允许安装或更新共享集群 %s 上的集群插件"

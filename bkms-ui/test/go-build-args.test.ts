@@ -125,6 +125,7 @@ describe('GoBuildArgs feature flag', () => {
     const loadedFeatures = {
       enableGoProxyBuildArgsTips: true,
       polarisWorkspaceAccessPoint: true,
+      enableWorkspaceClusterToken: true,
       enableMultiTenantMode: true,
       enableIndependentBkRepo: true,
       enableWeTerm: true,
@@ -158,6 +159,7 @@ describe('GoBuildArgs feature flag', () => {
     const defaults = {
       enableGoProxyBuildArgsTips: false,
       polarisWorkspaceAccessPoint: false,
+      enableWorkspaceClusterToken: false,
       enableMultiTenantMode: false,
       enableIndependentBkRepo: false,
       enableWeTerm: false,

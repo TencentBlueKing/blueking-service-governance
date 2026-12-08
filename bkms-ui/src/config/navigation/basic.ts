@@ -19,6 +19,7 @@
 import appDefaultConfig from '~/pages/basic/app-default-config/index.vue';
 import basic from '~/pages/basic/base-info/basic.vue';
 import buildNode from '~/pages/basic/build-node/index.vue';
+import clusters from '~/pages/basic/clusters/index.vue';
 import frameworkTemplates from '~/pages/basic/framework-templates/index.vue';
 import operationHistory from '~/pages/basic/operation-history/index.vue';
 import releaseStrategies from '~/pages/basic/release-strategies/index.vue';
@@ -52,6 +53,12 @@ export const BASIC_NAVIGATION: NavigationItem[] = [
     name: i18n.global.t('配置'),
     foldName: i18n.global.t('配置'),
     children: [
+      {
+        key: 'clusters',
+        name: i18n.global.t('集群管理'),
+        icon: 'build',
+        component: clusters,
+      },
       {
         key: 'releaseStrategies',
         name: i18n.global.t('发布策略'),

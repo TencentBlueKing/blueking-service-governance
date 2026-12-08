@@ -31,6 +31,7 @@ import (
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	depsvcmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/model"
 	depprovider "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/provider"
+	polarisinfra "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -169,19 +170,28 @@ func (r *resolver) platform(ctx context.Context) (*AccessPoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	cfg := config.G.Polaris
-	sdkAddresses := lo.Compact(lo.Map(strings.Split(cfg.Address, ","), func(addr string, _ int) string {
-		return strings.TrimSpace(addr)
-	}))
+	sdk := PlatformSDKEndpoint()
 	return &AccessPoint{
 		ID:             PlatformID,
 		Kind:           KindPlatform,
 		Name:           PlatformName,
 		OpenAPIBaseURL: baseURL,
-		JoinPoint:      cfg.JoinPoint,
-		SDKAddresses:   sdkAddresses,
+		JoinPoint:      sdk.JoinPoint,
+		SDKAddresses:   sdk.Addresses,
 		Capabilities:   CapabilitiesOf(KindPlatform),
 	}, nil
+}
+
+// PlatformSDKEndpoint 平台托管接入点的 SDK 接入信息，只取自 config.Polaris、不查库
+func PlatformSDKEndpoint() polarisinfra.Endpoint {
+	cfg := config.G.Polaris
+	return polarisinfra.Endpoint{
+		Name:      PlatformName,
+		JoinPoint: cfg.JoinPoint,
+		Addresses: lo.Compact(lo.Map(strings.Split(cfg.Address, ","), func(addr string, _ int) string {
+			return strings.TrimSpace(addr)
+		})),
+	}
 }
 
 // platformOpenAPIBaseURL 读取 depservice polaris 服务 default 方案的 baseUrl，服务或方案不存在时返回空字符串

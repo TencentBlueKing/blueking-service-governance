@@ -206,3 +206,27 @@ func NewListCodeRepositoriesOutput(result *coderepo.ListResult) *ListCodeReposit
 		Data: &ListCodeRepositoriesData{Count: int64(result.Total), Results: items},
 	}
 }
+
+// SourceProviderOutput 代码源
+type SourceProviderOutput struct {
+	// 名称，即代码库配置的 type
+	Name string `json:"name"`
+	// 托管平台类型：bare_git 任意 Git 仓库（账号密码可选）/ bkci_git 蓝盾 OAuth 授权的 Git 仓库
+	Spec string `json:"spec" enums:"bare_git,bkci_git"`
+	// 展示名
+	DisplayName string `json:"displayName"`
+}
+
+// ListSourceProvidersOutput 列出已启用的代码源响应
+type ListSourceProvidersOutput struct {
+	Data []*SourceProviderOutput `json:"data"`
+}
+
+// NewListSourceProvidersOutput 生成响应
+func NewListSourceProvidersOutput(providers []sourcectl.Provider) *ListSourceProvidersOutput {
+	return &ListSourceProvidersOutput{
+		Data: lo.Map(providers, func(p sourcectl.Provider, _ int) *SourceProviderOutput {
+			return &SourceProviderOutput{Name: p.Name, Spec: p.Spec, DisplayName: p.Label}
+		}),
+	}
+}

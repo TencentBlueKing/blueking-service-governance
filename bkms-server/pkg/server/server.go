@@ -169,6 +169,7 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 		PublicBaseURL:    cfg.HTTPServer.PublicBaseURL,
 		PublicPathPrefix: cfg.HTTPServer.PublicPathPrefix,
 		BkUserURL:        cfg.Account.BkUserURL,
+		CookieDomain:     cfg.Account.CookieDomain,
 	}, tokenClient)
 	authConfig := auth.Config{
 		BackendType:               cfg.Account.BackendType,

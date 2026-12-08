@@ -272,7 +272,7 @@ func (m *PolarisPlatformManager) UpdateImportedService(
 	return nil
 }
 
-// ListPolarisServiceInstances 根据应用和环境获取所有生效北极星服务的实例。
+// ListPolarisServiceInstances 根据应用和环境获取所有生效北极星服务的实例，每个配置从它固定的接入点查询。
 func (m *PolarisPlatformManager) ListPolarisServiceInstances(
 	ctx context.Context,
 	appID, envName string,
@@ -282,9 +282,20 @@ func (m *PolarisPlatformManager) ListPolarisServiceInstances(
 		return nil, errors.Wrap(err, "list polaris configs")
 	}
 
+	// 同一应用环境下的配置通常固定在同一个接入点上，按接入点 ID 只解析一次
+	accessPoints := make(map[string]*accesspoint.AccessPoint)
 	result := make([]*PolarisServiceInstances, 0, len(activeConfigs))
 	for _, config := range activeConfigs {
-		instances, err := polarisInfra.GetInstances(ctx, config.PolarisNamespace, config.PolarisName)
+		ap, ok := accessPoints[config.AccessPointID]
+		if !ok {
+			if ap, err = m.resolver.ResolveForPolarisConfig(ctx, config); err != nil {
+				return nil, errors.Wrapf(err, "resolve access point of polaris config %s", config.Name)
+			}
+			accessPoints[config.AccessPointID] = ap
+		}
+		instances, err := polarisInfra.GetInstances(
+			ctx, ap.SDKEndpoint(), config.PolarisNamespace, config.PolarisName,
+		)
 		if err != nil {
 			return nil, errors.Wrapf(
 				err,
