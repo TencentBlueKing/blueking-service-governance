@@ -117,6 +117,15 @@ func DeleteEnv(ctx context.Context, db *mongo.Database, appID, envName string) e
 	return nil
 }
 
+// DeleteByEnv deletes all environment-level app specs under the given
+// environment name. It never touches the default spec (EnvName="").
+func DeleteByEnv(ctx context.Context, db *mongo.Database, envName string) error {
+	if _, err := store.Of(db, AppSpecMeta).DeleteMany(ctx, store.Where("envName", envName)); err != nil {
+		return errors.Wrapf(err, "deleting app specs for env %s", envName)
+	}
+	return nil
+}
+
 // Misc functions
 
 // SetReplicas sets only replicas for a specific environment.

@@ -29,6 +29,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/samber/lo"
+	"github.com/stretchr/testify/mock"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.uber.org/fx"
 	"go.uber.org/fx/fxtest"
@@ -37,12 +38,16 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/capability/devmode"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/resname"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/trafficmanager"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appdefaults"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
+	appspechooks "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec/hooks"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars"
 	envvarhooks "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars/hooks"
 	envvartypes "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars/types"
@@ -69,6 +74,7 @@ var _ = Describe("FeatureEnvService", func() {
 			GinkgoT(),
 			bkmsenv.FxModule,
 			envvars.FxModule,
+			appdefaults.FxModule,
 			fxtest.WithTestLogger(GinkgoT()),
 			fx.Replace(fx.Annotate(
 				nsInitializer,
@@ -88,6 +94,8 @@ var _ = Describe("FeatureEnvService", func() {
 		Expect(testutil.CleanupCollection("environments")).To(Succeed())
 		Expect(testutil.CleanupCollection(model.FeatureEnvCounterCollection)).To(Succeed())
 		Expect(testutil.CleanupMetaColl(envvars.ScopedEnvVarMeta)).To(Succeed())
+		Expect(testutil.CleanupMetaColl(appdefaults.RuleMeta)).To(Succeed())
+		Expect(testutil.CleanupMetaColl(appspec.AppSpecMeta)).To(Succeed())
 		diApp.RequireStop()
 	})
 
@@ -115,6 +123,113 @@ var _ = Describe("FeatureEnvService", func() {
 		Expect(sourceEnvByFeatEnvName).To(HaveKey(firstFeatureEnv.Name))
 		Expect(sourceEnvByFeatEnvName[firstFeatureEnv.Name].ID).To(Equal(sourceEnv.ID))
 		Expect(sourceEnvByFeatEnvName).NotTo(HaveKey(secondFeatureEnv.Name))
+	})
+
+	It("initializes the feature environment AppSpec from matching workspace rules", func() {
+		app := dbfactory.ApplicationWithOpts(ctx, appStore, &dbfactory.ApplicationOpts{Type: bkmsapp.AppTypeTRPC})
+		sourceEnv := dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
+			WorkspaceID: app.WorkspaceID,
+			Type:        "development",
+		})
+		ruleStore := store.Of(db, appdefaults.RuleMeta)
+		dbfactory.ResourcesRule(ctx, ruleStore, app.WorkspaceID, "development")
+		dbfactory.DevModeRule(ctx, ruleStore, app.WorkspaceID, "development", true)
+		namespace := fmt.Sprintf("feat-%s-1", app.ID)
+		nsInitializer.EXPECT().Initialize(
+			ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
+		).Return(nil).Once()
+
+		featEnv, err := service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
+			App:         app,
+			SourceEnv:   sourceEnv,
+			DisplayName: "appspec init",
+			NsType:      bkmsenv.NsTypeIndependent,
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		spec, err := store.Of(db, appspec.AppSpecMeta).Get(ctx, appspec.ByAppEnv(app.ID, featEnv.Name))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(*spec.Resources.Replicas).To(Equal(int32(2)))
+		Expect(*spec.Resources.CPURequests).To(Equal("500m"))
+		Expect(*spec.Resources.CPULimits).To(Equal("1"))
+		Expect(*spec.Resources.MemoryRequests).To(Equal("1Gi"))
+		Expect(*spec.Resources.MemoryLimits).To(Equal("2Gi"))
+		Expect(*spec.DevMode.Enabled).To(BeTrue())
+		Expect(*spec.DevMode.WorkPath).To(Equal(devmode.TrpcWorkPath))
+		Expect(*spec.DevMode.MountPath).To(Equal(devmode.TrpcMountPath))
+	})
+
+	It("writes no AppSpec for a feature environment without matching rules", func() {
+		app := dbfactory.ApplicationWithOpts(ctx, appStore, &dbfactory.ApplicationOpts{Type: bkmsapp.AppTypeTRPC})
+		sourceEnv := dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
+			WorkspaceID: app.WorkspaceID,
+			Type:        "development",
+		})
+		namespace := fmt.Sprintf("feat-%s-1", app.ID)
+		nsInitializer.EXPECT().Initialize(
+			ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
+		).Return(nil).Once()
+
+		featEnv, err := service.Create(ctx, bkmsenv.CreateFeatureEnvInput{
+			App:         app,
+			SourceEnv:   sourceEnv,
+			DisplayName: "no matching rules",
+			NsType:      bkmsenv.NsTypeIndependent,
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		_, err = store.Of(db, appspec.AppSpecMeta).Get(ctx, appspec.ByAppEnv(app.ID, featEnv.Name))
+		Expect(errors.Is(err, appspec.ErrAppSpecNotFound)).To(BeTrue())
+	})
+
+	It("cleans up the environment when AppSpec initialization fails", func() {
+		app := dbfactory.ApplicationWithOpts(ctx, appStore, &dbfactory.ApplicationOpts{Type: bkmsapp.AppTypeTRPC})
+		sourceEnv := dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
+			WorkspaceID: app.WorkspaceID,
+			Type:        "development",
+		})
+		appspechooks.RegisterDeleteHooks(db)
+
+		failingInitializer := NewMockFeatureEnvAppSpecInitializer(GinkgoT())
+		failingInitializer.EXPECT().Initialize(mock.Anything, mock.Anything, mock.Anything).
+			Return(errors.New("boom")).Once()
+		var failingSvc *bkmsenv.FeatureEnvService
+		failingApp := fxtest.New(
+			GinkgoT(),
+			bkmsenv.FxModule,
+			envvars.FxModule,
+			appdefaults.FxModule,
+			fxtest.WithTestLogger(GinkgoT()),
+			fx.Replace(fx.Annotate(
+				nsInitializer,
+				fx.As(new(bkmsenv.FeatureEnvNamespaceInitializer)),
+			)),
+			fx.Replace(fx.Annotate(
+				failingInitializer,
+				fx.As(new(bkmsenv.FeatureEnvAppSpecInitializer)),
+			)),
+			fx.Populate(&failingSvc),
+		)
+		failingApp.RequireStart()
+		defer failingApp.RequireStop()
+
+		_, err := failingSvc.Create(ctx, bkmsenv.CreateFeatureEnvInput{
+			App:         app,
+			SourceEnv:   sourceEnv,
+			DisplayName: "init fails",
+			NsType:      bkmsenv.NsTypeIndependent,
+		})
+		Expect(err).To(HaveOccurred())
+
+		featEnvs, err := store.Of(db, model.EnvMeta).List(ctx, model.FeatEnvsOf(app.ID))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(featEnvs).To(BeEmpty())
+	})
+
+	It("registers the AppSpec cleanup hook for environment deletion", func() {
+		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupEnvSpecHookName)).To(BeFalse())
+		appspechooks.RegisterDeleteHooks(db)
+		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupEnvSpecHookName)).To(BeTrue())
 	})
 
 	It("creates feature environments from a visible standard source environment", func() {

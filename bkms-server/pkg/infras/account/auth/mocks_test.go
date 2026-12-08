@@ -107,7 +107,7 @@ type MockAuthBackend_GetUserCredential_Call struct {
 
 // GetUserCredential is a helper method to define mock.On call
 //   - request *http.Request
-func (_e *MockAuthBackend_Expecter) GetUserCredential(request interface{}) *MockAuthBackend_GetUserCredential_Call {
+func (_e *MockAuthBackend_Expecter) GetUserCredential(request any) *MockAuthBackend_GetUserCredential_Call {
 	return &MockAuthBackend_GetUserCredential_Call{Call: _e.mock.On("GetUserCredential", request)}
 }
 
@@ -170,7 +170,7 @@ type MockAuthBackend_GetUserInfo_Call struct {
 // GetUserInfo is a helper method to define mock.On call
 //   - ctx context.Context
 //   - userCred string
-func (_e *MockAuthBackend_Expecter) GetUserInfo(ctx interface{}, userCred interface{}) *MockAuthBackend_GetUserInfo_Call {
+func (_e *MockAuthBackend_Expecter) GetUserInfo(ctx any, userCred any) *MockAuthBackend_GetUserInfo_Call {
 	return &MockAuthBackend_GetUserInfo_Call{Call: _e.mock.On("GetUserInfo", ctx, userCred)}
 }
 
