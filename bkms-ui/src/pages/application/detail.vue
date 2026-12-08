@@ -355,6 +355,8 @@
   watch(
     () => spaceStore.currentSpace,
     newValue => {
+      // 清空空间（点 logo 回首页、进平台管理）由调用方自己跳转；这里再 push 会带空 space 抛错并打断本轮渲染
+      if (!newValue) return;
       router.push({
         name: 'app',
         params: {
@@ -384,6 +386,8 @@
         appDetailStore.updateAppType(type);
       }
       if (!key || !type || !name) return;
+      // 空间被清空说明正在离开空间（点 logo 回首页、进平台管理）：此时菜单列表为空，继续同步会把目标页顶成详情页
+      if (!spaceStore.currentSpace) return;
       const current = router.currentRoute.value;
       const isSwitchingApp = getRouteParam(current.params.name) !== name;
       // 观测入口依赖异步能力，目标应用的能力未确认前保留当前菜单。
