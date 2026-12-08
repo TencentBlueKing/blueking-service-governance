@@ -58,7 +58,7 @@ func New(operator string) (Client, error) {
 	}
 
 	scheme := "Platform"
-	if config.G.FeatureIntegrations.EnableIndependentBkRepo {
+	if !config.G.FeatureIntegrations.DisableIndependentBkRepo {
 		scheme = "Basic"
 	}
 	authorization := fmt.Sprintf(

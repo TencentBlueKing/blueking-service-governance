@@ -204,7 +204,7 @@
           <div class="flex gap-x-[24px]">
             <Form.FormItem
               :class="['!w-[400px] relative', { 'field-diff-highlight': shouldShowResetIcon('cpuRequests') }]"
-              label="CPU 预留 (Requests)"
+              :label="$t('CPU 预留 (Requests)')"
               property="cpuRequests"
             >
               <ResourceQuantitySelect
@@ -220,7 +220,7 @@
             </Form.FormItem>
             <Form.FormItem
               :class="['!w-[400px] relative', { 'field-diff-highlight': shouldShowResetIcon('cpuLimits') }]"
-              label="CPU 限制 (Limits)"
+              :label="$t('CPU 限制 (Limits)')"
               property="cpuLimits"
             >
               <ResourceQuantitySelect
@@ -240,7 +240,7 @@
           <div class="flex gap-x-[24px]">
             <Form.FormItem
               :class="['!w-[400px] relative', { 'field-diff-highlight': shouldShowResetIcon('memoryRequests') }]"
-              label="内存预留 (Requests)"
+              :label="$t('内存预留 (Requests)')"
               property="memoryRequests"
             >
               <ResourceQuantitySelect
@@ -256,7 +256,7 @@
             </Form.FormItem>
             <Form.FormItem
               :class="['!w-[400px] relative', { 'field-diff-highlight': shouldShowResetIcon('memoryLimits') }]"
-              label="内存限制 (Limits)"
+              :label="$t('内存限制 (Limits)')"
               property="memoryLimits"
             >
               <ResourceQuantitySelect

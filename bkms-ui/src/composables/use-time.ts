@@ -26,14 +26,11 @@ import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { i18n } from '~/modules/i18n';
 
-import 'dayjs/locale/zh-cn';
-
-// 扩展 dayjs 以使用插件
+// 扩展 dayjs 以使用插件。语言由 i18n 在选定 locale 后同步，这里不再固定 zh-cn。
 dayjs.extend(utc);
 dayjs.extend(timezone);
 dayjs.extend(duration);
 dayjs.extend(relativeTime);
-dayjs.locale('zh-cn');
 
 /**
  * 格式化时间：默认半个月内显示相对时间，超出显示绝对时间；alwaysRelative 可强制显示相对时间
@@ -88,29 +85,28 @@ export default function useTime() {
     const minutes = duration.minutes();
     const seconds = duration.seconds();
 
-    // 构建结果字符串
+    // 构建结果字符串。英文单位之间留空格，中文保持「1小时2分3秒」。
     const parts = [];
-    if (hours > 0) parts.push(`${hours}小时`);
-    if (minutes > 0) parts.push(`${minutes}分`);
-    if (seconds > 0) parts.push(`${seconds}秒`);
+    if (hours > 0) parts.push(i18n.global.t('{0}小时', [hours]));
+    if (minutes > 0) parts.push(i18n.global.t('{0}分', [minutes]));
+    if (seconds > 0) parts.push(i18n.global.t('{0}秒', [seconds]));
 
-    return parts.join('');
+    const separator = i18n.global.locale.value.startsWith('en') ? ' ' : '';
+    return parts.join(separator);
   }
 
   function parseTimeToSeconds(timeStr: string) {
     if (!timeStr || timeStr === '--') return 0;
 
     let totalSeconds = 0;
-    // 匹配小时部分
-    const hoursMatch = timeStr.match(/(\d+)小时/);
+    // 同时接受中文单位和英文词条（hour/hr、min、sec），避免切换语言后排序对不齐。
+    const hoursMatch = timeStr.match(/(\d+)\s*(?:小时|hours?|hrs?)/i);
     if (hoursMatch) totalSeconds += parseInt(hoursMatch[1], 10) * 3600;
 
-    // 匹配分钟部分
-    const minutesMatch = timeStr.match(/(\d+)分/);
+    const minutesMatch = timeStr.match(/(\d+)\s*(?:分钟|分|minutes?|mins?)/i);
     if (minutesMatch) totalSeconds += parseInt(minutesMatch[1], 10) * 60;
 
-    // 匹配秒部分
-    const secondsMatch = timeStr.match(/(\d+)秒/);
+    const secondsMatch = timeStr.match(/(\d+)\s*(?:秒钟|秒|seconds?|secs?)/i);
     if (secondsMatch) totalSeconds += parseInt(secondsMatch[1], 10);
 
     return totalSeconds;
@@ -130,7 +126,7 @@ export default function useTime() {
 
   // 转换为相对时间
   function formatRelativeTime(dateString: Date | number | string) {
-    return dayjs(dateString).locale('zh-cn').fromNow();
+    return dayjs(dateString).fromNow();
   }
 
   return {

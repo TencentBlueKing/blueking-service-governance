@@ -19,6 +19,7 @@
 package serializer
 
 import (
+	"context"
 	"time"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/timex"
@@ -129,12 +130,16 @@ type GetAlertDetailResp struct {
 
 // NewAlertEventOutput 从云 API 告警事件转换为输出。
 // 这里显式改写为本地 displayName，是为了让前端不必理解监控侧 alertName 的拼装规则。
-func NewAlertEventOutput(a bkmapi.AlertEvent, strategyID, alertDisplayName string) *AlertEventOutput {
+func NewAlertEventOutput(
+	ctx context.Context,
+	a bkmapi.AlertEvent,
+	strategyID, alertDisplayName string,
+) *AlertEventOutput {
 	return &AlertEventOutput{
 		StrategyID:          strategyID,
 		AlertID:             a.ID,
 		EventID:             a.EventID,
-		AlertDisplayName:    alertDisplayName,
+		AlertDisplayName:    StrategyDisplayName(ctx, alertDisplayName),
 		Assignee:            a.Assignee,
 		Status:              a.Status,
 		Severity:            a.Severity,
@@ -159,12 +164,18 @@ func NewAlertEventOutput(a bkmapi.AlertEvent, strategyID, alertDisplayName strin
 
 // NewGetAlertDetailResp 规范化详情接口输出字段，统一对外使用 alertID / alertDisplayName。
 // alert_name为 策略名【应用名】，alertDisplayName为策略名
-func NewGetAlertDetailResp(detail map[string]any, alertDisplayName string) *GetAlertDetailResp {
+func NewGetAlertDetailResp(
+	ctx context.Context,
+	detail map[string]any,
+	alertDisplayName string,
+) *GetAlertDetailResp {
 	if detail == nil {
 		return &GetAlertDetailResp{Data: nil}
 	}
 
+	translated := StrategyDisplayName(ctx, alertDisplayName)
 	normalized := make(map[string]any, len(detail))
+	hasAlertName := false
 	for key, value := range detail {
 		if key == "id" {
 			if _, ok := detail["alertID"]; ok {
@@ -175,14 +186,16 @@ func NewGetAlertDetailResp(detail map[string]any, alertDisplayName string) *GetA
 		}
 		// BKMonitor 详情原始字段仍是 alert_name，这里转换成对外统一的 alertDisplayName。
 		if key == "alert_name" {
-			displayValue := value
-			if alertDisplayName != "" {
-				displayValue = alertDisplayName
+			hasAlertName = true
+			if translated == "" {
+				normalized["alertDisplayName"] = value
 			}
-			normalized["alertDisplayName"] = displayValue
 			continue
 		}
 		normalized[key] = value
+	}
+	if translated != "" && (hasAlertName || detail["alertDisplayName"] != nil) {
+		normalized["alertDisplayName"] = translated
 	}
 	return &GetAlertDetailResp{Data: normalized}
 }

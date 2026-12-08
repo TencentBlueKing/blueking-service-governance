@@ -18,6 +18,12 @@
 
 package strategy
 
+import (
+	"github.com/samber/lo"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+)
+
 // builtinStrategyMetrics the map for built-in monitor metric bound to a strategy code.
 var builtinStrategyMetrics = map[string]string{
 	"cpu_request_usage_high":    "container_cpu_usage_seconds_total",
@@ -34,6 +40,7 @@ var defaultTemplates = []DefaultTemplate{
 	{
 		StrategyCode:       "cpu_limit_usage_high",
 		DisplayName:        "CPU 使用率过高",
+		DisplayNameMsg:     i18n.Msg("High CPU usage"),
 		MonitorMetric:      "container_cpu_usage_seconds_total",
 		Severity:           AlertSeverityWarning,
 		Threshold:          ThresholdConfig{Method: "gte", Value: 80},
@@ -45,6 +52,7 @@ var defaultTemplates = []DefaultTemplate{
 	{
 		StrategyCode:       "memory_limit_usage_high",
 		DisplayName:        "内存使用率过高",
+		DisplayNameMsg:     i18n.Msg("High memory usage"),
 		MonitorMetric:      "container_memory_working_set_bytes",
 		Severity:           AlertSeverityWarning,
 		Threshold:          ThresholdConfig{Method: "gte", Value: 80},
@@ -56,6 +64,7 @@ var defaultTemplates = []DefaultTemplate{
 	{
 		StrategyCode:       "pod_restart_frequent",
 		DisplayName:        "容器异常重启",
+		DisplayNameMsg:     i18n.Msg("Abnormal container restarts"),
 		MonitorMetric:      "kube_pod_container_status_restarts_total",
 		Severity:           AlertSeverityWarning,
 		Threshold:          ThresholdConfig{Method: "gte", Value: 3},
@@ -68,4 +77,36 @@ var defaultTemplates = []DefaultTemplate{
 // MonitorMetricForStrategyCode returns the built-in monitor metric bound to a strategy code.
 func MonitorMetricForStrategyCode(strategyCode string) string {
 	return builtinStrategyMetrics[strategyCode]
+}
+
+// DefaultDisplayNameMsg 名称等于某条默认告警策略的默认名称（即未改名）时，返回其英文原文，供展示时按语言翻译
+func DefaultDisplayNameMsg(storedName string) (i18n.Msg, bool) {
+	tmpl, ok := lo.Find(defaultTemplates, func(t DefaultTemplate) bool { return t.DisplayName == storedName })
+	return tmpl.DisplayNameMsg, ok
+}
+
+// defaultDisplayNameVariants 返回默认名称及其在各语言下的展示名称
+func defaultDisplayNameVariants(tmpl DefaultTemplate) []string {
+	return lo.Uniq(append(i18n.Translations(tmpl.DisplayNameMsg), tmpl.DisplayName))
+}
+
+// displayNameConflictCandidates 返回重名检查需要比对的名称：名称是某条默认策略在任一语言下的名称时，
+// 返回该默认策略的全部名称，避免同一应用在某个语言下出现两条同名策略
+func displayNameConflictCandidates(displayName string) []string {
+	for _, tmpl := range defaultTemplates {
+		if names := defaultDisplayNameVariants(tmpl); lo.Contains(names, displayName) {
+			return names
+		}
+	}
+	return []string{displayName}
+}
+
+// normalizeUpdateDisplayName 未改名的默认策略提交了默认名称在其他语言下的写法时保持原名称，
+// 避免非中文用户不改名直接保存时改掉库里和远端的策略名称
+func normalizeUpdateDisplayName(currentName, nextName string) string {
+	tmpl, ok := lo.Find(defaultTemplates, func(t DefaultTemplate) bool { return t.DisplayName == currentName })
+	if ok && lo.Contains(defaultDisplayNameVariants(tmpl), nextName) {
+		return currentName
+	}
+	return nextName
 }

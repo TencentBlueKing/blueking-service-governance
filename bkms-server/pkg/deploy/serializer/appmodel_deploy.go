@@ -19,6 +19,7 @@
 package serializer
 
 import (
+	"context"
 	"time"
 
 	"github.com/samber/lo"
@@ -211,7 +212,10 @@ type AppModelDeployRecordOutputObj struct {
 }
 
 // FromModel converts an AppModel deploy record to output.
-func (o *AppModelDeployRecordOutputObj) FromModel(record appmodeldeploy.Record) *AppModelDeployRecordOutputObj {
+func (o *AppModelDeployRecordOutputObj) FromModel(
+	ctx context.Context,
+	record appmodeldeploy.Record,
+) *AppModelDeployRecordOutputObj {
 	o.ID = record.ID.Hex()
 	o.ClusterID = record.ClusterID
 	o.Namespace = record.Namespace
@@ -236,7 +240,8 @@ func (o *AppModelDeployRecordOutputObj) FromModel(record appmodeldeploy.Record) 
 	}
 	o.Replicas = record.Replicas
 	o.ReleaseMode = string(record.GetReleaseMode())
-	o.ReleaseStrategyName = lo.FromPtr(record.ReleaseStrategy).Name
+	strategy := lo.FromPtr(record.ReleaseStrategy)
+	o.ReleaseStrategyName = releasestrategyserializer.StrategyDisplayName(ctx, strategy.ID, strategy.Name)
 	kind, _ := record.MainWorkload()
 	o.WorkloadKind = kind
 	o.Message = record.Message
@@ -376,7 +381,10 @@ type BatchReleaseProgressOutputObj struct {
 
 // FromModel converts a batch release deploy record to progress output.
 // 记录尚无进度（轮询任务未写入）时，批次状态视为 pending，新镜像取部署记录的镜像
-func (o *BatchReleaseProgressOutputObj) FromModel(record *appmodeldeploy.Record) *BatchReleaseProgressOutputObj {
+func (o *BatchReleaseProgressOutputObj) FromModel(
+	ctx context.Context,
+	record *appmodeldeploy.Record,
+) *BatchReleaseProgressOutputObj {
 	progress := lo.FromPtrOr(record.BatchProgress, appmodeldeploy.BatchProgress{
 		BatchPhase:  batchrelease.BatchPhasePending,
 		Replicas:    record.Replicas,
@@ -387,7 +395,7 @@ func (o *BatchReleaseProgressOutputObj) FromModel(record *appmodeldeploy.Record)
 		DeployID:                record.ID.Hex(),
 		Status:                  string(record.Status),
 		StrategyID:              strategy.ID,
-		StrategyName:            strategy.Name,
+		StrategyName:            releasestrategyserializer.StrategyDisplayName(ctx, strategy.ID, strategy.Name),
 		Batches:                 releasestrategyserializer.NewBatchOutputObjs(strategy.Batches),
 		CurrentBatchIndex:       progress.CurrentBatchIndex,
 		BatchPhase:              string(progress.BatchPhase),

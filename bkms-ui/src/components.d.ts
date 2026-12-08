@@ -53,6 +53,7 @@ declare module 'vue' {
     IntervalSelector: typeof import('./components/interval-selector.vue')['default']
     KeyValue: typeof import('./components/key-value.vue')['default']
     LaneSelect: typeof import('./components/lane-select.vue')['default']
+    LanguageSwitcher: typeof import('./components/language-switcher.vue')['default']
     MarkdownViewer: typeof import('./components/markdown-viewer.vue')['default']
     MemberSelector: typeof import('./components/member-selector.vue')['default']
     MiddleEllipsis: typeof import('./components/middle-ellipsis.vue')['default']

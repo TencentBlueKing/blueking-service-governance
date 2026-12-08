@@ -157,7 +157,7 @@ just up-multi-tenant
 
 与 `just up` 的区别：
 
-- 服务端改用由 `configs/config.yaml` 生成的 `configs/config.multi-tenant.generated.yaml`，只打开 `tenant.enableMultiTenantMode` 与 `featureIntegrations.enableBkUserTenantVerify` 两个开关，生成文件不入库。
+- 服务端改用由 `configs/config.yaml` 生成的 `configs/config.multi-tenant.generated.yaml`，只打开 `tenant.enableMultiTenantMode` 并把 `featureIntegrations.disableBkUserTenantVerify` 置为 false，生成文件不入库。
 - 全部用例以 `BKMS_API_TEST_TENANT_ID` 指定的普通租户运行（请求头带上用户所属租户与 `X-Bk-Tenant-Id`），用于发现隐含"平台租户就是请求租户"的问题。
 - 启用 `apis/tenancy` 跨租户隔离用例：租户 A 创建的数据，租户 B 看不到、改不了、删不掉。
 

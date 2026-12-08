@@ -17,6 +17,10 @@
  */
 
 import { createI18n } from 'vue-i18n';
+import { syncBkuiLocale } from '~/common/bkui-locale';
+import { syncBluekingTableLocale } from '~/common/blueking-table-locale';
+import { syncDayjsLocale } from '~/common/dayjs-locale';
+import { readBluekingLanguage, resolveLocale, toBluekingLanguageTag } from '~/common/language';
 
 import type { Locale } from 'vue-i18n';
 import type { UserModule } from '~/types.ts';
@@ -54,15 +58,22 @@ async function loadLanguageAsync(lang: string): Promise<Locale> {
 // 设置语言
 function setI18nLanguage(lang: Locale) {
   i18n.global.locale.value = lang;
-  if (typeof document !== 'undefined') document.querySelector('html')?.setAttribute('lang', lang);
+  if (typeof document !== 'undefined') {
+    document.querySelector('html')?.setAttribute('lang', toBluekingLanguageTag(lang));
+  }
+  syncDayjsLocale(lang);
+  // 同步 bkui-vue 内置文案（请选择 / 请输入 / 暂无数据 等）
+  syncBkuiLocale(lang);
+  // 同步 @blueking/table 设置面板硬编码中文（字段设置 / 行高等）
+  syncBluekingTableLocale(lang);
   return lang;
 }
 
-// Setup i18n
-const install: UserModule = async ({ app }) => {
+// Setup i18n。调用方不等待模块安装，语言文件在后台加载。
+const install: UserModule = ({ app }) => {
   app.use(i18n);
-  // 加载默认语言
-  await loadLanguageAsync('zh-CN');
+  // cookie 缺省或无法识别时按中文加载
+  void loadLanguageAsync(resolveLocale(readBluekingLanguage()));
 };
 window.i18n = i18n.global;
 export { availableLocales, i18n, install, loadLanguageAsync };

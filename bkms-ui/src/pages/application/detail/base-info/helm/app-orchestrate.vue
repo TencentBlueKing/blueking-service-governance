@@ -58,7 +58,7 @@
   import { Button, Message } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { AppConfigFileDefsService } from '~/api/modules/v1';
-  import { hasErrorCode } from '~/common/util';
+  import { hasErrorCode, showApiErrorMessage } from '~/common/util';
   import SaveVersionConfirmDialog from '~/pages/application/detail/app-config/components/save-version-confirm-dialog.vue';
   import Orchestrate from '~/pages/application/template/helm-chart/orchestrate.vue';
   import { useAppDetail } from '~/stores/app-detail';
@@ -113,7 +113,7 @@
           message: t('当前配置已被他人更新。为避免数据被覆盖，请刷新页面获取最新版本后重新编辑。'),
         });
       } else {
-        Message({ theme: 'error', message: t('保存失败，请稍后重试') });
+        showApiErrorMessage(err);
       }
       return;
     }

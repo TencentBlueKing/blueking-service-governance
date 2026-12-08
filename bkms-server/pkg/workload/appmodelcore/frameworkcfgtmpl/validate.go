@@ -68,6 +68,7 @@ func ResolveGroup(framework, language string) (Group, appcfg.FileFormat, error) 
 }
 
 // normalize 去掉名称首尾的空白，并按分组的文件格式校验内容。
+// 与内置模板名称是否重复只在新建和改名时检查，由调用方用 checkNotBuiltinName 检查。
 // 文件名的规则与应用配置文件名一致，由请求的 binding tag（app_config_file_name）校验。
 func (d Definition) normalize(format appcfg.FileFormat) (Definition, error) {
 	d.Name = strings.TrimSpace(d.Name)
@@ -76,8 +77,6 @@ func (d Definition) normalize(format appcfg.FileFormat) (Definition, error) {
 		return d, errors.WithStack(ErrNameRequired)
 	case utf8.RuneCountInString(d.Name) > MaxNameLength:
 		return d, errors.Wrapf(ErrNameTooLong, "name exceeds %d characters", MaxNameLength)
-	case d.Name == BuiltinName:
-		return d, errors.Wrapf(ErrNameReserved, "name %q", BuiltinName)
 	case strings.TrimSpace(d.Content) == "":
 		return d, errors.WithStack(ErrContentRequired)
 	}

@@ -116,6 +116,9 @@ func Create(ctx context.Context, db *mongo.Database, workspaceID string, params 
 	if err != nil {
 		return nil, err
 	}
+	if err = checkNotBuiltinName(def.Name); err != nil {
+		return nil, err
+	}
 
 	s := store.Of(db, TemplateMeta)
 	tmpl := &Template{
@@ -158,6 +161,12 @@ func Update(
 	def, err := params.normalize(format)
 	if err != nil {
 		return nil, nil, err
+	}
+	// 只在改名时检查：内置模板名称新增语言后，已有的同名自定义模板不改名仍可保存
+	if def.Name != old.Name {
+		if err = checkNotBuiltinName(def.Name); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	updated := *old

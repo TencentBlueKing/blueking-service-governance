@@ -647,16 +647,16 @@
   const highlightedBuildCommand = computed(() => {
     const sourceDir = formData.value.buildConfig.repoBuildConfig.sourceDir?.trim();
     const buildArgs = formData.value.buildConfig.repoBuildConfig.dockerBuildArgs;
-    const appName = formData.value.id || formData.value.name || '&lt;应用名&gt;';
+    const appName = formData.value.id || formData.value.name || `&lt;${t('应用名')}&gt;`;
     const lines = [
       `<span class="build-command-comment">${
         sourceDir
-          ? `# 进入 ${sourceDir} 目录执行构建，仅该目录下的文件参与镜像构建`
-          : '# 进入仓库根目录执行构建，仅该目录下的文件参与镜像构建'
+          ? t('# 进入 {0} 目录执行构建，仅该目录下的文件参与镜像构建', [sourceDir])
+          : t('# 进入仓库根目录执行构建，仅该目录下的文件参与镜像构建')
       }</span>`,
     ];
     if (formData.value.buildConfig.repoBuildConfig.imageBuildMode === 'platform') {
-      lines.push('<span class="build-command-comment"># Dockerfile 由平台根据标准框架自动生成</span>');
+      lines.push(`<span class="build-command-comment">${t('# Dockerfile 由平台根据标准框架自动生成')}</span>`);
     }
     lines.push('docker build \\');
 

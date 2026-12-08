@@ -96,7 +96,7 @@ func (h *Handler) listAppModelDeployRecords(c *gin.Context) {
 	// 转换成输出格式；构建+部署触发的补充字段直接从部署记录 Extras 中读取
 	outputRecords := make([]*serializer.AppModelDeployRecordOutputObj, 0, len(recordPage.Items))
 	for _, record := range recordPage.Items {
-		outputRecords = append(outputRecords, new(serializer.AppModelDeployRecordOutputObj).FromModel(record))
+		outputRecords = append(outputRecords, new(serializer.AppModelDeployRecordOutputObj).FromModel(ctx, record))
 	}
 	ginutils.OK(c, serializer.ListAppModelDeployRecordsOutput{
 		Data: serializer.PaginatedAppModelDeployRecordsOutputObjs{Count: recordPage.Total, Results: outputRecords},

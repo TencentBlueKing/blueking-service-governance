@@ -103,6 +103,7 @@
 
   import { Button, Dialog, Form, Input, Message } from 'bkui-vue';
   import dayjs from 'dayjs';
+  import { useI18n } from 'vue-i18n';
   import { AppConfigFileVersionOutputObj } from '~/@types/v1/app-config-files';
   import { AppConfigFilesService } from '~/api/modules/v1';
   import { hasErrorCode } from '~/common/util';
@@ -125,6 +126,7 @@
 
   const emit = defineEmits<{ (e: 'rollback-success'): void }>();
 
+  const { t } = useI18n();
   const appDetailStore = useAppDetail();
 
   const isShow = defineModel<boolean>('isShow', { default: false });
@@ -184,7 +186,7 @@
       if (hasErrorCode(err, 'APP_CONFIG_FILE_VERSION_CONFLICT')) {
         Message({
           theme: 'error',
-          message: '当前配置已被他人更新。为避免数据被覆盖，请刷新页面获取最新版本后重新编辑。',
+          message: t('当前配置已被他人更新。为避免数据被覆盖，请刷新页面获取最新版本后重新编辑。'),
         });
       }
     } finally {

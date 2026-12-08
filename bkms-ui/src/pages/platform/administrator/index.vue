@@ -100,7 +100,7 @@
               :confirm-config="{
                 theme: 'danger',
               }"
-              confirm-text="确认删除"
+              :confirm-text="t('确认删除')"
               :title="t('确认删除该管理员？')"
               trigger="click"
               width="360"

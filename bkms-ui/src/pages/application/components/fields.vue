@@ -25,7 +25,7 @@
     >
       <Input
         :min="0"
-        placeholder="请输入"
+        :placeholder="$t('请输入')"
         suffix="核"
         type="number"
         :value="modelValue"
@@ -39,7 +39,7 @@
     >
       <Input
         :min="0"
-        placeholder="请输入"
+        :placeholder="$t('请输入')"
         suffix="GB"
         type="number"
         :value="modelValue"
@@ -53,7 +53,7 @@
     >
       <Select
         :filterable="false"
-        placeholder="请选择存储类型"
+        :placeholder="$t('请选择存储类型')"
         :value="modelValue"
         @change="handleChange"
       >
@@ -74,7 +74,7 @@
     >
       <Input
         :min="0"
-        placeholder="请输入"
+        :placeholder="$t('请输入')"
         type="number"
         :value="modelValue"
         @input="handleChange"
@@ -87,7 +87,7 @@
     >
       <Input
         :min="0"
-        placeholder="请输入"
+        :placeholder="$t('请输入')"
         type="number"
         :value="modelValue"
         @input="handleChange"
@@ -99,7 +99,7 @@
       required
     >
       <Input
-        placeholder="请输入"
+        :placeholder="$t('请输入')"
         :value="modelValue"
         @input="handleChange"
       />
@@ -110,7 +110,7 @@
       required
     >
       <Input
-        placeholder="请输入"
+        :placeholder="$t('请输入')"
         :value="modelValue"
         @input="handleChange"
       />
@@ -122,7 +122,7 @@
     >
       <Input
         :min="0"
-        placeholder="请输入"
+        :placeholder="$t('请输入')"
         suffix="Mbps"
         type="number"
         :value="modelValue"
@@ -136,7 +136,7 @@
     >
       <Select
         :filterable="false"
-        placeholder="请选择"
+        :placeholder="$t('请选择')"
         :value="modelValue"
         @change="handleChange"
       >
@@ -161,7 +161,7 @@
     >
       <Select
         :filterable="false"
-        placeholder="请选择"
+        :placeholder="$t('请选择')"
         :value="modelValue"
         @change="handleChange"
       >
@@ -182,7 +182,7 @@
     >
       <Select
         :filterable="false"
-        placeholder="请选择"
+        :placeholder="$t('请选择')"
         :value="modelValue"
         @change="handleChange"
       >
@@ -207,7 +207,7 @@
     >
       <Input
         :min="0"
-        placeholder="请输入"
+        :placeholder="$t('请输入')"
         suffix="天"
         type="number"
         :value="modelValue"

@@ -306,15 +306,15 @@
   };
 
   /**
-   * 监控指标 Prometheus 名称 → 中文展示名映射
+   * 监控指标 Prometheus 名称 → 展示名映射
    * 从 strategy-form.vue 的 strategyCodeOptions 中提取（同一 monitorMetric 可能对应多个 strategyCode，
-   * 去重时首个 name 优先）。
+   * 去重时首个 name 优先）。name 为 i18n key，此处再翻译。
    */
   const monitorMetricNameMap = computed(() => {
     const map = new Map<string, string>();
     strategyCodeOptions.forEach(item => {
       if (item.monitorMetric && !map.has(item.monitorMetric)) {
-        map.set(item.monitorMetric, item.name);
+        map.set(item.monitorMetric, t(item.name));
       }
     });
     return map;

@@ -18,6 +18,7 @@
 
 import { computed } from 'vue';
 
+import { readBluekingLanguage } from '~/common/language';
 import { i18n } from '~/modules/i18n';
 
 export function useLanguage() {
@@ -26,8 +27,7 @@ export function useLanguage() {
 
   /** 读取蓝鲸语言 cookie（blueking_language），缺省 zh-cn */
   function getBluekingLanguage() {
-    const match = document.cookie.match(/(?:^|;\s*)blueking_language=([^;]*)/);
-    return decodeURIComponent(match?.[1]?.trim() || 'zh-cn');
+    return readBluekingLanguage();
   }
 
   return {

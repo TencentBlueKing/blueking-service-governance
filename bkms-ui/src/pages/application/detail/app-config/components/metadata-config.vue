@@ -265,8 +265,8 @@
   const { confirmBox, forceCleanDirtyTag } = useLeaveConfirm(dirtyModel);
 
   const sectionItems = computed(() => [
-    { key: 'labels' as MetadataSectionKey, label: '标签（Labels）' },
-    { key: 'annotations' as MetadataSectionKey, label: '注解（Annotations）' },
+    { key: 'labels' as MetadataSectionKey, label: t('标签') },
+    { key: 'annotations' as MetadataSectionKey, label: t('注解') },
   ]);
 
   const inputModes = reactive<Record<MetadataSectionKey, InputMode>>({

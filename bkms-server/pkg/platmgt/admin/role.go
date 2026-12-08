@@ -22,6 +22,8 @@ import (
 	"errors"
 
 	"github.com/samber/lo"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 )
 
 // ErrInvalidRoleCode indicates the target platform role code is unsupported.
@@ -42,10 +44,11 @@ type RoleInfo struct {
 }
 
 // supportedRoles defines all supported platform administrator roles.
+// Name 是英文原文，展示时由 serializer 翻译
 var supportedRoles = []RoleInfo{
 	{
 		RoleCode: RoleCodeAdmin,
-		Name:     "平台管理员",
+		Name:     i18n.Msg("Platform Administrator"),
 	},
 }
 

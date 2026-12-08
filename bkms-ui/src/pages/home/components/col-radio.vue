@@ -19,7 +19,7 @@
 <template>
   <Radio.Group
     v-model="modelValue"
-    class="text-[12px] flex flex-col"
+    class="col-radio-group text-[12px]"
     :with-validate="false"
     @change="handleChange"
   >
@@ -28,19 +28,24 @@
       :key="item.value"
     >
       <Radio
-        class="flex items-center !ml-0 leading-[32px]"
+        class="col-radio-item"
         :label="item.value"
       >
-        <span class="mr-[8px] bkms-text-body">{{ item.name }}</span>
-        <i
-          v-if="!item.isHideIcon"
-          class="bkms-icon bkms-icon-warning-circle text-[14px] bkms-text-secondary mr-[3px]"
-        ></i>
-        <span
-          v-if="item?.tips"
-          class="bkms-text-secondary"
-        >
-          {{ item.tips }}
+        <!-- 标题一行、tips 下一行，圆点与首行标题对齐，避免英文长文案挤变形 -->
+        <span class="col-radio-content">
+          <span class="col-radio-name">
+            <span>{{ item.name }}</span>
+            <i
+              v-if="!item.isHideIcon"
+              class="bkms-icon bkms-icon-warning-circle text-[14px] bkms-text-secondary"
+            ></i>
+          </span>
+          <span
+            v-if="item?.tips"
+            class="col-radio-tips"
+          >
+            {{ item.tips }}
+          </span>
         </span>
       </Radio>
       <slot
@@ -71,7 +76,62 @@
 </script>
 
 <style lang="postcss" scoped>
-  :deep(.bk-radio-label) {
+  .col-radio-group {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: 100%;
+  }
+
+  .col-radio-item {
+    margin-left: 0 !important;
+    height: auto;
+    align-items: flex-start;
+    white-space: normal;
+    max-width: 100%;
+  }
+
+  /* 纵向列表取消 bkui 默认的兄弟项左间距，否则英文场景会错位/挤压 */
+  .col-radio-group :deep(.bk-radio ~ .bk-radio) {
+    margin-left: 0;
+  }
+
+  .col-radio-group :deep(.bk-radio-input) {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    min-width: 16px;
+    min-height: 16px;
+    margin-top: 2px; /* 与 20px 行高的首行文字光学对齐 */
+  }
+
+  .col-radio-group :deep(.bk-radio-label) {
+    display: block;
+    min-width: 0;
+    flex: 1;
+    margin-left: 6px;
     font-size: 12px;
+    line-height: 20px;
+    white-space: normal;
+  }
+
+  .col-radio-content {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .col-radio-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--bkms-text-body);
+  }
+
+  .col-radio-tips {
+    color: var(--bkms-text-secondary);
+    word-break: break-word;
+    overflow-wrap: anywhere;
   }
 </style>

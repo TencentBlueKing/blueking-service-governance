@@ -220,6 +220,7 @@ var _ = Describe("LocalManager", func() {
 		ctx = ctxWithUser(testUser)
 		originalCfg = config.G
 		config.G = &config.Config{}
+		config.G.FeatureIntegrations.DisableIndependentBkRepo = true
 	})
 
 	AfterEach(func() {
@@ -328,7 +329,7 @@ var _ = Describe("LocalManager", func() {
 
 	Context("independent bkrepo", func() {
 		BeforeEach(func() {
-			config.G.FeatureIntegrations.EnableIndependentBkRepo = true
+			config.G.FeatureIntegrations.DisableIndependentBkRepo = false
 		})
 
 		It("does not grant bkrepo scopes to workspace admin", func() {

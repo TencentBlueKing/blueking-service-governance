@@ -25,21 +25,34 @@
       class="min-w-0"
       role="group"
     >
-      <div :class="['h-[32px] flex items-center justify-between px-[12px]', envTypeTagClassMap[group.type]]">
-        <span class="text-[12px] font-bold">
+      <div
+        :class="[
+          'env-group-row min-h-[32px] grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-[8px] px-[12px] py-[4px]',
+          envTypeTagClassMap[group.type],
+        ]"
+      >
+        <span class="min-w-0 truncate text-[12px] font-bold leading-[20px]">
           {{ group.label }}
         </span>
-        <div class="flex items-center">
-          <span class="text-[12px] bkms-text-body mr-[8px]">{{ $t('全选') }}</span>
-          <Checkbox
-            class="bkms-bg-card"
-            :disabled="props.disabled || getGroupEnvValues(group.envs).length === 0"
-            :indeterminate="isGroupIndeterminate(group.envs)"
-            :model-value="isGroupAllSelected(group.envs)"
-            @change="handleGroupSelectAll(group.envs, $event)"
-            @click.stop
-          />
-        </div>
+        <span
+          v-if="!isEnglish"
+          class="justify-self-end text-[12px] bkms-text-body whitespace-nowrap"
+        >
+          {{ $t('全选') }}
+        </span>
+        <span
+          v-else
+          aria-hidden="true"
+        ></span>
+        <Checkbox
+          v-bk-tooltips="{ content: $t('全选'), disabled: !isEnglish }"
+          class="env-group-checkbox justify-self-end shrink-0 bkms-bg-card"
+          :disabled="props.disabled || getGroupEnvValues(group.envs).length === 0"
+          :indeterminate="isGroupIndeterminate(group.envs)"
+          :model-value="isGroupAllSelected(group.envs)"
+          @change="handleGroupSelectAll(group.envs, $event)"
+          @click.stop
+        />
       </div>
       <div class="flex flex-col gap-[4px] mt-[4px]">
         <div
@@ -50,11 +63,11 @@
             disabled: !getCustomDisabledReason(env),
             placement: 'bottom',
           }"
-          class="h-[32px] flex items-center px-[12px] bkms-bg-page cursor-pointer"
+          class="env-group-row h-[32px] grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-[8px] px-[12px] bkms-bg-page cursor-pointer"
           :class="isEnvDisplayDisabled(env) ? 'opacity-60 cursor-not-allowed' : ''"
           @click="handleEnvItemClick(env)"
         >
-          <div class="flex flex-1 min-w-0 items-center">
+          <div class="flex min-w-0 items-center">
             <ColorIcon
               v-if="props.showDeployIcon"
               class="shrink-0 mr-[8px]"
@@ -75,12 +88,13 @@
               {{ $t('特性') }}
             </Tag>
           </div>
+          <span aria-hidden="true"></span>
           <div
-            class="ml-[8px]"
+            class="flex justify-end"
             @click.stop
           >
             <Checkbox
-              class="bkms-bg-card"
+              class="env-group-checkbox shrink-0 bkms-bg-card"
               :disabled="
                 props.disabled ||
                 !!getCustomDisabledReason(env) ||
@@ -112,6 +126,7 @@
   import ColorIcon from '~/components/color-icon.vue';
   import { useDeployStatusMap } from '~/composables/use-deploy-status';
   import { envTypeTagClassMap } from '~/composables/use-env-manager';
+  import { useLanguage } from '~/composables/use-language';
   import { useAppDetail } from '~/stores/app-detail';
 
   import type { AppDeployedEnvOutputObj } from '~/@types/v1/app';
@@ -143,6 +158,7 @@
 
   const modelValue = defineModel<string[]>({ default: () => [] });
   const { t } = useI18n();
+  const { isEnglish } = useLanguage();
   const { getDeployStatusInfo } = useDeployStatusMap();
   const appDetailStore = useAppDetail();
   const FEATURE_ENV_KIND = 'feature';
@@ -205,32 +221,27 @@
   // 环境分组类型，约束分组配置必须覆盖所有展示类型
   type EnvType = (typeof envTypeOrder)[number];
 
-  // 组件可用环境分组面板样式配置
-  const envTypePanelMap: Record<
-    EnvType,
-    {
-      label: string;
-    }
-  > = {
+  // 四列面板英文用短标签，避免与全选控件抢宽度
+  const envTypePanelMap = computed<Record<EnvType, { label: string }>>(() => ({
     development: {
-      label: t('开发'),
+      label: isEnglish.value ? 'dev' : t('开发'),
     },
     test: {
-      label: t('测试'),
+      label: isEnglish.value ? 'test' : t('测试'),
     },
     staging: {
-      label: t('预发布'),
+      label: isEnglish.value ? 'stag' : t('预发布'),
     },
     production: {
-      label: t('生产'),
+      label: isEnglish.value ? 'prod' : t('生产'),
     },
-  };
+  }));
 
   // 按环境类型将接口返回的环境列表归组，用于模板四列展示
   const groupedEnvList = computed(() =>
     envTypeOrder.map(type => ({
       type,
-      ...envTypePanelMap[type],
+      ...envTypePanelMap.value[type],
       envs: props.envList.filter(env => env.type === type),
     })),
   );
@@ -329,3 +340,15 @@
     return selectedCount > 0 && selectedCount < groupEnvValues.length;
   }
 </script>
+
+<style lang="postcss" scoped>
+  .env-group-row :deep(.env-group-checkbox.bk-checkbox),
+  .env-group-row :deep(.bk-checkbox) {
+    margin: 0;
+    line-height: 1;
+  }
+
+  .env-group-row :deep(.bk-checkbox-input) {
+    flex-shrink: 0;
+  }
+</style>

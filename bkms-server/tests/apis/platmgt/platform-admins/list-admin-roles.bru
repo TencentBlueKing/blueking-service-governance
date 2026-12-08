@@ -29,7 +29,7 @@ tests {
 
     const adminRole = res.body.data.find((item) => item.roleCode === "admin");
     expect(adminRole).to.be.an("object");
-    expect(adminRole.name).to.equal("平台管理员");
+    expect(adminRole.name).to.equal("Platform Administrator");
   });
 }
 

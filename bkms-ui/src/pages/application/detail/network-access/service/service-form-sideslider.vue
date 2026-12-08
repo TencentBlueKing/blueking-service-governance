@@ -63,11 +63,11 @@
           <KeyValue
             ref="keyValueRef"
             v-model="formData.selector"
-            key-placeholder="请输入 Key"
+            :key-placeholder="$t('请输入 Key')"
             :key-rules="selectorKeyRules"
             :min-rows="1"
             textarea
-            value-placeholder="请输入 Value"
+            :value-placeholder="$t('请输入 Value')"
             @init:model-value="handleInitKeyValue"
           />
         </Form.FormItem>

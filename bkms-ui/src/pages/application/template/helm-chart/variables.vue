@@ -55,7 +55,7 @@
             </template>
             <TableColumn
               field="key"
-              label="变量名"
+              :label="$t('变量名')"
               width="240px"
             >
               <template #default="{ row }">
@@ -80,7 +80,7 @@
             </TableColumn>
             <TableColumn
               field="description"
-              label="描述"
+              :label="$t('描述')"
               show-overflow="tooltip"
             >
             </TableColumn>

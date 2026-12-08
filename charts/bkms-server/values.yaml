@@ -271,8 +271,8 @@ svcConf:
   # 蓝盾制品库配置，用于项目 & 仓库初始化
   bkrepo:
     baseUrl: https://bkrepo.example.com
-    # 管理账号配置，需由制品库管理员提供：默认为平台账号（AccessKey / SecretKey），
-    # 开启 featureIntegrations.enableIndependentBkRepo 时为制品库管理员的用户名 / 密码
+    # 管理账号配置，需由制品库管理员提供：默认为制品库管理员的用户名 / 密码，
+    # featureIntegrations.disableIndependentBkRepo 为 true 时为平台账号（AccessKey / SecretKey）
     username: bkms
     password: <masked>
     # 仓库初始化配置
@@ -419,28 +419,31 @@ svcConf:
       timeout: 1200
       # 轮询间隔（单位：秒）
       interval: 15
-  # 可选平台集成与功能特性开关
+  # 可选平台集成与功能特性开关，默认均为 false
   featureIntegrations:
-    # bk_token 走 bk-login 网关 userinfo
-    enableBkLoginUserinfoAuth: false
-    # 用 bk-user 校验用户所属租户/状态
-    enableBkUserTenantVerify: false
-    # 制品库为独立部署：不接入权限中心，接口使用制品库账号 Basic 认证，制品库成员需在制品库侧自行管理
-    enableIndependentBkRepo: false
-    # 是否让 BCS 项目与蓝盾项目解耦。
-    # true：蓝盾始终新建；新建容器则创建 BCS 项目，绑定已有容器则绑定已有 BCS 项目
+    # 关闭 bk-login 网关 userinfo 链路，bk_token 认证改为直连 account.loginURL 校验；
+    # 默认 false 时需配置 bkPlatUrls.bkApiUrlTmpl 与 bkApp
+    disableBkLoginUserinfoAuth: false
+    # 关闭 bk-user 校验用户所属租户/状态；开启多租户模式时必须为 false
+    disableBkUserTenantVerify: false
+    # 制品库是否接入权限中心。
+    # false：制品库为独立部署，不接入权限中心，接口使用制品库账号 Basic 认证，制品库成员需在制品库侧自行管理。
+    # true：制品库接入权限中心，接口使用平台账号认证。
+    disableIndependentBkRepo: false
+    # 是否让 BCS 项目复用蓝盾项目。
+    # false：蓝盾始终新建；新建容器则创建 BCS 项目，绑定已有容器则绑定已有 BCS 项目
     #     （绑定已有项目时只会拉取 BCS 授权的项目）。
-    # false：新建/绑定都按蓝盾项目处理，BCS ID/Code 复用蓝盾项目
+    # true：新建/绑定都按蓝盾项目处理，BCS ID/Code 复用蓝盾项目
     #     （绑定已有项目时拉取 BCS 和蓝盾授权项目的交集）。
-    enableIndependentBCSProject: false
+    disableIndependentBCSProject: false
     # 启用 Go 模块代理（GOPROXY）构建参数提示，默认为 false（不展示）；
     # 显式设为 true 后前端展示参数占位提示，若前端同时配置 BK_GOLANG_PROXY_URL 则展示代理指引卡片
     enableGoProxyBuildArgsTips: false
-    # 关闭 BSCP 对接，未部署 BSCP 的环境设为 true
-    # 关闭期间创建的工作空间没有 BSCP 绑定，重新启用后需逐个执行 bind-bscp-project 命令补绑
-    disableBSCP: false
-    # 关闭 KubeInsight（集群诊断）对接，不支持集群诊断的环境设为 true
-    disableKubeInsight: false
+    # 启用 BSCP 对接，部署了 BSCP 的环境设为 true
+    # 未启用期间创建的工作空间没有 BSCP 绑定，启用后需逐个执行 bind-bscp-project 命令补绑
+    enableBSCP: false
+    # 启用 KubeInsight（集群诊断）对接，支持集群诊断的环境设为 true
+    enableKubeInsight: false
   # 平台级账号，启用时统一使用该账号身份调用外部系统，未启用时则直接使用请求用户身份。可以配置为虚拟账号。
   # 启用前须先用开启了该账号的配置执行 grant_platform_account 命令为存量空间补发权限
   platformAccount:

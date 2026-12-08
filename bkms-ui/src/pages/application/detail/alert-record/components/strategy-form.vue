@@ -47,7 +47,7 @@
             <Select.Option
               v-for="item in strategyCodeOptions"
               :key="item.strategyCode"
-              :name="item.name"
+              :name="$t(item.name)"
               :value="item.strategyCode"
             />
           </Select>
@@ -368,41 +368,37 @@
 </template>
 
 <script lang="ts">
-  import { i18n } from '~/modules/i18n';
-
-  const t = i18n.global.t.bind(i18n.global);
-
   /**
    * 监控指标固定枚举
    * - strategyCode：策略码，作为 Select 唯一值（同一 MonitorMetric 可能对应多个策略码）
    * - monitorMetric：实际 Prometheus 指标，对应后端 MonitorMetric 字段
-   * - name：展示名
+   * - name：i18n key（展示时再 t()/ $t()，避免模块加载时语言包未就绪）
    */
   export const strategyCodeOptions = [
     {
       strategyCode: 'cpu_request_usage_high',
       monitorMetric: 'container_cpu_usage_seconds_total',
-      name: t('CPU Requests 利用率'),
+      name: 'CPU Requests 利用率',
     },
     {
       strategyCode: 'cpu_limit_usage_high',
       monitorMetric: 'container_cpu_usage_seconds_total',
-      name: t('CPU Limits 利用率'),
+      name: 'CPU Limits 利用率',
     },
     {
       strategyCode: 'memory_request_usage_high',
       monitorMetric: 'container_memory_working_set_bytes',
-      name: t('内存 Requests 利用率'),
+      name: '内存 Requests 利用率',
     },
     {
       strategyCode: 'memory_limit_usage_high',
       monitorMetric: 'container_memory_working_set_bytes',
-      name: t('内存 Limits 利用率'),
+      name: '内存 Limits 利用率',
     },
     {
       strategyCode: 'pod_restart_frequent',
       monitorMetric: 'kube_pod_container_status_restarts_total',
-      name: t('容器重启次数'),
+      name: '容器重启次数',
     },
   ];
 </script>
@@ -416,6 +412,7 @@
   import { useI18n } from 'vue-i18n';
   import { BkintegrationsBkmonitorService } from '~/api/modules/v1/bkintegrations-bkmonitor';
   import { BKMS_REGEX, COUNT_UNIT_STRATEGY_CODES } from '~/common/const';
+  import EnvGroupSelect from '~/components/env-group-selector.vue';
   import ToggleCard from '~/components/toggle-card.vue';
   import useEnvManager from '~/composables/use-env-manager';
   import { useFocusOnErrorField } from '~/composables/use-focus-on-error-field';
@@ -423,7 +420,6 @@
   import { useAppDetail } from '~/stores/app-detail';
   import { useSpaceStore } from '~/stores/space';
 
-  import EnvGroupSelect from '~/components/env-group-selector.vue';
   import AlertGroupSelectDialog from './alert-group-select-dialog.vue';
   import SeverityLabel from './severity-label.vue';
 
@@ -693,7 +689,6 @@
           appID: appDetailStore.appID,
           displayName: formModel.displayName,
           strategyCode: formModel.strategyCode,
-          monitorMetric: formModel.monitorMetric,
           severity: formModel.severity as 1 | 2 | 3,
           threshold,
           effectiveScope,

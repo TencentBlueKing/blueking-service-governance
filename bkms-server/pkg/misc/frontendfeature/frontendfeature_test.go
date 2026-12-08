@@ -60,10 +60,9 @@ var _ = Describe("GetFrontendFeatures", func() {
 		Expect(features.PolarisWorkspaceAccessPoint).To(BeFalse())
 	})
 
-	It("should only enable BSCP and KubeInsight with an empty config", func() {
+	It("should only enable independent BkRepo with an empty config", func() {
 		Expect(getFeatures(config.Config{})).To(Equal(&slz.FrontendFeaturesOutput{
-			EnableBSCP:        true,
-			EnableKubeInsight: true,
+			EnableIndependentBkRepo: true,
 		}))
 	})
 
@@ -71,17 +70,18 @@ var _ = Describe("GetFrontendFeatures", func() {
 		features := getFeatures(config.Config{
 			Tenant: config.TenantConfig{EnableMultiTenantMode: true},
 			FeatureIntegrations: config.FeatureIntegrationsConfig{
-				EnableIndependentBkRepo:    true,
+				DisableIndependentBkRepo:   true,
 				EnableGoProxyBuildArgsTips: true,
-				DisableBSCP:                true,
-				DisableKubeInsight:         true,
+				EnableBSCP:                 true,
+				EnableKubeInsight:          true,
 			},
 			BCS: config.BCSConfig{WeTermEnvID: "env-1"},
 		})
 		Expect(features).To(Equal(&slz.FrontendFeaturesOutput{
 			EnableMultiTenantMode:      true,
-			EnableIndependentBkRepo:    true,
 			EnableWeTerm:               true,
+			EnableBSCP:                 true,
+			EnableKubeInsight:          true,
 			EnableGoProxyBuildArgsTips: true,
 		}))
 	})

@@ -19,6 +19,7 @@
 package serializer_test
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
 	deploypkg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
@@ -180,7 +182,9 @@ var _ = Describe("AppModel deploy serializers", func() {
 
 	Describe("AppModelDeployRecordOutputObj", func() {
 		It("reads build info directly from deploy record extras", func() {
-			output := new(serializer.AppModelDeployRecordOutputObj).FromModel(appmodeldeploy.Record{
+			output := new(
+				serializer.AppModelDeployRecordOutputObj,
+			).FromModel(context.Background(), appmodeldeploy.Record{
 				ID:           bson.NewObjectID(),
 				ClusterID:    "cls-1",
 				Namespace:    "default",
@@ -210,7 +214,9 @@ var _ = Describe("AppModel deploy serializers", func() {
 		})
 
 		It("returns the release mode and strategy name of a batch release record", func() {
-			output := new(serializer.AppModelDeployRecordOutputObj).FromModel(appmodeldeploy.Record{
+			output := new(
+				serializer.AppModelDeployRecordOutputObj,
+			).FromModel(context.Background(), appmodeldeploy.Record{
 				ID:              bson.NewObjectID(),
 				Status:          appmodeldeploy.StatusDeploying,
 				ReleaseMode:     appmodeldeploy.ReleaseModeCanary,
@@ -221,8 +227,26 @@ var _ = Describe("AppModel deploy serializers", func() {
 			Expect(output.ReleaseStrategyName).To(Equal("careful"))
 		})
 
+		It("translates the builtin strategy name of a snapshot by its ID", func() {
+			output := new(serializer.AppModelDeployRecordOutputObj).FromModel(
+				i18n.WithLang(context.Background(), i18n.LangEN),
+				appmodeldeploy.Record{
+					ID:          bson.NewObjectID(),
+					ReleaseMode: appmodeldeploy.ReleaseModeCanary,
+					ReleaseStrategy: &appmodeldeploy.ReleaseStrategySnapshot{
+						ID:   releasestrategy.BuiltinStrategyIDThreeBatch.Hex(),
+						Name: "分三批灰度(1个,50%,全量)",
+					},
+				},
+			)
+
+			Expect(output.ReleaseStrategyName).To(Equal("Three-batch gray release (1 pod, 50%, full)"))
+		})
+
 		It("reads commit revision without presenting it as a branch", func() {
-			output := new(serializer.AppModelDeployRecordOutputObj).FromModel(appmodeldeploy.Record{
+			output := new(
+				serializer.AppModelDeployRecordOutputObj,
+			).FromModel(context.Background(), appmodeldeploy.Record{
 				ID: bson.NewObjectID(),
 				Extras: map[string]string{
 					appmodeldeploy.ExtraKeyDeploySource:      appmodeldeploy.DeploySourceBuildAutoDeploy,
@@ -239,7 +263,9 @@ var _ = Describe("AppModel deploy serializers", func() {
 		})
 
 		It("infers WorkloadKind from ResourceKeys when the field is empty", func() {
-			output := new(serializer.AppModelDeployRecordOutputObj).FromModel(appmodeldeploy.Record{
+			output := new(
+				serializer.AppModelDeployRecordOutputObj,
+			).FromModel(context.Background(), appmodeldeploy.Record{
 				ID:        bson.NewObjectID(),
 				ClusterID: "cls-1",
 				Namespace: "default",
@@ -313,7 +339,7 @@ var _ = Describe("AppModel deploy serializers", func() {
 				WorkloadCurrentRevision: "demo-7b697647cb",
 			}
 
-			output := new(serializer.BatchReleaseProgressOutputObj).FromModel(record)
+			output := new(serializer.BatchReleaseProgressOutputObj).FromModel(context.Background(), record)
 			Expect(output).To(Equal(&serializer.BatchReleaseProgressOutputObj{
 				DeployID:     record.ID.Hex(),
 				Status:       "deploying",
@@ -340,19 +366,33 @@ var _ = Describe("AppModel deploy serializers", func() {
 		It("keeps a missing batch index as null rather than 0", func() {
 			record.BatchProgress = &appmodeldeploy.BatchProgress{BatchPhase: batchrelease.BatchPhaseUpdating}
 
-			payload, err := json.Marshal(new(serializer.BatchReleaseProgressOutputObj).FromModel(record))
+			payload, err := json.Marshal(
+				new(serializer.BatchReleaseProgressOutputObj).FromModel(context.Background(), record),
+			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(payload)).To(ContainSubstring(`"currentBatchIndex":null`))
 			Expect(string(payload)).To(ContainSubstring(`"pauseStartTime":null`))
 		})
 
 		It("falls back to a pending progress before the poller writes one", func() {
-			output := new(serializer.BatchReleaseProgressOutputObj).FromModel(record)
+			output := new(serializer.BatchReleaseProgressOutputObj).FromModel(context.Background(), record)
 			Expect(output.BatchPhase).To(Equal("pending"))
 			Expect(output.CurrentBatchIndex).To(BeNil())
 			Expect(output.Replicas).To(Equal(int32(4)))
 			Expect(output.NewImageTag).To(Equal("v2"))
 			Expect(output.StrategyName).To(Equal("careful"))
+		})
+
+		It("translates the builtin strategy name of the snapshot", func() {
+			record.ReleaseStrategy.ID = releasestrategy.BuiltinStrategyIDFourBatch.Hex()
+			record.ReleaseStrategy.Name = "Four-batch gray release (1 pod, 33%, 66%, full)"
+
+			output := new(serializer.BatchReleaseProgressOutputObj).FromModel(
+				i18n.WithLang(context.Background(), i18n.LangZH),
+				record,
+			)
+
+			Expect(output.StrategyName).To(Equal("分四批灰度(1个,33%,66%,全量)"))
 		})
 	})
 })

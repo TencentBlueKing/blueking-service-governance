@@ -160,7 +160,7 @@
               field="app"
               :label="$t('应用')"
               show-overflow="tooltip"
-              width="60"
+              :width="isEnglish ? 100 : 60"
             >
               <template #default="{ row }: { row: WorkspaceInfoOutputObj }">
                 <template v-if="row.id && workspaceStaticData?.[row.id]?.appCount">
@@ -180,7 +180,7 @@
               field="env"
               :label="$t('环境')"
               show-overflow="tooltip"
-              width="60"
+              :width="isEnglish ? 110 : 60"
             >
               <template #default="{ row }: { row: WorkspaceInfoOutputObj }">
                 <template v-if="row.id && workspaceStaticData?.[row.id]?.envCount">
@@ -301,6 +301,7 @@
   import { WorkspaceService } from '~/api/modules/v1';
   import { filterTimeFormat } from '~/common/util';
   import Layout from '~/components/skeleton/skeleton-layout';
+  import { useLanguage } from '~/composables/use-language';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
   import useDynamicsHeight from '~/composables/use-table-height';
@@ -317,6 +318,7 @@
     WorkspaceInfoOutputObj,
   } from '~/@types/v1/workspace';
   const { t } = useI18n();
+  const { isEnglish } = useLanguage();
   const { createPlaceholder } = useSearchPlaceholder();
   const router = useRouter();
   const frontendFeaturesStore = useFrontendFeaturesStore();

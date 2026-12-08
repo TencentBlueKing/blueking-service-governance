@@ -75,10 +75,10 @@ func ListStrategies(ctx context.Context, strategies *Store, workspaceID string) 
 	return append(builtins, custom...), nil
 }
 
-// CreateStrategy 新建空间发布策略，名称与平台内置策略或空间内已有策略重复时返回 ErrStrategyNameConflict
+// CreateStrategy 新建空间发布策略，名称与任一语言下的内置策略名称或空间内已有策略重复时返回 ErrStrategyNameConflict
 func CreateStrategy(ctx context.Context, strategies *Store, strategy *ReleaseStrategy) error {
-	if IsBuiltinName(strategy.Name) {
-		return errors.Wrapf(ErrStrategyNameConflict, "name %q is used by a builtin release strategy", strategy.Name)
+	if err := CheckNotBuiltinName(strategy.Name); err != nil {
+		return err
 	}
 	err := strategies.Create(ctx, strategy)
 	return errors.Wrapf(err, "create release strategy in workspace %s", strategy.WorkspaceID)
@@ -103,14 +103,12 @@ func GetStrategy(ctx context.Context, strategies *Store, workspaceID, id string)
 }
 
 // UpdateStrategy 整体替换发布策略的可编辑内容（名称、描述、批次）及更新人。
-// 平台内置策略返回 ErrBuiltinStrategyReadOnly，名称与平台内置策略或空间内已有策略重复时返回 ErrStrategyNameConflict，
-// 不存在返回 ErrStrategyNotFound
+// 平台内置策略返回 ErrBuiltinStrategyReadOnly，名称与空间内已有策略重复时返回 ErrStrategyNameConflict，
+// 不存在返回 ErrStrategyNotFound。
+// 与内置策略名称是否重复只在改名时检查，需要原名称，由调用方用 CheckNotBuiltinName 检查
 func UpdateStrategy(ctx context.Context, strategies *Store, strategy *ReleaseStrategy) error {
 	if strategy.IsBuiltin() {
 		return errors.Wrapf(ErrBuiltinStrategyReadOnly, "update release strategy %s", strategy.ID.Hex())
-	}
-	if IsBuiltinName(strategy.Name) {
-		return errors.Wrapf(ErrStrategyNameConflict, "name %q is used by a builtin release strategy", strategy.Name)
 	}
 	err := strategies.Update(ctx, strategy,
 		store.UpdateSelected("name", "description", "batches", "updater"),

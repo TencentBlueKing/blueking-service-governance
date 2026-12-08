@@ -87,4 +87,10 @@ var _ = Describe("Builtin templates", func() {
 		_, ok = lookupBuiltin("builtin-taf-cpp")
 		Expect(ok).To(BeFalse())
 	})
+
+	It("rejects names used by the builtin template in any language", func() {
+		Expect(checkNotBuiltinName("Platform Default")).To(MatchError(ErrNameReserved))
+		Expect(checkNotBuiltinName("平台默认")).To(MatchError(ErrNameReserved))
+		Expect(checkNotBuiltinName("my tpl")).To(Succeed())
+	})
 })

@@ -19,6 +19,7 @@
 package handler
 
 import (
+	"context"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -102,7 +103,7 @@ func (h *Handler) ListAlertEvents(c *gin.Context) {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "list alert strategies by app"))
 		return
 	}
-	strategyIDs, remoteToBKMS := collectRemoteStrategyIDsForAppAlerts(rules, queryInput.AlertDisplayName)
+	strategyIDs, remoteToBKMS := collectRemoteStrategyIDsForAppAlerts(ctx, rules, queryInput.AlertDisplayName)
 	if len(strategyIDs) == 0 {
 		ginutils.OK(c, &serializer.ListAlertEventsResp{Data: &serializer.ListAlertEventsOutput{
 			Count: 0, Results: []*serializer.AlertEventOutput{},
@@ -124,7 +125,7 @@ func (h *Handler) ListAlertEvents(c *gin.Context) {
 
 	results := lo.Map(resp.Alerts, func(a bkmapi.AlertEvent, _ int) *serializer.AlertEventOutput {
 		meta := remoteToBKMS[a.StrategyID]
-		return serializer.NewAlertEventOutput(a, meta.StrategyID, meta.AlertDisplayName)
+		return serializer.NewAlertEventOutput(ctx, a, meta.StrategyID, meta.AlertDisplayName)
 	})
 	ginutils.OK(c, &serializer.ListAlertEventsResp{Data: &serializer.ListAlertEventsOutput{
 		Count:   resp.Total,
@@ -205,8 +206,9 @@ func (h *Handler) ListAlertEventsByStrategy(c *gin.Context) {
 	}
 	// 当前接口已通过 strategyID 定位到单条 BKMS 本地策略；若调用方还额外传入 alertDisplayName，
 	// 则可先用本地展示名做一次短路过滤。
-	if alertDisplayName := strings.TrimSpace(queryInput.AlertDisplayName); alertDisplayName != "" &&
-		!strings.Contains(rule.DisplayName, alertDisplayName) {
+	if alertDisplayName := strings.TrimSpace(queryInput.AlertDisplayName); !matchesAlertDisplayName(
+		ctx, rule.DisplayName, alertDisplayName,
+	) {
 		ginutils.OK(c, &serializer.ListAlertEventsResp{Data: &serializer.ListAlertEventsOutput{
 			Count: 0, Results: []*serializer.AlertEventOutput{},
 		}})
@@ -223,7 +225,7 @@ func (h *Handler) ListAlertEventsByStrategy(c *gin.Context) {
 	}
 
 	results := lo.Map(resp.Alerts, func(a bkmapi.AlertEvent, _ int) *serializer.AlertEventOutput {
-		return serializer.NewAlertEventOutput(a, rule.ID.Hex(), rule.DisplayName)
+		return serializer.NewAlertEventOutput(ctx, a, rule.ID.Hex(), rule.DisplayName)
 	})
 	ginutils.OK(c, &serializer.ListAlertEventsResp{Data: &serializer.ListAlertEventsOutput{
 		Count:   resp.Total,
@@ -264,7 +266,7 @@ func (h *Handler) GetAlertDetail(c *gin.Context) {
 		return
 	}
 
-	ginutils.OK(c, serializer.NewGetAlertDetailResp(detail, extractAlertDisplayNameFromAlertDetail(detail)))
+	ginutils.OK(c, serializer.NewGetAlertDetailResp(ctx, detail, extractAlertDisplayNameFromAlertDetail(detail)))
 }
 
 type alertEventBackfillInfo struct {
@@ -272,11 +274,21 @@ type alertEventBackfillInfo struct {
 	AlertDisplayName string
 }
 
+// matchesAlertDisplayName 判断告警策略展示名是否命中查询关键字：存储名或按 ctx 翻译后的展示名任一包含关键字即命中。
+func matchesAlertDisplayName(ctx context.Context, storedName, keyword string) bool {
+	if keyword == "" {
+		return true
+	}
+	return strings.Contains(storedName, keyword) ||
+		strings.Contains(serializer.StrategyDisplayName(ctx, storedName), keyword)
+}
+
 // collectRemoteStrategyIDsForAppAlerts 从应用下的本地告警策略中收集远端监控策略 ID。
 // 若传入 alertDisplayName，则优先按本地展示名预过滤，避免前端依赖远端 alertName 命名规则。
 // 这里默认同一 app 范围内，一个 remoteStrategyID 只应归属一个本地策略。
 // 返回 remoteStrategyID 到事件列表回填信息的映射，供结果组装时回填本地策略 ID 与展示名。
 func collectRemoteStrategyIDsForAppAlerts(
+	ctx context.Context,
 	rules []alertstrategy.AlertStrategy,
 	alertDisplayName string,
 ) ([]int64, map[int64]alertEventBackfillInfo) {
@@ -285,7 +297,7 @@ func collectRemoteStrategyIDsForAppAlerts(
 	remoteToBKMS := make(map[int64]alertEventBackfillInfo)
 	ids := make([]int64, 0)
 	for _, rule := range rules {
-		if alertDisplayName != "" && !strings.Contains(rule.DisplayName, alertDisplayName) {
+		if !matchesAlertDisplayName(ctx, rule.DisplayName, alertDisplayName) {
 			continue
 		}
 		for _, ref := range rule.RemoteRefs {

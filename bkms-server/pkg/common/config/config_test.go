@@ -128,7 +128,7 @@ development:
   useStubPerm: true
   allowSetUserInHeader: true
 featureIntegrations:
-  enableIndependentBCSProject: true
+  disableIndependentBCSProject: true
 sourceProviders:
   - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
@@ -153,7 +153,7 @@ sourceProviders:
 			Expect(cfg.Account.AuthEnvName).To(Equal("test"))
 			Expect(cfg.Account.BackendType).To(Equal("bk_token"))
 			Expect(cfg.Tenant.EnableMultiTenantMode).To(BeFalse())
-			Expect(cfg.FeatureIntegrations.EnableIndependentBCSProject).To(BeTrue())
+			Expect(cfg.FeatureIntegrations.DisableIndependentBCSProject).To(BeTrue())
 			Expect(cfg.BkMonitor.GatewayEndpoint).To(Equal("https://bk-monitor.example.com"))
 			Expect(config.G.Encrypt.Secret).To(Equal(originalSecret))
 			Expect(cfg.Mongo.Username).To(Equal("testuser"))
@@ -200,6 +200,8 @@ sourceProviders:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -250,7 +252,8 @@ sourceProviders:
 			Expect(cfg.Account.BackendType).To(Equal("bk_token"))
 			Expect(cfg.Account.BkUserURL).To(BeEmpty())
 			Expect(cfg.Tenant.EnableMultiTenantMode).To(BeFalse())
-			Expect(cfg.FeatureIntegrations.EnableIndependentBCSProject).To(BeFalse())
+			// 未配置的特性开关全部取零值
+			Expect(cfg.FeatureIntegrations).To(Equal(config.FeatureIntegrationsConfig{}))
 			Expect(cfg.BkMonitor.GatewayEndpoint).To(Equal("https://bk-monitor.example.com"))
 			Expect(cfg.BKCI.PipelineTmpl.BuilderImageCode).To(BeEmpty())
 			Expect(cfg.BKCI.PipelineTmpl.BuilderImageVersion).To(BeEmpty())
@@ -262,11 +265,13 @@ sourceProviders:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
 polaris:
-  address: 10.0.0.1:8091
+  address: polaris.example.com:8091
   allowWorkspaceAccessPoints: true
 metrics:
   port: 8081
@@ -287,7 +292,7 @@ sourceProviders:
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Polaris).To(Equal(config.PolarisConfig{
-				Address:                    "10.0.0.1:8091",
+				Address:                    "polaris.example.com:8091",
 				AllowWorkspaceAccessPoints: true,
 			}))
 		})
@@ -299,8 +304,6 @@ bkApp:
   secret: test-secret
 bkPlatUrls:
   bkApiUrlTmpl: https://{api_name}.example.com
-featureIntegrations:
-  enableBkUserTenantVerify: true
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -326,10 +329,10 @@ sourceProviders:
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg).NotTo(BeNil())
 			Expect(cfg.Tenant.EnableMultiTenantMode).To(BeTrue())
-			Expect(cfg.FeatureIntegrations.EnableBkUserTenantVerify).To(BeTrue())
+			Expect(cfg.FeatureIntegrations.DisableBkUserTenantVerify).To(BeFalse())
 		})
 
-		It("should fail when multi-tenant mode is enabled without enableBkUserTenantVerify", func() {
+		It("should fail when multi-tenant mode is enabled with disableBkUserTenantVerify", func() {
 			configContent := `
 bkApp:
   code: test-app
@@ -339,6 +342,8 @@ bkPlatUrls:
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
+featureIntegrations:
+  disableBkUserTenantVerify: true
 tenant:
   enableMultiTenantMode: true
 metrics:
@@ -358,7 +363,7 @@ asynq:
 
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring(
-				"featureIntegrations.enableBkUserTenantVerify is required when tenant.enableMultiTenantMode is enabled",
+				"featureIntegrations.disableBkUserTenantVerify must be false when tenant.enableMultiTenantMode is enabled",
 			))
 		})
 
@@ -368,6 +373,8 @@ asynq:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   loginURL: http://login.example.com
 ` + account + `
@@ -408,6 +415,8 @@ sourceProviders:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -448,6 +457,8 @@ sourceProviders:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -482,6 +493,8 @@ sourceProviders:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -505,6 +518,8 @@ httpServer:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -528,6 +543,8 @@ httpServer:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -550,6 +567,8 @@ httpServer:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -576,8 +595,8 @@ bkApp:
 bkPlatUrls:
   bkApiUrlTmpl: https://{api_name}.example.com
 featureIntegrations:
-  enableBkLoginUserinfoAuth: true
-  enableBkUserTenantVerify: true
+  disableBkLoginUserinfoAuth: true
+  disableBkUserTenantVerify: true
 bkApiStages:
   bkLogin: prod
   bkUser: test
@@ -603,20 +622,48 @@ sourceProviders:
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Account.LoginURL).To(Equal("https://paas.example.com/login"))
-			Expect(cfg.FeatureIntegrations.EnableBkLoginUserinfoAuth).To(BeTrue())
-			Expect(cfg.FeatureIntegrations.EnableBkUserTenantVerify).To(BeTrue())
-			Expect(cfg.FeatureIntegrations.EnableIndependentBCSProject).To(BeFalse())
+			Expect(cfg.FeatureIntegrations.DisableBkLoginUserinfoAuth).To(BeTrue())
+			Expect(cfg.FeatureIntegrations.DisableBkUserTenantVerify).To(BeTrue())
+			Expect(cfg.FeatureIntegrations.DisableIndependentBCSProject).To(BeFalse())
 			Expect(cfg.BkApiStages.BkLogin).To(Equal("prod"))
 			Expect(cfg.BkApiStages.BkUser).To(Equal("test"))
 		})
 
-		It("should fail when bk-login feature is enabled without bkApiUrlTmpl", func() {
+		It("should not require bkApiUrlTmpl when bk-login userinfo auth is disabled", func() {
 			configContent := `
 bkApp:
   code: test-app
   secret: test-secret
 featureIntegrations:
-  enableBkLoginUserinfoAuth: true
+  disableBkLoginUserinfoAuth: true
+account:
+  authBaseURL: http://auth.example.com
+  loginURL: https://paas.example.com/login
+metrics:
+  port: 8081
+httpServer:
+  address: 127.0.0.1
+  port: 32303
+asynq:
+  redis:
+    host: localhost
+    port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
+`
+			Expect(os.WriteFile(configFile, []byte(configContent), 0o644)).To(Succeed())
+
+			cfg, err := config.Load(ctx, configFile)
+
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.FeatureIntegrations.DisableBkLoginUserinfoAuth).To(BeTrue())
+		})
+
+		It("should fail when bk-login userinfo auth is not disabled and bkApiUrlTmpl is missing", func() {
+			configContent := `
+bkApp:
+  code: test-app
+  secret: test-secret
 account:
   authBaseURL: http://auth.example.com
   loginURL: https://paas.example.com/login
@@ -637,11 +684,11 @@ asynq:
 
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring(
-				"bkPlatUrls.bkApiUrlTmpl is required when featureIntegrations.enableBkLoginUserinfoAuth is enabled",
+				"bkPlatUrls.bkApiUrlTmpl is required unless featureIntegrations.disableBkLoginUserinfoAuth is true",
 			))
 		})
 
-		It("should fail when multi-tenant mode is enabled without enableBkUserTenantVerify", func() {
+		It("should fail when multi-tenant mode is enabled with disableBkUserTenantVerify", func() {
 			configContent := `
 bkApp:
   code: test-app
@@ -651,6 +698,8 @@ bkPlatUrls:
 account:
   authBaseURL: http://auth.example.com
   loginURL: https://paas.example.com/login
+featureIntegrations:
+  disableBkUserTenantVerify: true
 tenant:
   enableMultiTenantMode: true
 metrics:
@@ -670,7 +719,7 @@ asynq:
 
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring(
-				"featureIntegrations.enableBkUserTenantVerify is required when tenant.enableMultiTenantMode is enabled",
+				"featureIntegrations.disableBkUserTenantVerify must be false when tenant.enableMultiTenantMode is enabled",
 			))
 		})
 
@@ -680,6 +729,8 @@ asynq:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -731,6 +782,8 @@ platformAccount:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -755,6 +808,8 @@ httpServer:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -783,6 +838,8 @@ httpServer:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com
@@ -804,6 +861,8 @@ httpServer:
 bkApp:
   code: test-app
   secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
 account:
   authBaseURL: http://auth.example.com
   loginURL: http://login.example.com

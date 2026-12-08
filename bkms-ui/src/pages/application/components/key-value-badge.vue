@@ -21,12 +21,12 @@
     class="flex items-center border-[1px] border-bkms-navy-5 border-solid h-[32px] leading-[32px] bkms-text-body bkms-bg-card min-w-[160px] overflow-hidden rounded-bkms-field"
   >
     <div
-      class="text-center bkms-bg-subtle text-center h-full border-r-[1px] border-solid border-r-bkms-navy-5"
+      class="shrink-0 whitespace-nowrap bkms-bg-subtle h-full border-r-[1px] border-solid border-r-bkms-navy-5 px-[8px] text-center"
       :style="`min-width: ${keyWidth ? keyWidth : 0}px`"
     >
       {{ keyName }}
     </div>
-    <div class="flex items-center min-w-[100px]">
+    <div class="flex min-w-[100px] items-center pr-[8px]">
       <slot></slot>
     </div>
   </div>

@@ -19,12 +19,15 @@
 package serializer_test
 
 import (
+	"context"
 	"strings"
 
 	"github.com/gin-gonic/gin/binding"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/frameworkcfgtmpl"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/frameworkcfgtmpl/serializer"
 )
 
@@ -51,4 +54,15 @@ var _ = Describe("framework config template serializers", func() {
 		Entry("whitespace", " a.yaml", false),
 		Entry("too long", strings.Repeat("a", 65), false),
 	)
+
+	It("translates the builtin template name and leaves custom names untouched", func() {
+		zh := i18n.WithLang(context.Background(), i18n.LangZH)
+		en := i18n.WithLang(context.Background(), i18n.LangEN)
+		builtin := &frameworkcfgtmpl.View{ID: "builtin-trpc-go", Name: frameworkcfgtmpl.BuiltinName, Builtin: true}
+		custom := &frameworkcfgtmpl.View{ID: "custom", Name: "my tpl"}
+
+		Expect(new(serializer.TemplateOutputObj).FromView(zh, builtin).Name).To(Equal("平台默认"))
+		Expect(new(serializer.TemplateOutputObj).FromView(en, builtin).Name).To(Equal("Platform Default"))
+		Expect(new(serializer.TemplateOutputObj).FromView(zh, custom).Name).To(Equal("my tpl"))
+	})
 })
