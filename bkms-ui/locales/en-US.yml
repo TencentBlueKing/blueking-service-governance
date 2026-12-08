@@ -3054,6 +3054,8 @@ BSCP: BSCP
 '集群绑定': 'Cluster bindings'
 '还没有北极星接入点': 'No Polaris access points yet'
 '先新建接入点，再把集群绑定到它': 'Create an access point first, then bind clusters to it'
+'该操作不可恢复，请输入特性环境命名空间：{0} 进行确认': 'This operation is irreversible. Please enter the feature environment namespace: {0} to confirm'
+'将永久删除特性环境及其命名空间，并清理应用配置 / 北极星 / 组件中的引用。': 'The feature environment and its namespace will be permanently deleted, and references in application configuration / Polaris / components will be cleaned up.'
 '平台默认北极星': 'Platform default Polaris'
 '接入点': 'Access point'
 '北极星接入参数': 'Polaris connection parameters'
