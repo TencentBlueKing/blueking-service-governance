@@ -495,6 +495,10 @@ func (h *Handler) ListApps(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 
 	opts := []store.Opt{bkmsapp.InWorkspace(uriInput.WorkspaceID)}
 	if queryInput.AppName != "" {
@@ -513,11 +517,7 @@ func (h *Handler) ListApps(c *gin.Context) {
 		return
 	}
 
-	appIDs := make([]string, 0, len(apps))
-	for _, app := range apps {
-		appIDs = append(appIDs, app.ID)
-	}
-
+	appIDs := lo.Map(apps, func(app *bkmsapp.Application, _ int) string { return app.ID })
 	hasPermApps, err := perm.NewManager().FilterViewableApps(ctx, uriInput.WorkspaceID, appIDs)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "filter apps permission"))
@@ -541,11 +541,9 @@ func (h *Handler) ListApps(c *gin.Context) {
 		latestOperations = nil
 	}
 
-	// 查询应用在各环境下的部署状态
-	deployStatusService := deploystatus.NewDeployStatusService(h.registry.DB)
-	deployStatusMap, err := deployStatusService.ListForAppsInWorkspace(ctx, uriInput.WorkspaceID, filteredApps)
+	deployStatusMap, err := h.listViewableAppDeployStatuses(ctx, uriInput.WorkspaceID, filteredApps)
 	if err != nil {
-		bkerrs.AbortInternal(c, errors.Wrap(err, "list apps deploy statuses"))
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -558,6 +556,23 @@ func (h *Handler) ListApps(c *gin.Context) {
 	}
 
 	ginutils.OK(c, serializer.ListAppsOutput{Data: output})
+}
+
+// listViewableAppDeployStatuses 查询应用在各环境下的部署状态，并过滤为调用者可查看的环境。
+func (h *Handler) listViewableAppDeployStatuses(
+	ctx context.Context,
+	workspaceID string,
+	apps []*bkmsapp.Application,
+) (map[string][]deploystatus.AppDeployStatus, error) {
+	deployStatusService := deploystatus.NewDeployStatusService(h.registry.DB)
+	deployStatusMap, err := deployStatusService.ListForAppsInWorkspace(ctx, workspaceID, apps)
+	if err != nil {
+		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list apps deploy statuses")
+	}
+	return ginperm.FilterByViewableAppEnvsByApp(
+		ctx, h.registry, workspaceID, deployStatusMap,
+		func(row deploystatus.AppDeployStatus) string { return row.EnvName },
+	)
 }
 
 // DeleteApp 删除单个应用。
@@ -864,10 +879,22 @@ func (h *Handler) GetAppDeployStatuses(c *gin.Context) {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "list app deploy statuses"))
 		return
 	}
+	// 只返回用户能查看该应用数据的环境
+	statuses, err := ginperm.FilterByViewableAppEnvs(
+		ctx,
+		h.registry,
+		app,
+		deployStatusMap[app.ID],
+		func(row deploystatus.AppDeployStatus) string { return row.EnvName },
+	)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 
 	ginutils.OK(c, serializer.GetAppDeployStatusesOutput{
 		Data: lo.Map(
-			deployStatusMap[app.ID],
+			statuses,
 			func(row deploystatus.AppDeployStatus, _ int) *serializer.AppDeployedEnvOutputObj {
 				return new(serializer.AppDeployedEnvOutputObj).FromModel(row)
 			},
@@ -914,6 +941,14 @@ func (h *Handler) GetAppDeployOverview(c *gin.Context) {
 	result, err := svc.GetOverview(ctx, app)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "build app deploy overview"))
+		return
+	}
+	// 只返回用户能查看该应用数据的环境
+	result.Envs, err = ginperm.FilterByViewableAppEnvs(
+		ctx, h.registry, app, result.Envs, func(row overview.EnvRow) string { return row.EnvName },
+	)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 

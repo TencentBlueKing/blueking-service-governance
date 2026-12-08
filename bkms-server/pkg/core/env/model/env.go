@@ -108,6 +108,11 @@ func (e Environment) SharesNamespace() bool {
 	return e.NsSharing.ResPrefix != ""
 }
 
+// IsAvailableToApp 判断环境是否对应用可用：全部标准环境，以及该应用拥有的特性环境，与查询条件 AvailableToApp 一致。
+func (e Environment) IsAvailableToApp(appID string) bool {
+	return !e.IsFeatureEnv() || e.OwnerAppID == appID
+}
+
 // NsSharing 环境命名空间共享配置。
 // 作为独立嵌套子文档（非 inline）存储于 nsSharing 字段，避免污染顶层文档并为后续扩展预留空间。
 type NsSharing struct {

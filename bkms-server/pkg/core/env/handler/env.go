@@ -43,7 +43,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/binding"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	bkmapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkmonitor"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/trafficmanager"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor"
@@ -129,16 +128,9 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	// 参数 & 权限校验
-	ws, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit)
+	ws, err := ginperm.ValidateWorkspaceForEnvCreate(ctx, h.registry, uriInput.WorkspaceID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
-		return
-	}
-
-	if err = perm.NewManager().HasCreateEnvPerm(ctx, ws.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
-			err, ws.ID, i18n.Msg("no permission to perform this operation on the environment"),
-		))
 		return
 	}
 
@@ -146,7 +138,6 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "check cluster of env"))
 		return
 	}
-
 	// 创建环境(包括内置环境变量)
 	creator := auth.MustGetUser(ctx).ID
 	svc := bkmsenv.NewEnvService(h.registry.DB)
@@ -268,9 +259,8 @@ func (h *Handler) CreateFeatureEnv(c *gin.Context) {
 		return
 	}
 
-	// Require source-env deploy permission; standard-kind / same-workspace checks
-	// happen later in FeatureEnvService.Create.
-	sourceEnv, err := ginperm.ValidateEnvByID(ctx, h.registry, input.SourceEnvID, ginperm.TypeDeploy)
+	// 特性环境会部署该应用，需要有部署应用到来源环境的权限
+	sourceEnv, err := ginperm.ValidateAppEnvByID(ctx, h.registry, app, input.SourceEnvID, ginperm.TypeDeploy)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -345,10 +335,8 @@ func (h *Handler) ListEnvs(c *gin.Context) {
 
 	ctx := c.Request.Context()
 
-	if err := perm.NewManager().HasViewWorkspacePerm(ctx, uriInput.WorkspaceID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
-			err, uriInput.WorkspaceID, i18n.Msg("no permission to perform this operation on the workspace"),
-		))
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -362,6 +350,12 @@ func (h *Handler) ListEnvs(c *gin.Context) {
 	polarisAccessPointIDs, err := h.polarisAccessPointIDs(ctx, uriInput.WorkspaceID, envs...)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve polaris access points"))
+		return
+	}
+	// 只返回用户有权限查看的环境
+	envs, err = ginperm.FilterViewableEnvs(ctx, h.registry, uriInput.WorkspaceID, envs)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -410,6 +404,14 @@ func (h *Handler) ListAppEnvs(c *gin.Context) {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve polaris access points"))
 		return
 	}
+	// 只返回用户能查看该应用数据的环境
+	envs, err = ginperm.FilterByViewableAppEnvs(
+		ctx, h.registry, app, envs, func(env envmodel.Environment) string { return env.Name },
+	)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 
 	outputs, err := h.newEnvOutputs(ctx, app.WorkspaceID, envs, polarisAccessPointIDs)
 	if err != nil {
@@ -452,6 +454,14 @@ func (h *Handler) ListFeatureEnvs(c *gin.Context) {
 	featureEnvs, sourceEnvByFeatEnvName, err := bkmsenv.ListAppFeatEnvs(ctx, h.registry.DB, app)
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "list feature envs"))
+		return
+	}
+	// 特性环境按来源环境鉴权，只返回用户能查看该应用数据的部分
+	featureEnvs, err = ginperm.FilterByViewableAppEnvs(
+		ctx, h.registry, app, featureEnvs, func(env envmodel.Environment) string { return env.Name },
+	)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -537,14 +547,9 @@ func (h *Handler) GetEnvByName(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
-		bkerrs.AbortWithErr(c, err)
-		return
-	}
-
-	env, err := h.envs().Get(ctx, envmodel.ByName(uriInput.WorkspaceID, uriInput.EnvName))
+	env, err := ginperm.ValidateEnvByName(ctx, h.registry, uriInput.WorkspaceID, uriInput.EnvName, ginperm.TypeView)
 	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrap(err, "get env by workspace and name"))
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 	polarisAccessPointIDs, err := h.polarisAccessPointIDs(ctx, env.WorkspaceID, *env)
@@ -773,10 +778,10 @@ func (h *Handler) ListEnvTrafficLanes(c *gin.Context) {
 
 	ctx := c.Request.Context()
 
-	if err := perm.NewManager().HasViewWorkspacePerm(ctx, uriInput.WorkspaceID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
-			err, uriInput.WorkspaceID, i18n.Msg("no permission to perform this operation on the workspace"),
-		))
+	if _, err := ginperm.ValidateEnvByName(
+		ctx, h.registry, uriInput.WorkspaceID, uriInput.EnvName, ginperm.TypeView,
+	); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 

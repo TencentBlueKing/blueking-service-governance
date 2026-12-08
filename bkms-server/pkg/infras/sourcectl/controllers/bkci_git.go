@@ -24,7 +24,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/platformaccount"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 )
@@ -50,9 +50,9 @@ func (c *BkCIGitRepoController) Touch(ctx context.Context) error {
 	return nil
 }
 
-// ListRefs 通过蓝盾接口列出分支或 Tag
+// ListRefs 通过蓝盾接口列出分支或 Tag，调用前须由入口完成空间鉴权
 func (c *BkCIGitRepoController) ListRefs(ctx context.Context, query sourcectl.RefsQuery) ([]sourcectl.Ref, error) {
-	client, err := bkci.New(auth.MustGetUser(ctx))
+	client, err := bkci.New(platformaccount.MustGetCaller(ctx))
 	if err != nil {
 		return nil, errors.Wrap(err, "create bkci client")
 	}

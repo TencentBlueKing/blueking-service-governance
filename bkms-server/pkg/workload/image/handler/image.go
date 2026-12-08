@@ -322,6 +322,7 @@ func (h *Handler) ListAppImageUsages(c *gin.Context) {
 		return
 	}
 
+	// 镜像占用不敏感，删除前也需要看全才能判断风险，因此展示全部环境
 	ginutils.OK(c, serializer.ListAppImageUsagesOutput{
 		Data: new(serializer.ImageTagUsagesOutputObj).FromModels(usages),
 	})
@@ -359,11 +360,22 @@ func (h *Handler) DeleteAppImage(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
+	svc := tagdeletion.NewService(h.registry.DB)
+	// 镜像被哪些环境使用，就需要编辑应用在这些环境中配置的权限，被无权环境占用的镜像不能删除
+	usages, err := svc.ListImageUsages(ctx, app.ID, uriInput.Tag)
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "check image usage %s for app %s", uriInput.Tag, app.ID))
+		return
+	}
+	usedEnvNames := lo.Map(usages, func(u tagdeletion.ImageUsage, _ int) string { return u.EnvName })
+	if err = perm.ValidateAppEnvNames(ctx, h.registry, app, usedEnvNames, perm.TypeEdit); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 	defer func() {
 		metrics.ImageTagDeleteFinished(metricStatus, startedAt)
 	}()
 
-	svc := tagdeletion.NewService(h.registry.DB)
 	if err := svc.DeleteImageTag(ctx, uriInput.AppID, uriInput.Tag); err != nil {
 		metricStatus = metrics.StatusErr
 		if reginfra.IsTagNotFound(err) {
@@ -444,52 +456,23 @@ func (h *Handler) ListImageTagDeployRecords(c *gin.Context) {
 		return
 	}
 
-	var (
-		total   int64
-		results []*serializer.ImageTagDeployRecordOutputObj
+	// 只返回用户能查看该应用数据的环境下的记录，全部可见时不按环境过滤
+	viewableEnvs, allEnvs, err := perm.ListViewableAppEnvNames(ctx, h.registry, app)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	var envFilter store.Opt
+	if !allEnvs {
+		envFilter = deploytypes.InEnvs(viewableEnvs)
+	}
+
+	total, results, err := h.listImageTagDeployRecordsPage(
+		ctx, app, uriInput.Tag, queryInput.Page, queryInput.PageSize, envFilter,
 	)
-	if appruntime.IsAppModelType(app.Type) {
-		recordPage, listErr := store.Of(h.registry.DB, appmodeldeploy.RecordMeta).ListPage(
-			ctx,
-			queryInput.Page,
-			queryInput.PageSize,
-			appmodeldeploy.ByImageTag(uriInput.AppID, uriInput.Tag),
-			deploytypes.NewestFirst(),
-		)
-		if listErr != nil {
-			bkerrs.AbortInternal(c, errors.Wrapf(
-				listErr,
-				"list app model deploy records for app %s tag %s",
-				uriInput.AppID,
-				uriInput.Tag,
-			))
-			return
-		}
-		total = recordPage.Total
-		results = make([]*serializer.ImageTagDeployRecordOutputObj, 0, len(recordPage.Items))
-		for _, record := range recordPage.Items {
-			results = append(results, new(serializer.ImageTagDeployRecordOutputObj).FromAppModelRecord(record))
-		}
-	} else {
-		recordPage, listErr := store.Of(h.registry.DB, helmdeploy.RecordMeta).ListPage(
-			ctx, queryInput.Page, queryInput.PageSize,
-			helmdeploy.ByImageTag(uriInput.AppID, uriInput.Tag),
-			deploytypes.NewestFirst(),
-		)
-		if listErr != nil {
-			bkerrs.AbortInternal(c, errors.Wrapf(
-				listErr,
-				"list helm deploy records for app %s tag %s",
-				uriInput.AppID,
-				uriInput.Tag,
-			))
-			return
-		}
-		total = recordPage.Total
-		results = make([]*serializer.ImageTagDeployRecordOutputObj, 0, len(recordPage.Items))
-		for _, record := range recordPage.Items {
-			results = append(results, new(serializer.ImageTagDeployRecordOutputObj).FromHelmRecord(record))
-		}
+	if err != nil {
+		bkerrs.AbortInternal(c, err)
+		return
 	}
 
 	ginutils.OK(c, serializer.ListImageTagDeployRecordsOutput{
@@ -498,6 +481,46 @@ func (h *Handler) ListImageTagDeployRecords(c *gin.Context) {
 			Results: results,
 		},
 	})
+}
+
+func (h *Handler) listImageTagDeployRecordsPage(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	tag string,
+	page, pageSize int64,
+	envFilter store.Opt,
+) (int64, []*serializer.ImageTagDeployRecordOutputObj, error) {
+	if appruntime.IsAppModelType(app.Type) {
+		recordPage, err := store.Of(h.registry.DB, appmodeldeploy.RecordMeta).ListPage(
+			ctx, page, pageSize,
+			appmodeldeploy.ByImageTag(app.ID, tag),
+			envFilter,
+			deploytypes.NewestFirst(),
+		)
+		if err != nil {
+			return 0, nil, errors.Wrapf(err, "list app model deploy records for app %s tag %s", app.ID, tag)
+		}
+		results := make([]*serializer.ImageTagDeployRecordOutputObj, 0, len(recordPage.Items))
+		for _, record := range recordPage.Items {
+			results = append(results, new(serializer.ImageTagDeployRecordOutputObj).FromAppModelRecord(record))
+		}
+		return recordPage.Total, results, nil
+	}
+
+	recordPage, err := store.Of(h.registry.DB, helmdeploy.RecordMeta).ListPage(
+		ctx, page, pageSize,
+		helmdeploy.ByImageTag(app.ID, tag),
+		envFilter,
+		deploytypes.NewestFirst(),
+	)
+	if err != nil {
+		return 0, nil, errors.Wrapf(err, "list helm deploy records for app %s tag %s", app.ID, tag)
+	}
+	results := make([]*serializer.ImageTagDeployRecordOutputObj, 0, len(recordPage.Items))
+	for _, record := range recordPage.Items {
+		results = append(results, new(serializer.ImageTagDeployRecordOutputObj).FromHelmRecord(record))
+	}
+	return recordPage.Total, results, nil
 }
 
 // ListDeployableImageTags 获取应用在指定环境下可部署的镜像 TAG 列表。
