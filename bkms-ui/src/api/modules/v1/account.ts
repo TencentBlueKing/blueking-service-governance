@@ -6,9 +6,25 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { GetCurrentUserRequest, CurrentUserOutput, RefreshTokenRequest, CreateTokenRequest, ValidateTokenRequest, GetRoleRequest, RoleInfo } from '~/@types/v1/account';
+import type { SetLanguageRequest, SetLanguageOutput, GetCurrentUserRequest, CurrentUserOutput, RefreshTokenRequest, CreateTokenRequest, ValidateTokenRequest, GetRoleRequest, RoleInfo } from '~/@types/v1/account';
 
 export const AccountService = {
+  /**
+   * Set current site language
+   *
+   * 通过 blueking_language cookie 持久化站点语言偏好；当前支持 zh-cn、en，也接受 zh-CN、en-US 等别名
+   *
+   * @method POST
+   * @path /i18n/setlang/
+   * @tag account
+   * @param language formData string required Language
+   * @response 200 SetLanguageOutput OK
+   * @response 400 LegacyErrorOutput Bad Request
+   */
+  setLanguage: async <Request extends SetLanguageRequest = SetLanguageRequest, ResponseData = SetLanguageOutput>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.post<Request, ResponseData>('/i18n/setlang/')(params, config),
   /**
    * Get current user
    *

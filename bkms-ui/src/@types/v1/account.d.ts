@@ -3,6 +3,13 @@
 // 来源：apps/bkms-server/docs/apis/swagger.json
 // 模块：account
 
+export interface SetLanguageRequest {
+  /**
+   * Language
+   */
+  language: string;
+}
+
 export interface GetCurrentUserRequest {
 }
 
@@ -16,6 +23,13 @@ export interface ValidateTokenRequest {
 }
 
 export interface GetRoleRequest {
+}
+
+export interface SetLanguageOutput {
+  /**
+   * 生效后的语言；当前支持 zh-cn、en
+   */
+  language?: string;
 }
 
 export interface CurrentUserOutput {

@@ -156,6 +156,20 @@
           property="cluster.clusterID"
           required
         >
+          <Alert
+            v-if="showNoRegisteredClusters"
+            class="mb-[8px]"
+            theme="warning"
+          >
+            {{ $t('空间还没有接入集群，请先到「空间设置 - 集群管理」接入集群。') }}
+            <Button
+              text
+              theme="primary"
+              @click="goToClusterManagement"
+            >
+              {{ $t('去接入') }}
+            </Button>
+          </Alert>
           <ClusterSelector
             class="w-full"
             :list="clusterData"
@@ -164,7 +178,18 @@
             :value="formData.cluster.clusterID || ''"
             @update:cluster-type="handleClusterTypeChange"
             @update:value="handleClusterIDChange"
-          />
+          >
+            <template
+              v-if="frontendFeaturesStore.enableWorkspaceClusterToken"
+              #extension
+            >
+              <SelectBottomAction>
+                <SelectBottomActionItem @click="goToClusterManagement">
+                  <template #create>{{ $t('接入集群') }}</template>
+                </SelectBottomActionItem>
+              </SelectBottomAction>
+            </template>
+          </ClusterSelector>
         </Form.FormItem>
         <Form.FormItem
           :label="$t('命名空间')"
@@ -202,15 +227,22 @@
 <script lang="ts" setup>
   import { computed, ref, watch } from 'vue';
 
-  import { Button, Form, Input, Radio, Select, Sideslider } from 'bkui-vue';
+  import { Alert, Button, Form, Input, Radio, Select, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
+  import { useRouter } from 'vue-router';
   import { ApmOutput } from '~/@types/v1/bkintegrations-bkmonitor';
   import { CreateEnvInput, CreateEnvRequest } from '~/@types/v1/env';
-  import { BkintegrationsBkmonitorService, EnvService, WorkspaceService } from '~/api/modules/v1';
+  import {
+    BkintegrationsBkmonitorService,
+    EnvService,
+    WorkspaceClustersService,
+    WorkspaceService,
+  } from '~/api/modules/v1';
   import { BKMS_REGEX } from '~/common/const';
   import useClusterSelector from '~/components/cluster-selector/use-cluster-selector';
   import { envTypeMap } from '~/composables/use-env-manager';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
   import { useSpaceStore } from '~/stores/space';
 
   import EnvCategoryDescription from './components/env-category-description.vue';
@@ -229,7 +261,9 @@
   const emit = defineEmits<Emits>();
 
   const { t } = useI18n();
+  const router = useRouter();
   const spaceStore = useSpaceStore();
+  const frontendFeaturesStore = useFrontendFeaturesStore();
   const apmMode = ref<'auto' | 'bindExist'>('auto');
   const apmModeOptions = computed(() => [
     {
@@ -277,7 +311,26 @@
 
   // 集群相关变量
   const projectID = ref<string>('');
-  const { loading, clusterData, getClusterList } = useClusterSelector(projectID.value || '', 'all');
+  const { loading, clusterData, getClusterList, isClusterDataEmpty } = useClusterSelector(projectID.value || '', 'all');
+  // 请求失败时列表也是空的，未成功返回前不提示「去接入」。
+  const registeredClustersLoaded = ref(false);
+  const showNoRegisteredClusters = computed(
+    () =>
+      frontendFeaturesStore.enableWorkspaceClusterToken &&
+      registeredClustersLoaded.value &&
+      !loading.value &&
+      isClusterDataEmpty.value,
+  );
+
+  function goToClusterManagement() {
+    return router.push({ name: 'basicItem', params: { space: spaceStore.currentSpace, menuName: 'clusters' } });
+  }
+
+  async function loadRegisteredClusters(workspaceID: string) {
+    const candidates = await WorkspaceClustersService.listClusterCandidates({ workspaceID });
+    registeredClustersLoaded.value = true;
+    return candidates.filter(cluster => cluster.registered);
+  }
 
   const isLoading = ref(false);
   const formRef = ref();
@@ -436,6 +489,10 @@
 
   watch(isShow, async val => {
     if (val) {
+      if (frontendFeaturesStore.enableWorkspaceClusterToken) {
+        registeredClustersLoaded.value = false;
+        void getClusterList(spaceStore.currentSpace, loadRegisteredClusters);
+      }
       await getWorkspaceDetail();
       getApmList();
     } else {
@@ -460,6 +517,8 @@
   watch(
     () => projectID.value,
     async newProjectCode => {
+      // 空间登记 Token 时用已接入集群，不再随容器项目拉取全部集群。
+      if (frontendFeaturesStore.enableWorkspaceClusterToken) return;
       if (newProjectCode) {
         await getClusterList(newProjectCode);
       } else {

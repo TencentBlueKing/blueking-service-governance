@@ -55,7 +55,7 @@
 
 .bk-message-content.multi .overview .tools .tool.fix.fixed {
   /* 组件库的 fixed 被 unocss 的 fixed 覆盖了 */
-  position: static;
+  position: static !important;
 }
 
 /* 深色 tooltip 不需要边框；generated/popper.css 的 .bkms-themed .bk-popper 会重新加上，需同层更高 specific 覆掉 */

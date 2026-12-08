@@ -6,7 +6,7 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { GetUserStatisticsRequest, UserStatisticsOutputObj, ListWorkspacesRequest, WorkspaceInfoOutputObj, CreateWorkspaceRequest, WorkspaceDetailOutputObj, ListWorkspacesOverviewRequest, WorkspaceWithAppsOutputObj, GetWorkspaceRequest, DeleteWorkspaceRequest, EmptyOutput, GetWorkspaceImageRegistryCredentialRequest, ImageRegistryCredentialOutputObj, UpdateWorkspaceInfoRequest, ListWorkspaceRoleMemberGroupsRequest, RoleMemberGroupOutputObj, AddWorkspaceUserRequest, SetWorkspaceStateRequest, RemoveWorkspaceUserRequest } from '~/@types/v1/workspace';
+import type { GetUserStatisticsRequest, UserStatisticsOutputObj, ListWorkspacesRequest, WorkspaceInfoOutputObj, CreateWorkspaceRequest, WorkspaceDetailOutputObj, ListWorkspacesOverviewRequest, WorkspaceWithAppsOutputObj, GetWorkspaceRequest, DeleteWorkspaceRequest, EmptyOutput, GetWorkspaceImageRegistryCredentialRequest, ImageRegistryCredentialOutputObj, UpdateWorkspaceInfoRequest, ListWorkspaceLinkedSystemResRequest, LinkedSystemResOutputObj, DisableWorkspaceLinkedSystemResRequest, DisableWorkspaceLinkedSystemResOutputObj, ListWorkspaceRoleMemberGroupsRequest, RoleMemberGroupOutputObj, AddWorkspaceUserRequest, SetWorkspaceStateRequest, SetWorkspaceStateOutputObj, RemoveWorkspaceUserRequest } from '~/@types/v1/workspace';
 
 export const WorkspaceService = {
   /**
@@ -130,6 +130,35 @@ export const WorkspaceService = {
     config?: Config,
   ) => await v1Fetch.put<Request, ResponseData>('/workspaces/{workspaceID}/info')(params, config),
   /**
+   * 获取工作空间的关联资源
+   *
+   * @method GET
+   * @path /workspaces/{workspaceID}/linked-system-resources
+   * @tag workspace
+   * @param workspaceID path string required 工作空间 ID
+   * @response 200 ListWorkspaceLinkedSystemResOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  listWorkspaceLinkedSystemRes: async <Request extends ListWorkspaceLinkedSystemResRequest = ListWorkspaceLinkedSystemResRequest, ResponseData = LinkedSystemResOutputObj[]>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/linked-system-resources')(params, config),
+  /**
+   * 停用已停用工作空间的关联资源
+   *
+   * @method POST
+   * @path /workspaces/{workspaceID}/linked-system-resources/disable
+   * @tag workspace
+   * @param workspaceID path string required 工作空间 ID
+   * @param body body DisableWorkspaceLinkedSystemResInput required 停用关联资源请求
+   * @response 200 DisableWorkspaceLinkedSystemResOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  disableWorkspaceLinkedSystemRes: async <Request extends DisableWorkspaceLinkedSystemResRequest = DisableWorkspaceLinkedSystemResRequest, ResponseData = DisableWorkspaceLinkedSystemResOutputObj>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.post<Request, ResponseData>('/workspaces/{workspaceID}/linked-system-resources/disable')(params, config),
+  /**
    * 获取工作空间下角色成员组列表
    *
    * @method GET
@@ -167,10 +196,10 @@ export const WorkspaceService = {
    * @tag workspace
    * @param workspaceID path string required 工作空间 ID
    * @param body body SetWorkspaceStateInput required 设置工作空间状态请求
-   * @response 200 EmptyOutput OK
+   * @response 200 SetWorkspaceStateOutput OK
    * @response 400 GinErrorOutput Bad Request
    */
-  setWorkspaceState: async <Request extends SetWorkspaceStateRequest = SetWorkspaceStateRequest, ResponseData = EmptyOutput>(
+  setWorkspaceState: async <Request extends SetWorkspaceStateRequest = SetWorkspaceStateRequest, ResponseData = SetWorkspaceStateOutputObj>(
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.patch<Request, ResponseData>('/workspaces/{workspaceID}/state')(params, config),

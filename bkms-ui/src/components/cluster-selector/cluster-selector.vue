@@ -19,16 +19,17 @@
 <template>
   <Select
     ref="selectRef"
-    v-model="selectedValue"
     :clearable="false"
     filterable
     :input-search="false"
     :loading="loading"
+    :model-value="selectedValue"
     :multiple="multiple"
     :popover-min-width="400"
     :popover-options="{
       zIndex: 999999,
     }"
+    @update:model-value="handleSelectionChange"
   >
     <template
       v-if="trigger"
@@ -51,30 +52,48 @@
         :key="item.id"
         :disabled="diabledList?.includes(item.id || '') && item.id !== selectedValue"
         :name="item.name"
-      />
+      >
+        <template
+          v-if="$slots.option"
+          #default
+        >
+          <slot
+            :item="item"
+            name="option"
+          ></slot>
+        </template>
+      </Select.Option>
     </Select.Group>
     <template #extension>
-      <SelectBottomAction>
-        <SelectBottomActionItem
-          v-bk-authority="{
-            disablePerms: false,
-            actionId: 'cluster_create',
-            resourceName: projectName,
-            permCtx: {
-              resource_type: 'project',
-              project_id: projectID,
-            },
-          }"
-          v-bk-tooltips="{
-            disabled: projectCode,
-            content: $t('请先选择容器项目'),
-          }"
-          :class="{ 'cursor-not-allowed': !projectCode }"
-          @click="goCreateCluster"
+      <slot name="extension">
+        <!-- 捕获阶段收起：无权限时指令会换掉节点并拦下 click，goCreateCluster 不会执行 -->
+        <div
+          class="h-full w-full"
+          @click.capture="hideClusterPopover"
         >
-          <template #create>{{ $t('新增集群') }}</template>
-        </SelectBottomActionItem>
-      </SelectBottomAction>
+          <SelectBottomAction>
+            <SelectBottomActionItem
+              v-bk-authority="{
+                disablePerms: false,
+                actionId: 'cluster_create',
+                resourceName: projectName,
+                permCtx: {
+                  resource_type: 'project',
+                  project_id: projectID,
+                },
+              }"
+              v-bk-tooltips="{
+                disabled: projectCode,
+                content: $t('请先选择容器项目'),
+              }"
+              :class="{ 'cursor-not-allowed': !projectCode }"
+              @click="goCreateCluster"
+            >
+              <template #create>{{ $t('新增集群') }}</template>
+            </SelectBottomActionItem>
+          </SelectBottomAction>
+        </div>
+      </slot>
     </template>
   </Select>
 </template>
@@ -118,11 +137,27 @@
   //   await getClusterList(props.projectID);
   // });
 
+  // 下拉 z-index 高于权限申请弹窗。不先收起，弹窗会被面板挡住。
+  // 收起时鼠标离开不会触发，无权限提示的锁图标要在这里清掉，避免下次点击叠多个。
+  function hideClusterPopover() {
+    selectRef.value?.hidePopover?.();
+    document.querySelectorAll('#directive-ele').forEach(node => node.remove());
+  }
+
   function goCreateCluster() {
     if (!props.projectCode) return;
-    selectRef.value?.hidePopover?.();
+    hideClusterPopover();
     // const url = new URL(``, window.location.origin);
     window.open(`${window.BK_BCS}/bcs/projects/${props.projectCode}/clusters/create`, '_blank');
+  }
+
+  // 禁用项挡不住回车，已接入集群不能被新选进来。
+  function handleSelectionChange(value: string | string[]) {
+    const nextIDs = Array.isArray(value) ? value : [value];
+    const currentIDs = Array.isArray(selectedValue.value) ? selectedValue.value : [selectedValue.value];
+    if (nextIDs.some(id => props.diabledList?.includes(id) && !currentIDs.includes(id))) return;
+
+    selectedValue.value = value;
   }
 
   watch(

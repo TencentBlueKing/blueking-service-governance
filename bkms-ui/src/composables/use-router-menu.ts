@@ -24,6 +24,7 @@ import { ENV_NAVIGATION } from '~/config/navigation/env';
 import { PLATFORM_NAVIGATION } from '~/config/navigation/platform';
 import { PLUGIN_NAVIGATION } from '~/config/navigation/plugin';
 import { useAppDetail } from '~/stores/app-detail';
+import { useFrontendFeaturesStore } from '~/stores/frontend-features';
 import { useSpaceStore } from '~/stores/space';
 
 import type { AppNavigationType } from '~/config/navigation/app';
@@ -37,7 +38,12 @@ export function getBasicMenuList(): NavigationItem[] {
   const spaceStore = useSpaceStore();
 
   if (!spaceStore.currentSpace) return [];
-  return BASIC_NAVIGATION;
+  if (useFrontendFeaturesStore().enableWorkspaceClusterToken) return BASIC_NAVIGATION;
+  return BASIC_NAVIGATION.map(item =>
+    item.key === 'defaultConfigGroup' && 'children' in item
+      ? { ...item, children: item.children.filter(child => child.key !== 'clusters') }
+      : item,
+  );
 }
 
 // 获取环境详情导航菜单
