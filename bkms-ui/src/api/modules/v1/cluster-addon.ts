@@ -60,7 +60,7 @@ export const ClusterAddonService = {
    * 查询空间集群的集群插件及安装状态
    *
    * 返回适用于该集群的全部插件（含未安装的），每项带安装状态、当前 chart 版本与 values。
-   * 集群必须是空间绑定的 BCS 项目下的非共享集群
+   * 集群必须是空间绑定的 BCS 项目下的非共享集群；开启空间集群 Token 时还须已接入空间
    *
    * @method GET
    * @path /workspaces/{workspaceID}/clusters/{clusterID}/cluster-addons
@@ -78,7 +78,7 @@ export const ClusterAddonService = {
   /**
    * 在空间集群上部署/更新集群插件
    *
-   * 集群必须是空间绑定的 BCS 项目下的非共享集群，可以没有环境。
+   * 集群必须是空间绑定的 BCS 项目下的非共享集群，可以没有环境；开启空间集群 Token 时还须已接入空间。
    * 与环境维度的接口共用安装锁，同一集群命名空间内的同一插件同时只允许一个安装或卸载操作。
    *
    * @method POST

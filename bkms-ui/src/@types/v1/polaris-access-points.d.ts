@@ -171,7 +171,7 @@ export interface AccessPointUpdateInput {
 
 export interface AccessPointClustersInput {
   /**
-   * 绑定到该接入点的集群 ID，须为空间 BCS 项目下的非共享集群；传空数组表示解除全部绑定
+   * 绑定到该接入点的集群 ID，须为空间 BCS 项目下的集群（含共享集群），开启空间集群 Token 时还须已接入空间；传空数组表示解除全部绑定
    */
   clusterIDs: string[];
 }
@@ -273,6 +273,10 @@ export interface PolarisClusterOutput {
    * 集群上是否有环境被北极星配置使用；为 true 时不能解绑或换绑
    */
   inUse?: boolean;
+  /**
+   * 是否为共享集群；共享集群可以绑定接入点，但集群上的组件由平台维护，空间不能安装
+   */
+  isShared?: boolean;
 }
 
 export interface PolarisClusterEnvOutput {
