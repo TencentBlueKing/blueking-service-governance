@@ -237,6 +237,11 @@ async function mountShellWithHistory(
     history: createMemoryHistory(),
     routes: [
       {
+        path: '/home',
+        name: 'home',
+        component: { template: '<div data-test="home" />' },
+      },
+      {
         path: '/:space/app',
         name: 'app',
         component: fromList ? (await import('~/pages/application/application.vue')).default : { template: '<div />' },
@@ -926,6 +931,49 @@ describe('应用详情壳层：七彩石空间开关', () => {
       expect(useSpaceStore().rainbowTConfStatus).toBe('disabled');
       expect(menuKeys(wrapper)).not.toContain('businessConfig');
       expect(router.currentRoute.value.params).toMatchObject({ space: 'ws-2', menuName: 'info' });
+    } finally {
+      wrapper.unmount();
+    }
+  });
+});
+
+describe('应用详情壳层：空间清空与切换的跳转', () => {
+  const trpcApp = { id: 'a', name: 'a', type: 'trpc', framework: 'trpc', language: 'go' };
+
+  beforeEach(() => {
+    mocks.space = 'ws-1';
+    mocks.apps.mockResolvedValue([trpcApp]);
+    mocks.detail.mockResolvedValue(trpcApp);
+  });
+
+  // 清空空间会让 getMenuList 返回空数组，菜单同步逻辑据此判为无效菜单并回退 info，从而顶掉正在进行的首页跳转
+  it.each(['build', 'artifact', 'deployment'])(
+    '在 %s 菜单点 logo 回首页清空空间时，不会被拉回详情页',
+    async menuName => {
+      const { router, wrapper } = await mountShellWithHistory('a', { type: 'trpc', menuName });
+      try {
+        const spaceStore = useSpaceStore();
+        spaceStore.rainbowTConfStatus = 'disabled';
+        await flushPromises();
+
+        spaceStore.updateCurrentSpace('');
+        await router.push({ name: 'home' });
+        await flushPromises();
+
+        expect(router.currentRoute.value.name).toBe('home');
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
+
+  it('切到另一个空间时，仍返回该空间的应用管理页', async () => {
+    const { router, wrapper } = await mountShellWithHistory('a');
+    try {
+      useSpaceStore().updateCurrentSpace('ws-2');
+      await flushPromises();
+      expect(router.currentRoute.value.name).toBe('app');
+      expect(router.currentRoute.value.params.space).toBe('ws-2');
     } finally {
       wrapper.unmount();
     }
