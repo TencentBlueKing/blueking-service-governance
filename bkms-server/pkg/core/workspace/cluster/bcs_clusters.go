@@ -24,7 +24,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/platformaccount"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 )
 
@@ -33,8 +33,7 @@ func listProjectClusters(ctx context.Context, bcsProjectID string) ([]bcs.Cluste
 	if bcsProjectID == "" {
 		return nil, nil
 	}
-	// 调用方已检查空间权限，项目取自空间记录，用平台级虚拟账号查询
-	client, err := bcs.New(platformaccount.MustGetCaller(ctx))
+	client, err := bcs.New(auth.MustGetUser(ctx))
 	if err != nil {
 		return nil, errors.Wrap(err, "init bcs client")
 	}

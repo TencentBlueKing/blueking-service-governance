@@ -230,27 +230,11 @@ func getBKCIProjectTenantPrefix(ctx context.Context) string {
 type PipelineManager struct {
 	db          *mongo.Database
 	workspaceID string
-	// caller 调用蓝盾使用的身份，为空时使用请求用户
-	caller *auth.User
 }
 
 // NewPipelineManager ...
 func NewPipelineManager(db *mongo.Database, workspaceID string) *PipelineManager {
 	return &PipelineManager{db: db, workspaceID: workspaceID}
-}
-
-// WithCaller 指定调用蓝盾使用的身份，本地记录的创建人仍是请求用户
-func (m *PipelineManager) WithCaller(caller auth.User) *PipelineManager {
-	m.caller = &caller
-	return m
-}
-
-// callerOf 返回调用蓝盾使用的身份
-func (m *PipelineManager) callerOf(ctx context.Context) auth.User {
-	if m.caller != nil {
-		return *m.caller
-	}
-	return auth.MustGetUser(ctx)
 }
 
 // Initialize 初始化流水线：不存在则创建，已存在的共享内置类型按模板版本与构建机绑定同步
@@ -330,7 +314,7 @@ func (m *PipelineManager) ensureBuiltinPipeline(
 		return pipeline, nil
 	}
 
-	client, err := bkci.New(m.callerOf(ctx))
+	client, err := bkci.New(auth.MustGetUser(ctx))
 	if err != nil {
 		return nil, errors.Wrap(err, "create bkci client")
 	}
@@ -493,7 +477,7 @@ func (m *PipelineManager) createPipeline(ctx context.Context, pipelineType strin
 		return nil, errors.Wrapf(err, "get project by workspace %s", m.workspaceID)
 	}
 
-	client, err := bkci.New(m.callerOf(ctx))
+	client, err := bkci.New(auth.MustGetUser(ctx))
 	if err != nil {
 		return nil, errors.Wrap(err, "create bkci client")
 	}
