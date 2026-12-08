@@ -187,7 +187,7 @@ type AppModelDeployRecordOutputObj struct {
 	ImageTag  string `json:"imageTag"`
 	// 兼容字段：供前端迁移期使用，待前端全部改用 deploySource 后删除。
 	IsBuildAutoDeploy bool `json:"isBuildAutoDeploy"`
-	// 部署来源
+	// 部署来源：directDeploy 直接部署 / buildAutoDeploy 构建+部署 / crossEnvDeploy 跨环境部署
 	DeploySource string `json:"deploySource"`
 	// 代码来源类型 branch / tag / commit；历史记录为 branch
 	RevisionType string `json:"revisionType"`

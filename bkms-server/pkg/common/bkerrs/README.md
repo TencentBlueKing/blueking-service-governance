@@ -131,6 +131,12 @@ bkerrs.AbortWithErr(c, errors.Wrap(err, "update cfg switch"),
 只映射确定由用户输入导致的错误，不要把调用下游失败等内部错误映射为 4xx。store 的"不存在 / 已存在"已自动转换，
 只有不应返回 404 / 409（如系统生成的名称重复，见 `envapierrs.FeatureEnvNameConflict`）或需要其他文案、详情时才写规则。
 
+## 把错误嵌入成功响应
+
+批量操作逐项返回结果时（如跨环境部署），单项失败不中止请求，用 `Render(ctx, err, rules...)` 把错误渲染为 `GinError`，
+放进该项的结果中。它与错误出口使用同一套定码、翻译与详情逻辑，前端可按全局错误的方式处理（如 `details[0]` 的无权限用户组）。
+与错误出口的区别：`Render` 不记录日志，也不应用全局规则；需要时由调用方把 `ginutils.GlobalErrorRules` 放在 rules 最前面，内部错误由调用方自行记录。
+
 ## 错误出口的行为
 
 - **文案**：内部错误一律返回通用文案。其他错误翻译最外层 `bkerrs.Error` 的原文；没有译文时，中文返回"错误码的默认文案：完整的错误信息"

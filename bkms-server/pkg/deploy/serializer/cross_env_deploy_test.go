@@ -1,0 +1,61 @@
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *  http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
+
+package serializer_test
+
+import (
+	"encoding/json"
+
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/serializer"
+)
+
+var _ = Describe("Cross env deploy serializers", func() {
+	It("counts successes and failures and keeps the result order", func() {
+		envErr := new(serializer.CrossEnvDeployEnvError).FromGinError(bkerrs.GinError{
+			Code:    bkerrs.ErrCodeInvalidRequest,
+			Message: "batch release is in progress",
+			System:  bkerrs.SystemName,
+			Details: []map[string]any{{"code": "INVALID_REQUEST", "message": "check env stag: in progress"}},
+		})
+		output := new(serializer.CrossEnvDeployOutputObj).FromResults([]*serializer.CrossEnvDeployEnvResult{
+			{EnvName: "prod", Success: true, DeployID: "deploy-1", ImageTag: "v2"},
+			{EnvName: "stag", Error: envErr},
+			{EnvName: "test", Success: true, DeployID: "deploy-2", ImageTag: "v1"},
+		})
+
+		payload, err := json.Marshal(serializer.CreateCrossEnvDeployOutput{Data: output})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(payload).To(MatchJSON(`{"data": {
+			"successCount": 2,
+			"failedCount": 1,
+			"results": [
+				{"envName": "prod", "success": true, "deployID": "deploy-1", "imageTag": "v2", "error": null},
+				{"envName": "stag", "success": false, "deployID": "", "imageTag": "", "error": {
+					"code": "INVALID_REQUEST",
+					"message": "batch release is in progress",
+					"details": [{"code": "INVALID_REQUEST", "message": "check env stag: in progress"}]
+				}},
+				{"envName": "test", "success": true, "deployID": "deploy-2", "imageTag": "v1", "error": null}
+			]
+		}}`))
+	})
+})

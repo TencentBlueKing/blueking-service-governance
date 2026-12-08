@@ -4337,6 +4337,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/apps/{appID}/cross-env-deploys": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "一次对 AppModel 应用的多个环境下发部署，按请求顺序逐环境返回结果。\n参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；\n单个环境校验或下发失败只记入该环境结果的 error，HTTP 状态码仍为 200。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "deploy"
+                ],
+                "summary": "跨环境部署",
+                "operationId": "CreateCrossEnvDeploy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "跨环境部署请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.CreateCrossEnvDeployInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.CreateCrossEnvDeployOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/apps/{appID}/deploy-overview": {
             "get": {
                 "security": [
@@ -24077,6 +24133,19 @@ const docTemplate = `{
                 "CheckStatusUnchecked"
             ]
         },
+        "crossenv.UpdateMode": {
+            "type": "string",
+            "enum": [
+                "both",
+                "config",
+                "image"
+            ],
+            "x-enum-varnames": [
+                "UpdateModeBoth",
+                "UpdateModeConfig",
+                "UpdateModeImage"
+            ]
+        },
         "env.NsType": {
             "type": "string",
             "enum": [
@@ -26090,7 +26159,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "deploySource": {
-                    "description": "部署来源",
+                    "description": "部署来源：directDeploy 直接部署 / buildAutoDeploy 构建+部署 / crossEnvDeploy 跨环境部署",
                     "type": "string"
                 },
                 "id": {
@@ -29185,6 +29254,48 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.CreateCrossEnvDeployInput": {
+            "type": "object",
+            "required": [
+                "targets",
+                "updateContent"
+            ],
+            "properties": {
+                "imageTag": {
+                    "description": "所有目标环境共用的镜像 Tag：updateContent 为 both / image 时必填，为 config 时忽略",
+                    "type": "string"
+                },
+                "targets": {
+                    "description": "目标环境，至少 1 个，环境名称不能重复；结果按此顺序返回",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/serializer.CrossEnvDeployTarget"
+                    }
+                },
+                "updateContent": {
+                    "description": "更新内容：both 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）",
+                    "enum": [
+                        "both",
+                        "config",
+                        "image"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/crossenv.UpdateMode"
+                        }
+                    ]
+                }
+            }
+        },
+        "serializer.CreateCrossEnvDeployOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.CrossEnvDeployOutputObj"
+                }
+            }
+        },
         "serializer.CreateEnvApmResp": {
             "type": "object",
             "properties": {
@@ -29780,6 +29891,93 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/serializer.WorkspaceDetailOutputObj"
+                }
+            }
+        },
+        "serializer.CrossEnvDeployEnvError": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "description": "错误码，与全局错误码一致，如 INVALID_REQUEST、IAM_NO_PERMISSION、NOT_FOUND、INTERNAL_SERVER_ERROR",
+                    "type": "string"
+                },
+                "details": {
+                    "description": "错误详情，与全局错误的 details 一致：无权限时 details[0] 带权限中心用户组信息，最后一项为完整错误信息",
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": {}
+                    }
+                },
+                "message": {
+                    "description": "给用户看的文案，已按请求语言翻译",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.CrossEnvDeployEnvResult": {
+            "type": "object",
+            "properties": {
+                "deployID": {
+                    "description": "下发成功时的部署记录 ID",
+                    "type": "string"
+                },
+                "envName": {
+                    "description": "环境名称",
+                    "type": "string"
+                },
+                "error": {
+                    "description": "失败原因，成功时为 null",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.CrossEnvDeployEnvError"
+                        }
+                    ]
+                },
+                "imageTag": {
+                    "description": "实际下发的镜像 Tag；updateContent 为 config 时为该环境沿用的镜像 Tag",
+                    "type": "string"
+                },
+                "success": {
+                    "description": "是否下发成功；部署终态由该环境的部署状态轮询展示",
+                    "type": "boolean"
+                }
+            }
+        },
+        "serializer.CrossEnvDeployOutputObj": {
+            "type": "object",
+            "properties": {
+                "failedCount": {
+                    "description": "失败的环境数",
+                    "type": "integer"
+                },
+                "results": {
+                    "description": "各环境的结果，按请求中 targets 的顺序",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.CrossEnvDeployEnvResult"
+                    }
+                },
+                "successCount": {
+                    "description": "下发成功的环境数",
+                    "type": "integer"
+                }
+            }
+        },
+        "serializer.CrossEnvDeployTarget": {
+            "type": "object",
+            "required": [
+                "envName"
+            ],
+            "properties": {
+                "envName": {
+                    "description": "环境名称",
+                    "type": "string"
+                },
+                "replicas": {
+                    "description": "副本数量；不传时保持当前副本数，启用自动扩缩容的环境不传；updateContent 为 image 时忽略",
+                    "type": "integer",
+                    "minimum": 1
                 }
             }
         },

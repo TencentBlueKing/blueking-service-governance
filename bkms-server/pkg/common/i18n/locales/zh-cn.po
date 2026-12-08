@@ -1994,3 +1994,27 @@ msgstr "CPU 使用率过高"
 #: pkg/observability/bkmonitor/alert/strategy/default_templates.go
 msgid "High memory usage"
 msgstr "内存使用率过高"
+
+#: pkg/deploy/crossenv/apierrs/apierrs.go
+msgid "in-place restart is not supported on federation clusters"
+msgstr "联邦集群不支持原地重启"
+
+#: pkg/deploy/crossenv/apierrs/apierrs.go
+msgid "only deployed environments support this update method"
+msgstr "仅已部署的环境支持该更新方式"
+
+#: pkg/deploy/crossenv/apierrs/apierrs.go
+msgid "the current workload type does not support in-place restart"
+msgstr "当前工作负载类型不支持原地重启"
+
+#: pkg/deploy/crossenv/apierrs/apierrs.go
+msgid "the environment is being uninstalled, deployment is not allowed for now"
+msgstr "该环境正在卸载中，暂不支持发起部署"
+
+#: pkg/deploy/handler/cross_env_deploy.go
+msgid "duplicate target environment %s"
+msgstr "目标环境 %s 重复"
+
+#: pkg/deploy/handler/cross_env_deploy.go
+msgid "image tag is required when updating the image"
+msgstr "更新镜像时必须指定镜像标签"

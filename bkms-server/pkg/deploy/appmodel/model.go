@@ -144,6 +144,8 @@ const (
 	DeploySourceBuildAutoDeploy = "buildAutoDeploy"
 	// DeploySourceDirectDeploy 表示部署由直接部署链路触发
 	DeploySourceDirectDeploy = "directDeploy"
+	// DeploySourceCrossEnvDeploy 表示部署由跨环境部署一次发起
+	DeploySourceCrossEnvDeploy = "crossEnvDeploy"
 )
 
 // ReleaseMode 发布方式

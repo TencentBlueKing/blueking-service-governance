@@ -75,6 +75,25 @@ func WriteError(c *gin.Context, err error) {
 		return
 	}
 
+	ginErr, categorized := render(c.Request.Context(), err)
+	logError(c, ginErr.Code, categorized, err)
+	c.JSON(ginErr.Code.AsHTTPStatusCode(), GinErrorOutput{Error: ginErr})
+}
+
+// Render 先按 rules 匹配，再把 err 渲染为与 WriteError 响应一致的错误对象（错误码、文案、详情），
+// 用于把错误嵌入成功响应的场景，如批量操作逐项返回结果。
+// 与错误出口不同：不记录日志，也不应用全局规则，需要时由调用方把 ginutils.GlobalErrorRules 放在 rules 最前面。
+// err 为 nil 时返回零值
+func Render(ctx context.Context, err error, rules ...Rule) GinError {
+	if err == nil {
+		return GinError{}
+	}
+	ginErr, _ := render(ctx, Match(err, rules...))
+	return ginErr
+}
+
+// render 生成 err 对应的错误对象；categorized 表示错误码由 store 声明的类别转换而来
+func render(ctx context.Context, err error) (GinError, bool) {
 	var unauthErr unauthenticatedError
 	if errors.As(err, &unauthErr) && unauthErr.IsUnauthenticated() {
 		err = Wrap(err, ErrCodeUnauthenticated, i18n.Msg("get auth user from request failed"))
@@ -85,18 +104,15 @@ func WriteError(c *gin.Context, err error) {
 	if bkErr != nil {
 		code = bkErr.Code()
 	}
-	logError(c, code, categorized, err)
 
-	message, details := userMessage(c.Request.Context(), bkErr, code, err)
-	c.JSON(code.AsHTTPStatusCode(), GinErrorOutput{
-		Error: GinError{
-			Code:    code,
-			Message: message,
-			System:  SystemName,
-			Module:  ModuleName,
-			Details: details.AsMaps(),
-		},
-	})
+	message, details := userMessage(ctx, bkErr, code, err)
+	return GinError{
+		Code:    code,
+		Message: message,
+		System:  SystemName,
+		Module:  ModuleName,
+		Details: details.AsMaps(),
+	}, categorized
 }
 
 // userMessage 生成给用户看的文案与错误详情
