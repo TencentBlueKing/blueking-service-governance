@@ -93,7 +93,7 @@ export interface UpdateBuildConfigInput {
   /**
    * 构建来源：codeRepository / imageRegistry / pipeline
    */
-  sourceType: 'codeRepository' | 'imageRegistry' | 'pipeline';
+  sourceType: "codeRepository" | "imageRegistry" | "pipeline";
   /**
    * 镜像 Tag 配置
    */
@@ -130,7 +130,7 @@ export interface CreateBuildInput {
   /**
    * 代码来源类型（branch / tag / commit），缺省为 branch
    */
-  revisionType?: 'branch' | 'tag' | 'commit';
+  revisionType?: "branch" | "tag" | "commit";
 }
 
 export interface CreateBuildOutput {
@@ -394,11 +394,7 @@ export interface RepositoryBuildConfigInput {
   /**
    * ImageBuildMode 镜像构建方式：repositoryDockerfile 表示使用仓库 Dockerfile，platform 表示平台通用构建
    */
-  imageBuildMode?: 'platform' | 'repositoryDockerfile';
-  /**
-   * 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
-   */
-  password?: string;
+  imageBuildMode?: "platform" | "repositoryDockerfile";
   /**
    * 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
    */
@@ -420,7 +416,7 @@ export interface RepositoryBuildConfigInput {
    */
   sourceDir?: string;
   /**
-   * 代码源名称，取值见前端开关 sourceProviders
+   * 代码源名称，取值见 code-repositories/source-providers 接口
    */
   type: string;
   /**
@@ -463,7 +459,7 @@ export interface TagConfigInput {
   /**
    * Tag 生成策略：semver 或 custom
    */
-  type: 'semver' | 'custom';
+  type: "semver" | "custom";
 }
 
 export interface CustomTagOptsInput {

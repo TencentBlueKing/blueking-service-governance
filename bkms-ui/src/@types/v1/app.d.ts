@@ -3,9 +3,11 @@
 // 来源：apps/bkms-server/docs/apis/swagger.json
 // 模块：app
 
-export interface GetAppRuntimeDefinitionsRequest {}
+export interface GetAppRuntimeDefinitionsRequest {
+}
 
-export interface GetAppIDAutoSuffixRequest {}
+export interface GetAppIDAutoSuffixRequest {
+}
 
 export interface GetAppRequest {
   /**
@@ -135,7 +137,8 @@ export interface GetAppOutput {
   data?: AppDetailOutputObj;
 }
 
-export interface EmptyOutput {}
+export interface EmptyOutput {
+}
 
 export interface GetAppDeployOverviewOutput {
   /**
@@ -231,7 +234,7 @@ export interface CreateAppInput {
   /**
    * 应用类型
    */
-  type: 'trpc' | 'taf' | 'helm' | 'agones';
+  type: "trpc" | "taf" | "helm" | "agones";
 }
 
 export interface CreateAppOutput {
@@ -313,7 +316,7 @@ export interface BuildConfigInput {
   /**
    * 来源类型
    */
-  sourceType: 'imageRegistry' | 'codeRepository' | 'pipeline';
+  sourceType: "imageRegistry" | "codeRepository" | "pipeline";
 }
 
 export interface FrameworkConfigFileInput {
@@ -373,11 +376,7 @@ export interface RepoBuildConfigInput {
   /**
    * ImageBuildMode 镜像构建方式：repositoryDockerfile 表示使用仓库 Dockerfile，platform 表示平台通用构建
    */
-  imageBuildMode?: 'platform' | 'repositoryDockerfile';
-  /**
-   * 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
-   */
-  password?: string;
+  imageBuildMode?: "platform" | "repositoryDockerfile";
   /**
    * 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
    */
@@ -388,9 +387,7 @@ export interface RepoBuildConfigInput {
   platformBuildConfig?: PlatformBuildConfigInput;
   /**
    * 代码库别名，仅 bkci_git 代码源使用
-   * 代码库别名，仅 bkci_git 代码源使用
    */
-  repoAlias?: string;
   repoAlias?: string;
   /**
    * 代码仓库地址
@@ -401,7 +398,7 @@ export interface RepoBuildConfigInput {
    */
   sourceDir?: string;
   /**
-   * 代码源名称，取值见前端开关 sourceProviders
+   * 代码源名称，取值见 code-repositories/source-providers 接口
    */
   type: string;
   /**
@@ -554,7 +551,7 @@ export interface HelmSourceInput {
   /**
    * 仓库类型
    */
-  repoType: 'GitRepo' | 'HelmRepo' | 'BCSRepo';
+  repoType: "GitRepo" | "HelmRepo" | "BCSRepo";
   /**
    * Value 文件列表
    */
@@ -598,7 +595,7 @@ export interface HelmGitRepoConfigInput {
    */
   sourceDir: string;
   /**
-   * 代码源名称，取值见前端开关 sourceProviders
+   * 代码源名称，取值见 code-repositories/source-providers 接口
    */
   type: string;
   /**
@@ -661,7 +658,7 @@ export interface TrpcSpecInput {
   /**
    * 编程语言
    */
-  language: 'go' | 'cpp' | 'python';
+  language: "go" | "cpp" | "python";
 }
 
 export interface AppInfoOutputObj {
@@ -788,7 +785,7 @@ export interface PublicModView {
   supported?: boolean;
 }
 
-export type ReasonCode = 'unsupported_app_type' | 'unsupported_stack' | 'invalid_stack' | 'incomplete_language';
+export type ReasonCode = "unsupported_app_type" | "unsupported_stack" | "invalid_stack" | "incomplete_language";
 
 export interface AppDeployOverviewEnvObj {
   /**
