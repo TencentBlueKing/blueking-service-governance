@@ -47,7 +47,7 @@ function mountSwitcher(multiTenant: boolean) {
   setActivePinia(createPinia());
   useFrontendFeaturesStore().enableMultiTenantMode = multiTenant;
   useUserStore().setUserInfo({ user_id: 'u', tenant_id: multiTenant ? 'tenant-a' : '' });
-  i18n.global.setLocaleMessage('zh-CN', { 中文: '中文', 英文: 'English' });
+  i18n.global.setLocaleMessage('zh-CN', { 中文: '中文', 英文: 'English', 切换语言失败: '切换语言失败' });
   i18n.global.locale.value = 'zh-CN';
   return mount(LanguageSwitcher, { global: { plugins: [i18n] } });
 }
@@ -119,5 +119,17 @@ describe('LanguageSwitcher', () => {
     expect(readBluekingLanguage()).toBe('zh-cn');
     expect(reload).not.toHaveBeenCalled();
     expect(message).toHaveBeenCalledWith({ theme: 'error', message: 'unsupported language' });
+  });
+
+  it('shows a fallback message when setlang fails without a backend message', async () => {
+    setSiteLanguage.mockRejectedValueOnce(new Error(''));
+    const wrapper = mountSwitcher(false);
+
+    await wrapper.findAll('.language-switcher-item')[1].trigger('click');
+    await flushPromises();
+
+    expect(readBluekingLanguage()).toBe('zh-cn');
+    expect(reload).not.toHaveBeenCalled();
+    expect(message).toHaveBeenCalledWith({ theme: 'error', message: '切换语言失败' });
   });
 });

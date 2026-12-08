@@ -52,6 +52,7 @@
   import { computed, ref } from 'vue';
 
   import { Message, Popover } from 'bkui-vue';
+  import { useI18n } from 'vue-i18n';
   import { setSiteLanguage } from '~/api/modules/user';
   import { toBluekingLanguageTag } from '~/common/language';
   import { useLanguage } from '~/composables/use-language';
@@ -63,6 +64,7 @@
     { id: 'en', label: '英文', icon: 'bkms-icon bkms-icon-yuyanqiehuanyingwen' },
   ];
 
+  const { t } = useI18n();
   const { locale } = useLanguage();
   const pending = ref(false);
   const currentLanguage = computed(() => toBluekingLanguageTag(locale.value));
@@ -76,7 +78,8 @@
       window.location.reload();
     } catch (error) {
       const message = error instanceof Error ? error.message.trim() : '';
-      if (message) Message({ theme: 'error', message });
+      // 网关 502/HTML 等场景后端可能无 message，仍需给用户反馈
+      Message({ theme: 'error', message: message || t('切换语言失败') });
       pending.value = false;
     }
   }
