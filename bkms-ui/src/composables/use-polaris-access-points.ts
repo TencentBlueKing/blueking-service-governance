@@ -49,18 +49,40 @@ export function toAccessPointSelectValue(id?: string) {
 /** 北极星环境类型，平台默认北极星固定使用这几个命名空间 */
 export const DEFAULT_POLARIS_NAMESPACES = ['Development', 'Test', 'Pre-release', 'Production'];
 
+export interface PolarisServiceURLParams {
+  /** 控制台访问地址，缺省协议时补 http:// */
+  consoleURL?: string;
+  /** 平台北极星控制台打开的页面类型，默认服务详情 */
+  legacyPage?: 'detail' | 'instance';
+  namespace?: string;
+  serviceName?: string;
+  /**
+   * 是否由北极星接入点提供控制台（打开北极星接入点开关）。
+   * 接入点控制台的服务详情路由为 query 形式，与平台北极星（自研环境）的路径形式不同。
+   */
+  useAccessPointConsole: boolean;
+}
+
 interface AccessPointsResult {
   /** 接口不可用（后端未上线）时为 false */
   available: boolean;
   items: PolarisAccessPoint[];
 }
 
-/** 环境接口在接入点上线前不返回该字段，统一按未绑定处理 */
-export function getEnvAccessPointID(env?: null | object) {
-  return (
-    (env as null | undefined | { polarisAccessPointID?: string })?.polarisAccessPointID ||
-    PLATFORM_DEFAULT_ACCESS_POINT_ID
-  );
+/**
+ * 北极星服务详情的控制台地址。
+ * 接入点模式：{控制台接入点IP}/#/service-detail?name={polaris_name}&namespace={polaris_namespace}；
+ * 平台模式：{控制台地址}/#/services/info/{page}/{namespace}/{serviceName}。
+ */
+export function buildPolarisServiceURL(params: PolarisServiceURLParams) {
+  const base = normalizePolarisConsoleURL(params.consoleURL);
+  if (!base) return '';
+  const namespace = encodeURIComponent(params.namespace || '');
+  const serviceName = encodeURIComponent(params.serviceName || '');
+  if (params.useAccessPointConsole) {
+    return `${base}/#/service-detail?name=${serviceName}&namespace=${namespace}`;
+  }
+  return `${base}/#/services/info/${params.legacyPage || 'detail'}/${namespace}/${serviceName}`;
 }
 
 /**
@@ -75,6 +97,22 @@ export function getConfigAccessPointID(
   const firstName = config?.scopeEnvNames?.[0];
   const env = firstName ? envList.find(item => item.name === firstName) : undefined;
   return getEnvAccessPointID(env);
+}
+
+/** 环境接口在接入点上线前不返回该字段，统一按未绑定处理 */
+export function getEnvAccessPointID(env?: null | object) {
+  return (
+    (env as null | undefined | { polarisAccessPointID?: string })?.polarisAccessPointID ||
+    PLATFORM_DEFAULT_ACCESS_POINT_ID
+  );
+}
+
+/** 控制台访问地址归一化：缺省协议时补 http://，并去掉末尾斜杠 */
+export function normalizePolarisConsoleURL(url?: string) {
+  const raw = String(url ?? '').trim();
+  if (!raw) return '';
+  const withProtocol = /^https?:\/\//i.test(raw) ? raw : `http://${raw}`;
+  return withProtocol.replace(/\/+$/, '');
 }
 
 const cache = new Map<string, Promise<AccessPointsResult>>();
@@ -144,10 +182,7 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     }
     loading.value = true;
     try {
-      const [result] = await Promise.all([
-        fetchAccessPoints(id, force),
-        loadPlatformEnvCount(id),
-      ]);
+      const [result] = await Promise.all([fetchAccessPoints(id, force), loadPlatformEnvCount(id)]);
       available.value = result.available;
       list.value = result.items;
     } finally {

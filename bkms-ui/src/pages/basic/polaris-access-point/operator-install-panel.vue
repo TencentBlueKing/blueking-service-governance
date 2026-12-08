@@ -58,162 +58,170 @@
       <div class="mb-[8px]">
         <span class="font-bold text-[14px] leading-[22px] bkms-text-title">{{ $t('安装集群') }}</span>
       </div>
-      <Radio.Group
-        v-model="stateFilter"
-        class="install-state-filter mb-[12px]"
-        type="capsule"
+      <div
+        v-bkloading="{ loading, size: 'small', zIndex: 8 }"
+        :class="{ 'min-h-[160px]': loading }"
       >
-        <Radio.Button label="all">
-          <div class="flex items-center justify-center">
-            {{ $t('全部') }}
-            <span :class="countBadgeClass(stateFilter === 'all')">{{ rows.length }}</span>
-          </div>
-        </Radio.Button>
-        <Radio.Button
-          v-for="item in stateSummary"
-          :key="item.state"
-          :label="item.state"
-        >
-          <div class="flex items-center justify-center">
-            <StatusDotIcon
-              :icon="stateIcon[item.state]"
-              :size="12"
-            />
-            {{ stateLabel[item.state] }}
-            <span :class="countBadgeClass(stateFilter === item.state)">{{ item.count }}</span>
-          </div>
-        </Radio.Button>
-      </Radio.Group>
-
-      <Table
-        class="bkms-bg-card"
-        :data="visibleRows"
-        :row-config="{ isHover: true }"
-        :row-height="56"
-      >
-        <template #empty>
-          <div class="py-[24px] text-center bkms-text-secondary">{{ $t('没有符合条件的集群') }}</div>
-        </template>
-        <TableColumn
-          field="clusterID"
-          :label="$t('集群')"
-          min-width="180"
-        >
-          <template #default="{ row }: { row: Row }">
-            <div class="leading-[20px]">
-              <div class="truncate bkms-text-title">{{ row.clusterID }}</div>
-              <div
-                v-if="row.clusterName"
-                class="truncate bkms-text-secondary"
-              >
-                {{ row.clusterName }}
+        <!-- 组件状态没拉回来之前不按「未安装」渲染，避免先闪一版空数据 -->
+        <template v-if="!loading">
+          <Radio.Group
+            v-model="stateFilter"
+            class="install-state-filter mb-[12px]"
+            type="capsule"
+          >
+            <Radio.Button label="all">
+              <div class="flex items-center justify-center">
+                {{ $t('全部') }}
+                <span :class="countBadgeClass(stateFilter === 'all')">{{ rows.length }}</span>
               </div>
-            </div>
-          </template>
-        </TableColumn>
-        <TableColumn
-          field="namespace"
-          :label="$t('命名空间')"
-          width="104"
-        >
-          <template #default="{ row }: { row: Row }">
-            <span class="bkms-text-body">{{ row.namespace }}</span>
-          </template>
-        </TableColumn>
-        <TableColumn
-          :label="$t('Chart 版本')"
-          :show-overflow="false"
-          width="128"
-        >
-          <template #default="{ row }: { row: Row }">
-            <Select
-              v-if="row.action"
-              v-model="versions[row.clusterID]"
-              :clearable="false"
-              :disabled="!!installingCluster"
-              :filterable="false"
-              :input-search="false"
-              size="small"
+            </Radio.Button>
+            <Radio.Button
+              v-for="item in stateSummary"
+              :key="item.state"
+              :label="item.state"
             >
-              <Select.Option
-                v-for="version in row.operator?.availableVersions || []"
-                :id="version"
-                :key="version"
-                :name="version"
-              />
-            </Select>
-            <span
-              v-else
-              class="bkms-text-body"
-            >
-              {{ versions[row.clusterID] || row.operator?.chartVersion || '--' }}
-            </span>
-          </template>
-        </TableColumn>
-        <TableColumn
-          :label="$t('状态')"
-          :show-overflow="false"
-          min-width="140"
-        >
-          <template #default="{ row }: { row: Row }">
-            <div class="min-w-0 leading-[20px]">
-              <span class="inline-flex items-center">
-                <svg
-                  v-if="row.state === 'installing'"
-                  aria-hidden="true"
-                  class="mr-[4px] h-[14px] w-[14px] shrink-0"
-                >
-                  <use xlink:href="#bkms-icon-loading" />
-                </svg>
+              <div class="flex items-center justify-center">
                 <StatusDotIcon
-                  v-else
-                  :icon="stateIcon[row.state]"
+                  :icon="stateIcon[item.state]"
                   :size="12"
                 />
-                <span>{{ stateLabel[row.state] }}</span>
-              </span>
-              <div
-                v-if="row.state === 'outdated'"
-                v-bk-tooltips="$t('地址已变化，更新后组件才会连到新地址')"
-                class="truncate !text-bkms-warning-2"
-              >
-                {{ $t('地址已变化，更新后组件才会连到新地址') }}
+                {{ stateLabel[item.state] }}
+                <span :class="countBadgeClass(stateFilter === item.state)">{{ item.count }}</span>
               </div>
-              <div
-                v-else-if="(row.state === 'failed' || row.state === 'queryFailed') && row.operator?.message"
-                v-bk-tooltips="{ content: row.operator.message, placement: 'top', extCls: 'max-w-[50%]' }"
-                class="truncate !text-bkms-danger-2"
-              >
-                {{ row.operator.message }}
-              </div>
-            </div>
-          </template>
-        </TableColumn>
-        <TableColumn
-          fixed="right"
-          :label="$t('操作')"
-          :show-overflow="false"
-          width="88"
-        >
-          <template #default="{ row }: { row: Row }">
-            <Button
-              v-if="row.action"
-              :disabled="!!installingCluster && installingCluster !== row.clusterID"
-              :loading="installingCluster === row.clusterID"
-              text
-              theme="primary"
-              @click="handleInstall(row.clusterID)"
+            </Radio.Button>
+          </Radio.Group>
+
+          <Table
+            class="bkms-bg-card"
+            :data="visibleRows"
+            :row-config="{ isHover: true }"
+            :row-height="56"
+          >
+            <template #empty>
+              <div class="py-[24px] text-center bkms-text-secondary">{{ $t('没有符合条件的集群') }}</div>
+            </template>
+            <TableColumn
+              field="clusterID"
+              :label="$t('集群')"
+              min-width="180"
             >
-              {{ actionLabel[row.action] }}
-            </Button>
-            <span
-              v-else
-              class="bkms-text-disabled"
-              >--</span
+              <template #default="{ row }: { row: Row }">
+                <div class="leading-[20px]">
+                  <div class="truncate bkms-text-title">{{ row.clusterID }}</div>
+                  <div
+                    v-if="row.clusterName"
+                    class="truncate bkms-text-secondary"
+                  >
+                    {{ row.clusterName }}
+                  </div>
+                </div>
+              </template>
+            </TableColumn>
+            <TableColumn
+              field="namespace"
+              :label="$t('命名空间')"
+              width="104"
             >
-          </template>
-        </TableColumn>
-      </Table>
+              <template #default="{ row }: { row: Row }">
+                <span class="bkms-text-body">{{ row.namespace }}</span>
+              </template>
+            </TableColumn>
+            <TableColumn
+              :label="$t('Chart 版本')"
+              :show-overflow="false"
+              width="128"
+            >
+              <template #default="{ row }: { row: Row }">
+                <Select
+                  v-if="row.action"
+                  v-model="versions[row.clusterID]"
+                  :clearable="false"
+                  :disabled="!!installingCluster"
+                  :filterable="false"
+                  :input-search="false"
+                  size="small"
+                >
+                  <Select.Option
+                    v-for="version in row.operator?.availableVersions || []"
+                    :id="version"
+                    :key="version"
+                    :name="version"
+                  />
+                </Select>
+                <span
+                  v-else
+                  class="bkms-text-body"
+                >
+                  {{ versions[row.clusterID] || row.operator?.chartVersion || '--' }}
+                </span>
+              </template>
+            </TableColumn>
+            <TableColumn
+              :label="$t('状态')"
+              min-width="140"
+              :show-overflow="false"
+            >
+              <template #default="{ row }: { row: Row }">
+                <div class="min-w-0 leading-[20px]">
+                  <span class="inline-flex items-center">
+                    <svg
+                      v-if="row.state === 'installing'"
+                      aria-hidden="true"
+                      class="mr-[4px] h-[14px] w-[14px] shrink-0"
+                    >
+                      <use xlink:href="#bkms-icon-loading" />
+                    </svg>
+                    <StatusDotIcon
+                      v-else
+                      :icon="stateIcon[row.state]"
+                      :size="12"
+                    />
+                    <span>{{ stateLabel[row.state] }}</span>
+                  </span>
+                  <div
+                    v-if="row.state === 'outdated'"
+                    v-bk-tooltips="$t('地址已变化，更新后组件才会连到新地址')"
+                    class="truncate !text-bkms-warning-2"
+                  >
+                    {{ $t('地址已变化，更新后组件才会连到新地址') }}
+                  </div>
+                  <div
+                    v-else-if="(row.state === 'failed' || row.state === 'queryFailed') && row.operator?.message"
+                    v-bk-tooltips="{ content: row.operator.message, placement: 'top', extCls: 'max-w-[50%]' }"
+                    class="truncate !text-bkms-danger-2"
+                  >
+                    {{ row.operator.message }}
+                  </div>
+                </div>
+              </template>
+            </TableColumn>
+            <TableColumn
+              fixed="right"
+              :label="$t('操作')"
+              :show-overflow="false"
+              width="88"
+            >
+              <template #default="{ row }: { row: Row }">
+                <Button
+                  v-if="row.action"
+                  :disabled="!!installingCluster && installingCluster !== row.clusterID"
+                  :loading="installingCluster === row.clusterID"
+                  text
+                  theme="primary"
+                  @click="handleInstall(row.clusterID)"
+                >
+                  {{ actionLabel[row.action] }}
+                </Button>
+                <span
+                  v-else
+                  class="bkms-text-disabled"
+                  >--</span
+                >
+              </template>
+            </TableColumn>
+          </Table>
+        </template>
+      </div>
 
       <Alert
         class="mt-[12px]"
@@ -253,10 +261,10 @@
   import { useI18n } from 'vue-i18n';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
   import {
-    PolarisServiceError,
     formatPolarisSDKAddresses,
     getPolarisOpenAPIURL,
     getPolarisOperatorState,
+    PolarisServiceError,
   } from '~/common/polaris-operator';
   import StatusDotIcon from '~/components/status-dot-icon.vue';
 
@@ -279,6 +287,8 @@
   const { t } = useI18n();
   const operators = ref<PolarisClusterOperator[]>([]);
   const loadFailed = ref(false);
+  /** 首次拉取组件状态期间为 true，避免先按「未安装」渲染一版空数据 */
+  const loading = ref(true);
   const versions = reactive<Record<string, string>>({});
   const installingCluster = ref('');
   const stateFilter = ref<'all' | RowState>('all');
@@ -358,16 +368,6 @@
     return clusterIDs.filter(id => !versions[id]);
   }
 
-  function notifyMissingChartVersion(clusterIDs: string[]) {
-    Message({
-      theme: 'warning',
-      message:
-        clusterIDs.length === 1
-          ? t('请先为 {0} 选择 Chart 版本', [clusterIDs[0]])
-          : t('请先为待安装集群选择 Chart 版本'),
-    });
-  }
-
   async function handleInstall(clusterID: string) {
     if (clustersMissingChartVersion([clusterID]).length) {
       notifyMissingChartVersion([clusterID]);
@@ -405,7 +405,7 @@
   }
 
   async function handleInstallAll() {
-    if (installAllLocked.value || installAllRunning.value) return;
+    if (loading.value || installAllLocked.value || installAllRunning.value) return;
     const clusterIDs = pendingRows.value.map(row => row.clusterID);
     const missing = clustersMissingChartVersion(clusterIDs);
     if (missing.length) {
@@ -423,11 +423,22 @@
     }
   }
 
+  function notifyMissingChartVersion(clusterIDs: string[]) {
+    Message({
+      theme: 'warning',
+      message:
+        clusterIDs.length === 1
+          ? t('请先为 {0} 选择 Chart 版本', [clusterIDs[0]])
+          : t('请先为待安装集群选择 Chart 版本'),
+    });
+  }
+
   watch(hasActionable, actionable => {
     if (actionable && !installAllRunning.value) installAllLocked.value = false;
   });
 
   async function loadOperators() {
+    if (!operators.value.length) loading.value = true;
     try {
       operators.value = await PolarisAccessPointService.listClusterOperators({ workspaceID: props.workspaceID });
       loadFailed.value = false;
@@ -437,6 +448,8 @@
       publishOperators();
     } catch {
       loadFailed.value = true;
+    } finally {
+      loading.value = false;
     }
   }
 
@@ -466,9 +479,11 @@
   onBeforeUnmount(() => clearTimeout(pollTimer));
 
   defineExpose({
-    pendingCount: computed(() => pendingRows.value.length),
+    /** 组件状态还没拉回来时不算待安装数量，避免底部按钮先闪一个错误的数字 */
+    pendingCount: computed(() => (loading.value ? 0 : pendingRows.value.length)),
+    loading: computed(() => loading.value),
     showInstallAll: computed(() => true),
-    installAllDisabled: computed(() => installAllLocked.value || pendingRows.value.length === 0),
+    installAllDisabled: computed(() => loading.value || installAllLocked.value || pendingRows.value.length === 0),
     installAll: handleInstallAll,
   });
 </script>

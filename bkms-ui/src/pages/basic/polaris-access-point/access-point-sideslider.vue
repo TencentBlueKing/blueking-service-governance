@@ -21,7 +21,7 @@
     v-model:is-show="isShow"
     :before-close="handleBeforeClose"
     render-directive="if"
-    :width="640"
+    :width="780"
   >
     <template #header>
       <DividerHeader
@@ -447,16 +447,18 @@
             {{ $t('上一步') }}
           </Button>
           <span
-            class="inline-flex"
             v-bk-tooltips="{
               content: installPanelRef?.installAllDisabled
                 ? $t('已全部安装，无需重复点击')
                 : $t('包含需安装、重试、可更新的集群'),
+              disabled: !!installPanelRef?.loading,
             }"
+            class="inline-flex"
           >
             <Button
               class="ml-[8px]"
               :disabled="installPanelRef?.installAllDisabled"
+              :loading="!!installPanelRef?.loading"
               theme="primary"
               @click="installPanelRef?.installAll()"
             >
@@ -490,11 +492,7 @@
   import { useI18n } from 'vue-i18n';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
   // import { DOC_LINKS } from '~/common/const';
-  import {
-    POLARIS_TOKEN_MASK,
-    PolarisServiceError,
-    getPolarisOpenAPIURL,
-  } from '~/common/polaris-operator';
+  import { getPolarisOpenAPIURL, POLARIS_TOKEN_MASK, PolarisServiceError } from '~/common/polaris-operator';
   import RepeatableTagInput from '~/components/repeatable-tag-input.vue';
   import TableException from '~/components/table-exception.vue';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
@@ -552,6 +550,7 @@
     busy: boolean;
     installAll: () => void;
     installAllDisabled: boolean;
+    loading: boolean;
     pendingCount: number;
     showInstallAll: boolean;
   }>();
@@ -630,14 +629,6 @@
     return IPV4_REGEX.test(value) || DOMAIN_REGEX.test(value);
   }
 
-  /** 去掉协议和端口，只保留 IP 或域名 */
-  function normalizeClientHost(value: string) {
-    return value
-      .trim()
-      .replace(/^https?:\/\//i, '')
-      .replace(/[/:].*$/, '');
-  }
-
   /**
    * 控制台地址：IP 或域名，可带协议、端口、路径。
    * `1.2.3.4:8080的房东` 这类夹杂中文必须判失败。
@@ -654,6 +645,14 @@
       if (portNum < 1 || portNum > 65535) return false;
     }
     return isClientHost(host);
+  }
+
+  /** 去掉协议和端口，只保留 IP 或域名 */
+  function normalizeClientHost(value: string) {
+    return value
+      .trim()
+      .replace(/^https?:\/\//i, '')
+      .replace(/[/:].*$/, '');
   }
 
   function renderClientHostTag(node: { label?: string }) {
@@ -788,50 +787,6 @@
       .sort((left, right) => Number(isPickerDisabled(left)) - Number(isPickerDisabled(right)));
   });
 
-  /** 已保存且环境正被北极星配置使用时不能删，否则这些服务会连不上 */
-  function isRemoveBlocked(cluster: PolarisSpaceCluster) {
-    return cluster.accessPointID === basePoint.value?.id && !!cluster.inUse;
-  }
-
-  /** 相对最近一次打开或保存，这次新勾上、还没保存的集群。新建时勾上的都算新增 */
-  function isNewlyAdded(cluster: PolarisSpaceCluster) {
-    try {
-      const saved = JSON.parse(formSnapshot.value) as Partial<FormModel>;
-      return !(saved.clusterIDs || []).includes(cluster.clusterID);
-    } catch {
-      return true;
-    }
-  }
-
-  function handleTogglePickerCluster(cluster: PolarisSpaceCluster) {
-    if (isPickerDisabled(cluster)) return;
-    if (formModel.value.clusterIDs.includes(cluster.clusterID)) {
-      handleRemoveCluster(cluster);
-      return;
-    }
-    formModel.value.clusterIDs = [cluster.clusterID, ...formModel.value.clusterIDs];
-  }
-
-  function handleRemoveCluster(cluster: PolarisSpaceCluster) {
-    if (isRemoveBlocked(cluster)) return;
-    formModel.value.clusterIDs = formModel.value.clusterIDs.filter(id => id !== cluster.clusterID);
-  }
-
-  function handleBeforeClose() {
-    if (saving.value) return false;
-    if (installing.value) {
-      Message({
-        theme: 'warning',
-        message: t('正在安装或更新，请勿关闭侧栏。若关闭，安装不会中断，可在列表里查看进度'),
-      });
-    }
-    return confirmBox();
-  }
-
-  async function handleClose() {
-    if (await handleBeforeClose()) isShow.value = false;
-  }
-
   /** 编辑时集群有增删，保存前列出变更并确认 */
   function confirmClusterBindingChange() {
     if (!basePoint.value) return Promise.resolve(true);
@@ -903,37 +858,24 @@
     });
   }
 
-  /** 保存接口若没带回接入点，沿用当前这一份，避免安装步骤拿不到集群 */
-  function toSavedPoint(
-    saved: PolarisAccessPoint,
-    payload: { consoleURL: string; name: string; clientHosts: string[] },
-  ) {
-    const previous = basePoint.value;
-    const returned = saved && !Array.isArray(saved) && saved.id ? saved : undefined;
-    const source = returned || previous;
-    if (!source?.id) return undefined;
-    const boundClusters = formModel.value.clusterIDs.map(id => {
-      const found =
-        source.boundClusters?.find(item => item.clusterID === id) ||
-        previous?.boundClusters?.find(item => item.clusterID === id) ||
-        clusters.value.find(item => item.clusterID === id);
-      return (
-        found || {
-          accessPointID: source.id,
-          clusterID: id,
-          clusterName: '',
-          envs: [],
-        }
-      );
-    });
-    return {
-      ...source,
-      name: payload.name || source.name,
-      consoleURL: payload.consoleURL || source.consoleURL,
-      clientHosts: payload.clientHosts.length ? payload.clientHosts : source.clientHosts || [],
-      boundClusters,
-      enableClientAuth: !!source.enableClientAuth,
-    };
+  function handleBeforeClose() {
+    if (saving.value) return false;
+    if (installing.value) {
+      Message({
+        theme: 'warning',
+        message: t('正在安装或更新，请勿关闭侧栏。若关闭，安装不会中断，可在列表里查看进度'),
+      });
+    }
+    return confirmBox();
+  }
+
+  async function handleClose() {
+    if (await handleBeforeClose()) isShow.value = false;
+  }
+
+  function handleRemoveCluster(cluster: PolarisSpaceCluster) {
+    if (isRemoveBlocked(cluster)) return;
+    formModel.value.clusterIDs = formModel.value.clusterIDs.filter(id => id !== cluster.clusterID);
   }
 
   /** 校验并确认能连上北极星后保存接入点和绑定集群，再到第二步安装组件 */
@@ -974,11 +916,7 @@
               ...(tokenChanged.value ? { accessToken } : {}),
             });
       } catch (error) {
-        if (
-          !(error instanceof PolarisServiceError) ||
-          error.code !== 'SAVE_FOLLOW_UP_FAILED' ||
-          !error.accessPointID
-        ) {
+        if (!(error instanceof PolarisServiceError) || error.code !== 'SAVE_FOLLOW_UP_FAILED' || !error.accessPointID) {
           throw error;
         }
         // 主体已落库：切到编辑态保留 ID，下次保存走 PATCH 重试绑定
@@ -992,9 +930,7 @@
           id: error.accessPointID,
           name: payload.name,
         };
-        echoedToken.value = error.created
-          ? accessToken ? POLARIS_TOKEN_MASK : ''
-          : echoedToken.value;
+        echoedToken.value = error.created ? (accessToken ? POLARIS_TOKEN_MASK : '') : echoedToken.value;
         formModel.value.accessToken = echoedToken.value;
         formSnapshot.value = JSON.stringify(formModel.value);
         forceCleanDirtyTag();
@@ -1058,6 +994,15 @@
     }
   }
 
+  function handleTogglePickerCluster(cluster: PolarisSpaceCluster) {
+    if (isPickerDisabled(cluster)) return;
+    if (formModel.value.clusterIDs.includes(cluster.clusterID)) {
+      handleRemoveCluster(cluster);
+      return;
+    }
+    formModel.value.clusterIDs = [cluster.clusterID, ...formModel.value.clusterIDs];
+  }
+
   /** 回显的是占位圆点，聚焦后全选，直接输入就会换成新 Token */
   function handleTokenFocus(event: FocusEvent) {
     if (!echoedToken.value || formModel.value.accessToken !== echoedToken.value) return;
@@ -1065,11 +1010,19 @@
     input?.select();
   }
 
-  /** 编辑时改过 Token 可一键恢复回显值，交互对齐敏感环境变量 */
-  function restoreToken() {
-    if (!isEditMode.value || !tokenChanged.value) return;
-    formModel.value.accessToken = echoedToken.value;
-    void nextTick(() => formRef.value?.clearValidate?.(['accessToken']));
+  /** 相对最近一次打开或保存，这次新勾上、还没保存的集群。新建时勾上的都算新增 */
+  function isNewlyAdded(cluster: PolarisSpaceCluster) {
+    try {
+      const saved = JSON.parse(formSnapshot.value) as Partial<FormModel>;
+      return !(saved.clusterIDs || []).includes(cluster.clusterID);
+    } catch {
+      return true;
+    }
+  }
+
+  /** 已保存且环境正被北极星配置使用时不能删，否则这些服务会连不上 */
+  function isRemoveBlocked(cluster: PolarisSpaceCluster) {
+    return cluster.accessPointID === basePoint.value?.id && !!cluster.inUse;
   }
 
   async function loadClusters() {
@@ -1083,6 +1036,13 @@
     }
   }
 
+  /** 编辑时改过 Token 可一键恢复回显值，交互对齐敏感环境变量 */
+  function restoreToken() {
+    if (!isEditMode.value || !tokenChanged.value) return;
+    formModel.value.accessToken = echoedToken.value;
+    void nextTick(() => formRef.value?.clearValidate?.(['accessToken']));
+  }
+
   function toFormModel(data: PolarisAccessPoint): FormModel {
     return {
       name: data.name,
@@ -1090,6 +1050,39 @@
       serverHosts: Array.from(new Set(data.clientHosts)),
       accessToken: echoedToken.value,
       clusterIDs: data.boundClusters.map(cluster => cluster.clusterID),
+    };
+  }
+
+  /** 保存接口若没带回接入点，沿用当前这一份，避免安装步骤拿不到集群 */
+  function toSavedPoint(
+    saved: PolarisAccessPoint,
+    payload: { clientHosts: string[]; consoleURL: string; name: string },
+  ) {
+    const previous = basePoint.value;
+    const returned = saved && !Array.isArray(saved) && saved.id ? saved : undefined;
+    const source = returned || previous;
+    if (!source?.id) return undefined;
+    const boundClusters = formModel.value.clusterIDs.map(id => {
+      const found =
+        source.boundClusters?.find(item => item.clusterID === id) ||
+        previous?.boundClusters?.find(item => item.clusterID === id) ||
+        clusters.value.find(item => item.clusterID === id);
+      return (
+        found || {
+          accessPointID: source.id,
+          clusterID: id,
+          clusterName: '',
+          envs: [],
+        }
+      );
+    });
+    return {
+      ...source,
+      name: payload.name || source.name,
+      consoleURL: payload.consoleURL || source.consoleURL,
+      clientHosts: payload.clientHosts.length ? payload.clientHosts : source.clientHosts || [],
+      boundClusters,
+      enableClientAuth: !!source.enableClientAuth,
     };
   }
 

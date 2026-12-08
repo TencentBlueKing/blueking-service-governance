@@ -106,10 +106,13 @@
   import { Share } from 'bkui-vue/lib/icon';
   import { PolarisConfigOutputObj, PolarisConfigVarOutput } from '~/@types/v1/polaris-config';
   import { PolarisConfigService } from '~/api/modules/v1';
+  import { buildPolarisServiceURL } from '~/composables/use-polaris-access-points';
   import { useAppDetail } from '~/stores/app-detail';
 
   interface Props {
     configName: string;
+    /** 北极星控制台地址，由父组件按接入点规则拼好 */
+    consoleURL?: string;
     polarisName?: string;
     polarisNamespace?: string;
     registerMode?: PolarisConfigOutputObj['registerMode'];
@@ -122,8 +125,14 @@
   const certificateList = ref<PolarisConfigVarOutput[]>([]);
   const isImmediateMode = computed(() => props.registerMode === 'immediate');
   const polarisConsoleUrl = computed(() => {
+    if (props.consoleURL) return props.consoleURL;
     if (!props.polarisNamespace || !props.polarisName) return '';
-    return `${import.meta.env.BK_POLARIS_URL}/#/services/info/detail/${encodeURIComponent(props.polarisNamespace)}/${encodeURIComponent(props.polarisName)}`;
+    return buildPolarisServiceURL({
+      consoleURL: import.meta.env.BK_POLARIS_URL,
+      useAccessPointConsole: false,
+      namespace: props.polarisNamespace,
+      serviceName: props.polarisName,
+    });
   });
 
   async function handleInit() {

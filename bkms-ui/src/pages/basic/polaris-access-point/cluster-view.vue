@@ -241,18 +241,18 @@
 
   import { Table, TableColumn } from '@blueking/table';
   import { Button, Exception, Radio, SearchSelect } from 'bkui-vue';
-  import StatusDotIcon from '~/components/status-dot-icon.vue';
   import { useI18n } from 'vue-i18n';
-  import Layout from '~/components/skeleton/skeleton-layout';
   import MoreTag from '~/components/more-tag.vue';
+  import Layout from '~/components/skeleton/skeleton-layout';
   import Skeleton from '~/components/skeleton/skeleton.vue';
+  import StatusDotIcon from '~/components/status-dot-icon.vue';
   import TableException from '~/components/table-exception.vue';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
 
   import OperatorState, { type OperatorStateInfo, type OperatorStateKey } from './operator-state.vue';
 
-  import type { PolarisAccessPoint, PolarisSpaceCluster } from '~/@types/polaris-access-point';
   import type { ISearchItem, ISearchValue } from 'bkui-vue/lib/search-select/utils';
+  import type { PolarisAccessPoint, PolarisSpaceCluster } from '~/@types/polaris-access-point';
 
   const props = defineProps<{
     accessPoints: PolarisAccessPoint[];
@@ -305,6 +305,13 @@
     },
   ]);
 
+  function conditionText(condition: ISearchValue) {
+    return (condition.values || [])
+      .map(item => String(item.id || item.name || ''))
+      .join(' ')
+      .toLowerCase();
+  }
+
   /** 胶囊上的数量：选中浅蓝底蓝字，未选中白底，和部署总览的环境筛选一致 */
   function countBadgeClass(active: boolean) {
     return [
@@ -336,13 +343,6 @@
     return !!point && props.getOperatorState(point, cluster.clusterID).pending;
   }
 
-  function conditionText(condition: ISearchValue) {
-    return (condition.values || [])
-      .map(item => String(item.id || item.name || ''))
-      .join(' ')
-      .toLowerCase();
-  }
-
   function matchCluster(cluster: PolarisSpaceCluster, condition: ISearchValue) {
     if (condition.id === 'operatorState') {
       const selected = (condition.values || []).map(item => item.id);
@@ -367,14 +367,14 @@
   const unboundCount = computed(() => props.clusters.filter(cluster => !cluster.accessPointID).length);
   const operatorPendingCount = computed(() => props.clusters.filter(isOperatorPending).length);
 
+  function seedOrder(clusters: PolarisSpaceCluster[]) {
+    return [...clusters].sort((a, b) => sortWeight(a) - sortWeight(b)).map(cluster => cluster.clusterID);
+  }
+
   /** 有环境却没绑定的最急，其次是组件没就绪；没有环境的未绑定集群不影响使用，排最后 */
   function sortWeight(cluster: PolarisSpaceCluster) {
     if (!cluster.accessPointID) return cluster.envs.length ? 0 : 3;
     return isOperatorPending(cluster) ? 1 : 2;
-  }
-
-  function seedOrder(clusters: PolarisSpaceCluster[]) {
-    return [...clusters].sort((a, b) => sortWeight(a) - sortWeight(b)).map(cluster => cluster.clusterID);
   }
 
   watch(

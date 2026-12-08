@@ -160,7 +160,10 @@
               min-width="160"
             >
               <template #default="{ row }">
-                {{ (row as PolarisConfigOutputWithAccessPoint).accessPointName || getAccessPointName(getConfigAccessPointID(row, envList)) }}
+                {{
+                  (row as PolarisConfigOutputWithAccessPoint).accessPointName ||
+                  getAccessPointName(getConfigAccessPointID(row, envList))
+                }}
               </template>
             </TableColumn>
             <TableColumn
@@ -301,6 +304,7 @@
     <ViewCertificate
       v-model:is-show="isShowViewCertificate"
       :config-name="certificateConfig?.name || ''"
+      :console-u-r-l="certificateConsoleURL"
       :polaris-name="certificateConfig?.polarisName"
       :polaris-namespace="certificateConfig?.polarisNamespace"
       :register-mode="certificateConfig?.registerMode"
@@ -324,7 +328,6 @@
   import { Plus, Share } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
-  import type { PolarisConfigOutputWithAccessPoint } from '~/@types/polaris-config-access-point';
   import { PolarisConfigOutputObj } from '~/@types/v1/polaris-config';
   import { AppService, PolarisConfigService } from '~/api/modules/v1';
   import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
@@ -335,7 +338,10 @@
   import { useElementHeight } from '~/composables/use-element-height';
   import useEnvManager, { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import { useErrorHandler } from '~/composables/use-error-handler';
-  import usePolarisAccessPoints, { getConfigAccessPointID } from '~/composables/use-polaris-access-points';
+  import usePolarisAccessPoints, {
+    buildPolarisServiceURL,
+    getConfigAccessPointID,
+  } from '~/composables/use-polaris-access-points';
   import useSearchFilter from '~/composables/use-search-filter';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
@@ -352,6 +358,7 @@
   import ViewCertificate from './view-certificate.vue';
 
   import type { ISearchItem, ISearchValue } from 'bkui-vue/lib/search-select/utils';
+  import type { PolarisConfigOutputWithAccessPoint } from '~/@types/polaris-config-access-point';
   import type { AppDeployedEnvOutputObj } from '~/@types/v1/app';
 
   interface ApiErrorResponse {
@@ -387,7 +394,7 @@
   const { handleError } = useErrorHandler();
 
   const { envList, envNameMapping, getAppEnvList, generateEnvNameMapping } = useEnvManager();
-  const { getAccessPoint, getAccessPointName, accessPointEnabled } = usePolarisAccessPoints(
+  const { getAccessPoint, getAccessPointName, accessPointEnabled, isSpaceMode } = usePolarisAccessPoints(
     () => appDetailStore.appDetail?.workspaceID,
   );
   const originalList = ref<PolarisConfigOutputObj[]>([]); // 全量数据，表格数据由它派生
@@ -425,6 +432,18 @@
   const editPolarisData = ref<PolarisConfigOutputObj | undefined>(undefined); // 编辑时的数据
   const associatedEnvConfig = ref<PolarisConfigOutputObj>();
   const certificateConfig = ref<PolarisConfigOutputObj>(); // 查看凭证时的配置
+  /** 查看凭证里「前往北极星」的地址，接入点开关打开时按接入点控制台规则拼接 */
+  const certificateConsoleURL = computed(() => {
+    const config = certificateConfig.value;
+    if (!config?.polarisName || !config?.polarisNamespace) return '';
+    return buildPolarisServiceURL({
+      consoleURL:
+        getAccessPoint(getConfigAccessPointID(config, envList.value))?.consoleURL || import.meta.env.BK_POLARIS_URL,
+      useAccessPointConsole: isSpaceMode.value,
+      namespace: config.polarisNamespace,
+      serviceName: config.polarisName,
+    });
+  });
   const loading = ref(true);
   /** 可用高度 = 外层容器高度 - 外层与白卡片上下内边距。 */
   const wrapperRef = ref<HTMLElement>();
@@ -827,11 +846,18 @@
 
   function handleToPolarisProject(row: PolarisConfigOutputObj) {
     const { polarisNamespace, polarisName } = row;
-    // 后端返回所属接入点时优先用它，未返回时按生效环境推导
-    const accessPointID = getConfigAccessPointID(row, envList.value);
-    const consoleURL = getAccessPoint(accessPointID)?.consoleURL || import.meta.env.BK_POLARIS_URL;
-    const url = `${consoleURL}/#/services/info/instance/${polarisNamespace}/${polarisName}`;
-    window.open(url);
+    window.open(
+      buildPolarisServiceURL({
+        // 后端返回所属接入点时优先用它，未返回时按生效环境推导
+        consoleURL:
+          getAccessPoint(getConfigAccessPointID(row, envList.value))?.consoleURL || import.meta.env.BK_POLARIS_URL,
+        // 打开北极星接入点开关后，控制台由接入点提供，服务详情路由与平台北极星不同
+        useAccessPointConsole: isSpaceMode.value,
+        legacyPage: 'instance',
+        namespace: polarisNamespace,
+        serviceName: polarisName,
+      }),
+    );
   }
 
   /** 部署状态为 deploying 且包含合法环境名时，收窄为可直接读取 name 的类型。 */
