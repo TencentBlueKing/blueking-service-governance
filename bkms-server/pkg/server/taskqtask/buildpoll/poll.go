@@ -32,7 +32,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/platformaccount"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	bkciapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
@@ -132,12 +132,11 @@ func (p *poller) runTick(ctx context.Context, args Args) error {
 		return p.terminate(ctx, record, args, build.StatusPollingTimeout)
 	}
 
-	// 触发者的登录态可能已过期，用虚拟账号查询构建状态
-	caller, err := platformaccount.GetCaller(ctx)
+	user, err := auth.GetUser(ctx)
 	if err != nil {
-		return errors.Wrapf(taskq.ErrStopRetry, "get caller: %v", err)
+		return errors.Wrapf(taskq.ErrStopRetry, "get authed user: %v", err)
 	}
-	apiClient, err := bkciapi.New(caller)
+	apiClient, err := bkciapi.New(user)
 	if err != nil {
 		return errors.Wrapf(taskq.ErrStopRetry, "create bkci api client: %v", err)
 	}
