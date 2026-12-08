@@ -315,6 +315,13 @@ featureIntegrations:
   enableBSCP: false
   # 启用 KubeInsight（集群诊断）对接
   enableKubeInsight: false
+# 平台级账号，启用时统一使用该账号身份调用外部系统，未启用时则直接使用请求用户身份。可以配置为虚拟账号。
+# 启用前须先用开启了该账号的配置执行 grant_platform_account 命令为存量空间补发权限
+platformAccount:
+  enabled: false
+  username: ""
+  # 平台账号的 access_token
+  accessToken: ""
 # ------------------------------ 开发环境专用 ------------------------------
 # 开发环境专用配置
 development:
