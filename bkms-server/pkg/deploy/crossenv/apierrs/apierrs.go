@@ -28,7 +28,7 @@ import (
 )
 
 // Rules 跨环境部署单个环境不满足下发条件的业务错误，并组合发布策略与分批发布的规则（如分批发布进行中）。
-// 未命中的错误交给 bkerrs.Render 按错误出口的规则定码
+// 逐环境结果通过 ginutils.RenderError(ctx, err, Rules) 渲染，全局规则由它统一应用；未命中的错误按错误出口的规则定码
 var Rules = bkerrs.Rules(
 	bkerrs.WhenIs(crossenv.ErrEnvUninstalling, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("the environment is being uninstalled, deployment is not allowed for now")),

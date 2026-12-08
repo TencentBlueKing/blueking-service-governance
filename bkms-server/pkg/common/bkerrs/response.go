@@ -80,15 +80,15 @@ func WriteError(c *gin.Context, err error) {
 	c.JSON(ginErr.Code.AsHTTPStatusCode(), GinErrorOutput{Error: ginErr})
 }
 
-// Render 先按 rules 匹配，再把 err 渲染为与 WriteError 响应一致的错误对象（错误码、文案、详情），
-// 用于把错误嵌入成功响应的场景，如批量操作逐项返回结果。
-// 与错误出口不同：不记录日志，也不应用全局规则，需要时由调用方把 ginutils.GlobalErrorRules 放在 rules 最前面。
+// Render 把 err 渲染为与 WriteError 响应一致的错误对象（错误码、文案、详情），
+// 用于把错误嵌入成功响应的场景，如批量操作逐项返回结果；这类错误属于预期内的结果，不记录日志。
+// 不匹配任何规则：handler 中应使用 ginutils.RenderError，它与错误出口一样先后应用局部规则与全局规则。
 // err 为 nil 时返回零值
-func Render(ctx context.Context, err error, rules ...Rule) GinError {
+func Render(ctx context.Context, err error) GinError {
 	if err == nil {
 		return GinError{}
 	}
-	ginErr, _ := render(ctx, Match(err, rules...))
+	ginErr, _ := render(ctx, err)
 	return ginErr
 }
 

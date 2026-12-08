@@ -30,19 +30,23 @@ import (
 // 它们优先于 handler 自己的映射：即使 handler 已把错误包装为其他 *Error，错误链上命中时仍以全局规则为准；
 // 仅当 handler 给出的错误码与全局规则相同时保留 handler 的错误
 func ErrorHandler(globalRules ...Rule) gin.HandlerFunc {
-	global := Rules(globalRules...)
 	return func(c *gin.Context) {
 		c.Next()
 
 		if len(c.Errors) == 0 || c.Writer.Written() {
 			return
 		}
-		WriteError(c, matchGlobal(c.Errors.Last().Err, global))
+		WriteError(c, MatchGlobal(c.Errors.Last().Err, globalRules...))
 	}
 }
 
-func matchGlobal(err error, global Rule) error {
-	apiErr := global(err)
+// MatchGlobal 对 handler 已匹配过局部规则的 err 应用全局规则：命中时覆盖 handler 的错误，
+// 但 handler 给出的错误码与全局规则相同时保留 handler 的错误（文案与详情）；未命中时原样返回 err
+func MatchGlobal(err error, globalRules ...Rule) error {
+	if err == nil {
+		return nil
+	}
+	apiErr := Rules(globalRules...)(err)
 	if apiErr == nil {
 		return err
 	}

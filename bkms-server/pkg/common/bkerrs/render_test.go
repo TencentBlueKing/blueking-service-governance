@@ -48,13 +48,11 @@ var _ = Describe("Render", func() {
 		return rec.Body.String()
 	}
 
-	rendered := func(ctx context.Context, err error, rules ...Rule) string {
-		body, marshalErr := json.Marshal(GinErrorOutput{Error: Render(ctx, err, rules...)})
+	rendered := func(ctx context.Context, err error) string {
+		body, marshalErr := json.Marshal(GinErrorOutput{Error: Render(ctx, err)})
 		Expect(marshalErr).NotTo(HaveOccurred())
 		return string(body)
 	}
-
-	errSentinel := errors.New("widget is locked")
 
 	DescribeTable("renders the same error object as WriteError",
 		func(lang i18n.Lang, err error) {
@@ -73,22 +71,6 @@ var _ = Describe("Render", func() {
 		Entry("store category in zh", i18n.LangZH, pkgerrors.Wrap(&testStoreError{notFound: true}, "get widget")),
 		Entry("unauthenticated in zh", i18n.LangZH, testUnauthenticatedError{}),
 	)
-
-	It("applies rules before rendering", func() {
-		ctx := i18n.WithLang(context.Background(), i18n.LangZH)
-		rule := WhenIs(errSentinel, ErrCodeInvalidRequest, "resource already exists")
-		err := pkgerrors.Wrap(errSentinel, "update widget")
-
-		Expect(rendered(ctx, err, rule)).To(MatchJSON(writeError(ctx, Match(err, rule))))
-
-		out := Render(ctx, err, rule)
-		Expect(out.Code).To(Equal(ErrCodeInvalidRequest))
-		Expect(out.Message).To(Equal("资源已存在"))
-		Expect(out.System).To(Equal(SystemName))
-		Expect(out.Module).To(Equal(ModuleName))
-		Expect(out.Details).To(HaveLen(1))
-		Expect(out.Details[0]["message"]).To(Equal("resource already exists: update widget: widget is locked"))
-	})
 
 	It("keeps the IAM user groups in the first detail", func() {
 		mockey.Mock(perm.NewManager).Return(&perm.StubAllowAnyManager{}).Build()

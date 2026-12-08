@@ -32,6 +32,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/crossenv"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/crossenv/apierrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 )
 
 var _ = Describe("Rules", func() {
@@ -41,7 +42,7 @@ var _ = Describe("Rules", func() {
 		func(cause error, message string) {
 			err := pkgerrors.Wrap(cause, "deploy env prod")
 
-			out := bkerrs.Render(zhCtx, err, apierrs.Rules)
+			out := ginutils.RenderError(zhCtx, err, apierrs.Rules)
 			Expect(out.Code).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			Expect(out.Message).To(Equal(message))
 			// 翻译后的文案不含错误链，完整错误信息追加为最后一条详情
@@ -67,6 +68,6 @@ var _ = Describe("Rules", func() {
 	It("leaves other errors to the error exit", func() {
 		cause := errors.New("cluster unavailable")
 		Expect(bkerrs.Match(cause, apierrs.Rules)).To(BeIdenticalTo(cause))
-		Expect(bkerrs.Render(zhCtx, cause, apierrs.Rules).Code).To(Equal(bkerrs.ErrCodeInternalError))
+		Expect(ginutils.RenderError(zhCtx, cause, apierrs.Rules).Code).To(Equal(bkerrs.ErrCodeInternalError))
 	})
 })
