@@ -69,19 +69,23 @@ export function isEnvDetailMenu(value: unknown): value is EnvDetailMenu {
   return typeof value === 'string' && (ENV_DETAIL_MENUS as readonly string[]).includes(value);
 }
 
+/**
+ * 分类名称在读取时翻译。语言包异步加载，模块初始化时调用 t()
+ * 会把中文 key 固化，英文环境下首页等处的分类标签无法切换。
+ */
+function envTypeConfig(key: string): EnvTypeConfig {
+  return {
+    get name() {
+      return i18n.global.t(key);
+    },
+  };
+}
+
 export const envTypeMap: Record<string, EnvTypeConfig> = {
-  development: {
-    name: i18n.global.t('开发'),
-  },
-  test: {
-    name: i18n.global.t('测试'),
-  },
-  staging: {
-    name: i18n.global.t('预发布'),
-  },
-  production: {
-    name: i18n.global.t('生产'),
-  },
+  development: envTypeConfig('开发'),
+  test: envTypeConfig('测试'),
+  staging: envTypeConfig('预发布'),
+  production: envTypeConfig('生产'),
 };
 
 /** 环境分类无边框 Tag 颜色，统一供列表及选择器使用。 */

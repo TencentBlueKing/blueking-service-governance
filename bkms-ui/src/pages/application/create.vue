@@ -25,7 +25,7 @@
       <template v-if="curStep < 4">
         <div class="flex-1 flex items-center justify-center">
           <Steps
-            class="max-w-[460px]"
+            :class="isEnglish ? 'max-w-[720px]' : 'max-w-[460px]'"
             :cur-step="curStep"
             line-type="solid"
             :steps="stepsData"
@@ -56,8 +56,10 @@
   import { useRoute, useRouter } from 'vue-router';
   import MsHeader from '~/components/ms-header.vue';
   import { APP_TYPES, IAppType } from '~/composables/app-type';
+  import { useLanguage } from '~/composables/use-language';
 
   const { t } = useI18n();
+  const { isEnglish } = useLanguage();
 
   // 路由名 → 应用类型 映射表（集中维护，新增类型只需在此添加）
   const ROUTE_NAME_TO_APP_TYPE: Record<string, IAppType> = {

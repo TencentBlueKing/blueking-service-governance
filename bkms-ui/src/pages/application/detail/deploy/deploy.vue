@@ -96,7 +96,7 @@
             <KeyValueBadge
               v-if="isDeployStatusVisible && !isMultiEnvMode"
               class="min-w-[240px] text-[12px]"
-              :key-name="$t('部署状态')"
+              :key-name="deployStatusKeyName"
               :key-width="64"
             >
               <ColorIcon
@@ -506,7 +506,10 @@
   const currentEnvDeployDisabledReason = computed(() => getEnvDeployDisabledReason(trpcDeployStore.curEnvItem));
   const isFederationEnv = useIsFederationEnv(() => trpcDeployStore.curEnvItem);
   const { getAppDeployStatusInfo } = useDeployStatusMap();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isEnglish = computed(() => locale.value.startsWith('en'));
+  // 状态徽标按中文四字留宽，英文整词会和右侧状态图标挤在一起。
+  const deployStatusKeyName = computed(() => (isEnglish.value ? 'Status' : t('部署状态')));
   /** 当前环境是否正在灰度发布：以 latest-status 的 inProgressReleaseMode 为准（失败态灰度已中止）。 */
   const isCanaryInProgress = computed(() => isBatchReleaseOccupied(latestDeployStatus.value));
   // 灰度进行中「部署」保持可用：提交前由部署侧栏二次确认，确认后结束本次灰度并按新配置更新实例。

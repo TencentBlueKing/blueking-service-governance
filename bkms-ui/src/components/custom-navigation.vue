@@ -36,15 +36,15 @@
           <Menu.Group
             v-if="'foldName' in item"
             :key="`group-${item.key}`"
-            :fold-name="item.foldName"
-            :name="item.name"
+            :fold-name="$t(item.foldName)"
+            :name="$t(item.name)"
           >
             <Menu.Item
               v-for="child in item.children"
               :key="child.key"
               :disabled="child.disabled"
             >
-              {{ child.name }}
+              {{ $t(child.name) }}
               <template
                 v-if="child.icon"
                 #icon
@@ -57,14 +57,14 @@
           <Menu.Submenu
             v-else-if="'title' in item"
             :key="`sub-${item.key}`"
-            :title="item.title"
+            :title="$t(item.title)"
           >
             <Menu.Item
               v-for="child in item.children"
               :key="child.key"
               :disabled="child.disabled"
             >
-              {{ child.name }}
+              {{ $t(child.name) }}
               <template
                 v-if="child.icon"
                 #icon
@@ -78,7 +78,7 @@
             :key="item.key"
             :disabled="item.disabled"
           >
-            {{ item.name }}
+            {{ $t(item.name) }}
             <template
               v-if="item.icon"
               #icon
@@ -104,9 +104,9 @@
         <span class="text-[16px]">
           {{
             activeItem && 'name' in activeItem
-              ? activeItem.name
+              ? $t(activeItem.name)
               : activeItem && 'title' in activeItem
-                ? activeItem.title
+                ? $t(activeItem.title)
                 : ''
           }}
         </span>

@@ -37,6 +37,7 @@ const API_PATH_PREFIXES = normalizeApiPrefixes([
   import.meta.env.BK_API_PREFIX,
   '/bkms/',
   '/simple_account/',
+  '/i18n/',
   '/bcsapi/',
   '/ms/',
   '/generic/',

@@ -101,6 +101,12 @@ url("fonts/iconcool.eot?#iefix") format("embedded-opentype");
 .bkms-icon-daochu:before {
 	content: "\e1be";
 }
+.bkms-icon-yuyanqiehuanzhongwen:before {
+	content: "\e1d4";
+}
+.bkms-icon-yuyanqiehuanyingwen:before {
+	content: "\e1d5";
+}
 .bkms-icon-usergroup:before {
 	content: "\e1b5";
 }
@@ -436,4 +442,7 @@ url("fonts/iconcool.eot?#iefix") format("embedded-opentype");
 }
 .bkms-icon-success-2:before {
 	content: "\e1d2";
+}
+.bkms-icon-user:before {
+	content: "\e1d3";
 }

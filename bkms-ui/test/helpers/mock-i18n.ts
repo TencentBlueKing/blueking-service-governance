@@ -16,6 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
+import { ref } from 'vue';
 import { vi } from 'vitest';
 
 /**
@@ -34,7 +35,12 @@ import { vi } from 'vitest';
 export async function i18nMockFactory() {
   return {
     ...((await vi.importActual('vue-i18n')) as object),
-    useI18n: () => ({ t: (s: string) => s, te: () => true }),
+    useI18n: () => ({
+      // 组件用 locale.value 区分中英文。缺省中文，和词条直译一致。
+      locale: ref('zh-CN'),
+      t: (s: string) => s,
+      te: () => true,
+    }),
   };
 }
 

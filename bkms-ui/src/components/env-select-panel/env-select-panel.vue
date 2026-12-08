@@ -50,11 +50,11 @@
       >
         <Select.Option
           id="single"
-          :name="$t('环境')"
+          :name="singleModeName"
         />
         <Select.Option
           id="multi"
-          :name="$t('多环境')"
+          :name="multiModeName"
         />
       </Select>
       <div
@@ -449,7 +449,11 @@
 
   const envStore = useDeployEnvStore();
   const appDetailStore = useAppDetail();
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isEnglish = computed(() => locale.value.startsWith('en'));
+  // 模式切换宽度只够放下中文「环境 / 多环境」，英文用缩写避免被截成 Envir...
+  const singleModeName = computed(() => (isEnglish.value ? 'env' : t('环境')));
+  const multiModeName = computed(() => (isEnglish.value ? 'Multi' : t('多环境')));
   const { getDeployStatusInfo } = useDeployStatusMap();
   const { isEnvVisible, isRestricted, visibleEnvNames } = useAppVisibleEnvs();
   const isEditingVisibleEnvs = ref(false);

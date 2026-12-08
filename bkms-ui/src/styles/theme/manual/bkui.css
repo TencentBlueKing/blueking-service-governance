@@ -335,6 +335,15 @@
   background-color: var(--bkms-neutral-9);
 }
 
+/* 竖排表单的标签换行时，必填星号跟随文字末尾 */
+.bk-form-item--vertical.is-required .bk-form-label::after,
+.bk-form--vertical .bk-form-item.is-required .bk-form-label::after {
+  position: static;
+  display: inline;
+  width: auto;
+  margin-left: 4px;
+}
+
 /* 出错时悬停仍保持 Danger/2：通用悬停规则带 3 个 :not()，这里补一个追平 specificity */
 .bkms-themed .bk-form-item.is-error .bk-input:hover:not(.is-disabled),
 .bkms-themed .bk-form-item.is-error .bk-date-picker-rel .bk-date-picker-editor:hover:not(.is-disabled),

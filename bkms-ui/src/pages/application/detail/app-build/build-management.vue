@@ -56,7 +56,7 @@
                 <Button
                   v-if="isImageRegistry"
                   v-bk-tooltips="$t('应用的镜像来源为镜像仓库，无需执行构建')"
-                  class="mr-[10px] w-[80px]"
+                  class="mr-[10px]"
                   disabled
                   theme="primary"
                 >
@@ -71,7 +71,7 @@
                   trigger="manual"
                 >
                   <Button
-                    class="mr-[10px] w-[80px]"
+                    class="mr-[10px]"
                     theme="primary"
                     @click="showPopConfirm = true"
                   >

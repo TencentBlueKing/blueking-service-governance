@@ -158,58 +158,50 @@
           <template #current>
             <div
               v-if="repositoryType !== 'system'"
-              class="bkms-bg-page rounded-bkms-card w-full p-[12px] py-[24px] text-[12px] my-[8px]"
+              class="bkms-bg-page rounded-bkms-card w-full p-[12px] text-[12px] my-[8px] image-registry-nested"
             >
-              <div class="flex items-center whitespace-nowrap mb-[24px] custom-form-item form-item-has-tips">
-                <Form.FormItem
-                  class="min-w-[72px] mr-[22px]"
-                  :label="$t('镜像命名空间')"
-                  label-position="right"
-                  label-width="80"
-                  property="imageRegistry.registry"
-                  required
-                >
-                </Form.FormItem>
-                <div class="w-full">
-                  <Input
-                    v-model.trim="formData.imageRegistry!.registry"
-                    :placeholder="$t('请输入镜像命名空间，如：mirrors.tencent.com/bksaas/')"
-                  />
-                  <div class="bkms-text-secondary mt-[4px]">
-                    {{ $t('仅填写命名空间即可，创建应用的时候再填写具体的仓库名称') }}
-                    <Popover trigger="click">
-                      <Button
-                        class="ml-[8px]"
-                        text
-                        theme="primary"
-                      >
-                        {{ $t('填写示例') }}
-                      </Button>
-                      <template #content>
-                        <ul>
-                          <li
-                            v-for="item in imageGitDisplayInputTips"
-                            :key="item.name"
-                            class="bkms-text-inverse flex items-center w-full"
-                          >
-                            <div class="text-right shrink-0 min-w-[100px]">{{ item.name }}：</div>
-                            <div class="text-wrap break-all">{{ item.value }}</div>
-                          </li>
-                        </ul>
-                      </template>
-                    </Popover>
-                  </div>
+              <!-- 纵向排布，避免英文长标签与输入框横向挤压重叠 -->
+              <Form.FormItem
+                class="mb-[16px]"
+                :label="$t('镜像命名空间')"
+                property="imageRegistry.registry"
+                required
+              >
+                <Input
+                  v-model.trim="formData.imageRegistry!.registry"
+                  :placeholder="$t('请输入镜像命名空间，如：mirrors.tencent.com/bksaas/')"
+                />
+                <div class="bkms-text-secondary mt-[4px] leading-[18px] break-words whitespace-normal">
+                  {{ $t('仅填写命名空间即可，创建应用的时候再填写具体的仓库名称') }}
+                  <Popover trigger="click">
+                    <Button
+                      class="ml-[8px]"
+                      text
+                      theme="primary"
+                    >
+                      {{ $t('填写示例') }}
+                    </Button>
+                    <template #content>
+                      <ul>
+                        <li
+                          v-for="item in imageGitDisplayInputTips"
+                          :key="item.name"
+                          class="bkms-text-inverse flex items-start w-full gap-x-[8px]"
+                        >
+                          <div class="text-right shrink-0 min-w-[100px]">{{ item.name }}：</div>
+                          <div class="text-wrap break-all">{{ item.value }}</div>
+                        </li>
+                      </ul>
+                    </template>
+                  </Popover>
                 </div>
-              </div>
-              <div class="flex items-center whitespace-nowrap custom-form-item">
-                <Form.FormItem
-                  class="mb-0 min-w-[72px] mr-[22px]"
-                  :label="$t('镜像账号')"
-                  label-position="right"
-                  property="imageRegistry.account"
-                  required
-                >
-                </Form.FormItem>
+              </Form.FormItem>
+              <Form.FormItem
+                class="!mb-0"
+                :label="$t('镜像账号')"
+                property="imageRegistry.account"
+                required
+              >
                 <div class="grid grid-cols-2 w-full gap-x-[8px]">
                   <Input
                     v-model.trim="formData.imageRegistry!.username"
@@ -221,7 +213,7 @@
                     type="password"
                   />
                 </div>
-              </div>
+              </Form.FormItem>
             </div>
             <Alert
               v-else
@@ -528,38 +520,12 @@
 </script>
 
 <style lang="postcss" scoped>
-  .image-repository-options :deep(.bk-radio-label) {
-    min-width: 0;
-    white-space: normal;
-  }
-
   :deep(.bk-form-label) {
     font-size: 12px;
   }
 
-  :deep(.custom-form-item) {
-    .bk-form-label {
-      margin-bottom: 0;
-    }
-
-    .bk-form-content {
-      .bk-form-error {
-        margin-top: 6px;
-        margin-left: 94px;
-      }
-    }
-  }
-
-  :deep(.form-item-has-tips) {
-    .bk-form-label {
-      margin-bottom: 0;
-    }
-
-    .bk-form-content {
-      .bk-form-error {
-        margin-top: 26px;
-        margin-left: 94px;
-      }
-    }
+  /* 嵌套灰底表单项：错误提示贴近控件 */
+  .image-registry-nested :deep(.bk-form-error) {
+    margin-top: 4px;
   }
 </style>

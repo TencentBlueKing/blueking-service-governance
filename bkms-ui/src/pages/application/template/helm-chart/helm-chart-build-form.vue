@@ -139,7 +139,7 @@
         />
       </div>
       <div class="bkms-text-secondary text-[12px] leading-[20px]">
-        {{ $t('私有镜像需要填写镜像凭证才能拉去镜像') }}
+        {{ $t('私有镜像需要填写镜像凭证才能拉取镜像') }}
       </div>
     </Form.FormItem>
   </template>

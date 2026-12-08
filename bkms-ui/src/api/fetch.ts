@@ -97,8 +97,10 @@ interceptors.response.use(
       return Promise.reject(new Error('Unauthorized'));
     }
 
-    // 无权限
+    // 无权限。后端 message 已随语言返回；没有 message 时再用前端词条。
     if (response.status === 403) {
+      const permissionMessage = res?.error?.message || window.i18n.t('无权限');
+      // 默认请求仍提示无权限；权限检查页可关闭统一提示，避免和页面内容重复。
       config.interceptorErr &&
         Message({
           theme: 'error',
@@ -110,7 +112,7 @@ interceptors.response.use(
           ],
           message: {
             code: response.status,
-            overview: appendTraceId(res?.error?.message || window.i18n.t('请求异常'), traceId),
+            overview: appendTraceId(permissionMessage, traceId),
             suggestion: '',
             type: 'json',
             details: appendTraceIdToDetails(res?.error || {}, traceId),
@@ -328,13 +330,7 @@ export default class ConsoleFetch {
       body = formData;
 
       // multipart boundary 必须由浏览器生成，不能沿用默认的 application/json。
-      const headers = new Headers(fetchConfig.headers as HeadersInit);
-      headers.delete('Content-Type');
-      const multipartHeaders: Record<string, string> = {};
-      headers.forEach((value, key) => {
-        multipartHeaders[key] = value;
-      });
-      fetchConfig.headers = multipartHeaders;
+      fetchConfig.headers = headersWithoutContentType(fetchConfig.headers);
     } else {
       body = isObject(params) ? JSON.stringify(parseData.params || {}) : (params as BodyInit | null | undefined);
     }
@@ -365,6 +361,20 @@ function appendFormDataValue(formData: FormData, key: string, value: unknown) {
     return;
   }
   formData.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value));
+}
+
+function headersToRecord(headers: Headers) {
+  const record: Record<string, string> = {};
+  headers.forEach((value, key) => {
+    record[key] = value;
+  });
+  return record;
+}
+
+function headersWithoutContentType(headersInit: HeadersInit | undefined) {
+  const headers = new Headers(headersInit);
+  headers.delete('Content-Type');
+  return headersToRecord(headers);
 }
 
 function resolveLoginURL(res: ResponseData) {

@@ -68,6 +68,7 @@ pnpm sizecheck            # vite-bundle-visualizer 产物体积分析
 | `/ms`                   | `BK_REPO_URL`         | 制品库               |
 | `/api-bk-user-selector` | bk-user-web           | 用户选择器           |
 | `/simple_account`       | `BK_API_BASE_URL`     | 账号服务             |
+| `/i18n`                 | `BK_API_BASE_URL`     | 站点语言切换         |
 | `/generic`              | `BK_STATIC_URL`       | 静态资源             |
 
 > 所有 `BK_` 前缀的环境变量通过 Vite 注入 `import.meta.env`，配置在 `.env.development` 中。
@@ -169,7 +170,8 @@ pnpm typecheck
 ## 9. 国际化
 
 - 语言文件：`locales/zh-CN.yml`、`locales/en-US.yml`
-- 默认语言：`zh-CN`
+- 启动时读取 cookie `blueking_language`：`zh-cn` 加载 `zh-CN`，`en` 加载 `en-US`。cookie 缺省或无法识别时使用中文。页面 `lang` 写成蓝鲸 tag `zh-cn` / `en`。
+- 切换语言调用 `POST /i18n/setlang/`（`application/x-www-form-urlencoded`，字段 `language`）。cookie 由服务端写入，前端不自己写。
 - 使用方式：
   ```ts
   // 模板中

@@ -549,14 +549,23 @@
 
     :deep(.bk-radio) {
       align-items: flex-start;
+      width: 100%;
+      height: auto;
+      white-space: normal;
     }
 
     :deep(.bk-radio-input) {
+      flex-shrink: 0;
       margin-top: 2px;
     }
 
     :deep(.bk-radio-label) {
+      flex: 1;
+      min-width: 0;
       font-size: 12px;
+      line-height: 20px;
+      white-space: normal;
+      word-break: break-word;
     }
   }
 </style>
