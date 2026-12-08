@@ -39,6 +39,7 @@ var _ = Describe("BSCP binding", func() {
 		originalCfg = config.G
 		config.G = &config.Config{}
 		config.G.Development.UseStubBSCP = true
+		config.G.FeatureIntegrations.EnableBSCP = true
 		ctx = auth.WithUser(context.Background(), auth.User{ID: "admin"})
 	})
 
@@ -48,7 +49,7 @@ var _ = Describe("BSCP binding", func() {
 
 	Describe("BindBscpProject", func() {
 		It("should return ErrDisabled instead of an empty binding when bscp is disabled", func() {
-			config.G.FeatureIntegrations.DisableBSCP = true
+			config.G.FeatureIntegrations.EnableBSCP = false
 
 			binding, err := BindBscpProject(ctx, "100", "")
 			Expect(err).To(MatchError(bscpapi.ErrDisabled))
@@ -65,7 +66,7 @@ var _ = Describe("BSCP binding", func() {
 
 	Describe("bindDefaultBscpProject", func() {
 		It("should skip binding and return an empty binding when bscp is disabled", func() {
-			config.G.FeatureIntegrations.DisableBSCP = true
+			config.G.FeatureIntegrations.EnableBSCP = false
 
 			// ctx 中没有用户，若未跳过会在 auth.MustGetUser 处 panic
 			binding, err := bindDefaultBscpProject(context.Background(), "100")

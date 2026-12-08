@@ -81,11 +81,11 @@ _up-multi-tenant mode compose_files:
     generated=configs/config.multi-tenant.generated.yaml
     # 只替换两个开关，其余配置与单租户保持一致，避免两份配置各自演进
     sed -e 's/^\(  enableMultiTenantMode:\) false/\1 true/' \
-        -e 's/^\(  enableBkUserTenantVerify:\) false/\1 true/' \
+        -e 's/^\(  disableBkUserTenantVerify:\) true/\1 false/' \
         configs/config.yaml > "${generated}"
-    for key in enableMultiTenantMode enableBkUserTenantVerify; do
-        if ! grep -Eq "^  ${key}: true" "${generated}"; then
-            echo "ERROR: failed to enable ${key} in ${generated}, check configs/config.yaml" >&2
+    for expected in "enableMultiTenantMode: true" "disableBkUserTenantVerify: false"; do
+        if ! grep -Eq "^  ${expected}( |$)" "${generated}"; then
+            echo "ERROR: failed to set ${expected} in ${generated}, check configs/config.yaml" >&2
             exit 1
         fi
     done

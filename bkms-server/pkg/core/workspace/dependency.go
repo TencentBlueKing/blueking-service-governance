@@ -399,7 +399,7 @@ func InitWorkspaceUser(ctx context.Context, id, displayName string, managers []s
 
 // IndependentBCSProjectEnabled 为 true 时由 BKMS 独立创建/绑定 BCS 项目，不再复用蓝盾项目标识。
 func IndependentBCSProjectEnabled() bool {
-	return config.G != nil && config.G.FeatureIntegrations.EnableIndependentBCSProject
+	return config.G != nil && !config.G.FeatureIntegrations.DisableIndependentBCSProject
 }
 
 // ensureBCSProjectNotBound 检查 BCS 项目未被其他工作空间绑定。

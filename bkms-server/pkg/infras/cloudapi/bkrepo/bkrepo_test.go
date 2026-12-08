@@ -76,23 +76,23 @@ var _ = Describe("ApiClient", func() {
 
 	expectedCredential := base64.StdEncoding.EncodeToString([]byte("admin:secret"))
 
-	It("should use platform auth by default", func() {
-		client, err := New("alice")
-		Expect(err).NotTo(HaveOccurred())
-
-		Expect(client.CreateProject(context.Background(), "demo")).To(Succeed())
-		auth, _ := lastRequest()
-		Expect(auth).To(Equal("Platform " + expectedCredential))
-	})
-
-	It("should use basic auth for independent bkrepo", func() {
-		config.G.FeatureIntegrations.EnableIndependentBkRepo = true
+	It("should use basic auth for independent bkrepo by default", func() {
 		client, err := New("alice")
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(client.CreateProject(context.Background(), "demo")).To(Succeed())
 		auth, _ := lastRequest()
 		Expect(auth).To(Equal("Basic " + expectedCredential))
+	})
+
+	It("should use platform auth when independent bkrepo is disabled", func() {
+		config.G.FeatureIntegrations.DisableIndependentBkRepo = true
+		client, err := New("alice")
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(client.CreateProject(context.Background(), "demo")).To(Succeed())
+		auth, _ := lastRequest()
+		Expect(auth).To(Equal("Platform " + expectedCredential))
 	})
 
 	It("should keep project name as is when multi-tenant mode is disabled", func() {

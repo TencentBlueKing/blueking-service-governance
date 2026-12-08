@@ -196,12 +196,13 @@ tenant:
   enableMultiTenantMode: false
 # 可选平台集成与功能特性开关
 featureIntegrations:
-  enableBkLoginUserinfoAuth: false   # bk_token 走 bk-login 网关 userinfo
-  enableBkUserTenantVerify: false    # 用 bk-user 校验用户所属租户/状态
-  enableIndependentBkRepo: false     # 制品库独立部署，不接入权限中心
-  # 测试配置显式关闭：创建空间时 BCS 复用蓝盾项目，不单独创建 BCS 项目。
-  enableIndependentBCSProject: false
-  disableBSCP: false                 # 关闭 BSCP 对接
+  disableBkLoginUserinfoAuth: true   # bk_token 直连 loginURL 校验，不走 bk-login 网关 userinfo
+  disableBkUserTenantVerify: true    # 不用 bk-user 校验用户所属租户/状态
+  disableIndependentBkRepo: true     # 制品库接入权限中心
+  # 测试配置显式开启：创建空间时 BCS 复用蓝盾项目，不单独创建 BCS 项目。
+  disableIndependentBCSProject: true
+  enableBSCP: true                   # 启用 BSCP 对接
+  enableKubeInsight: true            # 启用 KubeInsight 对接
 # ------------------------------ 开发环境专用 ------------------------------
 # 重要：测试环境下不启用真实的外部依赖组件，使用 Stub 组件代替
 development:

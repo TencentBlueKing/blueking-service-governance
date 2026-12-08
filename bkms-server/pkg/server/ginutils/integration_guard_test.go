@@ -42,6 +42,7 @@ var _ = Describe("RequireBSCP", func() {
 		gin.SetMode(gin.TestMode)
 		originalCfg = config.G
 		config.G = &config.Config{}
+		config.G.FeatureIntegrations.EnableBSCP = true
 
 		router = gin.New()
 		router.Use(bkerrs.ErrorHandler())
@@ -54,7 +55,7 @@ var _ = Describe("RequireBSCP", func() {
 		config.G = originalCfg
 	})
 
-	It("should pass through when bscp is not disabled", func() {
+	It("should pass through when bscp is enabled", func() {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/bscp", nil))
 
@@ -63,7 +64,7 @@ var _ = Describe("RequireBSCP", func() {
 	})
 
 	It("should reject with BSCP_DISABLED when bscp is disabled", func() {
-		config.G.FeatureIntegrations.DisableBSCP = true
+		config.G.FeatureIntegrations.EnableBSCP = false
 
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/bscp", nil))
@@ -89,6 +90,7 @@ var _ = Describe("RequireKubeInsight", func() {
 		gin.SetMode(gin.TestMode)
 		originalCfg = config.G
 		config.G = &config.Config{}
+		config.G.FeatureIntegrations.EnableKubeInsight = true
 
 		router = gin.New()
 		router.Use(bkerrs.ErrorHandler())
@@ -101,7 +103,7 @@ var _ = Describe("RequireKubeInsight", func() {
 		config.G = originalCfg
 	})
 
-	It("should pass through when kube-insight is not disabled", func() {
+	It("should pass through when kube-insight is enabled", func() {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/kube-insight", nil))
 
@@ -110,7 +112,7 @@ var _ = Describe("RequireKubeInsight", func() {
 	})
 
 	It("should reject with KUBE_INSIGHT_DISABLED when kube-insight is disabled", func() {
-		config.G.FeatureIntegrations.DisableKubeInsight = true
+		config.G.FeatureIntegrations.EnableKubeInsight = false
 
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/kube-insight", nil))
