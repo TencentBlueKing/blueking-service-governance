@@ -1588,8 +1588,8 @@ msgid "template content is required"
 msgstr "模板内容不能为空"
 
 #: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
-msgid "template name %s is reserved for the builtin template"
-msgstr "模板名称 %s 为内置模板保留，请换一个名称"
+msgid "template name is reserved for the builtin template"
+msgstr "该模板名称为平台内置模板保留，请换一个名称"
 
 #: pkg/workload/appmodelcore/frameworkcfgtmpl/handler/handler.go
 msgid "template name cannot exceed %d characters"
@@ -1978,3 +1978,19 @@ msgstr "失败"
 #: pkg/platmgt/admin/role.go
 msgid "Platform Administrator"
 msgstr "平台管理员"
+
+#: pkg/workload/appmodelcore/frameworkcfgtmpl/builtin.go
+msgid "Platform Default"
+msgstr "平台默认"
+
+#: pkg/observability/bkmonitor/alert/strategy/default_templates.go
+msgid "Abnormal container restarts"
+msgstr "容器异常重启"
+
+#: pkg/observability/bkmonitor/alert/strategy/default_templates.go
+msgid "High CPU usage"
+msgstr "CPU 使用率过高"
+
+#: pkg/observability/bkmonitor/alert/strategy/default_templates.go
+msgid "High memory usage"
+msgstr "内存使用率过高"

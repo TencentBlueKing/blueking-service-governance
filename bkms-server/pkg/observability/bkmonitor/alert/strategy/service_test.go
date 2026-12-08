@@ -232,6 +232,42 @@ var _ = Describe("AlertStrategyService", func() {
 			_, err = svc.Create(ctx, secondReq)
 			Expect(err).To(HaveOccurred())
 		})
+
+		It("should reject translated default displayName when default strategy exists", func() {
+			Expect(svc.InitDefaultAlertStrategiesForApp(
+				ctx, "test-ws", "app-a", "app-a", "test-user", nil,
+			)).To(Succeed())
+
+			req := newCreateReq()
+			req.AppID = "app-a"
+			req.AppName = "app-a"
+			req.StrategyCode = "cpu_limit_usage_high"
+			req.DisplayName = "High CPU usage"
+
+			_, err := svc.Create(ctx, req)
+			Expect(err).To(MatchError(ErrDisplayNameAlreadyExists))
+		})
+
+		It("should store english name as-is when default strategy is absent and still block zh duplicate", func() {
+			req := newCreateReq()
+			req.AppID = "app-a"
+			req.AppName = "app-a"
+			req.StrategyCode = "cpu_limit_usage_high"
+			req.DisplayName = "High CPU usage"
+
+			created, err := svc.Create(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(created.DisplayName).To(Equal("High CPU usage"))
+
+			zhReq := newCreateReq()
+			zhReq.AppID = "app-a"
+			zhReq.AppName = "app-a"
+			zhReq.StrategyCode = "cpu_request_usage_high"
+			zhReq.DisplayName = "CPU 使用率过高"
+
+			_, err = svc.Create(ctx, zhReq)
+			Expect(err).To(MatchError(ErrDisplayNameAlreadyExists))
+		})
 	})
 
 	Describe("CreateAndSync", func() {
@@ -521,7 +557,9 @@ var _ = Describe("AlertStrategyService", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(rules).To(HaveLen(len(defaultTemplates)))
 
+			names := make([]string, 0, len(rules))
 			for _, r := range rules {
+				names = append(names, r.DisplayName)
 				Expect(r.AppID).To(Equal("app-1"))
 				Expect(r.AppName).To(Equal("demo-app"))
 				Expect(r.Enabled).To(BeTrue())
@@ -532,6 +570,7 @@ var _ = Describe("AlertStrategyService", func() {
 				Expect(r.Creator).To(Equal("test-user"))
 				Expect(r.RemoteRefs).To(BeEmpty())
 			}
+			Expect(names).To(ConsistOf("CPU 使用率过高", "内存使用率过高", "容器异常重启"))
 		})
 	})
 
@@ -693,6 +732,60 @@ var _ = Describe("AlertStrategyService", func() {
 			stored, getErr := strategies.GetByID(ctx, rule.ID)
 			Expect(getErr).NotTo(HaveOccurred())
 			Expect(stored.DisplayName).To(Equal("Before Update"))
+		})
+
+		It("should keep stored default name when updating default strategy with translated name", func() {
+			ws := &workspace.Workspace{ID: "test-ws"}
+			ws.BkSystems.BkMonitorProjectID = "-100"
+
+			req := newCreateReq()
+			req.StrategyCode = "cpu_limit_usage_high"
+			req.DisplayName = "CPU 使用率过高"
+			req.Enabled = false
+			rule, err := svc.Create(ctx, req)
+			Expect(err).NotTo(HaveOccurred())
+
+			enName := "High CPU usage"
+			newSeverity := AlertSeverityFatal
+			changed, err := svc.UpdateAndSync(ctx, ws, rule.ID, &UpdateReq{
+				DisplayName: &enName,
+				Severity:    &newSeverity,
+				Operator:    "tester",
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(changed).To(BeTrue())
+
+			stored, getErr := strategies.GetByID(ctx, rule.ID)
+			Expect(getErr).NotTo(HaveOccurred())
+			Expect(stored.DisplayName).To(Equal("CPU 使用率过高"))
+			Expect(stored.Severity).To(Equal(AlertSeverityFatal))
+		})
+
+		It("should reject renaming custom strategy to translated name of existing default strategy", func() {
+			ws := &workspace.Workspace{ID: "test-ws"}
+			ws.BkSystems.BkMonitorProjectID = "-100"
+
+			defaultReq := newCreateReq()
+			defaultReq.StrategyCode = "cpu_limit_usage_high"
+			defaultReq.DisplayName = "CPU 使用率过高"
+			defaultReq.Enabled = false
+			_, err := svc.Create(ctx, defaultReq)
+			Expect(err).NotTo(HaveOccurred())
+
+			customReq := newCreateReq()
+			customReq.StrategyCode = "cpu_request_usage_high"
+			customReq.DisplayName = "Custom Alert"
+			customReq.Enabled = false
+			customRule, err := svc.Create(ctx, customReq)
+			Expect(err).NotTo(HaveOccurred())
+
+			enName := "High CPU usage"
+			changed, err := svc.UpdateAndSync(ctx, ws, customRule.ID, &UpdateReq{
+				DisplayName: &enName,
+				Operator:    "tester",
+			})
+			Expect(err).To(MatchError(ErrDisplayNameAlreadyExists))
+			Expect(changed).To(BeFalse())
 		})
 	})
 

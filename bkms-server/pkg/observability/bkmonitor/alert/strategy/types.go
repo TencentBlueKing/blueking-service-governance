@@ -28,6 +28,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor/alert"
@@ -287,8 +288,10 @@ func applyIfPresentSlice[T any](src []T, dst *[]T) {
 type DefaultTemplate struct {
 	// StrategyCode 模板标识，用于绑定默认模板与 PromQL 生成逻辑。
 	StrategyCode string
-	// DisplayName 模板默认展示名称。
+	// DisplayName 模板默认名称，原样入库；存量应用的默认策略按它识别是否改过名，不能随意修改。
 	DisplayName string
+	// DisplayNameMsg 默认名称的英文原文，展示时按请求语言翻译；它在 zh-cn.po 中的中文翻译应与 DisplayName 相同。
+	DisplayNameMsg i18n.Msg
 	// MonitorMetric 模板默认使用的监控指标。
 	MonitorMetric string
 	// Severity 模板默认告警级别。

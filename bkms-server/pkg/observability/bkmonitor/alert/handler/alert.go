@@ -70,7 +70,7 @@ func (h *Handler) ListAlertStrategies(c *gin.Context) {
 	}
 
 	results := lo.Map(rules, func(r alertstrategy.AlertStrategy, _ int) *serializer.AlertStrategyOutput {
-		return new(serializer.AlertStrategyOutput).FromModel(r)
+		return new(serializer.AlertStrategyOutput).FromModel(ctx, r)
 	})
 	ginutils.OK(c, &serializer.ListAlertStrategiesResp{Data: &serializer.ListAlertStrategiesOutput{
 		Count:   int64(len(results)),
@@ -122,7 +122,7 @@ func (h *Handler) GetAlertStrategy(c *gin.Context) {
 		return
 	}
 
-	ginutils.OK(c, &serializer.GetAlertStrategyResp{Data: new(serializer.AlertStrategyOutput).FromModel(*rule)})
+	ginutils.OK(c, &serializer.GetAlertStrategyResp{Data: new(serializer.AlertStrategyOutput).FromModel(ctx, *rule)})
 }
 
 // CreateAlertStrategy 创建告警策略
@@ -188,7 +188,9 @@ func (h *Handler) CreateAlertStrategy(c *gin.Context) {
 		audit.WithDataAfter(body), audit.WithWorkspaceID(app.WorkspaceID), audit.WithAppID(app.ID),
 	)
 
-	ginutils.OK(c, &serializer.CreateAlertStrategyResp{Data: new(serializer.AlertStrategyOutput).FromModel(*rule)})
+	ginutils.OK(c, &serializer.CreateAlertStrategyResp{
+		Data: new(serializer.AlertStrategyOutput).FromModel(ctx, *rule),
+	})
 }
 
 // UpdateAlertStrategy 更新告警策略

@@ -20,8 +20,10 @@
 package serializer
 
 import (
+	"context"
 	"time"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg/serializer" // register app_config_file_name
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators" // register global validators
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/frameworkcfgtmpl"
@@ -55,7 +57,7 @@ type CreateTemplateInput struct {
 	Framework string `json:"framework" binding:"required"`
 	// 语言：go、cpp
 	Language string `json:"language" binding:"required"`
-	// 模板名称，同一框架、同一语言下不能重复，不能为「平台默认」
+	// 模板名称，同一框架、同一语言下不能重复，不能与任一语言下的平台内置模板名称相同
 	Name string `json:"name" binding:"required"`
 	// 框架配置文件名，规则与应用配置文件名一致
 	FileName string `json:"fileName" binding:"required,min=1,max=64,app_config_file_name"`
@@ -82,7 +84,7 @@ func (input *CreateTemplateInput) ToParams(operator string) frameworkcfgtmpl.Cre
 
 // UpdateTemplateInput is the body for updating a template. Framework and language are immutable.
 type UpdateTemplateInput struct {
-	// 模板名称，同一框架、同一语言下不能重复，不能为「平台默认」
+	// 模板名称，同一框架、同一语言下不能重复，不能与任一语言下的平台内置模板名称相同
 	Name string `json:"name" binding:"required"`
 	// 框架配置文件名，规则与应用配置文件名一致
 	FileName string `json:"fileName" binding:"required,min=1,max=64,app_config_file_name"`
@@ -133,13 +135,21 @@ type TemplateOutputObj struct {
 	UpdatedAt *time.Time `json:"updatedAt"`
 }
 
+// TemplateDisplayName 返回模板的展示名称：内置模板按 ctx 语言翻译，自定义模板原样返回
+func TemplateDisplayName(ctx context.Context, view *frameworkcfgtmpl.View) string {
+	if view.Builtin {
+		return i18n.T(ctx, view.Name)
+	}
+	return view.Name
+}
+
 // FromView fills the output from a template view.
-func (output *TemplateOutputObj) FromView(view *frameworkcfgtmpl.View) *TemplateOutputObj {
+func (output *TemplateOutputObj) FromView(ctx context.Context, view *frameworkcfgtmpl.View) *TemplateOutputObj {
 	*output = TemplateOutputObj{
 		ID:        view.ID,
 		Framework: view.Framework,
 		Language:  view.Language,
-		Name:      view.Name,
+		Name:      TemplateDisplayName(ctx, view),
 		FileName:  view.FileName,
 		Content:   view.Content,
 		Builtin:   view.Builtin,

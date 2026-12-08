@@ -133,6 +133,11 @@ func (s *Service) UpdateAndSync(
 	if err = s.withLockedStrategy(ctx, id, "get alert strategy before update", func(current *AlertStrategy) error {
 		next := cloneStrategy(current)
 		req.ApplyTo(next)
+		if req.DisplayName != nil {
+			normalized := normalizeUpdateDisplayName(current.DisplayName, next.DisplayName)
+			next.DisplayName = normalized
+			updateData["displayName"] = normalized
+		}
 		if next.DisplayName != current.DisplayName {
 			if uniqueErr := s.ensureDisplayNameUnique(
 				ctx,
@@ -302,7 +307,8 @@ func (s *Service) ensureDisplayNameUnique(
 	workspaceID, appID, displayName string,
 	excludeID *bson.ObjectID,
 ) error {
-	exists, err := s.strategies.Exists(ctx, ByDisplayName(workspaceID, appID, displayName, excludeID))
+	candidates := displayNameConflictCandidates(displayName)
+	exists, err := s.strategies.Exists(ctx, byDisplayNames(workspaceID, appID, candidates, excludeID))
 	if err != nil {
 		return errors.Wrap(err, "check alert strategy displayName uniqueness")
 	}

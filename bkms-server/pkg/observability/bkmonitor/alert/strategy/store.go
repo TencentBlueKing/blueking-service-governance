@@ -85,7 +85,16 @@ func ByApp(workspaceID, appID string) store.Opt {
 
 // ByDisplayName 匹配同一工作空间、同一应用下指定展示名称的策略；excludeID 非空时排除该策略自身
 func ByDisplayName(workspaceID, appID, displayName string, excludeID *bson.ObjectID) store.Opt {
-	opts := []store.Opt{ByApp(workspaceID, appID), store.Where("displayName", displayName)}
+	return byDisplayNames(workspaceID, appID, []string{displayName}, excludeID)
+}
+
+// byDisplayNames 匹配同一工作空间、同一应用下名称命中任一候选值的策略；excludeID 非空时排除该策略自身
+func byDisplayNames(workspaceID, appID string, displayNames []string, excludeID *bson.ObjectID) store.Opt {
+	nameCond := store.Where("displayName", bson.M{"$in": displayNames})
+	if len(displayNames) == 1 {
+		nameCond = store.Where("displayName", displayNames[0])
+	}
+	opts := []store.Opt{ByApp(workspaceID, appID), nameCond}
 	if excludeID != nil && !excludeID.IsZero() {
 		opts = append(opts, store.Where("_id", bson.M{"$ne": *excludeID}))
 	}
