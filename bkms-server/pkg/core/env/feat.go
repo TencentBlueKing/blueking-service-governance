@@ -90,12 +90,12 @@ type FeatureEnvVarStore interface {
 	CopyEnvVars(ctx context.Context, source, target model.Environment) error
 }
 
-// FeatureEnvAppSpecInitializer 负责按工作空间级 AppSpec 规则为新建的特性环境
-// 生成初始环境级 AppSpec。抽象为接口是因为核心环境域不能依赖 workload 层的
-// appdefaults 规则包（appdefaults 反向依赖 env 的类型校验，直接引用会成 import cycle）。
+// FeatureEnvAppSpecInitializer 按工作空间级 AppSpec 规则为新建的特性环境生成
+// 初始环境级 AppSpec（仅规则命中的 section，无命中则不写入）。
+// 抽象为接口以保持环境域不反向依赖 workload 层的规则包（直接引用会成 import cycle）。
 type FeatureEnvAppSpecInitializer interface {
-	// Initialize 按规则（匹配 env.Type）写入特性环境的初始环境级 AppSpec，
-	// 仅包含规则命中的 section；无规则命中时不写入任何数据。
+	// Initialize 按 env.Type 匹配工作空间规则，写入特性环境的初始环境级 AppSpec。
+	// app 用于解析开发模式的能力声明（工作路径等）；失败时由调用方回滚已创建的环境。
 	Initialize(ctx context.Context, app *bkmsapp.Application, env *model.Environment) error
 }
 
