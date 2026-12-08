@@ -110,14 +110,14 @@ type BkIAMSystemIDsConfig struct {
 	BkCC string
 }
 
-// PlatformAccountConfig 平台级虚拟账号配置，未启用时使用请求用户本人调用外部系统；
-// 启用前须先用开启了虚拟账号的配置执行 grant_platform_account 命令为存量空间补发权限
+// PlatformAccountConfig 平台级账号配置，启用时统一使用该账号身份调用外部系统，未启用时则直接使用请求用户身份（可配置为虚拟账号）；
+// 启用前须先用开启了该账号的配置执行 grant_platform_account 命令为存量空间补发权限
 type PlatformAccountConfig struct {
-	// Enabled 是否启用虚拟账号
+	// Enabled 是否启用平台账号
 	Enabled bool
-	// Username 虚拟账号的用户名
+	// Username 平台账号的用户名
 	Username string `validate:"required_if=Enabled true"`
-	// AccessToken 虚拟账号的 access_token，属于敏感信息
+	// AccessToken 平台账号的 access_token，属于敏感信息
 	AccessToken string `validate:"required_if=Enabled true"`
 }
 
