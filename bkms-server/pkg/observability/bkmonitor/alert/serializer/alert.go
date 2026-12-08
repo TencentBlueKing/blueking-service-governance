@@ -19,11 +19,13 @@
 package serializer
 
 import (
+	"context"
 	"time"
 
 	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	alertstrategy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor/alert/strategy"
 )
 
@@ -230,8 +232,20 @@ type AlertStrategyOutput struct {
 	UpdatedAt          time.Time               `json:"updatedAt"`
 }
 
+// StrategyDisplayName 返回告警策略按 ctx 语言的展示名称：
+// 若 name 等于某条预置默认策略的存储名称（即未改名），按 ctx 语言翻译；其余原样返回。
+func StrategyDisplayName(ctx context.Context, name string) string {
+	if msg, ok := alertstrategy.DefaultDisplayNameMsg(name); ok {
+		return i18n.T(ctx, msg)
+	}
+	return name
+}
+
 // FromModel 从领域模型转换为输出
-func (o *AlertStrategyOutput) FromModel(strategy alertstrategy.AlertStrategy) *AlertStrategyOutput {
+func (o *AlertStrategyOutput) FromModel(
+	ctx context.Context,
+	strategy alertstrategy.AlertStrategy,
+) *AlertStrategyOutput {
 	envIDs := make([]string, 0, len(strategy.EffectiveScope.EnvIDs))
 	for _, id := range strategy.EffectiveScope.EnvIDs {
 		envIDs = append(envIDs, id.Hex())
@@ -254,7 +268,7 @@ func (o *AlertStrategyOutput) FromModel(strategy alertstrategy.AlertStrategy) *A
 		AppID:         strategy.AppID,
 		AppName:       strategy.AppName,
 		StrategyCode:  strategy.StrategyCode,
-		DisplayName:   strategy.DisplayName,
+		DisplayName:   StrategyDisplayName(ctx, strategy.DisplayName),
 		MonitorMetric: strategy.MonitorMetric,
 		Severity:      int(strategy.Severity),
 		Threshold: ThresholdConfigInput{

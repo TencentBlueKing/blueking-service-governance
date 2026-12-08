@@ -85,7 +85,7 @@ func (h *Handler) ListTemplates(c *gin.Context) {
 		return
 	}
 	data := lo.Map(views, func(view *frameworkcfgtmpl.View, _ int) *serializer.TemplateOutputObj {
-		return new(serializer.TemplateOutputObj).FromView(view)
+		return new(serializer.TemplateOutputObj).FromView(ctx, view)
 	})
 	ginutils.OK(c, serializer.ListTemplatesOutput{Data: data})
 }
@@ -121,7 +121,7 @@ func (h *Handler) GetTemplate(c *gin.Context) {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "get framework template"), templateRules)
 		return
 	}
-	ginutils.OK(c, serializer.TemplateOutput{Data: new(serializer.TemplateOutputObj).FromView(view)})
+	ginutils.OK(c, serializer.TemplateOutput{Data: new(serializer.TemplateOutputObj).FromView(ctx, view)})
 }
 
 // CreateTemplate creates a workspace framework config template.
@@ -159,7 +159,7 @@ func (h *Handler) CreateTemplate(c *gin.Context) {
 		return
 	}
 	recordAudit(ctx, workspace.ID, audit.OperationTypeCreate, created.ID, nil, created)
-	ginutils.OK(c, serializer.TemplateOutput{Data: new(serializer.TemplateOutputObj).FromView(created)})
+	ginutils.OK(c, serializer.TemplateOutput{Data: new(serializer.TemplateOutputObj).FromView(ctx, created)})
 }
 
 // UpdateTemplate updates a workspace framework config template.
@@ -201,7 +201,7 @@ func (h *Handler) UpdateTemplate(c *gin.Context) {
 		return
 	}
 	recordAudit(ctx, workspace.ID, audit.OperationTypeUpdate, after.ID, before, after)
-	ginutils.OK(c, serializer.TemplateOutput{Data: new(serializer.TemplateOutputObj).FromView(after)})
+	ginutils.OK(c, serializer.TemplateOutput{Data: new(serializer.TemplateOutputObj).FromView(ctx, after)})
 }
 
 // DeleteTemplate deletes a workspace framework config template.
@@ -284,7 +284,7 @@ func (h *Handler) SetDefaultTemplate(c *gin.Context) {
 			withoutContent(after),
 		)
 	}
-	ginutils.OK(c, serializer.TemplateOutput{Data: new(serializer.TemplateOutputObj).FromView(after)})
+	ginutils.OK(c, serializer.TemplateOutput{Data: new(serializer.TemplateOutputObj).FromView(ctx, after)})
 }
 
 func withoutContent(view *frameworkcfgtmpl.View) *frameworkcfgtmpl.View {
@@ -306,7 +306,7 @@ var templateRules = bkerrs.Rules(
 	bkerrs.WhenIs(frameworkcfgtmpl.ErrNameTooLong, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("template name cannot exceed %d characters"), frameworkcfgtmpl.MaxNameLength),
 	bkerrs.WhenIs(frameworkcfgtmpl.ErrNameReserved, bkerrs.ErrCodeInvalidRequest,
-		i18n.Msg("template name %s is reserved for the builtin template"), frameworkcfgtmpl.BuiltinName),
+		i18n.Msg("template name is reserved for the builtin template")),
 	bkerrs.WhenIs(frameworkcfgtmpl.ErrContentRequired, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("template content is required")),
 	bkerrs.WhenIs(frameworkcfgtmpl.ErrContentNotYAML, bkerrs.ErrCodeInvalidRequest,
@@ -327,11 +327,13 @@ func recordAudit(
 	before, after *frameworkcfgtmpl.View,
 ) {
 	options := []audit.Option{audit.WithWorkspaceID(workspaceID)}
+	// 审计数据保存内置模板名称的原文，不随操作人的语言变化
+	auditCtx := i18n.WithLang(ctx, i18n.SourceLang)
 	if before != nil {
-		options = append(options, audit.WithDataBefore(new(serializer.TemplateOutputObj).FromView(before)))
+		options = append(options, audit.WithDataBefore(new(serializer.TemplateOutputObj).FromView(auditCtx, before)))
 	}
 	if after != nil {
-		options = append(options, audit.WithDataAfter(new(serializer.TemplateOutputObj).FromView(after)))
+		options = append(options, audit.WithDataAfter(new(serializer.TemplateOutputObj).FromView(ctx, after)))
 	}
 	go audit.AddOperationRecordAsync(
 		context.WithoutCancel(ctx),

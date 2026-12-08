@@ -77,8 +77,6 @@ var _ = Describe("Template validation", func() {
 			appcfg.FileFormatYAML,
 			ErrNameTooLong,
 		),
-		Entry("reserved name", Definition{Name: BuiltinName, FileName: "a.yaml", Content: "a: 1"},
-			appcfg.FileFormatYAML, ErrNameReserved),
 		Entry("blank content", Definition{Name: "t", FileName: "a.yaml", Content: "\n "},
 			appcfg.FileFormatYAML, ErrContentRequired),
 		Entry("invalid yaml", Definition{Name: "t", FileName: "a.yaml", Content: "a: [1"},

@@ -19,20 +19,39 @@
 package serializer
 
 import (
+	"context"
 	"reflect"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkmonitor"
 	alertstrategy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor/alert/strategy"
 )
 
 var _ = Describe("Alert serializer", func() {
+	zhCtx := i18n.WithLang(context.Background(), i18n.LangZH)
+	enCtx := i18n.WithLang(context.Background(), i18n.LangEN)
+
+	Describe("StrategyDisplayName", func() {
+		It("translates default stored strategy names by ctx language and leaves other names untouched", func() {
+			for _, name := range []string{"CPU 使用率过高", "内存使用率过高", "容器异常重启"} {
+				Expect(StrategyDisplayName(zhCtx, name)).To(Equal(name))
+			}
+			Expect(StrategyDisplayName(enCtx, "CPU 使用率过高")).To(Equal("High CPU usage"))
+			Expect(StrategyDisplayName(enCtx, "内存使用率过高")).To(Equal("High memory usage"))
+			Expect(StrategyDisplayName(enCtx, "容器异常重启")).To(Equal("Abnormal container restarts"))
+
+			Expect(StrategyDisplayName(enCtx, "自定义告警")).To(Equal("自定义告警"))
+			Expect(StrategyDisplayName(zhCtx, "High CPU usage")).To(Equal("High CPU usage"))
+		})
+	})
+
 	Describe("NewAlertEventOutput", func() {
 		It("uses local alert display name and keeps assignees", func() {
-			output := NewAlertEventOutput(bkmapi.AlertEvent{
+			output := NewAlertEventOutput(zhCtx, bkmapi.AlertEvent{
 				ID:         "alert-1",
 				AlertName:  "CPU 使用率过高【demo-app】",
 				Status:     "ABNORMAL",
@@ -48,6 +67,13 @@ var _ = Describe("Alert serializer", func() {
 			Expect(output.AlertID).To(Equal("alert-1"))
 			Expect(output.AlertDisplayName).To(Equal("CPU 使用率过高"))
 			Expect(output.Assignee).To(Equal([]string{"alice", "bob"}))
+
+			enOutput := NewAlertEventOutput(enCtx, bkmapi.AlertEvent{
+				ID:         "alert-1",
+				AlertName:  "CPU 使用率过高【demo-app】",
+				StrategyID: 1001,
+			}, "strategy-1", "CPU 使用率过高")
+			Expect(enOutput.AlertDisplayName).To(Equal("High CPU usage"))
 		})
 
 		It("uses normalized json field names", func() {
@@ -64,14 +90,15 @@ var _ = Describe("Alert serializer", func() {
 	})
 
 	Describe("AlertStrategyOutput", func() {
-		It("keeps app fields from model", func() {
+		It("keeps app fields from model and translates default display name", func() {
 			envID := bson.NewObjectID()
-			output := new(AlertStrategyOutput).FromModel(alertstrategy.AlertStrategy{
+			output := new(AlertStrategyOutput).FromModel(enCtx, alertstrategy.AlertStrategy{
 				ID:           bson.NewObjectID(),
 				WorkspaceID:  "ws-1",
 				AppID:        "app-1",
 				AppName:      "demo-app",
 				StrategyCode: "cpu_limit_usage_high",
+				DisplayName:  "CPU 使用率过高",
 				EffectiveTimeRange: alertstrategy.EffectiveTimeRange{
 					StartTime: "09:00:00",
 					EndTime:   "18:00:00",
@@ -91,6 +118,7 @@ var _ = Describe("Alert serializer", func() {
 
 			Expect(output.AppID).To(Equal("app-1"))
 			Expect(output.AppName).To(Equal("demo-app"))
+			Expect(output.DisplayName).To(Equal("High CPU usage"))
 			Expect(output.EffectiveTimeRange.StartTime).To(Equal("09:00:00"))
 			Expect(output.EffectiveTimeRange.EndTime).To(Equal("18:00:00"))
 			Expect(output.EffectiveScope.EnvIDs).To(Equal([]string{envID.Hex()}))
@@ -307,8 +335,8 @@ var _ = Describe("Alert serializer", func() {
 	})
 
 	Describe("NewGetAlertDetailResp", func() {
-		It("renames top-level id field to alertID and raw alert name to alertDisplayName", func() {
-			resp := NewGetAlertDetailResp(map[string]any{
+		It("renames top-level id field to alertID and translates alertDisplayName", func() {
+			rawDetail := map[string]any{
 				"id":                  "alert-1",
 				"status":              "ABNORMAL",
 				"alert_name":          "CPU 使用率过高【demo-app】",
@@ -320,7 +348,9 @@ var _ = Describe("Alert serializer", func() {
 				"strategy_name":       "CPU 使用率过高【demo-app】",
 				"begin_time":          1710000000,
 				"latest_anomaly_time": 1710000300,
-			}, "CPU 使用率过高")
+			}
+
+			resp := NewGetAlertDetailResp(zhCtx, rawDetail, "CPU 使用率过高")
 
 			Expect(resp.Data["alertID"]).To(Equal("alert-1"))
 			Expect(resp.Data["alertDisplayName"]).To(Equal("CPU 使用率过高"))
@@ -328,10 +358,13 @@ var _ = Describe("Alert serializer", func() {
 			Expect(ok).To(BeFalse())
 			_, ok = resp.Data["alert_name"]
 			Expect(ok).To(BeFalse())
+
+			enResp := NewGetAlertDetailResp(enCtx, rawDetail, "CPU 使用率过高")
+			Expect(enResp.Data["alertDisplayName"]).To(Equal("High CPU usage"))
 		})
 
 		It("keeps existing alertID field unchanged", func() {
-			resp := NewGetAlertDetailResp(map[string]any{
+			resp := NewGetAlertDetailResp(zhCtx, map[string]any{
 				"alertID": "alert-1",
 				"status":  "ABNORMAL",
 			}, "")

@@ -20,8 +20,10 @@
 package serializer
 
 import (
+	"context"
 	"time"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	platmgtadmin "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin"
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators" // register global validators
 )
@@ -87,11 +89,11 @@ type RoleOutput struct {
 	Name string `json:"name"`
 }
 
-// NewRoleOutput builds a role response object from model.
-func NewRoleOutput(roleInfo platmgtadmin.RoleInfo) *RoleOutput {
+// NewRoleOutput builds a role response object from model, with the name translated by ctx language.
+func NewRoleOutput(ctx context.Context, roleInfo platmgtadmin.RoleInfo) *RoleOutput {
 	return &RoleOutput{
 		RoleCode: roleInfo.RoleCode,
-		Name:     roleInfo.Name,
+		Name:     i18n.T(ctx, roleInfo.Name),
 	}
 }
 

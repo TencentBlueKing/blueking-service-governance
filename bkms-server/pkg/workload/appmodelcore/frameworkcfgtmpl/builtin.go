@@ -22,13 +22,15 @@ import (
 	"embed"
 	"strings"
 
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 )
 
-// BuiltinName 平台内置模板的名称，也是自定义模板不能使用的保留名称。
-const BuiltinName = "平台默认"
+// BuiltinName 平台内置模板名称的英文原文，展示时由 serializer 翻译；任一语言下的名称都是自定义模板不能使用的保留名称。
+const BuiltinName = i18n.Msg("Platform Default")
 
 const builtinIDPrefix = "builtin-"
 
@@ -66,6 +68,14 @@ func builtinID(group Group) string {
 
 func isBuiltinID(id string) bool {
 	return strings.HasPrefix(id, builtinIDPrefix)
+}
+
+// checkNotBuiltinName 名称与任一语言下的内置模板名称相同时返回 ErrNameReserved
+func checkNotBuiltinName(name string) error {
+	if lo.Contains(i18n.Translations(BuiltinName), name) {
+		return errors.Wrapf(ErrNameReserved, "name %q", name)
+	}
+	return nil
 }
 
 // lookupBuiltin 按 ID 查找内置模板，返回副本。

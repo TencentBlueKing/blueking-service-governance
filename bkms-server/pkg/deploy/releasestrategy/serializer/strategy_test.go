@@ -19,6 +19,7 @@
 package serializer_test
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"time"
@@ -30,6 +31,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy/serializer"
 )
@@ -117,11 +119,41 @@ var _ = Describe("ReleaseStrategyInput", func() {
 	})
 })
 
+var _ = Describe("Builtin strategy names", func() {
+	en := i18n.WithLang(context.Background(), i18n.LangEN)
+	zh := i18n.WithLang(context.Background(), i18n.LangZH)
+
+	It("translates every builtin strategy name", func() {
+		for _, s := range releasestrategy.BuiltinStrategies() {
+			Expect(serializer.StrategyDisplayName(en, s.ID.Hex(), "")).To(Equal(s.Name))
+			Expect(serializer.StrategyDisplayName(zh, s.ID.Hex(), "")).NotTo(Equal(s.Name))
+		}
+	})
+
+	It("translates by ID and leaves other names untouched", func() {
+		id := releasestrategy.BuiltinStrategyIDThreeBatch.Hex()
+		Expect(serializer.StrategyDisplayName(zh, id, "anything")).To(Equal("分三批灰度(1个,50%,全量)"))
+		Expect(serializer.StrategyDisplayName(zh, bson.NewObjectID().Hex(), "careful")).To(Equal("careful"))
+		Expect(serializer.StrategyDisplayName(zh, "", "")).To(BeEmpty())
+	})
+})
+
 var _ = Describe("ReleaseStrategyOutputObj", func() {
+	It("translates builtin strategy names by ctx language", func() {
+		builtin := releasestrategy.BuiltinStrategies()[0]
+		builtin.WorkspaceID = "demo-space"
+		output := new(serializer.ReleaseStrategyOutputObj).FromModel(
+			i18n.WithLang(context.Background(), i18n.LangZH),
+			builtin,
+		)
+
+		Expect(output.Name).To(Equal("分三批灰度(1个,50%,全量)"))
+	})
+
 	It("marks builtin strategies and leaves their audit fields empty", func() {
 		builtin := releasestrategy.BuiltinStrategies()[0]
 		builtin.WorkspaceID = "demo-space"
-		output := new(serializer.ReleaseStrategyOutputObj).FromModel(builtin)
+		output := new(serializer.ReleaseStrategyOutputObj).FromModel(context.Background(), builtin)
 
 		Expect(output.ID).To(Equal(builtin.ID.Hex()))
 		Expect(output.IsBuiltin).To(BeTrue())
@@ -140,19 +172,23 @@ var _ = Describe("ReleaseStrategyOutputObj", func() {
 
 	It("keeps ownership and audit fields of custom strategies", func() {
 		createdAt := time.Date(2026, 10, 22, 2, 0, 0, 0, time.UTC)
-		output := new(serializer.ReleaseStrategyOutputObj).FromModel(releasestrategy.ReleaseStrategy{
-			ID:          bson.NewObjectID(),
-			WorkspaceID: "demo-space",
-			Name:        "careful",
-			Batches:     []releasestrategy.Batch{{Target: "1", PauseMode: releasestrategy.PauseModeNone}},
-			Creator:     "admin",
-			CreatedAt:   createdAt,
-			Updater:     "operator",
-			UpdatedAt:   createdAt.Add(time.Hour),
-		})
+		output := new(serializer.ReleaseStrategyOutputObj).FromModel(
+			i18n.WithLang(context.Background(), i18n.LangZH),
+			releasestrategy.ReleaseStrategy{
+				ID:          bson.NewObjectID(),
+				WorkspaceID: "demo-space",
+				Name:        "careful",
+				Batches:     []releasestrategy.Batch{{Target: "1", PauseMode: releasestrategy.PauseModeNone}},
+				Creator:     "admin",
+				CreatedAt:   createdAt,
+				Updater:     "operator",
+				UpdatedAt:   createdAt.Add(time.Hour),
+			},
+		)
 
 		Expect(output.IsBuiltin).To(BeFalse())
 		Expect(output.WorkspaceID).To(Equal("demo-space"))
+		Expect(output.Name).To(Equal("careful"))
 		Expect(output.Creator).To(Equal("admin"))
 		Expect(output.Updater).To(Equal("operator"))
 		Expect(output.CreatedAt).To(PointTo(Equal(createdAt)))

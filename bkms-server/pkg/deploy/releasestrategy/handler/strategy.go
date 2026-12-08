@@ -82,7 +82,7 @@ func (h *Handler) ListReleaseStrategies(c *gin.Context) {
 	}
 	data := make([]*serializer.ReleaseStrategyOutputObj, 0, len(strategies))
 	for _, s := range strategies {
-		data = append(data, new(serializer.ReleaseStrategyOutputObj).FromModel(s))
+		data = append(data, new(serializer.ReleaseStrategyOutputObj).FromModel(ctx, s))
 	}
 	ginutils.OK(c, serializer.ListReleaseStrategiesOutput{Data: data})
 }
@@ -122,7 +122,7 @@ func (h *Handler) GetReleaseStrategy(c *gin.Context) {
 		return
 	}
 	ginutils.OK(c, serializer.ReleaseStrategyOutput{
-		Data: new(serializer.ReleaseStrategyOutputObj).FromModel(*strategy),
+		Data: new(serializer.ReleaseStrategyOutputObj).FromModel(ctx, *strategy),
 	})
 }
 
@@ -166,7 +166,7 @@ func (h *Handler) CreateReleaseStrategy(c *gin.Context) {
 	}
 	recordAudit(ctx, workspace.ID, audit.OperationTypeCreate, nil, created)
 	ginutils.OK(c, serializer.ReleaseStrategyOutput{
-		Data: new(serializer.ReleaseStrategyOutputObj).FromModel(*created),
+		Data: new(serializer.ReleaseStrategyOutputObj).FromModel(ctx, *created),
 	})
 }
 
@@ -209,6 +209,14 @@ func (h *Handler) UpdateReleaseStrategy(c *gin.Context) {
 		return
 	}
 	updated := input.ToModel(workspace.ID)
+	// 只在改名时检查：内置策略新增语言后，已有的同名自定义策略不改名仍可保存；
+	// 内置策略本身交给 UpdateStrategy 返回只读错误
+	if updated.Name != before.Name && !before.IsBuiltin() {
+		if err = releasestrategy.CheckNotBuiltinName(updated.Name); err != nil {
+			bkerrs.AbortWithErr(c, errors.Wrap(err, "update release strategy"), batchreleaseapierrs.Rules)
+			return
+		}
+	}
 	updated.ID = before.ID
 	updated.Creator, updated.CreatedAt = before.Creator, before.CreatedAt
 	updated.Updater = auth.MustGetUser(ctx).ID
@@ -218,7 +226,7 @@ func (h *Handler) UpdateReleaseStrategy(c *gin.Context) {
 	}
 	recordAudit(ctx, workspace.ID, audit.OperationTypeUpdate, before, updated)
 	ginutils.OK(c, serializer.ReleaseStrategyOutput{
-		Data: new(serializer.ReleaseStrategyOutputObj).FromModel(*updated),
+		Data: new(serializer.ReleaseStrategyOutputObj).FromModel(ctx, *updated),
 	})
 }
 

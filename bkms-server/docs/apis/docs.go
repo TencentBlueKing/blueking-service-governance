@@ -29674,7 +29674,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
-                    "description": "模板名称，同一框架、同一语言下不能重复，不能为「平台默认」",
+                    "description": "模板名称，同一框架、同一语言下不能重复，不能与任一语言下的平台内置模板名称相同",
                     "type": "string"
                 }
             }
@@ -39285,7 +39285,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "name": {
-                    "description": "模板名称，同一框架、同一语言下不能重复，不能为「平台默认」",
+                    "description": "模板名称，同一框架、同一语言下不能重复，不能与任一语言下的平台内置模板名称相同",
                     "type": "string"
                 }
             }

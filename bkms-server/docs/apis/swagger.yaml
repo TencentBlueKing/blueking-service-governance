@@ -4606,7 +4606,7 @@ definitions:
         description: 语言：go、cpp
         type: string
       name:
-        description: 模板名称，同一框架、同一语言下不能重复，不能为「平台默认」
+        description: 模板名称，同一框架、同一语言下不能重复，不能与任一语言下的平台内置模板名称相同
         type: string
     required:
     - content
@@ -11226,7 +11226,7 @@ definitions:
         description: 是否设为创建应用时默认使用的模板；不传不修改，取消默认后回落到平台默认模板，TAF 没有平台默认模板
         type: boolean
       name:
-        description: 模板名称，同一框架、同一语言下不能重复，不能为「平台默认」
+        description: 模板名称，同一框架、同一语言下不能重复，不能与任一语言下的平台内置模板名称相同
         type: string
     required:
     - content

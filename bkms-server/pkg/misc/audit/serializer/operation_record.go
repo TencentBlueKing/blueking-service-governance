@@ -20,6 +20,7 @@
 package serializer
 
 import (
+	"context"
 	"fmt"
 	"time"
 
@@ -153,6 +154,7 @@ type OperationRecordOutputObj struct {
 // FromModel fills output fields from an operation record model.
 // env 为记录分组中 envName 对应的环境，可为 nil
 func (o *OperationRecordOutputObj) FromModel(
+	ctx context.Context,
 	record audit.OperationRecord,
 	env *envmodel.Environment,
 ) *OperationRecordOutputObj {
@@ -160,12 +162,12 @@ func (o *OperationRecordOutputObj) FromModel(
 		Username:                 record.Username,
 		AccessType:               string(record.AccessType),
 		OperationType:            string(record.OperationType),
-		OperationTypeDisplayName: record.OperationType.DisplayName(),
+		OperationTypeDisplayName: OperationTypeDisplayName(ctx, record.OperationType),
 		ResourceType:             string(record.ResourceType),
-		ResourceTypeDisplayName:  record.ResourceType.DisplayName(),
+		ResourceTypeDisplayName:  ResourceTypeDisplayName(ctx, record.ResourceType),
 		ResourceID:               record.ResourceID,
 		Attribute:                string(record.Attribute),
-		AttributeDisplayName:     record.Attribute.DisplayName(),
+		AttributeDisplayName:     AttributeDisplayName(ctx, record.Attribute),
 		Result:                   string(record.Result),
 		Data: &OperationDataOutputObj{
 			Before: string(record.Data.Before),

@@ -50,17 +50,17 @@ var _ = Describe("Builtin release strategies", func() {
 		}{
 			{
 				id:      "000000000000000000000003",
-				name:    "分三批灰度(1个,50%,全量)",
+				name:    "Three-batch gray release (1 pod, 50%, full)",
 				batches: []releasestrategy.Batch{permanent("1"), pause30s("50%"), noPause("100%")},
 			},
 			{
 				id:      "000000000000000000000004",
-				name:    "分四批灰度(1个,33%,66%,全量)",
+				name:    "Four-batch gray release (1 pod, 33%, 66%, full)",
 				batches: []releasestrategy.Batch{permanent("1"), pause30s("33%"), pause30s("66%"), noPause("100%")},
 			},
 			{
 				id:   "000000000000000000000005",
-				name: "分五批灰度(1个,25%,50%,75%,全量)",
+				name: "Five-batch gray release (1 pod, 25%, 50%, 75%, full)",
 				batches: []releasestrategy.Batch{
 					permanent("1"), pause30s("25%"), pause30s("50%"), pause30s("75%"), noPause("100%"),
 				},
@@ -72,7 +72,6 @@ var _ = Describe("Builtin release strategies", func() {
 			Expect(builtins[i].Batches).To(Equal(want.batches))
 			Expect(builtins[i].WorkspaceID).To(BeEmpty())
 			Expect(builtins[i].IsBuiltin()).To(BeTrue())
-			Expect(releasestrategy.IsBuiltinName(want.name)).To(BeTrue())
 		}
 	})
 
@@ -82,7 +81,6 @@ var _ = Describe("Builtin release strategies", func() {
 		}
 		Expect(releasestrategy.ReleaseStrategy{ID: bson.NewObjectID()}.IsBuiltin()).To(BeFalse())
 		Expect(releasestrategy.ReleaseStrategy{}.IsBuiltin()).To(BeFalse())
-		Expect(releasestrategy.IsBuiltinName("生产谨慎发布")).To(BeFalse())
 	})
 
 	It("returns copies that callers cannot use to modify the builtins", func() {
@@ -91,7 +89,24 @@ var _ = Describe("Builtin release strategies", func() {
 		builtins[0].Batches[0].Target = "99%"
 
 		again := releasestrategy.BuiltinStrategies()
-		Expect(again[0].Name).To(Equal("分三批灰度(1个,50%,全量)"))
+		Expect(again[0].Name).To(Equal("Three-batch gray release (1 pod, 50%, full)"))
 		Expect(again[0].Batches[0].Target).To(Equal("1"))
+	})
+
+	It("returns the source name by builtin ID", func() {
+		name, ok := releasestrategy.BuiltinStrategyName(releasestrategy.BuiltinStrategyIDFourBatch.Hex())
+		Expect(ok).To(BeTrue())
+		Expect(name).To(Equal("Four-batch gray release (1 pod, 33%, 66%, full)"))
+
+		_, ok = releasestrategy.BuiltinStrategyName(bson.NewObjectID().Hex())
+		Expect(ok).To(BeFalse())
+	})
+
+	It("rejects names used by a builtin strategy in any language", func() {
+		Expect(releasestrategy.CheckNotBuiltinName("Three-batch gray release (1 pod, 50%, full)")).
+			To(MatchError(releasestrategy.ErrStrategyNameConflict))
+		Expect(releasestrategy.CheckNotBuiltinName("分五批灰度(1个,25%,50%,75%,全量)")).
+			To(MatchError(releasestrategy.ErrStrategyNameConflict))
+		Expect(releasestrategy.CheckNotBuiltinName("生产谨慎发布")).To(Succeed())
 	})
 })

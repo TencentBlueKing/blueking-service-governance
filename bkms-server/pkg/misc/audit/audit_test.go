@@ -33,13 +33,8 @@ import (
 
 var _ = Describe("Audit", func() {
 	Describe("Attribute", func() {
-		It("displays port-forward attribute name", func() {
-			Expect(AttributePortForward.DisplayName()).To(Equal("端口转发"))
-		})
-
-		It("displays app config file attribute name", func() {
+		It("keeps the stored value of the app config file attribute", func() {
 			Expect(AttributeAppConfigFile).To(Equal(Attribute("appConfigFile")))
-			Expect(AttributeAppConfigFile.DisplayName()).To(Equal("配置文件"))
 		})
 	})
 
