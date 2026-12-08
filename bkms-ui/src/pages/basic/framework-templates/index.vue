@@ -241,14 +241,31 @@
                     >
                       {{ $t('编辑') }}
                     </Button>
-                    <Button
+                    <PopConfirm
                       v-if="row.source === 'workspace'"
-                      text
-                      theme="primary"
-                      @click="handleDelete(row)"
+                      :confirm-config="{
+                        theme: 'danger',
+                      }"
+                      :confirm-text="$t('删除')"
+                      placement="bottom"
+                      :title="$t('确认删除该模板吗？')"
+                      trigger="click"
+                      @confirm="handleDelete(row)"
                     >
-                      {{ $t('删除') }}
-                    </Button>
+                      <Button
+                        text
+                        theme="primary"
+                        @click.stop
+                      >
+                        {{ $t('删除') }}
+                      </Button>
+                      <template #content>
+                        <div class="flex flex-col mb-[16px]">
+                          <span>{{ $t('模板名称') }}：{{ row.name }}</span>
+                          <span>{{ $t('删除后，将不可恢复，请谨慎操作！') }}</span>
+                        </div>
+                      </template>
+                    </PopConfirm>
                     <Button
                       v-if="!row.isDefault"
                       v-bk-tooltips="$t('创建应用时默认使用该模板')"
@@ -279,10 +296,10 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, h, reactive, ref, watch } from 'vue';
+  import { computed, reactive, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
-  import { Alert, Button, InfoBox, Input, Message, Radio, Tag } from 'bkui-vue';
+  import { Alert, Button, Input, Message, PopConfirm, Radio, Tag } from 'bkui-vue';
   import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { FrameworkConfigTemplatesService } from '~/api/modules/v1';
@@ -447,27 +464,14 @@
     openSlider('create');
   }
 
-  function handleDelete(row: FrameworkTemplate) {
+  async function handleDelete(row: FrameworkTemplate) {
     if (!spaceStore.currentSpace) return;
-    InfoBox({
-      title: t('确认删除该模板吗？'),
-      cancelText: t('取消'),
-      headerAlign: 'left',
-      contentAlign: 'left',
-      confirmButtonTheme: 'danger',
-      content: h('div', [
-        h('div', [h('span', `${t('模板名称')}：`), h('span', row.name)]),
-        h('div', { class: 'mt-[10px]' }, t('删除后，将不可恢复，请谨慎操作！')),
-      ]),
-      async onConfirm() {
-        await FrameworkConfigTemplatesService.deleteWorkspaceFrameworkConfigTemplate({
-          workspaceID: spaceStore.currentSpace,
-          templateID: row.id,
-        });
-        Message({ theme: 'success', message: t('删除成功') });
-        await fetchTemplates(row.appType);
-      },
+    await FrameworkConfigTemplatesService.deleteWorkspaceFrameworkConfigTemplate({
+      workspaceID: spaceStore.currentSpace,
+      templateID: row.id,
     });
+    Message({ theme: 'success', message: t('删除成功') });
+    await fetchTemplates(row.appType);
   }
 
   async function handleSetDefault(row: FrameworkTemplate) {
