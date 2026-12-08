@@ -25,8 +25,6 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/capability/devmode"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
@@ -41,24 +39,21 @@ type featureEnvAppSpecInitializer struct {
 var _ bkmsenv.FeatureEnvAppSpecInitializer = &featureEnvAppSpecInitializer{}
 
 // NewFeatureEnvAppSpecInitializer creates a feature environment AppSpec
-// initializer that materializes matching workspace rules for a new feature
-// environment.
+// initializer that materializes matching application default rules for a new
+// feature environment.
 func NewFeatureEnvAppSpecInitializer(db *mongo.Database) bkmsenv.FeatureEnvAppSpecInitializer {
 	return &featureEnvAppSpecInitializer{db: db}
 }
 
-// Initialize resolves the workspace rules matching the environment type and
-// persists the resulting environment-level AppSpec. Nothing is written when no
-// rule matches.
+// Initialize resolves the application default rules matching the environment
+// type and persists the resulting environment-level AppSpec. Nothing is written
+// when no rule matches.
 //
 // 涉及集合：workspace_app_spec_rules、app_specs
 func (i *featureEnvAppSpecInitializer) Initialize(
 	ctx context.Context, app *bkmsapp.Application, env *envmodel.Environment,
 ) error {
-	spec, err := ResolveForEnv(
-		ctx, i.db, env.WorkspaceID, env.OwnerAppID, env.Name, env.Type,
-		func() devmode.Props { return mods.Of(app).DevMode.Props },
-	)
+	spec, err := ResolveForEnv(ctx, i.db, app, env)
 	if err != nil {
 		return errors.Wrapf(err, "resolve workspace app spec rules for feature environment %s", env.Name)
 	}

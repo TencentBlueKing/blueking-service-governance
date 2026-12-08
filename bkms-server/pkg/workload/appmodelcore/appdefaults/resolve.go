@@ -7,7 +7,9 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/capability/devmode"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
@@ -55,33 +57,41 @@ func Resolve(
 }
 
 // ResolveForEnv resolves the initial environment-level AppSpec for one
-// environment from the workspace's current rules, matching by envType.
+// environment from the workspace's current application default rules, matching
+// by env.Type.
 //
 // Returns nil when no rule matches the environment type, meaning the caller
-// has nothing to persist. devModeProps is only evaluated when a devMode rule
-// matches, so callers without dev-mode capability never resolve their tech
-// stack.
+// has nothing to persist. devMode paths come from the application's capability
+// declaration, which is only resolved when a devMode rule matches.
 //
 // 涉及集合：workspace_app_spec_rules
 func ResolveForEnv(
 	ctx context.Context,
 	db *mongo.Database,
-	workspaceID, appID, envName, envType string,
-	devModeProps func() devmode.Props,
+	app *bkmsapp.Application,
+	env *envmodel.Environment,
 ) (*appspec.AppSpec, error) {
-	rules, err := store.Of(db, RuleMeta).List(ctx, ByWorkspace(workspaceID))
+	rules, err := store.Of(db, RuleMeta).List(ctx, ByWorkspace(env.WorkspaceID))
 	if err != nil {
 		return nil, errors.Wrap(err, "list workspace application defaults")
 	}
-	// devMode 规则只带 enabled；路径来自能力声明，仅在命中时求值。
+	// devMode 规则只带 enabled；路径来自能力声明，仅在命中时解析技术栈。
 	props := devmode.Props{}
+	if hasDevModeRuleFor(rules, env.Type) {
+		props = mods.Of(app).DevMode.Props
+	}
+	return resolveEnvSpecForRules(env.OwnerAppID, env.Name, rules, env.Type, props), nil
+}
+
+// hasDevModeRuleFor reports whether any devMode rule matches the environment
+// type. Kept in one place so the pre-scan and applyTo never drift.
+func hasDevModeRuleFor(rules []Rule, envType string) bool {
 	for _, rule := range rules {
 		if rule.ConfigType == appspec.AppSpecSectionDevMode && lo.Contains(rule.EnvTypes, envType) {
-			props = devModeProps()
-			break
+			return true
 		}
 	}
-	return resolveEnvSpecForRules(appID, envName, rules, envType, props), nil
+	return false
 }
 
 // resolveEnvSpecForRules applies the rules matching envType to a new AppSpec

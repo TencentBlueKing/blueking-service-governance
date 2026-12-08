@@ -226,10 +226,10 @@ var _ = Describe("FeatureEnvService", func() {
 		Expect(featEnvs).To(BeEmpty())
 	})
 
-	It("registers the AppSpec cleanup hook for feature environment deletion", func() {
-		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupFeatureEnvSpecHookName)).To(BeFalse())
+	It("registers the AppSpec cleanup hook for environment deletion", func() {
+		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupEnvSpecHookName)).To(BeFalse())
 		appspechooks.RegisterDeleteHooks(db)
-		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupFeatureEnvSpecHookName)).To(BeTrue())
+		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupEnvSpecHookName)).To(BeTrue())
 	})
 
 	It("creates feature environments from a visible standard source environment", func() {

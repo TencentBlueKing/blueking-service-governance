@@ -75,26 +75,31 @@ var _ = Describe("Env delete hooks from appspec", func() {
 			EnvName: featureEnv.Name,
 		})).To(Succeed())
 
-		hook := appspechooks.NewCleanupFeatureEnvSpecHook(db)
+		hook := appspechooks.NewCleanupEnvSpecHook(db)
 		Expect(hook(ctx, *featureEnv)).To(Succeed())
 
 		_, err := store.Of(db, appspec.AppSpecMeta).Get(ctx, appspec.ByAppEnv(app.ID, featureEnv.Name))
 		Expect(errors.Is(err, appspec.ErrAppSpecNotFound)).To(BeTrue())
 	})
 
-	It("skips standard environments", func() {
-		app := dbfactory.Application(ctx, appStore)
-		standardEnv := dbfactory.Env(ctx, envSvc, app.WorkspaceID)
-		Expect(appspec.SetEnv(ctx, db, &appspec.AppSpec{
-			AppID:   app.ID,
-			EnvName: standardEnv.Name,
-		})).To(Succeed())
+	It("deletes AppSpecs of all apps under a standard environment", func() {
+		appA := dbfactory.Application(ctx, appStore)
+		appB := dbfactory.Application(ctx, appStore)
+		standardEnv := dbfactory.Env(ctx, envSvc, appA.WorkspaceID)
+		for _, app := range []*bkmsapp.Application{appA, appB} {
+			Expect(appspec.SetEnv(ctx, db, &appspec.AppSpec{
+				AppID:   app.ID,
+				EnvName: standardEnv.Name,
+			})).To(Succeed())
+		}
 
-		hook := appspechooks.NewCleanupFeatureEnvSpecHook(db)
+		hook := appspechooks.NewCleanupEnvSpecHook(db)
 		Expect(hook(ctx, *standardEnv)).To(Succeed())
 
-		_, err := store.Of(db, appspec.AppSpecMeta).Get(ctx, appspec.ByAppEnv(app.ID, standardEnv.Name))
-		Expect(err).NotTo(HaveOccurred())
+		for _, app := range []*bkmsapp.Application{appA, appB} {
+			_, err := store.Of(db, appspec.AppSpecMeta).Get(ctx, appspec.ByAppEnv(app.ID, standardEnv.Name))
+			Expect(errors.Is(err, appspec.ErrAppSpecNotFound)).To(BeTrue())
+		}
 	})
 
 	It("is idempotent without an AppSpec", func() {
@@ -102,16 +107,16 @@ var _ = Describe("Env delete hooks from appspec", func() {
 		sourceEnv := dbfactory.Env(ctx, envSvc, app.WorkspaceID)
 		featureEnv := dbfactory.FeatEnv(ctx, envSvc, app, sourceEnv)
 
-		hook := appspechooks.NewCleanupFeatureEnvSpecHook(db)
+		hook := appspechooks.NewCleanupEnvSpecHook(db)
 		Expect(hook(ctx, *featureEnv)).To(Succeed())
 	})
 
 	It("registers the cleanup hook without conflicts", func() {
-		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupFeatureEnvSpecHookName)).To(BeFalse())
+		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupEnvSpecHookName)).To(BeFalse())
 		appspechooks.RegisterDeleteHooks(db)
-		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupFeatureEnvSpecHookName)).To(BeTrue())
+		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupEnvSpecHookName)).To(BeTrue())
 		// 重复注册不会覆盖或报错
 		appspechooks.RegisterDeleteHooks(db)
-		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupFeatureEnvSpecHookName)).To(BeTrue())
+		Expect(bkmsenv.IsDeleteHookRegistered(appspechooks.CleanupEnvSpecHookName)).To(BeTrue())
 	})
 })

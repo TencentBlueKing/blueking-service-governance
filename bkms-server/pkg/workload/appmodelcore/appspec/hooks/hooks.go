@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package hooks 注册应用规格（AppSpec）相关的领域事件钩子，如特性环境删除时清理其环境级 AppSpec。
+// Package hooks 注册应用规格（AppSpec）相关的领域事件钩子，如环境删除时清理其环境级 AppSpec。
 package hooks
 
 import (
@@ -30,33 +30,25 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
 )
 
-// CleanupFeatureEnvSpecHookName 标识特性环境删除前清理其环境级 AppSpec 的钩子。
-const CleanupFeatureEnvSpecHookName = "appspec.cleanup_feature_env_spec"
+// CleanupEnvSpecHookName 标识环境删除前清理其环境级 AppSpec 的钩子。
+const CleanupEnvSpecHookName = "appspec.cleanup_env_spec"
 
 // RegisterDeleteHooks 注册 AppSpec 相关的环境删除钩子。
 func RegisterDeleteHooks(db *mongo.Database) {
 	bkmsenv.RegisterDeleteHook(
-		CleanupFeatureEnvSpecHookName,
-		NewCleanupFeatureEnvSpecHook(db),
+		CleanupEnvSpecHookName,
+		NewCleanupEnvSpecHook(db),
 	)
 }
 
-// NewCleanupFeatureEnvSpecHook 创建清理特性环境环境级 AppSpec 的钩子。
+// NewCleanupEnvSpecHook 创建清理环境级 AppSpec 的钩子。
 //
-// 仅处理特性环境：标准环境删除后的 AppSpec 残留是既有现状（环境级文档按 app
-// 维度存储、与标准环境无 OwnerAppID 关联），不在本钩子范围内。
-func NewCleanupFeatureEnvSpecHook(db *mongo.Database) bkmsenv.DeleteHook {
+// 按环境名批量删除：标准环境的文档归属其下所有应用，特性环境的文档归属其所属应用。
+// 默认 AppSpec（EnvName=""）不属于任何环境，不受影响。
+func NewCleanupEnvSpecHook(db *mongo.Database) bkmsenv.DeleteHook {
 	return func(ctx context.Context, environment envmodel.Environment) error {
-		if !environment.IsFeatureEnv() {
-			return nil
-		}
-		if err := appspec.DeleteEnv(ctx, db, environment.OwnerAppID, environment.Name); err != nil {
-			return errors.Wrapf(
-				err,
-				"delete app spec of feature environment %s (app: %s)",
-				environment.Name,
-				environment.OwnerAppID,
-			)
+		if err := appspec.DeleteByEnv(ctx, db, environment.Name); err != nil {
+			return errors.Wrapf(err, "delete app specs of environment %s", environment.Name)
 		}
 		return nil
 	}
