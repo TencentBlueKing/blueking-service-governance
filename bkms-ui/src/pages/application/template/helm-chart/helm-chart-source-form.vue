@@ -28,7 +28,7 @@
       class="w-full"
     >
       <Radio.Button
-        v-if="!features.sourceProvidersUnavailable"
+        v-if="!sourceProviders.unavailable"
         class="w-full"
         :label="REPO_TYPE_GIT"
         >{{ $t('源码仓库') }}</Radio.Button
@@ -41,7 +41,7 @@
     </Radio.Group>
   </Form.FormItem>
   <!-- 源码 -->
-  <template v-if="repoType === REPO_TYPE_GIT && !features.sourceProvidersUnavailable">
+  <template v-if="repoType === REPO_TYPE_GIT && !sourceProviders.unavailable">
     <div data-test-id="helm-chart-git-repository">
       <GitRepositoryForm
         ref="gitRepositoryRef"
@@ -155,7 +155,7 @@
     serializeGitRepository,
   } from '~/composables/use-git-repository-credentials';
   import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
-  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+  import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
   import type { HelmGitRepoConfigInput, HelmRepoConfigInput, HelmSourceInput, HelmSpecInput } from '~/@types/v1/app';
@@ -192,7 +192,7 @@
   });
 
   const spaceStore = useSpaceStore();
-  const features = useFrontendFeaturesStore();
+  const sourceProviders = useSourceProvidersStore();
 
   // 表单校验规则
   const rules = computed(() => ({
@@ -259,7 +259,7 @@
   // 创建默认 HelmSpec
   const getDefaultHelmSpec = (): HelmSpecInput => ({
     helmSource: {
-      repoType: features.sourceProvidersUnavailable ? REPO_TYPE_HELM : REPO_TYPE_GIT,
+      repoType: sourceProviders.unavailable ? REPO_TYPE_HELM : REPO_TYPE_GIT,
       gitRepoConfig: cloneDeep(GIT_REPO_CONFIG_DEFAULT),
       helmRepoConfig: cloneDeep(HELM_REPO_CONFIG_DEFAULT),
       bcsRepoConfig: { projectCode: '', repoName: '', chartName: '' },
@@ -330,7 +330,7 @@
     if (value.helmSource.repoType === REPO_TYPE_GIT && value.helmSource.gitRepoConfig) {
       value.helmSource.gitRepoConfig = serializeGitRepository(
         value.helmSource.gitRepoConfig,
-        features.sourceProviders,
+        sourceProviders.providers,
         gitRepositoryRef.value?.username,
       );
     }
@@ -389,7 +389,7 @@
   });
 
   watch(
-    [() => features.sourceProvidersUnavailable, repoType],
+    [() => sourceProviders.unavailable, repoType],
     ([unavailable, currentType]) => {
       if (unavailable && !props.isEditMode && currentType === REPO_TYPE_GIT) repoType.value = REPO_TYPE_HELM;
     },

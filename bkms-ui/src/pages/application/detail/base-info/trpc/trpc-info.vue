@@ -453,7 +453,7 @@
   import DeleteAppDialog from '~/pages/application/components/delete-app-dialog.vue';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
   import { useAppDetail } from '~/stores/app-detail';
-  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+  import { useSourceProvidersStore } from '~/stores/source-providers';
 
   import EditBuilderConfig from './edit-builder-config.vue';
 
@@ -467,7 +467,7 @@
 
   const { t } = useI18n();
   const appDetailStore = useAppDetail();
-  const frontendFeatures = useFrontendFeaturesStore();
+  const sourceProviders = useSourceProvidersStore();
 
   // 应用类型（根据实际应用类型动态确定）
   const appType = computed(() => appDetailStore.appType);
@@ -480,7 +480,7 @@
   });
   const bareGitBuild = computed(() => {
     const repo = buildGitConfig.value;
-    return repo && resolveGitRepositoryProvider(repo.type, frontendFeatures.sourceProviders)?.spec === 'bare_git';
+    return repo && resolveGitRepositoryProvider(repo.type, sourceProviders.providers)?.spec === 'bare_git';
   });
   const { repository: savedBuildRepository } = useSavedGitRepository(
     () => appData.value?.workspaceID,

@@ -61,9 +61,9 @@ vi.mock('~/api/modules/v1', () => ({
   },
 }));
 vi.mock('~/api/modules/v1/app', () => ({ AppService: {} }));
-vi.mock('~/api/modules/v1/frontend-features', () => ({
-  FrontendFeaturesService: {
-    getFrontendFeatures: vi.fn().mockResolvedValue({ sourceProviders: [{ name: 'TGit', spec: 'bkci_git' }] }),
+vi.mock('~/api/modules/v1/code-repositories', () => ({
+  CodeRepositoriesService: {
+    listSourceProviders: vi.fn().mockResolvedValue([{ name: 'TGit', spec: 'bkci_git' }]),
   },
 }));
 vi.mock('~/api/modules/bkmsserver', () => ({ ApiServerService: { GetApp: mocks.getApp } }));

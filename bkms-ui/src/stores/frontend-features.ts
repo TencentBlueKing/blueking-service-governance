@@ -31,10 +31,6 @@ import type { FrontendFeaturesOutput } from '~/@types/v1/frontend-features';
 export const useFrontendFeaturesStore = defineStore('frontend-features', () => {
   const features = ref<FrontendFeaturesOutput | null>(null);
   let pendingRequest: null | Promise<FrontendFeaturesOutput | null> = null;
-  const sourceProvidersError = ref(false);
-  const sourceProviders = computed(() => features.value?.sourceProviders ?? []);
-  const sourceProvidersLoaded = computed(() => features.value !== null);
-  const sourceProvidersUnavailable = computed(() => features.value?.sourceProviders?.length === 0);
 
   const polarisWorkspaceAccessPoint = ref(false);
   const enableWorkspaceClusterToken = ref(false);
@@ -62,7 +58,6 @@ export const useFrontendFeaturesStore = defineStore('frontend-features', () => {
       return pendingRequest;
     }
 
-    sourceProvidersError.value = false;
     pendingRequest = FrontendFeaturesService.getFrontendFeatures(undefined, { interceptorErr: false })
       .then(res => {
         features.value = res ?? null;
@@ -70,7 +65,6 @@ export const useFrontendFeaturesStore = defineStore('frontend-features', () => {
         return features.value;
       })
       .catch(err => {
-        sourceProvidersError.value = !sourceProvidersLoaded.value;
         console.error('获取前端功能开关失败:', err);
         return null;
       })
@@ -85,16 +79,10 @@ export const useFrontendFeaturesStore = defineStore('frontend-features', () => {
     await getFrontendFeatures();
   }
 
-  async function ensureSourceProviders() {
-    if (!sourceProvidersLoaded.value) await getFrontendFeatures();
-    return sourceProvidersLoaded.value;
-  }
-
   return {
     features,
     enableGoProxyBuildArgsTips,
     getFrontendFeatures,
-    ensureSourceProviders,
     polarisWorkspaceAccessPoint,
     enableWorkspaceClusterToken,
     enableMultiTenantMode,
@@ -102,10 +90,6 @@ export const useFrontendFeaturesStore = defineStore('frontend-features', () => {
     enableWeTerm,
     enableBSCP,
     enableKubeInsight,
-    sourceProviders,
-    sourceProvidersError,
-    sourceProvidersLoaded,
-    sourceProvidersUnavailable,
     load,
   };
 });

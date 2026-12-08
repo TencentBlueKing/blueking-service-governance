@@ -139,6 +139,7 @@ function isMethodPath(method: string, apiPath: string, expectedMethod: string, e
 
 const gitCredentialMockHandlers: GitMockHandler[] = [
   handleAccountInfo,
+  handleSourceProviders,
   handleFrontendFeatures,
   handleWorkspaces,
   handleWorkspace,
@@ -295,9 +296,9 @@ async function handleCreateApp(incoming: GitMockRoute, env: GitMockEnv) {
   return true;
 }
 
-async function handleFrontendFeatures(incoming: GitMockRoute, env: GitMockEnv) {
+async function handleFrontendFeatures(incoming: GitMockRoute) {
   if (!isMethodPath(incoming.method, incoming.apiPath, 'GET', '/frontend-features')) return false;
-  await fulfill(incoming.route, { sourceProviders: env.providers });
+  await fulfill(incoming.route, {});
   return true;
 }
 
@@ -350,6 +351,12 @@ async function handleRuntimeDefinitions(incoming: GitMockRoute) {
 async function handleRuntimeMods(incoming: GitMockRoute, env: GitMockEnv) {
   if (!isMethodPath(incoming.method, incoming.apiPath, 'GET', `/apps/${GIT_TEST_APP}/runtime-mods`)) return false;
   await fulfill(incoming.route, mockAppRuntime(env.state.app.framework, env.state.app.language));
+  return true;
+}
+
+async function handleSourceProviders(incoming: GitMockRoute, env: GitMockEnv) {
+  if (!isMethodPath(incoming.method, incoming.apiPath, 'GET', '/code-repositories/source-providers')) return false;
+  await fulfill(incoming.route, env.providers);
   return true;
 }
 

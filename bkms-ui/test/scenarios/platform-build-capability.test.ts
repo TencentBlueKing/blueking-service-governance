@@ -33,7 +33,7 @@ const mocks = vi.hoisted(() => ({
   clearValidate: vi.fn(),
   validate: vi.fn(),
   getWorkspace: vi.fn(),
-  getFrontendFeatures: vi.fn(),
+  listSourceProviders: vi.fn(),
 }));
 let state: { runtime: null | PublicView };
 
@@ -42,8 +42,8 @@ vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => state }));
 vi.mock('~/stores/space', () => ({ useSpaceStore: () => ({ currentSpace: 'workspace' }) }));
 vi.mock('~/api/modules/v1', () => ({ BkintegrationsBkciService: { getBkCIPipelineVariables: vi.fn() } }));
 vi.mock('~/api/modules/v1/workspace', () => ({ WorkspaceService: { getWorkspace: mocks.getWorkspace } }));
-vi.mock('~/api/modules/v1/frontend-features', () => ({
-  FrontendFeaturesService: { getFrontendFeatures: mocks.getFrontendFeatures },
+vi.mock('~/api/modules/v1/code-repositories', () => ({
+  CodeRepositoriesService: { listSourceProviders: mocks.listSourceProviders },
 }));
 vi.mock('~/composables/use-leave-confirm', () => ({
   default: () => ({ confirmBox: vi.fn(), forceCleanDirtyTag: (callback?: () => void) => callback?.() }),
@@ -55,7 +55,7 @@ beforeEach(() => {
   state = reactive({ runtime: null as null | PublicView });
   mocks.validate.mockResolvedValue(true);
   mocks.getWorkspace.mockResolvedValue({});
-  mocks.getFrontendFeatures.mockResolvedValue({ sourceProviders: [{ name: 'TGit', spec: 'bkci_git' }] });
+  mocks.listSourceProviders.mockResolvedValue([{ name: 'TGit', spec: 'bkci_git' }]);
 });
 
 async function openEditor() {

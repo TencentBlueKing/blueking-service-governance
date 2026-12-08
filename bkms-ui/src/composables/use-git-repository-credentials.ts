@@ -19,10 +19,9 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue';
 
 import { CodeRepositoriesService } from '~/api/modules/v1/code-repositories';
-import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+import { useSourceProvidersStore } from '~/stores/source-providers';
 
-import type { CodeRepositoryOutput } from '~/@types/v1/code-repositories';
-import type { SourceProviderOutput } from '~/@types/v1/frontend-features';
+import type { CodeRepositoryOutput, SourceProviderOutput } from '~/@types/v1/code-repositories';
 
 export interface GitRepositoryConfig {
   password?: string;
@@ -83,7 +82,7 @@ export function serializeGitRepository<T extends GitRepositoryConfig>(
 }
 
 export function useGitRepositoryCredentials(options: GitRepositoryCredentialsOptions) {
-  const features = useFrontendFeaturesStore();
+  const sourceProvidersStore = useSourceProvidersStore();
   const fieldErrors = ref<Partial<Record<'repoURL' | 'username', string>>>({});
   const status = ref<'checking' | 'error' | 'idle' | 'success'>('idle');
   const message = ref('');
@@ -91,10 +90,12 @@ export function useGitRepositoryCredentials(options: GitRepositoryCredentialsOpt
   let pending: Promise<boolean> | undefined;
 
   const active = () => options.active?.() !== false;
-  const provider = computed(() => resolveGitRepositoryProvider(options.getConfig()?.type, features.sourceProviders));
+  const provider = computed(() =>
+    resolveGitRepositoryProvider(options.getConfig()?.type, sourceProvidersStore.providers),
+  );
   const showPassword = computed(() => provider.value?.spec === 'bare_git');
-  const featuresLoading = computed(() => !features.sourceProvidersLoaded && !features.sourceProvidersError);
-  const featuresError = computed(() => features.sourceProvidersError);
+  const featuresLoading = computed(() => !sourceProvidersStore.loaded && !sourceProvidersStore.error);
+  const featuresError = computed(() => sourceProvidersStore.error);
   const isSavedRepository = computed(() => {
     const config = options.getConfig();
     const saved = options.getBaseline?.();
@@ -103,7 +104,7 @@ export function useGitRepositoryCredentials(options: GitRepositoryCredentialsOpt
       showPassword.value &&
       !!saved?.repoURL &&
       saved.repoURL === config?.repoURL &&
-      resolveGitRepositoryProvider(saved.type, features.sourceProviders)?.name === provider.value?.name
+      resolveGitRepositoryProvider(saved.type, sourceProvidersStore.providers)?.name === provider.value?.name
     );
   });
   const saved = useSavedGitRepository(options.workspace, () =>
@@ -140,13 +141,13 @@ export function useGitRepositoryCredentials(options: GitRepositoryCredentialsOpt
   watch(
     active,
     isActive => {
-      if (isActive && !features.sourceProvidersLoaded && !features.sourceProvidersError) void retryFeatures();
+      if (isActive && !sourceProvidersStore.loaded && !sourceProvidersStore.error) void retryFeatures();
     },
     { immediate: true, flush: 'sync' },
   );
 
   function retryFeatures() {
-    return features.ensureSourceProviders();
+    return sourceProvidersStore.ensure();
   }
 
   function selectProvider(name: string) {
@@ -160,7 +161,7 @@ export function useGitRepositoryCredentials(options: GitRepositoryCredentialsOpt
   }
 
   async function waitForProviders() {
-    if (features.sourceProvidersLoaded) return true;
+    if (sourceProvidersStore.loaded) return true;
     const currentRevision = revision;
     return (await retryFeatures()) && currentRevision === revision;
   }
@@ -183,7 +184,7 @@ export function useGitRepositoryCredentials(options: GitRepositoryCredentialsOpt
 
     const currentRevision = revision;
     const { type, repoURL, username, password } = config;
-    const params = serializeGitRepository({ type, repoURL, username, password }, features.sourceProviders);
+    const params = serializeGitRepository({ type, repoURL, username, password }, sourceProvidersStore.providers);
     status.value = 'checking';
     message.value = '';
     pending = (async () => {
@@ -260,9 +261,9 @@ export function useSavedGitRepository(
   workspace: () => string | undefined,
   config: () => GitRepositoryConfig | null | undefined,
 ) {
-  const features = useFrontendFeaturesStore();
+  const sourceProvidersStore = useSourceProvidersStore();
   const repository = shallowRef<CodeRepositoryOutput>();
-  const provider = computed(() => resolveGitRepositoryProvider(config()?.type, features.sourceProviders));
+  const provider = computed(() => resolveGitRepositoryProvider(config()?.type, sourceProvidersStore.providers));
   let request: Promise<void> | undefined;
 
   watch(

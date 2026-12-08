@@ -41,7 +41,7 @@
         >
           <Button.ButtonGroup class="flex items-center w-[420px]">
             <Button
-              v-if="!frontendFeatures.sourceProvidersUnavailable"
+              v-if="!sourceProviders.unavailable"
               class="flex-1"
               :selected="currentBuilderType === 'codeRepository'"
               @click="toggleBuilderType('codeRepository')"
@@ -55,7 +55,7 @@
             >
           </Button.ButtonGroup>
         </Form.FormItem>
-        <div v-if="currentBuilderType === 'codeRepository' && !frontendFeatures.sourceProvidersUnavailable">
+        <div v-if="currentBuilderType === 'codeRepository' && !sourceProviders.unavailable">
           <GitRepositoryForm
             v-if="builderData.repoBuildConfig"
             ref="gitRepositoryRef"
@@ -377,7 +377,7 @@
   import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
   import PipelineParamsForm from '~/pages/application/components/pipeline-params-form.vue';
   import { useAppDetail } from '~/stores/app-detail';
-  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
+  import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
   // BuildConfigOutputObj 已包含 tagConfig 字段，使用 Partial 使其可选
@@ -402,7 +402,7 @@
   const emit = defineEmits(['confirm']);
   const spaceStore = useSpaceStore();
   const appDetailStore = useAppDetail();
-  const frontendFeatures = useFrontendFeaturesStore();
+  const sourceProviders = useSourceProvidersStore();
   const platformBuildSupported = computed(() => isRuntimeModSupported(appDetailStore.runtime, 'platformBuild'));
   const requiresBuilderImage = computed(() => isPlatformBuilderImageRequired(appDetailStore.runtime));
   const effectiveLanguage = computed(() => props.language || appDetailStore.runtime?.language || '');
@@ -722,7 +722,7 @@
           // 根据构建方式清理不相关字段
           const repo = serializeGitRepository(
             builderData.value.repoBuildConfig!,
-            frontendFeatures.sourceProviders,
+            sourceProviders.providers,
             gitRepositoryRef.value?.username,
           );
           if (repo.imageBuildMode === 'platform') {
