@@ -24,8 +24,12 @@
 
 5. 回车事件的输入法守卫（use-ime-enter.ts）
    - bkui-vue 的 Input 在输入法组合中按 Enter 上屏时也会触发 @enter（组件内部先抛 enter 再判断组合态），原生 @keydown.enter 同理，表现为选词回车直接提交/搜索
-   - 绑定时统一用 `const { guardEnter } = useImeEnterGuard()` 包装：
-     - `@enter="guardEnter(handleSubmit)"`
-     - `@enter="guardEnter(() => saveRow(row))"`
-     - `@keydown.enter="guardEnter(handleEnter)"`
+   - 用法：把 handler 交给 `useImeEnterGuard`，模板绑它返回的版本，不要自己包
+     - 固定 handler：`const handleSubmitEnter = useImeEnterGuard(handleSubmit)` + `@enter="handleSubmitEnter"`
+     - 原生输入框：`const handleEnter = useImeEnterGuard(executeSearch)` + `@keydown.enter="handleEnter"`
+     - 行内逐条参数（`$event` 只是组件抛出的值，事件对象在第二个实参）：`const handleRowEnter = useImeEnterGuard(saveRow)` + `@enter="(...args: unknown[]) => handleRowEnter(row, ...args)"`
+   - 两条硬约束（都会静默出错）：
+     - 模板事件值必须是**监听器**，不能是返回监听器的调用表达式。`@enter="xxx(handler)"` 会被编译成 `$event => (xxx(handler))`，每次事件只创建监听器并丢弃，handler 不执行也不报错
+     - bkui-vue 的 Input 上不要写 `@keydown.enter` 修饰符：它把 keydown 也按组件事件重抛（值在前、事件在后），修饰符拿到值会抛 TypeError
+   - 上游自 bkui-vue 3.x 起已修复（eventHandler 开头判 isComposing）；本项目锁 2.0.2-beta.97，升级前不要移除守卫
    - 上游自 bkui-vue 3.x 起已修复（eventHandler 开头判 isComposing）；本项目锁 2.0.2-beta.97，升级前不要移除守卫

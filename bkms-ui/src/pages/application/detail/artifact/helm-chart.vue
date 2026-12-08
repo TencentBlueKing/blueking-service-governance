@@ -82,7 +82,7 @@
               :placeholder="createPlaceholder({ type: 'input', labels: ['版本号'] })"
               type="search"
               @clear="handleClearSearch"
-              @enter="guardEnter(handleSearch)"
+              @enter="handleSearchEnter"
             />
           </div>
         </template>
@@ -267,7 +267,6 @@
   const { formatDateString } = useTime();
   const appDetailStore = useAppDetail();
   const { t } = useI18n();
-  const { guardEnter } = useImeEnterGuard();
   const { fetchEnvNameDisplayMap, getEnvDisplayName } = useAppEnvNameMapping();
 
   const isNotGitRepo = computed(() => appDetailStore?.appDetail?.helmSpec?.helmSource?.repoType !== 'GitRepo');
@@ -398,6 +397,7 @@
       pageChange(1);
     }
   }
+  const handleSearchEnter = useImeEnterGuard(handleSearch);
 
   /** 版本构建记录按钮点击事件 */
   function handleViewBuildRecords() {

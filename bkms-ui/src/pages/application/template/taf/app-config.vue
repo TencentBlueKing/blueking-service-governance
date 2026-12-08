@@ -175,7 +175,7 @@
                               v-model.trim="popoverFormData.fileName"
                               :maxlength="100"
                               :placeholder="$t('请输入')"
-                              @enter="guardEnter(handleConfirm)"
+                              @enter="handleConfirmEnter"
                             />
                           </Form.FormItem>
                         </Form>
@@ -256,7 +256,6 @@
   }>();
 
   const { t } = useI18n();
-  const { guardEnter } = useImeEnterGuard();
 
   const {
     editorErr,
@@ -336,6 +335,7 @@
       popoverFormRef.value?.clearValidate();
     }
   }
+  const handleConfirmEnter = useImeEnterGuard(handleConfirm);
 
   function handleEdit() {
     isPopoverShow.value = true;

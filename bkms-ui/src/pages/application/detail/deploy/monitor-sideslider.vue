@@ -152,7 +152,7 @@
               type="number"
               @blur="commitLimit"
               @change="commitLimit"
-              @enter="guardEnter(commitLimit)"
+              @enter="handleLimitEnter"
             >
               <template #prefix>
                 <span class="bkms-prefix-label">Limit</span>
@@ -238,7 +238,7 @@
                     v-model="customOffsetText"
                     :placeholder="$t('按照提示输入')"
                     size="small"
-                    @enter="guardEnter(handleCustomOffsetConfirm)"
+                    @enter="handleCustomOffsetEnter"
                   >
                     <template #suffix>
                       <i
@@ -449,7 +449,6 @@
   }
 
   const { t } = useI18n();
-  const { guardEnter } = useImeEnterGuard();
 
   const isShow = defineModel<boolean>('isShow');
 
@@ -568,6 +567,7 @@
       : DEFAULT_RANKING_LIMIT;
     limitDraft.value = committedLimit.value;
   }
+  const handleLimitEnter = useImeEnterGuard(commitLimit);
 
   const decimalFormatter = new Intl.NumberFormat('en-US', {
     maximumFractionDigits: 2,
@@ -893,6 +893,7 @@
     }
     showCustomInput.value = false;
   }
+  const handleCustomOffsetEnter = useImeEnterGuard(handleCustomOffsetConfirm);
   async function handleFiltersChange() {
     if (!isShow.value || !chartPlotWidth.value) return;
     const generation = ++queryGeneration;

@@ -34,7 +34,7 @@
         class="flex-1 h-full px-[10px] text-[12px] bkms-text-body outline-none bg-transparent placeholder-bkms-navy-5"
         :placeholder="t('搜索资源名称')"
         @focus="handleFocus"
-        @keydown.enter="guardEnter(handleEnter)"
+        @keydown.enter="handleEnter"
       />
       <!-- 清除按钮 -->
       <span
@@ -163,7 +163,6 @@
   }>();
 
   const { t } = useI18n();
-  const { guardEnter } = useImeEnterGuard();
 
   const inputRef = ref<HTMLInputElement>();
   const searchWrapperRef = ref<HTMLDivElement>();
@@ -251,10 +250,8 @@
     emit('update:selectedIds', []);
   }
 
-  // Enter 确认当前选中
-  function handleEnter() {
-    executeSearch();
-  }
+  // Enter 确认当前选中（点击搜索图标复用同一个 executeSearch，不受回车守卫影响）
+  const handleEnter = useImeEnterGuard(executeSearch);
 
   // 点击搜索图标
   function handleSearchClick() {

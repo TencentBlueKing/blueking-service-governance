@@ -64,7 +64,7 @@
             v-model="formData.value"
             v-model:modified="sensitiveValueModified"
             :mode="sensitiveValueInputMode"
-            @enter="guardEnter(handleSubmit)"
+            @enter="handleSubmit"
             @reset="clearValueValidate"
           />
           <Input
@@ -72,7 +72,7 @@
             v-model.trim="formData.value"
             clearable
             :maxlength="4096"
-            @enter="guardEnter(handleSubmit)"
+            @enter="handleSubmitEnter"
           />
         </Form.FormItem>
 
@@ -189,7 +189,6 @@
   const emit = defineEmits<Emits>();
 
   const { t } = useI18n();
-  const { guardEnter } = useImeEnterGuard();
 
   interface FormData {
     description: string;
@@ -316,6 +315,7 @@
       submitting.value = false;
     }
   }
+  const handleSubmitEnter = useImeEnterGuard(handleSubmit);
 
   /** 更新环境变量 */
   async function handleUpdate() {

@@ -40,7 +40,7 @@
         :clearable="props.mode === 'create'"
         :placeholder="isSelected ? '' : displayPlaceholder"
         @blur="handleBlur"
-        @enter="guardEnter(() => emit('enter'))"
+        @enter="handleEnter"
         @focus="handleFocus"
         @keydown="handleKeydown"
         @paste="handlePaste"
@@ -103,7 +103,7 @@
   const value = defineModel<string>({ default: '' });
   const modified = defineModel<boolean>('modified', { default: false });
   const { t } = useI18n();
-  const { guardEnter } = useImeEnterGuard();
+  const handleEnter = useImeEnterGuard(() => emit('enter'));
 
   const inputRef = ref<InstanceType<typeof Input>>();
   const state = ref<InputState>(props.mode === 'edit' ? 'unchanged' : 'editing');

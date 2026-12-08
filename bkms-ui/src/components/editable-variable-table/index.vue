@@ -65,7 +65,7 @@
                 class="flex-1 w-full relative z-99"
                 clearable
                 :disabled="!editStates[row.id].add && props.disableKeyEdit"
-                @enter="guardEnter(() => saveRow(row))"
+                @enter="(...args: unknown[]) => handleRowEnter(row, ...args)"
               />
             </Form.FormItem>
             <div
@@ -147,7 +147,7 @@
                 v-model="row.value"
                 v-model:modified="sensitiveValueModifiedStates[row.id]"
                 :mode="getSensitiveValueInputMode(row)"
-                @enter="guardEnter(() => saveRow(row))"
+                @enter="saveRow(row)"
                 @reset="clearValueValidate(rowIndex)"
               />
               <Input
@@ -155,7 +155,7 @@
                 v-model.trim="row.value"
                 class="w-full relative z-99"
                 clearable
-                @enter="guardEnter(() => saveRow(row))"
+                @enter="(...args: unknown[]) => handleRowEnter(row, ...args)"
               />
             </Form.FormItem>
             <template v-else>
@@ -195,7 +195,7 @@
               v-if="editStates[row.id].editing"
               v-model.trim="row.description"
               class="w-full"
-              @enter="guardEnter(() => saveRow(row))"
+              @enter="(...args: unknown[]) => handleRowEnter(row, ...args)"
             />
             <span
               v-else
@@ -323,7 +323,6 @@
 
   const { copyText } = useCopy();
   const { t } = useI18n();
-  const { guardEnter } = useImeEnterGuard();
 
   // 空状态类型：有关键字时展示搜索无结果，否则展示暂无数据
   const { curExceptionType } = useTableEmpty({ filters: () => props.searchKeyword });
@@ -708,6 +707,8 @@
     // 注意：编辑状态重置和列表刷新由外部事件处理方负责，
     // 以便在 API 调用失败时能够正确回滚。
   }
+  // 行内输入框的 @enter 只把值交给 $event（事件对象是第二个实参），故用剩余参数转发给带守卫的 handler
+  const handleRowEnter = useImeEnterGuard(saveRow);
 
   // 执行整表校验，失败时统一返回 false
   async function tableValidate() {

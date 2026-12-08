@@ -159,7 +159,7 @@
                       ref="draftInput"
                       :model-value="draftToken ?? ''"
                       :placeholder="$t('请输入')"
-                      @enter="useTokenDraft"
+                      @enter="useTokenDraftEnter"
                       @update:model-value="draftToken = $event"
                     />
                   </Form.FormItem>
@@ -221,6 +221,7 @@
   import { useI18n } from 'vue-i18n';
   import ClusterSelector from '~/components/cluster-selector/cluster-selector.vue';
   import { groupClusterOptions, toClusterSelectorItem } from '~/components/cluster-selector/use-cluster-selector';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
 
   import type { ClusterTokenOutput } from '~/@types/v1/cluster-tokens';
   import type {
@@ -355,6 +356,7 @@
     draftToken.value = null;
     tokenSelect.value?.hidePopover();
   }
+  const useTokenDraftEnter = useImeEnterGuard(useTokenDraft);
 </script>
 
 <style scoped>

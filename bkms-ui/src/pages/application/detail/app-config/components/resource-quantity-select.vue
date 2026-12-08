@@ -147,6 +147,7 @@
   import { AngleDown, Done, Error, ExclamationCircleShape } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { formatCpuCores, parseCpuCores, parseMemoryToMiB } from '~/common/resource-quantity';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
 
   type MemoryUnit = 'Gi' | 'Mi';
 
@@ -207,15 +208,16 @@
       : t('请输入不小于 256Mi 的数字');
   }
 
+  function handleDraftEnter(event: KeyboardEvent) {
+    event.preventDefault();
+    confirmDraft();
+  }
+
+  const onDraftEnter = useImeEnterGuard(handleDraftEnter);
+
   function onBeforeDraftInput(event: InputEvent) {
     const text = event.data ?? event.dataTransfer?.getData('text/plain');
     if (text && !DRAFT_INPUT_PATTERN.test(text)) event.preventDefault();
-  }
-
-  function onDraftEnter(event: KeyboardEvent) {
-    if (event.isComposing) return;
-    event.preventDefault();
-    confirmDraft();
   }
 
   function onDraftEscape() {
