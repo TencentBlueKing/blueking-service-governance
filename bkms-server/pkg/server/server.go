@@ -88,6 +88,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/bkuser"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/apitracking"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	audithandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/frontendfeature"
@@ -143,9 +144,11 @@ import (
 func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (*gin.Engine, error) {
 	gin.SetMode(cfg.HTTPServer.Mode)
 	r := gin.New()
+	// 映射在全部路由注册后由 Load 构建
+	apiHandlerNames := apitracking.NewHandlerNames()
 	r.Use(
 		apm.OTelMiddleware(cfg.BkMonitor, serverRole),
-		apm.HTTPLogMiddleware(),
+		apm.HTTPLogMiddleware(apiHandlerNames),
 		gin.Recovery(),
 		apm.ResponseTraceMiddleware(),
 		metrics.Middleware(),
@@ -300,6 +303,7 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 		platworkspacecfgswitchh.New(storereg.G()),
 		platmgt.RequirePlatformRole(storereg.G().DB, admin.RoleCodeAdmin),
 	)
+	apiHandlerNames.Load(ctx, r.Routes())
 
 	return r, nil
 }

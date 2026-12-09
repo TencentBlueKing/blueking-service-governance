@@ -146,13 +146,18 @@ func (h *APIHandler) RefreshToken(c *gin.Context) {
 
 // ValidateToken validates an access token.
 //
-//	@ID			ValidateToken
-//	@Summary	Validate user access token
-//	@Tags		account
-//	@Produce	json
-//	@Router		/user_token/validate [get]
+// The token is read from the "Authorization: Bearer" header first. The "access_token" query
+// parameter is still accepted for released bkms-cli versions, but tokens in URLs leak into
+// gateway and proxy logs, so new clients must use the header.
+//
+//	@ID				ValidateToken
+//	@Summary		Validate user access token
+//	@Description	优先从 Authorization: Bearer 请求头读取 token；access_token 查询参数仅为兼容旧版 CLI 保留
+//	@Tags			account
+//	@Produce		json
+//	@Router			/user_token/validate [get]
 func (h *APIHandler) ValidateToken(c *gin.Context) {
-	accessToken := c.Query("access_token")
+	accessToken := lo.CoalesceOrEmpty(auth.BearerToken(c.Request), c.Query("access_token"))
 	if accessToken == "" {
 		writeLegacyError(c, "access_token is required.")
 		return

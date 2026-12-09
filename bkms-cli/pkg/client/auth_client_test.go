@@ -21,6 +21,7 @@ package client
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -42,13 +43,13 @@ var _ = Describe("AuthClient", func() {
 				gotUA = r.Header.Get("User-Agent")
 				switch r.URL.Path {
 				case "/user_token/validate":
-					// 验证鉴权请求不携带 Authorization 头
-					if authHeader := r.Header.Get("Authorization"); authHeader != "" {
+					// token 必须通过 Authorization 头传递，不能出现在 URL 中
+					if r.URL.Query().Has("access_token") {
 						w.WriteHeader(http.StatusBadRequest)
-						_, _ = w.Write([]byte(`{"error": "auth request should not carry Authorization header"}`))
+						_, _ = w.Write([]byte(`{"error": "access token should not be sent in query"}`))
 						return
 					}
-					accessToken := r.URL.Query().Get("access_token")
+					accessToken := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 					switch accessToken {
 					case "valid_token":
 						w.Header().Set("Content-Type", "application/json")
@@ -123,7 +124,8 @@ var _ = Describe("AuthClient", func() {
 			Expect(err.Error()).To(ContainSubstring("500"))
 		})
 
-		It("should not carry Authorization header in auth requests", func() {
+		It("sends the token being validated instead of the saved token", func() {
+			// config.G 中保存的是 some_existing_token，服务端只认 valid_token
 			authCli := New()
 			username, err := authCli.ValidateAccessToken("valid_token")
 			Expect(err).ToNot(HaveOccurred())
