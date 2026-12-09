@@ -32,4 +32,3 @@
      - 模板事件值必须是**监听器**，不能是返回监听器的调用表达式。`@enter="xxx(handler)"` 会被编译成 `$event => (xxx(handler))`，每次事件只创建监听器并丢弃，handler 不执行也不报错
      - bkui-vue 的 Input 上不要写 `@keydown.enter` 修饰符：它把 keydown 也按组件事件重抛（值在前、事件在后），修饰符拿到值会抛 TypeError
    - 上游自 bkui-vue 3.x 起已修复（eventHandler 开头判 isComposing）；本项目锁 2.0.2-beta.97，升级前不要移除守卫
-   - 上游自 bkui-vue 3.x 起已修复（eventHandler 开头判 isComposing）；本项目锁 2.0.2-beta.97，升级前不要移除守卫
