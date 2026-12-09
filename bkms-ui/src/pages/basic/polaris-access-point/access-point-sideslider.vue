@@ -51,7 +51,7 @@
           theme="info"
         >
           <template #title>
-            {{ $t('接入前需要在腾讯云准备好北极星实例的访问地址、放通网络，并为 bkms 创建 Token。') }}
+            {{ $t('接入前需要在腾讯云准备好北极星实例的访问地址，并放通网络。') }}
             <!-- <a
               class="ml-[4px] inline-flex items-center bkms-text-brand"
               :href="accessDocURL"
@@ -146,6 +146,7 @@
                   </div>
                 </Form.FormItem>
                 <Form.FormItem
+                  v-if="!hideToken"
                   class="!mb-[16px] !has-[.bk-form-error]:mb-[32px]"
                   :label="$t('Token')"
                   property="accessToken"
@@ -497,6 +498,7 @@
   import TableException from '~/components/table-exception.vue';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import usePolarisAccessPoints from '~/composables/use-polaris-access-points';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
   import { useSpaceStore } from '~/stores/space';
 
   import ClientAuthHint from './client-auth-hint.vue';
@@ -530,6 +532,9 @@
 
   const { t } = useI18n();
   const spaceStore = useSpaceStore();
+  const featuresStore = useFrontendFeaturesStore();
+  /** 开启空间自建接入点后，平台统一托管北极星，接入点不再需要 Token */
+  const hideToken = computed(() => featuresStore.polarisWorkspaceAccessPoint);
 
   /** 四段 IPv4，每段 0–255 */
   const IPV4_REGEX = /^(?:(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d{2}|[1-9]?\d)$/;
@@ -584,8 +589,10 @@
   const isEditMode = computed(() => !!basePoint.value);
   /** 编辑打开时回显进密码框的值。接口没有明文，空则用圆点 */
   const echoedToken = ref('');
-  /** 和回显值不同，说明用户改了 Token */
-  const tokenChanged = computed(() => isEditMode.value && formModel.value.accessToken !== echoedToken.value);
+  /** 和回显值不同，说明用户改了 Token；不展示 Token 时不存在修改 */
+  const tokenChanged = computed(
+    () => !hideToken.value && isEditMode.value && formModel.value.accessToken !== echoedToken.value,
+  );
   const openAPIURL = computed(() => getPolarisOpenAPIURL(formModel.value.serverHosts));
 
   const failureHint = computed(() => {
@@ -600,9 +607,13 @@
               '请确认北极星实例已放通 8090 端口：bkms 与北极星不在同一 VPC 时，需要开启客户端公网访问，并把平台出口 IP 加入白名单。',
             );
       case 'token':
-        return t('请到北极星控制台「用户」或「用户组」重新复制 Token。');
+        return hideToken.value
+          ? t('平台访问北极星的凭证无效，请联系平台管理员处理。')
+          : t('请到北极星控制台「用户」或「用户组」重新复制 Token。');
       case 'permission':
-        return t('Token 没有读取命名空间的权限，请在北极星控制台「策略」里给该用户或用户组授权。');
+        return hideToken.value
+          ? t('平台访问北极星的凭证没有读取命名空间的权限，请联系平台管理员处理。')
+          : t('Token 没有读取命名空间的权限，请在北极星控制台「策略」里给该用户或用户组授权。');
       default:
         return '';
     }
@@ -1105,7 +1116,7 @@
         .catch(() => (egressIPs.value = []));
       withPausedWatch(() => {
         const data = props.editData;
-        echoedToken.value = data ? data.accessToken || POLARIS_TOKEN_MASK : '';
+        echoedToken.value = data && !hideToken.value ? data.accessToken || POLARIS_TOKEN_MASK : '';
         formModel.value = data ? toFormModel(data) : createEmptyForm();
       });
       formSnapshot.value = JSON.stringify(formModel.value);

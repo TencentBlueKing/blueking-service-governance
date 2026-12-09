@@ -321,6 +321,7 @@
                 {{ $t('编辑') }}
               </Button>
               <Button
+                v-if="!hideToken"
                 class="ml-[16px]"
                 text
                 theme="primary"
@@ -415,6 +416,7 @@
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import { formatRelativeTimeWithTooltip } from '~/composables/use-time';
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
   import { useSpaceStore } from '~/stores/space';
 
   import AccessPointSideslider from './access-point-sideslider.vue';
@@ -438,6 +440,9 @@
     reload();
   });
   const spaceStore = useSpaceStore();
+  const featuresStore = useFrontendFeaturesStore();
+  /** 开启空间自建接入点后，平台统一托管北极星，接入点不再需要 Token */
+  const hideToken = computed(() => featuresStore.polarisWorkspaceAccessPoint);
   const {
     available: accessPointsAvailable,
     list,
@@ -470,6 +475,11 @@
   let operatorLoadSeq = 0;
   let operatorPollTimer: ReturnType<typeof setTimeout> | undefined;
 
+  function applyOperators(next: PolarisClusterOperator[]) {
+    operatorLoadSeq += 1;
+    operators.value = next;
+  }
+
   async function loadClusters() {
     clustersLoading.value = true;
     try {
@@ -482,11 +492,6 @@
     } finally {
       clustersLoading.value = false;
     }
-  }
-
-  function applyOperators(next: PolarisClusterOperator[]) {
-    operatorLoadSeq += 1;
-    operators.value = next;
   }
 
   async function loadOperators() {
