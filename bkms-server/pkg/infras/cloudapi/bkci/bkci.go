@@ -329,7 +329,7 @@ func (c *ApiClient) CreateCredential(
 	return c.handleOperationWithoutResult(ctx, apiOperation)
 }
 
-// CredentialExists 蓝盾凭证是否存在：凭证不存在时蓝盾返回 404
+// CredentialExists 蓝盾凭证是否存在
 func (c *ApiClient) CredentialExists(ctx context.Context, projectCode, credentialID string) (bool, error) {
 	apiOperation := c.NewOperation(
 		bkapi.OperationConfig{
@@ -346,7 +346,7 @@ func (c *ApiClient) CredentialExists(ctx context.Context, projectCode, credentia
 	switch {
 	case err == nil:
 		return true, nil
-	case errors.Is(err, ObjectNotFound):
+	case errors.Is(err, ObjectNotFound), forbiddenError(err):
 		return false, nil
 	default:
 		return false, errors.Wrapf(err, "get bkci credential %s in project %s", credentialID, projectCode)
@@ -872,12 +872,19 @@ func (c *ApiClient) GetRepository(
 		return nil, err
 	}
 
-	// 解析代码库数据
+	// 解析代码库数据。
+	// 详情接口 v4_user_repository_get 返回多态 Repository VO：hash id 字段为 repoHashId、仓库类型在 scmCode
+	// （如 CODE_TGIT），没有 type / updatedTime 字段；不同蓝盾版本可能返回与列表接口同构的
+	// repositoryHashId / type，逐字段兜底，hash id 最终回退到入参
 	return &Repository{
-		ID:        mapx.GetStr(result, "data.repositoryHashId"),
+		ID: cmp.Or(
+			mapx.GetStr(result, "data.repoHashId"),
+			mapx.GetStr(result, "data.repositoryHashId"),
+			repoHashID,
+		),
 		Alias:     mapx.GetStr(result, "data.aliasName"),
 		Url:       mapx.GetStr(result, "data.url"),
-		Type:      mapx.GetStr(result, "data.type"),
+		Type:      cmp.Or(mapx.GetStr(result, "data.type"), mapx.GetStr(result, "data.scmCode")),
 		UpdatedAt: time.Unix(cast.ToInt64(mapx.Get(result, "data.updatedTime", 0)), 0),
 	}, nil
 }
@@ -1212,6 +1219,12 @@ func newBusinessError(opName string, code, status int, result map[string]any) *A
 		Status:     status,
 		Message:    extractErrorMessage(result),
 	}
+}
+
+// forbiddenError 蓝盾 API 是否以 403（无权限）拒绝
+func forbiddenError(err error) bool {
+	var apiErr *APIError
+	return errors.As(err, &apiErr) && apiErr.HTTPStatus == http.StatusForbidden
 }
 
 // handleStreamOperation 发起请求并返回原始响应流，适用于文件下载场景

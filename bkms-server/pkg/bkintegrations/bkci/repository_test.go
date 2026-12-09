@@ -41,6 +41,8 @@ type recordingBkCIClient struct {
 	credentials    map[string]string
 	credentialOps  []string
 	createRepoOpts []cloudbkci.CreateRepositoryOptions
+	// bkciRepos 蓝盾列表查询结果；nil 时沿用 stub 行为
+	bkciRepos []cloudbkci.Repository
 }
 
 func newRecordingBkCIClient() *recordingBkCIClient {
@@ -80,6 +82,16 @@ func (c *recordingBkCIClient) CreateRepository(
 ) (string, error) {
 	c.createRepoOpts = append(c.createRepoOpts, opts)
 	return c.StubApiClient.CreateRepository(ctx, projectCode, opts)
+}
+
+// ListRepository 未设置 bkciRepos 时沿用 stub；设置后按固定列表返回，用于模拟蓝盾侧已有代码库
+func (c *recordingBkCIClient) ListRepository(
+	ctx context.Context, projectCode, repoType string, page, pageSize int64,
+) (int64, []cloudbkci.Repository, error) {
+	if c.bkciRepos != nil {
+		return int64(len(c.bkciRepos)), c.bkciRepos, nil
+	}
+	return c.StubApiClient.ListRepository(ctx, projectCode, repoType, page, pageSize)
 }
 
 var _ = Describe("RepositoryManager", func() {
@@ -151,6 +163,36 @@ var _ = Describe("RepositoryManager", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(client.credentialOps).To(Equal([]string{"update"}))
 		Expect(client.credentials[credentialID]).To(Equal("secret"))
+	})
+
+	It("backfills hash id and type of a repository record left with empty values", func() {
+		// 模拟旧版本 GetRepository 解析 bug 写入的脏记录：id 与 type 为空
+		credentialID := repositoryCredentialID("git:group/app")
+		dirty := &Repository{
+			WorkspaceID:  managerTestWorkspaceID,
+			Alias:        "git:group/app",
+			URL:          repoURL,
+			ProjectCode:  mockProject().Code,
+			CredentialID: credentialID,
+			Creator:      mockUser().ID,
+		}
+		Expect(store.Of(db, RepositoryMeta).Create(ctx, dirty)).To(Succeed())
+
+		client.bkciRepos = []cloudbkci.Repository{{
+			ID: "Zr3Dx", Alias: "git:group/app", Url: repoURL, Type: "CODE_TGIT",
+		}}
+
+		record, err := manager.Ensure(ctx, credentialSpec("secret", false))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(record.ID).To(Equal("Zr3Dx"))
+		Expect(record.Type).To(Equal("CODE_TGIT"))
+		Expect(client.createRepoOpts).To(BeEmpty())
+
+		stored, err := store.Of(db, RepositoryMeta).
+			Get(ctx, ByWorkspaceAndAlias(managerTestWorkspaceID, "git:group/app"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stored.ID).To(Equal("Zr3Dx"))
+		Expect(stored.Type).To(Equal("CODE_TGIT"))
 	})
 
 	Context("when the repository is registered with a credential", func() {
