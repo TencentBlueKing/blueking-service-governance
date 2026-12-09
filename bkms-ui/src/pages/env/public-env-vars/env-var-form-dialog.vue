@@ -72,7 +72,7 @@
             v-model.trim="formData.value"
             clearable
             :maxlength="4096"
-            @enter="handleSubmit"
+            @enter="handleSubmitEnter"
           />
         </Form.FormItem>
 
@@ -168,6 +168,7 @@
   import { EnvvarsService } from '~/api/modules/v1';
   import { BKMS_REGEX } from '~/common/const';
   import SensitiveValueInput from '~/components/editable-variable-table/sensitive-value-input.vue';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
   import { getScopeDisplay } from '~/composables/use-scope-display';
 
   interface Emits {
@@ -314,6 +315,7 @@
       submitting.value = false;
     }
   }
+  const handleSubmitEnter = useImeEnterGuard(handleSubmit);
 
   /** 更新环境变量 */
   async function handleUpdate() {

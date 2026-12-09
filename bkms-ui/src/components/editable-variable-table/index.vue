@@ -65,7 +65,7 @@
                 class="flex-1 w-full relative z-99"
                 clearable
                 :disabled="!editStates[row.id].add && props.disableKeyEdit"
-                @enter="saveRow(row)"
+                @enter="(...args: unknown[]) => handleRowEnter(row, ...args)"
               />
             </Form.FormItem>
             <div
@@ -155,7 +155,7 @@
                 v-model.trim="row.value"
                 class="w-full relative z-99"
                 clearable
-                @enter="saveRow(row)"
+                @enter="(...args: unknown[]) => handleRowEnter(row, ...args)"
               />
             </Form.FormItem>
             <template v-else>
@@ -195,7 +195,7 @@
               v-if="editStates[row.id].editing"
               v-model.trim="row.description"
               class="w-full"
-              @enter="saveRow(row)"
+              @enter="(...args: unknown[]) => handleRowEnter(row, ...args)"
             />
             <span
               v-else
@@ -268,6 +268,7 @@
   import { BKMS_REGEX } from '~/common/const';
   import TableException from '~/components/table-exception.vue';
   import { useCopy } from '~/composables/use-copy';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
   import useTableEmpty from '~/composables/use-table-empty';
 
   import SensitiveValueInput from './sensitive-value-input.vue';
@@ -706,6 +707,8 @@
     // 注意：编辑状态重置和列表刷新由外部事件处理方负责，
     // 以便在 API 调用失败时能够正确回滚。
   }
+  // 行内输入框的 @enter 只把值交给 $event（事件对象是第二个实参），故用剩余参数转发给带守卫的 handler
+  const handleRowEnter = useImeEnterGuard(saveRow);
 
   // 执行整表校验，失败时统一返回 false
   async function tableValidate() {

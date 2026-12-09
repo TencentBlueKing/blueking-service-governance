@@ -152,7 +152,7 @@
               type="number"
               @blur="commitLimit"
               @change="commitLimit"
-              @enter="commitLimit"
+              @enter="handleLimitEnter"
             >
               <template #prefix>
                 <span class="bkms-prefix-label">Limit</span>
@@ -238,7 +238,7 @@
                     v-model="customOffsetText"
                     :placeholder="$t('按照提示输入')"
                     size="small"
-                    @enter="handleCustomOffsetConfirm"
+                    @enter="handleCustomOffsetEnter"
                   >
                     <template #suffix>
                       <i
@@ -396,6 +396,7 @@
   import IntervalSelector from '~/components/interval-selector.vue';
   import SortDropdown from '~/components/sort-dropdown.vue';
   import UnderLineTips from '~/components/under-line-tips.vue';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
   import useInterval from '~/composables/use-interval';
   import {
     fetchRankedMonitorInstances,
@@ -566,6 +567,7 @@
       : DEFAULT_RANKING_LIMIT;
     limitDraft.value = committedLimit.value;
   }
+  const handleLimitEnter = useImeEnterGuard(commitLimit);
 
   const decimalFormatter = new Intl.NumberFormat('en-US', {
     maximumFractionDigits: 2,
@@ -891,6 +893,7 @@
     }
     showCustomInput.value = false;
   }
+  const handleCustomOffsetEnter = useImeEnterGuard(handleCustomOffsetConfirm);
   async function handleFiltersChange() {
     if (!isShow.value || !chartPlotWidth.value) return;
     const generation = ++queryGeneration;

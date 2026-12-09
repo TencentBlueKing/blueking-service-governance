@@ -135,6 +135,7 @@
   import { onClickOutside } from '@vueuse/core';
   import { useI18n } from 'vue-i18n';
   import { TopologyNodeOutputObj } from '~/@types/v1/topology';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
 
   import { KIND_ICON_ASIDE_MAP } from './constants';
 
@@ -249,10 +250,8 @@
     emit('update:selectedIds', []);
   }
 
-  // Enter 确认当前选中
-  function handleEnter() {
-    executeSearch();
-  }
+  // Enter 确认当前选中（点击搜索图标复用同一个 executeSearch，不受回车守卫影响）
+  const handleEnter = useImeEnterGuard(executeSearch);
 
   // 点击搜索图标
   function handleSearchClick() {

@@ -82,7 +82,7 @@
               :placeholder="createPlaceholder({ type: 'input', labels: ['版本号'] })"
               type="search"
               @clear="handleClearSearch"
-              @enter="handleSearch"
+              @enter="handleSearchEnter"
             />
           </div>
         </template>
@@ -248,6 +248,7 @@
   import Layout from '~/components/skeleton/skeleton-layout';
   import useAppEnvNameMapping from '~/composables/use-app-env-name-mapping';
   import { groupDeployedEnvs } from '~/composables/use-deployed-envs';
+  import useImeEnterGuard from '~/composables/use-ime-enter';
   import usePageConf from '~/composables/use-page';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
@@ -396,6 +397,7 @@
       pageChange(1);
     }
   }
+  const handleSearchEnter = useImeEnterGuard(handleSearch);
 
   /** 版本构建记录按钮点击事件 */
   function handleViewBuildRecords() {
