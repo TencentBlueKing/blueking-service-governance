@@ -154,7 +154,7 @@ func (s *StubApiClient) CreateCredential(
 	return nil
 }
 
-// CredentialExists 模拟查询凭证，总是返回不存在
+// CredentialExists 模拟查询凭证，总是返回不可用
 func (s *StubApiClient) CredentialExists(ctx context.Context, projectCode, credentialID string) (bool, error) {
 	log.Infof(ctx, "Stub: CredentialExists request: %s, %s", projectCode, credentialID)
 	return false, nil

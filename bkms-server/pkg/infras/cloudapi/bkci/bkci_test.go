@@ -440,6 +440,47 @@ var _ = Describe("ApiClient", func() {
 		Expect(apiErr.RequestID).To(Equal("req-2"))
 	})
 
+	DescribeTable("CredentialExists",
+		func(statusCode int, body string, expectedAccessible bool) {
+			client := newClientWithServer(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(statusCode)
+				_, _ = w.Write([]byte(body))
+			})
+
+			accessible, err := client.CredentialExists(context.Background(), "demo", "cred-1")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(accessible).To(Equal(expectedAccessible))
+		},
+		Entry("returns true when credential exists", http.StatusOK, `{"status":0,"data":null}`, true),
+		Entry("returns false when credential not found", http.StatusNotFound, `{"status":0}`, false),
+		Entry("returns false when querying is forbidden", http.StatusForbidden,
+			`{"status":2119020,"message":"no permission"}`, false),
+	)
+
+	DescribeTable("GetRepository parses hash id and type with fallbacks",
+		func(body, expectedID, expectedType string) {
+			client := newClientWithServer(func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = w.Write([]byte(body))
+			})
+
+			repo, err := client.GetRepository(context.Background(), "demo", "input-id")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(repo.ID).To(Equal(expectedID))
+			Expect(repo.Type).To(Equal(expectedType))
+		},
+		Entry("parses repoHashId and scmCode from repository detail",
+			`{"status":0,"data":{"repoHashId":"8Y6m","aliasName":"git:g/r",`+
+				`"url":"https://git.woa.com/g/r.git","scmCode":"CODE_TGIT"}}`,
+			"8Y6m", "CODE_TGIT"),
+		Entry("parses repositoryHashId and type for list-like responses",
+			`{"status":0,"data":{"repositoryHashId":"n12V","aliasName":"git:g/r",`+
+				`"url":"https://git.woa.com/g/r.git","type":"CODE_TGIT"}}`,
+			"n12V", "CODE_TGIT"),
+		Entry("falls back to the requested hash id when the response has none",
+			`{"status":0,"data":{"aliasName":"git:g/r","url":"https://git.woa.com/g/r.git"}}`,
+			"input-id", ""),
+	)
+
 	It("parses agent node status with agentHashId distinct from nodeHashId", func() {
 		// 状态接口的 nodeStatus 是中文文案，在线只看 agentStatus
 		client := newClientWithServer(func(w http.ResponseWriter, _ *http.Request) {

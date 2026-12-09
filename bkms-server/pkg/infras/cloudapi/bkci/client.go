@@ -53,7 +53,7 @@ type Client interface {
 
 	// CreateCredential 创建蓝盾凭证（USERNAME_PASSWORD 类型）
 	CreateCredential(ctx context.Context, projectCode, credentialID, credentialDesc, username, password string) error
-	// CredentialExists 蓝盾凭证是否存在
+	// CredentialExists 当前身份下凭证是否可确认存在：404（不存在）与 403（无权限）均视为否
 	CredentialExists(ctx context.Context, projectCode, credentialID string) (bool, error)
 	// UpdateCredential 更新蓝盾凭证（USERNAME_PASSWORD 类型）
 	UpdateCredential(ctx context.Context, projectCode, credentialID, credentialDesc, username, password string) error
