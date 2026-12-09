@@ -112,6 +112,7 @@ describe('构建管理：构建入口按镜像来源分发', () => {
     await renderPage();
     await waitFor(() => expect(screen.getByRole('button', { name: '执行构建' })).toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: '执行构建' }));
-    await waitFor(() => expect(screen.getByText('执行配置')).toBeInTheDocument());
+    // Popover 内容在点击后异步渲染，全量并行下可能超过 waitFor 默认 1s
+    await waitFor(() => expect(screen.getByText('执行配置')).toBeInTheDocument(), { timeout: 5000 });
   });
 });

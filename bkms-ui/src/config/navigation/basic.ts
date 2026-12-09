@@ -22,6 +22,7 @@ import buildNode from '~/pages/basic/build-node/index.vue';
 import clusters from '~/pages/basic/clusters/index.vue';
 import frameworkTemplates from '~/pages/basic/framework-templates/index.vue';
 import operationHistory from '~/pages/basic/operation-history/index.vue';
+import polarisAccessPoint from '~/pages/basic/polaris-access-point/index.vue';
 import releaseStrategies from '~/pages/basic/release-strategies/index.vue';
 
 import { i18n } from '../../modules/i18n';
@@ -82,6 +83,12 @@ export const BASIC_NAVIGATION: NavigationItem[] = [
         name: i18n.global.t('框架配置模板'),
         icon: 'shezhi',
         component: frameworkTemplates,
+      },
+      {
+        key: 'polarisAccessPoint',
+        name: i18n.global.t('北极星接入点'),
+        icon: 'polaris',
+        component: polarisAccessPoint,
       },
     ],
   },
