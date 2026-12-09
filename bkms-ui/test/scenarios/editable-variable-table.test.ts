@@ -75,6 +75,20 @@ describe('环境变量表格：行内编辑与删除确认', () => {
     await waitFor(() => expect(screen.getByDisplayValue('APP_NAME')).toBeInTheDocument());
   });
 
+  it('当连续按两次回车时，该行只提交一次', async () => {
+    const { emitted } = await renderTable();
+    await userEvent.click(await screen.findByText('编辑'));
+    const keyInput = await screen.findByDisplayValue('APP_NAME');
+
+    keyInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    keyInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await waitFor(() => expect(emitted().edit).toHaveLength(1));
+
+    // 再等一拍，确认第二次回车没有迟到地补发一次提交
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(emitted().edit).toHaveLength(1);
+  });
+
   // 未覆盖：点击删除后的确认浮层。
   // 原因：PopConfirm 浮层在 jsdom 下不渲染，点击后查不到确认文案；若断言「点击后未立即删除」
   // 会因浮层根本不出而变成恒真断言，故不写。

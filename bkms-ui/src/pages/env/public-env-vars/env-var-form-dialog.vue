@@ -301,6 +301,8 @@
 
   /** 提交表单 */
   async function handleSubmit() {
+    if (submitting.value) return;
+
     const valid = await formRef.value?.validate().catch(() => false);
     if (!valid) return;
 
