@@ -105,7 +105,11 @@ export default class AppSpecPage extends AppDetailBase {
   }
 
   private getMetadataCard(label: string): Locator {
-    return this.getMetadataSection().locator('.metadata-card').filter({ hasText: label }).first();
+    // 卡片标题是「标签」「注解」。用精确文本，避免短标题串到说明文案里。
+    return this.getMetadataSection()
+      .locator('.metadata-card')
+      .filter({ has: this.page.getByText(label, { exact: true }) })
+      .first();
   }
 
   private getMetadataSection(): Locator {
@@ -374,7 +378,7 @@ export default class AppSpecPage extends AppDetailBase {
   /** 断言元数据配置区域两张卡片可见 */
   async expectMetadataCardsVisible() {
     await this.getMetadataSection().waitFor({ state: 'visible', timeout: 15000 });
-    for (const label of ['标签（Labels）', '注解（Annotations）']) {
+    for (const label of ['标签', '注解']) {
       await this.getMetadataCard(label).waitFor({ state: 'visible', timeout: 10000 });
     }
   }

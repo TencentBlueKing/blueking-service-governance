@@ -30,6 +30,17 @@ export default class ArtifactPage extends AppDetailBase {
 
   private helmChartSearchVersion = '';
 
+  private async clickFirstArtifactExpandButton() {
+    const expandButton = this.page
+      .locator('.artifact-table .vxe-table--fixed-left-wrapper .vxe-table--expand-btn')
+      .first();
+    if (await expandButton.isVisible().catch(() => false)) {
+      await expandButton.click();
+      return;
+    }
+    await this.page.locator('.artifact-table .vxe-table--main-wrapper .vxe-body--row').first().click();
+  }
+
   private containerImage(overrides: Record<string, unknown> = {}) {
     return {
       builtAt: '2026-01-01T10:00:00Z',
@@ -294,10 +305,13 @@ export default class ArtifactPage extends AppDetailBase {
     });
   }
 
+  private visibleArtifactDetail() {
+    return this.page.locator('.artifact-table .vxe-body--expanded-column').locator('visible=true');
+  }
+
   /** 收起制品列表首行详情 */
   async collapseFirstArtifactRow() {
-    const firstRow = this.page.locator('.artifact-table .vxe-table--body .vxe-body--row').first();
-    await firstRow.click();
+    await this.clickFirstArtifactExpandButton();
   }
 
   /** 新建 Helm Chart 版本并打开构建记录 */
@@ -339,11 +353,11 @@ export default class ArtifactPage extends AppDetailBase {
     await dialog.getByRole('button', { name: '删除' }).click();
   }
 
-  /** 展开制品列表首行并确认详情内容已展示 */
+  /** 展开制品列表首行。点固定列里的展开图标，避免点到主表里被复制出来的隐藏行。 */
   async expandFirstArtifactRow() {
-    const firstRow = this.page.locator('.artifact-table .vxe-table--body .vxe-body--row').first();
-    await expect(firstRow).toBeVisible();
-    await firstRow.click();
+    const firstRow = this.page.locator('.artifact-table .vxe-table--main-wrapper .vxe-body--row').first();
+    await expect(firstRow).toBeVisible({ timeout: 15000 });
+    await this.clickFirstArtifactExpandButton();
   }
 
   /** 断言制品管理页的只读内容已加载 */
@@ -375,7 +389,7 @@ export default class ArtifactPage extends AppDetailBase {
 
   /** 断言制品列表首行详情已收起 */
   async expectFirstArtifactRowCollapsed() {
-    await expect(this.page.getByText('部署记录', { exact: true }).first()).toBeHidden();
+    await expect(this.visibleArtifactDetail().filter({ hasText: '部署记录' })).toHaveCount(0);
   }
 
   /** 断言展开的制品行包含详情字段，且部署记录已完成加载 */
@@ -389,10 +403,11 @@ export default class ArtifactPage extends AppDetailBase {
     await expect(detailPanel.locator('ul').or(detailPanel.locator('.bk-exception')).first()).toBeVisible();
   }
 
-  /** 断言制品列表首行详情已展开 */
+  /** 断言制品列表首行详情已展开。展开内容是异步组件，只认当前可见的详情面板。 */
   async expectFirstArtifactRowExpanded() {
-    // VXE 固定列会复制展开内容，验证其中一个详情面板可见即可。
-    await expect(this.page.getByText('部署记录', { exact: true }).first()).toBeVisible();
+    await expect(this.visibleArtifactDetail().filter({ hasText: '部署记录' }).first()).toBeVisible({
+      timeout: 15000,
+    });
   }
 
   /** 确认 Helm Chart 构建记录侧栏展示目标构建 */

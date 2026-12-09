@@ -130,6 +130,13 @@ export default class DeployPage extends AppDetailBase {
     return this.page.getByText('扩缩容配置', { exact: true }).first();
   }
 
+  /** 应用模型部署走 /bkmsapp-deploys，构建部署走 /build-deploys，Helm 与旧 trpc/taf 路径仍兼容。 */
+  private isDeployApiUrl(url: string) {
+    return ['/bkmsapp-deploys', '/build-deploys', '/helm-deploys', '/trpc-deploys', '/taf-deploys'].some(path =>
+      url.includes(path),
+    );
+  }
+
   private waitForScaleResponse(path: string, method: string) {
     return this.page.waitForResponse(
       response => response.request().method() === method && response.url().includes(path),
@@ -164,11 +171,7 @@ export default class DeployPage extends AppDetailBase {
     const deleteButton = dialog.getByRole('button', { name: '删除' });
     await expect(deleteButton).toBeEnabled({ timeout: 10000 });
     const responsePromise = this.page.waitForResponse(
-      response =>
-        response.request().method() === 'DELETE' &&
-        (response.url().includes('/trpc-deploys') ||
-          response.url().includes('/taf-deploys') ||
-          response.url().includes('/helm-deploys')),
+      response => response.request().method() === 'DELETE' && this.isDeployApiUrl(response.url()),
       { timeout: 30000 },
     );
     await deleteButton.click();
@@ -258,12 +261,23 @@ export default class DeployPage extends AppDetailBase {
    * 当前应用是否已部署。
    * 通过「该环境尚未部署应用」空态文案判断：可见即未部署，超时未见即视为已部署。
    */
-  async isDeployed(timeoutMs = 5000): Promise<boolean> {
+  async isDeployed(timeoutMs = 15000): Promise<boolean> {
+    const emptyState = this.page.getByText('该环境尚未部署应用').first();
+    const instanceTable = this.page.locator('.instance-table').first();
+    if (await instanceTable.isVisible().catch(() => false)) return true;
     try {
-      await this.page.getByText('该环境尚未部署应用').first().waitFor({ state: 'visible', timeout: timeoutMs });
-      return false;
+      await emptyState.waitFor({ state: 'visible', timeout: timeoutMs });
     } catch {
+      // 超时仍看不到空态时，按已部署处理，避免误开立即部署。
       return true;
+    }
+    // 短超时用于操作前的快速判断。完整判断再等一下，避免空态文案在状态返回前闪一下。
+    if (timeoutMs < 3000) return false;
+    try {
+      await instanceTable.waitFor({ state: 'visible', timeout: 3000 });
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -344,10 +358,22 @@ export default class DeployPage extends AppDetailBase {
     await maxInput.fill(String(maxReplicas));
   }
 
-  /** 设置「立即部署」Sideslider 的实例数 */
+  /** 设置「立即部署」Sideslider 的实例数。自动扩缩容开启时输入框会被只读文案替换，此时不能改实例数。 */
   async setDeployReplicas(count: number) {
-    const sideslider = this.getSideslider();
-    const input = sideslider.getByRole('spinbutton').first();
+    const replicasItem = this.getSideslider().locator('.bk-form-item').filter({ hasText: '实例数' }).first();
+    const autoScaleHint = replicasItem.getByText('当前环境已开启自动扩缩容');
+    const input = replicasItem.getByRole('spinbutton').first();
+    await expect
+      .poll(
+        async () => {
+          if (await autoScaleHint.isVisible().catch(() => false)) return 'auto';
+          if (await input.isEnabled().catch(() => false)) return 'manual';
+          return 'pending';
+        },
+        { timeout: 15000 },
+      )
+      .not.toBe('pending');
+    if (await autoScaleHint.isVisible().catch(() => false)) return;
     if ((await input.inputValue()) === String(count)) return;
     await input.click({ clickCount: 3 });
     await input.fill(String(count));
@@ -400,9 +426,7 @@ export default class DeployPage extends AppDetailBase {
       .or(sideslider.getByRole('button', { name: '部署' }))
       .first();
     const responsePromise = this.page.waitForResponse(
-      response =>
-        response.request().method() === 'POST' &&
-        (response.url().includes('/trpc-deploys') || response.url().includes('/taf-deploys')),
+      response => response.request().method() === 'POST' && this.isDeployApiUrl(response.url()),
       { timeout: 30000 },
     );
     await submitButton.click();

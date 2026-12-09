@@ -216,10 +216,11 @@ export default class DeployInstancePage extends AppDetailBase {
               isFederation: federation,
               namespace: 'e2e-namespace',
             },
-            displayName: federation ? '联邦测试环境' : '测试环境',
-            id: federation ? 'env-e2e-federation' : 'env-e2e-test',
+            // 联邦只改集群标记。环境名保持和普通 mock 一致，页面才能沿用已选环境并解析 isFederation。
+            displayName: '测试环境',
+            id: 'env-e2e-test',
             kind: 'standard',
-            name: federation ? 'e2e-federation' : 'test',
+            name: 'test',
             status: 'Ready',
             type: 'test',
           },
@@ -230,7 +231,8 @@ export default class DeployInstancePage extends AppDetailBase {
   }
 
   private async routeDeployLatestStatus() {
-    await this.page.route('**/apps/*/envs/*/{trpc-deploys,taf-deploys}/latest-status**', async route => {
+    // 应用模型部署状态走 /bkmsapp-deploys/latest-status，旧的 trpc/taf 路径仍保留。
+    await this.page.route('**/apps/*/envs/**/latest-status**', async route => {
       if (route.request().method() !== 'GET') {
         await route.fallback();
         return;
@@ -472,7 +474,8 @@ export default class DeployInstancePage extends AppDetailBase {
     for (const action of ['日志', '登录', '调整权重']) {
       await expect(table.getByRole('button', { name: action }).first()).toBeVisible();
     }
-    await expect(table.locator('.row-more-trigger').first()).toBeVisible();
+    // 操作列 fixed=right 时，主表里的触发器是 visibility:hidden 的副本，可见的在右侧固定列。
+    await expect(table.locator('.vxe-table--fixed-right-wrapper .row-more-trigger').first()).toBeVisible();
     await expect.poll(() => this.instanceListRequestCount, { timeout: 10000 }).toBeGreaterThanOrEqual(1);
     await expect.poll(() => this.instanceWatchRequestCount, { timeout: 10000 }).toBeGreaterThanOrEqual(1);
   }

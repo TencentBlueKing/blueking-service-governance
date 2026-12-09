@@ -20,13 +20,13 @@ import type AppDetailPage from '../../pages/app-detail.page';
 export const METADATA_ANNOTATION_KEY = 'e2e.bkms.io/annotation';
 export const METADATA_ANNOTATION_TEXT = `${METADATA_ANNOTATION_KEY}=e2e-annotation-value`;
 export const METADATA_ANNOTATION_VALUE = 'e2e-annotation-value';
-export const METADATA_ANNOTATIONS_LABEL = '注解（Annotations）';
+export const METADATA_ANNOTATIONS_LABEL = '注解';
 export const METADATA_CANCEL_LABEL_KEY = 'e2e.bkms.io/cancel-label';
 export const METADATA_CANCEL_LABEL_TEXT = `${METADATA_CANCEL_LABEL_KEY}=e2e-cancel-label`;
 export const METADATA_LABEL_KEY = 'e2e.bkms.io/label';
 export const METADATA_LABEL_TEXT = `${METADATA_LABEL_KEY}=e2e-label`;
 export const METADATA_LABEL_VALUE = 'e2e-label';
-export const METADATA_LABELS_LABEL = '标签（Labels）';
+export const METADATA_LABELS_LABEL = '标签';
 export const METADATA_RESERVED_LABEL_TEXT = 'app.kubernetes.io/name=e2e-reserved';
 
 /** 编辑 Labels 元数据后取消：用于验证取消不会把草稿带回查看态 */
