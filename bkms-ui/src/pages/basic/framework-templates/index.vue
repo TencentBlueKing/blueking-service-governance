@@ -205,7 +205,7 @@
                 min-width="140"
               >
                 <template #default="{ row }: { row: FrameworkTemplate }">
-                  {{ row.updater || '--' }}
+                  <UserDisplay :value="row.updater" />
                 </template>
               </TableColumn>
               <TableColumn
