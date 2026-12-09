@@ -64,13 +64,13 @@
     </div>
     <EditableVariableTable
       ref="editableTableRef"
+      :create-row="handleAdd"
       :editable="true"
       :list="variableList"
       :search-keyword="searchKeyword"
-      @add="handleAdd"
+      :update-row="handleEdit"
       @clear="searchKeyword = ''"
       @delete="handleDelete"
-      @edit="handleEdit"
     />
 
     <!-- 环境级变量侧栏 -->
@@ -229,9 +229,10 @@
   }
 
   async function handleAdd(data: EnvVariableConfig) {
-    if (!appDetailStore.appID) return;
+    const { appID } = appDetailStore;
+    if (!appID) return;
     await EnvvarsService.createAppEnvVars({
-      appID: appDetailStore.appID,
+      appID,
       key: data.key,
       value: data.value,
       description: data.description,
@@ -250,10 +251,11 @@
     await fetchAppEnvVarList();
   }
   async function handleEdit(data: EnvVariableConfig, originalData: EnvVariableConfig) {
-    if (!appDetailStore.appID) return;
+    const { appID } = appDetailStore;
+    if (!appID) return;
     try {
       await EnvvarsService.updateAppEnvVars({
-        appID: appDetailStore.appID,
+        appID,
         key: originalData.key, // 旧 key（路径参数）
         updatedKey: data.key, // 新 key（可能重命名）
         value: data.value,

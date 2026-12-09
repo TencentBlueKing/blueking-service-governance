@@ -301,11 +301,13 @@
 
   /** 提交表单 */
   async function handleSubmit() {
-    const valid = await formRef.value?.validate().catch(() => false);
-    if (!valid) return;
-
+    if (submitting.value) return;
     submitting.value = true;
+
     try {
+      const valid = await formRef.value?.validate().catch(() => false);
+      if (!valid) return;
+
       if (isEdit.value) {
         await handleUpdate();
       } else {

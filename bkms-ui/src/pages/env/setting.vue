@@ -90,9 +90,7 @@
             :placeholder="$t('搜索变量名、变量值、描述')"
           >
             <template #suffix>
-              <Search
-                class="text-[16px] bkms-text-secondary mr-[6px] mt-[2px] hover:bkms-text-brand"
-              />
+              <Search class="text-[16px] bkms-text-secondary mr-[6px] mt-[2px] hover:bkms-text-brand" />
             </template>
           </Input>
         </div>
@@ -100,13 +98,13 @@
         <!-- 变量管理-可编辑 -->
         <EditableVariableTable
           ref="editableTableRef"
+          :create-row="handleAddItem"
           :disable-key-edit="true"
           :list="filteredList"
           :search-keyword="searchKeyword"
-          @add="handleAddItem"
+          :update-row="handleEditItem"
           @clear="searchKeyword = ''"
           @delete="handleDeleteItem"
-          @edit="handleEditItem"
         />
       </div>
 
@@ -253,7 +251,7 @@
 
   // 新增
   function handleAddItem(item: EnvVariableConfig) {
-    handleEnvVarOperation(
+    return handleEnvVarOperation(
       () =>
         EnvvarsService.createScopedEnvVar({
           workspaceID: workspace.value,
@@ -298,7 +296,7 @@
     const scopedEnvVarID = scopedEnvVarIdMap.value.get(originalItem.key);
     if (!scopedEnvVarID || !workspace.value) return;
 
-    handleEnvVarOperation(
+    return handleEnvVarOperation(
       () =>
         EnvvarsService.updateScopedEnvVar({
           workspaceID: workspace.value,
@@ -316,7 +314,7 @@
   async function handleEnvVarOperation(operation: () => Promise<void>, successText: string) {
     try {
       await operation();
-      getEnvConfigList();
+      await getEnvConfigList();
       Message({
         message: successText,
         theme: 'success',
