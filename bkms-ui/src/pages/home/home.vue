@@ -238,23 +238,23 @@
                       <template #default="{ row }: { row: AppInfoOutputObj }">
                         <div class="flex gap-[4px]">
                           <MoreTag
-                            v-if="groupEnvs(row?.deployedEnvs ?? []).length"
-                            :data="groupEnvs(row?.deployedEnvs ?? [])"
+                            v-if="groupHomeDeployedEnvs(row?.deployedEnvs).length"
+                            :data="groupHomeDeployedEnvs(row?.deployedEnvs)"
                           >
-                            <template #default="{ item: env }: { item: GroupedEnv }">
+                            <template #default="{ item: env }: { item: HomeDeployedEnvGroup }">
                               <Popover
-                                :disabled="!env.envs.some(item => item.displayName || item.name)"
+                                :disabled="!env.items.some(item => item.displayName || item.name)"
                                 :popover-delay="[100, 0]"
                                 theme="popover-dark-translucent"
                                 trigger="hover"
                               >
                                 <Tag :class="['mr-[4px]', env.tagClass]">
-                                  {{ env.label }}（{{ env.envs.length }}）
+                                  {{ env.label }}（{{ env.items.length }}）
                                 </Tag>
                                 <template #content>
                                   <div class="flex flex-col gap-[6px]">
                                     <div
-                                      v-for="item in env.envs"
+                                      v-for="item in env.items"
                                       :key="`${item.id}:${item.trafficLaneName ?? ''}`"
                                       class="flex items-center gap-[6px]"
                                     >
@@ -335,7 +335,7 @@
   import Layout from '~/components/skeleton/skeleton-layout';
   import { AppType } from '~/composables/app-type';
   import { useDeployStatusMap } from '~/composables/use-deploy-status';
-  import { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
+  import { groupDeployedEnvItemsByType } from '~/composables/use-deployed-envs';
   import { formatRelativeTimeWithTooltip, useGreeting } from '~/composables/use-time';
   import { useAppDetail } from '~/stores/app-detail';
   import { useSpaceStore } from '~/stores/space';
@@ -348,12 +348,10 @@
   import Coffee from '@/assets/coffee.svg';
 
   import type { AppDeployedEnvOutputObj, AppInfoOutputObj, WorkspaceWithAppsOutputObj } from '~/@types/v1/workspace';
+  import type { DeployedEnvGroup } from '~/composables/use-deployed-envs';
 
-  interface GroupedEnv {
-    envs: AppDeployedEnvOutputObj[];
-    label: string;
-    tagClass: string;
-  }
+  /** 模板不支持泛型注解，用别名承接 DeployedEnvGroup<AppDeployedEnvOutputObj> */
+  type HomeDeployedEnvGroup = DeployedEnvGroup<AppDeployedEnvOutputObj>;
 
   const router = useRouter();
   const spaceStore = useSpaceStore();
@@ -382,29 +380,8 @@
     'var(--bkms-danger-2)',
   ];
 
-  function groupEnvs(envs: AppDeployedEnvOutputObj[]): GroupedEnv[] {
-    const standardGroups: Record<string, AppDeployedEnvOutputObj[]> = {};
-    const featureEnvs: AppDeployedEnvOutputObj[] = [];
-    for (const env of envs) {
-      if (env.kind === 'feature') {
-        featureEnvs.push(env);
-      } else if (env.type) {
-        (standardGroups[env.type] ??= []).push(env);
-      }
-    }
-    const groups = Object.entries(standardGroups).map(([type, envs]) => ({
-      envs,
-      label: envTypeMap[type]?.name ?? type,
-      tagClass: envTypeTagClassMap[type],
-    }));
-    if (featureEnvs.length) {
-      groups.push({
-        envs: featureEnvs,
-        label: window.i18n.t('特性'),
-        tagClass: 'bg-bkms-cyan-6 text-bkms-cyan-2',
-      });
-    }
-    return groups;
+  function groupHomeDeployedEnvs(envs?: AppDeployedEnvOutputObj[]) {
+    return groupDeployedEnvItemsByType(envs, env => env.type);
   }
 
   // 概览列表（含应用，接口只返回 Ready）

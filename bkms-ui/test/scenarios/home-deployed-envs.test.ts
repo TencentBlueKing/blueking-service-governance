@@ -96,22 +96,21 @@ function visibleTags() {
 afterEach(() => vi.restoreAllMocks());
 
 describe('首页已部署环境', () => {
-  it('保留标准环境分组并在末尾展示同类型的特性环境', async () => {
+  it('按环境分类排序并将特性环境归入同类型分组', async () => {
     await renderHome([feature, production, development]);
 
-    expect(visibleTags().map(tag => tag.textContent?.trim())).toEqual(['生产（1）', '开发（1）', '特性（1）']);
-    expect(await hoverTag('特性（1）')).toHaveClass('bg-bkms-cyan-6', 'text-bkms-cyan-2');
+    expect(visibleTags().map(tag => tag.textContent?.trim())).toEqual(['开发（2）', '生产（1）']);
+    expect(await hoverTag('开发（2）')).toHaveClass('env-tag-development');
     expect(screen.getByText('功能联调')).toBeInTheDocument();
     expect(screen.queryByText('feat-demo')).not.toBeInTheDocument();
-    expect(await hoverTag('开发（1）')).toHaveClass('env-tag-development');
     expect(screen.getByText('开发环境')).toBeInTheDocument();
   });
 
   it('只有特性环境且缺少展示名时，悬浮明细仍显示内部名', async () => {
     await renderHome([{ ...feature, displayName: undefined }]);
 
-    expect(visibleTags().map(tag => tag.textContent?.trim())).toEqual(['特性（1）']);
-    await hoverTag('特性（1）');
+    expect(visibleTags().map(tag => tag.textContent?.trim())).toEqual(['开发（1）']);
+    await hoverTag('开发（1）');
     expect(screen.getByText('feat-demo')).toBeInTheDocument();
   });
 
@@ -123,20 +122,22 @@ describe('首页已部署环境', () => {
     ]);
 
     expect((await hoverTag('生产（1）')).parentElement).toHaveTextContent('（已部署）');
-    expect((await hoverTag('特性（1）')).parentElement).toHaveTextContent('（部署失败）');
-    const rollbackTooltip = (await hoverTag('开发（1）')).parentElement;
-    expect(rollbackTooltip).toHaveTextContent('（已回滚）');
-    expect(rollbackTooltip?.querySelector('svg use')).toHaveAttribute('xlink:href', '#bkms-icon-warning-2');
+    await hoverTag('开发（2）');
+    const rollbackRow = screen.getByText('开发环境').parentElement;
+    expect(rollbackRow).toHaveTextContent('（已回滚）');
+    expect(rollbackRow?.querySelector('svg use')).toHaveAttribute('xlink:href', '#bkms-icon-warning-2');
+    expect(screen.getByText('功能联调').parentElement).toHaveTextContent('（部署失败）');
   });
 
-  it('窄列的折叠标签保留特性分组及环境明细', async () => {
-    await renderHome([development, production, feature], 190);
+  it('窄列折叠后仍显示合并分组内的环境明细', async () => {
+    await renderHome([development, production, { ...feature, type: production.type }], 120);
 
     await waitFor(() => {
-      expect(visibleTags().map(tag => tag.textContent?.trim())).toEqual(['开发（1）', '生产（1）', '+1']);
+      expect(visibleTags().map(tag => tag.textContent?.trim())).toEqual(['开发（1）', '+1']);
     });
     await hoverTag('+1');
-    await hoverTag('特性（1）');
+    await hoverTag('生产（2）');
+    expect(screen.getByText('生产环境')).toBeInTheDocument();
     expect(screen.getByText('功能联调')).toBeInTheDocument();
   });
 });
