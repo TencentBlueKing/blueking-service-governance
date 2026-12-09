@@ -231,19 +231,15 @@
   async function handleAdd(data: EnvVariableConfig) {
     const { appID } = appDetailStore;
     if (!appID) return;
-    try {
-      await EnvvarsService.createAppEnvVars({
-        appID,
-        key: data.key,
-        value: data.value,
-        description: data.description,
-        isSensitive: data.isSensitive,
-      });
-      Message({ theme: 'success', message: t('新增成功') });
-      await fetchAppEnvVarList();
-    } catch (error: unknown) {
-      console.error(error);
-    }
+    await EnvvarsService.createAppEnvVars({
+      appID,
+      key: data.key,
+      value: data.value,
+      description: data.description,
+      isSensitive: data.isSensitive,
+    });
+    Message({ theme: 'success', message: t('新增成功') });
+    await fetchAppEnvVarList();
   }
   async function handleDelete(data: EnvVariableConfig) {
     if (!appDetailStore.appID) return;

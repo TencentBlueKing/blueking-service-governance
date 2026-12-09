@@ -39,7 +39,8 @@ export default function useSubmitLock() {
    * 加锁执行异步任务
    * @param key 锁标识，如行 id、表单名
    * @param task 真正发请求的异步任务
-   * @returns 任务返回值；该 key 已在请求中时返回 undefined，任务不会执行
+   * @returns 任务返回值；该 key 已在请求中时返回 undefined，任务不会执行。
+   *          注意：undefined 无法区分「被锁丢弃」与「任务本身返回 undefined」，不能作为提交成功判据
    */
   async function runWithLock<T>(key: string, task: () => Promise<T>): Promise<T | undefined> {
     if (lockedKeys.value.has(key)) return undefined;

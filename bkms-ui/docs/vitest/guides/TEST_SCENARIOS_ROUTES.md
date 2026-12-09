@@ -117,10 +117,10 @@
 
 - 状态：`✅ 入选` ｜ 评分：8 ｜ 来源：`src/components/editable-variable-table/`
 - 用户目标：变量表格增删改
-- V（当前）= 2：只读渲染 + 进入编辑态
-- 用例：`test/scenarios/editable-variable-table.test.ts`（2 全绿）
-- 验收：连跑 3 稳定；变异 2/2
-- backlog：P1 新增空行 / 改值保存 / key 重复；PopConfirm 浮层 jsdom 不稳已裁剪
+- V（当前）= 10：只读渲染 / 进入编辑态 / 提交锁（连续回车只提交一次、在途改 key 仍只提交一次、在途禁用保存、成功·失败·校验失败后可再次提交、失败后列表刷新不丢未保存行）
+- 用例：`test/scenarios/editable-variable-table.test.ts`（10 全绿）+ `test/use-submit-lock.test.ts`（5 全绿）
+- 验收：连跑 3 稳定；变异验证——去掉行锁或去掉失败后的在途标记清理，对应用例失败
+- backlog：P1 删除行（PopConfirm 浮层 jsdom 不稳，已裁剪）；P2 父页面「写请求完成、列表刷新未完成」阶段的挂载级用例
 - 打法：PLAYBOOK「vxe 垫片 + 表格 stub」
 
 #### S5 动态 / 重复输入项

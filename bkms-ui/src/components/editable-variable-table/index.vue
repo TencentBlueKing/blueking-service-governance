@@ -237,6 +237,7 @@
             <template v-else>
               <Button
                 :disabled="isLocked(row.id)"
+                :loading="isLocked(row.id)"
                 text
                 theme="primary"
                 @click="saveRow(row)"
@@ -299,7 +300,8 @@
 
   const props = withDefaults(
     defineProps<{
-      // 新增行保存：父级在这里发请求，Promise 结束前该行重复提交会被忽略
+      // 新增行保存：父级在这里发请求，Promise 结束前该行重复提交会被忽略；
+      // 失败时组件清掉在途标记并保留编辑态便于重试，错误提示由父级请求层负责
       createRow?: (item: EnvVariableConfig) => Promise<void> | void;
       // 编辑时是否禁用 key 列，默认为 false
       disableKeyEdit?: boolean;
@@ -712,6 +714,10 @@
         }
       });
     } catch (error) {
+      // 父级未消化错误时兜底：清掉在途标记并保留编辑态，避免后续列表刷新把这一行当成「已提交」丢掉
+      if (submittedRowId.value === row.id) {
+        submittedRowId.value = undefined;
+      }
       console.error(error);
     }
     // 注意：编辑状态重置和列表刷新由外部事件处理方负责，

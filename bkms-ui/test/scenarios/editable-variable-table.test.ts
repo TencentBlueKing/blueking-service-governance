@@ -25,7 +25,7 @@
  * 说明：表格本体为 vxe（@blueking/table），沿用 S14 沉淀的 stub 与垫片（见 test/helpers/mock-table.ts）；
  * 被 stub 的是单元格绘制，行内操作（编辑/删除确认）仍为真实行为。
  */
-import { type Component, defineComponent, h, ref } from 'vue';
+import { type Component, type PropType, defineComponent, h, ref } from 'vue';
 
 import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/vue';
@@ -98,16 +98,17 @@ async function renderTable(
 async function renderTableWithAddRow(createRow: (payload: VariablePayload) => Promise<void> | void) {
   const component = await loadTable();
   const harnessView = defineComponent({
-    setup() {
+    props: { list: { type: Array as PropType<VariablePayload[]>, required: true } },
+    setup(harnessProps) {
       const tableRef = ref<{ addVariable: () => void }>();
       return () =>
         h('div', [
           h('button', { onClick: () => tableRef.value?.addVariable() }, 'add-row'),
-          h(component, { ref: tableRef, list: harness.list, createRow }),
+          h(component, { ref: tableRef, list: harnessProps.list, createRow }),
         ]);
     },
   });
-  return render(harnessView, { global: { mocks: i18nGlobalMocks } });
+  return render(harnessView, { props: { list: harness.list }, global: { mocks: i18nGlobalMocks } });
 }
 
 describe('环境变量表格：行内编辑与删除确认', () => {
@@ -237,6 +238,24 @@ describe('环境变量表格：行内编辑与删除确认', () => {
 
     finishSave();
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  });
+
+  it('当新增失败后，后续列表刷新不应丢掉未保存的行', async () => {
+    const save = vi.fn().mockRejectedValueOnce(new Error('create failed')).mockResolvedValueOnce(undefined);
+    const view = await renderTableWithAddRow(save);
+
+    await userEvent.click(await screen.findByText('add-row'));
+    await waitFor(() => expect(document.activeElement).toBeInstanceOf(HTMLInputElement));
+    const keyInput = document.activeElement as HTMLInputElement;
+    await userEvent.type(keyInput, 'KEY_A');
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+
+    // 模拟失败后任意一次列表刷新（搜索、其他行操作）：未保存的新增行应仍在编辑态
+    await view.rerender({ list: [{ ...harness.list[0] }] });
+    const againInput = await screen.findByDisplayValue('KEY_A');
+    pressEnter(againInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
   });
 
   // 未覆盖：点击删除后的确认浮层。
