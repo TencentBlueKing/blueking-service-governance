@@ -151,6 +151,7 @@
   import { envTypeMap } from '~/composables/use-env-manager';
   import { useFileExport } from '~/composables/use-file-export';
   import { type IInputKey, useTableSearchInput } from '~/composables/use-search';
+  import useSubmitLock from '~/composables/use-submit-lock';
   import { useEnvDetailStore } from '~/stores/env-detail';
 
   import EnvBgVarsSideslider from '../application/detail/base-info/trpc/env-bg-vars-sideslider.vue';
@@ -250,21 +251,24 @@
   }
 
   const editableTableRef = ref<InstanceType<typeof EditableVariableTable>>();
+  const { runWithLock } = useSubmitLock();
 
   // 新增
   function handleAddItem(item: EnvVariableConfig) {
-    handleEnvVarOperation(
-      () =>
-        EnvvarsService.createScopedEnvVar({
-          workspaceID: workspace.value,
-          scopeType: 'env',
-          scopeValue: envName.value,
-          key: item.key,
-          value: item.value,
-          description: item.description,
-          isSensitive: item.isSensitive,
-        }),
-      t('新增成功'),
+    return runWithLock(item.key, () =>
+      handleEnvVarOperation(
+        () =>
+          EnvvarsService.createScopedEnvVar({
+            workspaceID: workspace.value,
+            scopeType: 'env',
+            scopeValue: envName.value,
+            key: item.key,
+            value: item.value,
+            description: item.description,
+            isSensitive: item.isSensitive,
+          }),
+        t('新增成功'),
+      ),
     );
   }
 
@@ -298,17 +302,19 @@
     const scopedEnvVarID = scopedEnvVarIdMap.value.get(originalItem.key);
     if (!scopedEnvVarID || !workspace.value) return;
 
-    handleEnvVarOperation(
-      () =>
-        EnvvarsService.updateScopedEnvVar({
-          workspaceID: workspace.value,
-          scopedEnvVarID,
-          key: newItem.key,
-          ...(newItem.value !== undefined ? { value: newItem.value } : {}),
-          description: newItem.description,
-          isSensitive: newItem.isSensitive,
-        }),
-      t('修改成功'),
+    return runWithLock(originalItem.key, () =>
+      handleEnvVarOperation(
+        () =>
+          EnvvarsService.updateScopedEnvVar({
+            workspaceID: workspace.value,
+            scopedEnvVarID,
+            key: newItem.key,
+            ...(newItem.value !== undefined ? { value: newItem.value } : {}),
+            description: newItem.description,
+            isSensitive: newItem.isSensitive,
+          }),
+        t('修改成功'),
+      ),
     );
   }
 
@@ -316,7 +322,7 @@
   async function handleEnvVarOperation(operation: () => Promise<void>, successText: string) {
     try {
       await operation();
-      getEnvConfigList();
+      await getEnvConfigList();
       Message({
         message: successText,
         theme: 'success',

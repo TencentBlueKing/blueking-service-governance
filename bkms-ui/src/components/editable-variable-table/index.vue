@@ -269,7 +269,6 @@
   import TableException from '~/components/table-exception.vue';
   import { useCopy } from '~/composables/use-copy';
   import useImeEnterGuard from '~/composables/use-ime-enter';
-  import useSubmitLock from '~/composables/use-submit-lock';
   import useTableEmpty from '~/composables/use-table-empty';
 
   import SensitiveValueInput from './sensitive-value-input.vue';
@@ -324,8 +323,6 @@
 
   const { copyText } = useCopy();
   const { t } = useI18n();
-  // 行级提交锁：该行接口未返回前，重复回车不再发请求
-  const { acquire, release, releaseAll } = useSubmitLock();
 
   // 空状态类型：有关键字时展示搜索无结果，否则展示暂无数据
   const { curExceptionType } = useTableEmpty({ filters: () => props.searchKeyword });
@@ -435,7 +432,6 @@
   function deleteEditState(id: string) {
     editStateMap.value.delete(id);
     delete sensitiveValueModifiedStates.value[id];
-    release(id);
     if (submittedRowId.value === id) {
       submittedRowId.value = undefined;
     }
@@ -683,21 +679,14 @@
   function restoreData(originalData: EnvVariableConfig[]) {
     editStateMap.value.clear();
     sensitiveValueModifiedStates.value = {};
-    releaseAll();
     submittedRowId.value = undefined;
     variableList.value = originalData.map(item => createVariableItem(item));
   }
 
   // 保存单行
   async function saveRow(row: VariableItem) {
-    // 上一次提交的接口还没返回，再按回车直接忽略，锁由列表刷新或失败回滚释放
-    if (!acquire(row.id)) {
-      return;
-    }
-
     const valid = await tableValidate();
     if (!valid) {
-      release(row.id);
       return;
     }
 

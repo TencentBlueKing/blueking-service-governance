@@ -18,18 +18,29 @@
 /**
  * 场景级测试：环境变量可编辑表格（路径清单见 docs/vitest/guides/TEST_SCENARIOS_ROUTES.md S4）
  *
- * 覆盖两组用户可感知行为：只读态渲染 / 点击编辑进入编辑态 → V = 2
- * （第 3 条路径「删除确认浮层」jsdom 下不渲染，见文件末注释）
+ * 覆盖两组用户可感知行为：只读态渲染 / 点击编辑进入编辑态，以及页面接线后提交锁对重复提交的拦截
+ * （连续回车只提交一次、请求成功或失败后都能再次提交、校验不通过后也能再次提交、新增行同理）。
+ * 「删除确认浮层」jsdom 下不渲染，见文件末注释。
  *
  * 说明：表格本体为 vxe（@blueking/table），沿用 S14 沉淀的 stub 与垫片（见 test/helpers/mock-table.ts）；
  * 被 stub 的是单元格绘制，行内操作（编辑/删除确认）仍为真实行为。
  */
+import { type Component, defineComponent, h, ref } from 'vue';
+
 import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/vue';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import useSubmitLock from '~/composables/use-submit-lock';
 
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
 import { installVxeShims } from '../helpers/mock-table';
+
+type VariablePayload = {
+  description: string;
+  isSensitive: boolean;
+  key: string;
+  value?: string;
+};
 
 const harness = vi.hoisted(() => ({
   list: [{ id: '1', key: 'APP_NAME', value: 'demo', description: '应用名', isSensitive: false }] as {
@@ -53,12 +64,60 @@ beforeEach(() => {
   harness.list = [{ id: '1', key: 'APP_NAME', value: 'demo', description: '应用名', isSensitive: false }];
 });
 
-async function renderTable() {
-  const { default: EditableVariableTable } = await import('~/components/editable-variable-table/index.vue');
-  return render(EditableVariableTable as never, {
-    props: { list: harness.list as never } as never,
-    global: { mocks: i18nGlobalMocks } as never,
+async function enterEditMode() {
+  await userEvent.click(await screen.findByText('编辑'));
+  return screen.findByDisplayValue('APP_NAME');
+}
+
+async function loadTable() {
+  const { default: editableVariableTable } = await import('~/components/editable-variable-table/index.vue');
+  const component: Component = editableVariableTable;
+  return component;
+}
+
+function pressEnter(input: Element) {
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+}
+
+async function renderTable(
+  handlers: {
+    onAdd?: (payload: VariablePayload) => unknown;
+    onEdit?: (payload: VariablePayload, original: VariablePayload) => unknown;
+  } = {},
+) {
+  return render(await loadTable(), {
+    props: { list: harness.list },
+    attrs: {
+      onAdd: handlers.onAdd ?? vi.fn(),
+      onEdit: handlers.onEdit ?? vi.fn(),
+    },
+    global: { mocks: i18nGlobalMocks },
   });
+}
+
+/** 新增行入口在父级（addVariable 由 ref 调用），用最小宿主复刻这条链路 */
+async function renderTableWithAddRow(onAdd: (payload: VariablePayload) => unknown) {
+  const component = await loadTable();
+  const harnessView = defineComponent({
+    setup() {
+      const tableRef = ref<{ addVariable: () => void }>();
+      return () =>
+        h('div', [
+          h('button', { onClick: () => tableRef.value?.addVariable() }, 'add-row'),
+          h(component, { ref: tableRef, list: harness.list, onAdd }),
+        ]);
+    },
+  });
+  return render(harnessView, { global: { mocks: i18nGlobalMocks } });
+}
+
+/** 复刻页面接线：emit 出来的请求交给提交锁，同一变量在途时忽略后续提交 */
+function withSubmitLock(save: (payload: VariablePayload, original?: VariablePayload) => Promise<void> | void) {
+  const { runWithLock } = useSubmitLock();
+  return (payload: VariablePayload, original?: VariablePayload) =>
+    runWithLock(original?.key ?? payload.key, async () => {
+      await save(payload, original);
+    }).catch(() => undefined);
 }
 
 describe('环境变量表格：行内编辑与删除确认', () => {
@@ -70,23 +129,76 @@ describe('环境变量表格：行内编辑与删除确认', () => {
 
   it('当用户点击编辑时，该行应进入可编辑状态', async () => {
     await renderTable();
-    await userEvent.click(await screen.findByText('编辑'));
+    await enterEditMode();
     // 进入编辑态后 key 由文本变为输入框
-    await waitFor(() => expect(screen.getByDisplayValue('APP_NAME')).toBeInTheDocument());
+    expect(screen.getByDisplayValue('APP_NAME')).toBeInTheDocument();
   });
 
-  it('当连续按两次回车时，该行只提交一次', async () => {
-    const { emitted } = await renderTable();
-    await userEvent.click(await screen.findByText('编辑'));
-    const keyInput = await screen.findByDisplayValue('APP_NAME');
+  it('当连续按两次回车时，经提交锁只提交一次', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    await renderTable({ onEdit: withSubmitLock(save) });
+    const keyInput = await enterEditMode();
 
-    keyInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    keyInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await waitFor(() => expect(emitted().edit).toHaveLength(1));
+    pressEnter(keyInput);
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
 
     // 再等一拍，确认第二次回车没有迟到地补发一次提交
     await new Promise(resolve => setTimeout(resolve, 100));
-    expect(emitted().edit).toHaveLength(1);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('当上次提交成功后，该行应能再次提交', async () => {
+    const save = vi.fn().mockResolvedValue(undefined);
+    await renderTable({ onEdit: withSubmitLock(save) });
+    const keyInput = await enterEditMode();
+
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  });
+
+  it('当上次提交失败后，该行应能再次提交', async () => {
+    const save = vi.fn().mockRejectedValueOnce(new Error('update failed')).mockResolvedValue(undefined);
+    await renderTable({ onEdit: withSubmitLock(save) });
+    const keyInput = await enterEditMode();
+
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
+  });
+
+  it('当校验不通过后，补齐必填项应能再次提交', async () => {
+    const save = vi.fn();
+    await renderTable({ onEdit: withSubmitLock(save) });
+    const keyInput = await enterEditMode();
+
+    await userEvent.clear(keyInput);
+    pressEnter(keyInput);
+    await waitFor(() => expect(document.querySelector('.bk-form-error-tips')).toBeTruthy());
+    expect(save).not.toHaveBeenCalled();
+
+    await userEvent.type(keyInput, 'APP_NAME');
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  });
+
+  it('当新增行连续按两次回车时，经提交锁只新增一次', async () => {
+    const save = vi.fn();
+    await renderTableWithAddRow(withSubmitLock(save));
+
+    await userEvent.click(await screen.findByText('add-row'));
+    await waitFor(() => expect(document.activeElement).toBeInstanceOf(HTMLInputElement));
+    const keyInput = document.activeElement as HTMLInputElement;
+
+    await userEvent.type(keyInput, 'NEW_KEY');
+    pressEnter(keyInput);
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   });
 
   // 未覆盖：点击删除后的确认浮层。
