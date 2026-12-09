@@ -274,16 +274,17 @@
                     />
                   </Form.FormItem>
                   <Form.FormItem
-                    v-if="isImportedService && tokenRequired"
+                    v-if="showTokenField"
                     v-test="'polaris-config-import-token-field'"
                     class="polaris-connection-item min-w-0 flex-1 !mb-0"
                     :label="$t('北极星Token')"
                     property="polarisToken"
-                    required
+                    :required="tokenRequired"
                   >
                     <Input
                       v-model.trim="formModel.polarisToken"
-                      :placeholder="$t('请输入北极星Token')"
+                      :disabled="!tokenRequired"
+                      :placeholder="tokenRequired ? $t('请输入北极星Token') : $t('由平台统一托管，无需填写')"
                     />
                     <Alert
                       v-if="showPolarisTokenChangeAlert"
@@ -718,9 +719,9 @@
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import usePolarisAccessPoints, {
     DEFAULT_POLARIS_NAMESPACES,
-    PLATFORM_DEFAULT_SELECT_VALUE,
     getConfigAccessPointID,
     getEnvAccessPointID,
+    PLATFORM_DEFAULT_SELECT_VALUE,
   } from '~/composables/use-polaris-access-points';
   import { useAppDetail } from '~/stores/app-detail';
   import { useUserStore } from '~/stores/user';
@@ -830,8 +831,16 @@
       ? [current, ...liveNamespaces.value]
       : liveNamespaces.value;
   });
-  // 接入点未开客户端鉴权时，引入已有服务不需要服务 Token
-  const tokenRequired = computed(() => currentAccessPoint.value?.enableClientAuth ?? true);
+  // 空间自建接入点由平台统一持有访问凭证，引入服务不再需要用户填 Token；平台北极星仅在开启客户端鉴权时需要
+  const tokenRequired = computed(() => !isSpaceMode.value && (currentAccessPoint.value?.enableClientAuth ?? true));
+  /**
+   * 是否展示 Token 表单项：平台北极星按接入点是否开启客户端鉴权决定；
+   * 空间自建接入点添加时不再要求填写，编辑时保留只读展示（接入信息创建后不允许修改）。
+   */
+  const showTokenField = computed(() => {
+    if (!isImportedService.value) return false;
+    return tokenRequired.value || (isSpaceMode.value && isEditMode.value);
+  });
   /** 权重因子依赖平台北极星的服务端插件，空间接入点没有 */
   const supportsWeightFactor = computed(() => !isSpaceMode.value);
 
@@ -917,6 +926,7 @@
       // 引入服务按接入点查询，后端未就绪时该字段会被忽略
       accessPointID: formModel.value.polarisAccessPointID || undefined,
     }),
+    tokenRequired: () => tokenRequired.value,
   });
   // 覆盖公式时开关可能不变，覆盖意图也须纳入未保存检测。
   const overwriteWeightFactor = computed(() => importedPolaris.resolution.value === 'overwrite');
@@ -1026,7 +1036,7 @@
     polarisToken: [
       {
         validator: (value: string) => {
-          if (!formModel.value.createNewService) {
+          if (!formModel.value.createNewService && tokenRequired.value) {
             return !!value?.trim();
           }
           return true;
@@ -1054,10 +1064,6 @@
   /** 多个接入点时分区的折叠状态，未记录的默认展开 */
   const collapsedScopeSections = ref<Record<string, boolean>>({});
 
-  function toggleScopeSection(key: string) {
-    collapsedScopeSections.value[key] = !isScopeSectionExpanded(key);
-  }
-
   function isScopeSectionExpanded(key: string) {
     return !collapsedScopeSections.value[key];
   }
@@ -1067,6 +1073,10 @@
    */
   function isUnselectableScopeEnv(env: EnvOutput) {
     return isFederationEnv(env) || (isSpaceMode.value && !getEnvAccessPointID(env));
+  }
+
+  function toggleScopeSection(key: string) {
+    collapsedScopeSections.value[key] = !isScopeSectionExpanded(key);
   }
 
   const scopeEnvSections = computed(() => {
@@ -1080,13 +1090,12 @@
         byAccessPoint.set(id, [...(byAccessPoint.get(id) || []), env]);
       });
     if (byAccessPoint.size < 2) return [];
-    return [...byAccessPoint]
-      .map(([id, envs]) => ({
-        envs,
-        key: id || PLATFORM_DEFAULT_SELECT_VALUE,
-        selectedCount: envs.filter(env => !!env.name && selected.has(env.name)).length,
-        title: getAccessPointName(id),
-      }));
+    return [...byAccessPoint].map(([id, envs]) => ({
+      envs,
+      key: id || PLATFORM_DEFAULT_SELECT_VALUE,
+      selectedCount: envs.filter(env => !!env.name && selected.has(env.name)).length,
+      title: getAccessPointName(id),
+    }));
   });
 
   const unselectableScopeEnvs = computed(() => {

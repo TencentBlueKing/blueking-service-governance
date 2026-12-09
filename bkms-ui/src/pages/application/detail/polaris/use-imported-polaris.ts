@@ -26,6 +26,15 @@ import { PLATFORM_WEIGHT_FACTOR_CONFIG } from '~/common/const';
 import type { GetImportedPolarisServiceInputWithAccessPoint } from '~/@types/polaris-config-access-point';
 import type { ImportedPolarisServiceOutput } from '~/@types/v1/polaris-config';
 
+/**
+ * 连接字段：查询接口 Token 可缺省，更新接口要求必填字符串。
+ * 调用方统一兜底空串，接入点托管凭证或未启用服务鉴权时由后端忽略该值。
+ */
+export type ImportedPolarisTarget = Omit<GetImportedPolarisServiceInputWithAccessPoint, 'polarisToken'> & {
+  appID: string;
+  polarisToken: string;
+};
+
 /** save 结果：saved 成功；busy 重复提交；cancelled 取消或失效；failed 失败；其余表示需先补连通测试、处理差异或重新确认。 */
 export type SaveResult =
   'busy' | 'cancelled' | 'connection-required' | 'failed' | 'remote-changed' | 'resolution-required' | 'saved';
@@ -56,7 +65,9 @@ interface ImportedPolarisOptions {
   /** 仅引入现有服务时走连通测试与远端更新流程。 */
   imported: () => boolean;
   /** 最新连接字段；任一字段变化都使测试结果与处理选择失效。 */
-  target: () => GetImportedPolarisServiceInputWithAccessPoint & { appID: string };
+  target: () => ImportedPolarisTarget;
+  /** 是否需要用户填写服务 Token；不需要时连通失败文案不提 Token。 */
+  tokenRequired?: () => boolean;
 }
 
 /** 关闭时只比对开关；开启时完整比对公式，忽略 JSON 字段顺序。 */
@@ -160,7 +171,7 @@ export function useImportedPolaris(options: ImportedPolarisOptions) {
   }
 
   /** 连通测试与 metadata 读取共用；错误交由页面展示，不触发公共错误弹窗。 */
-  async function readRemote(target: GetImportedPolarisServiceInputWithAccessPoint & { appID: string }) {
+  async function readRemote(target: ImportedPolarisTarget) {
     // 此接口返回顶层 service，默认拦截器只取 data，需读取完整响应。
     const result = await PolarisConfigService.getImportedPolarisService(target, {
       interceptorErr: false,
@@ -191,7 +202,7 @@ export function useImportedPolaris(options: ImportedPolarisOptions) {
       status.value = 'success';
     } catch {
       if (!isCurrent(requestVersion)) return;
-      connectionError.value = connectionFailureMessage();
+      connectionError.value = connectionFailureMessage(options.tokenRequired?.());
       status.value = 'error';
     }
   }
@@ -266,7 +277,7 @@ export function useImportedPolaris(options: ImportedPolarisOptions) {
       if (!isCurrent(requestVersion)) return 'cancelled';
       if (verifyingRemote) {
         status.value = 'error';
-        connectionError.value = connectionFailureMessage();
+        connectionError.value = connectionFailureMessage(options.tokenRequired?.());
         resolution.value = null;
       }
       saveError.value = remoteSaved.value
@@ -305,9 +316,13 @@ export function weightFactorValue(state: WeightFactorState, key: WeightFactorKey
   return typeof value === 'number' && Number.isFinite(value) ? String(value) : '--';
 }
 
-/** 连通失败的托底文案 */
-function connectionFailureMessage() {
-  return window.i18n.t('无法连通北极星，请检查服务名、环境类型和 Token 后重试');
+/** 连通失败的托底文案；平台托管凭证时不引导用户检查 Token */
+function connectionFailureMessage(tokenRequired = true) {
+  return window.i18n.t(
+    tokenRequired
+      ? '无法连通北极星，请检查服务名、环境类型和 Token 后重试'
+      : '无法连通北极星，请检查服务名和环境类型后重试',
+  );
 }
 
 function errorMessage(error: unknown) {
