@@ -92,13 +92,6 @@
                   >
                     {{ getEnvTypeConfig(selectedMultiEnvItems[index])?.name || '' }}
                   </Tag>
-                  <Tag
-                    v-if="isFeatureEnv(selectedMultiEnvItems[index])"
-                    class="bg-bkms-cyan-6 text-bkms-cyan-2"
-                    size="small"
-                  >
-                    {{ $t('特性') }}
-                  </Tag>
                 </span>
               </Tag>
             </template>
@@ -123,13 +116,6 @@
               size="small"
             >
               {{ envTypeMap[selectedEnvItem.type]?.name || '' }}
-            </Tag>
-            <Tag
-              v-if="isFeatureEnv(selectedEnvItem)"
-              class="bg-bkms-cyan-6 text-bkms-cyan-2 shrink-0 pointer-events-none"
-              size="small"
-            >
-              {{ $t('特性') }}
             </Tag>
           </span>
           <span
@@ -268,13 +254,6 @@
                     />
                   </span>
                   <span class="truncate">{{ env.displayName }}</span>
-                  <Tag
-                    v-if="isFeatureEnv(env)"
-                    class="bg-bkms-cyan-6 text-bkms-cyan-2 ml-[4px] shrink-0"
-                    size="small"
-                  >
-                    {{ $t('特性') }}
-                  </Tag>
                 </div>
                 <Done
                   v-if="mode === 'multi' && isSelected(env)"
