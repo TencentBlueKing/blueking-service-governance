@@ -102,11 +102,6 @@ func (m *RepositoryManager) Ensure(ctx context.Context, spec RepositorySpec) (*R
 		return nil, errors.Errorf("bkci repository %s is bound with credential %q, expect %q",
 			spec.Alias, existing.CredentialID, credentialID)
 	}
-	if existing.ID == "" || existing.Type == "" {
-		if err = m.backfill(ctx, existing); err != nil {
-			return nil, errors.Wrapf(err, "backfill bkci repository %s", spec.Alias)
-		}
-	}
 	if spec.Credential == nil || !spec.UpdateCredential {
 		return existing, nil
 	}
@@ -118,43 +113,6 @@ func (m *RepositoryManager) Ensure(ctx context.Context, spec RepositorySpec) (*R
 		return nil, errors.Wrapf(err, "update credential of bkci repository %s", spec.Alias)
 	}
 	return existing, nil
-}
-
-// backfill 蓝盾登记信息缺失（id / type 为空）时按别名回查蓝盾列表，回填 hash id 与类型
-func (m *RepositoryManager) backfill(ctx context.Context, repo *Repository) error {
-	client, err := newBkCIClient(ctx)
-	if err != nil {
-		return errors.Wrap(err, "create bkci client")
-	}
-	_, repositories, err := client.ListRepository(
-		ctx, repo.ProjectCode, "", bkci.PageForAllItems, bkci.PageSizeForAllItems,
-	)
-	if err != nil {
-		return errors.Wrapf(err, "list bkci repositories for project %s", repo.ProjectCode)
-	}
-	// 蓝盾别名忽略大小写
-	found, ok := lo.Find(repositories, func(r bkci.Repository) bool {
-		return strings.EqualFold(r.Alias, repo.Alias)
-	})
-	if !ok {
-		return errors.Errorf("repository with alias %s not found in bkci project %s", repo.Alias, repo.ProjectCode)
-	}
-	if found.ID == "" {
-		return errors.Errorf("bkci repository %s returned empty hash id", repo.Alias)
-	}
-	fixed := *repo
-	fixed.ID = found.ID
-	if found.Type != "" {
-		fixed.Type = found.Type
-	}
-	if err = store.Of(m.db, RepositoryMeta).Update(
-		ctx, &fixed, store.UpdateSelected("id", "type"),
-		ByWorkspaceAndAlias(repo.WorkspaceID, repo.Alias),
-	); err != nil {
-		return errors.Wrapf(err, "update bkci repository %s", repo.Alias)
-	}
-	*repo = fixed
-	return nil
 }
 
 // create 登记代码库到蓝盾并保存记录
@@ -178,11 +136,6 @@ func (m *RepositoryManager) create(ctx context.Context, spec RepositorySpec) (*R
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "register repository %s to bkci project %s", spec.Alias, project.Code)
-	}
-	// 蓝盾返回的 hash id 为空时拒绝落库：bkci_repositories 对 (id, projectCode) 建唯一索引，
-	// 空 id 记录会阻塞同项目后续代码库登记（E11000 duplicate key），宁可在登记时失败重试
-	if bkciRepo.ID == "" {
-		return nil, errors.Errorf("bkci repository %s returned empty hash id", spec.Alias)
 	}
 	record := &Repository{
 		ID:           bkciRepo.ID,
