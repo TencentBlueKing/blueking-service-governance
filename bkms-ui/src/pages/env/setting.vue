@@ -90,9 +90,7 @@
             :placeholder="$t('搜索变量名、变量值、描述')"
           >
             <template #suffix>
-              <Search
-                class="text-[16px] bkms-text-secondary mr-[6px] mt-[2px] hover:bkms-text-brand"
-              />
+              <Search class="text-[16px] bkms-text-secondary mr-[6px] mt-[2px] hover:bkms-text-brand" />
             </template>
           </Input>
         </div>
@@ -100,13 +98,13 @@
         <!-- 变量管理-可编辑 -->
         <EditableVariableTable
           ref="editableTableRef"
+          :create-row="handleAddItem"
           :disable-key-edit="true"
           :list="filteredList"
           :search-keyword="searchKeyword"
-          @add="handleAddItem"
+          :update-row="handleEditItem"
           @clear="searchKeyword = ''"
           @delete="handleDeleteItem"
-          @edit="handleEditItem"
         />
       </div>
 
@@ -151,7 +149,6 @@
   import { envTypeMap } from '~/composables/use-env-manager';
   import { useFileExport } from '~/composables/use-file-export';
   import { type IInputKey, useTableSearchInput } from '~/composables/use-search';
-  import useSubmitLock from '~/composables/use-submit-lock';
   import { useEnvDetailStore } from '~/stores/env-detail';
 
   import EnvBgVarsSideslider from '../application/detail/base-info/trpc/env-bg-vars-sideslider.vue';
@@ -251,24 +248,21 @@
   }
 
   const editableTableRef = ref<InstanceType<typeof EditableVariableTable>>();
-  const { runWithLock } = useSubmitLock();
 
   // 新增
   function handleAddItem(item: EnvVariableConfig) {
-    return runWithLock(item.key, () =>
-      handleEnvVarOperation(
-        () =>
-          EnvvarsService.createScopedEnvVar({
-            workspaceID: workspace.value,
-            scopeType: 'env',
-            scopeValue: envName.value,
-            key: item.key,
-            value: item.value,
-            description: item.description,
-            isSensitive: item.isSensitive,
-          }),
-        t('新增成功'),
-      ),
+    return handleEnvVarOperation(
+      () =>
+        EnvvarsService.createScopedEnvVar({
+          workspaceID: workspace.value,
+          scopeType: 'env',
+          scopeValue: envName.value,
+          key: item.key,
+          value: item.value,
+          description: item.description,
+          isSensitive: item.isSensitive,
+        }),
+      t('新增成功'),
     );
   }
 
@@ -302,19 +296,17 @@
     const scopedEnvVarID = scopedEnvVarIdMap.value.get(originalItem.key);
     if (!scopedEnvVarID || !workspace.value) return;
 
-    return runWithLock(originalItem.key, () =>
-      handleEnvVarOperation(
-        () =>
-          EnvvarsService.updateScopedEnvVar({
-            workspaceID: workspace.value,
-            scopedEnvVarID,
-            key: newItem.key,
-            ...(newItem.value !== undefined ? { value: newItem.value } : {}),
-            description: newItem.description,
-            isSensitive: newItem.isSensitive,
-          }),
-        t('修改成功'),
-      ),
+    return handleEnvVarOperation(
+      () =>
+        EnvvarsService.updateScopedEnvVar({
+          workspaceID: workspace.value,
+          scopedEnvVarID,
+          key: newItem.key,
+          ...(newItem.value !== undefined ? { value: newItem.value } : {}),
+          description: newItem.description,
+          isSensitive: newItem.isSensitive,
+        }),
+      t('修改成功'),
     );
   }
 

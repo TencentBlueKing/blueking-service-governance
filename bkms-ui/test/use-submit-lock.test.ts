@@ -73,4 +73,23 @@ describe('提交锁', () => {
     finish();
     await pending;
   });
+
+  it('暴露在途状态，供交互层禁用按钮', async () => {
+    const { isLocked, runWithLock } = useSubmitLock();
+    let finish: () => void = () => {};
+    const task = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          finish = resolve;
+        }),
+    );
+
+    expect(isLocked('row-1')).toBe(false);
+    const pending = runWithLock('row-1', task);
+    expect(isLocked('row-1')).toBe(true);
+
+    finish();
+    await pending;
+    expect(isLocked('row-1')).toBe(false);
+  });
 });

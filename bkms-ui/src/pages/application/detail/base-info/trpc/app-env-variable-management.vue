@@ -64,13 +64,13 @@
     </div>
     <EditableVariableTable
       ref="editableTableRef"
+      :create-row="handleAdd"
       :editable="true"
       :list="variableList"
       :search-keyword="searchKeyword"
-      @add="handleAdd"
+      :update-row="handleEdit"
       @clear="searchKeyword = ''"
       @delete="handleDelete"
-      @edit="handleEdit"
     />
 
     <!-- 环境级变量侧栏 -->
@@ -185,7 +185,6 @@
   import EnvVarsImportSideslider from '~/components/env-vars-import-sideslider.vue';
   import { useFileExport } from '~/composables/use-file-export';
   import { type IInputKey, useTableSearchInput } from '~/composables/use-search';
-  import useSubmitLock from '~/composables/use-submit-lock';
   import { useAppDetail } from '~/stores/app-detail';
 
   import EnvBgVarsSideslider from './env-bg-vars-sideslider.vue';
@@ -233,17 +232,15 @@
     const { appID } = appDetailStore;
     if (!appID) return;
     try {
-      await runWithLock(data.key, async () => {
-        await EnvvarsService.createAppEnvVars({
-          appID,
-          key: data.key,
-          value: data.value,
-          description: data.description,
-          isSensitive: data.isSensitive,
-        });
-        Message({ theme: 'success', message: t('新增成功') });
-        await fetchAppEnvVarList();
+      await EnvvarsService.createAppEnvVars({
+        appID,
+        key: data.key,
+        value: data.value,
+        description: data.description,
+        isSensitive: data.isSensitive,
       });
+      Message({ theme: 'success', message: t('新增成功') });
+      await fetchAppEnvVarList();
     } catch (error: unknown) {
       console.error(error);
     }
@@ -261,18 +258,16 @@
     const { appID } = appDetailStore;
     if (!appID) return;
     try {
-      await runWithLock(originalData.key, async () => {
-        await EnvvarsService.updateAppEnvVars({
-          appID,
-          key: originalData.key, // 旧 key（路径参数）
-          updatedKey: data.key, // 新 key（可能重命名）
-          value: data.value,
-          description: data.description,
-          isSensitive: data.isSensitive,
-        });
-        Message({ theme: 'success', message: t('修改成功') });
-        await fetchAppEnvVarList();
+      await EnvvarsService.updateAppEnvVars({
+        appID,
+        key: originalData.key, // 旧 key（路径参数）
+        updatedKey: data.key, // 新 key（可能重命名）
+        value: data.value,
+        description: data.description,
+        isSensitive: data.isSensitive,
       });
+      Message({ theme: 'success', message: t('修改成功') });
+      await fetchAppEnvVarList();
     } catch (error: unknown) {
       console.warn('error', error);
       // 更新失败，还原该行为编辑前的原始数据
@@ -299,7 +294,6 @@
   const variableList = computed(() => filteredEnvVars.value);
 
   const editableTableRef = ref<InstanceType<typeof EditableVariableTable>>();
-  const { runWithLock } = useSubmitLock();
   // 添加变量
   function handleAddVariable() {
     editableTableRef.value?.addVariable();

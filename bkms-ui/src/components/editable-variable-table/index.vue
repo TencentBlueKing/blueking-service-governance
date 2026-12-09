@@ -236,6 +236,7 @@
             <!-- 编辑态：保存、取消 -->
             <template v-else>
               <Button
+                :disabled="isLocked(row.id)"
                 text
                 theme="primary"
                 @click="saveRow(row)"
@@ -269,6 +270,7 @@
   import TableException from '~/components/table-exception.vue';
   import { useCopy } from '~/composables/use-copy';
   import useImeEnterGuard from '~/composables/use-ime-enter';
+  import useSubmitLock from '~/composables/use-submit-lock';
   import useTableEmpty from '~/composables/use-table-empty';
 
   import SensitiveValueInput from './sensitive-value-input.vue';
@@ -297,6 +299,8 @@
 
   const props = withDefaults(
     defineProps<{
+      // 新增行保存：父级在这里发请求，Promise 结束前该行重复提交会被忽略
+      createRow?: (item: EnvVariableConfig) => Promise<void> | void;
       // 编辑时是否禁用 key 列，默认为 false
       disableKeyEdit?: boolean;
       // 是否可编辑，默认为true
@@ -305,6 +309,8 @@
       list: EnvVariableConfig[];
       // 搜索关键字，用于区分空数据与搜索无结果的空态展示
       searchKeyword?: string;
+      // 编辑行保存：契约同 createRow
+      updateRow?: (item: EnvVariableConfig, originalData: EnvVariableConfig) => Promise<void> | void;
     }>(),
     {
       editable: true,
@@ -314,15 +320,15 @@
   );
 
   const emit = defineEmits<{
-    add: [item: EnvVariableConfig];
     clear: [];
     delete: [item: EnvVariableConfig];
-    edit: [item: EnvVariableConfig, originalItem: EnvVariableConfig];
     update: [value: EnvVariableConfig[]];
   }>();
 
   const { copyText } = useCopy();
   const { t } = useI18n();
+  // 行级提交锁：请求结束前，该行的重复回车/点击都不再发请求
+  const { isLocked, runWithLock } = useSubmitLock();
 
   // 空状态类型：有关键字时展示搜索无结果，否则展示暂无数据
   const { curExceptionType } = useTableEmpty({ filters: () => props.searchKeyword });
@@ -685,24 +691,28 @@
 
   // 保存单行
   async function saveRow(row: VariableItem) {
-    const valid = await tableValidate();
-    if (!valid) {
-      return;
-    }
+    try {
+      await runWithLock(row.id, async () => {
+        const valid = await tableValidate();
+        if (!valid) {
+          return;
+        }
 
-    const state = getEditState(row.id);
-    const cleanRow = getCleanRow(row);
-    if (row.isSensitive && !state.add && !sensitiveValueModifiedStates.value[row.id]) {
-      delete cleanRow.value;
-    }
-    submittedRowId.value = row.id;
+        const state = getEditState(row.id);
+        const cleanRow = getCleanRow(row);
+        if (row.isSensitive && !state.add && !sensitiveValueModifiedStates.value[row.id]) {
+          delete cleanRow.value;
+        }
+        submittedRowId.value = row.id;
 
-    if (state.add) {
-      // 单个新增事件
-      emit('add', cleanRow);
-    } else {
-      // 修改操作 - 传递新数据和原始数据
-      emit('edit', cleanRow, state.originalData as EnvVariableConfig);
+        if (state.add) {
+          await props.createRow?.(cleanRow);
+        } else {
+          await props.updateRow?.(cleanRow, state.originalData as EnvVariableConfig);
+        }
+      });
+    } catch (error) {
+      console.error(error);
     }
     // 注意：编辑状态重置和列表刷新由外部事件处理方负责，
     // 以便在 API 调用失败时能够正确回滚。

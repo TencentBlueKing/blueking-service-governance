@@ -18,8 +18,8 @@
 /**
  * 场景级测试：环境变量可编辑表格（路径清单见 docs/vitest/guides/TEST_SCENARIOS_ROUTES.md S4）
  *
- * 覆盖两组用户可感知行为：只读态渲染 / 点击编辑进入编辑态，以及页面接线后提交锁对重复提交的拦截
- * （连续回车只提交一次、请求成功或失败后都能再次提交、校验不通过后也能再次提交、新增行同理）。
+ * 覆盖两组用户可感知行为：只读态渲染 / 点击编辑进入编辑态，以及组件自身的提交锁——
+ * 请求在途时重复回车、改 key 再回车、在途禁用保存，请求结束（成功/失败/校验不通过）后都能再次提交。
  * 「删除确认浮层」jsdom 下不渲染，见文件末注释。
  *
  * 说明：表格本体为 vxe（@blueking/table），沿用 S14 沉淀的 stub 与垫片（见 test/helpers/mock-table.ts）；
@@ -30,7 +30,6 @@ import { type Component, defineComponent, h, ref } from 'vue';
 import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/vue';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import useSubmitLock from '~/composables/use-submit-lock';
 
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
 import { installVxeShims } from '../helpers/mock-table';
@@ -81,22 +80,22 @@ function pressEnter(input: Element) {
 
 async function renderTable(
   handlers: {
-    onAdd?: (payload: VariablePayload) => unknown;
-    onEdit?: (payload: VariablePayload, original: VariablePayload) => unknown;
+    createRow?: (payload: VariablePayload) => Promise<void> | void;
+    updateRow?: (payload: VariablePayload, original: VariablePayload) => Promise<void> | void;
   } = {},
 ) {
   return render(await loadTable(), {
-    props: { list: harness.list },
-    attrs: {
-      onAdd: handlers.onAdd ?? vi.fn(),
-      onEdit: handlers.onEdit ?? vi.fn(),
+    props: {
+      list: harness.list,
+      createRow: handlers.createRow ?? vi.fn(),
+      updateRow: handlers.updateRow ?? vi.fn(),
     },
     global: { mocks: i18nGlobalMocks },
   });
 }
 
 /** 新增行入口在父级（addVariable 由 ref 调用），用最小宿主复刻这条链路 */
-async function renderTableWithAddRow(onAdd: (payload: VariablePayload) => unknown) {
+async function renderTableWithAddRow(createRow: (payload: VariablePayload) => Promise<void> | void) {
   const component = await loadTable();
   const harnessView = defineComponent({
     setup() {
@@ -104,20 +103,11 @@ async function renderTableWithAddRow(onAdd: (payload: VariablePayload) => unknow
       return () =>
         h('div', [
           h('button', { onClick: () => tableRef.value?.addVariable() }, 'add-row'),
-          h(component, { ref: tableRef, list: harness.list, onAdd }),
+          h(component, { ref: tableRef, list: harness.list, createRow }),
         ]);
     },
   });
   return render(harnessView, { global: { mocks: i18nGlobalMocks } });
-}
-
-/** 复刻页面接线：emit 出来的请求交给提交锁，同一变量在途时忽略后续提交 */
-function withSubmitLock(save: (payload: VariablePayload, original?: VariablePayload) => Promise<void> | void) {
-  const { runWithLock } = useSubmitLock();
-  return (payload: VariablePayload, original?: VariablePayload) =>
-    runWithLock(original?.key ?? payload.key, async () => {
-      await save(payload, original);
-    }).catch(() => undefined);
 }
 
 describe('环境变量表格：行内编辑与删除确认', () => {
@@ -134,9 +124,9 @@ describe('环境变量表格：行内编辑与删除确认', () => {
     expect(screen.getByDisplayValue('APP_NAME')).toBeInTheDocument();
   });
 
-  it('当连续按两次回车时，经提交锁只提交一次', async () => {
+  it('当连续按两次回车时，该行只提交一次', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
-    await renderTable({ onEdit: withSubmitLock(save) });
+    await renderTable({ updateRow: save });
     const keyInput = await enterEditMode();
 
     pressEnter(keyInput);
@@ -150,7 +140,7 @@ describe('环境变量表格：行内编辑与删除确认', () => {
 
   it('当上次提交成功后，该行应能再次提交', async () => {
     const save = vi.fn().mockResolvedValue(undefined);
-    await renderTable({ onEdit: withSubmitLock(save) });
+    await renderTable({ updateRow: save });
     const keyInput = await enterEditMode();
 
     pressEnter(keyInput);
@@ -162,7 +152,7 @@ describe('环境变量表格：行内编辑与删除确认', () => {
 
   it('当上次提交失败后，该行应能再次提交', async () => {
     const save = vi.fn().mockRejectedValueOnce(new Error('update failed')).mockResolvedValue(undefined);
-    await renderTable({ onEdit: withSubmitLock(save) });
+    await renderTable({ updateRow: save });
     const keyInput = await enterEditMode();
 
     pressEnter(keyInput);
@@ -174,7 +164,7 @@ describe('环境变量表格：行内编辑与删除确认', () => {
 
   it('当校验不通过后，补齐必填项应能再次提交', async () => {
     const save = vi.fn();
-    await renderTable({ onEdit: withSubmitLock(save) });
+    await renderTable({ updateRow: save });
     const keyInput = await enterEditMode();
 
     await userEvent.clear(keyInput);
@@ -187,9 +177,28 @@ describe('环境变量表格：行内编辑与删除确认', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   });
 
-  it('当新增行连续按两次回车时，经提交锁只新增一次', async () => {
+  it('当请求在途时，保存按钮应禁用，返回后恢复', async () => {
+    let finishSave: () => void = () => {};
+    const save = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          finishSave = resolve;
+        }),
+    );
+    await renderTable({ updateRow: save });
+    const keyInput = await enterEditMode();
+
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+
+    finishSave();
+    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeEnabled());
+  });
+
+  it('当新增行连续按两次回车时，只新增一次', async () => {
     const save = vi.fn();
-    await renderTableWithAddRow(withSubmitLock(save));
+    await renderTableWithAddRow(save);
 
     await userEvent.click(await screen.findByText('add-row'));
     await waitFor(() => expect(document.activeElement).toBeInstanceOf(HTMLInputElement));
@@ -198,6 +207,35 @@ describe('环境变量表格：行内编辑与删除确认', () => {
     await userEvent.type(keyInput, 'NEW_KEY');
     pressEnter(keyInput);
     pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  });
+
+  it('当新增请求在途时修改 key 再回车，仍只提交一次', async () => {
+    let finishSave: () => void = () => {};
+    const save = vi.fn(
+      () =>
+        new Promise<void>(resolve => {
+          finishSave = resolve;
+        }),
+    );
+    await renderTableWithAddRow(save);
+
+    await userEvent.click(await screen.findByText('add-row'));
+    await waitFor(() => expect(document.activeElement).toBeInstanceOf(HTMLInputElement));
+    const keyInput = document.activeElement as HTMLInputElement;
+
+    await userEvent.type(keyInput, 'KEY_A');
+    pressEnter(keyInput);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+
+    // 首次请求还没返回就改 key，锁按行而不是按 key，第二次提交应被忽略
+    await userEvent.clear(keyInput);
+    await userEvent.type(keyInput, 'KEY_B');
+    pressEnter(keyInput);
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(save).toHaveBeenCalledTimes(1);
+
+    finishSave();
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   });
 
