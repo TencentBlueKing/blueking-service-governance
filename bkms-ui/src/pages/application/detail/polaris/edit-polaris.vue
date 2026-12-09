@@ -274,17 +274,16 @@
                     />
                   </Form.FormItem>
                   <Form.FormItem
-                    v-if="showTokenField"
+                    v-if="isImportedService && tokenRequired"
                     v-test="'polaris-config-import-token-field'"
                     class="polaris-connection-item min-w-0 flex-1 !mb-0"
                     :label="$t('北极星Token')"
                     property="polarisToken"
-                    :required="tokenRequired"
+                    required
                   >
                     <Input
                       v-model.trim="formModel.polarisToken"
-                      :disabled="!tokenRequired"
-                      :placeholder="tokenRequired ? $t('请输入北极星Token') : $t('由平台统一托管，无需填写')"
+                      :placeholder="$t('请输入北极星Token')"
                     />
                     <Alert
                       v-if="showPolarisTokenChangeAlert"
@@ -831,16 +830,8 @@
       ? [current, ...liveNamespaces.value]
       : liveNamespaces.value;
   });
-  // 空间自建接入点由平台统一持有访问凭证，引入服务不再需要用户填 Token；平台北极星仅在开启客户端鉴权时需要
+  // 空间自建接入点由平台统一持有访问凭证，添加和编辑都不再要求填写 Token；平台北极星仅在开启客户端鉴权时需要
   const tokenRequired = computed(() => !isSpaceMode.value && (currentAccessPoint.value?.enableClientAuth ?? true));
-  /**
-   * 是否展示 Token 表单项：平台北极星按接入点是否开启客户端鉴权决定；
-   * 空间自建接入点添加时不再要求填写，编辑时保留只读展示（接入信息创建后不允许修改）。
-   */
-  const showTokenField = computed(() => {
-    if (!isImportedService.value) return false;
-    return tokenRequired.value || (isSpaceMode.value && isEditMode.value);
-  });
   /** 权重因子依赖平台北极星的服务端插件，空间接入点没有 */
   const supportsWeightFactor = computed(() => !isSpaceMode.value);
 

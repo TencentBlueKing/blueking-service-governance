@@ -989,7 +989,6 @@ Request为最小值，Limit为最大值: Request is the minimum value, Limit is 
 从现有引入: Import from Existing
 北极星Token: Polaris Token
 请输入北极星Token: Please enter Polaris Token
-由平台统一托管，无需填写: Managed by the platform, no need to fill in
 '配置已保存，需重新部署后生效': 'Configuration saved. Redeploy to make it effective'
 '你修改了以下配置，这些变更需要': 'You changed the following configuration. These changes need '
 '后才会真正生效：': ' to take effect:'
