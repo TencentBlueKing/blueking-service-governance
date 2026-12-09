@@ -67,13 +67,6 @@
           >
             {{ envTypeMap[selectedEnvItem.type]?.name || '' }}
           </Tag>
-          <Tag
-            v-if="isFeatureEnv(selectedEnvItem)"
-            class="bg-bkms-cyan-6 text-bkms-cyan-2 shrink-0"
-            size="small"
-          >
-            {{ $t('特性') }}
-          </Tag>
         </span>
         <span
           v-else-if="isDefaultSelected"
@@ -173,13 +166,6 @@
                   >
                     {{ env.displayName || '--' }}
                   </OverflowTitle>
-                  <Tag
-                    v-if="isFeatureEnv(env)"
-                    class="bg-bkms-cyan-6 text-bkms-cyan-2 ml-[4px] shrink-0"
-                    size="small"
-                  >
-                    {{ $t('特性') }}
-                  </Tag>
                 </div>
                 <!-- 环境状态（默认配置不显示） -->
                 <span
