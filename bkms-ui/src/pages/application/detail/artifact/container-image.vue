@@ -401,6 +401,7 @@
   import { useTableSettings } from '~/composables/use-table-settings';
   import useTime from '~/composables/use-time';
   import { useAppDetail } from '~/stores/app-detail';
+  import { useUserNameStore } from '~/stores/user-name';
 
   import DeleteImageTagDialog from './components/delete-image-tag-dialog.vue';
   import PermErrorDialog from './components/perm-error-dialog.vue';
@@ -423,6 +424,7 @@
   const { formatDateString, formatRelativeTime } = useTime();
 
   const appDetailStore = useAppDetail();
+  const userNameStore = useUserNameStore();
 
   const { envNameDisplayMap, fetchEnvNameDisplayMap, getEnvDisplayName } = useAppEnvNameMapping();
   /** 环境 name → type 映射 */
@@ -535,6 +537,7 @@
           repo: item.repository,
           artifact: `${item.repository}:${item.tag}`,
         })) || [];
+      void userNameStore.resolveUserNames(artifactList.value.map(item => item.promotedBy));
       count.value = Number(res?.count) || 0;
       productionEnvNames.value = res.productionEnvNames || [];
       snapshotLastError.value = res.snapshotStatus?.lastError || '';
@@ -581,9 +584,15 @@
     return envNames.map(getEnvDisplayName).join('、');
   }
 
+  /** tooltip 由指令脱离组件树渲染，不能挂载依赖注入的组件，姓名在这里解析成文本 */
+  function getPromotedByText(promotedBy?: string) {
+    const id = promotedBy?.trim();
+    if (!id) return '--';
+    return userNameStore.getDisplayName(id) || id;
+  }
+
   function getPromotedTooltipContent(row: AppImageOutputObj) {
     const productionEnvText = productionEnvNames.value.length ? getEnvTooltipContent(productionEnvNames.value) : '--';
-    const promotedByText = row.promotedBy || '--';
     const promotedAtText = row.promotedAt ? formatRelativeTime(row.promotedAt) : '--';
 
     return h('div', [
@@ -595,7 +604,7 @@
             color: 'var(--bkms-neutral-3)',
           },
         },
-        t('由 {0} 于 {1} 晋级', [promotedByText, promotedAtText]),
+        t('由 {0} 于 {1} 晋级', [getPromotedByText(row.promotedBy), promotedAtText]),
       ),
     ]);
   }
