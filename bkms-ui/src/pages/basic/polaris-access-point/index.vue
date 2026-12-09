@@ -177,7 +177,7 @@
                   </a>
                 </div>
                 <div class="truncate bkms-text-secondary">
-                  {{ row.updater }} ·
+                  <UserDisplay :value="row.updater" /> ·
                   <span v-bk-tooltips="{ content: relativeTime(row.updatedAt).tooltip, placement: 'top' }">
                     {{ $t('{0}更新', [relativeTime(row.updatedAt).text]) }}
                   </span>

@@ -73,7 +73,7 @@
       min-width="120"
     >
       <template #default="{ row }">
-        {{ row.updater || '--' }}
+        <UserDisplay :value="row.updater" />
       </template>
     </TableColumn>
     <TableColumn
