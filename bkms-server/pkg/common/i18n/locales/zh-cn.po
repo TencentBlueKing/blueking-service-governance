@@ -1991,6 +1991,10 @@ msgstr "CPU 使用率过高"
 msgid "High memory usage"
 msgstr "内存使用率过高"
 
+#: pkg/core/workspace/handler/workspace.go
+msgid "the resource is still used by other workspaces and can not be disabled with this workspace"
+msgstr "该资源还在被其他空间使用，不能随本空间停用"
+
 #: pkg/deploy/crossenv/apierrs/apierrs.go
 msgid "in-place restart is not supported on federation clusters"
 msgstr "联邦集群不支持原地重启"

@@ -25,9 +25,12 @@ import (
 
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
 // BkSystem 关联资源所属的蓝鲸平台
@@ -70,6 +73,8 @@ type LinkedSystemResBlockedReason string
 const (
 	// LinkedSystemResUnsupported 平台不支持 BKMS 启停该资源
 	LinkedSystemResUnsupported LinkedSystemResBlockedReason = "unsupported"
+	// LinkedSystemResInUse 资源还在被其他未停用的空间使用，不能随本空间停用
+	LinkedSystemResInUse LinkedSystemResBlockedReason = "inUse"
 )
 
 // LinkedSystemResFailureReason 关联资源启停失败的原因分类，前端据此展示处理建议
@@ -86,8 +91,19 @@ const (
 	LinkedSystemResFailureUnknown LinkedSystemResFailureReason = "unknown"
 )
 
-// ErrLinkedSystemResNotOperable 请求启停的关联资源不存在或不能由 BKMS 启停
-var ErrLinkedSystemResNotOperable = errors.New("linked resource is not operable")
+var (
+	// ErrLinkedSystemResNotOperable 请求启停的关联资源不存在或不能由 BKMS 启停
+	ErrLinkedSystemResNotOperable = errors.New("linked resource is not operable")
+	// ErrLinkedSystemResInUse 请求停用的关联资源还在被其他未停用的空间使用
+	ErrLinkedSystemResInUse = errors.New("linked resource is used by other workspaces")
+)
+
+// linkedSystemResSharedFields 可能被多个空间绑定的关联资源，在空间记录中对应的字段。
+//
+// 容器项目 Code 有唯一索引，监控空间与容器项目一一对应，二者不会被多个空间共用，只有蓝盾项目需要检查
+var linkedSystemResSharedFields = map[BkSystem]string{
+	BkSystemBKCI: "bkSystems.bkCIProjectID",
+}
 
 // LinkedSystemRes 工作空间在蓝鲸各平台的资源，如蓝盾项目、监控空间、容器项目
 type LinkedSystemRes struct {
@@ -103,8 +119,16 @@ type LinkedSystemRes struct {
 	State LinkedSystemResState
 	// BlockedReason 不能启停的原因，为空表示可以启停
 	BlockedReason LinkedSystemResBlockedReason
+	// UsedBy 还在使用该资源的其他未停用空间，仅 BlockedReason 为 LinkedSystemResInUse 时有值
+	UsedBy []WorkspaceRef
 
 	platform platformResource
+}
+
+// WorkspaceRef 工作空间的 ID 与展示名称
+type WorkspaceRef struct {
+	ID          string
+	DisplayName string
 }
 
 // LinkedSystemResResult 单个关联资源的启停结果
@@ -162,48 +186,14 @@ type platformFailure struct {
 	requestID string
 }
 
-// ListLinkedSystemRes 列出工作空间的关联资源，按蓝盾、监控、容器排序，并以 ctx 中的当前用户身份查询平台侧状态。
-//
-// 查询平台失败不会报错，对应资源的状态为 LinkedSystemResUnknown
-func ListLinkedSystemRes(ctx context.Context, ws *workspace.Workspace) []LinkedSystemRes {
-	resources := linkedSystemResOf(ws)
-
-	var wg sync.WaitGroup
-	for i := range resources {
-		wg.Go(func() {
-			if err := resources[i].refresh(ctx); err != nil {
-				log.Warnf(ctx, "query %s resource %s failed: %v", resources[i].System, resources[i].ID, err)
-			}
-		})
-	}
-	wg.Wait()
-	return resources
-}
-
-// linkedSystemResOf 根据空间记录的平台项目生成关联资源，名称暂为资源 ID，平台侧状态待查询
-func linkedSystemResOf(ws *workspace.Workspace) []LinkedSystemRes {
-	var resources []LinkedSystemRes
-	for _, newPlatformResource := range linkedSystemResBuilders {
-		p, ok := newPlatformResource(ws.BkSystems)
-		if !ok {
-			continue
-		}
-		resources = append(resources, LinkedSystemRes{
-			System:        p.system(),
-			ID:            p.id(),
-			Name:          p.id(),
-			Origin:        linkedSystemResOriginOf(ws.BkSystems, p.system()),
-			State:         LinkedSystemResUnknown,
-			BlockedReason: p.blockedReason(),
-			platform:      p,
-		})
-	}
-	return resources
-}
-
 // Operable 资源是否可以由 BKMS 启停
 func (r LinkedSystemRes) Operable() bool {
 	return r.BlockedReason == ""
+}
+
+// platformSupported 平台是否支持 BKMS 启停该资源，不考虑资源是否还被其他空间使用
+func (r LinkedSystemRes) platformSupported() bool {
+	return r.BlockedReason != LinkedSystemResUnsupported
 }
 
 // refresh 以 ctx 中的当前用户身份从平台查询资源名称与启停状态
@@ -229,6 +219,84 @@ func (r LinkedSystemRes) updateEnabledState(ctx context.Context, enabled bool) L
 		result.Reason, result.Detail, result.RequestID = failure.reason, failure.detail, failure.requestID
 	}
 	return result
+}
+
+// ListLinkedSystemRes 列出工作空间的关联资源，按蓝盾、监控、容器排序，并以 ctx 中的当前用户身份查询平台侧状态。
+// 还被其他未停用空间使用的资源标记为 LinkedSystemResInUse。
+//
+// 查询平台失败不会报错，对应资源的状态为 LinkedSystemResUnknown
+func ListLinkedSystemRes(
+	ctx context.Context, db *mongo.Database, ws *workspace.Workspace,
+) ([]LinkedSystemRes, error) {
+	resources := linkedSystemResOf(ws)
+	if err := markLinkedSystemResInUse(ctx, db, ws.ID, resources); err != nil {
+		return nil, err
+	}
+
+	var wg sync.WaitGroup
+	for i := range resources {
+		wg.Go(func() {
+			if err := resources[i].refresh(ctx); err != nil {
+				log.Warnf(ctx, "query %s resource %s failed: %v", resources[i].System, resources[i].ID, err)
+			}
+		})
+	}
+	wg.Wait()
+	return resources, nil
+}
+
+// markLinkedSystemResInUse 将还被其他空间使用的资源标记为 LinkedSystemResInUse，并记录使用它的空间。
+//
+// 处理中的空间也在使用资源，因此只排除已停用的空间。平台不支持启停的资源保留原因，不再检查
+func markLinkedSystemResInUse(
+	ctx context.Context, db *mongo.Database, workspaceID string, resources []LinkedSystemRes,
+) error {
+	workspaces := store.Of(db, workspace.Meta)
+	for i := range resources {
+		r := &resources[i]
+		field, ok := linkedSystemResSharedFields[r.System]
+		if !ok || !r.Operable() {
+			continue
+		}
+		users, err := workspaces.List(ctx,
+			store.Where(field, r.ID),
+			store.Where("id", bson.M{"$ne": workspaceID}),
+			store.Where("state", bson.M{"$ne": workspace.StateDisabled}),
+			store.Asc("id"),
+		)
+		if err != nil {
+			return errors.Wrapf(err, "list workspaces using %s resource %s", r.System, r.ID)
+		}
+		if len(users) == 0 {
+			continue
+		}
+		r.BlockedReason = LinkedSystemResInUse
+		r.UsedBy = lo.Map(users, func(w workspace.Workspace, _ int) WorkspaceRef {
+			return WorkspaceRef{ID: w.ID, DisplayName: w.DisplayName}
+		})
+	}
+	return nil
+}
+
+// linkedSystemResOf 根据空间记录的平台项目生成关联资源，名称暂为资源 ID，平台侧状态待查询
+func linkedSystemResOf(ws *workspace.Workspace) []LinkedSystemRes {
+	var resources []LinkedSystemRes
+	for _, newPlatformResource := range linkedSystemResBuilders {
+		p, ok := newPlatformResource(ws.BkSystems)
+		if !ok {
+			continue
+		}
+		resources = append(resources, LinkedSystemRes{
+			System:        p.system(),
+			ID:            p.id(),
+			Name:          p.id(),
+			Origin:        linkedSystemResOriginOf(ws.BkSystems, p.system()),
+			State:         LinkedSystemResUnknown,
+			BlockedReason: p.blockedReason(),
+			platform:      p,
+		})
+	}
+	return resources
 }
 
 // linkedSystemResOriginOf 关联资源的来源，即创建空间时是绑定已有资源还是随空间新建。

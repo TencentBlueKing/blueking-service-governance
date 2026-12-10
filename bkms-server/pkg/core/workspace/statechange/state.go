@@ -93,8 +93,8 @@ func (s *WorkspaceStateChanger) Disable(ctx context.Context, systems []BkSystem)
 
 	var targets []LinkedSystemRes
 	if len(systems) > 0 {
-		if targets, err = SelectLinkedSystemResToDisable(ListLinkedSystemRes(ctx, ws), systems); err != nil {
-			return nil, errors.Wrapf(err, "select linked resources of workspace %s to disable", ws.ID)
+		if targets, err = s.selectToDisable(ctx, ws, systems); err != nil {
+			return nil, err
 		}
 	}
 	change := &WorkspaceStateChange{Before: *ws, After: ws}
@@ -118,7 +118,11 @@ func (s *WorkspaceStateChanger) Enable(ctx context.Context) (*WorkspaceStateChan
 
 	change := &WorkspaceStateChange{Before: *ws, After: ws}
 	if ws.State == workspace.StateDisabled {
-		targets := SelectLinkedSystemResToEnable(ListLinkedSystemRes(ctx, ws))
+		var resources []LinkedSystemRes
+		if resources, err = ListLinkedSystemRes(ctx, s.db, ws); err != nil {
+			return nil, errors.Wrapf(err, "list linked resources of workspace %s", ws.ID)
+		}
+		targets := selectLinkedSystemResToEnable(resources)
 		change.LinkedSystemRes = UpdateLinkedSystemResEnabledState(ctx, targets, true)
 		enableErr := &LinkedSystemResEnableError{Results: change.LinkedSystemRes}
 		if len(enableErr.Failed()) > 0 {
@@ -144,11 +148,39 @@ func (s *WorkspaceStateChanger) DisableLinkedSystemRes(
 	if ws.State != workspace.StateDisabled {
 		return nil, errors.Wrapf(ErrWorkspaceNotDisabled, "workspace %s is %s", ws.ID, ws.State)
 	}
-	targets, err := SelectLinkedSystemResToDisable(ListLinkedSystemRes(ctx, ws), systems)
+	targets, err := s.selectToDisable(ctx, ws, systems)
 	if err != nil {
-		return nil, errors.Wrapf(err, "select linked resources of workspace %s to disable", ws.ID)
+		return nil, err
 	}
 	return UpdateLinkedSystemResEnabledState(ctx, targets, false), nil
+}
+
+// selectToDisable 查询空间的关联资源，并选出 systems 指定的要停用的资源，保持 ListLinkedSystemRes 的顺序。
+//
+// systems 中的平台未关联或不能启停时返回 ErrLinkedSystemResNotOperable，
+// 资源还被其他未停用空间使用时返回 ErrLinkedSystemResInUse
+func (s *WorkspaceStateChanger) selectToDisable(
+	ctx context.Context, ws *workspace.Workspace, systems []BkSystem,
+) ([]LinkedSystemRes, error) {
+	resources, err := ListLinkedSystemRes(ctx, s.db, ws)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list linked resources of workspace %s", ws.ID)
+	}
+	for _, sys := range systems {
+		r, ok := lo.Find(resources, func(r LinkedSystemRes) bool { return r.System == sys })
+		if !ok {
+			return nil, errors.Wrapf(ErrLinkedSystemResNotOperable, "workspace %s has no %s resource", ws.ID, sys)
+		}
+		if r.BlockedReason == LinkedSystemResInUse {
+			return nil, errors.Wrapf(ErrLinkedSystemResInUse, "%s resource %s of workspace %s is used by %v",
+				sys, r.ID, ws.ID, lo.Map(r.UsedBy, func(w WorkspaceRef, _ int) string { return w.ID }))
+		}
+		if !r.Operable() {
+			return nil, errors.Wrapf(ErrLinkedSystemResNotOperable, "%s resource %s of workspace %s: %s",
+				sys, r.ID, ws.ID, r.BlockedReason)
+		}
+	}
+	return lo.Filter(resources, func(r LinkedSystemRes, _ int) bool { return lo.Contains(systems, r.System) }), nil
 }
 
 // acquire 获取空间启停锁，并在持锁后重新读取空间。
@@ -186,26 +218,11 @@ func (s *WorkspaceStateChanger) updateState(
 	return nil
 }
 
-// SelectLinkedSystemResToDisable 从关联资源中选出要停用的资源，保持 resources 的顺序。
-//
-// systems 中的平台未关联或不能启停时返回 ErrLinkedSystemResNotOperable
-func SelectLinkedSystemResToDisable(resources []LinkedSystemRes, systems []BkSystem) ([]LinkedSystemRes, error) {
-	for _, sys := range systems {
-		r, ok := lo.Find(resources, func(r LinkedSystemRes) bool { return r.System == sys })
-		if !ok {
-			return nil, errors.Wrapf(ErrLinkedSystemResNotOperable, "workspace has no %s resource", sys)
-		}
-		if !r.Operable() {
-			return nil, errors.Wrapf(ErrLinkedSystemResNotOperable, "%s resource %s: %s", sys, r.ID, r.BlockedReason)
-		}
-	}
-	return lo.Filter(resources, func(r LinkedSystemRes, _ int) bool { return lo.Contains(systems, r.System) }), nil
-}
-
-// SelectLinkedSystemResToEnable 选出启用空间时需要一并启用的资源：平台支持启停且未确认处于启用中
-func SelectLinkedSystemResToEnable(resources []LinkedSystemRes) []LinkedSystemRes {
+// selectLinkedSystemResToEnable 选出启用空间时需要一并启用的资源：平台支持启停且未确认处于启用中。
+// 还被其他空间使用的资源同样需要启用
+func selectLinkedSystemResToEnable(resources []LinkedSystemRes) []LinkedSystemRes {
 	return lo.Filter(resources, func(r LinkedSystemRes, _ int) bool {
-		return r.Operable() && r.State != LinkedSystemResReady
+		return r.platformSupported() && r.State != LinkedSystemResReady
 	})
 }
 

@@ -30,8 +30,11 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
 	. "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	. "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/statechange"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
@@ -65,13 +68,20 @@ var _ = Describe("Linked resources", func() {
 	var (
 		originalCfg *config.Config
 		ctx         context.Context
+		db          *mongo.Database
 		code        string
 		ws          *Workspace
 	)
 
+	listLinkedSystemRes := func() []LinkedSystemRes {
+		resources, err := ListLinkedSystemRes(ctx, db, ws)
+		Expect(err).NotTo(HaveOccurred())
+		return resources
+	}
+
 	// resourceOf 返回空间在指定平台的关联资源
 	resourceOf := func(sys BkSystem) LinkedSystemRes {
-		r, ok := lo.Find(ListLinkedSystemRes(ctx, ws), func(r LinkedSystemRes) bool { return r.System == sys })
+		r, ok := lo.Find(listLinkedSystemRes(), func(r LinkedSystemRes) bool { return r.System == sys })
 		Expect(ok).To(BeTrue(), "workspace has no %s resource", sys)
 		return r
 	}
@@ -87,7 +97,8 @@ var _ = Describe("Linked resources", func() {
 		config.G.Development.UseStubBkCI = true
 		config.G.Development.UseStubBCS = true
 		config.G.Development.UseStubBkMonitor = true
-		ctx = auth.WithUser(context.Background(), auth.User{ID: "admin"})
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "admin"})
+		db = testutil.NewDB(GinkgoT())
 
 		// stub 按项目 Code 全局记录启停状态，每个用例使用不同的 Code 避免相互影响
 		code = fmt.Sprintf("bkms-lr-%d", time.Now().UnixNano())
@@ -107,7 +118,7 @@ var _ = Describe("Linked resources", func() {
 
 	Describe("ListLinkedSystemRes", func() {
 		It("lists bkci, bkmonitor and bcs resources in order", func() {
-			resources := ListLinkedSystemRes(ctx, ws)
+			resources := listLinkedSystemRes()
 
 			Expect(lo.Map(resources, toLinkedSystemResView)).To(Equal([]linkedSystemResView{
 				{
@@ -130,7 +141,7 @@ var _ = Describe("Linked resources", func() {
 			ws.BkSystems.IsBoundExistedBCSProject = true
 			ws.BkSystems.BkBCSProjectCode = "existing"
 
-			resources := ListLinkedSystemRes(ctx, ws)
+			resources := listLinkedSystemRes()
 
 			Expect(lo.Map(resources, func(r LinkedSystemRes, _ int) LinkedSystemResOrigin { return r.Origin })).
 				To(HaveEach(LinkedSystemResBound))
@@ -140,7 +151,7 @@ var _ = Describe("Linked resources", func() {
 		It("takes the origin of bkmonitor from bcs when only the bcs project is bound", func() {
 			ws.BkSystems.IsBoundExistedBCSProject = true
 
-			resources := ListLinkedSystemRes(ctx, ws)
+			resources := listLinkedSystemRes()
 
 			Expect(lo.SliceToMap(resources, func(r LinkedSystemRes) (BkSystem, LinkedSystemResOrigin) {
 				return r.System, r.Origin
@@ -151,10 +162,50 @@ var _ = Describe("Linked resources", func() {
 			}))
 		})
 
+		It("marks bkci as in use when other workspaces that are not disabled bind it", func() {
+			workspaces := testutil.NewStore(GinkgoT(), Meta)
+			// bindBkci 创建一个绑定同一蓝盾项目的空间
+			bindBkci := func(state State, suffix string) *Workspace {
+				other := dbfactory.Workspace(ctx, workspaces)
+				other.State = state
+				other.BkSystems = BkSystems{BkCIProjectID: code, BkBCSProjectCode: code + suffix}
+				Expect(Update(ctx, workspaces, other)).To(Succeed())
+				DeferCleanup(Delete, ctx, workspaces, other.ID)
+				return other
+			}
+			ready := bindBkci(StateReady, "-ready")
+			processing := bindBkci(StateProcessing, "-processing")
+			bindBkci(StateDisabled, "-disabled")
+
+			r := resourceOf(BkSystemBKCI)
+
+			Expect(r.BlockedReason).To(Equal(LinkedSystemResInUse))
+			Expect(r.Operable()).To(BeFalse())
+			Expect(r.UsedBy).To(ConsistOf(
+				WorkspaceRef{ID: ready.ID, DisplayName: ready.DisplayName},
+				WorkspaceRef{ID: processing.ID, DisplayName: processing.DisplayName},
+			))
+			Expect(resourceOf(BkSystemBKMonitor).BlockedReason).To(BeEmpty())
+		})
+
+		It("does not mark bkci as in use when only disabled workspaces bind it", func() {
+			workspaces := testutil.NewStore(GinkgoT(), Meta)
+			other := dbfactory.Workspace(ctx, workspaces)
+			other.State = StateDisabled
+			other.BkSystems = BkSystems{BkCIProjectID: code, BkBCSProjectCode: code + "-disabled"}
+			Expect(Update(ctx, workspaces, other)).To(Succeed())
+			DeferCleanup(Delete, ctx, workspaces, other.ID)
+
+			r := resourceOf(BkSystemBKCI)
+
+			Expect(r.BlockedReason).To(BeEmpty())
+			Expect(r.UsedBy).To(BeEmpty())
+		})
+
 		It("skips bkmonitor before the workspace is activated", func() {
 			ws.BkSystems.BkMonitorProjectID = ""
 
-			resources := ListLinkedSystemRes(ctx, ws)
+			resources := listLinkedSystemRes()
 
 			Expect(lo.Map(resources, func(r LinkedSystemRes, _ int) BkSystem { return r.System })).
 				To(Equal([]BkSystem{BkSystemBKCI, BkSystemBCS}))
@@ -193,7 +244,7 @@ var _ = Describe("Linked resources", func() {
 					Return(nil, errors.New("bkmonitor down")).Build()
 				mockey.Mock((*bcs.StubApiClient).GetProject).Return(nil, errors.New("bcs down")).Build()
 
-				resources := ListLinkedSystemRes(ctx, ws)
+				resources := listLinkedSystemRes()
 
 				Expect(lo.Map(resources, toLinkedSystemResView)).To(Equal([]linkedSystemResView{
 					{
@@ -215,7 +266,7 @@ var _ = Describe("Linked resources", func() {
 
 	Describe("setting enabled", func() {
 		It("disables and re-enables bkci and bkmonitor resources", func() {
-			targets := ListLinkedSystemRes(ctx, ws)[:2]
+			targets := listLinkedSystemRes()[:2]
 
 			Expect(
 				UpdateLinkedSystemResEnabledState(ctx, targets, false),
@@ -261,7 +312,7 @@ var _ = Describe("Linked resources", func() {
 					Message: "no perm", RequestID: "req-1",
 				}).Build()
 
-				results := UpdateLinkedSystemResEnabledState(ctx, ListLinkedSystemRes(ctx, ws)[:2], false)
+				results := UpdateLinkedSystemResEnabledState(ctx, listLinkedSystemRes()[:2], false)
 
 				Expect(results[0]).To(Equal(LinkedSystemResResult{
 					System: BkSystemBKCI, ID: code, Name: "Stub Project",

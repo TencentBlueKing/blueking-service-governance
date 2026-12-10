@@ -33160,7 +33160,7 @@
             "type": "object",
             "properties": {
                 "blockedReason": {
-                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）",
+                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、inUse（还被其他未停用的空间使用）",
                     "type": "string"
                 },
                 "id": {
@@ -33182,6 +33182,13 @@
                 "system": {
                     "description": "所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）",
                     "type": "string"
+                },
+                "usedByWorkspaces": {
+                    "description": "还在使用该资源的其他未停用空间，仅 blockedReason 为 inUse 时非空",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.WorkspaceRefOutputObj"
+                    }
                 }
             }
         },
@@ -40047,6 +40054,19 @@
                 },
                 "updater": {
                     "description": "更新人",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.WorkspaceRefOutputObj": {
+            "type": "object",
+            "properties": {
+                "displayName": {
+                    "description": "空间名称",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "空间 ID",
                     "type": "string"
                 }
             }

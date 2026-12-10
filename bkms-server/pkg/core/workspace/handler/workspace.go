@@ -1043,8 +1043,13 @@ func (h *Handler) ListWorkspaceLinkedSystemRes(c *gin.Context) {
 		return
 	}
 
+	resources, err := statechange.ListLinkedSystemRes(ctx, h.registry.DB, ws)
+	if err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "list linked resources of workspace %s", ws.ID))
+		return
+	}
 	ginutils.OK(c, serializer.ListWorkspaceLinkedSystemResOutput{
-		Data: serializer.NewLinkedSystemResOutputObjs(statechange.ListLinkedSystemRes(ctx, ws)),
+		Data: serializer.NewLinkedSystemResOutputObjs(resources),
 	})
 }
 
@@ -1226,6 +1231,8 @@ var stateChangeRules = bkerrs.Rules(
 		i18n.Msg("workspace state is being changed by another request, please retry later")),
 	bkerrs.WhenIs(statechange.ErrWorkspaceNotDisabled, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("Linked resources can only be disabled separately after the workspace is disabled")),
+	bkerrs.WhenIs(statechange.ErrLinkedSystemResInUse, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("the resource is still used by other workspaces and can not be disabled with this workspace")),
 	bkerrs.WhenIs(statechange.ErrLinkedSystemResNotOperable, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("the resource is not linked to the workspace or can not be disabled by BKMS")),
 	bkerrs.WhenAs(newLinkedSystemResEnableFailedErr),
