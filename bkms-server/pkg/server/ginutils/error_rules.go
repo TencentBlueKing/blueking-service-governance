@@ -19,8 +19,6 @@
 package ginutils
 
 import (
-	"context"
-
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	clusterapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/apierrs"
 	bscpapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bscp/apierrs"
@@ -36,10 +34,4 @@ import (
 var GlobalErrorRules = []bkerrs.Rule{
 	bscpapierrs.Disabled,
 	clusterapierrs.ClusterAccessRules,
-}
-
-// RenderError 把 err 渲染为错误对象，用于把错误嵌入成功响应（如批量操作逐项返回结果）。
-// 与 AbortWithErr 加错误出口的结果一致：先匹配 rules，再应用 GlobalErrorRules（同码时保留 handler 的错误）
-func RenderError(ctx context.Context, err error, rules ...bkerrs.Rule) bkerrs.GinError {
-	return bkerrs.Render(ctx, bkerrs.MatchGlobal(bkerrs.Match(err, rules...), GlobalErrorRules...))
 }

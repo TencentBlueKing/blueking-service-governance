@@ -31,18 +31,35 @@ import (
 // 仅当 handler 给出的错误码与全局规则相同时保留 handler 的错误
 func ErrorHandler(globalRules ...Rule) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		c.Set(globalRulesKey{}, globalRules)
 		c.Next()
 
 		if len(c.Errors) == 0 || c.Writer.Written() {
 			return
 		}
-		WriteError(c, MatchGlobal(c.Errors.Last().Err, globalRules...))
+		WriteError(c, matchGlobal(c.Errors.Last().Err, globalRules...))
 	}
 }
 
-// MatchGlobal 对 handler 已匹配过局部规则的 err 应用全局规则：命中时覆盖 handler 的错误，
+// globalRulesKey 是 ErrorHandler 在 Gin 上下文中保存全局规则的 key，供 RenderError 读取
+type globalRulesKey struct{}
+
+// RenderError 把 err 渲染为错误对象，结果与 AbortWithErr 经错误出口返回的错误一致：
+// 先匹配 rules，再应用 ErrorHandler 注册的全局规则。只渲染，不写响应、不记录日志，
+// 用于错误不作为整个请求的响应返回的场景，如批量操作逐项返回结果。
+// err 为 nil 时返回 nil；路由未注册 ErrorHandler 时 panic
+func RenderError(c *gin.Context, err error, rules ...Rule) *GinError {
+	if err == nil {
+		return nil
+	}
+	globalRules := c.MustGet(globalRulesKey{}).([]Rule)
+	ginErr, _ := render(c.Request.Context(), matchGlobal(Match(err, rules...), globalRules...))
+	return &ginErr
+}
+
+// matchGlobal 对 handler 已匹配过局部规则的 err 应用全局规则：命中时覆盖 handler 的错误，
 // 但 handler 给出的错误码与全局规则相同时保留 handler 的错误（文案与详情）；未命中时原样返回 err
-func MatchGlobal(err error, globalRules ...Rule) error {
+func matchGlobal(err error, globalRules ...Rule) error {
 	if err == nil {
 		return nil
 	}

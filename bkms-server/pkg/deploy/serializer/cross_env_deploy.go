@@ -85,26 +85,6 @@ type CrossEnvDeployEnvResult struct {
 	DeployID string `json:"deployID"`
 	// 实际下发的镜像 Tag；updateContent 为 config 时为该环境沿用的镜像 Tag
 	ImageTag string `json:"imageTag"`
-	// 失败原因，成功时为 null
-	Error *CrossEnvDeployEnvError `json:"error"`
-}
-
-// CrossEnvDeployEnvError contains the failure of one target env, in the same shape as the global API error.
-type CrossEnvDeployEnvError struct {
-	// 错误码，与全局错误码一致，如 INVALID_REQUEST、IAM_NO_PERMISSION、NOT_FOUND、INTERNAL_SERVER_ERROR
-	Code string `json:"code"`
-	// 给用户看的文案，已按请求语言翻译
-	Message string `json:"message"`
-	// 错误详情，与全局错误的 details 一致：无权限时 details[0] 带权限中心用户组信息，最后一项为完整错误信息
-	Details []map[string]any `json:"details"`
-}
-
-// FromGinError converts an error rendered by bkerrs.Render to output.
-func (o *CrossEnvDeployEnvError) FromGinError(ginErr bkerrs.GinError) *CrossEnvDeployEnvError {
-	*o = CrossEnvDeployEnvError{
-		Code:    string(ginErr.Code),
-		Message: ginErr.Message,
-		Details: ginErr.Details,
-	}
-	return o
+	// 失败原因，成功时为 null；与全局错误结构一致，无权限时 details[0] 带权限中心用户组信息
+	Error *bkerrs.GinError `json:"error"`
 }

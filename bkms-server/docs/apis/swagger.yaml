@@ -4733,21 +4733,6 @@ definitions:
       data:
         $ref: '#/definitions/serializer.WorkspaceDetailOutputObj'
     type: object
-  serializer.CrossEnvDeployEnvError:
-    properties:
-      code:
-        description: 错误码，与全局错误码一致，如 INVALID_REQUEST、IAM_NO_PERMISSION、NOT_FOUND、INTERNAL_SERVER_ERROR
-        type: string
-      details:
-        description: 错误详情，与全局错误的 details 一致：无权限时 details[0] 带权限中心用户组信息，最后一项为完整错误信息
-        items:
-          additionalProperties: {}
-          type: object
-        type: array
-      message:
-        description: 给用户看的文案，已按请求语言翻译
-        type: string
-    type: object
   serializer.CrossEnvDeployEnvResult:
     properties:
       deployID:
@@ -4758,8 +4743,8 @@ definitions:
         type: string
       error:
         allOf:
-        - $ref: '#/definitions/serializer.CrossEnvDeployEnvError'
-        description: 失败原因，成功时为 null
+        - $ref: '#/definitions/bkerrs.GinError'
+        description: 失败原因，成功时为 null；与全局错误结构一致，无权限时 details[0] 带权限中心用户组信息
       imageTag:
         description: 实际下发的镜像 Tag；updateContent 为 config 时为该环境沿用的镜像 Tag
         type: string

@@ -29894,27 +29894,6 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.CrossEnvDeployEnvError": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "description": "错误码，与全局错误码一致，如 INVALID_REQUEST、IAM_NO_PERMISSION、NOT_FOUND、INTERNAL_SERVER_ERROR",
-                    "type": "string"
-                },
-                "details": {
-                    "description": "错误详情，与全局错误的 details 一致：无权限时 details[0] 带权限中心用户组信息，最后一项为完整错误信息",
-                    "type": "array",
-                    "items": {
-                        "type": "object",
-                        "additionalProperties": {}
-                    }
-                },
-                "message": {
-                    "description": "给用户看的文案，已按请求语言翻译",
-                    "type": "string"
-                }
-            }
-        },
         "serializer.CrossEnvDeployEnvResult": {
             "type": "object",
             "properties": {
@@ -29927,10 +29906,10 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "error": {
-                    "description": "失败原因，成功时为 null",
+                    "description": "失败原因，成功时为 null；与全局错误结构一致，无权限时 details[0] 带权限中心用户组信息",
                     "allOf": [
                         {
-                            "$ref": "#/definitions/serializer.CrossEnvDeployEnvError"
+                            "$ref": "#/definitions/bkerrs.GinError"
                         }
                     ]
                 },

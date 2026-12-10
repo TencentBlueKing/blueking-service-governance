@@ -83,9 +83,7 @@ func (h *Handler) CreateCrossEnvDeploy(c *gin.Context) {
 	}
 
 	// TODO: 接入跨环境部署编排（逐环境校验与下发），接入前各环境均返回未实现
-	notImplemented := new(serializer.CrossEnvDeployEnvError).FromGinError(
-		ginutils.RenderError(ctx, bkerrs.New(bkerrs.ErrCodeNotImplemented, i18n.Msg("not implemented yet"))),
-	)
+	notImplemented := bkerrs.RenderError(c, bkerrs.New(bkerrs.ErrCodeNotImplemented, i18n.Msg("not implemented yet")))
 	results := lo.Map(envNames, func(envName string, _ int) *serializer.CrossEnvDeployEnvResult {
 		return &serializer.CrossEnvDeployEnvResult{EnvName: envName, Error: notImplemented}
 	})

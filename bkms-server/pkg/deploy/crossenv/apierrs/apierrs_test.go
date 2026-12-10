@@ -21,7 +21,10 @@ package apierrs_test
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 
+	"github.com/gin-gonic/gin"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	pkgerrors "github.com/pkg/errors"
@@ -36,13 +39,27 @@ import (
 )
 
 var _ = Describe("Rules", func() {
-	zhCtx := i18n.WithLang(context.Background(), i18n.LangZH)
+	BeforeEach(func() {
+		gin.SetMode(gin.TestMode)
+	})
+
+	// render 在注册了全局规则的路由上按 Rules 渲染 err，请求语言为中文
+	render := func(err error) *bkerrs.GinError {
+		var rendered *bkerrs.GinError
+		router := gin.New()
+		router.Use(bkerrs.ErrorHandler(ginutils.GlobalErrorRules...))
+		router.GET("/ping", func(c *gin.Context) { rendered = bkerrs.RenderError(c, err, apierrs.Rules) })
+
+		ctx := i18n.WithLang(context.Background(), i18n.LangZH)
+		router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/ping", nil).WithContext(ctx))
+		return rendered
+	}
 
 	DescribeTable("maps domain errors to invalid request with a translated message",
 		func(cause error, message string) {
 			err := pkgerrors.Wrap(cause, "deploy env prod")
 
-			out := ginutils.RenderError(zhCtx, err, apierrs.Rules)
+			out := render(err)
 			Expect(out.Code).To(Equal(bkerrs.ErrCodeInvalidRequest))
 			Expect(out.Message).To(Equal(message))
 			// 翻译后的文案不含错误链，完整错误信息追加为最后一条详情
@@ -68,6 +85,6 @@ var _ = Describe("Rules", func() {
 	It("leaves other errors to the error exit", func() {
 		cause := errors.New("cluster unavailable")
 		Expect(bkerrs.Match(cause, apierrs.Rules)).To(BeIdenticalTo(cause))
-		Expect(ginutils.RenderError(zhCtx, cause, apierrs.Rules).Code).To(Equal(bkerrs.ErrCodeInternalError))
+		Expect(render(cause).Code).To(Equal(bkerrs.ErrCodeInternalError))
 	})
 })

@@ -19,7 +19,6 @@
 package ginutils_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +29,6 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bscp"
 	bscpapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bscp/apierrs"
@@ -104,64 +102,5 @@ var _ = Describe("GlobalErrorRules", func() {
 
 		Expect(status).To(Equal(http.StatusInternalServerError))
 		Expect(out.Error.Code).To(Equal(bkerrs.ErrCodeInternalServerError))
-	})
-})
-
-var _ = Describe("RenderError", func() {
-	errLocked := errors.New("widget is locked")
-	lockedRule := bkerrs.WhenIs(errLocked, bkerrs.ErrCodeInvalidRequest, "resource already exists")
-	disabledAsArgRule := bkerrs.WhenIs(bscp.ErrDisabled, bkerrs.ErrCodeInvalidArgument, "invalid request parameters")
-
-	BeforeEach(func() {
-		gin.SetMode(gin.TestMode)
-	})
-
-	// responded 返回同一个错误经 AbortWithErr 与错误出口时的响应体
-	responded := func(ctx context.Context, err error, rules []bkerrs.Rule) string {
-		router := gin.New()
-		router.Use(bkerrs.ErrorHandler(ginutils.GlobalErrorRules...))
-		router.GET("/ping", func(c *gin.Context) { bkerrs.AbortWithErr(c, err, rules...) })
-
-		rec := httptest.NewRecorder()
-		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ping", nil).WithContext(ctx))
-		return rec.Body.String()
-	}
-
-	DescribeTable("renders the same error as the error exit",
-		func(err error, rules []bkerrs.Rule, code bkerrs.ErrCode, firstDetailCode string) {
-			ctx := i18n.WithLang(context.Background(), i18n.LangZH)
-
-			out := ginutils.RenderError(ctx, err, rules...)
-			Expect(out.Code).To(Equal(code))
-			Expect(out.Details).NotTo(BeEmpty())
-			Expect(out.Details[0]["code"]).To(BeEquivalentTo(firstDetailCode))
-
-			body, marshalErr := json.Marshal(bkerrs.GinErrorOutput{Error: out})
-			Expect(marshalErr).NotTo(HaveOccurred())
-			Expect(body).To(MatchJSON(responded(ctx, err, rules)))
-		},
-		Entry("keeps the handler error with the same code as the global rule",
-			bkerrs.Wrap(cluster.ErrClusterNotRegistered, bkerrs.ErrCodeInvalidRequest, "env prod is not ready").
-				SetDetails(bkerrs.NewDetail("CUSTOM_DETAIL", "custom")),
-			nil, bkerrs.ErrCodeInvalidRequest, "CUSTOM_DETAIL"),
-		Entry("overrides the handler error with a different code",
-			bkerrs.Wrap(cluster.ErrClusterNotRegistered, bkerrs.ErrCodeInternalServerError, "deploy env prod"),
-			nil, bkerrs.ErrCodeInvalidRequest, string(bkerrs.ErrDetailCodeClusterNotRegistered)),
-		Entry("maps a global error the handler did not wrap",
-			errors.Wrap(kubecluster.ErrUnauthorized, "deploy env prod"),
-			nil, bkerrs.ErrCodeNoPermission, string(bkerrs.ErrDetailCodeClusterTokenUnauthorized)),
-		Entry("applies local rules",
-			errors.Wrap(errLocked, "update widget"),
-			[]bkerrs.Rule{lockedRule}, bkerrs.ErrCodeInvalidRequest, string(bkerrs.ErrCodeInvalidRequest)),
-		Entry("lets global rules override local rules with a different code",
-			errors.Wrap(bscp.ErrDisabled, "validate config"),
-			[]bkerrs.Rule{disabledAsArgRule}, bkerrs.ErrCodeNotImplemented, string(bkerrs.ErrDetailCodeBSCPDisabled)),
-		Entry("leaves unmatched errors as internal",
-			errors.New("connection refused"),
-			[]bkerrs.Rule{lockedRule}, bkerrs.ErrCodeInternalError, string(bkerrs.ErrCodeInternalError)),
-	)
-
-	It("returns the zero value for a nil error", func() {
-		Expect(ginutils.RenderError(context.Background(), nil, lockedRule)).To(BeZero())
 	})
 })

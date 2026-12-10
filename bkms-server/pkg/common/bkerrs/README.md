@@ -133,19 +133,17 @@ bkerrs.AbortWithErr(c, errors.Wrap(err, "update cfg switch"),
 
 ## 把错误嵌入成功响应
 
-批量操作逐项返回结果时（如跨环境部署），单项失败不中止请求，在 handler 中用 `ginutils.RenderError(ctx, err, rules...)`
-把错误渲染为 `GinError`，放进该项的结果中：
+批量操作逐项返回结果时（如跨环境部署），单项失败不中止请求，在 handler 中用 `bkerrs.RenderError(c, err, rules...)`
+把错误渲染为 `*GinError`（err 为 nil 时返回 nil），放进该项的结果中：
 
 ```go
-result.Error = new(serializer.CrossEnvDeployEnvError).FromGinError(
-    ginutils.RenderError(ctx, errors.Wrapf(err, "deploy env %s", envName), crossenvapierrs.Rules),
-)
+result.Error = bkerrs.RenderError(c, errors.Wrapf(err, "deploy env %s", envName), crossenvapierrs.Rules)
 ```
 
 结果与 `AbortWithErr(c, err, rules...)` 经错误出口返回的错误一致：先匹配 rules，再应用全局规则（handler 给出的错误码与全局规则相同时保留 handler 的错误），
 定码、翻译与详情相同，前端可按全局错误的方式处理（如 `details[0]` 的无权限用户组）。
-逐项失败属于预期内的结果，`RenderError` 不记录日志。
-`bkerrs.Render(ctx, err)` 只负责渲染、不匹配任何规则，供 `RenderError` 使用；不要在 handler 中直接调用，否则全局规则不会生效。
+全局规则从当前请求的 Gin 上下文中读取，即 `ErrorHandler` 注册的那一组，路由未注册 `ErrorHandler` 时 panic；
+逐项失败属于预期内的结果，`RenderError` 不记录日志，需要记录时由调用方自行记录。
 
 ## 错误出口的行为
 

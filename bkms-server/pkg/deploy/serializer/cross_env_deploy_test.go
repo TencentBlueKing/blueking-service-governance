@@ -30,12 +30,13 @@ import (
 
 var _ = Describe("Cross env deploy serializers", func() {
 	It("counts successes and failures and keeps the result order", func() {
-		envErr := new(serializer.CrossEnvDeployEnvError).FromGinError(bkerrs.GinError{
+		envErr := &bkerrs.GinError{
 			Code:    bkerrs.ErrCodeInvalidRequest,
 			Message: "batch release is in progress",
 			System:  bkerrs.SystemName,
+			Module:  bkerrs.ModuleName,
 			Details: []map[string]any{{"code": "INVALID_REQUEST", "message": "check env stag: in progress"}},
-		})
+		}
 		output := new(serializer.CrossEnvDeployOutputObj).FromResults([]*serializer.CrossEnvDeployEnvResult{
 			{EnvName: "prod", Success: true, DeployID: "deploy-1", ImageTag: "v2"},
 			{EnvName: "stag", Error: envErr},
@@ -52,6 +53,8 @@ var _ = Describe("Cross env deploy serializers", func() {
 				{"envName": "stag", "success": false, "deployID": "", "imageTag": "", "error": {
 					"code": "INVALID_REQUEST",
 					"message": "batch release is in progress",
+					"system": "bkms",
+					"module": "bkms-server",
 					"details": [{"code": "INVALID_REQUEST", "message": "check env stag: in progress"}]
 				}},
 				{"envName": "test", "success": true, "deployID": "deploy-2", "imageTag": "v1", "error": null}
