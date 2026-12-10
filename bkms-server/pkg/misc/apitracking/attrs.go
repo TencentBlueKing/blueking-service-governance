@@ -80,7 +80,7 @@ func requestUser(ctx context.Context) userInfo {
 	var info userInfo
 	if result, ok := auth.GetResult(ctx); ok {
 		info.username = result.RequestUser.GetID()
-		info.tenantID = result.RequestUser.GetTenantID()
+		info.tenantID = result.RequestUser.GetProfile().TenantID
 	}
 	if resolved, ok := tenant.GetTenantID(ctx); ok {
 		info.tenantID = resolved

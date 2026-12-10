@@ -94,7 +94,7 @@ var _ = Describe("Async task tenancy", Ordered, func() {
 			})
 
 		requestCtx := auth.WithUser(
-			store.ScopeToTenant(context.Background(), "tenant-b"), auth.User{ID: "user-b"})
+			store.ScopeToTenant(context.Background(), "tenant-b"), auth.NewUserByID("user-b"))
 		wsID := "ws-async-" + stringx.Random(6)
 		Expect(taskq.Enqueue(requestCtx, taskType.NewTask(createWorkspaceArgs{WorkspaceID: wsID}))).To(Succeed())
 
@@ -123,7 +123,7 @@ var _ = Describe("Async task tenancy", Ordered, func() {
 		})
 
 		requestCtx := auth.WithUser(
-			store.ScopeToTenant(context.Background(), "tenant-b"), auth.User{ID: "user-b"})
+			store.ScopeToTenant(context.Background(), "tenant-b"), auth.NewUserByID("user-b"))
 		Expect(taskq.Enqueue(requestCtx, taskType.NewTask(pollArgs{Step: 0}))).To(Succeed())
 		for range 3 {
 			consumeNext(taskType.Handler())

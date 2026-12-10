@@ -60,7 +60,7 @@ type batchReleaseFixture struct {
 // 部署记录使用 2 批的策略，主工作负载为 GameDeployment demo
 func newBatchReleaseFixture() *batchReleaseFixture {
 	f := &batchReleaseFixture{
-		ctx:   auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "tester"}),
+		ctx:   auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("tester")),
 		db:    testutil.NewDB(GinkgoT()),
 		fake:  newFakeCluster(),
 		appID: "batch-release-op-" + stringx.Random(6),

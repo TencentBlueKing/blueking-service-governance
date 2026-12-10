@@ -351,7 +351,7 @@ var _ = Describe("createDeployRecord for batch release", func() {
 	}
 
 	BeforeEach(func() {
-		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "tester"})
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("tester"))
 		db := testutil.NewDB(GinkgoT())
 		records = store.Of(db, RecordMeta)
 		appID = "batch-progress-" + stringx.Random(6)

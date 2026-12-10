@@ -205,7 +205,7 @@ svcConf:
     # BackendType 是用户认证使用的后端类型，比如 bk_ticket 或 bk_token，默认值为 "bk_token"
     # backendType: bk_token
     # SSMBaseURL 是蓝鲸 SSM 服务地址（只能直连，不能走网关）。backendType 为 bk_token 时，
-    # 配置后 usertoken 令牌相关功能改用 SSM，适用于多租户版和社区版；未配置时仍使用 authBaseURL。
+    # 配置后 usertoken 令牌相关功能改用 SSM，适用于多租户版和社区版；单租户模式下未配置时仍使用 authBaseURL，多租户模式下必填。
     # 注意：切换后之前签发的 access token / refresh token 全部失效，CLI 等调用方需重新获取
     # ssmBaseURL: http://bkssm.example.com
   # 蓝鲸平台地址配置
@@ -421,11 +421,9 @@ svcConf:
       interval: 15
   # 可选平台集成与功能特性开关，默认均为 false
   featureIntegrations:
-    # 关闭 bk-login 网关 userinfo 链路，bk_token 认证改为直连 account.loginURL 校验；
-    # 默认 false 时需配置 bkPlatUrls.bkApiUrlTmpl 与 bkApp
+    # 关闭单租户模式下的 bk-login 网关 userinfo 链路，bk_token 认证改为直连 account.loginURL 校验；
+    # 默认 false 时需配置 bkPlatUrls.bkApiUrlTmpl 与 bkApp；多租户模式下始终自动启用网关 userinfo 链路
     disableBkLoginUserinfoAuth: false
-    # 关闭 bk-user 校验用户所属租户/状态；开启多租户模式时必须为 false
-    disableBkUserTenantVerify: false
     # 制品库是否接入权限中心。
     # false：制品库为独立部署，不接入权限中心，接口使用制品库账号 Basic 认证，制品库成员需在制品库侧自行管理。
     # true：制品库接入权限中心，接口使用平台账号认证。

@@ -73,7 +73,7 @@ var _ = Describe("CodeRepo Handler", func() {
 		Expect(err).NotTo(HaveOccurred())
 		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
-		req = req.WithContext(auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "tester"}))
+		req = req.WithContext(auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("tester")))
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, req)
 		return rec

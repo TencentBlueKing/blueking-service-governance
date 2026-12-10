@@ -160,7 +160,7 @@ var _ = Describe("Test taskq exhausted handler", func() {
 		fn, ok := getExhaustedHandler(tt.Name())
 		Expect(ok).To(BeTrue())
 		payload := lo.Must(wrapEnvelope(
-			auth.User{ID: "tester"}, tenant.DefaultTenantID,
+			auth.NewUserByID("tester"), tenant.DefaultTenantID,
 			lo.Must(json.Marshal(sampleArgs{ID: "abc", Step: 7})),
 		))
 		safeCallExhaustedHandler(context.Background(), fn, tt.Name(), payload, stderrors.New("boom"))
@@ -226,7 +226,7 @@ var _ = Describe("Test taskq NewTask and Enqueue", func() {
 		task := tt.NewTask(sampleArgs{ID: "x"})
 		Expect(task).NotTo(BeNil())
 
-		ctx := tenant.WithTenantID(auth.WithUser(context.Background(), auth.User{ID: "tester"}), "tenant-a")
+		ctx := tenant.WithTenantID(auth.WithUser(context.Background(), auth.NewUserByID("tester")), "tenant-a")
 		err := Enqueue(ctx, task)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("client not initialized"))
@@ -239,7 +239,7 @@ var _ = Describe("Test taskq NewTask and Enqueue", func() {
 		task := tt.NewTask(sampleArgs{ID: "x"})
 		Expect(task).NotTo(BeNil())
 
-		ctx := auth.WithUser(context.Background(), auth.User{ID: "tester"})
+		ctx := auth.WithUser(context.Background(), auth.NewUserByID("tester"))
 		err := Enqueue(ctx, task)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("tenant id not found"))
@@ -258,7 +258,7 @@ var _ = Describe("Test taskq NewTask and Enqueue", func() {
 		Expect(task.global).To(BeTrue())
 
 		// 越过租户校验后才会走到 client 判空
-		ctx := auth.WithUser(context.Background(), auth.User{ID: "tester"})
+		ctx := auth.WithUser(context.Background(), auth.NewUserByID("tester"))
 		err := Enqueue(ctx, task)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("client not initialized"))
@@ -280,7 +280,7 @@ var _ = Describe("Test taskq NewTask and Enqueue", func() {
 var _ = Describe("Test taskq auth envelope", func() {
 	It("wraps and restores auth user without mixing into business args", func() {
 		argsPayload := lo.Must(json.Marshal(sampleArgs{ID: "build-1", Step: 2}))
-		user := auth.User{ID: "alice", Cred: auth.UserCredential{AccessToken: "tok"}}
+		user := auth.NewUserByID("alice", auth.UserCredential{AccessToken: "tok"})
 		wrapped := lo.Must(wrapEnvelope(user, "tenant-a", argsPayload))
 		Expect(string(wrapped)).To(ContainSubstring(`"_authUser"`))
 		Expect(string(wrapped)).To(ContainSubstring(`"_tenantID"`))
@@ -305,7 +305,7 @@ var _ = Describe("Test taskq auth envelope", func() {
 	It("falls back to the default tenant for tasks enqueued before multi-tenancy", func() {
 		// 存量任务的 envelope 里没有 _tenantID，消费时回落到默认租户，避免 worker 直接失败
 		legacy := lo.Must(json.Marshal(map[string]any{
-			"_authUser": auth.User{ID: "alice"},
+			"_authUser": auth.NewUserByID("alice"),
 			"_args":     json.RawMessage(lo.Must(json.Marshal(sampleArgs{ID: "legacy"}))),
 		}))
 
@@ -330,7 +330,7 @@ var _ = Describe("Test taskq auth envelope", func() {
 			return nil
 		})
 		argsPayload := lo.Must(json.Marshal(sampleArgs{ID: "x", Step: 3}))
-		wrapped := lo.Must(wrapEnvelope(auth.User{ID: "bob"}, "tenant-a", argsPayload))
+		wrapped := lo.Must(wrapEnvelope(auth.NewUserByID("bob"), "tenant-a", argsPayload))
 		err := task.Handler()(context.Background(), asynq.NewTask("with-auth", wrapped))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(gotUser.ID).To(Equal("bob"))
@@ -339,7 +339,7 @@ var _ = Describe("Test taskq auth envelope", func() {
 	})
 
 	It("omits _tenantID from the envelope of a global task", func() {
-		wrapped := lo.Must(wrapEnvelope(auth.User{ID: "alice"}, "", lo.Must(json.Marshal(sampleArgs{ID: "x"}))))
+		wrapped := lo.Must(wrapEnvelope(auth.NewUserByID("alice"), "", lo.Must(json.Marshal(sampleArgs{ID: "x"}))))
 		Expect(string(wrapped)).NotTo(ContainSubstring(`"_tenantID"`))
 	})
 
@@ -357,7 +357,7 @@ var _ = Describe("Test taskq auth envelope", func() {
 
 		// 升级前入队的任务带有 _tenantID，全局任务同样不恢复
 		for _, tenantID := range []string{"", "tenant-a"} {
-			wrapped := lo.Must(wrapEnvelope(auth.User{ID: "bob"}, tenantID, argsPayload))
+			wrapped := lo.Must(wrapEnvelope(auth.NewUserByID("bob"), tenantID, argsPayload))
 			Expect(task.Handler()(context.Background(), asynq.NewTask(task.Name(), wrapped))).To(Succeed())
 			Expect(gotUser.ID).To(Equal("bob"))
 			Expect(hasTenant).To(BeFalse())

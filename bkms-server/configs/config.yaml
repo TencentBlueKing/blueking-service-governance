@@ -18,7 +18,7 @@ account:
   # BackendType 是用户认证使用的后端类型，比如 bk_ticket 或 bk_token，默认值为 "bk_token"
   # backendType: bk_token
   # SSMBaseURL 是蓝鲸 SSM 服务地址（只能直连，不能走网关）。backendType 为 bk_token 时，
-  # 配置后 usertoken 令牌相关功能改用 SSM；未配置时仍使用 authBaseURL。
+  # 配置后 usertoken 令牌相关功能改用 SSM；单租户模式下未配置时仍使用 authBaseURL，多租户模式下必填。
   # 注意：切换后之前签发的 access token / refresh token 全部失效，CLI 等调用方需重新获取
   # ssmBaseURL: http://bkssm.example.com
   # CookieDomain 是蓝鲸根域名（不带前导点），语言偏好 cookie 写在该域下与其他蓝鲸平台共享，
@@ -293,14 +293,12 @@ taskPoller:
     interval: 15
 # 多租户配置
 tenant:
-  # 是否开启多租户模式；关闭时仅接受空 tenant 或 default
+  # 是否开启多租户模式；关闭时请求租户统一为 default，开启时由当前凭据所属用户决定请求租户
   enableMultiTenantMode: false
 # 可选平台集成与功能特性开关
 featureIntegrations:
-  # 关闭 bk-login 网关 userinfo 链路
+  # 关闭单租户模式下的 bk-login 网关 userinfo 链路；多租户模式下自动启用
   disableBkLoginUserinfoAuth: false
-  # 关闭 bk-user 校验用户所属租户/状态
-  disableBkUserTenantVerify: false
   # 制品库接入权限中心，接口使用平台账号认证；
   # 默认 false 时制品库为独立部署，不接入权限中心，接口使用制品库账号 Basic 认证，制品库成员需在制品库侧自行管理
   disableIndependentBkRepo: false

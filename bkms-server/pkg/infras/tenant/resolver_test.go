@@ -22,39 +22,31 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 )
 
-var _ = Describe("ValidateTenantMode", func() {
-	Context("when multi-tenant mode is disabled", func() {
-		It("normalizes empty tenant to default", func() {
-			tenantID, err := tenant.ValidateTenantMode("", false)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(tenantID).To(Equal(tenant.DefaultTenantID))
-		})
+var _ = Describe("PlatformTenantID", func() {
+	var origCfg *config.Config
 
-		It("accepts the default tenant", func() {
-			tenantID, err := tenant.ValidateTenantMode(tenant.DefaultTenantID, false)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(tenantID).To(Equal(tenant.DefaultTenantID))
-		})
-
-		It("rejects a non-default tenant", func() {
-			_, err := tenant.ValidateTenantMode("tenant-a", false)
-			Expect(err).To(MatchError(tenant.ErrTenantIDInvalid))
-		})
+	BeforeEach(func() {
+		origCfg = config.G
+		DeferCleanup(func() { config.G = origCfg })
 	})
 
-	Context("when multi-tenant mode is enabled", func() {
-		It("requires an explicit tenant id", func() {
-			_, err := tenant.ValidateTenantMode("", true)
-			Expect(err).To(MatchError(tenant.ErrTenantIDRequired))
-		})
+	It("returns error when global config is not loaded", func() {
+		config.G = nil
+		_, err := tenant.PlatformTenantID()
+		Expect(err).To(HaveOccurred())
+	})
 
-		It("returns the requested tenant id", func() {
-			tenantID, err := tenant.ValidateTenantMode("tenant-a", true)
-			Expect(err).NotTo(HaveOccurred())
-			Expect(tenantID).To(Equal("tenant-a"))
-		})
+	It("returns default when multi-tenant mode is disabled", func() {
+		config.G = &config.Config{Tenant: config.TenantConfig{EnableMultiTenantMode: false}}
+		Expect(tenant.PlatformTenantID()).To(Equal(tenant.DefaultTenantID))
+	})
+
+	It("returns system when multi-tenant mode is enabled", func() {
+		config.G = &config.Config{Tenant: config.TenantConfig{EnableMultiTenantMode: true}}
+		Expect(tenant.PlatformTenantID()).To(Equal(tenant.SystemTenantID))
 	})
 })

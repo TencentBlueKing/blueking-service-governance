@@ -766,7 +766,7 @@ var _ = Describe("UpdateInstances with a leftover rollout", func() {
 	}
 
 	BeforeEach(func() {
-		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "tester"})
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("tester"))
 		fake = newFakeCluster()
 		server = httptest.NewServer(fake)
 		cfg := &cluster.Config{Rest: &rest.Config{Host: server.URL}, ClusterID: "BCS-K8S-00000"}

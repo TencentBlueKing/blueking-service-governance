@@ -30,7 +30,8 @@ import (
 
 var (
 	// ErrTenantIDRequired 需要租户但没有拿到：ctx 中没有租户，或 TenantOf 传入了空字符串。
-	ErrTenantIDRequired = errors.New("tenant id is required")
+	// 复用 tenant.ErrTenantIDRequired 以保持与基础设施层（如 Redis ScopedKey）一致，避免同名不同值。
+	ErrTenantIDRequired = tenant.ErrTenantIDRequired
 	// ErrTenantScopeDuplicated 一次操作里传入了多个租户选项
 	ErrTenantScopeDuplicated = errors.New("tenant scope is specified more than once")
 	// ErrTenantScopeNotSupported 在非租户集合上传入了租户选项，通常意味着调用方误解了该集合的属性

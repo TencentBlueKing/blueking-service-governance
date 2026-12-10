@@ -27,7 +27,8 @@ import (
 
 // NewTokenClient 根据账号配置选择 token 服务，选择规则见 config.AccountConfig.UseSSMTokenService。
 //
-// 登录态为 bk_token 但未配置 SSM 地址时回退到 API 网关 token 服务（需要 bk_ticket）
+// 单租户模式下登录态为 bk_token 但未配置 SSM 地址时回退到 API 网关 token 服务（需要 bk_ticket）；
+// 多租户模式在配置加载阶段强制要求配置 SSM 地址。
 // 返回的 client 同时用于签发和校验 token，两种服务签发的 token 互不认可，切换后需重新获取。
 func NewTokenClient(ctx context.Context, account config.AccountConfig, app config.BkAppConfig) TokenClient {
 	if account.UseSSMTokenService() {

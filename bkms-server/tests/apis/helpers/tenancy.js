@@ -22,7 +22,7 @@ const axios = require('axios');
  * Builds the `X-Bk-Authed-User-Info` header for the whole collection.
  *
  * When `BKMS_API_TEST_TENANT_ID` is set (see collection.bru), the user carries
- * that tenant so a multi-tenant server accepts it without asking bk-user;
+ * that tenant in its login state so a multi-tenant server resolves it;
  * otherwise the header is unchanged for single-tenant runs.
  *
  * @param {string} userId
@@ -37,18 +37,15 @@ function userInfo(userId) {
  * Identity helpers for the multi-tenant API tests in `tenancy/`.
  *
  * The user's own tenant goes into `X-Bk-Authed-User-Info` (what the login
- * state would carry), while `X-Bk-Tenant-Id` is the tenant the request asks
- * to act in. Passing a different `headerTenant` simulates a forged header.
+ * state carries); incoming requests do not require `X-Bk-Tenant-Id`.
  *
  * @param {Object} req - Bruno request object.
  * @param {"A"|"B"} party - Which test tenant's user sends the request.
- * @param {string} [headerTenant] - Tenant header; defaults to the user's tenant.
  */
-function actAs(req, party, headerTenant) {
+function actAs(req, party) {
   const user = bru.getVar(`tenancyUser${party}`);
   const tenant = bru.getVar(`tenancyTenant${party}`);
   req.setHeader("X-Bk-Authed-User-Info", JSON.stringify({userId: user, tenantId: tenant}));
-  req.setHeader("X-Bk-Tenant-Id", headerTenant || tenant);
 }
 
 /**
@@ -79,8 +76,7 @@ async function callAs(party, method, path, data) {
     data,
     headers: {
       'X-Bk-Authed-User-Info': JSON.stringify({userId: user, tenantId: tenant}),
-      'X-Bk-Authed-User-Credential': '{"bkTicket": "xxx"}',
-      'X-Bk-Tenant-Id': tenant
+      'X-Bk-Authed-User-Credential': '{"bkTicket": "xxx"}'
     },
     validateStatus: () => true
   });

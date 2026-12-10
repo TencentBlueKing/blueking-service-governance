@@ -374,7 +374,7 @@ var _ = Describe("Service", func() {
 			now := time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC)
 
 			mockey.PatchConvey("list-events-ok", GinkgoT(), func() {
-				mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
+				mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
 				mockey.Mock(clusterresources.New).Return(&clusterresources.ApiClient{}, nil).Build()
 				mockey.Mock((*clusterresources.ApiClient).ListEvents).Return(&clusterresources.PaginatedEvents{
 					Count: 2,
@@ -434,7 +434,7 @@ var _ = Describe("Service", func() {
 			nodeID := EncodeNodeID(k8skind.Deploy, "default", "my-deploy")
 
 			mockey.PatchConvey("list-events-empty", GinkgoT(), func() {
-				mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
+				mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
 				mockey.Mock(clusterresources.New).Return(&clusterresources.ApiClient{}, nil).Build()
 				mockey.Mock((*clusterresources.ApiClient).ListEvents).Return(&clusterresources.PaginatedEvents{
 					Count: 0,
@@ -468,7 +468,7 @@ var _ = Describe("Service", func() {
 			nodeID := EncodeNodeID(k8skind.Deploy, "default", "my-deploy")
 
 			mockey.PatchConvey("list-events-api-error", GinkgoT(), func() {
-				mockey.Mock(auth.MustGetUser).Return(auth.User{ID: "test-user"}).Build()
+				mockey.Mock(auth.MustGetUser).Return(auth.NewUserByID("test-user")).Build()
 				mockey.Mock(clusterresources.New).Return(&clusterresources.ApiClient{}, nil).Build()
 				mockey.Mock((*clusterresources.ApiClient).ListEvents).
 					Return(nil, errors.New("connection refused")).

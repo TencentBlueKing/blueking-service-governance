@@ -24,6 +24,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/ctxkey"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/userprofile"
 )
 
 const (
@@ -31,36 +32,58 @@ const (
 	MaintenanceUserID = "bkms-server-maintenance"
 )
 
-// WithUser 将已认证用户写入 context
+// WithUser 将已认证用户写入 context。
 func WithUser(ctx context.Context, user User) context.Context {
 	return context.WithValue(ctx, ctxkey.AuthUser, user)
 }
 
-// WithMaintenanceUser 将命令行维护身份写入 context
-func WithMaintenanceUser(ctx context.Context) context.Context {
-	return WithUser(ctx, User{ID: MaintenanceUserID})
+// WithProfile 将无需携带请求凭据的用户资料写入 context。
+func WithProfile(ctx context.Context, profile userprofile.Profile) context.Context {
+	return WithUser(ctx, NewUser(profile, UserCredential{}))
 }
 
-// GetUser 获取当前登录用户。
-func GetUser(ctx context.Context) (User, error) {
-	anonymous := User{}
+// WithMaintenanceUser 将命令行维护身份写入 context。
+func WithMaintenanceUser(ctx context.Context) context.Context {
+	return WithUser(ctx, NewUserByID(MaintenanceUserID))
+}
 
+// GetUser 获取当前已认证用户（含请求凭据 Cred）。仅需用户资料而无需凭据时优先使用 GetProfile。
+func GetUser(ctx context.Context) (User, error) {
 	val := ctx.Value(ctxkey.AuthUser)
 	if val == nil {
-		return anonymous, errors.New("authed user not found")
+		return User{}, errors.New("authed user not found")
 	}
 	user, ok := val.(User)
 	if !ok {
-		return anonymous, errors.New("authed user type error")
+		return User{}, errors.New("authed user type error")
 	}
 	return user, nil
 }
 
-// MustGetUser 获取当前登录用户，如果失败则 panic。
+// MustGetUser 获取当前已认证用户，如果失败则 panic。
 func MustGetUser(ctx context.Context) User {
 	user, err := GetUser(ctx)
 	if err != nil {
 		panic(err)
 	}
 	return user
+}
+
+// GetProfile 获取当前已认证用户的 Profile；经 HTTP 认证链路写入时 TenantID 始终有效，
+// 由 NewUserByID / WithMaintenanceUser 构造的测试或维护身份仅包含 Username。
+func GetProfile(ctx context.Context) (userprofile.Profile, error) {
+	user, err := GetUser(ctx)
+	if err != nil {
+		return userprofile.Profile{}, err
+	}
+	return user.Profile, nil
+}
+
+// MustGetProfile 获取当前已认证用户的 Profile，如果失败则 panic（租户有效性约束同 GetProfile）。
+func MustGetProfile(ctx context.Context) userprofile.Profile {
+	profile, err := GetProfile(ctx)
+	if err != nil {
+		panic(err)
+	}
+	return profile
 }

@@ -42,7 +42,7 @@ var _ = Describe("ProjectManager", func() {
 
 	BeforeEach(func() {
 		ctx = context.Background()
-		user = auth.User{ID: "tester"}
+		user = auth.NewUserByID("tester")
 		manager = NewProjectManager()
 	})
 

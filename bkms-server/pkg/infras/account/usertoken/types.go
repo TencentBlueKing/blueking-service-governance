@@ -22,6 +22,7 @@ package usertoken
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 
 	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
@@ -32,7 +33,30 @@ import (
 const (
 	CredentialBkTicket = "bk_ticket"
 	CredentialBkToken  = "bk_token"
+
+	// HeaderUserBkTicket / HeaderUserBkToken 是代理或调用方显式透传短期登录票据的请求头名
+	HeaderUserBkTicket = "X-User-Bk-Ticket" //nolint:gosec // G101: header name, not a credential
+	HeaderUserBkToken  = "X-User-Bk-Token"  //nolint:gosec // G101: header name, not a credential
 )
+
+// ExtractLoginCredential 按全仓统一的「请求头优先、Cookie 兜底」顺序提取短期登录票据。
+func ExtractLoginCredential(req *http.Request, credentialName string) string {
+	switch credentialName {
+	case CredentialBkToken:
+		if v := req.Header.Get(HeaderUserBkToken); v != "" {
+			return v
+		}
+	case CredentialBkTicket:
+		if v := req.Header.Get(HeaderUserBkTicket); v != "" {
+			return v
+		}
+	}
+	cookie, err := req.Cookie(credentialName)
+	if err != nil {
+		return ""
+	}
+	return cookie.Value
+}
 
 // TokenClient is the interface for managing user access tokens.
 type TokenClient interface {

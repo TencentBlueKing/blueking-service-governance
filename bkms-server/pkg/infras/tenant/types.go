@@ -21,7 +21,7 @@ package tenant
 import "errors"
 
 const (
-	// HeaderTenantID 多租户请求头，对齐 ConfigCenter TenantHeader。
+	// HeaderTenantID 调用下游蓝鲸平台网关接口时附带的多租户请求头，对齐蓝鲸平台约定。
 	HeaderTenantID = "X-Bk-Tenant-Id"
 
 	// DefaultTenantID 单租兼容模式下的保留租户，对齐 ConfigCenter BKSingleTenantID。
@@ -32,13 +32,5 @@ const (
 	SuperTenantID = "superadmin"
 )
 
-var (
-	// ErrTenantIDRequired indicates multi-tenant mode requires an explicit tenant header.
-	ErrTenantIDRequired = errors.New("tenant id is required")
-	// ErrTenantIDInvalid indicates the incoming tenant value violates local mode rules.
-	ErrTenantIDInvalid = errors.New("tenant id is invalid")
-	// ErrTenantAccessDenied indicates the authenticated user cannot access the requested tenant.
-	ErrTenantAccessDenied = errors.New("tenant access denied")
-	// ErrTenantUserDisabled indicates the bk-user account exists but is not enabled.
-	ErrTenantUserDisabled = errors.New("tenant user is disabled")
-)
+// ErrTenantIDRequired 表示基础设施或存储操作需要有效的非空租户 ID，但上下文或参数中未提供。
+var ErrTenantIDRequired = errors.New("tenant id is required")

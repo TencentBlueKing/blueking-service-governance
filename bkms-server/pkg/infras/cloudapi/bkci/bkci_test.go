@@ -152,7 +152,7 @@ var _ = Describe("parseRepositoryRefs", func() {
 
 var _ = Describe("StubApiClient repository refs", func() {
 	It("should return branch refs", func() {
-		client := NewStub(auth.User{ID: "tester"})
+		client := NewStub(auth.NewUserByID("tester"))
 
 		refs, err := client.ListRepositoryBranches(
 			context.Background(), "demo", "repo-1", "NAME", "release", 1, 20,
@@ -163,7 +163,7 @@ var _ = Describe("StubApiClient repository refs", func() {
 	})
 
 	It("should return tag refs", func() {
-		client := NewStub(auth.User{ID: "tester"})
+		client := NewStub(auth.NewUserByID("tester"))
 
 		refs, err := client.ListRepositoryTags(context.Background(), "demo", "repo-1", "ID", "v1", 1, 20)
 		Expect(err).NotTo(HaveOccurred())
@@ -183,7 +183,7 @@ var _ = Describe("StubApiClient repository refs", func() {
 	)
 
 	It("should return stable unique repository ids for different repositories", func() {
-		client := NewStub(auth.User{ID: "tester"})
+		client := NewStub(auth.NewUserByID("tester"))
 
 		repoID1, err := client.CreateRepository(
 			context.Background(), "demo", CreateRepositoryOptions{
@@ -353,10 +353,7 @@ var _ = Describe("ApiClient", func() {
 		config.G.BkApiStages.BkCI = "prod"
 		DeferCleanup(func() { config.G = original })
 
-		client, err := New(auth.User{
-			ID:   "7bahiycwyprugcwn",
-			Cred: auth.UserCredential{BkToken: "token"},
-		})
+		client, err := New(auth.NewUserByID("7bahiycwyprugcwn", auth.UserCredential{BkToken: "token"}))
 		Expect(err).NotTo(HaveOccurred())
 		return client
 	}

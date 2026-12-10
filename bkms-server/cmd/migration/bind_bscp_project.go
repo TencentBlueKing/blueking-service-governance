@@ -87,10 +87,7 @@ func runBindBscpProject(
 		return err
 	}
 
-	ctx = auth.WithUser(ctx, auth.User{
-		ID:   operator,
-		Cred: auth.UserCredential{AccessToken: accessToken},
-	})
+	ctx = auth.WithUser(ctx, auth.NewUserByID(operator, auth.UserCredential{AccessToken: accessToken}))
 	if err = log.InitDefaultLogger(cfg.Logging); err != nil {
 		return errors.Wrap(err, "init logger")
 	}

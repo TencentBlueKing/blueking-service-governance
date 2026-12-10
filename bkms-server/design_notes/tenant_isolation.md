@@ -46,7 +46,7 @@
 TenantID string `json:"-" bson:"tenantID"`
 ```
 
-- `json:"-"`：租户由请求头确定，响应不回显。
+- `json:"-"`：租户由请求凭据确定，响应不回显。
 - 不加 `omitempty`：空租户写成空字符串，能被索引发现。
 
 ## 3. store 层机制
@@ -177,7 +177,7 @@ store 在 Encode 钩子执行后，按已填好租户的原对象把租户写回
 
 | 入口 | 处理 |
 |---|---|
-| HTTP 业务 API | `/bkms/v1/bkms-server` 路由组挂 `tenant.Required`，写入 ctx。多租户模式下租户取 `X-Bk-Tenant-Id`，未传时用登录态租户；传了则须与登录态一致，登录态无租户（access token）时必须传并经 bk-user 校验 |
+| HTTP 业务 API | `/bkms/v1/bkms-server` 路由组挂 `auth.Authenticator.Required()`，写入 ctx。请求无需携带 `X-Bk-Tenant-Id`：单租户模式固定为 `default`；多租户模式取当前凭据解析出的用户所属租户（`bk_token` 取自 `bk-login` 网关 userinfo，`access_token` 取自 `/user_token/token` 换取令牌时记录在 `account_user_profiles` 中的用户归属） |
 | 平台管理 API | 同上，另由 `RequirePlatformRole` 打显式范围标记，见 5.2 |
 | 异步任务 | envelope 增加 `_tenantID`：投递时 ctx 无租户直接失败，消费时写回 ctx，详见 4.1；只访问全局集合的任务声明 `Global()`，见 4.2 |
 | `cmd/migration/*` 与命令行 | ctx 无租户，访问租户集合时显式传 `TenantAll()`；后续调用业务函数或投递任务前用 `store.ScopeToTenant` 设置资源所属租户，见 5.1 |
@@ -337,9 +337,6 @@ DetailSyncTask = taskq.NewTaskType[ImageDetailSyncArgs](name, handle, opts...).G
 - IAM 鉴权走 iam-go-sdk，它只能在构造时设置租户，因此 `BKIAMClient` 按租户懒加载并缓存 sdk 实例（每个租户只构造一次），
   `IsAllowed` / `BatchResourceMultiActionsAllowed` 及上层 `bkiam.IAMService`、`perm.LocalManager`
   的鉴权方法都接收 ctx。
-- bk-user 查询发生在租户校验中间件写入 ctx 之前，由 `GetUser` 显式传入待校验的租户；
-  只有 404 且 bk-user 返回 `NOT_FOUND` 业务码时才视为用户不在该租户，映射为 `ErrTenantAccessDenied`（原始错误记日志）。
-  网关自身的 404（带 `X-Bkapi-Error-Code`）、URL 配置错误等其他 404 按普通错误返回。
 - 不在此范围：用户认证后端（bk_login / bk_token / bk_ticket / usertoken）运行在租户解析之前；
   tof、txcmdb、polaris 不是蓝鲸多租户系统；镜像仓库与 k8s API 不是蓝鲸网关接口。
 

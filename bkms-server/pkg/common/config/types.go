@@ -30,8 +30,8 @@ import (
 // BkAppConfig 蓝鲸应用配置（可从开发者中心获取）
 // 该配置将用于在调用蓝鲸 API 时进行身份认证
 type BkAppConfig struct {
-	Code   string
-	Secret string
+	Code   string `validate:"required"`
+	Secret string `validate:"required"`
 }
 
 // AccountConfig.BackendType 的可选值
@@ -45,7 +45,7 @@ const (
 // AccountConfig 是和用户账号鉴权、用户 Token 获取相关的配置项集合
 type AccountConfig struct {
 	// AuthBaseURL 是 auth 服务的基础 URL，通常由蓝鲸网关服务提供，usertoken 令牌相关功能使用。
-	// 使用 SSM（见 SSMBaseURL）时不再需要，其余情况必填
+	// 使用 SSM（见 SSMBaseURL）时不再需要，其余情况必填；多租户模式下强制使用 SSM，不走该地址
 	AuthBaseURL string `validate:"omitempty,url"`
 	// LoginURL 是登录页根地址（可带路径，协议按配置使用），用于拼接 /plain/ 跳转
 	LoginURL string `validate:"required,url"`
@@ -56,7 +56,8 @@ type AccountConfig struct {
 	// BackendType 是用户认证使用的后端类型，比如 bk_ticket 或 bk_token，默认值为 "bk_token"
 	BackendType string `validate:"omitempty,oneof=bk_ticket bk_token"`
 	// SSMBaseURL 是蓝鲸 SSM 服务的基础 URL，只能直连、不能经过网关。BackendType 为 bk_token 时，
-	// 配置后 usertoken 令牌相关功能改用 SSM 签发和校验，未配置时仍使用 AuthBaseURL 指向的网关 token 服务。
+	// 配置后 usertoken 令牌相关功能改用 SSM 签发和校验；单租户模式下未配置时回退到 AuthBaseURL 指向的网关 token 服务，
+	// 多租户模式下必填。
 	// 两种服务签发的 token 互不认可，切换后之前签发的 access token / refresh token 全部失效，需重新获取
 	SSMBaseURL string `validate:"omitempty,url"`
 	// CookieDomain 是蓝鲸根域名（不带前导点），语言偏好 cookie 写在该域下，与其他蓝鲸平台共享；
@@ -470,10 +471,9 @@ type TenantConfig struct {
 
 // FeatureIntegrationsConfig 控制可选平台集成与功能特性开关，零值即默认行为。
 type FeatureIntegrationsConfig struct {
-	// DisableBkLoginUserinfoAuth 关闭 bk-login 网关 userinfo 链路，bk_token 认证改为直连 account.loginURL 校验。
+	// DisableBkLoginUserinfoAuth 关闭单租户模式下的 bk-login 网关 userinfo 链路，bk_token 认证改为直连 account.loginURL 校验；
+	// 多租户模式下会自动使用网关 userinfo 链路。
 	DisableBkLoginUserinfoAuth bool
-	// DisableBkUserTenantVerify 关闭通过 bk-user 校验用户所属租户和状态；开启多租户模式时不允许关闭。
-	DisableBkUserTenantVerify bool
 	// DisableIndependentBkRepo 制品库接入权限中心：接口使用平台账号认证，角色授予制品库权限。
 	// 为 false（默认）时制品库视为独立部署：不接入权限中心，接口使用制品库账号的 Basic 认证，
 	// 制品库成员需在制品库侧自行管理。

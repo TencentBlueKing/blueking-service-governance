@@ -77,7 +77,7 @@ var _ = Describe("Workspace cluster", func() {
 	}
 
 	BeforeEach(func() {
-		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.User{ID: "ws-admin"})
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("ws-admin"))
 		app := fxtest.New(GinkgoT(), bkmsenv.FxModule, fx.Populate(&envSvc))
 		app.RequireStart()
 		DeferCleanup(app.RequireStop)
