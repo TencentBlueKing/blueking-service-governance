@@ -60,6 +60,58 @@ fi
 # ----------------------------------------------------------------
 PLACEHOLDERS=$(grep -roh "${SENTINEL}BK_[A-Z_]*__" "$NGINX_HTML" 2>/dev/null | sort -u) || true
 
+# 公告请求不能从浏览器直连网关：自定义头 X-Bk-Tenant-Id 会触发 OPTIONS，网关返回 404 后浏览器报 CORS。
+# 这里生成同源 location，把 Cookie 和租户头转到 BK_API_URL_TMPL 里的 bk-notice。
+write_notice_proxy() {
+  conf="/etc/nginx/conf.d/bk-notice-proxy.inc"
+  tmpl=$(printenv BK_API_URL_TMPL 2>/dev/null || true)
+  case "$tmpl" in
+    *'{api_name}'*) ;;
+    *)
+      printf '%s\n' '# bk-notice proxy disabled' > "$conf"
+      return
+      ;;
+  esac
+
+  base=$(printf '%s' "$tmpl" | sed 's|{api_name}|bk-notice|; s|/*$||')
+  case "$base" in
+    http://*|https://*) ;;
+    *)
+      log "WARN: skip bk-notice proxy, BK_API_URL_TMPL is not an absolute URL"
+      printf '%s\n' '# bk-notice proxy disabled' > "$conf"
+      return
+      ;;
+  esac
+
+  rest=${base#*://}
+  host=${rest%%/*}
+  ssl=""
+  case "$base" in
+    https://*) ssl="    proxy_ssl_server_name on;" ;;
+  esac
+
+  {
+    printf '%s\n' '# generated from BK_API_URL_TMPL'
+    for stage in prod stage; do
+      cat <<EOF
+location = /bk-notice-proxy/${stage}/apigw/v1/get_user_announcement {
+    proxy_pass ${base}/${stage}/apigw/v1/get_user_announcement;
+    proxy_http_version 1.1;
+${ssl}
+    proxy_set_header Host ${host};
+    proxy_set_header X-Bk-Tenant-Id \$http_x_bk_tenant_id;
+    proxy_set_header Cookie \$http_cookie;
+    proxy_set_header Accept \$http_accept;
+    proxy_set_header Origin "";
+}
+EOF
+    done
+  } > "$conf"
+  log "bk-notice proxy -> ${base}"
+}
+
+write_notice_proxy
+
 if [ -z "$PLACEHOLDERS" ]; then
   log "No runtime placeholders found, starting nginx"
   exec nginx -g 'daemon off;'

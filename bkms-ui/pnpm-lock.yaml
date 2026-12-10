@@ -49,8 +49,8 @@ importers:
         specifier: 1.0.7-beta.1
         version: 1.0.7-beta.1(@blueking/bkui-library@0.0.0-beta.6)(@lezer/highlight@1.2.3)(@lezer/lr@1.4.10)(highlight.js@11.5.0)(typescript@5.9.3)
       '@blueking/notice-component':
-        specifier: ^2.0.7
-        version: 2.0.7(dompurify@3.2.6)
+        specifier: ^2.0.8
+        version: 2.0.8(dompurify@3.2.6)
       '@blueking/platform-config':
         specifier: ^1.0.5
         version: 1.0.5
@@ -583,10 +583,10 @@ packages:
   '@blueking/monitor-vue3-components@1.0.7-beta.1':
     resolution: {integrity: sha512-FPAxg9pG0tVbMz3lw8myuIaWAOBQCWz8S8TsANkcCLw+Kj9A21TYSWL5hT27pirDlt2QMVcC3tmgfbXUt8b5Dg==}
 
-  '@blueking/notice-component@2.0.7':
-    resolution: {integrity: sha512-UIVJ622RWpfg7BJb/0OUrGwyAKoKwSnmMZUgMLIX1TWb0kb65chXY1HqVQdXvTZAaCPogw1OESR1f8CQh0MGTw==}
+  '@blueking/notice-component@2.0.8':
+    resolution: {integrity: sha512-7LAvvO7pSB66XTO2eiTV5bnqTfGFbyopy8TwWn+y6PlgxGZaoU6TCuapvsHDvJ0zDNOObYHUYzOIXSREzv7FrA==}
     peerDependencies:
-      dompurify: ^3.2.6
+      dompurify: ^3.4.7
 
   '@blueking/platform-config@1.0.5':
     resolution: {integrity: sha512-z88WCgnPJ1V5XzFMcftEEwDVz3Cvfn7VWv+mRlfh+LfBBDJyUrwX4uhkMYr06kP+35NPIky8ZdETFb2VWDoMyg==}
@@ -6171,7 +6171,7 @@ snapshots:
       - highlight.js
       - typescript
 
-  '@blueking/notice-component@2.0.7(dompurify@3.2.6)':
+  '@blueking/notice-component@2.0.8(dompurify@3.2.6)':
     dependencies:
       dompurify: 3.2.6
 

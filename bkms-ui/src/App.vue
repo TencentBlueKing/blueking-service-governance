@@ -26,6 +26,7 @@
   >
     <NoticeComponent
       :api-url="bkNoticeApiUrl"
+      :headers-fn="noticeRequestHeaders"
       @show-alert-change="handleShowAlertChange"
     />
     <Navigation
@@ -102,6 +103,7 @@
   import { Divider, Navigation } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
+  import { getNoticeApiUrl, getNoticeRequestHeaders } from '~/common/bk-notice';
   import ApplyPerm from '~/components/apply-perm.vue';
   import { useEventBus } from '~/composables/use-event-bus';
   import { useLanguage } from '~/composables/use-language';
@@ -133,15 +135,12 @@
   // 前端功能开关store
   const frontendFeaturesStore = useFrontendFeaturesStore();
 
-  // 通知组件apiUrl
-  const bkNoticeApiUrl = computed(() => {
-    const env = import.meta.env.BK_NODE_ENV === 'production' ? 'prod' : 'stage';
-    const template = import.meta.env.BK_API_URL_TMPL || '';
-    if (!template) return '';
-    return template.includes('{api_name}')
-      ? `${template.replace('{api_name}', 'bk-notice')}/${env}/apigw/v1/get_user_announcement?platform=bkms`
-      : template;
-  });
+  // 通知组件 apiUrl。网关模板走同源代理，由 nginx / vite 把 X-Bk-Tenant-Id 转到公告网关。
+  const bkNoticeApiUrl = getNoticeApiUrl();
+
+  function noticeRequestHeaders() {
+    return getNoticeRequestHeaders(bkNoticeApiUrl, userStore.tenantId);
+  }
 
   const isNoticeShow = ref(false);
 
