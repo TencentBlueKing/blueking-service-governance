@@ -54,7 +54,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor"
-	platmgtadmin "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
@@ -600,12 +599,6 @@ func (h *Handler) CreateWorkspace(c *gin.Context) {
 				i18n.Msg("bkCCBizID and bkCIProjectID cannot both be provided"),
 			),
 		)
-		return
-	}
-
-	// 必须在创建外部资源与授予空间管理员之前完成鉴权
-	if err := h.validateWorkspaceCreatable(ctx); err != nil {
-		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -1174,22 +1167,6 @@ func (h *Handler) DeleteWorkspace(c *gin.Context) {
 // 只用于前端决定是否开放查看凭据等操作，鉴权失败按无权限处理
 func (h *Handler) canEditWorkspace(ctx context.Context, workspaceID string) bool {
 	return perm.NewManager().HasEditWorkspacePerm(ctx, workspaceID) == nil
-}
-
-// validateWorkspaceCreatable checks whether the current user can create workspaces:
-// platform administrators always can, other users need the create permission granted in IAM.
-func (h *Handler) validateWorkspaceCreatable(ctx context.Context) error {
-	isPlatAdmin, err := platmgtadmin.NewService(h.registry.DB).IsAdmin(ctx, auth.MustGetUser(ctx).ID)
-	if err != nil {
-		return errors.Wrap(err, "check platform administrator permission")
-	}
-	if isPlatAdmin {
-		return nil
-	}
-	if err = perm.NewManager().HasCreateWorkspacePerm(ctx); err != nil {
-		return bkerrs.Wrap(err, bkerrs.ErrCodeNoPermission, i18n.Msg("no permission to create workspaces"))
-	}
-	return nil
 }
 
 // hasActiveDeploymentsInWorkspace checks whether any app in the workspace has
