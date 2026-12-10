@@ -107,6 +107,16 @@ export default ({ mode }: { mode: string }) => {
             referer: env.BK_REPO_URL,
           },
         },
+        // 公告网关不处理带 X-Bk-Tenant-Id 的跨域预检（OPTIONS 404）。浏览器只打同源路径，由代理补到网关。
+        '/bk-notice-proxy': {
+          target: (env.BK_API_URL_TMPL || '').replace('{api_name}', 'bk-notice'),
+          changeOrigin: true,
+          secure: false,
+          rewrite: requestPath => requestPath.replace(/^\/bk-notice-proxy/, ''),
+          headers: {
+            ...devIdentityHeaders,
+          },
+        },
         '/api-bk-user-selector': {
           target: (env.BK_API_URL_TMPL || '').replace('{api_name}', 'bk-user-web'),
           changeOrigin: true,
