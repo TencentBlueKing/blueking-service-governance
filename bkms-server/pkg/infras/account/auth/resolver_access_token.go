@@ -44,23 +44,37 @@ func NewAccessTokenResolver(tokenClient usertoken.TokenClient) *AccessTokenResol
 	return &AccessTokenResolver{tokenClient: tokenClient}
 }
 
-// Resolve 从 Authorization 请求头提取 Bearer access_token 并向令牌服务校验用户名。
-func (r *AccessTokenResolver) Resolve(ctx context.Context, req *http.Request) (ResolvedUser, bool, error) {
+// Cacheable 长期访问令牌的认证结果允许按凭据摘要缓存。
+func (r *AccessTokenResolver) Cacheable() bool { return true }
+
+// Extract 从 Authorization 请求头无 I/O 提取 Bearer access_token。
+func (r *AccessTokenResolver) Extract(req *http.Request) (UserCredential, bool) {
 	accessToken := BearerToken(req)
 	if accessToken == "" {
-		return ResolvedUser{}, false, nil
+		return UserCredential{}, false
+	}
+	return UserCredential{AccessToken: accessToken}, true
+}
+
+// Resolve 持 access_token 向令牌服务校验并解析用户名。
+func (r *AccessTokenResolver) Resolve(
+	ctx context.Context,
+	_ *http.Request,
+	cred UserCredential,
+) (ResolvedUser, error) {
+	if cred.AccessToken == "" {
+		return ResolvedUser{Cred: cred}, errors.New("access token credential is empty")
 	}
 
-	cred := UserCredential{AccessToken: accessToken}
-	username, err := r.tokenClient.GetUserInfo(ctx, accessToken)
+	username, err := r.tokenClient.GetUserInfo(ctx, cred.AccessToken)
 	if err != nil {
-		return ResolvedUser{Cred: cred}, true, errors.Wrap(err, "calling token service by access token")
+		return ResolvedUser{Cred: cred}, errors.Wrap(err, "calling token service by access token")
 	}
 	return ResolvedUser{
 		Username:     username,
 		Cred:         cred,
 		UsernameOnly: true,
-	}, true, nil
+	}, nil
 }
 
 // BearerToken 获取 Authorization 请求头中的 Bearer access token，不存在时返回空字符串。

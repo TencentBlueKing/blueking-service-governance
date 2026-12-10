@@ -174,6 +174,7 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 		AllowSetUserInHeader:      cfg.Development.AllowSetUserInHeader,
 		BkAppCode:                 cfg.BkApp.Code,
 		BkAppSecret:               cfg.BkApp.Secret,
+		CacheTTL:                  auth.DefaultCacheTTL,
 	}
 	authenticator, err := auth.NewAuthenticator(ctx, authConfig, storereg.G().DB)
 	if err != nil {

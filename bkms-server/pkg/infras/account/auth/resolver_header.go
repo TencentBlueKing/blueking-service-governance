@@ -37,18 +37,26 @@ func NewHeaderUserResolver() *HeaderUserResolver {
 	return &HeaderUserResolver{}
 }
 
-// Resolve 从请求头解析测试用户数据。
-func (r *HeaderUserResolver) Resolve(ctx context.Context, req *http.Request) (ResolvedUser, bool, error) {
+// Cacheable 开发测试请求头不走缓存，避免测试切换租户/时区时互相干扰。
+func (r *HeaderUserResolver) Cacheable() bool { return false }
+
+// Extract 校验开发测试请求头合法性并提取其中携带的凭据；格式不合法时打印告警并视为未命中。
+func (r *HeaderUserResolver) Extract(req *http.Request) (UserCredential, bool) {
 	if req.Header.Get(BKAuthKey) == "" {
-		return ResolvedUser{}, false, nil
+		return UserCredential{}, false
 	}
 	resolved, err := parseHeaderUser(req)
 	if err != nil {
 		// 测试请求头格式不合法时打印告警并视为未命中，回退走常规认证解析器
-		log.Warnf(ctx, "invalid debug auth header, fallback to normal auth: %v", err)
-		return ResolvedUser{}, false, nil
+		log.Warnf(req.Context(), "invalid debug auth header, fallback to normal auth: %v", err)
+		return UserCredential{}, false
 	}
-	return resolved, true, nil
+	return resolved.Cred, true
+}
+
+// Resolve 从开发测试请求头解析原始用户数据。
+func (r *HeaderUserResolver) Resolve(_ context.Context, req *http.Request, _ UserCredential) (ResolvedUser, error) {
+	return parseHeaderUser(req)
 }
 
 // headerUserInfo 保存来自于请求头的用户信息，仅供本地开发与自动化测试环境使用。

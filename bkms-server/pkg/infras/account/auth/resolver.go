@@ -23,7 +23,7 @@ import (
 	"net/http"
 )
 
-// ResolvedUser 是 UserResolver 从 HTTP 请求及认证上游解析出的原始身份数据。
+// ResolvedUser 是凭据解析器从 HTTP 请求或认证上游解析出的原始身份数据。
 //
 // 解析器层仅负责提取并校验凭据、产出该结构，不涉及本地数据库读写、租户模式规整或请求上下文模型（RequestUser / Profile）；
 // 租户规整与 Profile 持久化统一交由上层 Authenticator 完成。
@@ -41,29 +41,33 @@ type ResolvedUser struct {
 	UsernameOnly bool
 }
 
-// UserResolver 从 HTTP 请求中提取特定类型的凭据并向对应认证源解析原始用户数据（ResolvedUser）。
+// UserResolver 负责从 HTTP 请求中提取凭据并向对应认证源解析原始用户数据（ResolvedUser）。
+//
+// 解析拆为两阶段：
+//  1. Extract 无 I/O 地检查并提取请求凭据（纯数据 UserCredential）；
+//  2. 上层 Authenticator 依据 Resolver.Cacheable() 决定查缓存，还是调用 Resolve 回源校验。
 type UserResolver interface {
-	// Resolve 尝试从请求中提取并校验当前解析器负责的凭据：
-	//   - matched 为 false 表示请求未携带本解析器负责的凭据，调用方可继续尝试后续解析器；
-	//   - matched 为 true 且 err == nil 时，返回上游确认通过的 ResolvedUser；
-	//   - matched 为 true 且 err != nil 时，凭据已命中但上游校验失败，
-	//     返回保留了原始 Cred 的 ResolvedUser，不再回退到其他解析器。
-	Resolve(ctx context.Context, req *http.Request) (resolved ResolvedUser, matched bool, err error)
+	// Cacheable 返回该解析器产出的认证结果是否允许按凭据写入缓存（如开发测试头返回 false）。
+	Cacheable() bool
+
+	// Extract 无 I/O 检查请求是否携带本解析器负责的凭据：
+	//   - matched 为 false 表示未携带，调用方可继续尝试后续解析器；
+	//   - matched 为 true 时返回提取出的原始凭据，不再回退到其他解析器。
+	Extract(req *http.Request) (cred UserCredential, matched bool)
+
+	// Resolve 持已提取的凭据（必要时结合请求头）校验并解析原始用户数据，仅在未命中缓存或不可缓存时调用。
+	Resolve(ctx context.Context, req *http.Request, cred UserCredential) (ResolvedUser, error)
 }
 
-// ChainUserResolvers 将多个 UserResolver 按顺序串联为一个解析器，返回第一个命中凭据的结果。
-func ChainUserResolvers(resolvers ...UserResolver) UserResolver {
-	return chainUserResolver(resolvers)
-}
-
-type chainUserResolver []UserResolver
-
-func (c chainUserResolver) Resolve(ctx context.Context, req *http.Request) (ResolvedUser, bool, error) {
-	for _, resolver := range c {
-		resolved, matched, err := resolver.Resolve(ctx, req)
-		if matched {
-			return resolved, true, err
+// matchUserResolver 按顺序遍历解析器，返回第一个命中请求凭据的解析器与对应凭据。
+func matchUserResolver(
+	resolvers []UserResolver,
+	req *http.Request,
+) (UserResolver, UserCredential, bool) {
+	for _, resolver := range resolvers {
+		if cred, matched := resolver.Extract(req); matched {
+			return resolver, cred, true
 		}
 	}
-	return ResolvedUser{}, false, nil
+	return nil, UserCredential{}, false
 }
