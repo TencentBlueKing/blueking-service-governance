@@ -30,7 +30,6 @@ import (
 
 	bkmscache "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/cache"
 	rediscache "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/cache/redis"
-	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/userprofile"
 )
 
@@ -47,8 +46,11 @@ const (
 	// 避免新旧版本互相覆写缓存抖动，旧版本 Key 在 TTL 后自然过期淘汰。
 	authCacheSchemaVersion = "v1"
 
-	// minCacheTTL 对应 go-redis/cache/v9 的最小有效 TTL 限制（小于 1s 会被库静默回落为 1h）。
+	// minCacheTTL 是认证缓存的最小有效 TTL（同时避免 go-redis/cache/v9 对小于 1s 的 TTL 回落为 1h）。
 	minCacheTTL = time.Second
+
+	// authCacheDeleteTimeout 是认证缓存清理脏键时的 Redis 删除超时上限，避免慢 Redis 阻塞返回。
+	authCacheDeleteTimeout = time.Second
 )
 
 // cachedAuthProfile 是写入 Redis 的认证结果快照，仅包含非敏感的 Profile 字段，绝不缓存原始凭据（UserCredential）。
@@ -61,8 +63,8 @@ type cachedAuthProfile struct {
 	Username  string        `json:"username"`
 	TenantID  string        `json:"tenantId"`
 	TimeZone  string        `json:"timeZone,omitempty"`
-	CreatedAt time.Time     `json:"createdAt,omitempty"`
-	UpdatedAt time.Time     `json:"updatedAt,omitempty"`
+	CreatedAt time.Time     `json:"createdAt"`
+	UpdatedAt time.Time     `json:"updatedAt"`
 }
 
 // cachedProfileFieldsGuard 在编译期校验 userprofile.Profile 字段集合是否变更：
@@ -111,15 +113,18 @@ type authCache struct {
 	ttl   time.Duration
 }
 
-func newAuthCache(ttl time.Duration) (*authCache, error) {
+func newAuthCache(ttl time.Duration, storeOpts ...rediscache.Option) (*authCache, error) {
 	if ttl <= 0 {
 		return nil, nil
 	}
 	if ttl < minCacheTTL {
 		return nil, errors.Errorf("auth cache TTL must be at least %s, got %s", minCacheTTL, ttl)
 	}
+	opts := append([]rediscache.Option{
+		rediscache.WithJSONCodec(),
+	}, storeOpts...)
 	return &authCache{
-		store: rediscache.NewCache(authCacheName, rediscache.WithJSONCodec()),
+		store: rediscache.NewCache(authCacheName, opts...),
 		ttl:   ttl,
 	}, nil
 }
@@ -130,33 +135,64 @@ func (c *authCache) getOrLoad(
 	cred UserCredential,
 	load func(ctx context.Context) (*userprofile.Profile, error),
 ) (*userprofile.Profile, error) {
-	key, ok := cacheKeyForCredential(cred)
-	if !ok {
-		return load(ctx)
-	}
-
-	// singleflight 合并并发回源时，首个调用方断开连接不应取消同组其余请求的回源；
-	// 使用 WithoutCancel 保留 trace 等上下文值，并附加统一超时上限。
-	loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), authTimeout)
-	defer cancel()
-
-	var cached cachedAuthProfile
-	err := c.store.Once(loadCtx, key, &cached, c.ttl, func(fnCtx context.Context) (any, error) {
-		profile, loadErr := load(fnCtx)
-		if loadErr != nil {
-			return nil, loadErr
-		}
-		return toCachedAuthProfile(profile), nil
-	})
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
-	// 防御性校验：若缓存命中了缺关键字段的异常数据，剔除脏键后回源兜底，避免放行残缺 Profile。
-	if !cached.isValid() {
-		log.Warnf(ctx, "invalid cached auth profile for key %s, deleting and reloading", key.Key())
-		_ = c.store.Delete(loadCtx, key)
+	key, ok := cacheKeyForCredential(cred)
+	if !ok {
+		loadCtx, cancel := context.WithTimeout(ctx, authTimeout)
+		defer cancel()
 		return load(loadCtx)
+	}
+
+	// 将共享回源（singleflight）的生命周期与当前请求的等待生命周期分离：
+	//  - 后台 goroutine 使用 WithoutCancel + authTimeout 调用 store.Once，确保首个发起方断开时不会连坐取消同组其余等待者的回源；
+	//  - 当前请求通过 select 监听原始 ctx.Done()，客户端断开或请求超时时可立即退出；
+	//  - buffered channel（容量 1）与值传递 cachedAuthProfile 确保提前退出时无 goroutine 泄漏与数据竞争。
+	//
+	// Tradeoff（刻意保留 go-redis/cache.Once，不自维护 singleflight 及分阶段超时包装）：
+	//  1. Once 内部 Redis GET / 回源 load / Redis SET 共用同一个 loadCtx（authTimeout），单次 Redis 操作超时依赖底层
+	//     *redis.Client 配置；若 Redis 出现丢包/连接卡住且触发重试，GET 阶段可能消耗较多 loadCtx 预算；
+	//  2. 若仅有的单个调用方在 Once 已启动后取消，后台仍会在 authTimeout 内完成本次调用（不再追踪等待者计数做联动取消）。
+	type onceResult struct {
+		profile cachedAuthProfile
+		err     error
+	}
+	done := make(chan onceResult, 1)
+	go func() {
+		loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), authTimeout)
+		defer cancel()
+
+		var cached cachedAuthProfile
+		err := c.store.Once(loadCtx, key, &cached, c.ttl, func(fnCtx context.Context) (any, error) {
+			profile, loadErr := load(fnCtx)
+			if loadErr != nil {
+				return nil, loadErr
+			}
+			return toCachedAuthProfile(profile), nil
+		})
+		done <- onceResult{profile: cached, err: err}
+	}()
+
+	var cached cachedAuthProfile
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case res := <-done:
+		if res.err != nil {
+			return nil, res.err
+		}
+		cached = res.profile
+	}
+
+	// 防御性校验：若命中了缺关键字段的异常缓存，剔除脏键后直接报错返回，
+	// 避免静默放行残缺 Profile 或在源数据本身无效时递归重入；下次请求将自然重新回源并写回有效缓存。
+	if !cached.isValid() {
+		delCtx, cancelDel := context.WithTimeout(ctx, authCacheDeleteTimeout)
+		defer cancelDel()
+		_ = c.store.Delete(delCtx, key)
+		return nil, errors.Errorf("invalid cached auth profile for key %s: missing username or tenant", key.Key())
 	}
 
 	return cached.toProfile(), nil

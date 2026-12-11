@@ -66,12 +66,7 @@ func (r *LoginTicketResolver) Resolve(
 	_ *http.Request,
 	cred UserCredential,
 ) (ResolvedUser, error) {
-	ticket := r.ticketFromCredential(cred)
-	if ticket == "" {
-		return ResolvedUser{Cred: cred}, errors.New("login ticket credential is empty")
-	}
-
-	userInfo, err := r.backend.GetUserInfo(ctx, ticket)
+	userInfo, err := r.backend.GetUserInfo(ctx, r.ticketFromCredential(cred))
 	if err != nil {
 		return ResolvedUser{Cred: cred}, errors.Wrap(err, "calling auth backend by login ticket")
 	}

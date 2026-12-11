@@ -62,10 +62,6 @@ func (r *AccessTokenResolver) Resolve(
 	_ *http.Request,
 	cred UserCredential,
 ) (ResolvedUser, error) {
-	if cred.AccessToken == "" {
-		return ResolvedUser{Cred: cred}, errors.New("access token credential is empty")
-	}
-
 	username, err := r.tokenClient.GetUserInfo(ctx, cred.AccessToken)
 	if err != nil {
 		return ResolvedUser{Cred: cred}, errors.Wrap(err, "calling token service by access token")

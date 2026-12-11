@@ -33,6 +33,7 @@ import (
 
 	rediscache "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/cache/redis"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth/backends"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/userprofile"
 	bkmsredis "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/redis"
@@ -113,7 +114,7 @@ var _ = Describe("Authentication Redis cache", func() {
 		Expect(keys[0]).To(HavePrefix(cacheKeyPrefix("access_token")))
 	})
 
-	It("coalesces concurrent misses via Once and survives first caller cancellation", func() {
+	It("coalesces concurrent misses via Once and lets canceled callers exit promptly", func() {
 		const rawToken = "concurrent-bk-token"
 		f.authBackend.EXPECT().GetUserCredential(mock.Anything).Return(rawToken)
 
@@ -137,34 +138,149 @@ var _ = Describe("Authentication Redis cache", func() {
 
 		firstCtx, cancelFirst := context.WithCancel(context.Background())
 		defer cancelFirst()
+		waiterCtx, cancelWaiter := context.WithCancel(context.Background())
+		defer cancelWaiter()
 
-		const workers = 6
-		results := make([]Result, workers)
+		var firstRes, waiterRes Result
+		firstDone := make(chan struct{})
+		waiterDone := make(chan struct{})
+
+		// 先单独启动携带 firstCtx 的首个请求并确认其已进入回源，确保被取消的一定是实际的 singleflight 发起者
+		go func() {
+			defer close(firstDone)
+			firstRes = authenticator.authenticate(firstCtx, httptest.NewRequest(http.MethodGet, "/", nil))
+		}()
+		<-started
+
+		// 再启动其余并发请求：其中 1 个也会被取消，其余 4 个应持续等待并拿到共享回源结果
+		go func() {
+			defer close(waiterDone)
+			waiterRes = authenticator.authenticate(waiterCtx, httptest.NewRequest(http.MethodGet, "/", nil))
+		}()
+
+		const survivingWorkers = 4
+		results := make([]Result, survivingWorkers)
 		var wg sync.WaitGroup
-		wg.Add(workers)
-		for i := range workers {
+		wg.Add(survivingWorkers)
+		for i := range survivingWorkers {
 			go func(idx int) {
 				defer wg.Done()
-				reqCtx := context.Background()
-				if idx == 0 {
-					reqCtx = firstCtx
-				}
-				results[idx] = authenticator.authenticate(reqCtx, httptest.NewRequest(http.MethodGet, "/", nil))
+				req := httptest.NewRequest(http.MethodGet, "/", nil)
+				results[idx] = authenticator.authenticate(context.Background(), req)
 			}(i)
 		}
 
-		<-started
-		// 等待其余请求进入 singleflight 队列后取消首个请求，验证 WithoutCancel 不会连坐失败
+		// 等待其余并发请求进入 singleflight 队列
 		time.Sleep(20 * time.Millisecond)
+
+		// 在回源仍阻塞时取消发起者与一个等待者，两者均应立即退出，且不连坐影响其余等待者
 		cancelFirst()
+		cancelWaiter()
+		Eventually(firstDone, time.Second).Should(BeClosed())
+		Eventually(waiterDone, time.Second).Should(BeClosed())
+		Expect(firstRes.RequestUser.IsAuthenticated()).To(BeFalse())
+		Expect(errors.Is(firstRes.internalErr, context.Canceled)).To(BeTrue())
+		Expect(waiterRes.RequestUser.IsAuthenticated()).To(BeFalse())
+		Expect(errors.Is(waiterRes.internalErr, context.Canceled)).To(BeTrue())
+
 		close(release)
 		wg.Wait()
 
 		Expect(calls.Load()).To(Equal(int32(1)))
-		for i := range workers {
+		for i := range survivingWorkers {
 			Expect(results[i].RequestUser.IsAuthenticated()).To(BeTrue())
 			Expect(results[i].RequestUser.GetProfile().TenantID).To(Equal("tenant-a"))
 		}
+		Expect(allCacheKeys()).To(HaveLen(1))
+	})
+
+	It("degrades to upstream authentication when Redis read fails", func() {
+		const rawTicket = "redis-read-fail-ticket"
+		f.authBackend.EXPECT().GetUserCredential(mock.Anything).Return(rawTicket)
+		f.authBackend.EXPECT().GetUserInfo(mock.Anything, rawTicket).
+			Return(&backends.UserInfo{ID: f.username, TenantID: "tenant-a", TimeZone: "UTC"}, nil).
+			Once()
+
+		readFailCli := testutil.NewHookedRedisClient(GinkgoT(), &testutil.RedisFaultHook{
+			Cmd: "get",
+			Err: errors.New("redis read error"),
+		})
+
+		authenticator := f.authenticator(testAuthConfig{
+			cacheTTL:       DefaultCacheTTL,
+			cacheStoreOpts: []rediscache.Option{rediscache.WithClient(readFailCli)},
+			multiTenant:    true,
+		})
+
+		res := authenticator.authenticate(context.Background(), httptest.NewRequest(http.MethodGet, "/", nil))
+		Expect(res.RequestUser.IsAuthenticated()).To(BeTrue())
+		Expect(res.RequestUser.GetProfile().Username).To(Equal(f.username))
+		Expect(res.RequestUser.GetProfile().TenantID).To(Equal("tenant-a"))
+		Expect(allCacheKeys()).To(HaveLen(1))
+	})
+
+	It("still succeeds authentication when upstream succeeds but Redis write fails", func() {
+		const rawTicket = "redis-write-fail-ticket"
+		f.authBackend.EXPECT().GetUserCredential(mock.Anything).Return(rawTicket)
+		f.authBackend.EXPECT().GetUserInfo(mock.Anything, rawTicket).
+			Return(&backends.UserInfo{ID: f.username, TenantID: "tenant-a", TimeZone: "UTC"}, nil).
+			Once()
+
+		writeFailCli := testutil.NewHookedRedisClient(GinkgoT(), &testutil.RedisFaultHook{
+			Cmd: "set",
+			Err: errors.New("redis write error"),
+		})
+
+		authenticator := f.authenticator(testAuthConfig{
+			cacheTTL:       DefaultCacheTTL,
+			cacheStoreOpts: []rediscache.Option{rediscache.WithClient(writeFailCli)},
+			multiTenant:    true,
+		})
+
+		res := authenticator.authenticate(context.Background(), httptest.NewRequest(http.MethodGet, "/", nil))
+		Expect(res.RequestUser.IsAuthenticated()).To(BeTrue())
+		Expect(res.RequestUser.GetProfile().Username).To(Equal(f.username))
+		Expect(res.RequestUser.GetProfile().TenantID).To(Equal("tenant-a"))
+		Expect(allCacheKeys()).To(BeEmpty())
+	})
+
+	It("returns promptly when caller context expires while Redis is slow", func() {
+		const rawTicket = "redis-slow-ticket"
+		f.authBackend.EXPECT().GetUserCredential(mock.Anything).Return(rawTicket)
+		// 后台 Once 解除阻塞后仍会触发一次回源；返回错误以跳过写缓存，并等待其退出避免影响后续用例清理
+		bgDone := make(chan struct{})
+		f.authBackend.EXPECT().GetUserInfo(mock.Anything, rawTicket).RunAndReturn(
+			func(_ context.Context, _ string) (*backends.UserInfo, error) {
+				defer close(bgDone)
+				return nil, errors.New("upstream aborted")
+			},
+		).Once()
+
+		releaseRedis := make(chan struct{})
+		slowCli := testutil.NewHookedRedisClient(GinkgoT(), &testutil.RedisFaultHook{
+			Cmd:     "get",
+			BlockCh: releaseRedis,
+		})
+
+		authenticator := f.authenticator(testAuthConfig{
+			cacheTTL:       DefaultCacheTTL,
+			cacheStoreOpts: []rediscache.Option{rediscache.WithClient(slowCli)},
+			multiTenant:    true,
+		})
+
+		reqCtx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+		defer cancel()
+
+		start := time.Now()
+		res := authenticator.authenticate(reqCtx, httptest.NewRequest(http.MethodGet, "/", nil))
+		elapsed := time.Since(start)
+
+		Expect(res.RequestUser.IsAuthenticated()).To(BeFalse())
+		Expect(errors.Is(res.internalErr, context.DeadlineExceeded)).To(BeTrue())
+		Expect(elapsed).To(BeNumerically("<", time.Second))
+
+		close(releaseRedis)
+		Eventually(bgDone, time.Second).Should(BeClosed())
 	})
 
 	It("does not cache verification errors or ErrUserTenantMissing", func() {
@@ -226,7 +342,7 @@ var _ = Describe("Authentication Redis cache", func() {
 		Expect(allCacheKeys()).To(BeEmpty())
 	})
 
-	It("evicts and reloads when cached JSON misses required fields", func() {
+	It("evicts invalid cached JSON and returns an error so the next request reloads cleanly", func() {
 		const rawToken = "incomplete-schema-token"
 		fullKey := fullCacheKey(UserCredential{BkToken: rawToken})
 		// 模拟字段升级/异常数据导致缺少必填 tenantId
@@ -240,10 +356,18 @@ var _ = Describe("Authentication Redis cache", func() {
 			Once()
 
 		authenticator := f.authenticator(testAuthConfig{cacheTTL: DefaultCacheTTL, multiTenant: true})
-		res := authenticator.authenticate(context.Background(), httptest.NewRequest(http.MethodGet, "/", nil))
-		Expect(res.RequestUser.IsAuthenticated()).To(BeTrue())
-		Expect(res.RequestUser.GetProfile().TenantID).To(Equal("tenant-a"))
+
+		By("1. First request detects invalid cached profile, evicts dirty key, and returns an error")
+		first := authenticator.authenticate(context.Background(), httptest.NewRequest(http.MethodGet, "/", nil))
+		Expect(first.RequestUser.IsAuthenticated()).To(BeFalse())
+		Expect(first.internalErr).To(MatchError(ContainSubstring("invalid cached auth profile")))
 		Expect(bkmsredis.Client().Exists(context.Background(), fullKey).Val()).To(Equal(int64(0)))
+
+		By("2. Subsequent request reloads from upstream and repopulates valid cache")
+		second := authenticator.authenticate(context.Background(), httptest.NewRequest(http.MethodGet, "/", nil))
+		Expect(second.RequestUser.IsAuthenticated()).To(BeTrue())
+		Expect(second.RequestUser.GetProfile().TenantID).To(Equal("tenant-a"))
+		Expect(bkmsredis.Client().Exists(context.Background(), fullKey).Val()).To(Equal(int64(1)))
 	})
 
 	It("rejects sub-second cache TTL in NewAuthenticator", func() {

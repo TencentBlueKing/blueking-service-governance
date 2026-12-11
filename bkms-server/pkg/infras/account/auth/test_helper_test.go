@@ -30,6 +30,7 @@ import (
 	. "github.com/onsi/gomega"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	rediscache "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/cache/redis"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/userprofile"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/usertoken"
@@ -47,6 +48,7 @@ type authFixture struct {
 
 type testAuthConfig struct {
 	cacheTTL             time.Duration
+	cacheStoreOpts       []rediscache.Option
 	allowSetUserInHeader bool
 	multiTenant          bool
 }
@@ -72,7 +74,7 @@ func newAuthFixture(userPrefix, backendType string) *authFixture {
 }
 
 func (f *authFixture) authenticator(cfg testAuthConfig) *Authenticator {
-	cache, err := newAuthCache(cfg.cacheTTL)
+	cache, err := newAuthCache(cfg.cacheTTL, cfg.cacheStoreOpts...)
 	Expect(err).NotTo(HaveOccurred())
 	return newAuthenticatorWithDeps(
 		f.authBackend,
