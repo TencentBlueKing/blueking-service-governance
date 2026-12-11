@@ -94,12 +94,8 @@ func Load(ctx context.Context, cfgFile string) (*Config, error) {
 		return nil, errors.Wrap(err, "validate HelmConfig")
 	}
 
-	// Set default values
-	cfg.Account.AuthEnvName = cmp.Or(cfg.Account.AuthEnvName, "prod")
-	cfg.Account.BackendType = cmp.Or(cfg.Account.BackendType, AuthBackendBkToken)
-
-	if err := validate.Struct(cfg.Account); err != nil {
-		return nil, errors.Wrap(err, "validate AccountConfig")
+	if err := validateAccounts(&cfg); err != nil {
+		return nil, errors.Wrap(err, "validate accounts")
 	}
 
 	if err := validate.Struct(cfg.FeatureIntegrations); err != nil {
@@ -188,6 +184,20 @@ func setDefaultConfigValues(vp *viper.Viper) {
 	vp.SetDefault("httpServer.writeTimeout", DefaultHTTPServerWriteTimeout)
 	vp.SetDefault("httpServer.idleTimeout", DefaultHTTPServerIdleTimeout)
 	vp.SetDefault("httpServer.shutdownTimeout", DefaultHTTPServerShutdownTimeout)
+}
+
+// validateAccounts 填充登录账号配置的默认值，并校验登录账号与平台级虚拟账号配置
+func validateAccounts(cfg *Config) error {
+	cfg.Account.AuthEnvName = cmp.Or(cfg.Account.AuthEnvName, "prod")
+	cfg.Account.BackendType = cmp.Or(cfg.Account.BackendType, AuthBackendBkToken)
+
+	if err := validate.Struct(cfg.Account); err != nil {
+		return errors.Wrap(err, "validate AccountConfig")
+	}
+	if err := validate.Struct(cfg.PlatformAccount); err != nil {
+		return errors.Wrap(err, "validate PlatformAccountConfig")
+	}
+	return nil
 }
 
 func validateBkLoginDependencies(cfg *Config) error {

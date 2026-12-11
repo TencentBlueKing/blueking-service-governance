@@ -35,6 +35,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/platformaccount"
 	bkciapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/helmcore/credential"
@@ -88,13 +89,13 @@ func (s *ChartBuildService) prepare(ctx context.Context, app *bkmsapp.Applicatio
 	gitRepoConfig := app.HelmSpec.HelmSource.GitRepoConfig
 
 	// 1. 确保 Helm Git Build 流水线已初始化
-	if _, err := bkci.NewPipelineManager(s.db, app.WorkspaceID).Initialize(
-		ctx, string(bkci.PipelineTypeHelmGitBuild),
-	); err != nil {
+	if _, err := bkci.NewPipelineManager(s.db, app.WorkspaceID).
+		WithCaller(platformaccount.MustGetCaller(ctx)).
+		Initialize(ctx, string(bkci.PipelineTypeHelmGitBuild)); err != nil {
 		return errors.Wrapf(err, "ensure helm-git-build pipeline for workspace %s", app.WorkspaceID)
 	}
 
-	// 2. 确保代码库已登记到蓝盾
+	// 2. 确保代码库已登记到蓝盾（用本人身份，OAuth 代码库依赖调用者的 Git 授权，不能用虚拟账号）
 	if _, err := coderepo.EnsureBkCIRepository(ctx, s.db, coderepo.RepoRef{
 		WorkspaceID: app.WorkspaceID,
 		Provider:    string(gitRepoConfig.Type),
@@ -178,7 +179,7 @@ func (s *ChartBuildService) execute(
 	}
 
 	// 4. 触发蓝盾流水线构建
-	bkciClient, err := bkciapi.New(auth.MustGetUser(ctx))
+	bkciClient, err := bkciapi.New(platformaccount.MustGetCaller(ctx))
 	if err != nil {
 		return nil, errors.Wrap(err, "create bkci client")
 	}
