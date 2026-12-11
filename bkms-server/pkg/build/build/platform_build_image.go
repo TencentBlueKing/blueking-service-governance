@@ -71,7 +71,7 @@ func ValidatePlatformBuildImages(
 	validator ImageReferenceValidator,
 	customChecker CustomImageChecker,
 	platformBuild runtimemod.Mod[platformbuild.Props],
-	cfg *imagebuild.Config,
+	cfg *imagebuild.AppBuildConfig,
 	workspaceID string,
 ) error {
 	if cfg == nil || cfg.SourceType != imagebuild.SourceTypeCodeRepository || cfg.CodeRepo == nil {

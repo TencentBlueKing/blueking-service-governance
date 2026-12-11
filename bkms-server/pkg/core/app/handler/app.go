@@ -91,10 +91,6 @@ func (h *Handler) apps() *bkmsapp.ApplicationStore {
 	return store.Of(h.registry.DB, bkmsapp.AppMeta)
 }
 
-func (h *Handler) buildConfigs() *imagebuild.ConfigStore {
-	return store.Of(h.registry.DB, imagebuild.ConfigMeta)
-}
-
 // CreateApp 创建应用。
 //
 //	@ID			CreateApp
@@ -214,7 +210,7 @@ func (h *Handler) createBuildConfig(
 	ctx context.Context,
 	app *bkmsapp.Application,
 	input *serializer.BuildConfigInput,
-) (*imagebuild.Config, error) {
+) (*imagebuild.AppBuildConfig, error) {
 	buildConfig, err := input.ToModel(app.ID)
 	if err != nil {
 		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, i18n.Msg("invalid build configuration"))
@@ -238,14 +234,14 @@ func (h *Handler) createBuildConfig(
 	); err != nil {
 		return nil, bkerrs.Match(errors.Wrap(err, "save workspace repositories"), coderepoapierrs.Rules)
 	}
-	if err = h.buildConfigs().Create(ctx, buildConfig); err != nil {
+	if err = imagebuild.CreateAppBuildConfig(ctx, h.registry.DB, buildConfig, auth.MustGetUser(ctx).ID); err != nil {
 		return nil, errors.Wrap(err, "create build config")
 	}
 	return buildConfig, nil
 }
 
 // onAppCreated 应用创建成功后的异步处理：自定义镜像记录、默认告警策略与操作审计。
-func (h *Handler) onAppCreated(ctx context.Context, app *bkmsapp.Application, buildConfig *imagebuild.Config) {
+func (h *Handler) onAppCreated(ctx context.Context, app *bkmsapp.Application, buildConfig *imagebuild.AppBuildConfig) {
 	// 应用与构建配置都已落库后再异步 get_or_create 自定义镜像记录，尚无成功快照的镜像会触发一次刷新
 	// 放在应用创建之后，避免创建失败时仍往工作空间写入候选镜像
 	// 失败只打日志，不回滚已保存的数据；WithoutCancel 避免请求结束后 persist 被取消
@@ -413,7 +409,7 @@ func (h *Handler) GetApp(c *gin.Context) {
 		return
 	}
 
-	buildConfig, err := h.buildConfigs().Get(ctx, imagebuild.ByApp(app.ID))
+	buildConfig, err := imagebuild.GetAppBuildConfig(ctx, h.registry.DB, app.ID)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "get build config"))
 		return
@@ -995,8 +991,8 @@ func (h *Handler) deleteAppModelApp(ctx context.Context, app *bkmsapp.Applicatio
 func (h *Handler) cleanupAppResources(ctx context.Context, appID string) error {
 	// TODO 确认是否需要删除蓝盾侧数据
 	// 删除构建配置
-	if err := h.buildConfigs().DeleteIfExists(ctx, imagebuild.ByApp(appID)); err != nil {
-		return errors.Wrap(err, "delete build config")
+	if err := imagebuild.DeleteAppBuildConfigs(ctx, h.registry.DB, appID); err != nil {
+		return errors.Wrap(err, "delete build configs")
 	}
 
 	// 删除镜像晋级记录

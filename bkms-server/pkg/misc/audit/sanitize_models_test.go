@@ -137,15 +137,15 @@ var _ = Describe("Sanitize models", func() {
 
 		It("masks image password in build config", func() {
 			img := &build.ImageConfig{Name: "img", Username: "u", Password: "pw"}
-			cfg := &build.Config{AppID: "app", Image: img}
+			cfg := &build.AppBuildConfig{AppID: "app", Image: img}
 
-			masked := recorded[build.Config](cfg)
+			masked := recorded[build.AppBuildConfig](cfg)
 			Expect(masked.AppID).To(Equal("app"))
 			Expect(masked.Image.Username).To(Equal("u"))
 			Expect(masked.Image.Password).To(Equal(mask))
 			Expect(img.Password).To(Equal("pw"))
 
-			Expect(recorded[build.Config](&build.Config{AppID: "app"}).Image).To(BeNil())
+			Expect(recorded[build.AppBuildConfig](&build.AppBuildConfig{AppID: "app"}).Image).To(BeNil())
 		})
 
 		It("masks polaris tokens including applied fields", func() {

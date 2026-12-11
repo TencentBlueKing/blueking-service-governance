@@ -48,7 +48,7 @@ type ImagePullSecretSyncer struct {
 	clusterID   string
 	namespace   string
 	appID       string
-	buildCfg    *build.Config
+	buildCfg    *build.AppBuildConfig
 }
 
 // NewImagePullSecretSyncer 创建 ImagePullSecretSyncer 实例
@@ -56,7 +56,7 @@ func NewImagePullSecretSyncer(
 	db *mongo.Database,
 	env *bkmsenv.Environment,
 	appID string,
-	buildCfg *build.Config,
+	buildCfg *build.AppBuildConfig,
 ) *ImagePullSecretSyncer {
 	return &ImagePullSecretSyncer{
 		db:          db,
@@ -79,7 +79,7 @@ func genAppImagePullSecretName(workspaceID, appID string) string {
 }
 
 // hasCustomImageCredential 判断构建配置中是否包含应用自定义镜像凭证
-func hasCustomImageCredential(buildCfg *build.Config) bool {
+func hasCustomImageCredential(buildCfg *build.AppBuildConfig) bool {
 	if buildCfg == nil || buildCfg.Image == nil {
 		return false
 	}
@@ -88,7 +88,7 @@ func hasCustomImageCredential(buildCfg *build.Config) bool {
 }
 
 // ResolveImagePullSecretName 根据构建配置解析部署时应该引用的 imagePullSecret 名称
-func ResolveImagePullSecretName(workspaceID, appID string, buildCfg *build.Config) string {
+func ResolveImagePullSecretName(workspaceID, appID string, buildCfg *build.AppBuildConfig) string {
 	if appID != "" && hasCustomImageCredential(buildCfg) {
 		return genAppImagePullSecretName(workspaceID, appID)
 	}
@@ -160,7 +160,7 @@ func (m *ImagePullSecretSyncer) genAuthsData(ctx context.Context) (map[string]an
 	return auths, nil
 }
 
-func addImageConfigAuth(auths map[string]any, buildCfg *build.Config) {
+func addImageConfigAuth(auths map[string]any, buildCfg *build.AppBuildConfig) {
 	if !hasCustomImageCredential(buildCfg) {
 		return
 	}

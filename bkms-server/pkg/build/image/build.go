@@ -63,7 +63,7 @@ func ExecuteBKCIPipelineBuild(
 	ctx context.Context,
 	db *mongo.Database,
 	app *bkmsapp.Application,
-	cfg *Config,
+	cfg *AppBuildConfig,
 	rev revision.CodeRevision,
 	imageTag string,
 ) (*bkciapi.PipelineBuildState, map[string]string, error) {
@@ -151,7 +151,7 @@ func genPipelineBuildParams(
 	ctx context.Context,
 	db *mongo.Database,
 	app *bkmsapp.Application,
-	cfg *Config,
+	cfg *AppBuildConfig,
 	rev revision.CodeRevision,
 	imageTag string,
 ) (map[string]string, error) {
@@ -213,7 +213,7 @@ func genPipelineBuildParams(
 //
 // 该路径始终相对于流水线工作空间：repositoryDockerfile 模式使用用户仓库中的 Dockerfile；
 // platform 模式使用构建目录下的 .bkms/Dockerfile.generated，避免覆盖用户已有 Dockerfile。
-func genDockerfilePath(cfg *RepositoryConfig, buildDir string) string {
+func genDockerfilePath(cfg *CodeRepoConfig, buildDir string) string {
 	if cfg.EffectiveImageBuildMode() == ImageBuildModePlatform {
 		return filepath.Join(buildDir, generatedDockerfileDir, generatedDockerfileName)
 	}
@@ -229,7 +229,7 @@ func genDockerfilePath(cfg *RepositoryConfig, buildDir string) string {
 // 各命令数组 / start / extraFiles。
 //
 // 命令数组以 JSON 字符串数组传递，避免流水线环境变量注入吞掉真实换行
-func genPlatformBuildParams(cfg *RepositoryConfig, app *bkmsapp.Application) (map[string]string, error) {
+func genPlatformBuildParams(cfg *CodeRepoConfig, app *bkmsapp.Application) (map[string]string, error) {
 	// 注意：ImageBuildToolchainBaseURL 在蓝盾流水线模板中被标记为 valueNotEmpty（必填），
 	// 即使 repositoryDockerfile 模式下脚本会跳过使用它，蓝盾参数校验仍要求非空，因此始终传入有效值。
 	params := map[string]string{

@@ -45,7 +45,7 @@ var _ = Describe("ResolveImageRepoInfo", func() {
 
 	Context("when cfg.Image is not nil (external image registry)", func() {
 		It("should return image config directly", func() {
-			cfg := &Config{
+			cfg := &AppBuildConfig{
 				Image: &ImageConfig{
 					Name:     "docker.io/library/nginx",
 					Username: "alice",
@@ -75,7 +75,7 @@ var _ = Describe("ResolveImageRepoInfo", func() {
 					},
 				).Build()
 
-				cfg := &Config{
+				cfg := &AppBuildConfig{
 					SourceType: SourceTypeCodeRepository,
 				}
 
@@ -95,7 +95,7 @@ var _ = Describe("ResolveImageRepoInfo", func() {
 					},
 				).Build()
 
-				cfg := &Config{
+				cfg := &AppBuildConfig{
 					SourceType: SourceTypeCodeRepository,
 				}
 

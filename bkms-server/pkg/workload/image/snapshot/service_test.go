@@ -52,7 +52,6 @@ var _ = Describe("Service", func() {
 		ctx              context.Context
 		db               *mongo.Database
 		appStore         *bkmsapp.ApplicationStore
-		cfgStore         *build.ConfigStore
 		service          *Service
 		oldConfig        *config.Config
 		testAppID1       string
@@ -68,7 +67,6 @@ var _ = Describe("Service", func() {
 		DeferCleanup(cleanupSnapshotCollections)
 
 		appStore = testutil.NewStore(GinkgoT(), bkmsapp.AppMeta)
-		cfgStore = testutil.NewStore(GinkgoT(), build.ConfigMeta)
 		service = NewService(db)
 
 		secret, err := crypto.GenerateKey(32)
@@ -98,20 +96,20 @@ var _ = Describe("Service", func() {
 		})).To(Succeed())
 
 		// 插入 app-1 的构建配置（外部镜像仓库类型）
-		Expect(cfgStore.Create(ctx, &build.Config{
+		Expect(build.CreateAppBuildConfig(ctx, db, &build.AppBuildConfig{
 			AppID: testAppID1,
 			Image: &build.ImageConfig{
 				Name:     "library/busybox",
 				Username: "alice",
 				Password: "secret",
 			},
-		})).To(Succeed())
+		}, "")).To(Succeed())
 
 		// 插入 app-2 的构建配置（代码仓库类型）
-		Expect(cfgStore.Create(ctx, &build.Config{
+		Expect(build.CreateAppBuildConfig(ctx, db, &build.AppBuildConfig{
 			AppID:      testAppID2,
 			SourceType: build.SourceTypeCodeRepository,
-		})).To(Succeed())
+		}, "")).To(Succeed())
 	})
 
 	AfterEach(func() {

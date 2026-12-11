@@ -42,12 +42,14 @@ var _ = Describe("newAppIDSuffix", func() {
 
 var _ = Describe("collectRepositoriesForCreateApp", func() {
 	It("collects both build and helm git repositories for helm-based apps", func() {
-		buildConfig := &build.Config{
+		buildConfig := &build.AppBuildConfig{
 			SourceType: build.SourceTypeCodeRepository,
-			CodeRepo: &build.RepositoryConfig{
-				Type:      build.RepositoryTypeTGit,
-				RepoURL:   "https://git.example.com/build.git",
-				RepoAlias: "build-repo",
+			CodeRepo: &build.CodeRepoConfig{
+				CodeRepo: build.CodeRepo{
+					Type:      build.RepositoryTypeTGit,
+					RepoURL:   "https://git.example.com/build.git",
+					RepoAlias: "build-repo",
+				},
 			},
 		}
 		helmSpec := &bkmsapp.HelmSpec{

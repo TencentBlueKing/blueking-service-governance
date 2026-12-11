@@ -160,7 +160,7 @@ type AppDetailOutputObj struct {
 // todo 兼容：详情仍在 spec 返回这两个字段。调用方改读 def 后删除这两个参数。
 func (o *AppDetailOutputObj) FromModel(
 	app *bkmsapp.Application,
-	buildConfig *build.Config,
+	buildConfig *build.AppBuildConfig,
 	appModel *appmodel.AppModel,
 	components []ComponentOutputObj,
 	fileName, filePath string,
