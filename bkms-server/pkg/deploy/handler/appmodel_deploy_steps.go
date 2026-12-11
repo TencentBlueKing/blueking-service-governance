@@ -25,7 +25,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/hibiken/asynq"
 	pkgerrors "github.com/pkg/errors"
 	"github.com/samber/lo"
 
@@ -209,17 +208,9 @@ func (h *Handler) createAppModelDeploy(c *gin.Context) {
 	}
 	// 轮询部署状态 & 更新部署记录
 	// 注：部署成功/失败的操作记录在异步任务中记录
-	err = taskq.Enqueue(
-		ctx, appmodeldeploypoll.Task.NewTask(appmodeldeploypoll.Args{
-			WorkspaceID:     app.WorkspaceID,
-			AppID:           app.ID,
-			EnvName:         uriInput.EnvName,
-			TrafficLaneName: input.TrafficLaneName,
-			DeployID:        deployID,
-		}), asynq.ProcessIn(appmodeldeploypoll.PollingInterval()),
-	)
+	err = appmodeldeploypoll.Enqueue(ctx, h.registry.DB, app, uriInput.EnvName, input.TrafficLaneName, deployID)
 	if err != nil {
-		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "enqueue polling deploy status task"))
+		bkerrs.AbortInternal(c, err)
 		return
 	}
 
