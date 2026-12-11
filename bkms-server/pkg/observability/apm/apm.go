@@ -72,6 +72,11 @@ type setupConfig struct {
 // Setup 初始化全局 OTel Provider（Trace + Log），失败时仅记录日志不阻断服务。
 // 返回统一的 shutdown 函数，配置不可用时返回空实现。
 func Setup(ctx context.Context, cfg config.BkMonitorConfig, serverRole string) func(context.Context) error {
+	if !cfg.EnableAPM {
+		log.Info(ctx, "bkms-server APM reporting is disabled (bkMonitor.enableAPM=false), skip APM setup")
+		return noopShutdown
+	}
+
 	setupCfg := resolveSetupConfig(ctx, cfg, serverRole)
 	if setupCfg.Endpoint == "" {
 		log.Warn(ctx, "bk monitor APM endpoint is empty, skip APM setup")

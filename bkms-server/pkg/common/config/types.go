@@ -196,24 +196,39 @@ func (c *BKRepoConfig) GenRepoEndpoint(projectID, repoType string) (string, erro
 }
 
 // BkMonitorConfig 蓝鲸监控配置
+//
+// 配置分为三组，互不复用：
+//   - GatewayEndpoint：仅供 bk-monitor API client 使用；
+//   - APM*：仅供 bkms-server 自身 APM 上报使用；
+//   - AppAPM*：绑定 APM 时下发给业务应用的采集地址，需为业务应用所在集群可达的地址。
 type BkMonitorConfig struct {
-	// GatewayEndpoint bk-monitor 统一网关地址
+	// GatewayEndpoint bk-monitor 统一网关地址，仅供 bk-monitor API client 使用，与 APM 采集地址无关
 	GatewayEndpoint string
 
-	// APMEndpoint 蓝鲸监控 APM gRPC 上报地址，APMHttpEndpoint 为空时作为兼容配置使用
+	// EnableAPM 启用 bkms-server 自身的 APM 上报（Trace/Log），默认为 false（关闭上报）。
+	// 仅影响 bkms-server 自身的可观测数据上报，不影响向业务应用下发 APM 采集地址
+	EnableAPM bool
+
+	// APMEndpoint bkms-server 自身 APM gRPC 上报地址，APMHttpEndpoint 为空时作为兼容配置使用
 	// 带 http/https scheme 时仍会兼容走 OTLP HTTP exporter，否则走 OTLP gRPC exporter
-	// FIXME: 后续要切成 k8s svc 地址，待蓝鲸监控完成整体链路迁移
 	APMEndpoint string
 
-	// APMHttpEndpoint 蓝鲸监控 APM HTTP 上报地址
-	// bkms-server 自身 trace 优先使用该地址走 OTLP HTTP exporter，上报给业务应用时也作为 HTTP 采集地址下发
+	// APMHttpEndpoint bkms-server 自身 APM HTTP 上报地址，优先于 APMEndpoint 使用
 	APMHttpEndpoint string
 
-	// APMToken 蓝鲸监控 APM 上报 Token
+	// APMToken bkms-server 自身 APM 上报 Token
 	APMToken string
 
-	// APMServiceName 蓝鲸监控 APM 服务名称，为空时默认使用 bkms.${cobra 子命令名}（如 bkms.webserver、bkms.worker）
+	// APMServiceName bkms-server 自身 APM 服务名称，为空时默认使用 bkms.${cobra 子命令名}（如 bkms.webserver、bkms.worker）
 	APMServiceName string
+
+	// AppAPMEndpoint 绑定 APM 时下发给业务应用的 APM gRPC 采集地址（环境变量 BKMS_BKAPM_API），
+	// 需为业务应用所在集群可访问的地址；为空时不下发该环境变量
+	AppAPMEndpoint string
+
+	// AppAPMHttpEndpoint 绑定 APM 时下发给业务应用的 APM HTTP 采集地址（环境变量 BKMS_BKAPM_HTTP_API），
+	// 需为业务应用所在集群可访问的地址；为空时不下发该环境变量
+	AppAPMHttpEndpoint string
 }
 
 // BSCPConfig BSCP 服务配置

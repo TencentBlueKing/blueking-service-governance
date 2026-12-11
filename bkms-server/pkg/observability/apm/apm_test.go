@@ -132,9 +132,25 @@ var _ = Describe("APM", func() {
 		})
 
 		It("returns noop shutdown when endpoint is empty", func() {
-			shutdown := Setup(context.Background(), config.BkMonitorConfig{APMToken: testAPMToken}, testServerRole)
+			shutdown := Setup(context.Background(), config.BkMonitorConfig{
+				EnableAPM: true,
+				APMToken:  testAPMToken,
+			}, testServerRole)
 			Expect(shutdown).NotTo(BeNil())
 			Expect(shutdown(context.Background())).To(Succeed())
+		})
+
+		It("returns noop shutdown by default when APM reporting is not enabled", func() {
+			shutdown := Setup(context.Background(), config.BkMonitorConfig{
+				APMEndpoint: testAPMHTTPEndpoint,
+				APMToken:    testAPMToken,
+			}, testServerRole)
+
+			Expect(shutdown).NotTo(BeNil())
+			Expect(shutdown(context.Background())).To(Succeed())
+			// 默认关闭时不应初始化 SDK TracerProvider
+			_, ok := otel.GetTracerProvider().(*sdktrace.TracerProvider)
+			Expect(ok).To(BeFalse())
 		})
 
 		It("falls back to noop shutdown when exporter creation fails", func() {
@@ -142,6 +158,7 @@ var _ = Describe("APM", func() {
 				mockey.Mock(newTraceExporter).Return(nil, errors.New("create exporter failed")).Build()
 
 				shutdown := Setup(context.Background(), config.BkMonitorConfig{
+					EnableAPM:   true,
 					APMEndpoint: testAPMHTTPEndpoint,
 					APMToken:    testAPMToken,
 				}, testServerRole)
@@ -157,6 +174,7 @@ var _ = Describe("APM", func() {
 				mockey.Mock(newTraceExporter).Return(exporter, nil).Build()
 
 				shutdown := Setup(context.Background(), config.BkMonitorConfig{
+					EnableAPM:      true,
 					APMEndpoint:    testAPMHTTPEndpoint,
 					APMToken:       testAPMToken,
 					APMServiceName: testAPMServiceName,

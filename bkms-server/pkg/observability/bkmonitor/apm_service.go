@@ -136,20 +136,21 @@ func (s *ApmService) upsertApmEnvVars(
 	}
 
 	// APM 采集地址在配置为空时跳过下发，避免向业务应用写入空的 API 环境变量，导致业务侧 SDK 行为不可控
+	// 下发给业务应用的地址与 bkms-server 自身上报地址（BkMonitorConfig.APM*）相互独立
 	envVars := make([]envvars.ScopedEnvVar, 0, 3)
-	if config.G.BkMonitor.APMEndpoint != "" {
+	if config.G.BkMonitor.AppAPMEndpoint != "" {
 		envVars = append(envVars, envvars.ScopedEnvVar{
 			Key:         bkmsenv.EnvVarNameApmGRPCAPI,
-			Value:       config.G.BkMonitor.APMEndpoint,
+			Value:       config.G.BkMonitor.AppAPMEndpoint,
 			IsBuiltin:   true,
 			IsSensitive: false,
 			Description: "APM gRPC 采集地址",
 		})
 	}
-	if config.G.BkMonitor.APMHttpEndpoint != "" {
+	if config.G.BkMonitor.AppAPMHttpEndpoint != "" {
 		envVars = append(envVars, envvars.ScopedEnvVar{
 			Key:         bkmsenv.EnvVarNameApmHTTPAPI,
-			Value:       config.G.BkMonitor.APMHttpEndpoint,
+			Value:       config.G.BkMonitor.AppAPMHttpEndpoint,
 			IsBuiltin:   true,
 			IsSensitive: false,
 			Description: "APM HTTP 采集地址",
