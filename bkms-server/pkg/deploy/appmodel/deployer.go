@@ -67,6 +67,14 @@ import (
 // AnnotationKeyDeployID 部署 ID 的 Annotation Key，用于在主工作负载及其 PodTemplate、分批发布的 Rollout 中标记当前部署 ID
 const AnnotationKeyDeployID = "bkms.tencent.com/deploy-id"
 
+var (
+	// ErrEnvNotDeployed 环境没有可沿用的部署（无部署记录、已卸载或最新记录状态不满足），
+	// 不支持仅更新配置、原地更新实例等基于当前部署的操作
+	ErrEnvNotDeployed = errors.New("app is not deployed in the environment")
+	// ErrWorkloadNotSupportInplace 主工作负载类型不支持原地更新实例
+	ErrWorkloadNotSupportInplace = errors.New("workload does not support inplace update")
+)
+
 // Deployer appmodel 应用部署器
 type Deployer struct {
 	builderService          *workload.BuilderService

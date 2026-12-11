@@ -75,6 +75,13 @@ func WriteError(c *gin.Context, err error) {
 		return
 	}
 
+	ginErr, categorized := render(c.Request.Context(), err)
+	logError(c, ginErr.Code, categorized, err)
+	c.JSON(ginErr.Code.AsHTTPStatusCode(), GinErrorOutput{Error: ginErr})
+}
+
+// render 生成 err 对应的错误对象；categorized 表示错误码由 store 声明的类别转换而来
+func render(ctx context.Context, err error) (GinError, bool) {
 	var unauthErr unauthenticatedError
 	if errors.As(err, &unauthErr) && unauthErr.IsUnauthenticated() {
 		err = Wrap(err, ErrCodeUnauthenticated, i18n.Msg("get auth user from request failed"))
@@ -85,18 +92,15 @@ func WriteError(c *gin.Context, err error) {
 	if bkErr != nil {
 		code = bkErr.Code()
 	}
-	logError(c, code, categorized, err)
 
-	message, details := userMessage(c.Request.Context(), bkErr, code, err)
-	c.JSON(code.AsHTTPStatusCode(), GinErrorOutput{
-		Error: GinError{
-			Code:    code,
-			Message: message,
-			System:  SystemName,
-			Module:  ModuleName,
-			Details: details.AsMaps(),
-		},
-	})
+	message, details := userMessage(ctx, bkErr, code, err)
+	return GinError{
+		Code:    code,
+		Message: message,
+		System:  SystemName,
+		Module:  ModuleName,
+		Details: details.AsMaps(),
+	}, categorized
 }
 
 // userMessage 生成给用户看的文案与错误详情
