@@ -175,8 +175,7 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
 
   async function refresh(force = true) {
     const id = toValue(workspaceID);
-    // 未开启空间自建接入点时后端接口不可用，整个空间只有平台默认接入点，不必发请求
-    if (!id || !isSpaceMode.value) {
+    if (!id) {
       list.value = [];
       platformEnvCount.value = 0;
       loaded.value = true;
@@ -184,6 +183,15 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     }
     loading.value = true;
     try {
+      // 未开启空间自建接入点时接入点接口不可用，空间只有平台默认接入点，
+      // 但仍要统计在用的环境数（环境接口本身可用，不属于接入点 API）
+      if (!isSpaceMode.value) {
+        list.value = [];
+        // 不请求接入点接口，也就谈不上失败
+        available.value = true;
+        await loadPlatformEnvCount(id);
+        return list.value;
+      }
       const [result] = await Promise.all([fetchAccessPoints(id, force), loadPlatformEnvCount(id)]);
       available.value = result.available;
       list.value = result.items;
@@ -194,12 +202,9 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     return list.value;
   }
 
-  /**
-   * 平台默认接入点覆盖空间内全部环境。
-   * 只有「未开启空间自建接入点且要展示平台默认接入点」时才需要统计，其余场景不请求环境列表。
-   */
+  /** 平台默认接入点覆盖空间内全部环境，统计在用的环境数量 */
   async function loadPlatformEnvCount(id: string) {
-    if (isSpaceMode.value || !platformDefault.value) {
+    if (isSpaceMode.value) {
       platformEnvCount.value = 0;
       return;
     }

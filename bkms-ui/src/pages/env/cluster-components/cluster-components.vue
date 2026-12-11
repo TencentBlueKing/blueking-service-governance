@@ -634,6 +634,13 @@
     },
     { immediate: true },
   );
+
+  // 特性开关由接口异步下发，开关就绪后补一次核对，避免偏差提示一直不出现
+  watch(isSpaceMode, enabled => {
+    if (!enabled) return;
+    const polarisOperator = addonList.value.find(item => item.name === POLARIS_OPERATOR);
+    if (polarisOperator?.installInfo?.status === 'deployed') fetchPolarisOperatorStatus();
+  });
 </script>
 
 <style lang="postcss" scoped>

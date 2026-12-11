@@ -468,6 +468,17 @@
     () => !accessPointsAvailable.value || clustersLoadFailed.value || operatorsLoadFailed.value,
   );
 
+  /**
+   * 特性开关由接口异步下发，默认关闭。
+   * 页面挂载时开关可能尚未就绪，就绪后必须补一次加载，
+   * 否则集群绑定与组件状态会一直为空，被误判成「未绑定」。
+   */
+  watch(isSpaceMode, enabled => {
+    if (!enabled) return;
+    enteringLoading.value = true;
+    reload();
+  });
+
   const operators = ref<PolarisClusterOperator[]>([]);
   /** 安装面板回写或新的列表请求会让更早的那次查询作废，避免旧响应把已安装盖回未安装 */
   let operatorLoadSeq = 0;
@@ -760,6 +771,9 @@
     invalidatePolarisAccessPoints(spaceStore.currentSpace);
     // 未开启空间自建接入点：只剩平台默认接入点，不做任何查询
     if (!isSpaceMode.value) {
+      spaceClusters.value = [];
+      clustersLoadFailed.value = false;
+      operatorsLoadFailed.value = false;
       enteringLoading.value = false;
       return;
     }
