@@ -23,6 +23,7 @@
       to="#space-page-header"
     >
       <TabHeader
+        v-if="isSpaceMode"
         v-model:active-tab="activeTab"
         :tabs="tabList"
         :title="$t('北极星接入点')"
@@ -69,7 +70,7 @@
     </Alert>
 
     <div
-      v-if="activeTab === 'accessPoint'"
+      v-if="isSpaceMode && activeTab === 'accessPoint'"
       class="overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
     >
       <Skeleton
@@ -341,7 +342,7 @@
         </Table>
       </Skeleton>
     </div>
-    <template v-else>
+    <template v-else-if="isSpaceMode">
       <ClusterView
         v-if="customAccessPoints.length || clusterTabLoading"
         v-model:filter="clusterFilter"
@@ -429,14 +430,6 @@
   const { t } = useI18n();
   /** 页头节点比本页更晚插入，等这一轮渲染完再投 */
   const canTeleportHeader = ref(false);
-  onMounted(() => {
-    nextTick(() => {
-      canTeleportHeader.value = !!document.getElementById('space-page-header');
-    });
-    // 左侧导航切回时 composable 里的缓存会瞬间命中，loading 来不及渲染；
-    // 这里强制重新请求，并用 enteringLoading 保证骨架屏至少展示到请求完成
-    reload();
-  });
   const spaceStore = useSpaceStore();
   const {
     available: accessPointsAvailable,
@@ -445,9 +438,19 @@
     platformDefault,
     platformEnvCount,
     customAccessPoints,
+    isSpaceMode,
     refresh,
     getAccessPointName,
   } = usePolarisAccessPoints(() => spaceStore.currentSpace);
+  onMounted(() => {
+    nextTick(() => {
+      canTeleportHeader.value = !!document.getElementById('space-page-header');
+    });
+    // 左侧导航切回时 composable 里的缓存会瞬间命中，loading 来不及渲染；
+    // 这里强制重新请求，并用 enteringLoading 保证骨架屏至少展示到请求完成
+    enteringLoading.value = !!isSpaceMode.value;
+    if (isSpaceMode.value) reload();
+  });
   const spaceClusters = ref<PolarisSpaceCluster[]>([]);
   /** 前置查询失败要提示重试，不能把空数据当成「未绑定」 */
   const clustersLoadFailed = ref(false);
@@ -455,7 +458,7 @@
   const clustersLoading = ref(false);
   const operatorsLoading = ref(false);
   /** 进入页面时强制刷新，持续到首次 reload 完成，避免缓存命中时骨架屏一闪而过 */
-  const enteringLoading = ref(true);
+  const enteringLoading = ref(!!isSpaceMode.value);
   const accessPointTabLoading = computed(() => loading.value || enteringLoading.value);
   /** 集群绑定 Tab 依赖接入点、集群、operator 三份数据，任一在查就显示骨架屏 */
   const clusterTabLoading = computed(
@@ -464,6 +467,17 @@
   const loadFailed = computed(
     () => !accessPointsAvailable.value || clustersLoadFailed.value || operatorsLoadFailed.value,
   );
+
+  /**
+   * 特性开关由接口异步下发，默认关闭。
+   * 页面挂载时开关可能尚未就绪，就绪后必须补一次加载，
+   * 否则集群绑定与组件状态会一直为空，被误判成「未绑定」。
+   */
+  watch(isSpaceMode, enabled => {
+    if (!enabled) return;
+    enteringLoading.value = true;
+    reload();
+  });
 
   const operators = ref<PolarisClusterOperator[]>([]);
   /** 安装面板回写或新的列表请求会让更早的那次查询作废，避免旧响应把已安装盖回未安装 */
@@ -476,6 +490,8 @@
   }
 
   async function loadClusters() {
+    // 未开启空间自建接入点时集群绑定、组件安装都不展示，相关接口也不可用
+    if (!isSpaceMode.value) return;
     clustersLoading.value = true;
     try {
       spaceClusters.value = await PolarisAccessPointService.listSpaceClusters({
@@ -490,6 +506,7 @@
   }
 
   async function loadOperators() {
+    if (!isSpaceMode.value) return;
     const seq = ++operatorLoadSeq;
     operatorsLoading.value = true;
     try {
@@ -710,10 +727,14 @@
     return formatRelativeTimeWithTooltip(date, { alwaysRelative: true });
   }
 
-  const tabList = [
-    { label: t('接入点'), name: 'accessPoint' },
-    { label: t('集群绑定'), name: 'cluster' },
-  ];
+  const tabList = computed(() =>
+    isSpaceMode.value
+      ? [
+          { label: t('接入点'), name: 'accessPoint' },
+          { label: t('集群绑定'), name: 'cluster' },
+        ]
+      : [],
+  );
 
   const { fields } = useUrlQuerySync({
     activeTab: {
@@ -748,6 +769,14 @@
 
   async function reload() {
     invalidatePolarisAccessPoints(spaceStore.currentSpace);
+    // 未开启空间自建接入点：只剩平台默认接入点，不做任何查询
+    if (!isSpaceMode.value) {
+      spaceClusters.value = [];
+      clustersLoadFailed.value = false;
+      operatorsLoadFailed.value = false;
+      enteringLoading.value = false;
+      return;
+    }
     try {
       await Promise.all([loadClusters(), loadOperators(), refresh()]);
     } finally {

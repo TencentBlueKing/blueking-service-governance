@@ -153,9 +153,11 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     };
   });
   const customAccessPoints = computed(() => list.value.filter(item => !item.isPlatformDefault));
-  const hasCustomAccessPoints = computed(() => customAccessPoints.value.length > 0);
-  /** 是否展示接入点菜单、选择项和列 */
-  const accessPointEnabled = computed(() => isSpaceMode.value || hasCustomAccessPoints.value);
+  /**
+   * 是否展示接入点菜单、选择项和列。
+   * 只有开启空间自建接入点时才有这个概念；未开启时统一使用平台默认接入点。
+   */
+  const accessPointEnabled = computed(() => isSpaceMode.value);
 
   function getAccessPoint(id?: string) {
     if (!id) return platformDefault.value;
@@ -173,7 +175,6 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
 
   async function refresh(force = true) {
     const id = toValue(workspaceID);
-    // 内部版若已有自建接入点也要能查到（入口按「社区版或已有自建接入点」展示）
     if (!id) {
       list.value = [];
       platformEnvCount.value = 0;
@@ -182,6 +183,15 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     }
     loading.value = true;
     try {
+      // 未开启空间自建接入点时接入点接口不可用，空间只有平台默认接入点，
+      // 但仍要统计在用的环境数（环境接口本身可用，不属于接入点 API）
+      if (!isSpaceMode.value) {
+        list.value = [];
+        // 不请求接入点接口，也就谈不上失败
+        available.value = true;
+        await loadPlatformEnvCount(id);
+        return list.value;
+      }
       const [result] = await Promise.all([fetchAccessPoints(id, force), loadPlatformEnvCount(id)]);
       available.value = result.available;
       list.value = result.items;
@@ -192,7 +202,7 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     return list.value;
   }
 
-  /** 内部版没有接入点概念，平台默认接入点覆盖空间内全部环境 */
+  /** 平台默认接入点覆盖空间内全部环境，统计在用的环境数量 */
   async function loadPlatformEnvCount(id: string) {
     if (isSpaceMode.value) {
       platformEnvCount.value = 0;
@@ -215,7 +225,6 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     customAccessPoints,
     getAccessPoint,
     getAccessPointName,
-    hasCustomAccessPoints,
     isSpaceMode,
     list,
     loaded,

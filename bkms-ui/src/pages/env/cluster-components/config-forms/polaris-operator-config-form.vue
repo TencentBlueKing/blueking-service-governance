@@ -24,7 +24,7 @@
     @update:form-data="handleCommonUpdate"
   />
   <Alert
-    v-if="loadFailed"
+    v-if="isSpaceMode && loadFailed"
     theme="error"
   >
     <template #title>
@@ -36,15 +36,17 @@
     theme="error"
   >
     <template #title>
-      {{
-        $t(
-          '该环境还没有绑定北极星接入点，operator 不知道连接哪套北极星。请先在环境基本信息的「北极星」里绑定，再安装。',
-        )
-      }}
+      {{ $t('该环境尚未绑定北极星接入点，请先绑定后再安装组件。') }}
+      <RouterLink
+        class="ml-[4px] bkms-text-brand"
+        :to="manageLocation"
+      >
+        {{ $t('去绑定') }}
+      </RouterLink>
     </template>
   </Alert>
   <div
-    v-else
+    v-else-if="isSpaceMode"
     v-bkloading="{ loading, size: 'small' }"
     class="rounded-bkms-base bg-bkms-neutral-7 p-[16px]"
   >
@@ -64,7 +66,7 @@
     </div>
   </div>
   <Alert
-    v-if="accessPointID"
+    v-if="isSpaceMode && accessPointID"
     class="mt-[12px]"
     theme="warning"
   >
@@ -92,11 +94,9 @@
 
   import { Alert, Message } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
+  import { RouterLink } from 'vue-router';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
-  import {
-    formatPolarisSDKAddresses,
-    getPolarisOpenAPIURL,
-  } from '~/common/polaris-operator';
+  import { formatPolarisSDKAddresses, getPolarisOpenAPIURL } from '~/common/polaris-operator';
   import usePolarisAccessPoints, { getEnvAccessPointID } from '~/composables/use-polaris-access-points';
   import { useSpaceStore } from '~/stores/space';
 
@@ -122,10 +122,13 @@
   const commonData = ref<Record<string, unknown>>({});
 
   const accessPoint = computed(() => getAccessPoint(accessPointID.value));
-  const unbound = computed(
-    () => !loading.value && !loadFailed.value && isSpaceMode.value && !accessPointID.value,
-  );
+  const unbound = computed(() => !loading.value && !loadFailed.value && isSpaceMode.value && !accessPointID.value);
   const accessPointName = computed(() => getAccessPointName(accessPointID.value));
+  /** 未绑定接入点时把管理员带到空间设置里的接入点页面 */
+  const manageLocation = computed(() => ({
+    name: 'basicItem',
+    params: { space: spaceStore.currentSpace, menuName: 'polarisAccessPoint' },
+  }));
   const params = computed(() => [
     { key: 'polaris.serverAddress', value: formatPolarisSDKAddresses(accessPoint.value?.clientHosts).join(',') },
     { key: 'polaris.openAPI', value: getPolarisOpenAPIURL(accessPoint.value?.clientHosts) },
@@ -153,15 +156,22 @@
   watch(accessPoint, emitFormData);
 
   watch(
-    envID,
-    async id => {
+    [envID, isSpaceMode],
+    async ([id, spaceMode]) => {
       if (!id) return;
+      // 未开启空间自建接入点时全部走平台默认接入点，不需要探测绑定情况，也不展示相关提示
+      if (!spaceMode) {
+        accessPointID.value = '';
+        loadFailed.value = false;
+        loading.value = false;
+        return;
+      }
       loading.value = true;
       try {
-        const operator = await PolarisAccessPointService.getEnvOperator({
-          envID: id,
-          workspaceID: spaceStore.currentSpace,
-        }, { interceptorErr: false });
+        const operator = await PolarisAccessPointService.getEnvOperator(
+          { envID: id, workspaceID: spaceStore.currentSpace },
+          { interceptorErr: false },
+        );
         accessPointID.value = getEnvAccessPointID({ polarisAccessPointID: operator.expectedAccessPointID });
         loadFailed.value = operator.loadFailed;
       } catch {

@@ -200,8 +200,8 @@
   import { useRouter } from 'vue-router';
   import { ClusterAddonInfoOutput, ListClusterAddonsOutput } from '~/@types/v1/cluster-addon';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
-  import { POLARIS_ADDON_NAME } from '~/common/polaris-operator';
   import { ClusterAddonService, PortPoolService } from '~/api/modules/v1';
+  import { POLARIS_ADDON_NAME } from '~/common/polaris-operator';
   import { isAppModelAppType } from '~/composables/app-type';
   import usePolarisAccessPoints from '~/composables/use-polaris-access-points';
   import { useSpaceStore } from '~/stores/space';
@@ -234,7 +234,7 @@
   const router = useRouter();
   const injectedEnvName = inject<Ref<string>>('envName', ref(''));
   const spaceStore = useSpaceStore();
-  const { getAccessPointName } = usePolarisAccessPoints(() => spaceStore.currentSpace);
+  const { getAccessPointName, isSpaceMode } = usePolarisAccessPoints(() => spaceStore.currentSpace);
   const { t } = useI18n();
 
   const POLARIS_OPERATOR = POLARIS_ADDON_NAME;
@@ -428,6 +428,11 @@
   }
 
   async function fetchPolarisOperatorStatus() {
+    // 未开启空间自建接入点时只有平台默认接入点，不存在绑定关系可核对，也不请求接入点接口
+    if (!isSpaceMode.value) {
+      polarisOperatorMismatch.value = '';
+      return;
+    }
     try {
       const status = await PolarisAccessPointService.getEnvOperator(
         { envID: props.envId, workspaceID: spaceStore.currentSpace },
@@ -629,6 +634,13 @@
     },
     { immediate: true },
   );
+
+  // 特性开关由接口异步下发，开关就绪后补一次核对，避免偏差提示一直不出现
+  watch(isSpaceMode, enabled => {
+    if (!enabled) return;
+    const polarisOperator = addonList.value.find(item => item.name === POLARIS_OPERATOR);
+    if (polarisOperator?.installInfo?.status === 'deployed') fetchPolarisOperatorStatus();
+  });
 </script>
 
 <style lang="postcss" scoped>
