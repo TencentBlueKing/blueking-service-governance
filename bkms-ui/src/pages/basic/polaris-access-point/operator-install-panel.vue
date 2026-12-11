@@ -51,7 +51,7 @@
           <span class="break-all bkms-text-title">{{ item.value }}</span>
         </div>
         <div class="mt-[4px] bkms-text-secondary">
-          {{ $t('按本接入点自动生成，接入点地址变化后需要更新') }}
+          {{ $t('按本接入点自动生成，接入点地址或 Token 变化后需要更新') }}
         </div>
       </div>
 
@@ -323,6 +323,7 @@
   const params = computed(() => [
     { key: t('客户端访问地址'), value: formatPolarisSDKAddresses(props.accessPoint?.clientHosts).join(',') },
     { key: t('OpenAPI 地址'), value: getPolarisOpenAPIURL(props.accessPoint?.clientHosts) || '--' },
+    { key: t('Token'), value: '******' },
   ]);
 
   const rows = computed(() =>
