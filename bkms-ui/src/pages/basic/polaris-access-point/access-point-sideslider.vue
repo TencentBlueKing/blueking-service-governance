@@ -51,7 +51,7 @@
           theme="info"
         >
           <template #title>
-            {{ $t('接入前需要在腾讯云准备好北极星实例的访问地址、放通网络，并为 bkms 创建 Token。') }}
+            {{ $t('接入前需要在腾讯云准备好北极星实例的访问地址、放通网络，并创建 Token。') }}
             <!-- <a
               class="ml-[4px] inline-flex items-center bkms-text-brand"
               :href="accessDocURL"
