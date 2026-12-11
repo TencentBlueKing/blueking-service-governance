@@ -56,5 +56,7 @@ func (r Rule) applyTo(target *appspec.AppSpec) {
 		target.Resources = r.Spec.Resources
 	case appspec.AppSpecSectionDevMode:
 		target.DevMode = r.Spec.DevMode
+	case appspec.AppSpecSectionTkeRouteEni:
+		target.TkeRouteEni = r.Spec.TkeRouteEni
 	}
 }

@@ -79,6 +79,7 @@ var _ = Describe("Application default resolution", func() {
 		})
 		Expect(ruleStore.Create(ctx, resourcesRule(workspace.ID, "production"))).To(Succeed())
 		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "production", true))).To(Succeed())
+		Expect(ruleStore.Create(ctx, tkeRouteEniRule(workspace.ID, true, "production"))).To(Succeed())
 
 		resolved, err := appdefaults.Resolve(ctx, db, workspace.ID, "app-combined-defaults", trpcProps())
 		Expect(err).NotTo(HaveOccurred())
@@ -88,6 +89,7 @@ var _ = Describe("Application default resolution", func() {
 		Expect(spec.EnvName).To(Equal(production.Name))
 		Expect(*spec.Resources.Replicas).To(Equal(int32(2)))
 		Expect(*spec.DevMode.Enabled).To(BeTrue())
+		Expect(*spec.TkeRouteEni.Enabled).To(BeTrue())
 	})
 
 	It("applies rules to every environment with the matching type", func() {
@@ -170,6 +172,24 @@ var _ = Describe("Application default resolution", func() {
 		Expect(*specs[staging.Name].Resources.Replicas).To(Equal(int32(2)))
 	})
 
+	It("keeps tkeRouteEni when resolving for stacks without devMode capability", func() {
+		development := dbfactory.EnvWithOpts(ctx, envService, &dbfactory.EnvOpts{
+			WorkspaceID: workspace.ID,
+			Type:        "development",
+		})
+		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "development", true))).To(Succeed())
+		Expect(ruleStore.Create(ctx, tkeRouteEniRule(workspace.ID, true, "development"))).To(Succeed())
+
+		resolved, err := appdefaults.Resolve(ctx, db, workspace.ID, "app-blank-vpc", devmode.Props{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resolved.Environments).To(HaveLen(1))
+		spec := resolved.Environments[0]
+		Expect(spec.EnvName).To(Equal(development.Name))
+		Expect(spec.DevMode).To(BeNil())
+		Expect(spec.TkeRouteEni).NotTo(BeNil())
+		Expect(*spec.TkeRouteEni.Enabled).To(BeTrue())
+	})
+
 	It("ResolveForEnv applies resources rules for the environment type", func() {
 		Expect(ruleStore.Create(ctx, resourcesRule(workspace.ID, "production"))).To(Succeed())
 		app := resolveForEnvApp("app-resolve-one", bkmsapp.AppTypeTRPC)
@@ -238,6 +258,7 @@ var _ = Describe("Application default resolution", func() {
 	It("ResolveForEnv combines independent section rules for the environment type", func() {
 		Expect(ruleStore.Create(ctx, resourcesRule(workspace.ID, "staging"))).To(Succeed())
 		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "staging", true))).To(Succeed())
+		Expect(ruleStore.Create(ctx, tkeRouteEniRule(workspace.ID, true, "staging"))).To(Succeed())
 		app := resolveForEnvApp("app-resolve-combined", bkmsapp.AppTypeTAF)
 		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-6", "staging")
 
@@ -248,6 +269,21 @@ var _ = Describe("Application default resolution", func() {
 		Expect(*spec.DevMode.Enabled).To(BeTrue())
 		Expect(*spec.DevMode.WorkPath).To(Equal(devmode.TafWorkPath))
 		Expect(*spec.DevMode.MountPath).To(Equal(devmode.TafMountPath))
+		Expect(*spec.TkeRouteEni.Enabled).To(BeTrue())
+	})
+
+	It("ResolveForEnv keeps tkeRouteEni for stacks without devMode capability", func() {
+		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "development", true))).To(Succeed())
+		Expect(ruleStore.Create(ctx, tkeRouteEniRule(workspace.ID, false, "development"))).To(Succeed())
+		app := resolveForEnvApp("app-resolve-blank-vpc", "")
+		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-7", "development")
+
+		spec, err := appdefaults.ResolveForEnv(ctx, db, app, env)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(spec).NotTo(BeNil())
+		Expect(spec.DevMode).To(BeNil())
+		Expect(spec.TkeRouteEni).NotTo(BeNil())
+		Expect(*spec.TkeRouteEni.Enabled).To(BeFalse())
 	})
 })
 
@@ -282,6 +318,17 @@ func devModeRule(workspaceID, envType string, enabled bool) *appdefaults.Rule {
 		EnvTypes:    []string{envType},
 		Spec: &appspec.AppSpec{
 			DevMode: &appspec.DevModeSpec{Enabled: lo.ToPtr(enabled)},
+		},
+	}
+}
+
+func tkeRouteEniRule(workspaceID string, enabled bool, envTypes ...string) *appdefaults.Rule {
+	return &appdefaults.Rule{
+		WorkspaceID: workspaceID,
+		ConfigType:  appspec.AppSpecSectionTkeRouteEni,
+		EnvTypes:    envTypes,
+		Spec: &appspec.AppSpec{
+			TkeRouteEni: &appspec.TkeRouteEniSpec{Enabled: lo.ToPtr(enabled)},
 		},
 	}
 }

@@ -33,7 +33,27 @@ var _ = Describe("Application default rule model", func() {
 			appspec.AppSpecSectionDevMode,
 			&appspec.AppSpec{DevMode: &appspec.DevModeSpec{Enabled: lo.ToPtr(false)}},
 		),
+		Entry(
+			"tke route eni with an explicit true value",
+			appspec.AppSpecSectionTkeRouteEni,
+			&appspec.AppSpec{TkeRouteEni: &appspec.TkeRouteEniSpec{Enabled: lo.ToPtr(true)}},
+		),
+		Entry(
+			"tke route eni with an explicit false value",
+			appspec.AppSpecSectionTkeRouteEni,
+			&appspec.AppSpec{TkeRouteEni: &appspec.TkeRouteEniSpec{Enabled: lo.ToPtr(false)}},
+		),
 	)
+
+	It("accepts tke-route-eni rules targeting all environment types including production", func() {
+		rule := &appdefaults.Rule{
+			WorkspaceID: "workspace-all-env-types-tke-route-eni",
+			ConfigType:  appspec.AppSpecSectionTkeRouteEni,
+			EnvTypes:    []string{"development", "test", "staging", "production"},
+			Spec:        &appspec.AppSpec{TkeRouteEni: &appspec.TkeRouteEniSpec{Enabled: lo.ToPtr(true)}},
+		}
+		Expect(appdefaults.ValidateRule(rule)).To(Succeed())
+	})
 
 	It("rejects dev-mode rules targeting production environments", func() {
 		rule := &appdefaults.Rule{
@@ -97,6 +117,19 @@ var _ = Describe("Application default rule model", func() {
 			ConfigType:  appspec.AppSpecSectionDevMode,
 			EnvTypes:    []string{"production"},
 			Spec:        &appspec.AppSpec{DevMode: &appspec.DevModeSpec{}},
+		}
+		Expect(errors.Is(
+			appdefaults.ValidateRule(rule),
+			appdefaults.ErrInvalidRule,
+		)).To(BeTrue())
+	})
+
+	It("requires an explicit tke-route-eni value", func() {
+		rule := &appdefaults.Rule{
+			WorkspaceID: "workspace-incomplete-tke-route-eni",
+			ConfigType:  appspec.AppSpecSectionTkeRouteEni,
+			EnvTypes:    []string{"production"},
+			Spec:        &appspec.AppSpec{TkeRouteEni: &appspec.TkeRouteEniSpec{}},
 		}
 		Expect(errors.Is(
 			appdefaults.ValidateRule(rule),

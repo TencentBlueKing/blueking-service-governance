@@ -1,0 +1,36 @@
+meta {
+  name: reject-duplicate-tke-route-eni-rule
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{serviceURL}}/workspaces/{{appDefaultsWorkspaceID}}/app-spec/tke-route-eni
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "envTypes": ["production", "test"],
+    "spec": {
+      "enabled": false
+    }
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body: isJson
+}
+
+tests {
+  test("should reject a second tke-route-eni rule whose envTypes overlap an existing rule", () => {
+    expect(res.status).to.equal(400);
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

@@ -11,7 +11,11 @@ import (
 // ValidateRule requires at least one valid environment type and exactly one
 // complete, supported AppSpec section.
 func ValidateRule(rule *Rule) error {
-	if rule.ConfigType != appspec.AppSpecSectionResources && rule.ConfigType != appspec.AppSpecSectionDevMode {
+	switch rule.ConfigType {
+	case appspec.AppSpecSectionResources,
+		appspec.AppSpecSectionDevMode,
+		appspec.AppSpecSectionTkeRouteEni:
+	default:
 		return errors.Wrapf(ErrInvalidRule, "unsupported config type %q", rule.ConfigType)
 	}
 	rule.EnvTypes = lo.Uniq(rule.EnvTypes)
@@ -65,6 +69,10 @@ func validateSpecCompleteness(configType ConfigType, spec *appspec.AppSpec) erro
 	case appspec.AppSpecSectionDevMode:
 		if spec.DevMode.Enabled == nil {
 			return errors.Wrapf(ErrInvalidRule, "devMode rule must contain enabled")
+		}
+	case appspec.AppSpecSectionTkeRouteEni:
+		if spec.TkeRouteEni.Enabled == nil {
+			return errors.Wrapf(ErrInvalidRule, "tkeRouteEni rule must contain enabled")
 		}
 	}
 	return nil
