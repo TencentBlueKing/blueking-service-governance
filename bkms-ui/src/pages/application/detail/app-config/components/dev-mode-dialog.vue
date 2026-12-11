@@ -96,9 +96,10 @@
 
   import { Alert, Button, Dialog } from 'bkui-vue';
   import { Share } from 'bkui-vue/lib/icon';
-  import { useRouter } from 'vue-router';
+  import { useRoute, useRouter } from 'vue-router';
   import { useAppDetail } from '~/stores/app-detail';
   import { useDeployEnvStore } from '~/stores/deploy-env';
+  import { useSpaceStore } from '~/stores/space';
 
   interface Emits {
     (e: 'update:modelValue', value: boolean): void;
@@ -114,28 +115,36 @@
 
   const props = defineProps<Props>();
   const emit = defineEmits<Emits>();
+  const route = useRoute();
   const router = useRouter();
   const appDetailStore = useAppDetail();
   const deployEnvStore = useDeployEnvStore();
+  const spaceStore = useSpaceStore();
 
   const isShow = computed({
     get: () => props.modelValue,
     set: value => emit('update:modelValue', value),
   });
 
-  // 跳转到部署管理
+  // 跳转到部署管理。不指定 Tab，由部署页按已有选择进入；只保留当前应用和环境。
   function goToDeployment() {
+    const spaceParam = route.params.space;
+    const space = (Array.isArray(spaceParam) ? spaceParam[0] : spaceParam) || spaceStore.currentSpace;
     if (props.envName) {
       deployEnvStore.updateCurrentEnv(props.envName);
+      const scopeKey = space && appDetailStore.app ? `${space}:${appDetailStore.app}` : '';
+      deployEnvStore.updateAppEnvSelection(scopeKey, { mode: 'single', selectedEnvs: [props.envName] });
     }
 
     router.push({
       name: 'detail',
       params: {
-        name: appDetailStore.appID,
+        space,
+        name: appDetailStore.app,
         menuName: 'deployment',
         type: appDetailStore.appType,
       },
+      ...(props.envName ? { query: { envName: props.envName } } : {}),
     });
   }
 

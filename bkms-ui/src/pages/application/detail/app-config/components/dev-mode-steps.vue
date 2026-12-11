@@ -108,9 +108,10 @@
   import { Button } from 'bkui-vue';
   import { AngleRight, Copy, Share } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
-  import { useRouter } from 'vue-router';
+  import { useRoute, useRouter } from 'vue-router';
   import { copyText } from '~/common/util';
   import { useAppDetail } from '~/stores/app-detail';
+  import { useDeployEnvStore } from '~/stores/deploy-env';
   import { useSpaceStore } from '~/stores/space';
 
   // Token 由用户在独立页面手动获取，当前组件不请求、不缓存 Token。
@@ -126,8 +127,10 @@
   const props = defineProps<Props>();
 
   const { t } = useI18n();
+  const route = useRoute();
   const router = useRouter();
   const appDetailStore = useAppDetail();
+  const deployEnvStore = useDeployEnvStore();
   const spaceStore = useSpaceStore();
 
   // 优先使用当前页面上下文；上下文尚未就绪时保留可识别的参数占位符。
@@ -166,11 +169,20 @@
   }
 
   function goToDeployment() {
-    // 进入部署管理的实例页，并定位到当前开发环境。
+    // 路由 :name 是应用名。写成 appID 会让侧栏展示带后缀的 ID，并匹配不到应用，环境列表随之清空。
+    const spaceParam = route.params.space;
+    const space = (Array.isArray(spaceParam) ? spaceParam[0] : spaceParam) || spaceStore.currentSpace;
+    if (props.envName) {
+      deployEnvStore.updateCurrentEnv(props.envName);
+      // 部署页按 `${space}:${appName}` 恢复环境；指定环境时写成单环境，避免先读到历史 multi 缓存。
+      const scopeKey = space && appDetailStore.app ? `${space}:${appDetailStore.app}` : '';
+      deployEnvStore.updateAppEnvSelection(scopeKey, { mode: 'single', selectedEnvs: [props.envName] });
+    }
     router.push({
       name: 'detail',
       params: {
-        name: appDetailStore.appID,
+        space,
+        name: appDetailStore.app,
         menuName: 'deployment',
         type: appDetailStore.appType,
       },
