@@ -56,13 +56,8 @@ func initHandler(ctx context.Context, args InitializationArgs) error {
 	if err != nil {
 		return errors.Wrapf(err, "get workspace %s", args.WorkspaceID)
 	}
-	client, err := bkmonitor.NewMonitorClient(ws.Creator)
-	if err != nil {
-		return errors.Wrapf(err, "create bkmonitor client")
-	}
-
 	// 检查 BKM 项目是否就绪
-	bkmProject, err := client.GetMetadataSpaceDetail(ctx, ws.BkSystems.BkBCSProjectCode)
+	bkmProject, err := GetBKMSpace(ctx, ws)
 	if err != nil {
 		// 超时则停止重试。StopRetry 不触发 exhausted 回调, 故此处自行上报终态
 		if time.Since(ws.CreatedAt) > maxWaitDuration {
@@ -77,7 +72,14 @@ func initHandler(ctx context.Context, args InitializationArgs) error {
 	}
 
 	// BKM 项目就绪，执行激活工作空间
-	if err = activateWorkspace(ctx, workspaceStore, ws, bkmProject); err != nil {
+	// APM 创建成功后，异步将 workspace 下 admin/sre 人员同步到新告警组
+	// 告警组同步自带最长 10s 的 NotFound 退避重试，同步执行会让本任务按环境数
+	// 累计占住 worker 并发槽位，批量建空间时足以把部署状态轮询等短任务饿死
+	userGroupService := bkmmodel.NewUserGroupService(database.DB())
+	syncMembers := func(envName string) {
+		go userGroupService.SyncMembersForEnvWithRetry(context.WithoutCancel(ctx), ws, envName, ws.Creator)
+	}
+	if err = ActivateWorkspace(ctx, workspaceStore, ws, bkmProject, syncMembers); err != nil {
 		return errors.Wrap(taskq.ErrFixedRetry, err.Error())
 	}
 
@@ -85,12 +87,29 @@ func initHandler(ctx context.Context, args InitializationArgs) error {
 	return nil
 }
 
-// activateWorkspace 激活工作空间（iam 授权、ws 改为就绪、创建并绑定 APM）
-func activateWorkspace(
+// GetBKMSpace 按容器项目 Code 查询工作空间对应的蓝鲸监控空间，监控空间尚未创建时返回错误
+func GetBKMSpace(ctx context.Context, ws *workspace.Workspace) (*bkmonitor.Space, error) {
+	client, err := bkmonitor.NewMonitorClient(ws.Creator)
+	if err != nil {
+		return nil, errors.Wrap(err, "create bkmonitor client")
+	}
+	space, err := client.GetMetadataSpaceDetail(ctx, ws.BkSystems.BkBCSProjectCode)
+	if err != nil {
+		return nil, errors.Wrapf(err, "get bkmonitor space of bcs project %s", ws.BkSystems.BkBCSProjectCode)
+	}
+	return space, nil
+}
+
+// ActivateWorkspace 用已就绪的监控空间激活工作空间：给空间角色授予监控/日志权限，回写监控空间 ID 并将空间改为就绪，
+// 再为空间下的所有环境创建并绑定 APM。各步骤可重复执行。
+//
+// 每个环境的 APM 绑定成功后调用 syncMembers，由调用方决定如何把空间成员同步到该环境的告警组
+func ActivateWorkspace(
 	ctx context.Context,
 	workspaceStore *workspace.WorkspaceStore,
 	ws *workspace.Workspace,
 	bkmProject *bkmonitor.Space,
+	syncMembers func(envName string),
 ) error {
 	permMgr := perm.NewManager()
 
@@ -124,7 +143,6 @@ func activateWorkspace(
 
 	// 确保空间下的所有环境都有对应 ApmApp, 并添加 APM 相关环境变量
 	db := database.DB()
-	userGroupService := bkmmodel.NewUserGroupService(db)
 	apmService := bkmmodel.NewApmService(db)
 
 	envs, err := store.Of(db, envmodel.EnvMeta).List(ctx, envmodel.StdEnvsIn(ws.ID), envmodel.NewestFirst())
@@ -149,12 +167,7 @@ func activateWorkspace(
 		// 监控侧 APM 创建是一个很消耗资源的操作，等待 500ms，避免频繁调用
 		time.Sleep(500 * time.Millisecond)
 
-		// APM 创建成功后，异步将 workspace 下 admin/sre 人员同步到新告警组
-		// 告警组同步自带最长 10s 的 NotFound 退避重试，同步执行会让本任务按环境数
-		// 累计占住 worker 并发槽位，批量建空间时足以把部署状态轮询等短任务饿死
-		go userGroupService.SyncMembersForEnvWithRetry(
-			context.WithoutCancel(ctx), ws, env.Name, ws.Creator,
-		)
+		syncMembers(env.Name)
 	}
 	return nil
 }

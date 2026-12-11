@@ -1,0 +1,22 @@
+[
+  {
+    "update": "workspaces",
+    "updates": [
+      {
+        "q": {
+          "bkSystems.isBoundExistedBCSProject": { "$exists": false }
+        },
+        "u": [
+          {
+            "$set": {
+              "bkSystems.isBoundExistedBCSProject": {
+                "$ifNull": ["$bkSystems.isBoundExistedBKCIProject", false]
+              }
+            }
+          }
+        ],
+        "multi": true
+      }
+    ]
+  }
+]
