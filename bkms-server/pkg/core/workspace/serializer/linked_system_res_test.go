@@ -19,9 +19,12 @@
 package serializer_test
 
 import (
+	"encoding/json"
+
 	"github.com/gin-gonic/gin/binding"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/statechange"
@@ -52,4 +55,27 @@ var _ = Describe("Linked resource serializer", func() {
 		Entry("with bkmonitor", []statechange.BkSystem{"bkmonitor"}, true),
 		Entry("with unknown system", []statechange.BkSystem{"bcs"}, false),
 	)
+
+	It("outputs blocked as null for operable resources and as an object otherwise", func() {
+		output := serializer.NewLinkedSystemResOutputObjs([]statechange.LinkedSystemRes{
+			{System: statechange.BkSystemBKCI, ID: "game-ops", Blocked: &statechange.LinkedSystemResBlock{
+				Reason: statechange.LinkedSystemResInUse,
+				UsedBy: []statechange.WorkspaceRef{{ID: "mobile-ops", DisplayName: "移动端运营"}},
+			}},
+			{System: statechange.BkSystemBKMonitor, ID: "-100001"},
+			{System: statechange.BkSystemBCS, ID: "game-ops", Blocked: &statechange.LinkedSystemResBlock{
+				Reason: statechange.LinkedSystemResUnsupported,
+			}},
+		})
+
+		raw, err := json.Marshal(lo.Map(output, func(o serializer.LinkedSystemResOutputObj, _ int) any {
+			return o.Blocked
+		}))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(raw).To(MatchJSON(`[
+			{"reason": "inUse", "usedByWorkspaces": [{"id": "mobile-ops", "displayName": "移动端运营"}]},
+			null,
+			{"reason": "unsupported", "usedByWorkspaces": []}
+		]`))
+	})
 })

@@ -33159,12 +33159,32 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.LinkedSystemResBlockOutputObj": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "description": "原因分类，可选值：unsupported（平台不支持）、inUse（还被其他未停用的空间使用）",
+                    "type": "string"
+                },
+                "usedByWorkspaces": {
+                    "description": "还在使用该资源的其他未停用空间，仅 reason 为 inUse 时非空",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.WorkspaceRefOutputObj"
+                    }
+                }
+            }
+        },
         "serializer.LinkedSystemResOutputObj": {
             "type": "object",
             "properties": {
-                "blockedReason": {
-                    "description": "不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、inUse（还被其他未停用的空间使用）",
-                    "type": "string"
+                "blocked": {
+                    "description": "不能启停的原因，为 null 表示可以启停",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.LinkedSystemResBlockOutputObj"
+                        }
+                    ]
                 },
                 "id": {
                     "description": "资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID",
@@ -33185,13 +33205,6 @@ const docTemplate = `{
                 "system": {
                     "description": "所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）",
                     "type": "string"
-                },
-                "usedByWorkspaces": {
-                    "description": "还在使用该资源的其他未停用空间，仅 blockedReason 为 inUse 时非空",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/serializer.WorkspaceRefOutputObj"
-                    }
                 }
             }
         },

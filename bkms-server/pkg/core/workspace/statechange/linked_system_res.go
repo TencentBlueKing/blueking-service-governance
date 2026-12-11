@@ -117,12 +117,18 @@ type LinkedSystemRes struct {
 	Origin LinkedSystemResOrigin
 	// State 平台侧启停状态
 	State LinkedSystemResState
-	// BlockedReason 不能启停的原因，为空表示可以启停
-	BlockedReason LinkedSystemResBlockedReason
-	// UsedBy 还在使用该资源的其他未停用空间，仅 BlockedReason 为 LinkedSystemResInUse 时有值
-	UsedBy []WorkspaceRef
+	// Blocked 不能启停的原因，为 nil 表示可以启停
+	Blocked *LinkedSystemResBlock
 
 	platform platformResource
+}
+
+// LinkedSystemResBlock 关联资源不能由 BKMS 启停的原因
+type LinkedSystemResBlock struct {
+	// Reason 原因分类
+	Reason LinkedSystemResBlockedReason
+	// UsedBy 还在使用该资源的其他未停用空间，仅 Reason 为 LinkedSystemResInUse 时有值
+	UsedBy []WorkspaceRef
 }
 
 // WorkspaceRef 工作空间的 ID 与展示名称
@@ -188,12 +194,12 @@ type platformFailure struct {
 
 // Operable 资源是否可以由 BKMS 启停
 func (r LinkedSystemRes) Operable() bool {
-	return r.BlockedReason == ""
+	return r.Blocked == nil
 }
 
-// platformSupported 平台是否支持 BKMS 启停该资源，不考虑资源是否还被其他空间使用
-func (r LinkedSystemRes) platformSupported() bool {
-	return r.BlockedReason != LinkedSystemResUnsupported
+// blockedBy 资源是否因 reason 不能启停
+func (r LinkedSystemRes) blockedBy(reason LinkedSystemResBlockedReason) bool {
+	return r.Blocked != nil && r.Blocked.Reason == reason
 }
 
 // refresh 以 ctx 中的当前用户身份从平台查询资源名称与启停状态
@@ -270,10 +276,12 @@ func markLinkedSystemResInUse(
 		if len(users) == 0 {
 			continue
 		}
-		r.BlockedReason = LinkedSystemResInUse
-		r.UsedBy = lo.Map(users, func(w workspace.Workspace, _ int) WorkspaceRef {
-			return WorkspaceRef{ID: w.ID, DisplayName: w.DisplayName}
-		})
+		r.Blocked = &LinkedSystemResBlock{
+			Reason: LinkedSystemResInUse,
+			UsedBy: lo.Map(users, func(w workspace.Workspace, _ int) WorkspaceRef {
+				return WorkspaceRef{ID: w.ID, DisplayName: w.DisplayName}
+			}),
+		}
 	}
 	return nil
 }
@@ -286,15 +294,18 @@ func linkedSystemResOf(ws *workspace.Workspace) []LinkedSystemRes {
 		if !ok {
 			continue
 		}
-		resources = append(resources, LinkedSystemRes{
-			System:        p.system(),
-			ID:            p.id(),
-			Name:          p.id(),
-			Origin:        linkedSystemResOriginOf(ws.BkSystems, p.system()),
-			State:         LinkedSystemResUnknown,
-			BlockedReason: p.blockedReason(),
-			platform:      p,
-		})
+		r := LinkedSystemRes{
+			System:   p.system(),
+			ID:       p.id(),
+			Name:     p.id(),
+			Origin:   linkedSystemResOriginOf(ws.BkSystems, p.system()),
+			State:    LinkedSystemResUnknown,
+			platform: p,
+		}
+		if reason := p.blockedReason(); reason != "" {
+			r.Blocked = &LinkedSystemResBlock{Reason: reason}
+		}
+		resources = append(resources, r)
 	}
 	return resources
 }

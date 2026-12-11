@@ -22,8 +22,9 @@ tests {
     const bcs = resources.find((p) => p.system === "bcs");
     expect(bkci.state).to.equal("Ready");
     expect(bkci.origin).to.equal("created");
-    expect(bkci.blockedReason).to.equal("");
-    expect(bcs.blockedReason).to.equal("unsupported");
+    expect(bkci.blocked).to.equal(null);
+    expect(bcs.blocked.reason).to.equal("unsupported");
+    expect(bcs.blocked.usedByWorkspaces).to.eql([]);
   });
 }
 

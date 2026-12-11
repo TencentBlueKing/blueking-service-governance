@@ -45,24 +45,27 @@ import (
 
 // linkedSystemResView 关联资源的导出字段，用于断言
 type linkedSystemResView struct {
-	System        BkSystem
-	ID            string
-	Name          string
-	Origin        LinkedSystemResOrigin
-	State         LinkedSystemResState
-	BlockedReason LinkedSystemResBlockedReason
+	System  BkSystem
+	ID      string
+	Name    string
+	Origin  LinkedSystemResOrigin
+	State   LinkedSystemResState
+	Blocked *LinkedSystemResBlock
 }
 
 func toLinkedSystemResView(r LinkedSystemRes, _ int) linkedSystemResView {
 	return linkedSystemResView{
-		System:        r.System,
-		ID:            r.ID,
-		Name:          r.Name,
-		Origin:        r.Origin,
-		State:         r.State,
-		BlockedReason: r.BlockedReason,
+		System:  r.System,
+		ID:      r.ID,
+		Name:    r.Name,
+		Origin:  r.Origin,
+		State:   r.State,
+		Blocked: r.Blocked,
 	}
 }
+
+// unsupportedBlock 平台不支持启停时的 Blocked
+var unsupportedBlock = &LinkedSystemResBlock{Reason: LinkedSystemResUnsupported}
 
 var _ = Describe("Linked resources", func() {
 	var (
@@ -131,7 +134,7 @@ var _ = Describe("Linked resources", func() {
 				},
 				{
 					System: BkSystemBCS, ID: code, Name: fmt.Sprintf("Stub 项目 (%s)", code),
-					Origin: LinkedSystemResCreated, State: LinkedSystemResReady, BlockedReason: LinkedSystemResUnsupported,
+					Origin: LinkedSystemResCreated, State: LinkedSystemResReady, Blocked: unsupportedBlock,
 				},
 			}))
 		})
@@ -145,7 +148,7 @@ var _ = Describe("Linked resources", func() {
 
 			Expect(lo.Map(resources, func(r LinkedSystemRes, _ int) LinkedSystemResOrigin { return r.Origin })).
 				To(HaveEach(LinkedSystemResBound))
-			Expect(resourceOf(BkSystemBKMonitor).BlockedReason).To(Equal(LinkedSystemResUnsupported))
+			Expect(resourceOf(BkSystemBKMonitor).Blocked).To(Equal(unsupportedBlock))
 		})
 
 		It("takes the origin of bkmonitor from bcs when only the bcs project is bound", func() {
@@ -179,13 +182,13 @@ var _ = Describe("Linked resources", func() {
 
 			r := resourceOf(BkSystemBKCI)
 
-			Expect(r.BlockedReason).To(Equal(LinkedSystemResInUse))
 			Expect(r.Operable()).To(BeFalse())
-			Expect(r.UsedBy).To(ConsistOf(
+			Expect(r.Blocked.Reason).To(Equal(LinkedSystemResInUse))
+			Expect(r.Blocked.UsedBy).To(ConsistOf(
 				WorkspaceRef{ID: ready.ID, DisplayName: ready.DisplayName},
 				WorkspaceRef{ID: processing.ID, DisplayName: processing.DisplayName},
 			))
-			Expect(resourceOf(BkSystemBKMonitor).BlockedReason).To(BeEmpty())
+			Expect(resourceOf(BkSystemBKMonitor).Blocked).To(BeNil())
 		})
 
 		It("does not mark bkci as in use when only disabled workspaces bind it", func() {
@@ -198,8 +201,7 @@ var _ = Describe("Linked resources", func() {
 
 			r := resourceOf(BkSystemBKCI)
 
-			Expect(r.BlockedReason).To(BeEmpty())
-			Expect(r.UsedBy).To(BeEmpty())
+			Expect(r.Blocked).To(BeNil())
 		})
 
 		It("skips bkmonitor before the workspace is activated", func() {
@@ -219,7 +221,7 @@ var _ = Describe("Linked resources", func() {
 
 				r := resourceOf(BkSystemBKCI)
 
-				Expect(r.BlockedReason).To(BeEmpty())
+				Expect(r.Blocked).To(BeNil())
 				Expect(r.Operable()).To(BeTrue())
 			})
 		})
@@ -257,7 +259,7 @@ var _ = Describe("Linked resources", func() {
 					},
 					{
 						System: BkSystemBCS, ID: code, Name: code,
-						Origin: LinkedSystemResCreated, State: LinkedSystemResUnknown, BlockedReason: LinkedSystemResUnsupported,
+						Origin: LinkedSystemResCreated, State: LinkedSystemResUnknown, Blocked: unsupportedBlock,
 					},
 				}))
 			})

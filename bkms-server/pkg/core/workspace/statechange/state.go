@@ -171,13 +171,13 @@ func (s *WorkspaceStateChanger) selectToDisable(
 		if !ok {
 			return nil, errors.Wrapf(ErrLinkedSystemResNotOperable, "workspace %s has no %s resource", ws.ID, sys)
 		}
-		if r.BlockedReason == LinkedSystemResInUse {
+		if r.blockedBy(LinkedSystemResInUse) {
 			return nil, errors.Wrapf(ErrLinkedSystemResInUse, "%s resource %s of workspace %s is used by %v",
-				sys, r.ID, ws.ID, lo.Map(r.UsedBy, func(w WorkspaceRef, _ int) string { return w.ID }))
+				sys, r.ID, ws.ID, lo.Map(r.Blocked.UsedBy, func(w WorkspaceRef, _ int) string { return w.ID }))
 		}
 		if !r.Operable() {
 			return nil, errors.Wrapf(ErrLinkedSystemResNotOperable, "%s resource %s of workspace %s: %s",
-				sys, r.ID, ws.ID, r.BlockedReason)
+				sys, r.ID, ws.ID, r.Blocked.Reason)
 		}
 	}
 	return lo.Filter(resources, func(r LinkedSystemRes, _ int) bool { return lo.Contains(systems, r.System) }), nil
@@ -222,7 +222,7 @@ func (s *WorkspaceStateChanger) updateState(
 // 还被其他空间使用的资源同样需要启用
 func selectLinkedSystemResToEnable(resources []LinkedSystemRes) []LinkedSystemRes {
 	return lo.Filter(resources, func(r LinkedSystemRes, _ int) bool {
-		return r.platformSupported() && r.State != LinkedSystemResReady
+		return !r.blockedBy(LinkedSystemResUnsupported) && r.State != LinkedSystemResReady
 	})
 }
 
