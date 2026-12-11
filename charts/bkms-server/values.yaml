@@ -287,19 +287,27 @@ svcConf:
         isPublic: false
         description: "蓝鲸服务治理 helm charts 仓库"
         endpointTmpl: "http://helm.bkrepo.example.com/api/%s/%s/charts"
-  # 蓝鲸监控 APM 配置，供 Gin/HTTP APM 上报以及绑定 APM 时向业务应用下发环境变量使用
+  # 蓝鲸监控配置：bkms-server 自身上报与下发给业务应用的采集地址相互独立
   bkMonitor:
-    # bk-monitor 统一网关地址
+    # bk-monitor 统一网关地址，仅供 bk-monitor API client 使用
     gatewayEndpoint: ""
-    # bkms-server 自身上报 trace 使用的 APM Endpoint：值带 http/https scheme 时按 HTTP OTLP 处理，
+    # 是否启用 bkms-server 自身 APM 上报（Trace/Log），默认 false 表示关闭
+    enableAPM: false
+    # ---- bkms-server 自身上报 ----
+    # 自身 trace 上报的 APM Endpoint：值带 http/https scheme 时按 HTTP OTLP 处理，
     # 否则按 gRPC OTLP 处理
     apmEndpoint: 127.0.0.1:11800
-    # apmHttpEndpoint 仅通过环境变量下发给业务应用（BKMS_BKAPM_HTTP_API），bkms-server 自身不消费
+    # 自身 trace 上报的 APM HTTP Endpoint，优先于 apmEndpoint
     apmHttpEndpoint: ""
-    # 蓝鲸监控 APM 采集 Token
+    # 自身 APM 上报 Token
     apmToken: masked
-    # apmServiceName 为空时默认使用 bkms.${cobra 子命令名}，如 bkms.webserver、bkms.worker
+    # 自身 APM 服务名称，为空时默认使用 bkms.${cobra 子命令名}，如 bkms.webserver、bkms.worker
     apmServiceName: ""
+    # ---- 绑定 APM 时下发给业务应用 ----
+    # 下发给业务应用的 APM gRPC 采集地址（BKMS_BKAPM_API），需为业务应用所在集群可访问的地址
+    appApmEndpoint: 127.0.0.1:11800
+    # 下发给业务应用的 APM HTTP 采集地址（BKMS_BKAPM_HTTP_API），需为业务应用所在集群可访问的地址
+    appApmHttpEndpoint: ""
   # BSCP 服务配置，用于应用配置管理功能
   bscp:
     # BSCP Feed Server 地址

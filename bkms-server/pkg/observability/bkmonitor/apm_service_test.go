@@ -46,19 +46,19 @@ var _ = Describe("ApmService", func() {
 		db    *mongo.Database
 		apms  *ApmInstConfigStore
 		svc   *ApmService
-		// oldAPMEndpoint/oldAPMHttpEndpoint 保存配置原值，AfterEach 恢复，避免污染其他用例
-		oldAPMEndpoint     string
-		oldAPMHttpEndpoint string
+		// oldAppAPMEndpoint/oldAppAPMHttpEndpoint 保存配置原值，AfterEach 恢复，避免污染其他用例
+		oldAppAPMEndpoint     string
+		oldAppAPMHttpEndpoint string
 	)
 
 	BeforeEach(func() {
 		ctx = testutil.NewDefaultTenantContext()
 
-		// 显式设置 APM 采集地址，避免用例结果依赖本地配置文件中是否配置了该地址
-		oldAPMEndpoint = config.G.BkMonitor.APMEndpoint
-		oldAPMHttpEndpoint = config.G.BkMonitor.APMHttpEndpoint
-		config.G.BkMonitor.APMEndpoint = "apm.example.com:4317"
-		config.G.BkMonitor.APMHttpEndpoint = "http://apm.example.com:4318"
+		// 显式设置下发给业务应用的 APM 采集地址，避免用例结果依赖本地配置文件中是否配置了该地址
+		oldAppAPMEndpoint = config.G.BkMonitor.AppAPMEndpoint
+		oldAppAPMHttpEndpoint = config.G.BkMonitor.AppAPMHttpEndpoint
+		config.G.BkMonitor.AppAPMEndpoint = "apm.example.com:4317"
+		config.G.BkMonitor.AppAPMHttpEndpoint = "http://apm.example.com:4318"
 
 		// 清理测试数据
 		err := testutil.CleanupCollection("bkmonitor_apm_inst_config")
@@ -81,8 +81,8 @@ var _ = Describe("ApmService", func() {
 	})
 
 	AfterEach(func() {
-		config.G.BkMonitor.APMEndpoint = oldAPMEndpoint
-		config.G.BkMonitor.APMHttpEndpoint = oldAPMHttpEndpoint
+		config.G.BkMonitor.AppAPMEndpoint = oldAppAPMEndpoint
+		config.G.BkMonitor.AppAPMHttpEndpoint = oldAppAPMHttpEndpoint
 		diApp.RequireStop()
 	})
 

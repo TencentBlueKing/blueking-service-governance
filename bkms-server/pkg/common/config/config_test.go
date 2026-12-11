@@ -87,10 +87,13 @@ asynq:
 # 蓝鲸监控 apm 配置
 bkMonitor:
   gatewayEndpoint: "https://bk-monitor.example.com"
+  enableAPM: true
   # 蓝鲸监控 APM 上报地址
   apmEndpoint: "bk-example.com:4317"
   # 蓝鲸监控 APM http 上报地址
   apmHttpEndpoint: "http://bk-example.com:4318"
+  appApmEndpoint: "app-apm.example.com:4317"
+  appApmHttpEndpoint: "http://app-apm.example.com:4318"
 taskPoller:
   deployStatus:
     timeout: 1200
@@ -155,6 +158,11 @@ sourceProviders:
 			Expect(cfg.Tenant.EnableMultiTenantMode).To(BeFalse())
 			Expect(cfg.FeatureIntegrations.DisableIndependentBCSProject).To(BeTrue())
 			Expect(cfg.BkMonitor.GatewayEndpoint).To(Equal("https://bk-monitor.example.com"))
+			Expect(cfg.BkMonitor.EnableAPM).To(BeTrue())
+			Expect(cfg.BkMonitor.APMEndpoint).To(Equal("bk-example.com:4317"))
+			Expect(cfg.BkMonitor.APMHttpEndpoint).To(Equal("http://bk-example.com:4318"))
+			Expect(cfg.BkMonitor.AppAPMEndpoint).To(Equal("app-apm.example.com:4317"))
+			Expect(cfg.BkMonitor.AppAPMHttpEndpoint).To(Equal("http://app-apm.example.com:4318"))
 			Expect(config.G.Encrypt.Secret).To(Equal(originalSecret))
 			Expect(cfg.Mongo.Username).To(Equal("testuser"))
 			Expect(cfg.Mongo.Password).To(Equal("testpass"))
@@ -208,10 +216,13 @@ account:
 # 蓝鲸监控 apm 配置
 bkMonitor:
   gatewayEndpoint: "https://bk-monitor.example.com"
+  enableAPM: true
   # 蓝鲸监控 APM 上报地址
   apmEndpoint: "bk-example.com:4317"
   # 蓝鲸监控 APM http 上报地址
   apmHttpEndpoint: "http://bk-example.com:4318"
+  appApmEndpoint: "app-apm.example.com:4317"
+  appApmHttpEndpoint: "http://app-apm.example.com:4318"
 metrics:
   port: 8081
 httpServer:
@@ -255,6 +266,9 @@ sourceProviders:
 			// 未配置的特性开关全部取零值
 			Expect(cfg.FeatureIntegrations).To(Equal(config.FeatureIntegrationsConfig{}))
 			Expect(cfg.BkMonitor.GatewayEndpoint).To(Equal("https://bk-monitor.example.com"))
+			Expect(cfg.BkMonitor.EnableAPM).To(BeTrue())
+			Expect(cfg.BkMonitor.AppAPMEndpoint).To(Equal("app-apm.example.com:4317"))
+			Expect(cfg.BkMonitor.AppAPMHttpEndpoint).To(Equal("http://app-apm.example.com:4318"))
 			Expect(cfg.BKCI.PipelineTmpl.BuilderImageCode).To(BeEmpty())
 			Expect(cfg.BKCI.PipelineTmpl.BuilderImageVersion).To(BeEmpty())
 			Expect(cfg.Polaris.AllowWorkspaceAccessPoints).To(BeFalse())
@@ -552,10 +566,13 @@ sourceProviders:
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg).NotTo(BeNil())
 			Expect(cfg.BkMonitor).To(Equal(config.BkMonitorConfig{}))
+			Expect(cfg.BkMonitor.EnableAPM).To(BeFalse())
 			Expect(cfg.BkMonitor.APMEndpoint).To(BeEmpty())
 			Expect(cfg.BkMonitor.APMHttpEndpoint).To(BeEmpty())
 			Expect(cfg.BkMonitor.APMToken).To(BeEmpty())
 			Expect(cfg.BkMonitor.APMServiceName).To(BeEmpty())
+			Expect(cfg.BkMonitor.AppAPMEndpoint).To(BeEmpty())
+			Expect(cfg.BkMonitor.AppAPMHttpEndpoint).To(BeEmpty())
 		})
 
 		It("should fail when http server port is invalid", func() {
