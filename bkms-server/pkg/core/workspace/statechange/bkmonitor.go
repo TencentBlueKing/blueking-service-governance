@@ -57,7 +57,7 @@ func (s bkmonitorSpace) blockedReason() LinkedSystemResBlockedReason {
 	return ""
 }
 
-// get 查询监控空间。监控接口只做应用鉴权，不区分用户的管理权限
+// get 查询监控空间
 func (s bkmonitorSpace) get(ctx context.Context) (platformResourceInfo, error) {
 	client, err := bkmonitorapi.NewMonitorClient(auth.MustGetUser(ctx).ID)
 	if err != nil {

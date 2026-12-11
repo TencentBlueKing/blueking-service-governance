@@ -45,22 +45,50 @@ type LinkedSystemResOutputObj struct {
 	Origin string `json:"origin"`
 	// 平台侧状态，可选值：Ready（启用中）、Disabled（已停用）、Unknown（查询平台失败）
 	State string `json:"state"`
-	// 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）
-	BlockedReason string `json:"blockedReason"`
+	// 不能启停的原因，为 null 表示可以启停
+	Blocked *LinkedSystemResBlockOutputObj `json:"blocked"`
+}
+
+// LinkedSystemResBlockOutputObj is the reason why a linked resource can not be enabled or disabled.
+type LinkedSystemResBlockOutputObj struct {
+	// 原因分类，可选值：unsupported（平台不支持）、inUse（还被其他未停用的空间使用）
+	Reason string `json:"reason"`
+	// 还在使用该资源的其他未停用空间，仅 reason 为 inUse 时非空
+	UsedByWorkspaces []WorkspaceRefOutputObj `json:"usedByWorkspaces"`
+}
+
+// WorkspaceRefOutputObj is the JSON representation of a workspace that uses a linked resource.
+type WorkspaceRefOutputObj struct {
+	// 空间 ID
+	ID string `json:"id"`
+	// 空间名称
+	DisplayName string `json:"displayName"`
 }
 
 // NewLinkedSystemResOutputObjs converts linked resources to output objects.
 func NewLinkedSystemResOutputObjs(resources []statechange.LinkedSystemRes) []LinkedSystemResOutputObj {
 	return lo.Map(resources, func(r statechange.LinkedSystemRes, _ int) LinkedSystemResOutputObj {
 		return LinkedSystemResOutputObj{
-			System:        string(r.System),
-			ID:            r.ID,
-			Name:          r.Name,
-			Origin:        string(r.Origin),
-			State:         string(r.State),
-			BlockedReason: string(r.BlockedReason),
+			System:  string(r.System),
+			ID:      r.ID,
+			Name:    r.Name,
+			Origin:  string(r.Origin),
+			State:   string(r.State),
+			Blocked: newLinkedSystemResBlockOutputObj(r.Blocked),
 		}
 	})
+}
+
+func newLinkedSystemResBlockOutputObj(b *statechange.LinkedSystemResBlock) *LinkedSystemResBlockOutputObj {
+	if b == nil {
+		return nil
+	}
+	return &LinkedSystemResBlockOutputObj{
+		Reason: string(b.Reason),
+		UsedByWorkspaces: lo.Map(b.UsedBy, func(w statechange.WorkspaceRef, _ int) WorkspaceRefOutputObj {
+			return WorkspaceRefOutputObj{ID: w.ID, DisplayName: w.DisplayName}
+		}),
+	}
 }
 
 // -----------------------------------------------------------------------------

@@ -26,7 +26,10 @@ tests {
     
     expect(ret.cluster.clusterID).to.equal(bru.getVar("clusterID"))
     expect(ret.cluster.namespace).to.equal(bru.getVar("namespace"))
-    expect(ret.cluster.projectCode).to.equal("bkms-"+bru.getVar("workspaceID"))
+    // 未开启独立 BCS 项目时，projectCode 复用蓝盾项目 Code；多租户模式下为 {tenantID}.bkms-{workspaceID}
+    const tenantID = bru.getVar("apiTestTenantID") || ""
+    const projectCode = (tenantID ? tenantID + "." : "") + "bkms-" + bru.getVar("workspaceID")
+    expect(ret.cluster.projectCode).to.equal(projectCode)
     expect(ret.status).to.equal("Ready")
   });
 }

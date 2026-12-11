@@ -6982,11 +6982,23 @@ definitions:
         description: 处理器类型：EXEC 或 HTTP
         type: string
     type: object
+  serializer.LinkedSystemResBlockOutputObj:
+    properties:
+      reason:
+        description: 原因分类，可选值：unsupported（平台不支持）、inUse（还被其他未停用的空间使用）
+        type: string
+      usedByWorkspaces:
+        description: 还在使用该资源的其他未停用空间，仅 reason 为 inUse 时非空
+        items:
+          $ref: '#/definitions/serializer.WorkspaceRefOutputObj'
+        type: array
+    type: object
   serializer.LinkedSystemResOutputObj:
     properties:
-      blockedReason:
-        description: 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）
-        type: string
+      blocked:
+        allOf:
+        - $ref: '#/definitions/serializer.LinkedSystemResBlockOutputObj'
+        description: 不能启停的原因，为 null 表示可以启停
       id:
         description: 资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID
         type: string
@@ -11727,6 +11739,15 @@ definitions:
         type: string
       updater:
         description: 更新人
+        type: string
+    type: object
+  serializer.WorkspaceRefOutputObj:
+    properties:
+      displayName:
+        description: 空间名称
+        type: string
+      id:
+        description: 空间 ID
         type: string
     type: object
   serializer.WorkspaceStatsOutput:

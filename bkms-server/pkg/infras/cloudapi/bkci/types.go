@@ -66,10 +66,11 @@ type CreateRepositoryOptions struct {
 
 // Project 蓝盾项目
 type Project struct {
-	ID            string
-	Code          string
-	Name          string
-	Creator       string
+	ID      string
+	Code    string
+	Name    string
+	Creator string
+	// HasManagePerm 当前用户是否有项目管理权限，仅 ListProjects 返回；GetProject 依赖的 managePermission 尚未启用，恒为 false
 	HasManagePerm bool
 	// Enabled 项目是否启用，false 表示项目已停用，nil 表示蓝盾未返回启停状态
 	Enabled *bool

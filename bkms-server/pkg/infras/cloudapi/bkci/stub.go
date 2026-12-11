@@ -83,12 +83,11 @@ func (s *StubApiClient) GetProject(ctx context.Context, projectCode string) (*Pr
 	_, disabled := stubDisabledProjects.Load(projectCode)
 	enabled := !disabled
 	return &Project{
-		ID:            "stub-project-id-" + projectCode,
-		Code:          projectCode,
-		Name:          "Stub Project",
-		Creator:       s.user.ID,
-		HasManagePerm: true,
-		Enabled:       &enabled,
+		ID:      "stub-project-id-" + projectCode,
+		Code:    projectCode,
+		Name:    "Stub Project",
+		Creator: s.user.ID,
+		Enabled: &enabled,
 	}, nil
 }
 
