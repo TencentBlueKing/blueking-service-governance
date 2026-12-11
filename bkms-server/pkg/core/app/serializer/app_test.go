@@ -222,7 +222,7 @@ var _ = Describe("App serializers", func() {
 			DisplayName: "Demo App",
 			Creator:     "tester",
 		}
-		buildConfig := &build.Config{
+		buildConfig := &build.AppBuildConfig{
 			SourceType: build.SourceTypePipeline,
 			TagConfig: build.TagConfig{
 				Type: build.VersionTypeCustom,
@@ -339,19 +339,23 @@ var _ = Describe("App serializers", func() {
 	})
 
 	It("maps build config output from code repository source", func() {
-		output := new(serializer.BuildConfigOutputObj).FromModel(&build.Config{
+		output := new(serializer.BuildConfigOutputObj).FromModel(&build.AppBuildConfig{
 			SourceType: build.SourceTypeCodeRepository,
 			TagConfig: build.TagConfig{
 				Type: build.VersionTypeCustom,
 			},
-			CodeRepo: &build.RepositoryConfig{
-				Type:            build.RepositoryTypeTGit,
-				RepoAlias:       "demo-repo",
-				RepoURL:         "https://example.com/repo.git",
-				DefaultBranch:   "main",
-				SourceDir:       "cmd/server",
-				Dockerfile:      "build/Dockerfile",
-				DockerBuildArgs: map[string]string{"GO_ENV": "prod"},
+			CodeRepo: &build.CodeRepoConfig{
+				CodeRepo: build.CodeRepo{
+					Type:      build.RepositoryTypeTGit,
+					RepoAlias: "demo-repo",
+					RepoURL:   "https://example.com/repo.git",
+				},
+				CodeRepoBuildConfig: build.CodeRepoBuildConfig{
+					DefaultBranch:   "main",
+					SourceDir:       "cmd/server",
+					Dockerfile:      "build/Dockerfile",
+					DockerBuildArgs: map[string]string{"GO_ENV": "prod"},
+				},
 			},
 		})
 
@@ -374,22 +378,26 @@ var _ = Describe("App serializers", func() {
 	})
 
 	It("maps platform build config output", func() {
-		output := new(serializer.BuildConfigOutputObj).FromModel(&build.Config{
+		output := new(serializer.BuildConfigOutputObj).FromModel(&build.AppBuildConfig{
 			SourceType: build.SourceTypeCodeRepository,
 			TagConfig:  build.TagConfig{Type: build.VersionTypeCustom},
-			CodeRepo: &build.RepositoryConfig{
-				Type:           build.RepositoryTypeTGit,
-				ImageBuildMode: build.ImageBuildModePlatform,
-				PlatformBuildConfig: &build.PlatformBuildConfig{
-					BuilderImage: "golang:1.24",
-					RunnerImage:  "debian:12",
-					Commands: &build.BuildCommands{
-						PreBuild:   []string{"go mod download"},
-						Build:      []string{"go build -o app ./cmd/server"},
-						RuntimeEnv: []string{"apt-get update"},
-						Start:      "./app",
+			CodeRepo: &build.CodeRepoConfig{
+				CodeRepo: build.CodeRepo{
+					Type: build.RepositoryTypeTGit,
+				},
+				CodeRepoBuildConfig: build.CodeRepoBuildConfig{
+					ImageBuildMode: build.ImageBuildModePlatform,
+					PlatformBuildConfig: &build.PlatformBuildConfig{
+						BuilderImage: "golang:1.24",
+						RunnerImage:  "debian:12",
+						Commands: &build.BuildCommands{
+							PreBuild:   []string{"go mod download"},
+							Build:      []string{"go build -o app ./cmd/server"},
+							RuntimeEnv: []string{"apt-get update"},
+							Start:      "./app",
+						},
+						ExtraFiles: []string{"data/key.pem", "certs"},
 					},
-					ExtraFiles: []string{"data/key.pem", "certs"},
 				},
 			},
 		})
@@ -881,7 +889,7 @@ var _ = Describe("App serializers", func() {
 		}).ToModel("app-id")
 
 		Expect(err).NotTo(HaveOccurred())
-		Expect(output).To(Equal(&build.Config{
+		Expect(output).To(Equal(&build.AppBuildConfig{
 			AppID:        "app-id",
 			SourceType:   build.SourceTypeCodeRepository,
 			PipelineType: "dockerfile",
@@ -893,17 +901,21 @@ var _ = Describe("App serializers", func() {
 					WithBuildTime: true,
 				},
 			},
-			CodeRepo: &build.RepositoryConfig{
-				Type:          build.RepositoryTypeTGit,
-				RepoAlias:     "demo",
-				RepoURL:       "https://example.com/repo.git",
-				DefaultBranch: "main",
-				SourceDir:     "cmd/server",
-				Dockerfile:    "build/Dockerfile",
-				DockerBuildArgs: map[string]string{
-					"GO_ENV": "prod",
+			CodeRepo: &build.CodeRepoConfig{
+				CodeRepo: build.CodeRepo{
+					Type:      build.RepositoryTypeTGit,
+					RepoAlias: "demo",
+					RepoURL:   "https://example.com/repo.git",
 				},
-				ImageBuildMode: build.ImageBuildModeRepositoryDockerfile,
+				CodeRepoBuildConfig: build.CodeRepoBuildConfig{
+					DefaultBranch: "main",
+					SourceDir:     "cmd/server",
+					Dockerfile:    "build/Dockerfile",
+					DockerBuildArgs: map[string]string{
+						"GO_ENV": "prod",
+					},
+					ImageBuildMode: build.ImageBuildModeRepositoryDockerfile,
+				},
 			},
 		}))
 	})

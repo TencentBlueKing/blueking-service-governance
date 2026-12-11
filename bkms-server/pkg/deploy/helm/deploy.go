@@ -624,7 +624,7 @@ func genValuesVariables(
 	db *mongo.Database,
 	workspaceID, appID, appName, imageTag string,
 ) (map[string]string, error) {
-	buildCfg, err := store.Of(db, build.ConfigMeta).Get(ctx, build.ByApp(appID))
+	buildCfg, err := build.GetAppBuildConfig(ctx, db, appID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "get build config for %s", appID)
 	}

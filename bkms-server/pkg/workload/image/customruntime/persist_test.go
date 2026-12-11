@@ -36,14 +36,16 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
 
-func platformPersistConfig(builder, runner string) *imagebuild.Config {
-	return &imagebuild.Config{
+func platformPersistConfig(builder, runner string) *imagebuild.AppBuildConfig {
+	return &imagebuild.AppBuildConfig{
 		SourceType: imagebuild.SourceTypeCodeRepository,
-		CodeRepo: &imagebuild.RepositoryConfig{
-			ImageBuildMode: imagebuild.ImageBuildModePlatform,
-			PlatformBuildConfig: &imagebuild.PlatformBuildConfig{
-				BuilderImage: builder,
-				RunnerImage:  runner,
+		CodeRepo: &imagebuild.CodeRepoConfig{
+			CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
+				ImageBuildMode: imagebuild.ImageBuildModePlatform,
+				PlatformBuildConfig: &imagebuild.PlatformBuildConfig{
+					BuilderImage: builder,
+					RunnerImage:  runner,
+				},
 			},
 		},
 	}

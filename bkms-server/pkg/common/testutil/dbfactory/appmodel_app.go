@@ -30,7 +30,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/database"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 )
 
@@ -51,7 +50,7 @@ type TrpcApplicationOpts struct {
 	WorkspaceID string
 
 	// BuildConfig 构建配置，如果为 nil 则使用默认配置（SourceTypePipeline）
-	BuildConfig *build.Config
+	BuildConfig *build.AppBuildConfig
 }
 
 // TrpcApplication 创建一个已持久化的测试用 tRPC 应用（包含 App、AppModel 和 AppConfigFile）
@@ -151,7 +150,7 @@ func TrpcApplication(
 	// 创建 BuildConfig
 	buildCfg := opts.BuildConfig
 	if buildCfg == nil {
-		buildCfg = &build.Config{
+		buildCfg = &build.AppBuildConfig{
 			AppID:      app.ID,
 			SourceType: build.SourceTypePipeline,
 			Pipeline: &build.PipelineConfig{
@@ -165,7 +164,7 @@ func TrpcApplication(
 			},
 		}
 	}
-	err = store.Of(database.DB(), build.ConfigMeta).Create(ctx, buildCfg)
+	err = build.CreateAppBuildConfig(ctx, database.DB(), buildCfg, "")
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
 	return app, model
@@ -193,7 +192,7 @@ type TafApplicationOpts struct {
 	WorkspaceID string
 
 	// BuildConfig 构建配置，如果为 nil 则使用默认配置（SourceTypeCodeRepository）
-	BuildConfig *build.Config
+	BuildConfig *build.AppBuildConfig
 }
 
 // TafApplication 创建一个已持久化的测试用 TAF 应用（包含 App、AppModel 和 AppConfigFile）
@@ -299,7 +298,7 @@ func TafApplication(
 	// 创建 BuildConfig
 	buildCfg := opts.BuildConfig
 	if buildCfg == nil {
-		buildCfg = &build.Config{
+		buildCfg = &build.AppBuildConfig{
 			AppID:      app.ID,
 			SourceType: build.SourceTypePipeline,
 			Pipeline: &build.PipelineConfig{
@@ -313,7 +312,7 @@ func TafApplication(
 			},
 		}
 	}
-	err = store.Of(database.DB(), build.ConfigMeta).Create(ctx, buildCfg)
+	err = build.CreateAppBuildConfig(ctx, database.DB(), buildCfg, "")
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())
 
 	return app, model

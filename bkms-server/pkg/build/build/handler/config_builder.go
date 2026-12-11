@@ -31,11 +31,16 @@ import (
 func buildConfigFromInput(
 	appID string,
 	input buildserializer.UpdateBuildConfigInput,
-	dataBefore *imagebuild.Config,
-) (*imagebuild.Config, error) {
-	cfg := &imagebuild.Config{
+	dataBefore *imagebuild.AppBuildConfig,
+) (*imagebuild.AppBuildConfig, error) {
+	cfg := &imagebuild.AppBuildConfig{
 		AppID:      appID,
 		SourceType: imagebuild.SourceType(input.SourceType),
+	}
+	// TODO: 现有接口不带配置 ID，始终作用于读出 dataBefore 的默认配置；
+	// 配置管理接口改为按配置 ID 修改后（子单「构建配置管理接口」）移除
+	if dataBefore != nil {
+		cfg.ConfigID, cfg.ConfigName = dataBefore.ConfigID, dataBefore.ConfigName
 	}
 
 	// TagConfig is optional, but once provided the custom tag options must still

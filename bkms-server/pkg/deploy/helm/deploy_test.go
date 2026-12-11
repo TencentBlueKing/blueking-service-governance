@@ -335,7 +335,6 @@ var _ = Describe("genValuesVariables", func() {
 	var (
 		ctx         context.Context
 		db          *mongo.Database
-		configs     *build.ConfigStore
 		workspaceID string
 		appID       string
 		appName     string
@@ -344,21 +343,23 @@ var _ = Describe("genValuesVariables", func() {
 
 	// mockBuildConfigWithCodeRepo creates build config with code repository source type
 	mockBuildConfigWithCodeRepo := func(appID string) {
-		mockBuildCfg := &build.Config{
+		mockBuildCfg := &build.AppBuildConfig{
 			AppID:      appID,
 			SourceType: build.SourceTypeCodeRepository,
-			CodeRepo: &build.RepositoryConfig{
-				Type:      build.RepositoryTypeTGit,
-				RepoAlias: "test-repo",
-				RepoURL:   "https://git.example.com/test/repo.git",
+			CodeRepo: &build.CodeRepoConfig{
+				CodeRepo: build.CodeRepo{
+					Type:      build.RepositoryTypeTGit,
+					RepoAlias: "test-repo",
+					RepoURL:   "https://git.example.com/test/repo.git",
+				},
 			},
 		}
-		Expect(configs.Create(ctx, mockBuildCfg)).To(Succeed())
+		Expect(build.CreateAppBuildConfig(ctx, db, mockBuildCfg, "")).To(Succeed())
 	}
 
 	// mockBuildConfigWithImageRegistry creates build config with image registry source type
 	mockBuildConfigWithImageRegistry := func(appID, imageName string) {
-		mockBuildCfg := &build.Config{
+		mockBuildCfg := &build.AppBuildConfig{
 			AppID:      appID,
 			SourceType: build.SourceTypeImageRegistry,
 			Image: &build.ImageConfig{
@@ -367,24 +368,23 @@ var _ = Describe("genValuesVariables", func() {
 				Password: "pass",
 			},
 		}
-		Expect(configs.Create(ctx, mockBuildCfg)).To(Succeed())
+		Expect(build.CreateAppBuildConfig(ctx, db, mockBuildCfg, "")).To(Succeed())
 	}
 
 	mockBuildConfigWithImageRegistryNoCredential := func(appID, imageName string) {
-		mockBuildCfg := &build.Config{
+		mockBuildCfg := &build.AppBuildConfig{
 			AppID:      appID,
 			SourceType: build.SourceTypeImageRegistry,
 			Image: &build.ImageConfig{
 				Name: imageName,
 			},
 		}
-		Expect(configs.Create(ctx, mockBuildCfg)).To(Succeed())
+		Expect(build.CreateAppBuildConfig(ctx, db, mockBuildCfg, "")).To(Succeed())
 	}
 
 	BeforeEach(func() {
 		ctx = testutil.NewDefaultTenantContext()
 		db = testutil.NewDB(GinkgoT())
-		configs = testutil.NewStore(GinkgoT(), build.ConfigMeta)
 		workspaceID = "test-workspace"
 		appID = "test-app-id-" + stringx.Random(6)
 		appName = "test-app"
@@ -392,7 +392,7 @@ var _ = Describe("genValuesVariables", func() {
 	})
 
 	AfterEach(func() {
-		Expect(configs.DeleteIfExists(ctx, build.ByApp(appID))).To(Succeed())
+		Expect(build.DeleteAppBuildConfigs(ctx, db, appID)).To(Succeed())
 	})
 
 	Context("when build config source type is code repository", func() {
@@ -440,7 +440,7 @@ var _ = Describe("genValuesVariables", func() {
 
 					// Verify registry and repository are parsed correctly
 					Expect(variables[arrangement.BkmsAppImagePullSecret]).To(Equal(
-						secret.ResolveImagePullSecretName(workspaceID, appID, &build.Config{
+						secret.ResolveImagePullSecretName(workspaceID, appID, &build.AppBuildConfig{
 							Image: &build.ImageConfig{
 								Username: "custom-user",
 								Password: "custom-pass",
@@ -470,7 +470,7 @@ var _ = Describe("genValuesVariables", func() {
 
 					// Verify registry with port is parsed correctly
 					Expect(variables[arrangement.BkmsAppImagePullSecret]).To(Equal(
-						secret.ResolveImagePullSecretName(workspaceID, appID, &build.Config{
+						secret.ResolveImagePullSecretName(workspaceID, appID, &build.AppBuildConfig{
 							Image: &build.ImageConfig{
 								Username: "custom-user",
 								Password: "custom-pass",
@@ -498,7 +498,7 @@ var _ = Describe("genValuesVariables", func() {
 
 					// Verify no registry is extracted
 					Expect(variables[arrangement.BkmsAppImagePullSecret]).To(Equal(
-						secret.ResolveImagePullSecretName(workspaceID, appID, &build.Config{
+						secret.ResolveImagePullSecretName(workspaceID, appID, &build.AppBuildConfig{
 							Image: &build.ImageConfig{
 								Username: "custom-user",
 								Password: "custom-pass",
@@ -524,7 +524,7 @@ var _ = Describe("genValuesVariables", func() {
 
 					// Verify no registry is extracted
 					Expect(variables[arrangement.BkmsAppImagePullSecret]).To(Equal(
-						secret.ResolveImagePullSecretName(workspaceID, appID, &build.Config{
+						secret.ResolveImagePullSecretName(workspaceID, appID, &build.AppBuildConfig{
 							Image: &build.ImageConfig{
 								Username: "custom-user",
 								Password: "custom-pass",

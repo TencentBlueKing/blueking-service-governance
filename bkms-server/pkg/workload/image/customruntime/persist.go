@@ -69,7 +69,9 @@ func (m *PersistManager) ValidateTaggedReference(ctx context.Context, workspaceI
 // PersistAfterSave 对判定为自定义的 builder / runner 做 get_or_create，并按需初始化 TAG 快照
 //
 // 失败只返回 error 供调用方打日志，调用方不得回滚已成功的构建配置保存
-func (m *PersistManager) PersistAfterSave(ctx context.Context, workspaceID string, cfg *imagebuild.Config) error {
+func (m *PersistManager) PersistAfterSave(
+	ctx context.Context, workspaceID string, cfg *imagebuild.AppBuildConfig,
+) error {
 	if m == nil || m.images == nil || m.checker == nil {
 		return errors.New("custom runtime image persist manager is not initialized")
 	}

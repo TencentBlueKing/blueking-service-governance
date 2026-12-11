@@ -1,0 +1,68 @@
+[
+  {
+    "aggregate": "build_sources",
+    "pipeline": [
+      {
+        "$project": {
+          "_id": "$defaultConfigID",
+          "sourceType": "$sourceType",
+          "codeRepo": "$codeRepo"
+        }
+      },
+      {
+        "$merge": {
+          "into": "build_configs",
+          "on": "_id",
+          "whenMatched": [
+            {
+              "$set": {
+                "sourceType": "$$new.sourceType",
+                "codeRepo": {
+                  "$cond": {
+                    "if": { "$eq": [{ "$type": "$$new.codeRepo" }, "object"] },
+                    "then": { "$mergeObjects": [{ "$ifNull": ["$codeRepo", {}] }, "$$new.codeRepo"] },
+                    "else": "$codeRepo"
+                  }
+                }
+              }
+            }
+          ],
+          "whenNotMatched": "discard"
+        }
+      }
+    ],
+    "cursor": {}
+  },
+  {
+    "update": "build_configs",
+    "updates": [
+      {
+        "q": {},
+        "u": { "$unset": { "name": "", "deleted": "", "creator": "", "updater": "" } },
+        "multi": true
+      }
+    ]
+  },
+  {
+    "dropIndexes": "build_configs",
+    "index": [
+      "appID_1_name_1",
+      "appID_1"
+    ]
+  },
+  {
+    "createIndexes": "build_configs",
+    "indexes": [
+      {
+        "key": {
+          "appID": 1
+        },
+        "name": "appID_1",
+        "unique": true
+      }
+    ]
+  },
+  {
+    "drop": "build_sources"
+  }
+]

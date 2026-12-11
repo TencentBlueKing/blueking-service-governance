@@ -25,6 +25,8 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/credentials"
@@ -68,6 +70,7 @@ const (
 )
 
 // CustomTagOpts 自定义 Tag 选项，仅当 TagConfig.Type 为 custom 时有效
+// 不单独落库：作为 build_configs 文档中 tagConfig.customOpts 的子文档存储
 type CustomTagOpts struct {
 	// Prefix 自定义前缀（可选，最长 MaxCustomTagPrefixLength 个字符）
 	Prefix string `bson:"prefix" json:"prefix"`
@@ -78,6 +81,7 @@ type CustomTagOpts struct {
 }
 
 // TagConfig 镜像 Tag 配置
+// 不单独落库：作为 build_configs 文档中 tagConfig 的子文档存储
 type TagConfig struct {
 	// Type 版本号类型: semver / custom / 空字符串
 	Type VersionType `bson:"type" json:"type"`
@@ -107,18 +111,118 @@ const (
 	ImageBuildModePlatform ImageBuildMode = "platform"
 )
 
-// RepositoryConfig 代码库配置
-type RepositoryConfig struct {
+// BuildConfig 应用的一份构建配置，一个应用可以有多份；来源类型与代码库在 BuildSource 上
+// 落库：build_configs 集合，一份配置一条
+type BuildConfig struct {
+	// ID 配置 ID
+	ID bson.ObjectID `bson:"_id,omitempty"`
+	// AppID 应用 ID
+	AppID string `bson:"appID"`
+	// TenantID 所属租户，由 store 层自动写入
+	TenantID string `json:"-" bson:"tenantID"`
+	// Name 配置名称，未删除的配置之间唯一；应用创建时生成的、以及存量迁移而来的那份默认配置名称为空
+	Name string `bson:"name"`
+
+	// PipelineType 流水线类型
+	PipelineType string `bson:"pipelineType"`
+	// TagConfig 镜像 Tag 配置
+	TagConfig TagConfig `bson:"tagConfig,omitempty"`
+	// CodeRepoBuild 代码仓库来源下本配置的构建选项
+	CodeRepoBuild *CodeRepoBuildConfig `bson:"codeRepo,omitempty"`
+	// Image 镜像配置， 目前仅 helm 类型 app 支持
+	Image *ImageConfig `bson:"image,omitempty"`
+	// Pipeline 流水线配置, 目前仅 trpc 类型 app 支持
+	Pipeline *PipelineConfig `bson:"pipeline,omitempty"`
+
+	// Deleted 是否已删除。配置只做软删除，构建、制品、部署记录只存配置 ID，删除后仍要能显示名称；
+	// 名称唯一性只约束未删除的配置
+	Deleted bool `bson:"deleted"`
+
+	// Creator 创建人，存量迁移而来的配置为空
+	Creator string `bson:"creator"`
+	// Updater 最近一次修改人，存量迁移而来的配置为空
+	Updater string `bson:"updater"`
+	// CreatedAt 创建时间
+	CreatedAt time.Time `bson:"createdAt"`
+	// UpdatedAt 更新时间
+	UpdatedAt time.Time `bson:"updatedAt"`
+}
+
+// BuildSource 应用的构建来源，每个应用一条：来源类型与代码库对应用的全部构建配置生效
+// 落库：build_sources 集合，一个应用一条
+type BuildSource struct {
+	// AppID 应用 ID
+	AppID string `bson:"appID"`
+	// TenantID 所属租户，由 store 层自动写入
+	TenantID string `json:"-" bson:"tenantID"`
+
+	// SourceType 应用来源类型
+	SourceType SourceType `bson:"sourceType"`
+	// CodeRepo 代码库，仅代码仓库来源有值
+	CodeRepo *CodeRepo `bson:"codeRepo,omitempty"`
+	// DefaultConfigID 默认构建配置的 ID。默认配置可以删除，删除后为空，应用暂时没有默认配置；
+	// 来源可以在没有任何配置时单独存在
+	DefaultConfigID *bson.ObjectID `bson:"defaultConfigID,omitempty"`
+
+	// CreatedAt 创建时间
+	CreatedAt time.Time `bson:"createdAt"`
+	// UpdatedAt 更新时间
+	UpdatedAt time.Time `bson:"updatedAt"`
+}
+
+// AppBuildConfig 应用的构建来源与其中一份构建配置合成的完整构建配置，构建、部署按它取值
+// 不落库：内存中的合成视图，读取时由 BuildSource 与 BuildConfig 合成，写入时拆回两者
+type AppBuildConfig struct {
+	// AppID 应用 ID
+	AppID string
+	// ConfigID 所用构建配置的 ID，尚未写入数据库时为零值
+	ConfigID bson.ObjectID
+	// ConfigName 所用构建配置的名称
+	ConfigName string
+
+	// SourceType 应用来源类型
+	SourceType SourceType
+	// PipelineType 流水线类型
+	PipelineType string
+	// TagConfig 镜像 Tag 配置
+	TagConfig TagConfig
+	// CodeRepo 代码库与构建选项，仅代码仓库来源有值
+	CodeRepo *CodeRepoConfig
+	// Image 镜像配置， 目前仅 helm 类型 app 支持
+	Image *ImageConfig
+	// Pipeline 流水线配置, 目前仅 trpc 类型 app 支持
+	Pipeline *PipelineConfig
+
+	// CreatedAt / UpdatedAt 所用构建配置的创建、更新时间
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// CodeRepoConfig 代码仓库来源的完整配置：应用的代码库加上单份构建配置的构建选项
+// 不落库：内存中的合成视图，两部分分别作为 build_sources 与 build_configs 文档中 codeRepo 的子文档存储
+type CodeRepoConfig struct {
+	CodeRepo
+	CodeRepoBuildConfig
+}
+
+// CodeRepo 应用的代码库，对应用的全部构建配置生效
+// 不单独落库：作为 build_sources 文档中 codeRepo 的子文档存储；Username、Password 不存储
+type CodeRepo struct {
 	// Type 代码源名称，即配置 sourceProviders 中的 name
 	Type RepositoryType `bson:"type"`
 	// RepoAlias 代码库别名
 	RepoAlias string `bson:"repoAlias"`
 	// RepoURL 代码仓库地址
 	RepoURL string `bson:"repoURL"`
-	// Username 仓库账号，只随请求传递，不落库
+	// Username 仓库账号，只随请求传递，不存储
 	Username string `json:"-" bson:"-"`
-	// Password 仓库密码，只随请求传递，不落库
+	// Password 仓库密码，只随请求传递，不存储
 	Password string `json:"-" bson:"-"`
+}
+
+// CodeRepoBuildConfig 代码仓库来源下，单份构建配置自己的构建选项
+// 不单独落库：作为 build_configs 文档中 codeRepo 的子文档存储
+type CodeRepoBuildConfig struct {
 	// DefaultBranch 默认分支，指构建时不手动挑选任何分支时的默认值
 	DefaultBranch string `bson:"defaultBranch"`
 	// SourceDir 应用源码目录（构建目录），为空表示仓库根目录；非空时必须是仓库内相对路径
@@ -134,18 +238,8 @@ type RepositoryConfig struct {
 	PlatformBuildConfig *PlatformBuildConfig `bson:"platformBuildConfig,omitempty"`
 }
 
-// NormalizeImageBuildMode 返回规范化后的镜像构建方式。
-//
-// ImageBuildMode 为空时按 repositoryDockerfile 处理。
-func NormalizeImageBuildMode(mode ImageBuildMode) ImageBuildMode {
-	if mode == "" {
-		return ImageBuildModeRepositoryDockerfile
-	}
-	return mode
-}
-
 // EffectiveImageBuildMode 返回有效的镜像构建方式。
-func (c *RepositoryConfig) EffectiveImageBuildMode() ImageBuildMode {
+func (c *CodeRepoConfig) EffectiveImageBuildMode() ImageBuildMode {
 	if c == nil {
 		return ImageBuildModeRepositoryDockerfile
 	}
@@ -162,7 +256,7 @@ func (c *RepositoryConfig) EffectiveImageBuildMode() ImageBuildMode {
 //
 // 流水线参数把 KEY=VALUE 按换行拼接，构建脚本再逐行拆回 --build-arg：键或值含换行会拆错参数，
 // 还会提前闭合脚本中承接参数的 heredoc，让后续内容被当作命令执行；键为空或含 = 时无法区分键值
-func (c *RepositoryConfig) ValidateDockerBuildArgs() error {
+func (c *CodeRepoConfig) ValidateDockerBuildArgs() error {
 	if c == nil {
 		return nil
 	}
@@ -180,6 +274,7 @@ func (c *RepositoryConfig) ValidateDockerBuildArgs() error {
 }
 
 // PlatformBuildConfig 平台通用构建配置。
+// 不单独落库：作为 build_configs 文档中 codeRepo.platformBuildConfig 的子文档存储
 type PlatformBuildConfig struct {
 	// BuilderImage 构建阶段基础镜像
 	BuilderImage string `bson:"builderImage"`
@@ -195,6 +290,7 @@ type PlatformBuildConfig struct {
 }
 
 // BuildCommands 平台通用构建命令配置。
+// 不单独落库：作为 build_configs 文档中 codeRepo.platformBuildConfig.commands 的子文档存储
 type BuildCommands struct {
 	// PreBuild 编译前置命令列表
 	PreBuild []string `bson:"preBuild,omitempty"`
@@ -207,6 +303,7 @@ type BuildCommands struct {
 }
 
 // ImageConfig 镜像配置
+// 不单独落库：作为 build_configs 文档中 image 的子文档存储，密码加密存储
 type ImageConfig struct {
 	// Name 镜像名称（不包含镜像 Tag）
 	// e.g. "myapp" or "hub.bktencent.com/blueking/myapp"
@@ -218,6 +315,7 @@ type ImageConfig struct {
 }
 
 // PipelineConfig 蓝盾流水线配置
+// 不单独落库：作为 build_configs 文档中 pipeline 的子文档存储
 type PipelineConfig struct {
 	// PipelineID 流水线 ID
 	PipelineID string `bson:"pipelineID"`
@@ -225,30 +323,46 @@ type PipelineConfig struct {
 	Params map[string]string `bson:"params,omitempty"`
 }
 
-// Config 包含应用构建相关配置
-type Config struct {
-	// AppID 应用 ID
-	AppID string `bson:"appID"`
-	// TenantID 所属租户，由 store 层自动写入
-	TenantID string `json:"-" bson:"tenantID"`
+// newAppBuildConfig 合成构建来源与其中一份构建配置
+func newAppBuildConfig(src *BuildSource, cfg *BuildConfig) *AppBuildConfig {
+	appCfg := &AppBuildConfig{
+		AppID:        src.AppID,
+		ConfigID:     cfg.ID,
+		ConfigName:   cfg.Name,
+		SourceType:   src.SourceType,
+		PipelineType: cfg.PipelineType,
+		TagConfig:    cfg.TagConfig,
+		Image:        cfg.Image,
+		Pipeline:     cfg.Pipeline,
+		CreatedAt:    cfg.CreatedAt,
+		UpdatedAt:    cfg.UpdatedAt,
+	}
+	if src.CodeRepo != nil || cfg.CodeRepoBuild != nil {
+		appCfg.CodeRepo = &CodeRepoConfig{
+			CodeRepo:            lo.FromPtr(src.CodeRepo),
+			CodeRepoBuildConfig: lo.FromPtr(cfg.CodeRepoBuild),
+		}
+	}
+	return appCfg
+}
 
-	// SourceType 应用来源 类型
-	SourceType SourceType `bson:"sourceType"`
-	// PipelineType 流水线类型
-	PipelineType string `bson:"pipelineType"`
-	// TagConfig 镜像 Tag 配置
-	TagConfig TagConfig `bson:"tagConfig,omitempty"`
-	// CodeRepo 代码库配置
-	CodeRepo *RepositoryConfig `bson:"codeRepo,omitempty" mapstructure:"repoBuildConfig"`
-	// Image 镜像配置， 目前仅 helm 类型 app 支持
-	Image *ImageConfig `bson:"image,omitempty" mapstructure:"imageBuildConfig"`
-	// Pipeline 流水线配置, 目前仅 trpc 类型 app 支持
-	Pipeline *PipelineConfig `bson:"pipeline,omitempty" mapstructure:"pipelineBuildConfig"`
-
-	// CreatedAt 创建时间
-	CreatedAt time.Time `bson:"createdAt"`
-	// UpdatedAt 更新时间
-	UpdatedAt time.Time `bson:"updatedAt"`
+// split 拆成构建来源与构建配置两部分，分别写入各自的集合
+func (c *AppBuildConfig) split() (*BuildSource, *BuildConfig) {
+	src := &BuildSource{AppID: c.AppID, SourceType: c.SourceType}
+	cfg := &BuildConfig{
+		ID:           c.ConfigID,
+		AppID:        c.AppID,
+		Name:         c.ConfigName,
+		PipelineType: c.PipelineType,
+		TagConfig:    c.TagConfig,
+		Image:        c.Image,
+		Pipeline:     c.Pipeline,
+	}
+	if c.CodeRepo != nil {
+		src.CodeRepo = lo.ToPtr(c.CodeRepo.CodeRepo)
+		cfg.CodeRepoBuild = lo.ToPtr(c.CodeRepo.CodeRepoBuildConfig)
+	}
+	return src, cfg
 }
 
 // SetUserPass 设置 ImageConfig 的 username 和 password 字段，值为空时用 existingConfig 的值
@@ -265,4 +379,14 @@ func (c *ImageConfig) SetUserPass(existingConfig *ImageConfig, username, passwor
 		c.Password = *password
 	}
 	return credentials.ValidateOptionalUserPass(c.Username, c.Password)
+}
+
+// NormalizeImageBuildMode 返回规范化后的镜像构建方式。
+//
+// ImageBuildMode 为空时按 repositoryDockerfile 处理。
+func NormalizeImageBuildMode(mode ImageBuildMode) ImageBuildMode {
+	if mode == "" {
+		return ImageBuildModeRepositoryDockerfile
+	}
+	return mode
 }

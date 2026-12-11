@@ -40,9 +40,9 @@ type BuildConfigInput struct {
 	PipelineBuildConfig *PipelineBuildConfigInput `json:"pipelineBuildConfig"`
 }
 
-// ToModel 将 BuildConfigInput 转换为 build.Config 领域模型
-func (b *BuildConfigInput) ToModel(appID string) (*build.Config, error) {
-	cfg := &build.Config{
+// ToModel 将 BuildConfigInput 转换为 build.AppBuildConfig 领域模型
+func (b *BuildConfigInput) ToModel(appID string) (*build.AppBuildConfig, error) {
+	cfg := &build.AppBuildConfig{
 		AppID:      appID,
 		SourceType: build.SourceType(b.SourceType),
 		// 添加默认镜像 Tag 配置：自定义类型 + 仅带构建时间
@@ -212,7 +212,7 @@ type PipelineBuildConfigOutputObj struct {
 }
 
 // FromModel fills output fields from a build config model.
-func (o *BuildConfigOutputObj) FromModel(cfg *build.Config) *BuildConfigOutputObj {
+func (o *BuildConfigOutputObj) FromModel(cfg *build.AppBuildConfig) *BuildConfigOutputObj {
 	if cfg == nil {
 		return nil
 	}

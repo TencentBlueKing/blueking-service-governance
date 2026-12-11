@@ -40,7 +40,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	workloadruntime "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/runtime"
 )
 
@@ -87,7 +86,9 @@ func NewService(
 }
 
 // validateBeforeBuild 校验构建触发前置条件
-func (s *Service) validateBeforeBuild(ctx context.Context, app *bkmsapp.Application, cfg *imgbuild.Config) error {
+func (s *Service) validateBeforeBuild(
+	ctx context.Context, app *bkmsapp.Application, cfg *imgbuild.AppBuildConfig,
+) error {
 	if cfg == nil || cfg.SourceType != imgbuild.SourceTypeCodeRepository || cfg.CodeRepo == nil {
 		return nil
 	}
@@ -121,7 +122,7 @@ func (s *Service) validateBeforeBuild(ctx context.Context, app *bkmsapp.Applicat
 
 // validateCustomImageCredential 本次会拉自定义镜像时，要求生效镜像源已有 bkCICredentialID
 func (s *Service) validateCustomImageCredential(
-	ctx context.Context, app *bkmsapp.Application, cfg *imgbuild.Config,
+	ctx context.Context, app *bkmsapp.Application, cfg *imgbuild.AppBuildConfig,
 ) error {
 	if cfg.CodeRepo.PlatformBuildConfig == nil {
 		return nil
@@ -181,7 +182,7 @@ func (s *Service) usesCustomBuildImage(ctx context.Context, workspaceID string, 
 func (s *Service) Build(
 	ctx context.Context, app *bkmsapp.Application, rev revision.CodeRevision, imageTag string,
 ) (*BuildResult, error) {
-	cfg, err := store.Of(s.db, imgbuild.ConfigMeta).Get(ctx, imgbuild.ByApp(app.ID))
+	cfg, err := imgbuild.GetAppBuildConfig(ctx, s.db, app.ID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "get app %s build config", app.ID)
 	}

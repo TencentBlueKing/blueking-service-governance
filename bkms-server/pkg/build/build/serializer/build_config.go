@@ -140,8 +140,8 @@ func (r *RepositoryBuildConfigInput) ValidatePlatformBuildConfig() error {
 	}
 }
 
-// ToModel converts RepositoryBuildConfigInput to imagebuild.RepositoryConfig.
-func (r *RepositoryBuildConfigInput) ToModel() (*imagebuild.RepositoryConfig, error) {
+// ToModel converts RepositoryBuildConfigInput to imagebuild.CodeRepoConfig.
+func (r *RepositoryBuildConfigInput) ToModel() (*imagebuild.CodeRepoConfig, error) {
 	if err := ValidateRepositorySourceDir(repoBuildConfigSourceDirField, r.SourceDir); err != nil {
 		return nil, err
 	}
@@ -161,18 +161,22 @@ func (r *RepositoryBuildConfigInput) ToModel() (*imagebuild.RepositoryConfig, er
 	if r.PlatformBuildConfig != nil {
 		platformBuildConfig = r.PlatformBuildConfig.ToModel()
 	}
-	cfg := &imagebuild.RepositoryConfig{
-		Type:                imagebuild.RepositoryType(provider.Name),
-		RepoAlias:           repoAlias,
-		RepoURL:             r.RepoURL,
-		Username:            r.Username,
-		Password:            r.Password,
-		SourceDir:           r.SourceDir,
-		Dockerfile:          r.Dockerfile,
-		DockerBuildArgs:     r.DockerBuildArgs,
-		DefaultBranch:       r.DefaultBranch,
-		ImageBuildMode:      imageBuildMode,
-		PlatformBuildConfig: platformBuildConfig,
+	cfg := &imagebuild.CodeRepoConfig{
+		CodeRepo: imagebuild.CodeRepo{
+			Type:      imagebuild.RepositoryType(provider.Name),
+			RepoAlias: repoAlias,
+			RepoURL:   r.RepoURL,
+			Username:  r.Username,
+			Password:  r.Password,
+		},
+		CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
+			SourceDir:           r.SourceDir,
+			Dockerfile:          r.Dockerfile,
+			DockerBuildArgs:     r.DockerBuildArgs,
+			DefaultBranch:       r.DefaultBranch,
+			ImageBuildMode:      imageBuildMode,
+			PlatformBuildConfig: platformBuildConfig,
+		},
 	}
 	if err := cfg.ValidateDockerBuildArgs(); err != nil {
 		return nil, errors.Wrap(err, repoBuildConfigBuildArgsField)
@@ -533,7 +537,7 @@ type BuildConfigOutputObj struct {
 }
 
 // FromModel fills output fields from a build config model.
-func (o *BuildConfigOutputObj) FromModel(cfg *imagebuild.Config) *BuildConfigOutputObj {
+func (o *BuildConfigOutputObj) FromModel(cfg *imagebuild.AppBuildConfig) *BuildConfigOutputObj {
 	if cfg == nil {
 		return nil
 	}

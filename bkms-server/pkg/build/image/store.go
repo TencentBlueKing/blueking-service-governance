@@ -40,29 +40,30 @@ var (
 	ErrRecordNotFound = errors.New("build record not found")
 )
 
-// ConfigStore 构建配置存储
-type ConfigStore = store.GenericStore[Config]
+// BuildConfigStore 构建配置存储
+type BuildConfigStore = store.GenericStore[BuildConfig]
 
-// ConfigMeta 构建配置的存储元数据，镜像凭证密码在库中对称加密存储。
+// BuildConfigMeta 构建配置的存储元数据，镜像凭证密码在库中对称加密存储。
 //
 // 索引（由 golang-migrate 维护）：
-// - 唯一：appID
-var ConfigMeta = store.Meta[Config]{
+// - 部分唯一：appID + name，只约束 deleted 为 false 的配置
+// - 普通：appID
+var BuildConfigMeta = store.Meta[BuildConfig]{
 	Collection:   "build_configs",
 	TenantScoped: true,
 	NotFound:     ErrConfigNotFound,
-	Encode:       []func(*Config) error{encryptImagePassword},
-	Decode:       []func(*Config) error{decryptImagePassword},
+	Encode:       []func(*BuildConfig) error{encryptImagePassword},
+	Decode:       []func(*BuildConfig) error{decryptImagePassword},
 }
 
-func encryptImagePassword(cfg *Config) (err error) {
+func encryptImagePassword(cfg *BuildConfig) (err error) {
 	if cfg.Image != nil {
 		cfg.Image.Password, err = crypto.OnDemand(config.G.Encrypt.Secret, crypto.AESEncrypt, cfg.Image.Password)
 	}
 	return errors.Wrap(err, "encrypt image password")
 }
 
-func decryptImagePassword(cfg *Config) (err error) {
+func decryptImagePassword(cfg *BuildConfig) (err error) {
 	if cfg.Image != nil {
 		cfg.Image.Password, err = crypto.OnDemand(config.G.Encrypt.Secret, crypto.AESDecrypt, cfg.Image.Password)
 	}
@@ -74,11 +75,103 @@ func ByApp(appID string) store.Opt {
 	return store.Where("appID", appID)
 }
 
-// UpdateConfig 更新已存在的应用构建配置的全部可变字段（appID 与 createdAt 不可变），
-// cfg 中为空的可选配置会从库中清除；配置不存在时返回 ErrConfigNotFound
-func UpdateConfig(ctx context.Context, configs *ConfigStore, cfg *Config) error {
-	if err := configs.Update(ctx, cfg, store.UpdateOmit("appID"), ByApp(cfg.AppID)); err != nil {
-		return errors.Wrapf(err, "update app %s build config", cfg.AppID)
+// notDeleted 只匹配未删除的构建配置
+func notDeleted() store.Opt {
+	return store.Where("deleted", false)
+}
+
+// BuildSourceStore 构建来源存储
+type BuildSourceStore = store.GenericStore[BuildSource]
+
+// BuildSourceMeta 构建来源的存储元数据。缺少来源对调用方而言就是构建配置不存在。
+//
+// 索引（由 golang-migrate 维护）：
+// - 唯一：appID
+var BuildSourceMeta = store.Meta[BuildSource]{
+	Collection:   "build_sources",
+	TenantScoped: true,
+	NotFound:     ErrConfigNotFound,
+}
+
+// GetAppBuildConfig 读取应用当前生效的完整构建配置，即构建来源与默认配置的合成；
+// 来源不存在、应用没有默认配置或默认配置已删除时返回 ErrConfigNotFound。读取 BuildSource 与 BuildConfig
+//
+// TODO: 过渡入口，供尚未区分配置的构建、部署、镜像快照等调用方隐式使用默认配置。
+// 这些调用方改为按配置 ID 读取后（子单「构建、制品、部署关联构建配置」），只保留确实需要默认配置的场景
+func GetAppBuildConfig(ctx context.Context, db *mongo.Database, appID string) (*AppBuildConfig, error) {
+	src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(appID))
+	if err != nil {
+		return nil, errors.Wrapf(err, "get app %s build source", appID)
+	}
+	if src.DefaultConfigID == nil {
+		return nil, errors.Wrapf(ErrConfigNotFound, "app %s has no default build config", appID)
+	}
+	cfg, err := store.Of(db, BuildConfigMeta).Get(ctx, ByApp(appID), store.ByID(*src.DefaultConfigID), notDeleted())
+	if err != nil {
+		return nil, errors.Wrapf(err, "get app %s default build config %s", appID, src.DefaultConfigID.Hex())
+	}
+	return newAppBuildConfig(src, cfg), nil
+}
+
+// CreateAppBuildConfig 为新应用写入构建来源与默认配置，并回填 cfg 的配置 ID 与名称。
+// 先写配置再写来源，来源写入失败时删除已写入的配置。写入 BuildSource 与 BuildConfig
+func CreateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuildConfig, operator string) error {
+	src, buildCfg := cfg.split()
+	buildCfg.Creator, buildCfg.Updater = operator, operator
+
+	configs := store.Of(db, BuildConfigMeta)
+	if err := configs.Create(ctx, buildCfg); err != nil {
+		return errors.Wrapf(err, "create app %s build config", cfg.AppID)
+	}
+	src.DefaultConfigID = &buildCfg.ID
+	if err := store.Of(db, BuildSourceMeta).Create(ctx, src); err != nil {
+		if delErr := configs.DeleteIfExists(ctx, ByApp(cfg.AppID), store.ByID(buildCfg.ID)); delErr != nil {
+			return errors.Wrapf(err, "create app %s build source (rollback build config also failed: %v)",
+				cfg.AppID, delErr)
+		}
+		return errors.Wrapf(err, "create app %s build source", cfg.AppID)
+	}
+	cfg.ConfigID, cfg.ConfigName = buildCfg.ID, buildCfg.Name
+	return nil
+}
+
+// UpdateAppBuildConfig 更新应用的构建来源，以及 cfg.ConfigID 指向的构建配置的全部可变字段，cfg.ConfigID 必填；
+// 配置名称不变；cfg 中为空的可选配置会从库中清除。来源或配置不存在、配置已删除时返回 ErrConfigNotFound。写入 BuildSource 与 BuildConfig
+//
+// TODO: 过渡入口，对应现有「一个表单同时改代码库与构建选项」的接口：修改任意一份配置都会同时改写应用共享的来源。
+// 配置管理接口拆分「改来源」与「改某份配置」后（子单「构建配置管理接口」），改为两个独立入口
+func UpdateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuildConfig, operator string) error {
+	if cfg.ConfigID.IsZero() {
+		return errors.Errorf("update app %s build config: config ID is required", cfg.AppID)
+	}
+	// 先确认来源存在，避免只更新了配置、来源却缺失
+	sources := store.Of(db, BuildSourceMeta)
+	if _, err := sources.Get(ctx, ByApp(cfg.AppID)); err != nil {
+		return errors.Wrapf(err, "get app %s build source", cfg.AppID)
+	}
+	src, buildCfg := cfg.split()
+	buildCfg.Updater = operator
+
+	if err := store.Of(db, BuildConfigMeta).Update(
+		ctx, buildCfg,
+		store.UpdateSelected("pipelineType", "tagConfig", "codeRepo", "image", "pipeline", "updater"),
+		ByApp(cfg.AppID), store.ByID(buildCfg.ID), notDeleted(),
+	); err != nil {
+		return errors.Wrapf(err, "update app %s build config %s", cfg.AppID, buildCfg.ID.Hex())
+	}
+	if err := sources.Update(ctx, src, store.UpdateSelected("sourceType", "codeRepo"), ByApp(cfg.AppID)); err != nil {
+		return errors.Wrapf(err, "update app %s build source", cfg.AppID)
+	}
+	return nil
+}
+
+// DeleteAppBuildConfigs 删除应用的构建来源与全部构建配置，不存在时不报错。删除 BuildSource 与 BuildConfig
+func DeleteAppBuildConfigs(ctx context.Context, db *mongo.Database, appID string) error {
+	if err := store.Of(db, BuildSourceMeta).DeleteIfExists(ctx, ByApp(appID)); err != nil {
+		return errors.Wrapf(err, "delete app %s build source", appID)
+	}
+	if _, err := store.Of(db, BuildConfigMeta).DeleteMany(ctx, ByApp(appID)); err != nil {
+		return errors.Wrapf(err, "delete app %s build configs", appID)
 	}
 	return nil
 }
