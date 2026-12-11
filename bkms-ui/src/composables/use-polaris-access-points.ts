@@ -153,9 +153,11 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     };
   });
   const customAccessPoints = computed(() => list.value.filter(item => !item.isPlatformDefault));
-  const hasCustomAccessPoints = computed(() => customAccessPoints.value.length > 0);
-  /** 是否展示接入点菜单、选择项和列 */
-  const accessPointEnabled = computed(() => isSpaceMode.value || hasCustomAccessPoints.value);
+  /**
+   * 是否展示接入点菜单、选择项和列。
+   * 只有开启空间自建接入点时才有这个概念；未开启时统一使用平台默认接入点。
+   */
+  const accessPointEnabled = computed(() => isSpaceMode.value);
 
   function getAccessPoint(id?: string) {
     if (!id) return platformDefault.value;
@@ -173,8 +175,8 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
 
   async function refresh(force = true) {
     const id = toValue(workspaceID);
-    // 内部版若已有自建接入点也要能查到（入口按「社区版或已有自建接入点」展示）
-    if (!id) {
+    // 未开启空间自建接入点时后端接口不可用，整个空间只有平台默认接入点，不必发请求
+    if (!id || !isSpaceMode.value) {
       list.value = [];
       platformEnvCount.value = 0;
       loaded.value = true;
@@ -192,9 +194,12 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     return list.value;
   }
 
-  /** 内部版没有接入点概念，平台默认接入点覆盖空间内全部环境 */
+  /**
+   * 平台默认接入点覆盖空间内全部环境。
+   * 只有「未开启空间自建接入点且要展示平台默认接入点」时才需要统计，其余场景不请求环境列表。
+   */
   async function loadPlatformEnvCount(id: string) {
-    if (isSpaceMode.value) {
+    if (isSpaceMode.value || !platformDefault.value) {
       platformEnvCount.value = 0;
       return;
     }
@@ -215,7 +220,6 @@ export default function usePolarisAccessPoints(workspaceID: MaybeRefOrGetter<str
     customAccessPoints,
     getAccessPoint,
     getAccessPointName,
-    hasCustomAccessPoints,
     isSpaceMode,
     list,
     loaded,
