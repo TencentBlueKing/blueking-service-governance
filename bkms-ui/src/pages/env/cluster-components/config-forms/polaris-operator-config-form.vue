@@ -66,6 +66,7 @@
     </div>
   </div>
   <Alert
+    v-if="isSpaceMode && accessPointID"
     class="mt-[12px]"
     theme="warning"
   >
