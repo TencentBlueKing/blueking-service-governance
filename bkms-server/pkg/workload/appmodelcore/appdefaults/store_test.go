@@ -29,14 +29,16 @@ var _ = Describe("Application default rule store", func() {
 	It("scopes rules by workspace, section and ID", func() {
 		resources := resourcesRule("workspace-a", "production")
 		devMode := devModeRule("workspace-a", "production", true)
+		tkeRouteEni := tkeRouteEniRule("workspace-a", true, "production")
 		otherWorkspace := resourcesRule("workspace-b", "production")
 		Expect(store.Create(ctx, resources)).To(Succeed())
 		Expect(store.Create(ctx, devMode)).To(Succeed())
+		Expect(store.Create(ctx, tkeRouteEni)).To(Succeed())
 		Expect(store.Create(ctx, otherWorkspace)).To(Succeed())
 
 		rules, err := store.List(ctx, appdefaults.ByWorkspace("workspace-a"))
 		Expect(err).NotTo(HaveOccurred())
-		Expect(rules).To(HaveLen(2))
+		Expect(rules).To(HaveLen(3))
 		resourcesRules, err := store.List(
 			ctx,
 			appdefaults.ByConfigType("workspace-a", appspec.AppSpecSectionResources),
@@ -45,6 +47,14 @@ var _ = Describe("Application default rule store", func() {
 		Expect(resourcesRules).To(HaveLen(1))
 		Expect(resourcesRules[0].ID).To(Equal(resources.ID))
 
+		tkeRouteEniRules, err := store.List(
+			ctx,
+			appdefaults.ByConfigType("workspace-a", appspec.AppSpecSectionTkeRouteEni),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(tkeRouteEniRules).To(HaveLen(1))
+		Expect(tkeRouteEniRules[0].ID).To(Equal(tkeRouteEni.ID))
+
 		stored, err := store.Get(ctx, appdefaults.ByID("workspace-a", appspec.AppSpecSectionResources, resources.ID))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(stored.ID).To(Equal(resources.ID))
@@ -52,6 +62,8 @@ var _ = Describe("Application default rule store", func() {
 		_, err = store.Get(ctx, appdefaults.ByID("workspace-b", appspec.AppSpecSectionResources, resources.ID))
 		Expect(errors.Is(err, appdefaults.ErrRuleNotFound)).To(BeTrue())
 		_, err = store.Get(ctx, appdefaults.ByID("workspace-a", appspec.AppSpecSectionDevMode, resources.ID))
+		Expect(errors.Is(err, appdefaults.ErrRuleNotFound)).To(BeTrue())
+		_, err = store.Get(ctx, appdefaults.ByID("workspace-a", appspec.AppSpecSectionTkeRouteEni, resources.ID))
 		Expect(errors.Is(err, appdefaults.ErrRuleNotFound)).To(BeTrue())
 	})
 
@@ -68,5 +80,9 @@ var _ = Describe("Application default rule store", func() {
 
 		Expect(store.Create(ctx, resourcesRule("workspace-overlap", "test"))).To(Succeed())
 		Expect(store.Create(ctx, devModeRule("workspace-overlap", "production", true))).To(Succeed())
+		Expect(store.Create(ctx, tkeRouteEniRule("workspace-overlap", true, "production", "staging"))).To(Succeed())
+		err = store.Create(ctx, tkeRouteEniRule("workspace-overlap", false, "staging", "test"))
+		Expect(errors.Is(err, appdefaults.ErrRuleConflict)).To(BeTrue())
+		Expect(store.Create(ctx, tkeRouteEniRule("workspace-overlap", false, "test"))).To(Succeed())
 	})
 })

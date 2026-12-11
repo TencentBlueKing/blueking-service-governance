@@ -100,6 +100,15 @@ var _ = Describe("TAF application service", func() {
 			},
 		})
 		Expect(err).NotTo(HaveOccurred())
+		err = ruleStore.Create(ctx, &appdefaults.Rule{
+			WorkspaceID: workspace.ID,
+			ConfigType:  appspec.AppSpecSectionTkeRouteEni,
+			EnvTypes:    []string{environment.Type},
+			Spec: &appspec.AppSpec{
+				TkeRouteEni: &appspec.TkeRouteEniSpec{Enabled: lo.ToPtr(true)},
+			},
+		})
+		Expect(err).NotTo(HaveOccurred())
 
 		name := "taf-defaults-" + stringx.Random(6)
 		application = &bkmsapp.Application{
@@ -158,6 +167,7 @@ var _ = Describe("TAF application service", func() {
 		Expect(*envSpec.Resources.Replicas).To(Equal(int32(2)))
 		Expect(*envSpec.Resources.CPURequests).To(Equal("500m"))
 		Expect(*envSpec.DevMode.Enabled).To(BeTrue())
+		Expect(*envSpec.TkeRouteEni.Enabled).To(BeTrue())
 		Expect(envSpec.UpdateStrategy).To(BeNil())
 	})
 

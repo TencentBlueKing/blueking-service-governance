@@ -134,6 +134,7 @@ var _ = Describe("FeatureEnvService", func() {
 		ruleStore := store.Of(db, appdefaults.RuleMeta)
 		dbfactory.ResourcesRule(ctx, ruleStore, app.WorkspaceID, "development")
 		dbfactory.DevModeRule(ctx, ruleStore, app.WorkspaceID, "development", true)
+		dbfactory.TkeRouteEniRule(ctx, ruleStore, app.WorkspaceID, true, "development")
 		namespace := fmt.Sprintf("feat-%s-1", app.ID)
 		nsInitializer.EXPECT().Initialize(
 			ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
@@ -157,6 +158,7 @@ var _ = Describe("FeatureEnvService", func() {
 		Expect(*spec.DevMode.Enabled).To(BeTrue())
 		Expect(*spec.DevMode.WorkPath).To(Equal(devmode.TrpcWorkPath))
 		Expect(*spec.DevMode.MountPath).To(Equal(devmode.TrpcMountPath))
+		Expect(*spec.TkeRouteEni.Enabled).To(BeTrue())
 	})
 
 	It("writes no AppSpec for a feature environment without matching rules", func() {

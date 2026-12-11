@@ -15,6 +15,12 @@ type Handler interface {
 	CreateDevModeRule(c *gin.Context)
 	UpdateDevModeRule(c *gin.Context)
 	DeleteDevModeRule(c *gin.Context)
+
+	// TkeRouteEni rules
+	ListTkeRouteEniRules(c *gin.Context)
+	CreateTkeRouteEniRule(c *gin.Context)
+	UpdateTkeRouteEniRule(c *gin.Context)
+	DeleteTkeRouteEniRule(c *gin.Context)
 }
 
 // Register registers workspace application-default routes.
@@ -30,4 +36,10 @@ func Register(rg *gin.RouterGroup, h Handler) {
 	rg.POST("/workspaces/:workspaceID/app-spec/dev-mode", h.CreateDevModeRule)
 	rg.PUT("/workspaces/:workspaceID/app-spec/dev-mode/:ruleID", h.UpdateDevModeRule)
 	rg.DELETE("/workspaces/:workspaceID/app-spec/dev-mode/:ruleID", h.DeleteDevModeRule)
+
+	// TkeRouteEni rules
+	rg.GET("/workspaces/:workspaceID/app-spec/tke-route-eni", h.ListTkeRouteEniRules)
+	rg.POST("/workspaces/:workspaceID/app-spec/tke-route-eni", h.CreateTkeRouteEniRule)
+	rg.PUT("/workspaces/:workspaceID/app-spec/tke-route-eni/:ruleID", h.UpdateTkeRouteEniRule)
+	rg.DELETE("/workspaces/:workspaceID/app-spec/tke-route-eni/:ruleID", h.DeleteTkeRouteEniRule)
 }

@@ -1,0 +1,42 @@
+meta {
+  name: create-tke-route-eni-rule
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{serviceURL}}/workspaces/{{appDefaultsWorkspaceID}}/app-spec/tke-route-eni
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "envTypes": ["production", "staging"],
+    "spec": {
+      "enabled": true
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body: isJson
+}
+
+tests {
+  test("should create a tke-route-eni rule supporting production and staging", () => {
+    const rule = res.body.data;
+    expect(rule.id).to.be.a("string").and.not.be.empty;
+    expect(rule.id).to.not.equal(bru.getVar("resourcesRuleID"));
+    expect(rule.envTypes).to.deep.equal(["production", "staging"]);
+    expect(rule.spec).to.deep.equal({enabled: true});
+
+    bru.setVar("tkeRouteEniRuleID", rule.id);
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

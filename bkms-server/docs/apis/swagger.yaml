@@ -7616,6 +7616,13 @@ definitions:
           $ref: '#/definitions/serializer.TemplateOutputObj'
         type: array
     type: object
+  serializer.ListTkeRouteEniRulesOutput:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/serializer.TkeRouteEniRuleOutputObj'
+        type: array
+    type: object
   serializer.ListTopologyNodeEventsOutput:
     properties:
       data:
@@ -10578,6 +10585,51 @@ definitions:
         items:
           type: number
         type: array
+    type: object
+  serializer.TkeRouteEniRuleInput:
+    properties:
+      envTypes:
+        items:
+          type: string
+        minItems: 1
+        type: array
+      spec:
+        $ref: '#/definitions/serializer.TkeRouteEniSpecInput'
+    required:
+    - envTypes
+    - spec
+    type: object
+  serializer.TkeRouteEniRuleOutput:
+    properties:
+      data:
+        $ref: '#/definitions/serializer.TkeRouteEniRuleOutputObj'
+    type: object
+  serializer.TkeRouteEniRuleOutputObj:
+    properties:
+      createdAt:
+        type: string
+      envTypes:
+        items:
+          type: string
+        type: array
+      id:
+        type: string
+      spec:
+        $ref: '#/definitions/serializer.TkeRouteEniSpecOutput'
+      updatedAt:
+        type: string
+    type: object
+  serializer.TkeRouteEniSpecInput:
+    properties:
+      enabled:
+        type: boolean
+    required:
+    - enabled
+    type: object
+  serializer.TkeRouteEniSpecOutput:
+    properties:
+      enabled:
+        type: boolean
     type: object
   serializer.ToggleGPAConfigInput:
     properties:
@@ -22365,6 +22417,8 @@ paths:
       - account
   /user_token/validate:
     get:
+      description: '优先从 Authorization: Bearer 请求头读取 token；access_token 查询参数仅为兼容旧版
+        CLI 保留'
       operationId: ValidateToken
       produces:
       - application/json
@@ -22817,6 +22871,134 @@ paths:
       - BkUserInfo: []
       - BkUserCredential: []
       summary: 编辑工作空间资源规格默认配置规则
+      tags:
+      - app-spec
+  /workspaces/{workspaceID}/app-spec/tke-route-eni:
+    get:
+      operationId: ListWorkspaceAppSpecTkeRouteEniRules
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.ListTkeRouteEniRulesOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 查询工作空间网络接入默认配置规则
+      tags:
+      - app-spec
+    post:
+      consumes:
+      - application/json
+      operationId: CreateWorkspaceAppSpecTkeRouteEniRule
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      - description: 网络接入默认配置规则
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/serializer.TkeRouteEniRuleInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.TkeRouteEniRuleOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 新增工作空间网络接入默认配置规则
+      tags:
+      - app-spec
+  /workspaces/{workspaceID}/app-spec/tke-route-eni/{ruleID}:
+    delete:
+      operationId: DeleteWorkspaceAppSpecTkeRouteEniRule
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      - description: 规则 ID
+        in: path
+        name: ruleID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_workload_appmodelcore_appdefaults_serializer.EmptyOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 删除工作空间网络接入默认配置规则
+      tags:
+      - app-spec
+    put:
+      consumes:
+      - application/json
+      operationId: UpdateWorkspaceAppSpecTkeRouteEniRule
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      - description: 规则 ID
+        in: path
+        name: ruleID
+        required: true
+        type: string
+      - description: 网络接入默认配置规则
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/serializer.TkeRouteEniRuleInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.TkeRouteEniRuleOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 编辑工作空间网络接入默认配置规则
       tags:
       - app-spec
   /workspaces/{workspaceID}/apps:

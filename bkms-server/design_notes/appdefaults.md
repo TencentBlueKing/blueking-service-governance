@@ -101,8 +101,9 @@ demo-workspace + resources + [production, staging]
 |---------|----------|------|
 | `resources` | `resources` | 实例数、CPU 和内存规格 |
 | `devMode` | `dev-mode` | 开发模式 |
+| `tkeRouteEni` | `tke-route-eni` | 网络接入（VPC 网络 / underlay） |
 
-第一期只开放 `resources` 和 `devMode` 的规则接口。
+各 section 各自保留独立的增删改查接口。
 
 ### 规则的完整性
 
@@ -140,7 +141,7 @@ Workspace 配置了两类规则：
 
 ## API
 
-第一期的 `resources` 和 `dev-mode` 各自保留独立的增删改查接口：
+各 section（`resources`、`dev-mode`、`tke-route-eni`）各自保留独立的增删改查接口：
 
 ```text
 GET    /workspaces/:workspaceID/app-spec/:section
