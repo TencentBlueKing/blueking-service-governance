@@ -225,7 +225,10 @@ func (o *AppModelDeployRecordOutputObj) FromModel(
 	// 当 Extras 中标记为 buildAutoDeploy 时，再补充修订和 commitID。
 	// 历史记录只有 buildBranch，按分支还原
 	o.DeploySource = appmodeldeploy.DeploySourceDirectDeploy
-	if record.Extras[appmodeldeploy.ExtraKeyDeploySource] == appmodeldeploy.DeploySourceBuildAutoDeploy {
+	switch record.Extras[appmodeldeploy.ExtraKeyDeploySource] {
+	case appmodeldeploy.DeploySourceCrossEnvDeploy:
+		o.DeploySource = appmodeldeploy.DeploySourceCrossEnvDeploy
+	case appmodeldeploy.DeploySourceBuildAutoDeploy:
 		o.IsBuildAutoDeploy = true
 		o.DeploySource = appmodeldeploy.DeploySourceBuildAutoDeploy
 		rev := revision.Presented(

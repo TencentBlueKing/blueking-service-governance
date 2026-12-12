@@ -55,6 +55,8 @@ type DeployParams struct {
 	// Replicas 副本数，为 nil 时保持当前副本数
 	Replicas            *int32
 	BuildAutoDeployInfo *deployappmodel.BuildAutoDeployInfo
+	// DeploySource 部署来源，写入部署记录 Extras；为空时按直接部署展示，有 BuildAutoDeployInfo 时固定为构建+部署
+	DeploySource string
 	// ReleaseStrategy 按该发布策略分批更新；为 nil 时一次更新全部实例
 	ReleaseStrategy *releasestrategy.ReleaseStrategy
 }
@@ -166,7 +168,7 @@ func (s *Service) Deploy(ctx context.Context, app *bkmsapp.Application, params D
 		params.ImageTag,
 		updateStrategy,
 		params.Replicas,
-		params.BuildAutoDeployInfo,
+		deployappmodel.NewDeployExtras(params.DeploySource, params.BuildAutoDeployInfo),
 		params.ReleaseStrategy,
 	)
 	if err != nil {

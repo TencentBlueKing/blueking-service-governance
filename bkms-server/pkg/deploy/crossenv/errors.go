@@ -18,11 +18,37 @@
 
 package crossenv
 
-import "github.com/pkg/errors"
+import (
+	"github.com/pkg/errors"
+
+	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+)
 
 var (
 	// ErrEnvUninstalling 环境正在卸载，拒绝下发部署
 	ErrEnvUninstalling = errors.New("app is being uninstalled from the environment")
 	// ErrInplaceNotSupportedOnFederation 联邦集群不支持原地更新实例
 	ErrInplaceNotSupportedOnFederation = errors.New("inplace update is not supported on federation cluster")
+	// ErrNoDeployEnvPerm 用户没有环境的部署权限，权限中心返回的原因折叠在错误信息中
+	ErrNoDeployEnvPerm = errors.New("no permission to deploy to the environment")
+	// ErrUpdateModeNotImplemented 更新方式尚未接入编排
+	ErrUpdateModeNotImplemented = errors.New("update mode is not implemented")
 )
+
+// DeployError 环境已通过校验、调用部署服务下发时失败，调用方按单环境部署的规则处理 Err
+type DeployError struct {
+	// Env 下发的目标环境
+	Env *envmodel.Environment
+	// Err 部署服务返回的错误
+	Err error
+}
+
+// Error 返回带目标环境的错误信息
+func (e *DeployError) Error() string {
+	return "deploy to env " + e.Env.Name + ": " + e.Err.Error()
+}
+
+// Unwrap 返回部署服务的错误，使 errors.Is / As 能识别其中的领域错误
+func (e *DeployError) Unwrap() error {
+	return e.Err
+}

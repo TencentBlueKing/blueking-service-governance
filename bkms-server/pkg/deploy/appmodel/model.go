@@ -231,6 +231,18 @@ func NewBuildAutoDeployExtras(info *BuildAutoDeployInfo) map[string]string {
 	return extras
 }
 
+// NewDeployExtras 生成部署记录的 Extras：构建+部署写入构建信息快照，其他来源只标记 deploySource；
+// source 为空时不写入，展示时按直接部署处理
+func NewDeployExtras(source string, buildInfo *BuildAutoDeployInfo) map[string]string {
+	if buildInfo != nil {
+		return NewBuildAutoDeployExtras(buildInfo)
+	}
+	if source == "" {
+		return nil
+	}
+	return map[string]string{ExtraKeyDeploySource: source}
+}
+
 // Record 部署记录
 type Record struct {
 	// ID 部署记录 ID（唯一）
