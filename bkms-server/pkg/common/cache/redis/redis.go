@@ -21,6 +21,7 @@ package redis
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -34,6 +35,29 @@ import (
 // CacheKeyPrefix 模块名对应的 Cache Key 前缀
 const CacheKeyPrefix = "bkms-srv"
 
+type cacheConfig struct {
+	cli       *redis.Client
+	codecOpts cache.Options
+}
+
+// Option 配置 Cache 实例的可选项
+type Option func(*cacheConfig)
+
+// WithJSONCodec 使用标准库 JSON 作为缓存值的序列化方式（默认使用 go-redis/cache 的 msgpack+s2）
+func WithJSONCodec() Option {
+	return func(cfg *cacheConfig) {
+		cfg.codecOpts.Marshal = json.Marshal
+		cfg.codecOpts.Unmarshal = json.Unmarshal
+	}
+}
+
+// WithClient 指定自定义 Redis 客户端（默认使用全局 bkmsredis.Client()，便于测试或隔离连接）。
+func WithClient(cli *redis.Client) Option {
+	return func(cfg *cacheConfig) {
+		cfg.cli = cli
+	}
+}
+
 // Cache 缓存实例
 type Cache struct {
 	name      string        // 缓存名称，用于区分不同的缓存资源
@@ -43,16 +67,24 @@ type Cache struct {
 }
 
 // NewCache 新建 cache 实例
-func NewCache(name string) *Cache {
-	cli := bkmsredis.Client()
+func NewCache(name string, opts ...Option) *Cache {
+	cfg := &cacheConfig{}
+	for _, opt := range opts {
+		opt(cfg)
+	}
+	if cfg.cli == nil {
+		cfg.cli = bkmsredis.Client()
+	}
+	cfg.codecOpts.Redis = cfg.cli
+
 	// key: {cache_key_prefix}:{cache_name}:{raw_key}
 	keyPrefix := fmt.Sprintf("%s:%s", CacheKeyPrefix, name)
-	codec := cache.New(&cache.Options{Redis: cli})
+	codec := cache.New(&cfg.codecOpts)
 
 	return &Cache{
 		name:      name,
 		keyPrefix: keyPrefix,
-		cli:       cli,
+		cli:       cfg.cli,
 		codec:     codec,
 	}
 }
@@ -78,6 +110,33 @@ func (c *Cache) Set(ctx context.Context, key bkmscache.Key, value any, duration 
 func (c *Cache) Exists(ctx context.Context, key bkmscache.Key) bool {
 	k := c.genKey(key.Key())
 	return c.codec.Exists(ctx, k)
+}
+
+// Once 优先从缓存获取值；未命中时通过进程内 singleflight 合并同 key 的并发回源，
+// 执行 fn 并将结果写入缓存后反序列化到 dest（dest 须为非 nil 指针）。
+// fn 返回错误时不写缓存并原样返回该错误；Redis 读/写异常时自动降级直接执行 fn。
+//
+// 注意与权衡（复用 go-redis/cache.Once）：
+//   - go-redis/cache 对 0 < duration < 1s 会回落到默认 1h，调用方应确保 duration >= 1s；
+//   - Redis GET、回源 fn 与 Redis SET 共享传入的 ctx 总预算（单次 Redis 读写超时由底层 *redis.Client 配置及 ctx 共同决定）；
+//   - 底层使用同步 singleflight.Do，等待期间不会主动响应单个调用方的 ctx 取消。
+func (c *Cache) Once(
+	ctx context.Context,
+	key bkmscache.Key,
+	dest any,
+	duration time.Duration,
+	fn func(context.Context) (any, error),
+) error {
+	k := c.genKey(key.Key())
+	return c.codec.Once(&cache.Item{
+		Ctx:   ctx,
+		Key:   k,
+		Value: dest,
+		TTL:   duration,
+		Do: func(item *cache.Item) (any, error) {
+			return fn(item.Context())
+		},
+	})
 }
 
 // Delete 从 redis 中删除指定的键

@@ -20,6 +20,8 @@ package redis
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/TencentBlueKing/gopkg/stringx"
@@ -122,6 +124,75 @@ var _ = Describe("Cache", func() {
 
 			exists := cache.Exists(ctx, key)
 			Expect(exists).To(BeFalse())
+		})
+	})
+
+	Describe("Once", func() {
+		type samplePayload struct {
+			Name string `json:"name"`
+			Age  int    `json:"age"`
+		}
+
+		It("coalesces concurrent misses via singleflight and caches JSON payload", func() {
+			jsonCache := NewCache("once-test", WithJSONCodec())
+			rawKey := "concurrent-" + stringx.Random(8)
+			key := bkmscache.NewStringKey(rawKey)
+
+			var calls atomic.Int32
+			// started 用于通知主线程首个请求已进入回源函数；release 用于人为阻塞回源，确保其余并发请求能进入 singleflight 排队
+			started := make(chan struct{})
+			release := make(chan struct{})
+
+			const workers = 6
+			results := make([]samplePayload, workers)
+			errs := make([]error, workers)
+			var wg sync.WaitGroup
+			wg.Add(workers)
+			for i := range workers {
+				go func(idx int) {
+					defer wg.Done()
+					errs[idx] = jsonCache.Once(
+						ctx,
+						key,
+						&results[idx],
+						expiry,
+						func(_ context.Context) (any, error) {
+							// 仅首次进入时关闭 started 并阻塞等待放行；若并发合并失效导致多次进入，可避免重复 close panic 并由下方断言暴露真实调用次数
+							if calls.Add(1) == 1 {
+								close(started)
+								<-release
+							}
+							return samplePayload{Name: "alice", Age: 30}, nil
+						},
+					)
+				}(i)
+			}
+
+			<-started
+			// 等待其余并发请求进入 singleflight 排队
+			time.Sleep(20 * time.Millisecond)
+			close(release)
+			wg.Wait()
+
+			Expect(calls.Load()).To(Equal(int32(1)))
+			for i := range workers {
+				Expect(errs[i]).NotTo(HaveOccurred())
+				Expect(results[i]).To(Equal(samplePayload{Name: "alice", Age: 30}))
+			}
+
+			// 验证写入 Redis 的值采用可读 JSON，且后续读取直接命中缓存
+			raw, err := redis.Client().Get(ctx, "bkms-srv:once-test:"+rawKey).Result()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(raw).To(MatchJSON(`{"name":"alice","age":30}`))
+
+			var cached samplePayload
+			err = jsonCache.Once(ctx, key, &cached, expiry, func(_ context.Context) (any, error) {
+				calls.Add(1)
+				return samplePayload{Name: "bob", Age: 40}, nil
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cached).To(Equal(samplePayload{Name: "alice", Age: 30}))
+			Expect(calls.Load()).To(Equal(int32(1)))
 		})
 	})
 })

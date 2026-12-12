@@ -48,29 +48,46 @@ func NewLoginTicketResolver(backend AuthBackend, backendType string) *LoginTicke
 	}
 }
 
-// Resolve 从请求中提取短期登录票据并向认证后端换取原始用户数据。
-func (r *LoginTicketResolver) Resolve(ctx context.Context, req *http.Request) (ResolvedUser, bool, error) {
+// Cacheable 短期登录票据的认证结果允许按凭据摘要缓存。
+func (r *LoginTicketResolver) Cacheable() bool { return true }
+
+// Extract 从请求中无 I/O 提取短期登录票据（bk_token 或 bk_ticket）。
+func (r *LoginTicketResolver) Extract(req *http.Request) (UserCredential, bool) {
 	ticket := r.backend.GetUserCredential(req)
 	if ticket == "" {
-		return ResolvedUser{}, false, nil
+		return UserCredential{}, false
 	}
+	return r.newCredential(ticket), true
+}
 
-	cred := newLoginTicketCredential(r.backendType, ticket)
-	userInfo, err := r.backend.GetUserInfo(ctx, ticket)
+// Resolve 持短期登录票据向认证后端校验并换取原始用户数据。
+func (r *LoginTicketResolver) Resolve(
+	ctx context.Context,
+	_ *http.Request,
+	cred UserCredential,
+) (ResolvedUser, error) {
+	userInfo, err := r.backend.GetUserInfo(ctx, r.ticketFromCredential(cred))
 	if err != nil {
-		return ResolvedUser{Cred: cred}, true, errors.Wrap(err, "calling auth backend by login ticket")
+		return ResolvedUser{Cred: cred}, errors.Wrap(err, "calling auth backend by login ticket")
 	}
 	return ResolvedUser{
 		Username: userInfo.ID,
 		TenantID: userInfo.TenantID,
 		TimeZone: userInfo.TimeZone,
 		Cred:     cred,
-	}, true, nil
+	}, nil
 }
 
-func newLoginTicketCredential(backendType, ticket string) UserCredential {
-	if backendType == config.AuthBackendBkTicket {
+func (r *LoginTicketResolver) newCredential(ticket string) UserCredential {
+	if r.backendType == config.AuthBackendBkTicket {
 		return UserCredential{BkTicket: ticket}
 	}
 	return UserCredential{BkToken: ticket}
+}
+
+func (r *LoginTicketResolver) ticketFromCredential(cred UserCredential) string {
+	if r.backendType == config.AuthBackendBkTicket {
+		return cred.BkTicket
+	}
+	return cred.BkToken
 }

@@ -71,6 +71,8 @@ type Config struct {
 	BkAppSecret string
 	// AllowSetUserInHeader 允许通过请求头直接设置已认证用户，仅可用于本地开发和测试。
 	AllowSetUserInHeader bool
+	// CacheTTL 认证结果在 Redis 中的缓存时长；<= 0 时不启用缓存，启用时须 >= 1s。
+	CacheTTL time.Duration
 }
 
 // Result 表示完整的用户认证结果，包括认证失败的请求。
@@ -97,23 +99,35 @@ func GetResult(ctx context.Context) (Result, bool) {
 	return result, ok
 }
 
-// Authenticator 串联底层凭据解析器（UserResolver），并在上层统一完成租户规整、Profile 持久化与请求上下文注入。
+// credentialVerifyError 包装凭据校验阶段（UserResolver.Resolve）的错误，
+// 使上层在合并缓存加载路径时仍能区分「凭据无效（401）」与「本地资料故障（500）」。
+type credentialVerifyError struct {
+	err error
+}
+
+func (e *credentialVerifyError) Error() string { return e.err.Error() }
+
+func (e *credentialVerifyError) Unwrap() error { return e.err }
+
+// Authenticator 串联底层凭据解析器（UserResolver），并在上层统一完成缓存查找、租户规整、
+// Profile 持久化与请求上下文注入。
 //
 // 分层处理链路：
 //
 //	HTTP Request
 //	  │
-//	  ├─ 1. HeaderUserResolver   (仅 AllowSetUserInHeader: 解析请求头)
-//	  ├─ 2. LoginTicketResolver  (Cookie/Header 短期票据 ──> AuthBackend)
-//	  │     └─ AuthenticateLogin 到此为止，供 /user_token/token 复用
-//	  └─ 3. AccessTokenResolver  (Bearer 长期令牌 ──> TokenClient, UsernameOnly=true)
+//	  ├─ 1. UserResolver.Extract（无 I/O 按顺序匹配首个解析器，产出纯数据 UserCredential）
+//	  │     ├─ HeaderUserResolver   (仅 AllowSetUserInHeader: 解析开发测试头，Cacheable()=false)
+//	  │     ├─ LoginTicketResolver  (Cookie/Header 短期票据 bk_token / bk_ticket，Cacheable()=true)
+//	  │     │    └─ AuthenticateLogin 仅到此处且不走缓存，供 /user_token/token 复用
+//	  │     └─ AccessTokenResolver  (Bearer 长期令牌 access_token，Cacheable()=true)
 //	  │
-//	  ▼ 产出 ResolvedUser（解析器层不涉及 DB / 模式 / Profile）
-//	Authenticator.resolveProfile（上层规整租户并落库/读取 Profile）
-//	  ├─ 短期票据 / 测试头: 规整 TenantID（单租户="default"，多租户要求非空）──> userprofile.Sync
-//	  └─ 长期令牌 (UsernameOnly): 单租户读取或初始化 default Profile；多租户 userprofile.GetByUsername
+//	  ▼ 2. 若启用缓存且 resolver.Cacheable()，按凭据摘要查 Redis 缓存（Once + singleflight）：
+//	     未命中时回源：resolver.Resolve（产出 ResolvedUser）──> resolveProfile（租户规整 + Sync/Get）
+//	       ├─ 短期票据 / 测试头: 规整 TenantID（单租户="default"，多租户要求非空）──> userprofile.Sync
+//	       └─ 长期令牌 (UsernameOnly): 单租户读取或初始化 default Profile；多租户 userprofile.GetByUsername
 //	  │
-//	  ▼ 产出 User(Profile)
+//	  ▼ 产出 User(Profile, Cred)
 //	注入 ctx: User(Profile) + Profile.TenantID
 //
 // 外部客户端按 Config 选型：
@@ -130,9 +144,10 @@ func GetResult(ctx context.Context) (Result, bool) {
 type Authenticator struct {
 	loginURL              string
 	tokenClient           usertoken.TokenClient
-	loginResolver         UserResolver
-	requestResolver       UserResolver
+	loginResolvers        []UserResolver
+	requestResolvers      []UserResolver
 	db                    *mongo.Database
+	cache                 *authCache
 	enableMultiTenantMode bool
 }
 
@@ -142,6 +157,11 @@ func NewAuthenticator(
 	cfg Config,
 	db *mongo.Database,
 ) (*Authenticator, error) {
+	cache, err := newAuthCache(cfg.CacheTTL)
+	if err != nil {
+		return nil, errors.Wrap(err, "init auth cache")
+	}
+
 	authBackend, backendType, err := getBackend(cfg)
 	if err != nil {
 		return nil, err
@@ -153,6 +173,7 @@ func NewAuthenticator(
 		backendType,
 		tokenClient,
 		db,
+		cache,
 		cfg.AllowSetUserInHeader,
 		cfg.EnableMultiTenantMode,
 	), nil
@@ -163,26 +184,28 @@ func newAuthenticatorWithDeps(
 	backendType string,
 	tokenClient usertoken.TokenClient,
 	db *mongo.Database,
+	cache *authCache,
 	allowSetUserInHeader bool,
 	enableMultiTenantMode bool,
 ) *Authenticator {
-	var loginChain []UserResolver
+	var loginResolvers []UserResolver
 	if allowSetUserInHeader {
-		loginChain = append(loginChain, NewHeaderUserResolver())
+		loginResolvers = append(loginResolvers, NewHeaderUserResolver())
 	}
-	loginChain = append(loginChain, NewLoginTicketResolver(authBackend, backendType))
+	loginResolvers = append(loginResolvers, NewLoginTicketResolver(authBackend, backendType))
 
-	requestChain := append(
-		append([]UserResolver(nil), loginChain...),
+	requestResolvers := append(
+		append([]UserResolver(nil), loginResolvers...),
 		NewAccessTokenResolver(tokenClient),
 	)
 
 	return &Authenticator{
 		loginURL:              authBackend.GetLoginUrl(),
 		tokenClient:           tokenClient,
-		loginResolver:         ChainUserResolvers(loginChain...),
-		requestResolver:       ChainUserResolvers(requestChain...),
+		loginResolvers:        loginResolvers,
+		requestResolvers:      requestResolvers,
 		db:                    db,
+		cache:                 cache,
 		enableMultiTenantMode: enableMultiTenantMode,
 	}
 }
@@ -197,12 +220,16 @@ func (a *Authenticator) Required() gin.HandlerFunc {
 	return a.middleware(true)
 }
 
-// AuthenticateLogin 仅通过短期登录票据（及开发模式下测试头）解析用户，并在上层完成租户规整与 Profile 持久化。
-// 供 /user_token/token 等基于浏览器登录态签发长期访问令牌的接口直接复用。
+// AuthenticateLogin 仅通过短期登录票据（及开发模式下测试头）实时解析用户，并在上层完成租户规整与 Profile 持久化。
+// 该路径刻意不读取认证缓存，供 /user_token/token 等基于浏览器登录态签发长期访问令牌的接口直接复用，确保落库最新 Profile。
 func (a *Authenticator) AuthenticateLogin(ctx context.Context, request *http.Request) (User, bool, error) {
-	resolved, matched, err := a.loginResolver.Resolve(ctx, request)
-	if !matched || err != nil {
-		return User{}, matched, err
+	resolver, cred, matched := matchUserResolver(a.loginResolvers, request)
+	if !matched {
+		return User{}, false, nil
+	}
+	resolved, err := resolver.Resolve(ctx, request, cred)
+	if err != nil {
+		return User{}, true, err
 	}
 	profile, err := a.resolveProfile(ctx, resolved)
 	if err != nil {
@@ -239,35 +266,65 @@ func (a *Authenticator) middleware(abortWhenUnauthorized bool) gin.HandlerFunc {
 func (a *Authenticator) authenticate(ctx context.Context, request *http.Request) Result {
 	result := Result{RequestUser: AnonymousUser{}, LoginURL: a.loginURL}
 
-	ctx, cancel := context.WithTimeout(ctx, authTimeout)
-	defer cancel()
-
-	resolved, matched, err := a.requestResolver.Resolve(ctx, request)
+	resolver, cred, matched := matchUserResolver(a.requestResolvers, request)
 	if !matched {
 		result.ErrorMsg = "no token or access token can be found"
 		return result
 	}
-	if err != nil {
-		result.RequestUser = AnonymousUser{Cred: resolved.Cred}
-		result.ErrorMsg = err.Error()
-		return result
+
+	profile, err := a.authenticateCredential(ctx, request, resolver, cred)
+	return resultFromProfile(result, cred, profile, err)
+}
+
+func (a *Authenticator) authenticateCredential(
+	ctx context.Context,
+	request *http.Request,
+	resolver UserResolver,
+	cred UserCredential,
+) (*userprofile.Profile, error) {
+	if a.cache != nil && resolver.Cacheable() {
+		return a.cache.getOrLoad(ctx, cred, func(loadCtx context.Context) (*userprofile.Profile, error) {
+			return a.resolveProfileWith(loadCtx, request, resolver, cred)
+		})
 	}
 
-	profile, err := a.resolveProfile(ctx, resolved)
+	loadCtx, cancel := context.WithTimeout(ctx, authTimeout)
+	defer cancel()
+	return a.resolveProfileWith(loadCtx, request, resolver, cred)
+}
+
+func (a *Authenticator) resolveProfileWith(
+	ctx context.Context,
+	request *http.Request,
+	resolver UserResolver,
+	cred UserCredential,
+) (*userprofile.Profile, error) {
+	resolved, err := resolver.Resolve(ctx, request, cred)
 	if err != nil {
-		result.RequestUser = AnonymousUser{Cred: resolved.Cred}
-		if errors.Is(err, ErrUserTenantMissing) {
-			result.missingTenant = true
-			result.ErrorMsg = missingTenantErrorMsg
-		} else {
-			result.internalErr = err
-			result.ErrorMsg = err.Error()
-		}
-		return result
+		return nil, &credentialVerifyError{err: err}
+	}
+	return a.resolveProfile(ctx, resolved)
+}
+
+func resultFromProfile(base Result, cred UserCredential, profile *userprofile.Profile, err error) Result {
+	if err == nil {
+		base.RequestUser = NewUser(*profile, cred)
+		return base
 	}
 
-	result.RequestUser = NewUser(*profile, resolved.Cred)
-	return result
+	base.RequestUser = AnonymousUser{Cred: cred}
+	var verifyErr *credentialVerifyError
+	switch {
+	case errors.As(err, &verifyErr):
+		base.ErrorMsg = err.Error()
+	case errors.Is(err, ErrUserTenantMissing):
+		base.missingTenant = true
+		base.ErrorMsg = missingTenantErrorMsg
+	default:
+		base.internalErr = err
+		base.ErrorMsg = err.Error()
+	}
+	return base
 }
 
 // resolveProfile 在认证上层统一完成租户规整与用户资料持久化/读取，保证返回的 Profile 始终完整可用。
