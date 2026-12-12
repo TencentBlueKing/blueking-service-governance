@@ -50,7 +50,7 @@ var _ = Describe("Build Functions", func() {
 		ctx       context.Context
 		db        *mongo.Database
 		testApp   *bkmsapp.Application
-		testCfg   *Config
+		testCfg   *AppBuildConfig
 		rev       revision.CodeRevision
 		imageTag  string
 		oldConfig *config.Config
@@ -78,20 +78,24 @@ var _ = Describe("Build Functions", func() {
 		}
 
 		// 创建测试配置对象（代码仓库类型）
-		testCfg = &Config{
+		testCfg = &AppBuildConfig{
 			AppID:        testApp.ID,
 			SourceType:   SourceTypeCodeRepository,
 			PipelineType: "Dockerfile",
-			CodeRepo: &RepositoryConfig{
-				Type:          RepositoryTypeTGit,
-				RepoAlias:     "bkms/bkms-server",
-				RepoURL:       "https://git.example.com/bkms/bkms-server",
-				DefaultBranch: "main",
-				SourceDir:     "src",
-				Dockerfile:    "Dockerfile",
-				DockerBuildArgs: map[string]string{
-					"BUILD_ENV": "production",
-					"APP_NAME":  "bkms-server",
+			CodeRepo: &CodeRepoConfig{
+				CodeRepo: CodeRepo{
+					Type:      RepositoryTypeTGit,
+					RepoAlias: "bkms/bkms-server",
+					RepoURL:   "https://git.example.com/bkms/bkms-server",
+				},
+				CodeRepoBuildConfig: CodeRepoBuildConfig{
+					DefaultBranch: "main",
+					SourceDir:     "src",
+					Dockerfile:    "Dockerfile",
+					DockerBuildArgs: map[string]string{
+						"BUILD_ENV": "production",
+						"APP_NAME":  "bkms-server",
+					},
 				},
 			},
 		}

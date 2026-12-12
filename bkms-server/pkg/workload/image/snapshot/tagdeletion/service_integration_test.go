@@ -66,7 +66,6 @@ var _ = Describe("TagDeletionServiceRealDB", func() {
 		workspaceStore  *bkmsworkspace.WorkspaceStore
 		appStore        *bkmsapp.ApplicationStore
 		envSvc          *bkmsenv.EnvService
-		cfgStore        *build.ConfigStore
 		helmDeployStore *helmdeploy.RecordStore
 		db              *mongo.Database
 		promotionStore  *promotion.Store
@@ -97,7 +96,6 @@ var _ = Describe("TagDeletionServiceRealDB", func() {
 		db = testutil.NewDB(GinkgoT())
 		helmDeployStore = store.Of(db, helmdeploy.RecordMeta)
 		workspaceStore = testutil.NewStore(GinkgoT(), bkmsworkspace.Meta)
-		cfgStore = testutil.NewStore(GinkgoT(), build.ConfigMeta)
 		promotionStore = testutil.NewStore(GinkgoT(), promotion.Meta)
 	})
 
@@ -111,8 +109,8 @@ var _ = Describe("TagDeletionServiceRealDB", func() {
 
 	It("should report usage when the latest deployed record still uses the tag", func() {
 		// Helm 应用：最新部署记录直接命中目标 tag，应返回当前 release 名称。
-		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, cfgStore, db)
-		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, cfgStore, promotionStore)
+		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, db)
+		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, promotionStore)
 
 		err := helmDeployStore.Create(ctx, &helmdeploy.Record{
 			WorkspaceID: fixture.workspace.ID,
@@ -139,8 +137,8 @@ var _ = Describe("TagDeletionServiceRealDB", func() {
 	It("should report app model workload usage when the latest deployed record still uses the tag", func() {
 		// AppModel 应用：从 ResourceKeys 中提取 workload 名称，
 		// 并忽略 service 等非 workload 资源。
-		fixture := newAppModelTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, cfgStore, db)
-		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, cfgStore, promotionStore)
+		fixture := newAppModelTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, db)
+		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, promotionStore)
 
 		err := store.Of(db, appmodeldeploy.RecordMeta).Create(ctx, &appmodeldeploy.Record{
 			WorkspaceID: fixture.workspace.ID,
@@ -171,8 +169,8 @@ var _ = Describe("TagDeletionServiceRealDB", func() {
 	It("should delete the image even when the latest deployed record still uses the tag", func() {
 		// 删除接口不依赖 usage-check 做拦截；
 		// 这里只验证远端删除被调用，以及本地快照/晋级记录被清理。
-		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, cfgStore, db)
-		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, cfgStore, promotionStore)
+		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, db)
+		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, promotionStore)
 
 		err := helmDeployStore.Create(ctx, &helmdeploy.Record{
 			WorkspaceID: fixture.workspace.ID,
@@ -225,8 +223,8 @@ var _ = Describe("TagDeletionServiceRealDB", func() {
 	})
 
 	It("should clear local records when the remote manifest is already gone", func() {
-		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, cfgStore, db)
-		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, cfgStore, promotionStore)
+		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, db)
+		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, promotionStore)
 
 		Expect(promotion.Promote(
 			ctx, promotionStore, store.Of(db, snapshot.ImageMeta),
@@ -264,8 +262,8 @@ var _ = Describe("TagDeletionServiceRealDB", func() {
 	})
 
 	It("should keep local records when the remote tag still exists after delete", func() {
-		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, cfgStore, db)
-		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, cfgStore, promotionStore)
+		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, db)
+		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, promotionStore)
 
 		mockey.Mock(registry.New).Return(&registry.Client{}).Build()
 		mockey.Mock((*registry.Client).DeleteTag).To(
@@ -287,24 +285,27 @@ var _ = Describe("TagDeletionServiceRealDB", func() {
 	})
 
 	It("should classify delete errors when image repository credential is missing", func() {
-		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, cfgStore, db)
-		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, cfgStore, promotionStore)
+		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, db)
+		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, promotionStore)
 
-		Expect(build.UpdateConfig(ctx, cfgStore, &build.Config{
-			AppID: fixture.app.ID,
+		current, err := build.GetAppBuildConfig(ctx, db, fixture.app.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(build.UpdateAppBuildConfig(ctx, db, &build.AppBuildConfig{
+			AppID:    fixture.app.ID,
+			ConfigID: current.ConfigID,
 			Image: &build.ImageConfig{
 				Name: fixture.repoName,
 			},
-		})).To(Succeed())
+		}, "")).To(Succeed())
 
-		err := service.DeleteImageTag(ctx, fixture.app.ID, fixture.inUseTag)
+		err = service.DeleteImageTag(ctx, fixture.app.ID, fixture.inUseTag)
 		Expect(err).To(HaveOccurred())
 		Expect(stderrors.Is(err, ErrImageRepoAuthRequired)).To(BeTrue())
 	})
 
 	It("should classify delete errors when registry returns authentication required", func() {
-		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, cfgStore, db)
-		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, cfgStore, promotionStore)
+		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, db)
+		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, promotionStore)
 
 		mockey.Mock(registry.New).Return(&registry.Client{}).Build()
 		mockey.Mock((*registry.Client).DeleteTag).To(
@@ -321,8 +322,8 @@ var _ = Describe("TagDeletionServiceRealDB", func() {
 	It("should report no usage when only historical records use the tag", func() {
 		// 先插入一个使用旧 tag 的成功记录，再插入一个更新后的成功记录；
 		// 当前生效的是最新记录，因此旧 tag 不应再被报告为占用。
-		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, cfgStore, db)
-		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, cfgStore, promotionStore)
+		fixture := newTagDeletionFixture(ctx, workspaceStore, appStore, envSvc, db)
+		defer fixture.cleanup(ctx, workspaceStore, appStore, envSvc, promotionStore)
 
 		err := helmDeployStore.Create(ctx, &helmdeploy.Record{
 			WorkspaceID: fixture.workspace.ID,
@@ -369,7 +370,6 @@ func newTagDeletionFixture(
 	workspaceStore *bkmsworkspace.WorkspaceStore,
 	appStore *bkmsapp.ApplicationStore,
 	envSvc *bkmsenv.EnvService,
-	cfgStore *build.ConfigStore,
 	db *mongo.Database,
 ) *tagDeletionFixture {
 	// Helm 场景的最小测试夹具：工作空间、应用、环境、镜像构建配置和两条快照。
@@ -385,14 +385,14 @@ func newTagDeletionFixture(
 	})
 
 	repoName := "library/delete-" + stringx.Random(6)
-	Expect(cfgStore.Create(ctx, &build.Config{
+	Expect(build.CreateAppBuildConfig(ctx, db, &build.AppBuildConfig{
 		AppID: app.ID,
 		Image: &build.ImageConfig{
 			Name:     repoName,
 			Username: "alice",
 			Password: "secret",
 		},
-	})).To(Succeed())
+	}, "")).To(Succeed())
 
 	repoKey := snapshot.GenerateRepoKey(repoName, "alice", "secret")
 	Expect(snapshot.UpsertTags(ctx, db, repoKey, []string{"v1.0.0", "v2.0.0"})).To(Succeed())
@@ -413,7 +413,6 @@ func newAppModelTagDeletionFixture(
 	workspaceStore *bkmsworkspace.WorkspaceStore,
 	appStore *bkmsapp.ApplicationStore,
 	envSvc *bkmsenv.EnvService,
-	cfgStore *build.ConfigStore,
 	db *mongo.Database,
 ) *tagDeletionFixture {
 	// AppModel 场景复用同一份返回结构，仅把应用类型切为 TRPC。
@@ -433,14 +432,14 @@ func newAppModelTagDeletionFixture(
 	})
 
 	repoName := "library/delete-" + stringx.Random(6)
-	Expect(cfgStore.Create(ctx, &build.Config{
+	Expect(build.CreateAppBuildConfig(ctx, db, &build.AppBuildConfig{
 		AppID: app.ID,
 		Image: &build.ImageConfig{
 			Name:     repoName,
 			Username: "alice",
 			Password: "secret",
 		},
-	})).To(Succeed())
+	}, "")).To(Succeed())
 
 	repoKey := snapshot.GenerateRepoKey(repoName, "alice", "secret")
 	Expect(snapshot.UpsertTags(ctx, db, repoKey, []string{"v1.0.0", "v2.0.0"})).To(Succeed())
@@ -461,7 +460,6 @@ func (f *tagDeletionFixture) cleanup(
 	workspaceStore *bkmsworkspace.WorkspaceStore,
 	appStore *bkmsapp.ApplicationStore,
 	envSvc *bkmsenv.EnvService,
-	cfgStore *build.ConfigStore,
 	promotionStore *promotion.Store,
 ) {
 	// 这些测试会落真实数据库，结束后按 app/repoKey 定向清理，避免互相污染。
@@ -489,7 +487,7 @@ func (f *tagDeletionFixture) cleanup(
 	Expect(err).NotTo(HaveOccurred())
 	_, err = promotionStore.DeleteMany(ctx, promotion.ByApp(f.app.ID))
 	Expect(err).NotTo(HaveOccurred())
-	Expect(cfgStore.DeleteIfExists(ctx, build.ByApp(f.app.ID))).To(Succeed())
+	Expect(build.DeleteAppBuildConfigs(ctx, db, f.app.ID)).To(Succeed())
 	Expect(envmodel.RemoveApp(ctx, db, f.env.ID, f.app.ID)).To(Succeed())
 	Expect(envSvc.Delete(ctx, f.env.ID)).To(Succeed())
 	Expect(appStore.DeleteIfExists(ctx, bkmsapp.ByName(f.workspace.ID, f.app.Name))).To(Succeed())

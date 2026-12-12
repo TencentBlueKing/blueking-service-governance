@@ -228,7 +228,7 @@ var _ = Describe("imagePullSecretSyncer", func() {
 
 	Describe("addImageConfigAuth", func() {
 		It("should add auth from image build config", func() {
-			addImageConfigAuth(auths, &build.Config{
+			addImageConfigAuth(auths, &build.AppBuildConfig{
 				AppID: "app-a",
 				Image: &build.ImageConfig{
 					Name:     "registry.example.com/group/app-a",
@@ -244,7 +244,7 @@ var _ = Describe("imagePullSecretSyncer", func() {
 		})
 
 		It("should skip image config without credential", func() {
-			addImageConfigAuth(auths, &build.Config{
+			addImageConfigAuth(auths, &build.AppBuildConfig{
 				AppID: "app-b",
 				Image: &build.ImageConfig{Name: "registry.example.com/group/app-b"},
 			})
@@ -253,7 +253,7 @@ var _ = Describe("imagePullSecretSyncer", func() {
 		})
 
 		It("should overwrite workspace auth when keys conflict", func() {
-			addImageConfigAuth(auths, &build.Config{
+			addImageConfigAuth(auths, &build.AppBuildConfig{
 				AppID: "app-a",
 				Image: &build.ImageConfig{
 					Name:     "https://mirrors.example.com",

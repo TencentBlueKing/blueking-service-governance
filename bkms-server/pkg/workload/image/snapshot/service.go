@@ -91,7 +91,7 @@ func (s *Service) ResolveRepoKeyForApp(
 		return nil, errors.Wrapf(err, "get app %s", appID)
 	}
 
-	cfg, err := store.Of(s.db, build.ConfigMeta).Get(ctx, build.ByApp(app.ID))
+	cfg, err := build.GetAppBuildConfig(ctx, s.db, app.ID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "get app %s build config", app.ID)
 	}

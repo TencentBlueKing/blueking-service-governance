@@ -44,7 +44,7 @@ type ImageRepoInfo struct {
 func ResolveImageRepoInfo(
 	ctx context.Context,
 	db *mongo.Database,
-	cfg *Config,
+	cfg *AppBuildConfig,
 	workspaceID, appName string,
 ) (*ImageRepoInfo, error) {
 	if cfg != nil && cfg.Image != nil {

@@ -263,7 +263,7 @@ func (b *Builder) appendPluginResources(in *buildInputs, pod *podContents) error
 
 // buildGameDeployment 构造 GameDeployment 资源对象（含 strategy、secrets、PodTemplate）。
 func (b *Builder) buildGameDeployment(in *buildInputs, pod *podContents) (tkex.GameDeployment, error) {
-	buildCfg, err := store.Of(b.db, build.ConfigMeta).Get(in.ctx, build.ByApp(b.app.ID))
+	buildCfg, err := build.GetAppBuildConfig(in.ctx, b.db, b.app.ID)
 	if err != nil {
 		return tkex.GameDeployment{}, errors.Wrap(err, "get build config")
 	}

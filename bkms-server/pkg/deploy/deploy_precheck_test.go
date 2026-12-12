@@ -81,7 +81,6 @@ var _ = Describe("DeployPreChecker Check", func() {
 		appConfigFileDefStore *appcfg.AppConfigFileDefStore
 		componentDefStore     *component.ComponentDefStore
 		configStore           *polaris.ConfigStore
-		buildConfigStore      *build.ConfigStore
 		workspaceStore        *workspace.WorkspaceStore
 		createdWorkspaces     []string
 		envService            *env.EnvService
@@ -113,7 +112,6 @@ var _ = Describe("DeployPreChecker Check", func() {
 		configStore = testutil.NewStore(GinkgoT(), polaris.ConfigMeta)
 		workspaceStore = testutil.NewStore(GinkgoT(), workspace.Meta)
 		appConfigFileDefStore = testutil.NewStore(GinkgoT(), appcfg.AppConfigFileDefMeta)
-		buildConfigStore = testutil.NewStore(GinkgoT(), build.ConfigMeta)
 		componentDefStore = testutil.NewStore(GinkgoT(), component.ComponentDefMeta)
 		clusterAddonDefStore = testutil.NewStore(GinkgoT(), clusteraddon.ClusterAddonDefMeta)
 		workload.InitPlugin(
@@ -508,7 +506,7 @@ ignored: ${LEGACY}
 		})
 
 		It("returns workload build errors", func() {
-			Expect(buildConfigStore.DeleteIfExists(ctx, build.ByApp(app.ID))).To(Succeed())
+			Expect(build.DeleteAppBuildConfigs(ctx, database.DB(), app.ID)).To(Succeed())
 
 			_, err := checker.Check(ctx, app, appEnv)
 

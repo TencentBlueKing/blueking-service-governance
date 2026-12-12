@@ -1,0 +1,329 @@
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *  http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
+
+package migration
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/pkg/errors"
+	"github.com/samber/lo"
+	"github.com/spf13/cobra"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+
+	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
+	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/database"
+)
+
+const (
+	buildSourceProblemMissingSource  = "missing_source"
+	buildSourceProblemLegacyFields   = "legacy_fields"
+	buildSourceProblemMissingDeleted = "missing_deleted"
+	buildSourceProblemOrphanSource   = "orphan_source"
+	buildSourceProblemDanglingConfig = "dangling_default_config"
+)
+
+type checkBuildSourcesFinding struct {
+	AppID    string
+	ConfigID string
+	Problem  string
+	Action   string
+}
+
+type checkBuildSourcesSummary struct {
+	Findings []checkBuildSourcesFinding
+	Fixed    bool
+}
+
+// legacyCodeRepo 只解码迁移前存放在 build_configs.codeRepo 上、现已移到 build_sources 的字段
+type legacyCodeRepo struct {
+	Type      *string `bson:"type"`
+	RepoAlias *string `bson:"repoAlias"`
+	RepoURL   *string `bson:"repoURL"`
+}
+
+func (r *legacyCodeRepo) present() bool {
+	return r != nil && (r.Type != nil || r.RepoAlias != nil || r.RepoURL != nil)
+}
+
+type rawBuildConfig struct {
+	ID         bson.ObjectID   `bson:"_id"`
+	AppID      string          `bson:"appID"`
+	TenantID   string          `bson:"tenantID"`
+	Deleted    *bool           `bson:"deleted"`
+	SourceType *string         `bson:"sourceType"`
+	CodeRepo   *legacyCodeRepo `bson:"codeRepo"`
+	CreatedAt  time.Time       `bson:"createdAt"`
+	UpdatedAt  time.Time       `bson:"updatedAt"`
+}
+
+func (c *rawBuildConfig) hasLegacyFields() bool {
+	return c.SourceType != nil || c.CodeRepo.present()
+}
+
+// legacySourceFields 返回旧字段对应的 build_sources 字段，没有旧代码库字段时不含 codeRepo
+func (c *rawBuildConfig) legacySourceFields() bson.M {
+	fields := bson.M{"sourceType": lo.FromPtr(c.SourceType)}
+	if c.CodeRepo.present() {
+		fields["codeRepo"] = bson.M{
+			"type":      lo.FromPtr(c.CodeRepo.Type),
+			"repoAlias": lo.FromPtr(c.CodeRepo.RepoAlias),
+			"repoURL":   lo.FromPtr(c.CodeRepo.RepoURL),
+		}
+	}
+	return fields
+}
+
+type rawBuildSource struct {
+	ID              bson.ObjectID  `bson:"_id"`
+	AppID           string         `bson:"appID"`
+	DefaultConfigID *bson.ObjectID `bson:"defaultConfigID"`
+	UpdatedAt       time.Time      `bson:"updatedAt"`
+}
+
+type rawApp struct {
+	ID string `bson:"id"`
+}
+
+// NewCheckBuildSourcesCmd 创建构建来源拆分（迁移 000035）发布后的排查与修复命令。
+func NewCheckBuildSourcesCmd() *cobra.Command {
+	var srvCfg string
+	var fix bool
+
+	cmd := &cobra.Command{
+		Use:   "check_build_sources",
+		Short: "排查或修复构建来源拆分发布期间旧版本留下的构建配置数据",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx := auth.WithMaintenanceUser(cmd.Context())
+			cfg, err := config.Load(ctx, srvCfg)
+			if err != nil {
+				return errors.Wrap(err, "load config")
+			}
+			if err = log.InitDefaultLogger(cfg.Logging); err != nil {
+				return errors.Wrap(err, "init logger")
+			}
+
+			database.InitClient(ctx, cfg.Mongo)
+
+			db := database.Client().Database(database.Name())
+			summary, err := runCheckBuildSources(ctx, db, fix)
+			if err != nil {
+				return err
+			}
+			writeCheckBuildSourcesOutput(cmd.OutOrStdout(), summary)
+			return nil
+		},
+	}
+
+	cmd.Flags().StringVar(&srvCfg, "srvCfg", "", "server config file")
+	cmd.Flags().BoolVar(&fix, "fix", false, "actually repair the data; default is check only")
+	_ = cmd.MarkFlagRequired("srvCfg")
+
+	return cmd
+}
+
+func writeCheckBuildSourcesOutput(w io.Writer, summary *checkBuildSourcesSummary) {
+	_, _ = fmt.Fprintf(w, "problem count: %d\n", len(summary.Findings))
+	for idx, f := range summary.Findings {
+		_, _ = fmt.Fprintf(w, "%d. app=%s config=%s problem=%s action=%s\n",
+			idx+1, f.AppID, f.ConfigID, f.Problem, f.Action)
+	}
+	if !summary.Fixed && len(summary.Findings) > 0 {
+		_, _ = fmt.Fprintln(w, "check only. rerun with --fix to repair.")
+	}
+}
+
+// runCheckBuildSources 排查发布期间旧版本 Pod 写入的构建配置数据，fix 为 true 时一并修复。
+//
+// 修复可重复执行：每一步修复后数据都不再命中对应的问题，中途失败重跑即可。
+func runCheckBuildSources(ctx context.Context, db *mongo.Database, fix bool) (*checkBuildSourcesSummary, error) {
+	//tenancy:allow raw-collection 一次性修复命令，需要处理所有租户的构建配置，并读写已从模型中删除的旧字段
+	configColl := db.Collection(imagebuild.BuildConfigMeta.Collection)
+	//tenancy:allow raw-collection 同上，修复时按配置自带的 tenantID 写入构建来源
+	sourceColl := db.Collection(imagebuild.BuildSourceMeta.Collection)
+	//tenancy:allow raw-collection 同上，按应用是否存在判断来源是否已无主
+	appColl := db.Collection(bkmsapp.AppMeta.Collection)
+
+	var configs []rawBuildConfig
+	if err := findAll(ctx, configColl, &configs); err != nil {
+		return nil, errors.Wrap(err, "list build configs")
+	}
+	var sources []rawBuildSource
+	if err := findAll(ctx, sourceColl, &sources); err != nil {
+		return nil, errors.Wrap(err, "list build sources")
+	}
+	var apps []rawApp
+	if err := findAll(ctx, appColl, &apps); err != nil {
+		return nil, errors.Wrap(err, "list apps")
+	}
+
+	sourceByApp := lo.KeyBy(sources, func(s rawBuildSource) string { return s.AppID })
+	summary := &checkBuildSourcesSummary{Fixed: fix}
+	report := func(cfg *rawBuildConfig, problem, action string) {
+		summary.Findings = append(summary.Findings, checkBuildSourcesFinding{
+			AppID: cfg.AppID, ConfigID: cfg.ID.Hex(), Problem: problem, Action: action,
+		})
+	}
+
+	for i := range configs {
+		cfg := &configs[i]
+		src, hasSource := sourceByApp[cfg.AppID]
+		switch {
+		case !hasSource && !cfg.hasLegacyFields():
+			report(cfg, buildSourceProblemMissingSource, "none, no legacy fields to rebuild source, fix manually")
+		case !hasSource:
+			report(cfg, buildSourceProblemMissingSource, "create source from legacy fields, drop legacy fields")
+			if fix {
+				if err := createSourceFromLegacy(ctx, sourceColl, cfg); err != nil {
+					return nil, err
+				}
+				if err := unsetLegacyFields(ctx, configColl, cfg); err != nil {
+					return nil, err
+				}
+			}
+			sourceByApp[cfg.AppID] = rawBuildSource{
+				AppID: cfg.AppID, DefaultConfigID: &cfg.ID, UpdatedAt: cfg.UpdatedAt,
+			}
+		case cfg.hasLegacyFields() && cfg.UpdatedAt.After(src.UpdatedAt):
+			report(cfg, buildSourceProblemLegacyFields, "update source from legacy fields, drop legacy fields")
+			if fix {
+				if err := updateSourceFromLegacy(ctx, sourceColl, src.ID, cfg); err != nil {
+					return nil, err
+				}
+				if err := unsetLegacyFields(ctx, configColl, cfg); err != nil {
+					return nil, err
+				}
+			}
+		case cfg.hasLegacyFields():
+			report(cfg, buildSourceProblemLegacyFields, "drop legacy fields, source is newer")
+			if fix {
+				if err := unsetLegacyFields(ctx, configColl, cfg); err != nil {
+					return nil, err
+				}
+			}
+		}
+
+		if cfg.Deleted == nil {
+			report(cfg, buildSourceProblemMissingDeleted, "set deleted to false")
+			if fix {
+				if err := setConfigField(ctx, configColl, cfg, "deleted", false); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+
+	configByID := lo.KeyBy(configs, func(c rawBuildConfig) bson.ObjectID { return c.ID })
+	appExists := lo.SliceToMap(apps, func(a rawApp) (string, bool) { return a.ID, true })
+	for _, src := range sources {
+		finding := checkBuildSourcesFinding{AppID: src.AppID}
+		if src.DefaultConfigID != nil {
+			finding.ConfigID = src.DefaultConfigID.Hex()
+		}
+		switch {
+		case !appExists[src.AppID]:
+			// 旧版本删除应用时只删除 build_configs
+			finding.Problem, finding.Action = buildSourceProblemOrphanSource, "delete source, app does not exist"
+			if fix {
+				if _, err := sourceColl.DeleteOne(ctx, bson.M{"_id": src.ID}); err != nil {
+					return nil, errors.Wrapf(err, "delete orphan build source of app %s", src.AppID)
+				}
+			}
+		case src.DefaultConfigID != nil && !isLiveConfigOf(configByID, *src.DefaultConfigID, src.AppID):
+			finding.Problem, finding.Action = buildSourceProblemDanglingConfig, "none, fix manually"
+		default:
+			continue
+		}
+		summary.Findings = append(summary.Findings, finding)
+	}
+
+	return summary, nil
+}
+
+// isLiveConfigOf 判断配置存在、属于该应用且未删除
+func isLiveConfigOf(configByID map[bson.ObjectID]rawBuildConfig, id bson.ObjectID, appID string) bool {
+	cfg, ok := configByID[id]
+	return ok && cfg.AppID == appID && !lo.FromPtr(cfg.Deleted)
+}
+
+func findAll[T any](ctx context.Context, coll *mongo.Collection, out *[]T) error {
+	cursor, err := coll.Find(ctx, bson.M{})
+	if err != nil {
+		return errors.WithStack(err)
+	}
+	return errors.WithStack(cursor.All(ctx, out))
+}
+
+func createSourceFromLegacy(ctx context.Context, coll *mongo.Collection, cfg *rawBuildConfig) error {
+	doc := cfg.legacySourceFields()
+	doc["appID"] = cfg.AppID
+	doc["tenantID"] = cfg.TenantID
+	doc["defaultConfigID"] = cfg.ID
+	doc["createdAt"] = cfg.CreatedAt
+	doc["updatedAt"] = cfg.UpdatedAt
+	if _, err := coll.InsertOne(ctx, doc); err != nil {
+		return errors.Wrapf(err, "create build source of app %s", cfg.AppID)
+	}
+	return nil
+}
+
+func updateSourceFromLegacy(ctx context.Context, coll *mongo.Collection, id bson.ObjectID, cfg *rawBuildConfig) error {
+	set := cfg.legacySourceFields()
+	set["updatedAt"] = cfg.UpdatedAt
+	update := bson.M{"$set": set}
+	if _, ok := set["codeRepo"]; !ok {
+		update["$unset"] = bson.M{"codeRepo": ""}
+	}
+	if _, err := coll.UpdateByID(ctx, id, update); err != nil {
+		return errors.Wrapf(err, "update build source of app %s", cfg.AppID)
+	}
+	return nil
+}
+
+func unsetLegacyFields(ctx context.Context, coll *mongo.Collection, cfg *rawBuildConfig) error {
+	fields := bson.M{"sourceType": ""}
+	if cfg.CodeRepo != nil {
+		fields["codeRepo.type"] = ""
+		fields["codeRepo.repoAlias"] = ""
+		fields["codeRepo.repoURL"] = ""
+	}
+	if _, err := coll.UpdateByID(ctx, cfg.ID, bson.M{"$unset": fields}); err != nil {
+		return errors.Wrapf(err, "drop legacy fields of build config %s", cfg.ID.Hex())
+	}
+	// 只有旧字段的 codeRepo 删完后是空文档，会被读成非空的代码库构建配置
+	emptyCodeRepo := bson.M{"_id": cfg.ID, "codeRepo": bson.M{}}
+	if _, err := coll.UpdateOne(ctx, emptyCodeRepo, bson.M{"$unset": bson.M{"codeRepo": ""}}); err != nil {
+		return errors.Wrapf(err, "drop empty code repo of build config %s", cfg.ID.Hex())
+	}
+	return nil
+}
+
+func setConfigField(ctx context.Context, coll *mongo.Collection, cfg *rawBuildConfig, field string, value any) error {
+	if _, err := coll.UpdateByID(ctx, cfg.ID, bson.M{"$set": bson.M{field: value}}); err != nil {
+		return errors.Wrapf(err, "set %s of build config %s", field, cfg.ID.Hex())
+	}
+	return nil
+}

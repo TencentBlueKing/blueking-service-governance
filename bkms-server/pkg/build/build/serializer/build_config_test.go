@@ -49,24 +49,28 @@ var _ = Describe("Build config serializers", func() {
 	)
 
 	It("maps platform build config from model", func() {
-		output := new(serializer.BuildConfigOutputObj).FromModel(&imagebuild.Config{
+		output := new(serializer.BuildConfigOutputObj).FromModel(&imagebuild.AppBuildConfig{
 			AppID:      "demo-app",
 			SourceType: imagebuild.SourceTypeCodeRepository,
-			CodeRepo: &imagebuild.RepositoryConfig{
-				Type:           imagebuild.RepositoryTypeTGit,
-				RepoAlias:      "demo",
-				RepoURL:        "https://git.example.com/demo",
-				DefaultBranch:  "main",
-				ImageBuildMode: imagebuild.ImageBuildModePlatform,
-				PlatformBuildConfig: &imagebuild.PlatformBuildConfig{
-					BuilderImage: "golang:1.24",
-					RunnerImage:  "debian:12",
-					ArtifactDir:  "/dist",
-					Commands: &imagebuild.BuildCommands{
-						PreBuild: []string{"go mod download"},
-						Start:    "./app",
+			CodeRepo: &imagebuild.CodeRepoConfig{
+				CodeRepo: imagebuild.CodeRepo{
+					Type:      imagebuild.RepositoryTypeTGit,
+					RepoAlias: "demo",
+					RepoURL:   "https://git.example.com/demo",
+				},
+				CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
+					DefaultBranch:  "main",
+					ImageBuildMode: imagebuild.ImageBuildModePlatform,
+					PlatformBuildConfig: &imagebuild.PlatformBuildConfig{
+						BuilderImage: "golang:1.24",
+						RunnerImage:  "debian:12",
+						ArtifactDir:  "/dist",
+						Commands: &imagebuild.BuildCommands{
+							PreBuild: []string{"go mod download"},
+							Start:    "./app",
+						},
+						ExtraFiles: []string{"data/key.pem", "certs"},
 					},
-					ExtraFiles: []string{"data/key.pem", "certs"},
 				},
 			},
 		})

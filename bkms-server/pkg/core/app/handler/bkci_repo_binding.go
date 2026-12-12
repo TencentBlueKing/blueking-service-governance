@@ -35,7 +35,7 @@ func collectRepositoriesForCreateApp(
 	workspaceID string,
 	appType string,
 	helmSpec *bkmsapp.HelmSpec,
-	buildConfig *build.Config,
+	buildConfig *build.AppBuildConfig,
 ) []coderepo.SaveSpec {
 	var repos []coderepo.SaveSpec
 

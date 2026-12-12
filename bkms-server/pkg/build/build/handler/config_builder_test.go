@@ -233,7 +233,7 @@ var _ = Describe("buildConfigFromInput", func() {
 			Image: &buildserializer.ImageBuildConfigInput{
 				Name: "example/demo",
 			},
-		}, &imagebuild.Config{
+		}, &imagebuild.AppBuildConfig{
 			Image: &imagebuild.ImageConfig{
 				Username: "kept-user",
 				Password: "kept-pass",

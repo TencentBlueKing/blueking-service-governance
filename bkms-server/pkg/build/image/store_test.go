@@ -35,12 +35,12 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
-var _ = Describe("ConfigStore", func() {
-	var configs *ConfigStore
+var _ = Describe("AppBuildConfig store", func() {
+	var db *mongo.Database
 	var ctx context.Context
 
 	var codeRepoAppID, imageAppID string
-	var codeRepoBuildCfg, imageBuildCfg Config
+	var codeRepoBuildCfg, imageBuildCfg AppBuildConfig
 
 	BeforeEach(func() {
 		var err error
@@ -50,44 +50,46 @@ var _ = Describe("ConfigStore", func() {
 		Expect(err).NotTo(HaveOccurred())
 		svccfg.G = &svccfg.Config{Encrypt: svccfg.EncryptConfig{Secret: secret}}
 
-		configs = testutil.NewStore(GinkgoT(), ConfigMeta)
+		db = testutil.NewDB(GinkgoT())
 
 		ctx = testutil.NewDefaultTenantContext()
 		codeRepoAppID = "code-repo-app-id-" + stringx.Random(6)
 		imageAppID = "image-app-id-" + stringx.Random(6)
 
 		// 源码来源应用构建配置
-		codeRepoBuildCfg = Config{
+		codeRepoBuildCfg = AppBuildConfig{
 			AppID:        codeRepoAppID,
 			SourceType:   SourceTypeCodeRepository,
 			PipelineType: "Dockerfile",
-			CodeRepo: &RepositoryConfig{
-				Type:          RepositoryTypeTGit,
-				RepoAlias:     "octocat/hello-world",
-				RepoURL:       "https://github.com/octocat/hello-world",
-				DefaultBranch: "main",
-				SourceDir:     "",
-				Dockerfile:    "",
-				DockerBuildArgs: map[string]string{
-					"buildNo": "1",
+			CodeRepo: &CodeRepoConfig{
+				CodeRepo: CodeRepo{
+					Type:      RepositoryTypeTGit,
+					RepoAlias: "octocat/hello-world",
+					RepoURL:   "https://github.com/octocat/hello-world",
 				},
-				ImageBuildMode: ImageBuildModePlatform,
-				PlatformBuildConfig: &PlatformBuildConfig{
-					BuilderImage: "golang:1.24",
-					RunnerImage:  "debian:12",
-					Commands: &BuildCommands{
-						PreBuild:   []string{"go mod download"},
-						Build:      []string{"go build -o app ./cmd/server"},
-						RuntimeEnv: []string{"apt-get update"},
-						Start:      "./app",
+				CodeRepoBuildConfig: CodeRepoBuildConfig{
+					DefaultBranch: "main",
+					DockerBuildArgs: map[string]string{
+						"buildNo": "1",
 					},
-					ExtraFiles: []string{"data/key.pem", "certs"},
+					ImageBuildMode: ImageBuildModePlatform,
+					PlatformBuildConfig: &PlatformBuildConfig{
+						BuilderImage: "golang:1.24",
+						RunnerImage:  "debian:12",
+						Commands: &BuildCommands{
+							PreBuild:   []string{"go mod download"},
+							Build:      []string{"go build -o app ./cmd/server"},
+							RuntimeEnv: []string{"apt-get update"},
+							Start:      "./app",
+						},
+						ExtraFiles: []string{"data/key.pem", "certs"},
+					},
 				},
 			},
 		}
 
 		// 镜像来源应用构建配置
-		imageBuildCfg = Config{
+		imageBuildCfg = AppBuildConfig{
 			AppID:        imageAppID,
 			SourceType:   SourceTypeImageRegistry,
 			PipelineType: "Dockerfile",
@@ -99,38 +101,93 @@ var _ = Describe("ConfigStore", func() {
 		}
 	})
 
-	Context("Create", func() {
-		It("should return error when build config with same appID already exists", func() {
-			// First call should succeed
-			err := configs.Create(ctx, &imageBuildCfg)
-			Expect(err).NotTo(HaveOccurred())
+	Context("CreateAppBuildConfig", func() {
+		It("should split the config into a build source and a default build config", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &codeRepoBuildCfg, "alice")).To(Succeed())
+			Expect(codeRepoBuildCfg.ConfigID.IsZero()).To(BeFalse())
+			Expect(codeRepoBuildCfg.ConfigName).To(BeEmpty())
 
-			// Second call with same name should fail
-			err = configs.Create(ctx, &imageBuildCfg)
+			src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(codeRepoAppID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(src.DefaultConfigID).To(HaveValue(Equal(codeRepoBuildCfg.ConfigID)))
+			Expect(src.SourceType).To(Equal(SourceTypeCodeRepository))
+			Expect(src.CodeRepo).To(Equal(&codeRepoBuildCfg.CodeRepo.CodeRepo))
+
+			// 来源类型与代码库只保存在构建来源上
+			var raw struct {
+				SourceType *string `bson:"sourceType"`
+				CodeRepo   struct {
+					RepoURL       *string `bson:"repoURL"`
+					DefaultBranch string  `bson:"defaultBranch"`
+				} `bson:"codeRepo"`
+				Name    string `bson:"name"`
+				Creator string `bson:"creator"`
+				Updater string `bson:"updater"`
+			}
+			Expect(store.Of(db, BuildConfigMeta).Collection().
+				FindOne(ctx, bson.M{"_id": codeRepoBuildCfg.ConfigID}).Decode(&raw)).To(Succeed())
+			Expect(raw.SourceType).To(BeNil())
+			Expect(raw.CodeRepo.RepoURL).To(BeNil())
+			Expect(raw.CodeRepo.DefaultBranch).To(Equal("main"))
+			Expect(raw.Name).To(BeEmpty())
+			Expect(raw.Creator).To(Equal("alice"))
+			Expect(raw.Updater).To(Equal("alice"))
+
+			cfg, err := GetAppBuildConfig(ctx, db, codeRepoAppID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.ConfigID).To(Equal(codeRepoBuildCfg.ConfigID))
+			Expect(cfg.ConfigName).To(BeEmpty())
+			Expect(cfg.SourceType).To(Equal(SourceTypeCodeRepository))
+			Expect(cfg.CodeRepo).To(Equal(codeRepoBuildCfg.CodeRepo))
+			Expect(cfg.CreatedAt).NotTo(BeZero())
+		})
+
+		It("should return error and keep no build config when the app already has one", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
+
+			dup := imageBuildCfg
+			dup.ConfigName = "another"
+			Expect(CreateAppBuildConfig(ctx, db, &dup, "alice")).To(MatchError(store.ErrDuplicate))
+
+			count, err := store.Of(db, BuildConfigMeta).Count(ctx, ByApp(imageAppID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(count).To(Equal(int64(1)))
+		})
+
+		It("should reject build configs with the same name in one app", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
+
+			configs := store.Of(db, BuildConfigMeta)
+			err := configs.Create(ctx, &BuildConfig{AppID: imageAppID})
 			Expect(err).To(MatchError(store.ErrDuplicate))
+			Expect(configs.Create(ctx, &BuildConfig{AppID: imageAppID, Name: "release"})).To(Succeed())
+			// 已软删除的配置不占用名称
+			Expect(configs.Create(ctx, &BuildConfig{AppID: imageAppID, Name: "release", Deleted: true})).To(Succeed())
 		})
 
 		It("should encrypt the image password in db without touching the caller's object", func() {
-			Expect(configs.Create(ctx, &imageBuildCfg)).To(Succeed())
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
 			Expect(imageBuildCfg.Image.Password).To(Equal("password"))
 
 			// 绕过 Decode 钩子直接读取库中的原始文档
-			var raw Config
-			Expect(configs.Collection().FindOne(ctx, bson.M{"appID": imageAppID}).Decode(&raw)).To(Succeed())
+			var raw BuildConfig
+			Expect(store.Of(db, BuildConfigMeta).Collection().
+				FindOne(ctx, bson.M{"appID": imageAppID}).Decode(&raw)).To(Succeed())
 			Expect(raw.Image.Password).NotTo(BeEmpty())
 			Expect(raw.Image.Password).NotTo(Equal("password"))
 
-			cfg, err := configs.Get(ctx, ByApp(imageAppID))
+			cfg, err := GetAppBuildConfig(ctx, db, imageAppID)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.Image.Password).To(Equal("password"))
+			Expect(cfg.CodeRepo).To(BeNil())
 		})
 	})
 
-	Context("UpdateConfig", func() {
-		It("should update build config successfully", func() {
-			err := configs.Create(ctx, &codeRepoBuildCfg)
-			Expect(err).NotTo(HaveOccurred())
+	Context("UpdateAppBuildConfig", func() {
+		It("should update build config and build source successfully", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &codeRepoBuildCfg, "alice")).To(Succeed())
 
+			codeRepoBuildCfg.CodeRepo.RepoURL = "https://github.com/octocat/hello-world-2"
 			codeRepoBuildCfg.CodeRepo.SourceDir = "test-dir"
 			codeRepoBuildCfg.CodeRepo.Dockerfile = "Dockerfile"
 			codeRepoBuildCfg.CodeRepo.DefaultBranch = "dev"
@@ -145,11 +202,14 @@ var _ = Describe("ConfigStore", func() {
 				},
 				ExtraFiles: []string{"data/*.pem"},
 			}
-			err = UpdateConfig(ctx, configs, &codeRepoBuildCfg)
-			Expect(err).NotTo(HaveOccurred())
+			// 名称不随更新改变
+			codeRepoBuildCfg.ConfigName = "renamed"
+			Expect(UpdateAppBuildConfig(ctx, db, &codeRepoBuildCfg, "bob")).To(Succeed())
 
-			cfg, err := configs.Get(ctx, ByApp(codeRepoAppID))
+			cfg, err := GetAppBuildConfig(ctx, db, codeRepoAppID)
 			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.ConfigName).To(BeEmpty())
+			Expect(cfg.CodeRepo.RepoURL).To(Equal("https://github.com/octocat/hello-world-2"))
 			Expect(cfg.CodeRepo.SourceDir).To(Equal("test-dir"))
 			Expect(cfg.CodeRepo.Dockerfile).To(Equal("Dockerfile"))
 			Expect(cfg.CodeRepo.DefaultBranch).To(Equal("dev"))
@@ -164,34 +224,111 @@ var _ = Describe("ConfigStore", func() {
 				},
 				ExtraFiles: []string{"data/*.pem"},
 			}))
-		})
-	})
 
-	Context("UpdateConfig with cleared optional configs", func() {
+			raw, err := store.Of(db, BuildConfigMeta).Get(ctx, ByApp(codeRepoAppID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(raw.Creator).To(Equal("alice"))
+			Expect(raw.Updater).To(Equal("bob"))
+		})
+
 		It("should remove optional configs that are cleared in the update", func() {
-			Expect(configs.Create(ctx, &imageBuildCfg)).To(Succeed())
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
 
 			imageBuildCfg.SourceType = SourceTypeCodeRepository
 			imageBuildCfg.Image = nil
 			imageBuildCfg.CodeRepo = codeRepoBuildCfg.CodeRepo
-			Expect(UpdateConfig(ctx, configs, &imageBuildCfg)).To(Succeed())
+			Expect(UpdateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
 
-			cfg, err := configs.Get(ctx, ByApp(imageAppID))
+			cfg, err := GetAppBuildConfig(ctx, db, imageAppID)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.SourceType).To(Equal(SourceTypeCodeRepository))
 			Expect(cfg.Image).To(BeNil())
 			Expect(cfg.CodeRepo.RepoURL).To(Equal("https://github.com/octocat/hello-world"))
+
+			cfg.SourceType = SourceTypeImageRegistry
+			cfg.CodeRepo = nil
+			cfg.Image = &ImageConfig{Name: "hub.bktencent.com/bkapps/echo-server"}
+			Expect(UpdateAppBuildConfig(ctx, db, cfg, "alice")).To(Succeed())
+
+			cfg, err = GetAppBuildConfig(ctx, db, imageAppID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.CodeRepo).To(BeNil())
+			src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(imageAppID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(src.CodeRepo).To(BeNil())
+		})
+
+		It("should return ErrConfigNotFound when the app has no build config", func() {
+			err := UpdateAppBuildConfig(
+				ctx, db, &AppBuildConfig{AppID: "non-existent-app-id", ConfigID: bson.NewObjectID()}, "alice",
+			)
+			Expect(err).To(MatchError(ErrConfigNotFound))
+		})
+
+		It("should require the config ID", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
+
+			err := UpdateAppBuildConfig(ctx, db, &AppBuildConfig{AppID: imageAppID}, "bob")
+			Expect(err).To(MatchError(ContainSubstring("config ID is required")))
 		})
 	})
 
-	Context("Get", func() {
+	Context("GetAppBuildConfig", func() {
 		It("should return ErrConfigNotFound when build config with given appID does not exist", func() {
-			cfg, err := configs.Get(ctx, ByApp("non-existent-app-id"))
+			cfg, err := GetAppBuildConfig(ctx, db, "non-existent-app-id")
 			Expect(err).To(MatchError(ErrConfigNotFound))
 			Expect(cfg).To(BeNil())
+		})
 
-			err = UpdateConfig(ctx, configs, &Config{AppID: "non-existent-app-id"})
+		It("should return ErrConfigNotFound when the default build config is missing", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
+			Expect(store.Of(db, BuildConfigMeta).Delete(ctx, ByApp(imageAppID))).To(Succeed())
+
+			_, err := GetAppBuildConfig(ctx, db, imageAppID)
 			Expect(err).To(MatchError(ErrConfigNotFound))
+		})
+
+		It("should return ErrConfigNotFound when the default build config is soft deleted", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
+			Expect(store.Of(db, BuildConfigMeta).Update(
+				ctx, &BuildConfig{Deleted: true}, store.UpdateSelected("deleted"), ByApp(imageAppID),
+			)).To(Succeed())
+
+			_, err := GetAppBuildConfig(ctx, db, imageAppID)
+			Expect(err).To(MatchError(ErrConfigNotFound))
+			Expect(UpdateAppBuildConfig(ctx, db, &imageBuildCfg, "bob")).To(MatchError(ErrConfigNotFound))
+		})
+
+		It("should return ErrConfigNotFound when the app has a build source but no default build config", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
+			_, err := store.Of(db, BuildSourceMeta).Collection().
+				UpdateOne(ctx, bson.M{"appID": imageAppID}, bson.M{"$unset": bson.M{"defaultConfigID": ""}})
+			Expect(err).NotTo(HaveOccurred())
+
+			_, err = GetAppBuildConfig(ctx, db, imageAppID)
+			Expect(err).To(MatchError(ErrConfigNotFound))
+		})
+	})
+
+	Context("DeleteAppBuildConfigs", func() {
+		It("should delete the build source and all build configs of the app", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
+			release := &BuildConfig{AppID: imageAppID, Name: "release"}
+			Expect(store.Of(db, BuildConfigMeta).Create(ctx, release)).To(Succeed())
+			Expect(CreateAppBuildConfig(ctx, db, &codeRepoBuildCfg, "alice")).To(Succeed())
+
+			Expect(DeleteAppBuildConfigs(ctx, db, imageAppID)).To(Succeed())
+			// 不存在时不报错
+			Expect(DeleteAppBuildConfigs(ctx, db, imageAppID)).To(Succeed())
+
+			count, err := store.Of(db, BuildConfigMeta).Count(ctx, ByApp(imageAppID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(count).To(BeZero())
+			_, err = GetAppBuildConfig(ctx, db, imageAppID)
+			Expect(err).To(MatchError(ErrConfigNotFound))
+
+			_, err = GetAppBuildConfig(ctx, db, codeRepoAppID)
+			Expect(err).NotTo(HaveOccurred())
 		})
 	})
 })

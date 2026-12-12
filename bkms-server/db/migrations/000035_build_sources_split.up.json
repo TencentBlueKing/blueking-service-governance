@@ -1,0 +1,105 @@
+[
+  {
+    "create": "build_sources"
+  },
+  {
+    "createIndexes": "build_sources",
+    "indexes": [
+      {
+        "key": {
+          "appID": 1
+        },
+        "name": "appID_1",
+        "unique": true
+      },
+      {
+        "key": {
+          "tenantID": 1
+        },
+        "name": "tenantID_1"
+      }
+    ]
+  },
+  {
+    "aggregate": "build_configs",
+    "pipeline": [
+      {
+        "$project": {
+          "_id": 0,
+          "appID": "$appID",
+          "tenantID": "$tenantID",
+          "sourceType": "$sourceType",
+          "codeRepo": {
+            "$cond": {
+              "if": { "$eq": [{ "$type": "$codeRepo" }, "object"] },
+              "then": {
+                "type": "$codeRepo.type",
+                "repoAlias": "$codeRepo.repoAlias",
+                "repoURL": "$codeRepo.repoURL"
+              },
+              "else": "$$REMOVE"
+            }
+          },
+          "defaultConfigID": "$_id",
+          "createdAt": "$createdAt",
+          "updatedAt": "$updatedAt"
+        }
+      },
+      {
+        "$merge": {
+          "into": "build_sources",
+          "on": "appID",
+          "whenMatched": "keepExisting",
+          "whenNotMatched": "insert"
+        }
+      }
+    ],
+    "cursor": {}
+  },
+  {
+    "update": "build_configs",
+    "updates": [
+      {
+        "q": {},
+        "u": { "$set": { "deleted": false }, "$unset": { "sourceType": "" } },
+        "multi": true
+      },
+      {
+        "q": { "codeRepo": { "$type": "object" } },
+        "u": { "$unset": { "codeRepo.type": "", "codeRepo.repoAlias": "", "codeRepo.repoURL": "" } },
+        "multi": true
+      },
+      {
+        "q": { "codeRepo": {} },
+        "u": { "$unset": { "codeRepo": "" } },
+        "multi": true
+      }
+    ]
+  },
+  {
+    "dropIndexes": "build_configs",
+    "index": "appID_1"
+  },
+  {
+    "createIndexes": "build_configs",
+    "indexes": [
+      {
+        "key": {
+          "appID": 1,
+          "name": 1
+        },
+        "name": "appID_1_name_1",
+        "unique": true,
+        "partialFilterExpression": {
+          "deleted": false
+        }
+      },
+      {
+        "key": {
+          "appID": 1
+        },
+        "name": "appID_1"
+      }
+    ]
+  }
+]
