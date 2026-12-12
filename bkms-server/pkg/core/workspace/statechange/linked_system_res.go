@@ -317,7 +317,7 @@ func linkedSystemResOf(ws *workspace.Workspace) []LinkedSystemRes {
 //     开启时蓝盾项目总是新建，容器项目可能绑定已有项目，两者可能不同。
 //   - 监控空间：与容器项目一一对应（按容器项目 Code 定位），来源随容器项目，不随蓝盾项目。
 //
-// 该字段上线前创建的空间没有 IsBoundExistedBCSProject，容器项目与监控空间一律视为新建
+// 该字段上线前创建的空间由迁移 000035 按 IsBoundExistedBKCIProject 回填
 func linkedSystemResOriginOf(sys workspace.BkSystems, system BkSystem) LinkedSystemResOrigin {
 	bound := lo.Ternary(system == BkSystemBKCI, sys.IsBoundExistedBKCIProject, sys.IsBoundExistedBCSProject)
 	return lo.Ternary(bound, LinkedSystemResBound, LinkedSystemResCreated)
