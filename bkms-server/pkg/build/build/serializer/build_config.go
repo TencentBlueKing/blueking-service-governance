@@ -545,7 +545,7 @@ func (o *BuildConfigOutputObj) FromModel(cfg *imagebuild.AppBuildConfig) *BuildC
 	*o = BuildConfigOutputObj{
 		AppID:        cfg.AppID,
 		SourceType:   string(cfg.SourceType),
-		PipelineType: cfg.PipelineType,
+		PipelineType: cfg.PipelineType(),
 		TagConfig:    new(TagConfigOutput).FromModel(cfg.TagConfig),
 		CreatedAt:    cfg.CreatedAt,
 		UpdatedAt:    cfg.UpdatedAt,

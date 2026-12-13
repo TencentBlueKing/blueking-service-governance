@@ -154,24 +154,29 @@ func UpdateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuild
 
 	if err := store.Of(db, BuildConfigMeta).Update(
 		ctx, buildCfg,
-		store.UpdateSelected("pipelineType", "tagConfig", "codeRepo", "image", "pipeline", "updater"),
+		store.UpdateSelected("tagConfig", "codeRepo", "image", "pipeline", "updater"),
 		ByApp(cfg.AppID), store.ByID(buildCfg.ID), notDeleted(),
 	); err != nil {
 		return errors.Wrapf(err, "update app %s build config %s", cfg.AppID, buildCfg.ID.Hex())
 	}
-	if err := sources.Update(ctx, src, store.UpdateSelected("sourceType", "codeRepo"), ByApp(cfg.AppID)); err != nil {
+	cfg.UpdatedAt = buildCfg.UpdatedAt
+	if err := sources.Update(
+		ctx, src, store.UpdateSelected("sourceType", "codeRepo", "pipeline"), ByApp(cfg.AppID),
+	); err != nil {
 		return errors.Wrapf(err, "update app %s build source", cfg.AppID)
 	}
 	return nil
 }
 
 // DeleteAppBuildConfigs 删除应用的构建来源与全部构建配置，不存在时不报错。删除 BuildSource 与 BuildConfig
+//
+// 先删配置再删来源：中途失败时只会留下没有配置的来源，这是合法状态
 func DeleteAppBuildConfigs(ctx context.Context, db *mongo.Database, appID string) error {
-	if err := store.Of(db, BuildSourceMeta).DeleteIfExists(ctx, ByApp(appID)); err != nil {
-		return errors.Wrapf(err, "delete app %s build source", appID)
-	}
 	if _, err := store.Of(db, BuildConfigMeta).DeleteMany(ctx, ByApp(appID)); err != nil {
 		return errors.Wrapf(err, "delete app %s build configs", appID)
+	}
+	if err := store.Of(db, BuildSourceMeta).DeleteIfExists(ctx, ByApp(appID)); err != nil {
+		return errors.Wrapf(err, "delete app %s build source", appID)
 	}
 	return nil
 }

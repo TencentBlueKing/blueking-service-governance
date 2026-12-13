@@ -28,6 +28,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/credentials"
 )
@@ -111,7 +112,7 @@ const (
 	ImageBuildModePlatform ImageBuildMode = "platform"
 )
 
-// BuildConfig 应用的一份构建配置，一个应用可以有多份；来源类型与代码库在 BuildSource 上
+// BuildConfig 应用的一份构建配置，一个应用可以有多份；来源类型、代码库与流水线在 BuildSource 上
 // 落库：build_configs 集合，一份配置一条
 type BuildConfig struct {
 	// ID 配置 ID
@@ -122,17 +123,14 @@ type BuildConfig struct {
 	TenantID string `json:"-" bson:"tenantID"`
 	// Name 配置名称，未删除的配置之间唯一；应用创建时生成的、以及存量迁移而来的那份默认配置名称为空
 	Name string `bson:"name"`
-
-	// PipelineType 流水线类型
-	PipelineType string `bson:"pipelineType"`
 	// TagConfig 镜像 Tag 配置
 	TagConfig TagConfig `bson:"tagConfig,omitempty"`
 	// CodeRepoBuild 代码仓库来源下本配置的构建选项
 	CodeRepoBuild *CodeRepoBuildConfig `bson:"codeRepo,omitempty"`
 	// Image 镜像配置， 目前仅 helm 类型 app 支持
 	Image *ImageConfig `bson:"image,omitempty"`
-	// Pipeline 流水线配置, 目前仅 trpc 类型 app 支持
-	Pipeline *PipelineConfig `bson:"pipeline,omitempty"`
+	// PipelineBuild 流水线来源下本配置的构建选项, 目前仅 trpc 类型 app 支持
+	PipelineBuild *PipelineBuildConfig `bson:"pipeline,omitempty"`
 
 	// Deleted 是否已删除。配置只做软删除，构建、制品、部署记录只存配置 ID，删除后仍要能显示名称；
 	// 名称唯一性只约束未删除的配置
@@ -148,7 +146,7 @@ type BuildConfig struct {
 	UpdatedAt time.Time `bson:"updatedAt"`
 }
 
-// BuildSource 应用的构建来源，每个应用一条：来源类型与代码库对应用的全部构建配置生效
+// BuildSource 应用的构建来源，每个应用一条：来源类型、代码库与流水线对应用的全部构建配置生效
 // 落库：build_sources 集合，一个应用一条
 type BuildSource struct {
 	// AppID 应用 ID
@@ -160,6 +158,8 @@ type BuildSource struct {
 	SourceType SourceType `bson:"sourceType"`
 	// CodeRepo 代码库，仅代码仓库来源有值
 	CodeRepo *CodeRepo `bson:"codeRepo,omitempty"`
+	// Pipeline 流水线，仅流水线来源有值
+	Pipeline *Pipeline `bson:"pipeline,omitempty"`
 	// DefaultConfigID 默认构建配置的 ID。默认配置可以删除，删除后为空，应用暂时没有默认配置；
 	// 来源可以在没有任何配置时单独存在
 	DefaultConfigID *bson.ObjectID `bson:"defaultConfigID,omitempty"`
@@ -181,11 +181,8 @@ type AppBuildConfig struct {
 	ConfigName string
 
 	// SourceType 应用来源类型
-	SourceType SourceType
-	// PipelineType 流水线类型
-	PipelineType string
-	// TagConfig 镜像 Tag 配置
-	TagConfig TagConfig
+	SourceType SourceType // TagConfig 镜像 Tag 配置
+	TagConfig  TagConfig
 	// CodeRepo 代码库与构建选项，仅代码仓库来源有值
 	CodeRepo *CodeRepoConfig
 	// Image 镜像配置， 目前仅 helm 类型 app 支持
@@ -196,6 +193,20 @@ type AppBuildConfig struct {
 	// CreatedAt / UpdatedAt 所用构建配置的创建、更新时间
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// PipelineType 构建所用蓝盾流水线的类型，由来源推导：代码仓库来源为内置的 Dockerfile 流水线，
+// 流水线来源为流水线 ID，其余来源不经流水线构建，为空
+func (c *AppBuildConfig) PipelineType() string {
+	switch c.SourceType {
+	case SourceTypeCodeRepository:
+		return string(bkci.PipelineTypeDockerfile)
+	case SourceTypePipeline:
+		if c.Pipeline != nil {
+			return c.Pipeline.PipelineID
+		}
+	}
+	return ""
 }
 
 // CodeRepoConfig 代码仓库来源的完整配置：应用的代码库加上单份构建配置的构建选项
@@ -314,8 +325,8 @@ type ImageConfig struct {
 	Password string `bson:"password" audit:"mask"`
 }
 
-// PipelineConfig 蓝盾流水线配置
-// 不单独落库：作为 build_configs 文档中 pipeline 的子文档存储
+// PipelineConfig 流水线来源的完整配置：应用的流水线加上单份构建配置的流水线参数
+// 不落库：内存中的合成视图，两部分分别作为 build_sources 与 build_configs 文档中 pipeline 的子文档存储
 type PipelineConfig struct {
 	// PipelineID 流水线 ID
 	PipelineID string `bson:"pipelineID"`
@@ -323,24 +334,42 @@ type PipelineConfig struct {
 	Params map[string]string `bson:"params,omitempty"`
 }
 
+// Pipeline 应用的蓝盾流水线，对应用的全部构建配置生效
+// 不单独落库：作为 build_sources 文档中 pipeline 的子文档存储
+type Pipeline struct {
+	// PipelineID 流水线 ID
+	PipelineID string `bson:"pipelineID"`
+}
+
+// PipelineBuildConfig 流水线来源下，单份构建配置自己的构建选项
+// 不单独落库：作为 build_configs 文档中 pipeline 的子文档存储
+type PipelineBuildConfig struct {
+	// Params 构建流水线参数
+	Params map[string]string `bson:"params,omitempty"`
+}
+
 // newAppBuildConfig 合成构建来源与其中一份构建配置
 func newAppBuildConfig(src *BuildSource, cfg *BuildConfig) *AppBuildConfig {
 	appCfg := &AppBuildConfig{
-		AppID:        src.AppID,
-		ConfigID:     cfg.ID,
-		ConfigName:   cfg.Name,
-		SourceType:   src.SourceType,
-		PipelineType: cfg.PipelineType,
-		TagConfig:    cfg.TagConfig,
-		Image:        cfg.Image,
-		Pipeline:     cfg.Pipeline,
-		CreatedAt:    cfg.CreatedAt,
-		UpdatedAt:    cfg.UpdatedAt,
+		AppID:      src.AppID,
+		ConfigID:   cfg.ID,
+		ConfigName: cfg.Name,
+		SourceType: src.SourceType,
+		TagConfig:  cfg.TagConfig,
+		Image:      cfg.Image,
+		CreatedAt:  cfg.CreatedAt,
+		UpdatedAt:  cfg.UpdatedAt,
 	}
 	if src.CodeRepo != nil || cfg.CodeRepoBuild != nil {
 		appCfg.CodeRepo = &CodeRepoConfig{
 			CodeRepo:            lo.FromPtr(src.CodeRepo),
 			CodeRepoBuildConfig: lo.FromPtr(cfg.CodeRepoBuild),
+		}
+	}
+	if src.Pipeline != nil || cfg.PipelineBuild != nil {
+		appCfg.Pipeline = &PipelineConfig{
+			PipelineID: lo.FromPtr(src.Pipeline).PipelineID,
+			Params:     lo.FromPtr(cfg.PipelineBuild).Params,
 		}
 	}
 	return appCfg
@@ -350,17 +379,19 @@ func newAppBuildConfig(src *BuildSource, cfg *BuildConfig) *AppBuildConfig {
 func (c *AppBuildConfig) split() (*BuildSource, *BuildConfig) {
 	src := &BuildSource{AppID: c.AppID, SourceType: c.SourceType}
 	cfg := &BuildConfig{
-		ID:           c.ConfigID,
-		AppID:        c.AppID,
-		Name:         c.ConfigName,
-		PipelineType: c.PipelineType,
-		TagConfig:    c.TagConfig,
-		Image:        c.Image,
-		Pipeline:     c.Pipeline,
+		ID:        c.ConfigID,
+		AppID:     c.AppID,
+		Name:      c.ConfigName,
+		TagConfig: c.TagConfig,
+		Image:     c.Image,
 	}
 	if c.CodeRepo != nil {
 		src.CodeRepo = lo.ToPtr(c.CodeRepo.CodeRepo)
 		cfg.CodeRepoBuild = lo.ToPtr(c.CodeRepo.CodeRepoBuildConfig)
+	}
+	if c.Pipeline != nil {
+		src.Pipeline = &Pipeline{PipelineID: c.Pipeline.PipelineID}
+		cfg.PipelineBuild = &PipelineBuildConfig{Params: c.Pipeline.Params}
 	}
 	return src, cfg
 }

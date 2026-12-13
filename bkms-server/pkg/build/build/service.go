@@ -228,7 +228,7 @@ func (s *Service) Build(
 	}
 
 	return &BuildResult{
-		PipelineType: cfg.PipelineType,
+		PipelineType: cfg.PipelineType(),
 		Record:       buildRecord,
 	}, nil
 }

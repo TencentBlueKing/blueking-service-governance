@@ -14,16 +14,19 @@
 |---|---|---|
 | 来源类型 `sourceType` | `build_configs` | `build_sources` |
 | 代码库 `codeRepo.type / repoAlias / repoURL` | `build_configs` | `build_sources.codeRepo` |
+| 流水线 `pipeline.pipelineID` | `build_configs` | `build_sources.pipeline` |
 | 默认配置 | 无（只有一份） | `build_sources.defaultConfigID`，可以为空 |
 | 分支、构建目录、Dockerfile、构建参数、构建方式、平台构建配置等 `codeRepo` 其余字段 | `build_configs` | 不变 |
-| `tagConfig`、`image`、`pipeline`、`pipelineType` | `build_configs` | 不变 |
+| 流水线参数 `pipeline.params` | `build_configs` | 不变 |
+| `tagConfig`、`image` | `build_configs` | 不变 |
+| 流水线类型 `pipelineType` | `build_configs` | 删除，由来源推导（代码仓库来源为 `dockerfile`，流水线来源为流水线 ID） |
 | 名称 `name`、删除标记 `deleted`、创建人 `creator`、更新人 `updater` | 无 | `build_configs` 新增 |
 
 索引：`build_configs` 的 `appID` 唯一索引改为 `appID + name` 部分唯一索引（只约束 `deleted: false`，即未删除的配置之间名称不重复，删除后可以再建同名配置）加 `appID` 普通索引；`build_sources` 以 `appID` 唯一。
 
 为什么这样拆：
 
-- **代码库只存一份**：修改代码库对应用的全部配置生效，不需要同步多份。
+- **代码库、流水线只存一份**：修改代码库或流水线对应用的全部配置生效，不需要同步多份。流水线参数与代码库来源下的构建选项同类，留在配置上，同一条流水线可以按不同参数出多份配置；目前流水线来源每个应用只有一份配置。
 - **默认配置记在来源上**，而不是在配置上加 `isDefault`：一个应用天然只有一份默认配置，切换默认只改一条文档。默认配置可以删除，删除后清空 `defaultConfigID`，由用户重新指定。
 - **来源可以单独存在**：应用可以只有来源、没有任何配置。没有默认配置时，需要配置内容的流程（发起构建、部署时取镜像信息等）报"构建配置不存在"。创建应用时仍同时创建来源和一份名称为空的默认配置。
 - **单独成表**，而不是放进 `apps`：应用包被构建包依赖，构建来源放进应用会让依赖方向反过来。

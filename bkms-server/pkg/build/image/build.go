@@ -124,9 +124,9 @@ func ExecuteBKCIPipelineBuild(
 
 	// 获取流水线
 	pipeline, err := store.Of(db, bkci.PipelineMeta).
-		Get(ctx, bkci.ByWorkspaceAndType(app.WorkspaceID, cfg.PipelineType))
+		Get(ctx, bkci.ByWorkspaceAndType(app.WorkspaceID, cfg.PipelineType()))
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "get workspace %s type %s pipeline", app.WorkspaceID, cfg.PipelineType)
+		return nil, nil, errors.Wrapf(err, "get workspace %s type %s pipeline", app.WorkspaceID, cfg.PipelineType())
 	}
 
 	client, err := bkciapi.New(auth.MustGetUser(ctx))

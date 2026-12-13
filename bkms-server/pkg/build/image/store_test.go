@@ -58,9 +58,8 @@ var _ = Describe("AppBuildConfig store", func() {
 
 		// 源码来源应用构建配置
 		codeRepoBuildCfg = AppBuildConfig{
-			AppID:        codeRepoAppID,
-			SourceType:   SourceTypeCodeRepository,
-			PipelineType: "Dockerfile",
+			AppID:      codeRepoAppID,
+			SourceType: SourceTypeCodeRepository,
 			CodeRepo: &CodeRepoConfig{
 				CodeRepo: CodeRepo{
 					Type:      RepositoryTypeTGit,
@@ -90,9 +89,8 @@ var _ = Describe("AppBuildConfig store", func() {
 
 		// 镜像来源应用构建配置
 		imageBuildCfg = AppBuildConfig{
-			AppID:        imageAppID,
-			SourceType:   SourceTypeImageRegistry,
-			PipelineType: "Dockerfile",
+			AppID:      imageAppID,
+			SourceType: SourceTypeImageRegistry,
 			Image: &ImageConfig{
 				Name:     "hub.bktencent.com/bkapps/echo-server",
 				Username: "admin",
@@ -140,6 +138,43 @@ var _ = Describe("AppBuildConfig store", func() {
 			Expect(cfg.SourceType).To(Equal(SourceTypeCodeRepository))
 			Expect(cfg.CodeRepo).To(Equal(codeRepoBuildCfg.CodeRepo))
 			Expect(cfg.CreatedAt).NotTo(BeZero())
+		})
+
+		It("should store the pipeline on the build source and its params on the build config", func() {
+			appID := "pipeline-app-id-" + stringx.Random(6)
+			pipelineCfg := &AppBuildConfig{
+				AppID:      appID,
+				SourceType: SourceTypePipeline,
+				Pipeline:   &PipelineConfig{PipelineID: "p-123", Params: map[string]string{"TARGET_ARCH": "amd64"}},
+			}
+			Expect(CreateAppBuildConfig(ctx, db, pipelineCfg, "alice")).To(Succeed())
+
+			src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(appID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(src.Pipeline).To(Equal(&Pipeline{PipelineID: "p-123"}))
+
+			var raw struct {
+				Pipeline struct {
+					PipelineID *string           `bson:"pipelineID"`
+					Params     map[string]string `bson:"params"`
+				} `bson:"pipeline"`
+			}
+			Expect(store.Of(db, BuildConfigMeta).Collection().
+				FindOne(ctx, bson.M{"_id": pipelineCfg.ConfigID}).Decode(&raw)).To(Succeed())
+			Expect(raw.Pipeline.PipelineID).To(BeNil())
+			Expect(raw.Pipeline.Params).To(Equal(map[string]string{"TARGET_ARCH": "amd64"}))
+
+			cfg, err := GetAppBuildConfig(ctx, db, appID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.Pipeline).To(Equal(pipelineCfg.Pipeline))
+
+			// 改为其他来源时清除来源上的流水线
+			cfg.SourceType, cfg.Pipeline = SourceTypeImageRegistry, nil
+			cfg.Image = &ImageConfig{Name: "library/nginx"}
+			Expect(UpdateAppBuildConfig(ctx, db, cfg, "bob")).To(Succeed())
+			src, err = store.Of(db, BuildSourceMeta).Get(ctx, ByApp(appID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(src.Pipeline).To(BeNil())
 		})
 
 		It("should return error and keep no build config when the app already has one", func() {
@@ -208,6 +243,8 @@ var _ = Describe("AppBuildConfig store", func() {
 
 			cfg, err := GetAppBuildConfig(ctx, db, codeRepoAppID)
 			Expect(err).NotTo(HaveOccurred())
+			// 传入的配置回填库中的更新时间，接口直接用它响应
+			Expect(codeRepoBuildCfg.UpdatedAt).To(BeTemporally("~", cfg.UpdatedAt, time.Millisecond))
 			Expect(cfg.ConfigName).To(BeEmpty())
 			Expect(cfg.CodeRepo.RepoURL).To(Equal("https://github.com/octocat/hello-world-2"))
 			Expect(cfg.CodeRepo.SourceDir).To(Equal("test-dir"))

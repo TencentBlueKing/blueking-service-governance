@@ -6,7 +6,8 @@
         "$project": {
           "_id": "$defaultConfigID",
           "sourceType": "$sourceType",
-          "codeRepo": "$codeRepo"
+          "codeRepo": "$codeRepo",
+          "pipeline": "$pipeline"
         }
       },
       {
@@ -23,6 +24,13 @@
                     "then": { "$mergeObjects": [{ "$ifNull": ["$codeRepo", {}] }, "$$new.codeRepo"] },
                     "else": "$codeRepo"
                   }
+                },
+                "pipeline": {
+                  "$cond": {
+                    "if": { "$eq": [{ "$type": "$$new.pipeline" }, "object"] },
+                    "then": { "$mergeObjects": [{ "$ifNull": ["$pipeline", {}] }, "$$new.pipeline"] },
+                    "else": "$pipeline"
+                  }
                 }
               }
             }
@@ -36,6 +44,25 @@
   {
     "update": "build_configs",
     "updates": [
+      {
+        "q": {},
+        "u": [
+          {
+            "$set": {
+              "pipelineType": {
+                "$switch": {
+                  "branches": [
+                    { "case": { "$eq": ["$sourceType", "codeRepository"] }, "then": "dockerfile" },
+                    { "case": { "$eq": ["$sourceType", "pipeline"] }, "then": { "$ifNull": ["$pipeline.pipelineID", ""] } }
+                  ],
+                  "default": ""
+                }
+              }
+            }
+          }
+        ],
+        "multi": true
+      },
       {
         "q": {},
         "u": { "$unset": { "name": "", "deleted": "", "creator": "", "updater": "" } },

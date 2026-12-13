@@ -890,9 +890,8 @@ var _ = Describe("App serializers", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(output).To(Equal(&build.AppBuildConfig{
-			AppID:        "app-id",
-			SourceType:   build.SourceTypeCodeRepository,
-			PipelineType: "dockerfile",
+			AppID:      "app-id",
+			SourceType: build.SourceTypeCodeRepository,
 			TagConfig: build.TagConfig{
 				Type: build.VersionTypeCustom,
 				CustomOpts: &build.CustomTagOpts{

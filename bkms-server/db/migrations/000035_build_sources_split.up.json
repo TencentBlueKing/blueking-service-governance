@@ -40,6 +40,13 @@
               "else": "$$REMOVE"
             }
           },
+          "pipeline": {
+            "$cond": {
+              "if": { "$eq": [{ "$type": "$pipeline" }, "object"] },
+              "then": { "pipelineID": "$pipeline.pipelineID" },
+              "else": "$$REMOVE"
+            }
+          },
           "defaultConfigID": "$_id",
           "createdAt": "$createdAt",
           "updatedAt": "$updatedAt"
@@ -61,7 +68,7 @@
     "updates": [
       {
         "q": {},
-        "u": { "$set": { "deleted": false }, "$unset": { "sourceType": "" } },
+        "u": { "$set": { "deleted": false }, "$unset": { "sourceType": "", "pipelineType": "" } },
         "multi": true
       },
       {
@@ -72,6 +79,16 @@
       {
         "q": { "codeRepo": {} },
         "u": { "$unset": { "codeRepo": "" } },
+        "multi": true
+      },
+      {
+        "q": { "pipeline": { "$type": "object" } },
+        "u": { "$unset": { "pipeline.pipelineID": "" } },
+        "multi": true
+      },
+      {
+        "q": { "pipeline": {} },
+        "u": { "$unset": { "pipeline": "" } },
         "multi": true
       }
     ]

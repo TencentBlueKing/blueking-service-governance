@@ -144,6 +144,60 @@ var _ = Describe("check_build_sources", func() {
 		Expect(run(false).Findings).To(BeEmpty())
 	})
 
+	It("applies the newer legacy config to the source created in the same run", func() {
+		seedApp("multi-legacy-app")
+		now := time.Now().Truncate(time.Millisecond)
+		legacyConfig("multi-legacy-app", "https://git.example.com/older.git", now.Add(-time.Hour))
+		newerID := legacyConfig("multi-legacy-app", "https://git.example.com/newer.git", now)
+		// 未删除配置的名称唯一，两条都补上 deleted 前要能区分
+		_, err := configColl.UpdateByID(ctx, newerID, bson.M{"$set": bson.M{"name": "newer"}})
+		Expect(err).NotTo(HaveOccurred())
+
+		run(true)
+
+		cfg, err := imagebuild.GetAppBuildConfig(ctx, db, "multi-legacy-app")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg.CodeRepo.RepoURL).To(Equal("https://git.example.com/newer.git"))
+		Expect(run(false).Findings).To(BeEmpty())
+	})
+
+	It("moves the pipeline ID written by the old version to the source", func() {
+		seedApp("pipeline-app")
+		now := time.Now().Truncate(time.Millisecond)
+		configID := bson.NewObjectID()
+		_, err := configColl.InsertOne(ctx, bson.M{
+			"_id":          configID,
+			"appID":        "pipeline-app",
+			"tenantID":     tenantID,
+			"deleted":      false,
+			"sourceType":   string(imagebuild.SourceTypePipeline),
+			"pipelineType": "p-123",
+			"pipeline":     bson.M{"pipelineID": "p-123", "params": bson.M{"TARGET_ARCH": "amd64"}},
+			"createdAt":    now,
+			"updatedAt":    now,
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(problems(run(true))).To(ConsistOf("pipeline-app:" + buildSourceProblemMissingSource))
+
+		cfg, err := imagebuild.GetAppBuildConfig(ctx, db, "pipeline-app")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg.Pipeline).To(Equal(&imagebuild.PipelineConfig{
+			PipelineID: "p-123", Params: map[string]string{"TARGET_ARCH": "amd64"},
+		}))
+		Expect(cfg.PipelineType()).To(Equal("p-123"))
+		var raw struct {
+			PipelineType *string `bson:"pipelineType"`
+			Pipeline     struct {
+				PipelineID *string `bson:"pipelineID"`
+			} `bson:"pipeline"`
+		}
+		Expect(configColl.FindOne(ctx, bson.M{"_id": configID}).Decode(&raw)).To(Succeed())
+		Expect(raw.PipelineType).To(BeNil())
+		Expect(raw.Pipeline.PipelineID).To(BeNil())
+		Expect(run(false).Findings).To(BeEmpty())
+	})
+
 	It("keeps the newer source when legacy fields reappear", func() {
 		seedApp("old-updated-app")
 		Expect(imagebuild.CreateAppBuildConfig(ctx, db, &imagebuild.AppBuildConfig{

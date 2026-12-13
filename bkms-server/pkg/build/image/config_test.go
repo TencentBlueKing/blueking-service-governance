@@ -35,6 +35,22 @@ var _ = Describe("TagConfig.IsAutoGenerateEnabled", func() {
 	)
 })
 
+var _ = Describe("AppBuildConfig.PipelineType", func() {
+	DescribeTable("derives the pipeline type from the source",
+		func(cfg AppBuildConfig, want string) {
+			Expect(cfg.PipelineType()).To(Equal(want))
+		},
+		Entry("code repository uses the builtin dockerfile pipeline",
+			AppBuildConfig{SourceType: SourceTypeCodeRepository}, "dockerfile"),
+		Entry("pipeline uses the pipeline ID",
+			AppBuildConfig{SourceType: SourceTypePipeline, Pipeline: &PipelineConfig{PipelineID: "p-123"}}, "p-123"),
+		Entry("pipeline without pipeline config",
+			AppBuildConfig{SourceType: SourceTypePipeline}, ""),
+		Entry("image registry builds without pipeline",
+			AppBuildConfig{SourceType: SourceTypeImageRegistry}, ""),
+	)
+})
+
 var _ = Describe("CodeRepoConfig image build mode", func() {
 	It("returns repository dockerfile mode for empty config", func() {
 		cfg := &CodeRepoConfig{}

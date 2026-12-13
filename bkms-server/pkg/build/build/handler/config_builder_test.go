@@ -79,7 +79,7 @@ var _ = Describe("buildConfigFromInput", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.AppID).To(Equal("demo-app"))
 		Expect(cfg.SourceType).To(Equal(imagebuild.SourceTypeCodeRepository))
-		Expect(cfg.PipelineType).To(Equal("dockerfile"))
+		Expect(cfg.PipelineType()).To(Equal("dockerfile"))
 		Expect(cfg.TagConfig.Type).To(Equal(imagebuild.VersionTypeCustom))
 		Expect(cfg.TagConfig.CustomOpts).NotTo(BeNil())
 		Expect(cfg.TagConfig.CustomOpts.Prefix).To(Equal("pre"))

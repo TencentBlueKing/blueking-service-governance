@@ -79,9 +79,8 @@ var _ = Describe("Build Functions", func() {
 
 		// 创建测试配置对象（代码仓库类型）
 		testCfg = &AppBuildConfig{
-			AppID:        testApp.ID,
-			SourceType:   SourceTypeCodeRepository,
-			PipelineType: "Dockerfile",
+			AppID:      testApp.ID,
+			SourceType: SourceTypeCodeRepository,
 			CodeRepo: &CodeRepoConfig{
 				CodeRepo: CodeRepo{
 					Type:      RepositoryTypeTGit,
@@ -127,10 +126,10 @@ var _ = Describe("Build Functions", func() {
 
 			// Mock PipelineManager.Initialize：代码仓库场景会重新初始化内置 Dockerfile 流水线
 			mockey.Mock((*bkci.PipelineManager).Initialize).Return(
-				&bkci.Pipeline{ID: "pipeline-123", Type: testCfg.PipelineType}, nil,
+				&bkci.Pipeline{ID: "pipeline-123", Type: testCfg.PipelineType()}, nil,
 			).Build()
 
-			seedPipeline(testCfg.PipelineType)
+			seedPipeline(testCfg.PipelineType())
 
 			// Mock bkciapi.New
 			mockey.Mock(bkciapi.New).Return(&bkciapi.ApiClient{}, nil).Build()
@@ -177,7 +176,7 @@ var _ = Describe("Build Functions", func() {
 				&bkci.Pipeline{ID: "p-123456", Name: "test-pipeline"}, nil,
 			).Build()
 
-			seedPipeline(testCfg.PipelineType)
+			seedPipeline(testCfg.PipelineType())
 
 			// Mock bkciapi.New 返回一个非 nil 的 ApiClient
 			mockey.Mock(bkciapi.New).Return(&bkciapi.ApiClient{}, nil).Build()
@@ -239,10 +238,10 @@ var _ = Describe("Build Functions", func() {
 
 			// Mock PipelineManager.Initialize：代码仓库场景会重新初始化内置 Dockerfile 流水线
 			mockey.Mock((*bkci.PipelineManager).Initialize).Return(
-				&bkci.Pipeline{ID: "pipeline-789", Type: testCfg.PipelineType}, nil,
+				&bkci.Pipeline{ID: "pipeline-789", Type: testCfg.PipelineType()}, nil,
 			).Build()
 
-			seedPipeline(testCfg.PipelineType)
+			seedPipeline(testCfg.PipelineType())
 
 			// Mock BKCI 客户端
 			mockey.Mock(bkciapi.New).Return(&bkciapi.ApiClient{}, nil).Build()

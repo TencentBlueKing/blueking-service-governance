@@ -69,22 +69,33 @@ func (r *legacyCodeRepo) present() bool {
 	return r != nil && (r.Type != nil || r.RepoAlias != nil || r.RepoURL != nil)
 }
 
+// legacyPipeline 只解码迁移前存放在 build_configs.pipeline 上、现已移到 build_sources 的字段
+type legacyPipeline struct {
+	PipelineID *string `bson:"pipelineID"`
+}
+
+func (p *legacyPipeline) present() bool {
+	return p != nil && p.PipelineID != nil
+}
+
 type rawBuildConfig struct {
-	ID         bson.ObjectID   `bson:"_id"`
-	AppID      string          `bson:"appID"`
-	TenantID   string          `bson:"tenantID"`
-	Deleted    *bool           `bson:"deleted"`
-	SourceType *string         `bson:"sourceType"`
-	CodeRepo   *legacyCodeRepo `bson:"codeRepo"`
-	CreatedAt  time.Time       `bson:"createdAt"`
-	UpdatedAt  time.Time       `bson:"updatedAt"`
+	ID           bson.ObjectID   `bson:"_id"`
+	AppID        string          `bson:"appID"`
+	TenantID     string          `bson:"tenantID"`
+	Deleted      *bool           `bson:"deleted"`
+	SourceType   *string         `bson:"sourceType"`
+	PipelineType *string         `bson:"pipelineType"`
+	CodeRepo     *legacyCodeRepo `bson:"codeRepo"`
+	Pipeline     *legacyPipeline `bson:"pipeline"`
+	CreatedAt    time.Time       `bson:"createdAt"`
+	UpdatedAt    time.Time       `bson:"updatedAt"`
 }
 
 func (c *rawBuildConfig) hasLegacyFields() bool {
-	return c.SourceType != nil || c.CodeRepo.present()
+	return c.SourceType != nil || c.PipelineType != nil || c.CodeRepo.present() || c.Pipeline.present()
 }
 
-// legacySourceFields 返回旧字段对应的 build_sources 字段，没有旧代码库字段时不含 codeRepo
+// legacySourceFields 返回旧字段对应的 build_sources 字段，没有旧代码库、流水线字段时不含 codeRepo、pipeline
 func (c *rawBuildConfig) legacySourceFields() bson.M {
 	fields := bson.M{"sourceType": lo.FromPtr(c.SourceType)}
 	if c.CodeRepo.present() {
@@ -93,6 +104,9 @@ func (c *rawBuildConfig) legacySourceFields() bson.M {
 			"repoAlias": lo.FromPtr(c.CodeRepo.RepoAlias),
 			"repoURL":   lo.FromPtr(c.CodeRepo.RepoURL),
 		}
+	}
+	if c.Pipeline.present() {
+		fields["pipeline"] = bson.M{"pipelineID": *c.Pipeline.PipelineID}
 	}
 	return fields
 }
@@ -196,8 +210,10 @@ func runCheckBuildSources(ctx context.Context, db *mongo.Database, fix bool) (*c
 			report(cfg, buildSourceProblemMissingSource, "none, no legacy fields to rebuild source, fix manually")
 		case !hasSource:
 			report(cfg, buildSourceProblemMissingSource, "create source from legacy fields, drop legacy fields")
+			var srcID bson.ObjectID
 			if fix {
-				if err := createSourceFromLegacy(ctx, sourceColl, cfg); err != nil {
+				var err error
+				if srcID, err = createSourceFromLegacy(ctx, sourceColl, cfg); err != nil {
 					return nil, err
 				}
 				if err := unsetLegacyFields(ctx, configColl, cfg); err != nil {
@@ -205,7 +221,7 @@ func runCheckBuildSources(ctx context.Context, db *mongo.Database, fix bool) (*c
 				}
 			}
 			sourceByApp[cfg.AppID] = rawBuildSource{
-				AppID: cfg.AppID, DefaultConfigID: &cfg.ID, UpdatedAt: cfg.UpdatedAt,
+				ID: srcID, AppID: cfg.AppID, DefaultConfigID: &cfg.ID, UpdatedAt: cfg.UpdatedAt,
 			}
 		case cfg.hasLegacyFields() && cfg.UpdatedAt.After(src.UpdatedAt):
 			report(cfg, buildSourceProblemLegacyFields, "update source from legacy fields, drop legacy fields")
@@ -277,46 +293,70 @@ func findAll[T any](ctx context.Context, coll *mongo.Collection, out *[]T) error
 	return errors.WithStack(cursor.All(ctx, out))
 }
 
-func createSourceFromLegacy(ctx context.Context, coll *mongo.Collection, cfg *rawBuildConfig) error {
+func createSourceFromLegacy(
+	ctx context.Context, coll *mongo.Collection, cfg *rawBuildConfig,
+) (bson.ObjectID, error) {
 	doc := cfg.legacySourceFields()
 	doc["appID"] = cfg.AppID
 	doc["tenantID"] = cfg.TenantID
 	doc["defaultConfigID"] = cfg.ID
 	doc["createdAt"] = cfg.CreatedAt
 	doc["updatedAt"] = cfg.UpdatedAt
-	if _, err := coll.InsertOne(ctx, doc); err != nil {
-		return errors.Wrapf(err, "create build source of app %s", cfg.AppID)
+	res, err := coll.InsertOne(ctx, doc)
+	if err != nil {
+		return bson.ObjectID{}, errors.Wrapf(err, "create build source of app %s", cfg.AppID)
 	}
-	return nil
+	id, ok := res.InsertedID.(bson.ObjectID)
+	if !ok {
+		return bson.ObjectID{}, errors.Errorf(
+			"unexpected inserted ID type %T of app %s build source", res.InsertedID, cfg.AppID,
+		)
+	}
+	return id, nil
 }
 
 func updateSourceFromLegacy(ctx context.Context, coll *mongo.Collection, id bson.ObjectID, cfg *rawBuildConfig) error {
 	set := cfg.legacySourceFields()
 	set["updatedAt"] = cfg.UpdatedAt
 	update := bson.M{"$set": set}
-	if _, ok := set["codeRepo"]; !ok {
-		update["$unset"] = bson.M{"codeRepo": ""}
+	unset := bson.M{}
+	for _, field := range []string{"codeRepo", "pipeline"} {
+		if _, ok := set[field]; !ok {
+			unset[field] = ""
+		}
 	}
-	if _, err := coll.UpdateByID(ctx, id, update); err != nil {
+	if len(unset) > 0 {
+		update["$unset"] = unset
+	}
+	res, err := coll.UpdateByID(ctx, id, update)
+	if err != nil {
 		return errors.Wrapf(err, "update build source of app %s", cfg.AppID)
+	}
+	if res.MatchedCount == 0 {
+		return errors.Errorf("build source %s of app %s not found", id.Hex(), cfg.AppID)
 	}
 	return nil
 }
 
 func unsetLegacyFields(ctx context.Context, coll *mongo.Collection, cfg *rawBuildConfig) error {
-	fields := bson.M{"sourceType": ""}
+	fields := bson.M{"sourceType": "", "pipelineType": ""}
 	if cfg.CodeRepo != nil {
 		fields["codeRepo.type"] = ""
 		fields["codeRepo.repoAlias"] = ""
 		fields["codeRepo.repoURL"] = ""
 	}
+	if cfg.Pipeline != nil {
+		fields["pipeline.pipelineID"] = ""
+	}
 	if _, err := coll.UpdateByID(ctx, cfg.ID, bson.M{"$unset": fields}); err != nil {
 		return errors.Wrapf(err, "drop legacy fields of build config %s", cfg.ID.Hex())
 	}
-	// 只有旧字段的 codeRepo 删完后是空文档，会被读成非空的代码库构建配置
-	emptyCodeRepo := bson.M{"_id": cfg.ID, "codeRepo": bson.M{}}
-	if _, err := coll.UpdateOne(ctx, emptyCodeRepo, bson.M{"$unset": bson.M{"codeRepo": ""}}); err != nil {
-		return errors.Wrapf(err, "drop empty code repo of build config %s", cfg.ID.Hex())
+	// 只有旧字段的 codeRepo、pipeline 删完后是空文档，会被读成非空的代码库或流水线构建配置
+	for _, field := range []string{"codeRepo", "pipeline"} {
+		empty := bson.M{"_id": cfg.ID, field: bson.M{}}
+		if _, err := coll.UpdateOne(ctx, empty, bson.M{"$unset": bson.M{field: ""}}); err != nil {
+			return errors.Wrapf(err, "drop empty %s of build config %s", field, cfg.ID.Hex())
+		}
 	}
 	return nil
 }

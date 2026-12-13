@@ -23,7 +23,6 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	buildslz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 )
@@ -76,16 +75,12 @@ func (b *BuildConfigInput) ToModel(appID string) (*build.AppBuildConfig, error) 
 		if err != nil {
 			return nil, err
 		}
-		// 指定 PipelineType 为 Dockerfile
-		cfg.PipelineType = string(bkci.PipelineTypeDockerfile)
 		cfg.CodeRepo = repoBuildConfig
 	// 来源为流水线时
 	case build.SourceTypePipeline:
 		if b.PipelineBuildConfig == nil {
 			return nil, errors.New("buildConfig.pipelineBuildConfig is required")
 		}
-		// 特别指定 PipelineType 为流水线 ID（唯一性）
-		cfg.PipelineType = b.PipelineBuildConfig.PipelineID
 		cfg.Pipeline = &build.PipelineConfig{
 			PipelineID: b.PipelineBuildConfig.PipelineID,
 			Params:     b.PipelineBuildConfig.Params,
