@@ -207,15 +207,19 @@ type buildSourceChecker struct {
 }
 
 func newBuildSourceChecker(db *mongo.Database, fix bool) *buildSourceChecker {
+	//tenancy:allow raw-collection 一次性修复命令，需要处理所有租户的构建配置，并读写已从模型中删除的旧字段
+	configColl := db.Collection(imagebuild.BuildConfigMeta.Collection)
+	//tenancy:allow raw-collection 同上，修复时按配置自带的 tenantID 写入构建来源
+	sourceColl := db.Collection(imagebuild.BuildSourceMeta.Collection)
+	//tenancy:allow raw-collection 同上，按应用是否存在判断来源是否已无主
+	appColl := db.Collection(bkmsapp.AppMeta.Collection)
+
 	return &buildSourceChecker{
-		//tenancy:allow raw-collection 一次性修复命令，需要处理所有租户的构建配置，并读写已从模型中删除的旧字段
-		configColl: db.Collection(imagebuild.BuildConfigMeta.Collection),
-		//tenancy:allow raw-collection 同上，修复时按配置自带的 tenantID 写入构建来源
-		sourceColl: db.Collection(imagebuild.BuildSourceMeta.Collection),
-		//tenancy:allow raw-collection 同上，按应用是否存在判断来源是否已无主
-		appColl: db.Collection(bkmsapp.AppMeta.Collection),
-		fix:     fix,
-		summary: &checkBuildSourcesSummary{Fixed: fix},
+		configColl: configColl,
+		sourceColl: sourceColl,
+		appColl:    appColl,
+		fix:        fix,
+		summary:    &checkBuildSourcesSummary{Fixed: fix},
 	}
 }
 
