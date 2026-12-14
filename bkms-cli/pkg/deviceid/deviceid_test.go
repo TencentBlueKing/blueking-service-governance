@@ -19,6 +19,9 @@
 package deviceid
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"regexp"
 
 	"github.com/keygen-sh/machineid"
@@ -63,6 +66,15 @@ var _ = Describe("compute", func() {
 		a := compute(fixed("4c4c4544004d3610804bb4c04f4e4a32"))
 		Expect(compute(fixed("4c4c4544004d3610804bb4c04f4e4a32"))).To(Equal(a))
 		Expect(compute(fixed("5c4c4544004d3610804bb4c04f4e4a32"))).NotTo(Equal(a))
+	})
+
+	It("keys the HMAC with the raw machine id like machineid.ProtectedID", func() {
+		// 与平台无关地覆盖 macOS 场景：IOPlatformUUID 为大写，
+		// machineid.ProtectedID 以原始值作为 HMAC 密钥，不能先转小写
+		upper := "8C2F3A4B-1D2E-4F5A-9B8C-7D6E5F4A3B2C"
+		mac := hmac.New(sha256.New, []byte(upper))
+		mac.Write([]byte(appID))
+		Expect(compute(fixed(upper))).To(Equal(hex.EncodeToString(mac.Sum(nil))))
 	})
 
 	It("matches machineid.ProtectedID on the current machine", func() {
