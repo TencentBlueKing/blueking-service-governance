@@ -1114,10 +1114,14 @@ func (c *SvcBasedClient) CreateBKMSAppDeploy(
 		"replicas":        opts.Replicas,
 		"trafficLaneName": opts.TrafficLaneName,
 	}
+	if opts.ReleaseStrategyID != "" {
+		body["releaseStrategyID"] = opts.ReleaseStrategyID
+	}
 
-	resp, err := c.cli.R().SetContext(ctx).SetBody(body).Post(path)
+	// 部署是非幂等写操作，不使用自动重试，避免请求被重复提交
+	resp, err := c.noRetryCli.R().SetContext(ctx).SetBody(body).Post(path)
 	if err != nil {
-		return err
+		return errors.Wrap(err, "create app model deploy request failed")
 	}
 	if resp.StatusCode() != http.StatusOK {
 		return formatAPIError(resp, "create app model deploy")
