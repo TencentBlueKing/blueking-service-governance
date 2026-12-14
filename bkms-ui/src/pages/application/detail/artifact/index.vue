@@ -29,7 +29,11 @@
 
       <!-- 内容区域 -->
       <div class="p-[16px] flex-1 overflow-auto">
-        <div class="overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
+        <!-- Git 来源的 Chart 打包走内置流水线，会调度到绑定的私有构建机 -->
+        <BuildNodeStatusAlert v-if="showHelmBuildNodeWarning" />
+        <div
+          class="overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
+        >
           <component :is="currentTabComponent" />
         </div>
       </div>
@@ -41,7 +45,9 @@
       <TabHeader :title="$t('制品管理')" />
 
       <div class="p-[16px] flex-1 overflow-auto">
-        <div class="overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]">
+        <div
+          class="overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
+        >
           <ContainerImage />
         </div>
       </div>
@@ -57,6 +63,7 @@
   import TabHeader from '~/components/tab-header.vue';
   import { isHelmLikeAppType } from '~/composables/app-type';
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
+  import BuildNodeStatusAlert from '~/pages/application/detail/components/build-node-status-alert.vue';
   import { useAppDetail } from '~/stores/app-detail';
 
   import ContainerImage from './container-image.vue';
@@ -92,6 +99,13 @@
     },
   });
   const activeTab = fields.activeTab;
+  // 只有 Git 仓库来源会走 Helm 内置打包流水线；容器镜像页签不在这里构建
+  const showHelmBuildNodeWarning = computed(
+    () =>
+      isHelmLike.value &&
+      activeTab.value === 'helm-chart' &&
+      appDetailStore.appDetail?.helmSpec?.helmSource?.repoType === 'GitRepo',
+  );
 
   // 根据 activeTab 获取当前要显示的组件
   const currentTabComponent = computed(() => {

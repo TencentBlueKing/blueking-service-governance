@@ -33,6 +33,8 @@
       </Button>
     </div>
     <div class="p-[16px]">
+      <!-- 只有源码构建走内置流水线，才会调度到绑定的私有构建机 -->
+      <BuildNodeStatusAlert v-if="usesBuiltinPipeline" />
       <Skeleton
         :loading="loading"
         theme="gray"
@@ -345,6 +347,7 @@
   import useTime from '~/composables/use-time';
   import HelmBuildConfigSideslider from '~/pages/application/detail/base-info/helm/helm-build-config.vue';
   import EditBuilderConfig from '~/pages/application/detail/base-info/trpc/edit-builder-config.vue';
+  import BuildNodeStatusAlert from '~/pages/application/detail/components/build-node-status-alert.vue';
   import ViewBuildLog from '~/pages/application/detail/components/view-build-log/index.vue';
   import { useAppDetail } from '~/stores/app-detail';
 
@@ -492,6 +495,8 @@
   const isBuildFieldRequired = computed(() => appDetailStore.appDetail?.buildConfig?.pipelineBuildConfig === null);
   // 自定义蓝盾流水线不展示代码来源，表单保持原来的代码分支
   const showCodeSource = computed(() => appDetailStore.appDetail?.buildConfig?.sourceType !== 'pipeline');
+  // 源码构建走工作空间内置流水线；自定义流水线和镜像仓库来源不使用绑定的构建机
+  const usesBuiltinPipeline = computed(() => appDetailStore.appDetail?.buildConfig?.sourceType === 'codeRepository');
   const defaultRevision = ref('');
   const formData = ref<{
     revision: string;
