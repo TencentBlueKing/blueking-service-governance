@@ -79,6 +79,8 @@ export default function usePlatform() {
         [key]: data[key],
       });
     });
+    // index.html 的 title 是中文兜底。i18n 已按 blueking_language 选好站点名和品牌名。
+    setDocumentTitle(data.i18n);
     return data;
   }
   return {

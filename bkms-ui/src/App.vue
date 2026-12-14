@@ -99,7 +99,6 @@
   import { computed, onBeforeMount, ref, watch } from 'vue';
 
   import NoticeComponent from '@blueking/notice-component';
-  import { useHead } from '@vueuse/head';
   import { Divider, Navigation } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
@@ -145,8 +144,7 @@
   const isNoticeShow = ref(false);
 
   // 蓝鲸平台相关配置hook
-  const { platformConfig, getPlatformInfo } = usePlatform();
-  const appName = computed(() => platformConfig.i18n.productName);
+  const { getPlatformInfo } = usePlatform();
 
   // iframe 首次加载时 route.name 尚未 resolve，先按 router history 的同步位置判断，避免全局 header 一闪而过。
   // 用 history.location 而非 window.location.hash：SSR/memory history 下同样可用，语义也跟路由一致。
@@ -194,27 +192,6 @@
       }
     },
   );
-
-  // 设置title
-  watch(appName, () => {
-    // https://github.com/vueuse/head
-    useHead({
-      title: appName.value,
-      meta: [
-        {
-          name: 'description',
-          content: '',
-        },
-      ],
-      link: [
-        {
-          rel: 'icon',
-          type: 'image/svg+xml',
-          href: () => '/favicon.svg',
-        },
-      ],
-    });
-  });
 
   onBeforeMount(() => {
     // 刷新或直接打开空间页时，路由上的 space 不会再次变化，上面的 watch 不会执行。

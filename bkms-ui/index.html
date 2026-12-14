@@ -10,6 +10,12 @@
   <style>@layer bkms-boost, bkms-reset, bkms-vendor, bkms-patches;</style>
   <script>
     ; (function () {
+      /* 中文 title 是兜底。英文 cookie 在首屏脚本里改掉，避免刷新时先闪中文再等应用启动。 */
+      let language = ''
+      try {
+        language = decodeURIComponent((document.cookie.match(/(?:^|;\s*)blueking_language=([^;]*)/) || [])[1] || '').trim().toLowerCase()
+      } catch (e) { /* 忽略非法 cookie */ }
+      if (language === 'en' || language === 'en-us') document.title = 'BKMS-GOVERN | Tencent BlueKing'
       const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
       const setting = localStorage.getItem('vueuse-color-scheme') || 'auto'
       const isDark = setting === 'dark' || (prefersDark && setting !== 'light')
