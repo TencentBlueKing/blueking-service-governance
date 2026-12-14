@@ -68,7 +68,7 @@
     "updates": [
       {
         "q": {},
-        "u": { "$set": { "deleted": false }, "$unset": { "sourceType": "", "pipelineType": "" } },
+        "u": { "$set": { "name": "default", "deleted": false }, "$unset": { "sourceType": "", "pipelineType": "" } },
         "multi": true
       },
       {

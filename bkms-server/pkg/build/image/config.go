@@ -112,6 +112,10 @@ const (
 	ImageBuildModePlatform ImageBuildMode = "platform"
 )
 
+// DefaultConfigName 应用创建时生成的、以及存量迁移而来的那份配置的名称。
+// 名称不随默认配置的切换而变化，是否为默认以 BuildSource.DefaultConfigID 为准
+const DefaultConfigName = "default"
+
 // BuildConfig 应用的一份构建配置，一个应用可以有多份；来源类型、代码库与流水线在 BuildSource 上
 // 落库：build_configs 集合，一份配置一条
 type BuildConfig struct {
@@ -121,7 +125,7 @@ type BuildConfig struct {
 	AppID string `bson:"appID"`
 	// TenantID 所属租户，由 store 层自动写入
 	TenantID string `json:"-" bson:"tenantID"`
-	// Name 配置名称，未删除的配置之间唯一；应用创建时生成的、以及存量迁移而来的那份默认配置名称为空
+	// Name 配置名称，未删除的配置之间唯一；应用创建时生成的、以及存量迁移而来的那份配置为 DefaultConfigName
 	Name string `bson:"name"`
 	// TagConfig 镜像 Tag 配置
 	TagConfig TagConfig `bson:"tagConfig,omitempty"`

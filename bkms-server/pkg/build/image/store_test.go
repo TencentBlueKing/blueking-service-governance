@@ -103,7 +103,7 @@ var _ = Describe("AppBuildConfig store", func() {
 		It("should split the config into a build source and a default build config", func() {
 			Expect(CreateAppBuildConfig(ctx, db, &codeRepoBuildCfg, "alice")).To(Succeed())
 			Expect(codeRepoBuildCfg.ConfigID.IsZero()).To(BeFalse())
-			Expect(codeRepoBuildCfg.ConfigName).To(BeEmpty())
+			Expect(codeRepoBuildCfg.ConfigName).To(Equal(DefaultConfigName))
 
 			src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(codeRepoAppID))
 			Expect(err).NotTo(HaveOccurred())
@@ -127,14 +127,14 @@ var _ = Describe("AppBuildConfig store", func() {
 			Expect(raw.SourceType).To(BeNil())
 			Expect(raw.CodeRepo.RepoURL).To(BeNil())
 			Expect(raw.CodeRepo.DefaultBranch).To(Equal("main"))
-			Expect(raw.Name).To(BeEmpty())
+			Expect(raw.Name).To(Equal(DefaultConfigName))
 			Expect(raw.Creator).To(Equal("alice"))
 			Expect(raw.Updater).To(Equal("alice"))
 
 			cfg, err := GetAppBuildConfig(ctx, db, codeRepoAppID)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.ConfigID).To(Equal(codeRepoBuildCfg.ConfigID))
-			Expect(cfg.ConfigName).To(BeEmpty())
+			Expect(cfg.ConfigName).To(Equal(DefaultConfigName))
 			Expect(cfg.SourceType).To(Equal(SourceTypeCodeRepository))
 			Expect(cfg.CodeRepo).To(Equal(codeRepoBuildCfg.CodeRepo))
 			Expect(cfg.CreatedAt).NotTo(BeZero())
@@ -193,7 +193,7 @@ var _ = Describe("AppBuildConfig store", func() {
 			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
 
 			configs := store.Of(db, BuildConfigMeta)
-			err := configs.Create(ctx, &BuildConfig{AppID: imageAppID})
+			err := configs.Create(ctx, &BuildConfig{AppID: imageAppID, Name: DefaultConfigName})
 			Expect(err).To(MatchError(store.ErrDuplicate))
 			Expect(configs.Create(ctx, &BuildConfig{AppID: imageAppID, Name: "release"})).To(Succeed())
 			// 已软删除的配置不占用名称
@@ -245,7 +245,7 @@ var _ = Describe("AppBuildConfig store", func() {
 			Expect(err).NotTo(HaveOccurred())
 			// 传入的配置回填库中的更新时间，接口直接用它响应
 			Expect(codeRepoBuildCfg.UpdatedAt).To(BeTemporally("~", cfg.UpdatedAt, time.Millisecond))
-			Expect(cfg.ConfigName).To(BeEmpty())
+			Expect(cfg.ConfigName).To(Equal(DefaultConfigName))
 			Expect(cfg.CodeRepo.RepoURL).To(Equal("https://github.com/octocat/hello-world-2"))
 			Expect(cfg.CodeRepo.SourceDir).To(Equal("test-dir"))
 			Expect(cfg.CodeRepo.Dockerfile).To(Equal("Dockerfile"))

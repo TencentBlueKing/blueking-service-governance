@@ -12,7 +12,7 @@
 ## `build_configs` 变更
 
 - 删除唯一索引 `appID_1`，新建普通索引 `appID_1` 与部分唯一索引 `appID_1_name_1`。后者只约束 `deleted: false` 的配置：配置只做软删除，删除后允许重建同名配置。
-- 存量配置补上 `deleted: false`。`name`、`creator`、`updater` 不回填，保持为空。
+- 存量配置补上 `deleted: false`，名称统一写为 `default`（迁移前每个应用只有一份配置，不会触发名称唯一索引）。`creator`、`updater` 不回填，保持为空。
 - 删除 `pipelineType`。它由来源推导（代码仓库来源为 `dockerfile`，流水线来源为流水线 ID，其余为空），不再存储。历史上一直按这个规则写入，删除前可以用下面的查询确认没有不一致的数据，结果应为 0：
 
   ```js

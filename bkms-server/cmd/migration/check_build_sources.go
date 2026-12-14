@@ -42,6 +42,7 @@ const (
 	buildSourceProblemMissingSource  = "missing_source"
 	buildSourceProblemLegacyFields   = "legacy_fields"
 	buildSourceProblemMissingDeleted = "missing_deleted"
+	buildSourceProblemMissingName    = "missing_name"
 	buildSourceProblemOrphanSource   = "orphan_source"
 	buildSourceProblemDanglingConfig = "dangling_default_config"
 )
@@ -82,6 +83,7 @@ type rawBuildConfig struct {
 	ID           bson.ObjectID   `bson:"_id"`
 	AppID        string          `bson:"appID"`
 	TenantID     string          `bson:"tenantID"`
+	Name         string          `bson:"name"`
 	Deleted      *bool           `bson:"deleted"`
 	SourceType   *string         `bson:"sourceType"`
 	PipelineType *string         `bson:"pipelineType"`
@@ -242,6 +244,15 @@ func runCheckBuildSources(ctx context.Context, db *mongo.Database, fix bool) (*c
 			}
 		}
 
+		// 旧版本新建的配置没有名称
+		if cfg.Name == "" {
+			report(cfg, buildSourceProblemMissingName, "set name to "+imagebuild.DefaultConfigName)
+			if fix {
+				if err := setConfigField(ctx, configColl, cfg, "name", imagebuild.DefaultConfigName); err != nil {
+					return nil, err
+				}
+			}
+		}
 		if cfg.Deleted == nil {
 			report(cfg, buildSourceProblemMissingDeleted, "set deleted to false")
 			if fix {

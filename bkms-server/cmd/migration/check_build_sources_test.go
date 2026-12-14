@@ -119,6 +119,7 @@ var _ = Describe("check_build_sources", func() {
 
 		Expect(problems(run(false))).To(ConsistOf(
 			"old-created-app:"+buildSourceProblemMissingSource,
+			"old-created-app:"+buildSourceProblemMissingName,
 			"old-created-app:"+buildSourceProblemMissingDeleted,
 		))
 		// 只排查时不修改数据
@@ -130,7 +131,7 @@ var _ = Describe("check_build_sources", func() {
 		cfg, err := imagebuild.GetAppBuildConfig(ctx, db, "old-created-app")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.ConfigID).To(Equal(configID))
-		Expect(cfg.ConfigName).To(BeEmpty())
+		Expect(cfg.ConfigName).To(Equal(imagebuild.DefaultConfigName))
 		Expect(cfg.SourceType).To(Equal(imagebuild.SourceTypeCodeRepository))
 		Expect(cfg.CodeRepo.Type).To(Equal(imagebuild.RepositoryTypeTGit))
 		Expect(cfg.CodeRepo.RepoURL).To(Equal("https://git.example.com/demo.git"))
@@ -139,8 +140,27 @@ var _ = Describe("check_build_sources", func() {
 		var raw bson.M
 		Expect(configColl.FindOne(ctx, bson.M{"_id": configID}).Decode(&raw)).To(Succeed())
 		Expect(raw).NotTo(HaveKey("sourceType"))
+		Expect(raw).To(HaveKeyWithValue("name", imagebuild.DefaultConfigName))
 		Expect(raw).To(HaveKeyWithValue("deleted", false))
 
+		Expect(run(false).Findings).To(BeEmpty())
+	})
+
+	It("names the configs left empty by the earlier migration", func() {
+		seedApp("empty-name-app")
+		Expect(imagebuild.CreateAppBuildConfig(ctx, db, &imagebuild.AppBuildConfig{
+			AppID:      "empty-name-app",
+			SourceType: imagebuild.SourceTypeImageRegistry,
+			Image:      &imagebuild.ImageConfig{Name: "library/nginx"},
+		}, "alice")).To(Succeed())
+		_, err := configColl.UpdateMany(ctx, bson.M{"appID": "empty-name-app"}, bson.M{"$set": bson.M{"name": ""}})
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(problems(run(true))).To(ConsistOf("empty-name-app:" + buildSourceProblemMissingName))
+
+		cfg, err := imagebuild.GetAppBuildConfig(ctx, db, "empty-name-app")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg.ConfigName).To(Equal(imagebuild.DefaultConfigName))
 		Expect(run(false).Findings).To(BeEmpty())
 	})
 
@@ -169,6 +189,7 @@ var _ = Describe("check_build_sources", func() {
 			"_id":          configID,
 			"appID":        "pipeline-app",
 			"tenantID":     tenantID,
+			"name":         imagebuild.DefaultConfigName,
 			"deleted":      false,
 			"sourceType":   string(imagebuild.SourceTypePipeline),
 			"pipelineType": "p-123",

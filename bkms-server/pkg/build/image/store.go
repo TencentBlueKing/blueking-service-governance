@@ -113,10 +113,11 @@ func GetAppBuildConfig(ctx context.Context, db *mongo.Database, appID string) (*
 	return newAppBuildConfig(src, cfg), nil
 }
 
-// CreateAppBuildConfig 为新应用写入构建来源与默认配置，并回填 cfg 的配置 ID 与名称。
+// CreateAppBuildConfig 为新应用写入构建来源与名为 DefaultConfigName 的默认配置，并回填 cfg 的配置 ID 与名称。
 // 先写配置再写来源，来源写入失败时删除已写入的配置。写入 BuildSource 与 BuildConfig
 func CreateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuildConfig, operator string) error {
 	src, buildCfg := cfg.split()
+	buildCfg.Name = DefaultConfigName
 	buildCfg.Creator, buildCfg.Updater = operator, operator
 
 	configs := store.Of(db, BuildConfigMeta)
