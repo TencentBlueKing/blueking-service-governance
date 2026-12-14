@@ -97,6 +97,7 @@
   import { Alert, Button, InfoBox, Loading, Message } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { BkintegrationsBkciService } from '~/api/modules/v1';
+  import { buildBkciNodeListUrl } from '~/composables/use-build-node-status';
   import { useSpaceStore } from '~/stores/space';
 
   import BindDialog from './components/bind-dialog.vue';
@@ -114,10 +115,7 @@
 
   const binding = computed(() => state.value?.binding ?? null);
   const projectCode = computed(() => state.value?.projectCode || '');
-  /** 蓝盾项目环境管理下的节点列表，SRE 在这里导入第三方构建机 */
-  const bkciNodeListUrl = computed(
-    () => `${import.meta.env.BK_DEVOPS}/console/environment/${projectCode.value}/pipeline/node/allNode`,
-  );
+  const bkciNodeListUrl = computed(() => buildBkciNodeListUrl(projectCode.value));
 
   async function fetchBinding() {
     isLoading.value = true;
