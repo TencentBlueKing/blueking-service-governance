@@ -176,94 +176,135 @@ func writeCheckBuildSourcesOutput(w io.Writer, summary *checkBuildSourcesSummary
 //
 // 修复可重复执行：每一步修复后数据都不再命中对应的问题，中途失败重跑即可。
 func runCheckBuildSources(ctx context.Context, db *mongo.Database, fix bool) (*checkBuildSourcesSummary, error) {
-	//tenancy:allow raw-collection 一次性修复命令，需要处理所有租户的构建配置，并读写已从模型中删除的旧字段
-	configColl := db.Collection(imagebuild.BuildConfigMeta.Collection)
-	//tenancy:allow raw-collection 同上，修复时按配置自带的 tenantID 写入构建来源
-	sourceColl := db.Collection(imagebuild.BuildSourceMeta.Collection)
-	//tenancy:allow raw-collection 同上，按应用是否存在判断来源是否已无主
-	appColl := db.Collection(bkmsapp.AppMeta.Collection)
-
-	var configs []rawBuildConfig
-	if err := findAll(ctx, configColl, &configs); err != nil {
-		return nil, errors.Wrap(err, "list build configs")
-	}
-	var sources []rawBuildSource
-	if err := findAll(ctx, sourceColl, &sources); err != nil {
-		return nil, errors.Wrap(err, "list build sources")
-	}
-	var apps []rawApp
-	if err := findAll(ctx, appColl, &apps); err != nil {
-		return nil, errors.Wrap(err, "list apps")
+	c := newBuildSourceChecker(db, fix)
+	configs, sources, apps, err := c.load(ctx)
+	if err != nil {
+		return nil, err
 	}
 
 	sourceByApp := lo.KeyBy(sources, func(s rawBuildSource) string { return s.AppID })
-	summary := &checkBuildSourcesSummary{Fixed: fix}
-	report := func(cfg *rawBuildConfig, problem, action string) {
-		summary.Findings = append(summary.Findings, checkBuildSourcesFinding{
-			AppID: cfg.AppID, ConfigID: cfg.ID.Hex(), Problem: problem, Action: action,
-		})
-	}
-
 	for i := range configs {
 		cfg := &configs[i]
-		src, hasSource := sourceByApp[cfg.AppID]
-		switch {
-		case !hasSource && !cfg.hasLegacyFields():
-			report(cfg, buildSourceProblemMissingSource, "none, no legacy fields to rebuild source, fix manually")
-		case !hasSource:
-			report(cfg, buildSourceProblemMissingSource, "create source from legacy fields, drop legacy fields")
-			var srcID bson.ObjectID
-			if fix {
-				var err error
-				if srcID, err = createSourceFromLegacy(ctx, sourceColl, cfg); err != nil {
-					return nil, err
-				}
-				if err := unsetLegacyFields(ctx, configColl, cfg); err != nil {
-					return nil, err
-				}
-			}
-			sourceByApp[cfg.AppID] = rawBuildSource{
-				ID: srcID, AppID: cfg.AppID, DefaultConfigID: &cfg.ID, UpdatedAt: cfg.UpdatedAt,
-			}
-		case cfg.hasLegacyFields() && cfg.UpdatedAt.After(src.UpdatedAt):
-			report(cfg, buildSourceProblemLegacyFields, "update source from legacy fields, drop legacy fields")
-			if fix {
-				if err := updateSourceFromLegacy(ctx, sourceColl, src.ID, cfg); err != nil {
-					return nil, err
-				}
-				if err := unsetLegacyFields(ctx, configColl, cfg); err != nil {
-					return nil, err
-				}
-			}
-		case cfg.hasLegacyFields():
-			report(cfg, buildSourceProblemLegacyFields, "drop legacy fields, source is newer")
-			if fix {
-				if err := unsetLegacyFields(ctx, configColl, cfg); err != nil {
-					return nil, err
-				}
-			}
+		if err = c.checkConfigSource(ctx, cfg, sourceByApp); err != nil {
+			return nil, err
 		}
+		if err = c.checkConfigFields(ctx, cfg); err != nil {
+			return nil, err
+		}
+	}
+	if err = c.checkSources(ctx, sources, configs, apps); err != nil {
+		return nil, err
+	}
+	return c.summary, nil
+}
 
-		// 旧版本新建的配置没有名称
-		if cfg.Name == "" {
-			report(cfg, buildSourceProblemMissingName, "set name to "+imagebuild.DefaultConfigName)
-			if fix {
-				if err := setConfigField(ctx, configColl, cfg, "name", imagebuild.DefaultConfigName); err != nil {
-					return nil, err
-				}
+type buildSourceChecker struct {
+	configColl *mongo.Collection
+	sourceColl *mongo.Collection
+	appColl    *mongo.Collection
+	fix        bool
+	summary    *checkBuildSourcesSummary
+}
+
+func newBuildSourceChecker(db *mongo.Database, fix bool) *buildSourceChecker {
+	return &buildSourceChecker{
+		//tenancy:allow raw-collection 一次性修复命令，需要处理所有租户的构建配置，并读写已从模型中删除的旧字段
+		configColl: db.Collection(imagebuild.BuildConfigMeta.Collection),
+		//tenancy:allow raw-collection 同上，修复时按配置自带的 tenantID 写入构建来源
+		sourceColl: db.Collection(imagebuild.BuildSourceMeta.Collection),
+		//tenancy:allow raw-collection 同上，按应用是否存在判断来源是否已无主
+		appColl: db.Collection(bkmsapp.AppMeta.Collection),
+		fix:     fix,
+		summary: &checkBuildSourcesSummary{Fixed: fix},
+	}
+}
+
+func (c *buildSourceChecker) load(
+	ctx context.Context,
+) (configs []rawBuildConfig, sources []rawBuildSource, apps []rawApp, err error) {
+	if err = findAll(ctx, c.configColl, &configs); err != nil {
+		return nil, nil, nil, errors.Wrap(err, "list build configs")
+	}
+	if err = findAll(ctx, c.sourceColl, &sources); err != nil {
+		return nil, nil, nil, errors.Wrap(err, "list build sources")
+	}
+	if err = findAll(ctx, c.appColl, &apps); err != nil {
+		return nil, nil, nil, errors.Wrap(err, "list apps")
+	}
+	return configs, sources, apps, nil
+}
+
+func (c *buildSourceChecker) report(cfg *rawBuildConfig, problem, action string) {
+	c.summary.Findings = append(c.summary.Findings, checkBuildSourcesFinding{
+		AppID: cfg.AppID, ConfigID: cfg.ID.Hex(), Problem: problem, Action: action,
+	})
+}
+
+// checkConfigSource 处理配置上残留的来源旧字段与缺失的来源。为同一应用补建来源后记入 sourceByApp，
+// 该应用后续的配置不再重复补建
+func (c *buildSourceChecker) checkConfigSource(
+	ctx context.Context, cfg *rawBuildConfig, sourceByApp map[string]rawBuildSource,
+) error {
+	src, hasSource := sourceByApp[cfg.AppID]
+	switch {
+	case !hasSource && !cfg.hasLegacyFields():
+		c.report(cfg, buildSourceProblemMissingSource, "none, no legacy fields to rebuild source, fix manually")
+	case !hasSource:
+		c.report(cfg, buildSourceProblemMissingSource, "create source from legacy fields, drop legacy fields")
+		var srcID bson.ObjectID
+		if c.fix {
+			var err error
+			if srcID, err = createSourceFromLegacy(ctx, c.sourceColl, cfg); err != nil {
+				return err
+			}
+			if err = unsetLegacyFields(ctx, c.configColl, cfg); err != nil {
+				return err
 			}
 		}
-		if cfg.Deleted == nil {
-			report(cfg, buildSourceProblemMissingDeleted, "set deleted to false")
-			if fix {
-				if err := setConfigField(ctx, configColl, cfg, "deleted", false); err != nil {
-					return nil, err
-				}
+		sourceByApp[cfg.AppID] = rawBuildSource{
+			ID: srcID, AppID: cfg.AppID, DefaultConfigID: &cfg.ID, UpdatedAt: cfg.UpdatedAt,
+		}
+	case cfg.hasLegacyFields() && cfg.UpdatedAt.After(src.UpdatedAt):
+		c.report(cfg, buildSourceProblemLegacyFields, "update source from legacy fields, drop legacy fields")
+		if c.fix {
+			if err := updateSourceFromLegacy(ctx, c.sourceColl, src.ID, cfg); err != nil {
+				return err
+			}
+			return unsetLegacyFields(ctx, c.configColl, cfg)
+		}
+	case cfg.hasLegacyFields():
+		c.report(cfg, buildSourceProblemLegacyFields, "drop legacy fields, source is newer")
+		if c.fix {
+			return unsetLegacyFields(ctx, c.configColl, cfg)
+		}
+	}
+	return nil
+}
+
+// checkConfigFields 补齐旧版本新建的配置缺少的名称与删除标记
+func (c *buildSourceChecker) checkConfigFields(ctx context.Context, cfg *rawBuildConfig) error {
+	if cfg.Name == "" {
+		c.report(cfg, buildSourceProblemMissingName, "set name to "+imagebuild.DefaultConfigName)
+		if c.fix {
+			if err := setConfigField(ctx, c.configColl, cfg, "name", imagebuild.DefaultConfigName); err != nil {
+				return err
 			}
 		}
 	}
+	if cfg.Deleted == nil {
+		c.report(cfg, buildSourceProblemMissingDeleted, "set deleted to false")
+		if c.fix {
+			return setConfigField(ctx, c.configColl, cfg, "deleted", false)
+		}
+	}
+	return nil
+}
 
-	configByID := lo.KeyBy(configs, func(c rawBuildConfig) bson.ObjectID { return c.ID })
+// checkSources 排查应用已删除的来源，以及默认配置不存在或已删除的来源
+func (c *buildSourceChecker) checkSources(
+	ctx context.Context, sources []rawBuildSource, configs []rawBuildConfig, apps []rawApp,
+) error {
+	configByID := lo.KeyBy(configs, func(cfg rawBuildConfig) bson.ObjectID { return cfg.ID })
 	appExists := lo.SliceToMap(apps, func(a rawApp) (string, bool) { return a.ID, true })
 	for _, src := range sources {
 		finding := checkBuildSourcesFinding{AppID: src.AppID}
@@ -274,9 +315,9 @@ func runCheckBuildSources(ctx context.Context, db *mongo.Database, fix bool) (*c
 		case !appExists[src.AppID]:
 			// 旧版本删除应用时只删除 build_configs
 			finding.Problem, finding.Action = buildSourceProblemOrphanSource, "delete source, app does not exist"
-			if fix {
-				if _, err := sourceColl.DeleteOne(ctx, bson.M{"_id": src.ID}); err != nil {
-					return nil, errors.Wrapf(err, "delete orphan build source of app %s", src.AppID)
+			if c.fix {
+				if _, err := c.sourceColl.DeleteOne(ctx, bson.M{"_id": src.ID}); err != nil {
+					return errors.Wrapf(err, "delete orphan build source of app %s", src.AppID)
 				}
 			}
 		case src.DefaultConfigID != nil && !isLiveConfigOf(configByID, *src.DefaultConfigID, src.AppID):
@@ -284,10 +325,9 @@ func runCheckBuildSources(ctx context.Context, db *mongo.Database, fix bool) (*c
 		default:
 			continue
 		}
-		summary.Findings = append(summary.Findings, finding)
+		c.summary.Findings = append(c.summary.Findings, finding)
 	}
-
-	return summary, nil
+	return nil
 }
 
 // isLiveConfigOf 判断配置存在、属于该应用且未删除
