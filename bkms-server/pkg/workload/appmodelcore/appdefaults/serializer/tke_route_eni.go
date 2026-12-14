@@ -64,7 +64,7 @@ type TkeRouteEniRuleOutputObj struct {
 func (output *TkeRouteEniRuleOutputObj) FromModel(rule appdefaults.Rule) *TkeRouteEniRuleOutputObj {
 	output.fromModel(rule)
 	output.Spec = &TkeRouteEniSpecOutput{}
-	if rule.Spec != nil && rule.Spec.TkeRouteEni != nil && rule.Spec.TkeRouteEni.Enabled != nil {
+	if rule.Spec.TkeRouteEni.Enabled != nil {
 		output.Spec.Enabled = *rule.Spec.TkeRouteEni.Enabled
 	}
 	return output
