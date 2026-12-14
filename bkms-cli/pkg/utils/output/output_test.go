@@ -237,6 +237,53 @@ var _ = Describe("Output Package", func() {
 				Expect(result).To(ContainSubstring("- id: user1"))
 				Expect(result).NotTo(ContainSubstring("ID"))
 			})
+
+			It("should use json field names, json omitempty and json key order", func() {
+				type Handler struct {
+					Type string `json:"type"`
+					URL  string `json:"url,omitempty"`
+					Port int32  `json:"port,omitempty"`
+				}
+				type Probe struct {
+					Handler             *Handler `json:"probeHandler"`
+					InitialDelaySeconds int32    `json:"initialDelaySeconds"`
+					Skipped             string   `json:"-"`
+				}
+				data := map[string]any{"readiness": &Probe{
+					Handler:             &Handler{Type: "HTTP", URL: "/healthz"},
+					InitialDelaySeconds: 10,
+					Skipped:             "hidden",
+				}}
+
+				result, err := output.FormatData(context.Background(), data, "yaml")
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(result).To(Equal(
+					"readiness:\n" +
+						"  probeHandler:\n" +
+						"    type: HTTP\n" +
+						"    url: /healthz\n" +
+						"  initialDelaySeconds: 10\n",
+				))
+			})
+
+			It("should keep numeric strings and multiline strings as strings", func() {
+				data := struct {
+					Grace  string   `json:"grace"`
+					Script string   `json:"script"`
+					Empty  []string `json:"empty"`
+					Absent *string  `json:"absent"`
+				}{Grace: "45", Script: "line1\nline2"}
+
+				result, err := output.FormatData(context.Background(), data, "yaml")
+
+				Expect(err).NotTo(HaveOccurred())
+				Expect(result).To(ContainSubstring(`grace: "45"`))
+				Expect(result).To(ContainSubstring("script: |-\n  line1\n  line2"))
+				// nil slice 在 JSON 中为 null，YAML 与之保持一致
+				Expect(result).To(ContainSubstring("empty: null"))
+				Expect(result).To(ContainSubstring("absent: null"))
+			})
 		})
 
 		Context("when format is 'table'", func() {
@@ -377,10 +424,10 @@ var _ = Describe("Output Package", func() {
 
 		Context("when struct has fields with different lengths", func() {
 			type Product struct {
-				ID          string
-				Name        string
-				Description string
-				Price       float64
+				ID          string  `json:"id"`
+				Name        string  `json:"name"`
+				Description string  `json:"description"`
+				Price       float64 `json:"price"`
 			}
 
 			It("should align all field names to the longest one", func() {
@@ -419,13 +466,13 @@ var _ = Describe("Output Package", func() {
 
 		Context("when struct has nested struct fields", func() {
 			type Address struct {
-				City    string
-				Country string
+				City    string `json:"city"`
+				Country string `json:"country"`
 			}
 			type Person struct {
-				Name    string
-				Age     int
-				Address Address
+				Name    string  `json:"name"`
+				Age     int     `json:"age"`
+				Address Address `json:"address"`
 			}
 
 			It("should format nested struct as value", func() {
@@ -450,8 +497,8 @@ var _ = Describe("Output Package", func() {
 
 		Context("when struct has pointer fields", func() {
 			type Config struct {
-				Name    string
-				Timeout *int
+				Name    string `json:"name"`
+				Timeout *int   `json:"timeout"`
 			}
 
 			It("should handle nil pointer correctly", func() {

@@ -7,10 +7,38 @@ exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID -o json
 exec $BKMS_CLI_BIN app appspec lifecycle edit --app $BKMS_APP_ID -f lifecycle.yaml
 exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID -o json
 jsonfield terminationGracePeriodSeconds=60
+jsonhas preStop
+
+# preStop 的类型与 exec 动作必须完整回显（防止结构与服务端不一致导致整段丢失）
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID -o 'jq=.preStop.type'
+stdout '^EXEC$'
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID -o 'jq=.preStop.exec.shCommand'
+stdout '^echo draining$'
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID -o 'jq=.preStop.exec.sleepSeconds'
+stdout '^5$'
+
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID
+stdout 'Type:\s+EXEC'
+stdout 'Shell Command:\s+echo draining'
+! stdout 'Not configured'
+
+# YAML 输出字段名与 JSON 一致
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID -o yaml
+stdout '^preStop:$'
+stdout '^terminationGracePeriodSeconds: "60"$'
 
 exec $BKMS_CLI_BIN app appspec lifecycle edit --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f lifecycle.yaml
 
 exec $BKMS_CLI_BIN app appspec lifecycle reset --app $BKMS_APP_ID --env $BKMS_ENV_NAME
 
 -- lifecycle.yaml --
+preStop:
+  type: EXEC
+  exec:
+    sleepSeconds: 5
+    shCommand: "echo draining"
+postStart:
+  type: HTTP
+  http:
+    url: http://127.0.0.1:8080/warmup
 terminationGracePeriodSeconds: 60

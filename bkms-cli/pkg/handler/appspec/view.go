@@ -112,12 +112,7 @@ func viewSectionWith(
 	case client.AppSpecSectionUpdateStrategy:
 		return viewSectionTyped[client.UpdateStrategyConfig](ctx, cli, appID, envName, section)
 	case client.AppSpecSectionLifecycle:
-		v, err := viewSectionTyped[client.LifecycleConfig](ctx, cli, appID, envName, section)
-		if err != nil {
-			return nil, err
-		}
-		v.Sanitize()
-		return v, nil
+		return viewSectionTyped[client.LifecycleConfig](ctx, cli, appID, envName, section)
 	case client.AppSpecSectionProbe:
 		return viewSectionTyped[client.ProbeConfig](ctx, cli, appID, envName, section)
 	case client.AppSpecSectionLabels:

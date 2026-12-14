@@ -93,6 +93,51 @@ var _ = Describe("Output Formatting", func() {
 			result := FormatSectionTable(client.AppSpecSectionDevMode, (*client.DevModeConfig)(nil))
 			Expect(result).To(ContainSubstring("Not configured"))
 		})
+
+		It("should format nested lifecycle handlers", func() {
+			sleep, grace := "10", "45"
+			result := FormatSectionTable(client.AppSpecSectionLifecycle, &client.LifecycleConfig{
+				PostStart: &client.LifecycleHandlerConfig{
+					Type: "HTTP",
+					HTTP: &client.LifecycleHTTPGetActionConfig{URL: "http://127.0.0.1/warmup"},
+				},
+				PreStop: &client.LifecycleHandlerConfig{
+					Type: "EXEC",
+					Exec: &client.LifecycleExecActionConfig{
+						ShCommand:    "echo draining",
+						SleepSeconds: &sleep,
+					},
+				},
+				TerminationGracePeriodSeconds: &grace,
+			})
+			Expect(result).To(MatchRegexp(`Grace Period \(s\):\s+45`))
+			Expect(result).To(MatchRegexp(`URL:\s+http://127.0.0.1/warmup`))
+			Expect(result).To(MatchRegexp(`Sleep Seconds:\s+10`))
+			Expect(result).To(MatchRegexp(`Shell Command:\s+echo draining`))
+			Expect(result).NotTo(ContainSubstring("Not configured"))
+		})
+
+		It("should show probe handler type and fields", func() {
+			result := FormatSectionTable(client.AppSpecSectionProbe, &client.ProbeConfig{
+				Readiness: &client.ProbeItemConfig{
+					Handler: &client.ProbeHandlerConfig{Type: "HTTP", URL: "/healthz", Port: 18090},
+				},
+			})
+			Expect(result).To(MatchRegexp(`Type:\s+HTTP`))
+			Expect(result).To(MatchRegexp(`URL:\s+/healthz`))
+			Expect(result).To(MatchRegexp(`Port:\s+18090`))
+		})
+
+		It("should still show probe fields when type is unexpected", func() {
+			result := FormatSectionTable(client.AppSpecSectionProbe, &client.ProbeConfig{
+				Liveness: &client.ProbeItemConfig{
+					Handler: &client.ProbeHandlerConfig{URL: "/healthz", Port: 8080},
+				},
+			})
+			Expect(result).To(MatchRegexp(`Type:\s+-`))
+			Expect(result).To(MatchRegexp(`URL:\s+/healthz`))
+			Expect(result).To(MatchRegexp(`Port:\s+8080`))
+		})
 	})
 
 	Describe("FormatViewAllTable", func() {

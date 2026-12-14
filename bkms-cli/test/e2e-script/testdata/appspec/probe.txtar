@@ -7,6 +7,21 @@ exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID -o json
 exec $BKMS_CLI_BIN app appspec probe edit --app $BKMS_APP_ID -f probe.yaml
 exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID
 stdout 'Failure Threshold:\s+9'
+stdout 'Type:\s+HTTP'
+stdout 'URL:\s+/healthz'
+
+# 回读的 handler 类型、URL 必须与提交一致（防止 json tag 与服务端不一致导致字段为空）
+exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID -o 'jq=.liveness.probeHandler.type'
+stdout '^HTTP$'
+exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID -o 'jq=.liveness.probeHandler.url'
+stdout '^/healthz$'
+
+# YAML 输出字段名与 JSON 一致
+exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID -o yaml
+stdout '^\s+probeHandler:$'
+stdout '^\s+type: HTTP$'
+stdout '^\s+initialDelaySeconds: 10$'
+! stdout '_type'
 
 exec $BKMS_CLI_BIN app appspec probe edit --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f probe.yaml
 

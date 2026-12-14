@@ -59,9 +59,20 @@ func ResolveEnvByName(ctx context.Context, cli client.Client, workspaceID, envNa
 func ResolveScopedEnvVarID(
 	ctx context.Context, cli client.Client, workspaceID, key, scopeType, scopeValue string,
 ) (string, error) {
+	envVar, err := ResolveScopedEnvVar(ctx, cli, workspaceID, key, scopeType, scopeValue)
+	if err != nil {
+		return "", err
+	}
+	return envVar.ID, nil
+}
+
+// ResolveScopedEnvVar 通过 key + scopeType + scopeValue 从公共环境变量列表中查找变量。
+func ResolveScopedEnvVar(
+	ctx context.Context, cli client.Client, workspaceID, key, scopeType, scopeValue string,
+) (*client.ScopedEnvVar, error) {
 	envVars, err := cli.ListPublicEnvVars(ctx, workspaceID)
 	if err != nil {
-		return "", errors.Wrap(err, "list public env vars")
+		return nil, errors.Wrap(err, "list public env vars")
 	}
 
 	var matched []client.ScopedEnvVar
@@ -74,14 +85,14 @@ func ResolveScopedEnvVarID(
 	switch len(matched) {
 	case 0:
 		if scopeValue != "" {
-			return "", errors.Errorf(
+			return nil, errors.Errorf(
 				"environment variable '%s' not found (scopeType=%s, scopeValue=%s)", key, scopeType, scopeValue)
 		}
-		return "", errors.Errorf("environment variable '%s' not found (scopeType=%s)", key, scopeType)
+		return nil, errors.Errorf("environment variable '%s' not found (scopeType=%s)", key, scopeType)
 	case 1:
-		return matched[0].ID, nil
+		return &matched[0], nil
 	default:
-		return "", errors.Errorf(
+		return nil, errors.Errorf(
 			"ambiguous match: found %d variables with key '%s' (scopeType=%s, scopeValue=%s)",
 			len(matched), key, scopeType, scopeValue)
 	}
@@ -90,9 +101,18 @@ func ResolveScopedEnvVarID(
 // ResolveEnvScopedEnvVarID 通过 envID + key 从环境级别环境变量列表中查找变量 ID。
 // 用于 env 级别的 update/delete 命令，通过人类可读的标识定位变量。
 func ResolveEnvScopedEnvVarID(ctx context.Context, cli client.Client, envID, key string) (string, error) {
+	envVar, err := ResolveEnvScopedEnvVar(ctx, cli, envID, key)
+	if err != nil {
+		return "", err
+	}
+	return envVar.ID, nil
+}
+
+// ResolveEnvScopedEnvVar 通过 envID + key 从环境级别环境变量列表中查找变量。
+func ResolveEnvScopedEnvVar(ctx context.Context, cli client.Client, envID, key string) (*client.ScopedEnvVar, error) {
 	envVars, err := cli.ListEnvScopedEnvVars(ctx, envID)
 	if err != nil {
-		return "", errors.Wrap(err, "list env scoped env vars")
+		return nil, errors.Wrap(err, "list env scoped env vars")
 	}
 
 	var matched []client.ScopedEnvVarDetailed
@@ -104,12 +124,28 @@ func ResolveEnvScopedEnvVarID(ctx context.Context, cli client.Client, envID, key
 
 	switch len(matched) {
 	case 0:
-		return "", errors.Errorf("environment variable '%s' not found in env", key)
+		return nil, errors.Errorf("environment variable '%s' not found in env", key)
 	case 1:
-		return matched[0].ScopedEnvVar.ID, nil
+		return matched[0].ScopedEnvVar, nil
 	default:
-		return "", errors.Errorf("ambiguous match: found %d variables with key '%s' in env", len(matched), key)
+		return nil, errors.Errorf("ambiguous match: found %d variables with key '%s' in env", len(matched), key)
 	}
+}
+
+// ResolveAppDefinedEnvVar 通过 key 从应用直接定义的环境变量列表中查找变量。
+func ResolveAppDefinedEnvVar(
+	ctx context.Context, cli client.Client, appID, key string,
+) (*client.AppDefinedEnvVar, error) {
+	envVars, err := cli.ListAppDefinedEnvVars(ctx, appID)
+	if err != nil {
+		return nil, errors.Wrap(err, "list app defined env vars")
+	}
+	for i := range envVars {
+		if envVars[i].Key == key {
+			return &envVars[i], nil
+		}
+	}
+	return nil, errors.Errorf("environment variable '%s' not found in app %s", key, appID)
 }
 
 // ParseScope 解析 --scope 参数值，格式为 "workspace" 或 "envType:<value>"。

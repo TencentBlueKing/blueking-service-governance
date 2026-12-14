@@ -26,6 +26,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
+	envhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/clierr"
 	cmdutil "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/cmd"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/console"
@@ -66,14 +67,22 @@ Use --sensitive to mark as sensitive, or --no-sensitive to unmark.`,
 				effectiveKey = key
 			}
 
+			cli := client.New()
 			opts := client.UpdateAppDefinedEnvVarOptions{
 				UpdatedKey: effectiveKey,
 			}
 			if cmd.Flags().Changed("value") {
 				opts.Value = &value
 			}
+			// 服务端 description 为必传语义（不传即清空），未指定 --description 时回填当前值
 			if cmd.Flags().Changed("description") {
 				opts.Description = &description
+			} else {
+				current, err := envhandler.ResolveAppDefinedEnvVar(cmd.Context(), cli, appID, key)
+				if err != nil {
+					return err
+				}
+				opts.Description = &current.Description
 			}
 			if sensitive {
 				t := true
@@ -83,7 +92,7 @@ Use --sensitive to mark as sensitive, or --no-sensitive to unmark.`,
 				opts.IsSensitive = &f
 			}
 
-			result, err := client.New().UpdateAppDefinedEnvVar(cmd.Context(), appID, key, opts)
+			result, err := cli.UpdateAppDefinedEnvVar(cmd.Context(), appID, key, opts)
 			if err != nil {
 				return errors.Wrap(err, "update app env var")
 			}

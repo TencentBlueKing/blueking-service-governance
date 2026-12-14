@@ -80,7 +80,7 @@ Only specified fields will be updated.`,
 			workspaceID = cmdutil.GetWorkspaceID(workspaceID)
 			cli := client.New()
 
-			varID, err := envhandler.ResolveScopedEnvVarID(cmd.Context(), cli, workspaceID, key, scopeType, scopeValue)
+			current, err := envhandler.ResolveScopedEnvVar(cmd.Context(), cli, workspaceID, key, scopeType, scopeValue)
 			if err != nil {
 				return err
 			}
@@ -97,8 +97,11 @@ Only specified fields will be updated.`,
 			if cmd.Flags().Changed("value") {
 				opts.Value = &value
 			}
+			// 服务端 description 为必传语义（不传即清空），未指定 --description 时回填当前值
 			if cmd.Flags().Changed("description") {
 				opts.Description = &description
+			} else {
+				opts.Description = &current.Description
 			}
 			if sensitive {
 				t := true
@@ -108,7 +111,7 @@ Only specified fields will be updated.`,
 				opts.IsSensitive = &f
 			}
 
-			result, err := cli.UpdateScopedEnvVar(cmd.Context(), workspaceID, varID, opts)
+			result, err := cli.UpdateScopedEnvVar(cmd.Context(), workspaceID, current.ID, opts)
 			if err != nil {
 				return errors.Wrap(err, "update scoped env var")
 			}
