@@ -2022,3 +2022,7 @@ msgstr "更新镜像时必须指定镜像标签"
 #: pkg/deploy/crossenv/apierrs/apierrs.go
 msgid "the environment has been rolled back, please redeploy"
 msgstr "该环境处于回滚状态，请重新发布"
+
+#: pkg/workload/instance/handler/event.go
+msgid "instances %s not found"
+msgstr "实例 %s 不存在"

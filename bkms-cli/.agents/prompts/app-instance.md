@@ -196,3 +196,101 @@ bkms-cli app instance exec-admin-cmd --app myapp --env test --instance-ids pod1 
 | `--command` | taf | 条件必填 | taf 管理命令 |
 | `-o, --output` | 通用 | 否 | 输出格式 |
 | `--workspace` | 通用 | 否 | 工作空间 ID |
+
+## logs
+
+查看应用实例（Pod）日志，支持查看尾部行数、持续追踪、重启前日志与下载完整日志。
+
+```bash
+# 默认输出最后 50 行
+bkms-cli app instance logs --app myapp --env test --instance pod-1
+
+# 指定行数（1-2000）
+bkms-cli app instance logs --app myapp --env test --instance pod-1 --tail 100
+
+# 持续追踪新日志（Ctrl+C 退出）
+bkms-cli app instance logs --app myapp --env test --instance pod-1 --follow
+
+# 从最后 100 行开始追踪
+bkms-cli app instance logs --app myapp --env test --instance pod-1 --follow --tail 100
+
+# 查看上次重启前的日志（容器被重启后排查崩溃原因）
+bkms-cli app instance logs --app myapp --env test --instance pod-1 --previous
+
+# 下载完整日志到本地文件（文件名缺省用服务端提供的）
+bkms-cli app instance logs --app myapp --env test --instance pod-1 --download
+
+# 下载到指定文件
+bkms-cli app instance logs --app myapp --env test --instance pod-1 --download --output-file ./pod-1.log
+
+# 结构化输出
+bkms-cli app instance logs --app myapp --env test --instance pod-1 -o json
+```
+
+### 限制说明
+- `--follow` 不带 `--tail` 时从**最后 50 行**开始追踪；
+- `--tail` 取值范围为 1-2000，不支持 `--tail=0`（只看新增）；
+- `--download` 受服务端上限约束（最多 10 万行 / 30MB）。
+
+### 参数说明
+
+| 参数 | 必填 | 说明 |
+|------|------|------|
+| `--app` | 是 | 应用 ID |
+| `--env` | 是 | 环境名称 |
+| `--instance` | 是 | 目标 Pod 实例 ID |
+| `-n, --tail` | 否 | 尾部行数（1-2000），默认 50 |
+| `-f, --follow` | 否 | 持续追踪日志，与 `--previous`/`--download`/`-o` 互斥 |
+| `-p, --previous` | 否 | 查看上次重启前的日志 |
+| `-d, --download` | 否 | 下载完整日志到本地文件，与 `--follow`/`-o` 互斥 |
+| `--output-file` | 否 | 下载保存路径，仅与 `--download` 搭配使用 |
+| `-o, --output` | 否 | 输出格式：json / yaml（仅一次性拉取模式） |
+
+## events
+
+查看指定 Pod 的 Kubernetes 事件。
+
+```bash
+# 单个 Pod 的事件
+bkms-cli app instance events --app myapp --env test --instance pod-1
+
+# 多个 Pod 的事件（可重复或逗号分隔）
+bkms-cli app instance events --app myapp --env test --instance pod-1 --instance pod-2
+bkms-cli app instance events --app myapp --env test --instance pod-1,pod-2
+
+# 只看 Warning 级别事件（快速排查异常）
+bkms-cli app instance events --app myapp --env test --instance pod-1 --level Warning
+
+# 限制返回条数（默认拉取全部）
+bkms-cli app instance events --app myapp --env test --instance pod-1 --limit 50
+
+# JSON 输出
+bkms-cli app instance events --app myapp --env test --instance pod-1 -o json
+```
+
+默认表格输出按事件创建时间倒序展示，列依次为：`AGE`（相对时间）、`LEVEL`、`TYPE`、
+`COMPONENT`（事件来源组件）、`RESOURCE`（kind/name）、`MESSAGE`（事件内容）。
+
+### 参数说明
+
+| 参数 | 必填 | 说明 |
+|------|------|------|
+| `--app` | 是 | 应用 ID |
+| `--env` | 是 | 环境名称 |
+| `--instance` | 是 | Pod 实例 ID，可重复或逗号分隔 |
+| `--level` | 否 | 事件级别过滤：Normal / Warning |
+| `--limit` | 否 | 最多返回条数，默认拉取全部 |
+| `-o, --output` | 否 | 输出格式：json / yaml / table / jq=\<expr\> |
+
+### 典型排查流程
+
+```bash
+# 1. 找出状态异常的 Pod
+bkms-cli app instance list --app myapp --env prod
+
+# 2. 查看异常 Pod 的事件（寻找拉取镜像失败、探针失败等原因）
+bkms-cli app instance events --app myapp --env prod --instance pod-1 --level Warning
+
+# 3. 结合日志确认问题
+bkms-cli app instance logs --app myapp --env prod --instance pod-1 --tail 100
+```

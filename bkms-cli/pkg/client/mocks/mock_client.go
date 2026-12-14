@@ -1968,6 +1968,92 @@ func (_c *MockClient_DevModePublishPreflight_Call) RunAndReturn(run func(ctx con
 	return _c
 }
 
+// DownloadAppInstanceLogs provides a mock function for the type MockClient
+func (_mock *MockClient) DownloadAppInstanceLogs(ctx context.Context, appID string, envName string, instanceID string, opts client.DownloadAppInstanceLogsOptions) (*client.DownloadAppInstanceLogsOutput, error) {
+	ret := _mock.Called(ctx, appID, envName, instanceID, opts)
+
+	if len(ret) == 0 {
+		panic("no return value specified for DownloadAppInstanceLogs")
+	}
+
+	var r0 *client.DownloadAppInstanceLogsOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, client.DownloadAppInstanceLogsOptions) (*client.DownloadAppInstanceLogsOutput, error)); ok {
+		return returnFunc(ctx, appID, envName, instanceID, opts)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, client.DownloadAppInstanceLogsOptions) *client.DownloadAppInstanceLogsOutput); ok {
+		r0 = returnFunc(ctx, appID, envName, instanceID, opts)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*client.DownloadAppInstanceLogsOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, client.DownloadAppInstanceLogsOptions) error); ok {
+		r1 = returnFunc(ctx, appID, envName, instanceID, opts)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClient_DownloadAppInstanceLogs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'DownloadAppInstanceLogs'
+type MockClient_DownloadAppInstanceLogs_Call struct {
+	*mock.Call
+}
+
+// DownloadAppInstanceLogs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - appID string
+//   - envName string
+//   - instanceID string
+//   - opts client.DownloadAppInstanceLogsOptions
+func (_e *MockClient_Expecter) DownloadAppInstanceLogs(ctx any, appID any, envName any, instanceID any, opts any) *MockClient_DownloadAppInstanceLogs_Call {
+	return &MockClient_DownloadAppInstanceLogs_Call{Call: _e.mock.On("DownloadAppInstanceLogs", ctx, appID, envName, instanceID, opts)}
+}
+
+func (_c *MockClient_DownloadAppInstanceLogs_Call) Run(run func(ctx context.Context, appID string, envName string, instanceID string, opts client.DownloadAppInstanceLogsOptions)) *MockClient_DownloadAppInstanceLogs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 client.DownloadAppInstanceLogsOptions
+		if args[4] != nil {
+			arg4 = args[4].(client.DownloadAppInstanceLogsOptions)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_DownloadAppInstanceLogs_Call) Return(downloadAppInstanceLogsOutput *client.DownloadAppInstanceLogsOutput, err error) *MockClient_DownloadAppInstanceLogs_Call {
+	_c.Call.Return(downloadAppInstanceLogsOutput, err)
+	return _c
+}
+
+func (_c *MockClient_DownloadAppInstanceLogs_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, instanceID string, opts client.DownloadAppInstanceLogsOptions) (*client.DownloadAppInstanceLogsOutput, error)) *MockClient_DownloadAppInstanceLogs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ExchangeBkTicketForToken provides a mock function for the type MockClient
 func (_mock *MockClient) ExchangeBkTicketForToken(username string, bkTicket string) (string, error) {
 	ret := _mock.Called(username, bkTicket)
@@ -4041,6 +4127,92 @@ func (_c *MockClient_ListAppImages_Call) RunAndReturn(run func(ctx context.Conte
 	return _c
 }
 
+// ListAppInstanceLogs provides a mock function for the type MockClient
+func (_mock *MockClient) ListAppInstanceLogs(ctx context.Context, appID string, envName string, instanceID string, opts client.ListAppInstanceLogsOptions) ([]client.LogEntry, error) {
+	ret := _mock.Called(ctx, appID, envName, instanceID, opts)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListAppInstanceLogs")
+	}
+
+	var r0 []client.LogEntry
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, client.ListAppInstanceLogsOptions) ([]client.LogEntry, error)); ok {
+		return returnFunc(ctx, appID, envName, instanceID, opts)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, client.ListAppInstanceLogsOptions) []client.LogEntry); ok {
+		r0 = returnFunc(ctx, appID, envName, instanceID, opts)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]client.LogEntry)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, client.ListAppInstanceLogsOptions) error); ok {
+		r1 = returnFunc(ctx, appID, envName, instanceID, opts)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClient_ListAppInstanceLogs_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListAppInstanceLogs'
+type MockClient_ListAppInstanceLogs_Call struct {
+	*mock.Call
+}
+
+// ListAppInstanceLogs is a helper method to define mock.On call
+//   - ctx context.Context
+//   - appID string
+//   - envName string
+//   - instanceID string
+//   - opts client.ListAppInstanceLogsOptions
+func (_e *MockClient_Expecter) ListAppInstanceLogs(ctx any, appID any, envName any, instanceID any, opts any) *MockClient_ListAppInstanceLogs_Call {
+	return &MockClient_ListAppInstanceLogs_Call{Call: _e.mock.On("ListAppInstanceLogs", ctx, appID, envName, instanceID, opts)}
+}
+
+func (_c *MockClient_ListAppInstanceLogs_Call) Run(run func(ctx context.Context, appID string, envName string, instanceID string, opts client.ListAppInstanceLogsOptions)) *MockClient_ListAppInstanceLogs_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		var arg4 client.ListAppInstanceLogsOptions
+		if args[4] != nil {
+			arg4 = args[4].(client.ListAppInstanceLogsOptions)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+			arg4,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_ListAppInstanceLogs_Call) Return(logEntrys []client.LogEntry, err error) *MockClient_ListAppInstanceLogs_Call {
+	_c.Call.Return(logEntrys, err)
+	return _c
+}
+
+func (_c *MockClient_ListAppInstanceLogs_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, instanceID string, opts client.ListAppInstanceLogsOptions) ([]client.LogEntry, error)) *MockClient_ListAppInstanceLogs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListAppInstances provides a mock function for the type MockClient
 func (_mock *MockClient) ListAppInstances(ctx context.Context, appID string, envName string, opts client.ListAppInstancesOptions) (*client.PaginatedInstances, error) {
 	ret := _mock.Called(ctx, appID, envName, opts)
@@ -4697,6 +4869,86 @@ func (_c *MockClient_ListEnvs_Call) Return(envs []client.Env, err error) *MockCl
 }
 
 func (_c *MockClient_ListEnvs_Call) RunAndReturn(run func(ctx context.Context, workspaceID string) ([]client.Env, error)) *MockClient_ListEnvs_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// ListEvents provides a mock function for the type MockClient
+func (_mock *MockClient) ListEvents(ctx context.Context, appID string, envName string, opts client.ListEventsOptions) (*client.ListEventsOutput, error) {
+	ret := _mock.Called(ctx, appID, envName, opts)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListEvents")
+	}
+
+	var r0 *client.ListEventsOutput
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, client.ListEventsOptions) (*client.ListEventsOutput, error)); ok {
+		return returnFunc(ctx, appID, envName, opts)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, client.ListEventsOptions) *client.ListEventsOutput); ok {
+		r0 = returnFunc(ctx, appID, envName, opts)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*client.ListEventsOutput)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, client.ListEventsOptions) error); ok {
+		r1 = returnFunc(ctx, appID, envName, opts)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClient_ListEvents_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListEvents'
+type MockClient_ListEvents_Call struct {
+	*mock.Call
+}
+
+// ListEvents is a helper method to define mock.On call
+//   - ctx context.Context
+//   - appID string
+//   - envName string
+//   - opts client.ListEventsOptions
+func (_e *MockClient_Expecter) ListEvents(ctx any, appID any, envName any, opts any) *MockClient_ListEvents_Call {
+	return &MockClient_ListEvents_Call{Call: _e.mock.On("ListEvents", ctx, appID, envName, opts)}
+}
+
+func (_c *MockClient_ListEvents_Call) Run(run func(ctx context.Context, appID string, envName string, opts client.ListEventsOptions)) *MockClient_ListEvents_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 client.ListEventsOptions
+		if args[3] != nil {
+			arg3 = args[3].(client.ListEventsOptions)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_ListEvents_Call) Return(listEventsOutput *client.ListEventsOutput, err error) *MockClient_ListEvents_Call {
+	_c.Call.Return(listEventsOutput, err)
+	return _c
+}
+
+func (_c *MockClient_ListEvents_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, opts client.ListEventsOptions) (*client.ListEventsOutput, error)) *MockClient_ListEvents_Call {
 	_c.Call.Return(run)
 	return _c
 }

@@ -5,13 +5,13 @@ meta {
 }
 
 get {
-  url: {{serviceURL}}/apps/invalid-app/envs/test/instances/pod-1/logs?tailLines=99
+  url: {{serviceURL}}/apps/invalid-app/envs/test/instances/pod-1/logs?tailLines=-1
   body: none
   auth: inherit
 }
 
 params:query {
-  tailLines: 99
+  tailLines: -1
 }
 
 assert {

@@ -188,6 +188,24 @@ type Client interface {
 	UpdateInstancePolaris(ctx context.Context, appID, envName string, opts UpdateInstancePolarisOptions) error
 	// BatchDeleteInstances 批量删除实例
 	BatchDeleteInstances(ctx context.Context, appID, envName string, opts BatchDeleteInstancesOptions) error
+	// ListAppInstanceLogs 获取应用实例（Pod）日志
+	ListAppInstanceLogs(
+		ctx context.Context,
+		appID, envName, instanceID string,
+		opts ListAppInstanceLogsOptions,
+	) ([]LogEntry, error)
+	// DownloadAppInstanceLogs 下载应用实例（Pod）日志
+	DownloadAppInstanceLogs(
+		ctx context.Context,
+		appID, envName, instanceID string,
+		opts DownloadAppInstanceLogsOptions,
+	) (*DownloadAppInstanceLogsOutput, error)
+	// ListEvents 获取应用环境事件列表
+	ListEvents(
+		ctx context.Context,
+		appID, envName string,
+		opts ListEventsOptions,
+	) (*ListEventsOutput, error)
 
 	// --- 管理命令 ---
 
