@@ -109,7 +109,7 @@ func (h *Handler) execHelmAppDeploySteps(
 	deploypkg.TrackEnvAddApp(ctx, h.registry.DB, app.WorkspaceID, env.Name, app.ID)
 
 	// 2. 确保部署环境存在相应的 ImagePullSecret
-	buildCfg, err := store.Of(h.registry.DB, imagebuild.ConfigMeta).Get(ctx, imagebuild.ByApp(app.ID))
+	buildCfg, err := imagebuild.GetAppBuildConfig(ctx, h.registry.DB, app.ID)
 	if err != nil {
 		return "", errors.Wrapf(err, "get build config for %s", deployInfo)
 	}

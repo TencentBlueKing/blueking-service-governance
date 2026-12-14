@@ -42,14 +42,16 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 	goPlatformBuild := platformbuild.Spec.Resolve(appruntime.FrameworkTRPC, appruntime.LanguageGo)
 	pythonPlatformBuild := platformbuild.Spec.Resolve(appruntime.FrameworkBlank, appruntime.LanguagePython)
 
-	platformConfig := func(mut func(*imagebuild.Config)) *imagebuild.Config {
-		cfg := &imagebuild.Config{
+	platformConfig := func(mut func(*imagebuild.AppBuildConfig)) *imagebuild.AppBuildConfig {
+		cfg := &imagebuild.AppBuildConfig{
 			SourceType: imagebuild.SourceTypeCodeRepository,
-			CodeRepo: &imagebuild.RepositoryConfig{
-				ImageBuildMode: imagebuild.ImageBuildModePlatform,
-				PlatformBuildConfig: &imagebuild.PlatformBuildConfig{
-					BuilderImage: "golang:1.24",
-					RunnerImage:  "debian:12",
+			CodeRepo: &imagebuild.CodeRepoConfig{
+				CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
+					ImageBuildMode: imagebuild.ImageBuildModePlatform,
+					PlatformBuildConfig: &imagebuild.PlatformBuildConfig{
+						BuilderImage: "golang:1.24",
+						RunnerImage:  "debian:12",
+					},
 				},
 			},
 		}
@@ -111,7 +113,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 			validator := &workloadruntime.ImageReferenceValidator{}
 			calls := []platformBuildImageValidateCall{}
 			mockValidateTaggedReference(&calls, nil)
-			cfg := platformConfig(func(c *imagebuild.Config) {
+			cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 				c.CodeRepo.PlatformBuildConfig.BuilderImage = ""
 				c.CodeRepo.PlatformBuildConfig.RunnerImage = "python:3.12"
 			})
@@ -130,7 +132,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 			validator := &workloadruntime.ImageReferenceValidator{}
 			calls := []platformBuildImageValidateCall{}
 			mockValidateTaggedReference(&calls, nil)
-			cfg := platformConfig(func(c *imagebuild.Config) {
+			cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 				c.CodeRepo.PlatformBuildConfig.BuilderImage = "golang"
 			})
 
@@ -147,7 +149,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 			validator := &workloadruntime.ImageReferenceValidator{}
 			calls := []platformBuildImageValidateCall{}
 			mockValidateTaggedReference(&calls, nil)
-			cfg := platformConfig(func(c *imagebuild.Config) {
+			cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 				c.CodeRepo.PlatformBuildConfig.BuilderImage = ""
 				c.CodeRepo.PlatformBuildConfig.RunnerImage = ""
 			})
@@ -166,7 +168,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 				validator := &workloadruntime.ImageReferenceValidator{}
 				calls := []platformBuildImageValidateCall{}
 				mockValidateTaggedReference(&calls, nil)
-				cfg := platformConfig(func(c *imagebuild.Config) {
+				cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 					c.CodeRepo.PlatformBuildConfig.BuilderImage = ""
 				})
 				platformBuild := platformbuild.Spec.Resolve(appruntime.FrameworkTRPC, language)
@@ -195,7 +197,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 				validator,
 				nil,
 				goPlatformBuild,
-				&imagebuild.Config{
+				&imagebuild.AppBuildConfig{
 					SourceType: imagebuild.SourceTypePipeline,
 				},
 				"",
@@ -217,7 +219,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 				validator,
 				nil,
 				goPlatformBuild,
-				platformConfig(func(cfg *imagebuild.Config) {
+				platformConfig(func(cfg *imagebuild.AppBuildConfig) {
 					cfg.CodeRepo.ImageBuildMode = imagebuild.ImageBuildModeRepositoryDockerfile
 					cfg.CodeRepo.PlatformBuildConfig = nil
 				}),
@@ -309,7 +311,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 				validator,
 				nil,
 				goPlatformBuild,
-				platformConfig(func(cfg *imagebuild.Config) {
+				platformConfig(func(cfg *imagebuild.AppBuildConfig) {
 					cfg.CodeRepo.PlatformBuildConfig.BuilderImage = "golang"
 				}),
 				"",
@@ -329,7 +331,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 			mockValidateTaggedReference(&calls, nil)
 
 			customImage := "docker.bkrepo.example.com/demo/repo/my-golang:1.0"
-			cfg := platformConfig(func(c *imagebuild.Config) {
+			cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 				c.CodeRepo.PlatformBuildConfig.BuilderImage = customImage
 				c.CodeRepo.PlatformBuildConfig.RunnerImage = customImage
 			})
@@ -356,7 +358,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 		mockey.PatchConvey("test", GinkgoT(), func() {
 			validator := &workloadruntime.ImageReferenceValidator{}
 			customImage := "docker.bkrepo.example.com/demo/repo/my-golang:missing"
-			cfg := platformConfig(func(c *imagebuild.Config) {
+			cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 				c.CodeRepo.PlatformBuildConfig.BuilderImage = customImage
 			})
 			checker := &stubCustomChecker{
@@ -387,7 +389,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 		mockey.PatchConvey("test", GinkgoT(), func() {
 			validator := &workloadruntime.ImageReferenceValidator{}
 			customImage := "docker.bkrepo.example.com/demo/repo/missing:1.0"
-			cfg := platformConfig(func(c *imagebuild.Config) {
+			cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 				c.CodeRepo.PlatformBuildConfig.BuilderImage = customImage
 			})
 			checker := &stubCustomChecker{
@@ -421,7 +423,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 		mockey.PatchConvey("test", GinkgoT(), func() {
 			validator := &workloadruntime.ImageReferenceValidator{}
 			customImage := "docker.bkrepo.example.com/demo/repo/my-golang:1.0"
-			cfg := platformConfig(func(c *imagebuild.Config) {
+			cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 				c.CodeRepo.PlatformBuildConfig.BuilderImage = customImage
 			})
 			checker := &stubCustomChecker{
@@ -455,7 +457,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 		mockey.PatchConvey("test", GinkgoT(), func() {
 			validator := &workloadruntime.ImageReferenceValidator{}
 			customImage := "docker.bkrepo.example.com/demo/repo/my-golang:1.0"
-			cfg := platformConfig(func(c *imagebuild.Config) {
+			cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 				c.CodeRepo.PlatformBuildConfig.BuilderImage = customImage
 			})
 			checker := &stubCustomChecker{
@@ -491,7 +493,7 @@ var _ = Describe("ValidatePlatformBuildImages", func() {
 			mockValidateTaggedReference(&calls, nil)
 
 			customImage := "docker.bkrepo.example.com/demo/repo/my-golang:1.0"
-			cfg := platformConfig(func(c *imagebuild.Config) {
+			cfg := platformConfig(func(c *imagebuild.AppBuildConfig) {
 				c.CodeRepo.PlatformBuildConfig.BuilderImage = customImage
 			})
 			checker := &stubCustomChecker{matches: map[string]bool{

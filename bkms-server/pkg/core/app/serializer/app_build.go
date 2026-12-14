@@ -23,7 +23,6 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	buildslz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 )
@@ -40,9 +39,9 @@ type BuildConfigInput struct {
 	PipelineBuildConfig *PipelineBuildConfigInput `json:"pipelineBuildConfig"`
 }
 
-// ToModel 将 BuildConfigInput 转换为 build.Config 领域模型
-func (b *BuildConfigInput) ToModel(appID string) (*build.Config, error) {
-	cfg := &build.Config{
+// ToModel 将 BuildConfigInput 转换为 build.AppBuildConfig 领域模型
+func (b *BuildConfigInput) ToModel(appID string) (*build.AppBuildConfig, error) {
+	cfg := &build.AppBuildConfig{
 		AppID:      appID,
 		SourceType: build.SourceType(b.SourceType),
 		// 添加默认镜像 Tag 配置：自定义类型 + 仅带构建时间
@@ -76,16 +75,12 @@ func (b *BuildConfigInput) ToModel(appID string) (*build.Config, error) {
 		if err != nil {
 			return nil, err
 		}
-		// 指定 PipelineType 为 Dockerfile
-		cfg.PipelineType = string(bkci.PipelineTypeDockerfile)
 		cfg.CodeRepo = repoBuildConfig
 	// 来源为流水线时
 	case build.SourceTypePipeline:
 		if b.PipelineBuildConfig == nil {
 			return nil, errors.New("buildConfig.pipelineBuildConfig is required")
 		}
-		// 特别指定 PipelineType 为流水线 ID（唯一性）
-		cfg.PipelineType = b.PipelineBuildConfig.PipelineID
 		cfg.Pipeline = &build.PipelineConfig{
 			PipelineID: b.PipelineBuildConfig.PipelineID,
 			Params:     b.PipelineBuildConfig.Params,
@@ -212,7 +207,7 @@ type PipelineBuildConfigOutputObj struct {
 }
 
 // FromModel fills output fields from a build config model.
-func (o *BuildConfigOutputObj) FromModel(cfg *build.Config) *BuildConfigOutputObj {
+func (o *BuildConfigOutputObj) FromModel(cfg *build.AppBuildConfig) *BuildConfigOutputObj {
 	if cfg == nil {
 		return nil
 	}

@@ -1102,7 +1102,7 @@ func (d *Deployer) buildWorkload(
 
 // syncImagePullSecret 确保待部署环境中已经存在应用镜像仓库对应的 ImagePullSecret
 func (d *Deployer) syncImagePullSecret(ctx context.Context, env *bkmsenv.Environment) error {
-	buildCfg, err := store.Of(d.db, build.ConfigMeta).Get(ctx, build.ByApp(d.app.ID))
+	buildCfg, err := build.GetAppBuildConfig(ctx, d.db, d.app.ID)
 	if err != nil {
 		return errors.Wrap(err, "get build config")
 	}

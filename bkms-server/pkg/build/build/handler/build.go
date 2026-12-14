@@ -38,6 +38,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
@@ -64,10 +65,6 @@ func New(registry *storereg.Registry) *Handler {
 		registry:   registry,
 		persistMgr: customruntime.NewPersistManager(registry.DB, snapshotService),
 	}
-}
-
-func (h *Handler) buildConfigs() *imagebuild.ConfigStore {
-	return store.Of(h.registry.DB, imagebuild.ConfigMeta)
 }
 
 // newBuildService 装配构建服务，并注入平台构建镜像引用校验器
@@ -111,7 +108,7 @@ func (h *Handler) UpdateBuildConfig(c *gin.Context) {
 		return
 	}
 
-	dataBefore, err := h.buildConfigs().Get(ctx, imagebuild.ByApp(app.ID))
+	dataBefore, err := imagebuild.GetAppBuildConfig(ctx, h.registry.DB, app.ID)
 	if err != nil {
 		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "get app %s build config", app.ID))
 		return
@@ -135,7 +132,7 @@ func (h *Handler) UpdateBuildConfig(c *gin.Context) {
 		return
 	}
 
-	if err = imagebuild.UpdateConfig(ctx, h.buildConfigs(), cfg); err != nil {
+	if err = imagebuild.UpdateAppBuildConfig(ctx, h.registry.DB, cfg, auth.MustGetUser(ctx).ID); err != nil {
 		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "update app %s build config", app.ID))
 		return
 	}
@@ -152,7 +149,7 @@ func (h *Handler) UpdateBuildConfig(c *gin.Context) {
 //
 // 是否必须配置构建镜像由应用技术栈的平台构建能力决定
 func (h *Handler) validatePlatformBuildImages(
-	ctx context.Context, app *bkmsapp.Application, cfg *imagebuild.Config,
+	ctx context.Context, app *bkmsapp.Application, cfg *imagebuild.AppBuildConfig,
 ) error {
 	imageReferenceValidator := workloadruntime.NewImageReferenceValidator(h.registry.DB)
 	err := build.ValidatePlatformBuildImages(
@@ -172,7 +169,7 @@ func (h *Handler) validatePlatformBuildImages(
 
 // ensureCodeRepositoryRegistered 保存构建配置引用的代码库
 func (h *Handler) ensureCodeRepositoryRegistered(
-	ctx context.Context, workspaceID string, cfg *imagebuild.Config,
+	ctx context.Context, workspaceID string, cfg *imagebuild.AppBuildConfig,
 ) error {
 	if cfg == nil || cfg.SourceType != imagebuild.SourceTypeCodeRepository || cfg.CodeRepo == nil {
 		return nil
@@ -196,7 +193,7 @@ func (h *Handler) ensureCodeRepositoryRegistered(
 func (h *Handler) scheduleBuildConfigUpdateFollowUps(
 	ctx context.Context,
 	app *bkmsapp.Application,
-	dataBefore, cfg *imagebuild.Config,
+	dataBefore, cfg *imagebuild.AppBuildConfig,
 ) {
 	go func() {
 		rCtx := context.WithoutCancel(ctx)
@@ -390,7 +387,7 @@ func (h *Handler) GetRecommendedImageTag(c *gin.Context) {
 		return
 	}
 
-	cfg, err := h.buildConfigs().Get(ctx, imagebuild.ByApp(app.ID))
+	cfg, err := imagebuild.GetAppBuildConfig(ctx, h.registry.DB, app.ID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, pkgerrors.Wrapf(err, "get build config of app %s", app.ID), bkerrs.WhenIs(
 			imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound, i18n.Msg("build configuration not found"),
@@ -433,7 +430,7 @@ func (h *Handler) GetRecommendedImageTag(c *gin.Context) {
 func (h *Handler) triggerSnapshotRefreshOnConfigChange(
 	ctx context.Context,
 	appID string,
-	oldCfg, newCfg *imagebuild.Config,
+	oldCfg, newCfg *imagebuild.AppBuildConfig,
 ) error {
 	app, err := store.Of(h.registry.DB, bkmsapp.AppMeta).Get(ctx, bkmsapp.ByID(appID))
 	if err != nil {
@@ -464,7 +461,7 @@ func (h *Handler) triggerSnapshotRefreshOnConfigChange(
 func computeRepoKeyFromConfig(
 	ctx context.Context,
 	db *mongo.Database,
-	cfg *imagebuild.Config,
+	cfg *imagebuild.AppBuildConfig,
 	app *bkmsapp.Application,
 ) (string, error) {
 	if cfg == nil {

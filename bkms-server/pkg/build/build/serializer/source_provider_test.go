@@ -35,7 +35,7 @@ var _ = Describe("RepositoryBuildConfigInput source provider", func() {
 		testutil.UseSourceProviders(GinkgoT(), testutil.BkCIGitSourceProvider(), testutil.BareGitSourceProvider())
 	})
 
-	toModel := func(typ, repoURL, alias string) (*imagebuild.RepositoryConfig, error) {
+	toModel := func(typ, repoURL, alias string) (*imagebuild.CodeRepoConfig, error) {
 		return (&serializer.RepositoryBuildConfigInput{
 			Type: typ, RepoURL: repoURL, RepoAlias: alias, DefaultBranch: "main",
 			Username: "user", Password: "pass",

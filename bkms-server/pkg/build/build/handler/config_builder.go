@@ -19,7 +19,6 @@
 package handler
 
 import (
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	buildserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
@@ -31,11 +30,16 @@ import (
 func buildConfigFromInput(
 	appID string,
 	input buildserializer.UpdateBuildConfigInput,
-	dataBefore *imagebuild.Config,
-) (*imagebuild.Config, error) {
-	cfg := &imagebuild.Config{
+	dataBefore *imagebuild.AppBuildConfig,
+) (*imagebuild.AppBuildConfig, error) {
+	cfg := &imagebuild.AppBuildConfig{
 		AppID:      appID,
 		SourceType: imagebuild.SourceType(input.SourceType),
+	}
+	// TODO: 现有接口不带配置 ID，始终作用于读出 dataBefore 的默认配置；
+	// 配置管理接口改为按配置 ID 修改后（子单「构建配置管理接口」）移除
+	if dataBefore != nil {
+		cfg.ConfigID, cfg.ConfigName = dataBefore.ConfigID, dataBefore.ConfigName
 	}
 
 	// TagConfig is optional, but once provided the custom tag options must still
@@ -92,13 +96,11 @@ func buildConfigFromInput(
 				err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid code repository configuration"),
 			)
 		}
-		cfg.PipelineType = string(bkci.PipelineTypeDockerfile)
 		cfg.CodeRepo = codeRepo
 	case imagebuild.SourceTypePipeline:
 		if input.Pipeline == nil {
 			return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("pipeline configuration is required"))
 		}
-		cfg.PipelineType = input.Pipeline.PipelineID
 		cfg.Pipeline = &imagebuild.PipelineConfig{
 			PipelineID: input.Pipeline.PipelineID,
 			Params:     input.Pipeline.Params,

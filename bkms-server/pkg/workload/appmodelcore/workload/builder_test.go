@@ -51,7 +51,6 @@ var _ = Describe("Builder", func() {
 	var ctx context.Context
 	var diApp *fxtest.App
 	var appStore *bkmsapp.ApplicationStore
-	var buildConfigStore *build.ConfigStore
 	var envSvc *env.EnvService
 	var db *mongo.Database
 	var builderSvc *workload.BuilderService
@@ -75,7 +74,6 @@ var _ = Describe("Builder", func() {
 		)
 		diApp.RequireStart()
 		db = testutil.NewDB(GinkgoT())
-		buildConfigStore = testutil.NewStore(GinkgoT(), build.ConfigMeta)
 	})
 
 	AfterEach(func() {
@@ -116,7 +114,7 @@ var _ = Describe("Builder", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			By("seed build config")
-			err = buildConfigStore.Create(ctx, &build.Config{
+			err = build.CreateAppBuildConfig(ctx, db, &build.AppBuildConfig{
 				AppID:      app.ID,
 				SourceType: build.SourceTypeImageRegistry,
 				Image: &build.ImageConfig{
@@ -124,7 +122,7 @@ var _ = Describe("Builder", func() {
 					Username: "user",
 					Password: "pass",
 				},
-			})
+			}, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			builder = workload.NewBuilder(builderSvc, app, appModel)
@@ -212,7 +210,7 @@ var _ = Describe("Builder", func() {
 			gd := asGameDeployment(result)
 
 			Expect(gd.Spec.Template.Spec.ImagePullSecrets).To(ContainElement(corev1.LocalObjectReference{
-				Name: secret.ResolveImagePullSecretName(app.WorkspaceID, app.ID, &build.Config{
+				Name: secret.ResolveImagePullSecretName(app.WorkspaceID, app.ID, &build.AppBuildConfig{
 					AppID:      app.ID,
 					SourceType: build.SourceTypeImageRegistry,
 					Image: &build.ImageConfig{

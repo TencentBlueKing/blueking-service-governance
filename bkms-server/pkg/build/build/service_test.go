@@ -46,7 +46,7 @@ var _ = Describe("Service build validation", func() {
 	var (
 		ctx          context.Context
 		app          *bkmsapp.Application
-		cfg          *imagebuild.Config
+		cfg          *imagebuild.AppBuildConfig
 		oldConfig    *config.Config
 		buildService *Service
 	)
@@ -63,13 +63,15 @@ var _ = Describe("Service build validation", func() {
 			Type:        bkmsapp.AppTypeTRPC,
 			TrpcSpec:    &bkmsapp.TrpcSpec{Language: appmodel.LanguageGo},
 		}
-		cfg = &imagebuild.Config{
+		cfg = &imagebuild.AppBuildConfig{
 			SourceType: imagebuild.SourceTypeCodeRepository,
-			CodeRepo: &imagebuild.RepositoryConfig{
-				ImageBuildMode: imagebuild.ImageBuildModePlatform,
-				PlatformBuildConfig: &imagebuild.PlatformBuildConfig{
-					BuilderImage: "golang:1.24",
-					RunnerImage:  "debian:12",
+			CodeRepo: &imagebuild.CodeRepoConfig{
+				CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
+					ImageBuildMode: imagebuild.ImageBuildModePlatform,
+					PlatformBuildConfig: &imagebuild.PlatformBuildConfig{
+						BuilderImage: "golang:1.24",
+						RunnerImage:  "debian:12",
+					},
 				},
 			},
 		}
@@ -233,7 +235,7 @@ var _ = Describe("Service build validation", func() {
 var _ = Describe("Service build revision check", func() {
 	var (
 		ctx          context.Context
-		configStore  *imagebuild.ConfigStore
+		db           *mongo.Database
 		app          *bkmsapp.Application
 		buildService *Service
 		// executed 记录是否走到了蓝盾构建，用于确认空修订在调用外部依赖前就被拦下
@@ -241,7 +243,7 @@ var _ = Describe("Service build revision check", func() {
 	)
 
 	BeforeEach(func() {
-		configStore = testutil.NewStore(GinkgoT(), imagebuild.ConfigMeta)
+		db = testutil.NewDB(GinkgoT())
 
 		ctx = testutil.NewDefaultTenantContext()
 		app = &bkmsapp.Application{
@@ -250,11 +252,11 @@ var _ = Describe("Service build revision check", func() {
 			WorkspaceID: "test-workspace",
 			Type:        bkmsapp.AppTypeTRPC,
 		}
-		buildService = &Service{db: testutil.NewDB(GinkgoT())}
+		buildService = &Service{db: db}
 
 		executed = false
 		mockey.Mock(imagebuild.ExecuteBKCIPipelineBuild).To(func(
-			context.Context, *mongo.Database, *bkmsapp.Application, *imagebuild.Config, revision.CodeRevision, string,
+			context.Context, *mongo.Database, *bkmsapp.Application, *imagebuild.AppBuildConfig, revision.CodeRevision, string,
 		) (*bkciapi.PipelineBuildState, map[string]string, error) {
 			executed = true
 			return nil, nil, errors.New("stop at bkci")
@@ -263,18 +265,22 @@ var _ = Describe("Service build revision check", func() {
 
 	AfterEach(func() {
 		mockey.UnPatchAll()
-		Expect(configStore.DeleteIfExists(ctx, imagebuild.ByApp(app.ID))).To(Succeed())
+		Expect(imagebuild.DeleteAppBuildConfigs(ctx, db, app.ID)).To(Succeed())
 	})
 
 	It("rejects empty revision when building from code repository", func() {
-		Expect(configStore.Create(ctx, &imagebuild.Config{
+		Expect(imagebuild.CreateAppBuildConfig(ctx, db, &imagebuild.AppBuildConfig{
 			AppID:      app.ID,
 			SourceType: imagebuild.SourceTypeCodeRepository,
-			CodeRepo: &imagebuild.RepositoryConfig{
-				ImageBuildMode: imagebuild.ImageBuildModeRepositoryDockerfile,
-				RepoAlias:      "demo/repo",
+			CodeRepo: &imagebuild.CodeRepoConfig{
+				CodeRepo: imagebuild.CodeRepo{
+					RepoAlias: "demo/repo",
+				},
+				CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
+					ImageBuildMode: imagebuild.ImageBuildModeRepositoryDockerfile,
+				},
 			},
-		})).To(Succeed())
+		}, "")).To(Succeed())
 
 		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1")
 
@@ -283,11 +289,11 @@ var _ = Describe("Service build revision check", func() {
 	})
 
 	It("allows empty revision when building from custom pipeline", func() {
-		Expect(configStore.Create(ctx, &imagebuild.Config{
+		Expect(imagebuild.CreateAppBuildConfig(ctx, db, &imagebuild.AppBuildConfig{
 			AppID:      app.ID,
 			SourceType: imagebuild.SourceTypePipeline,
 			Pipeline:   &imagebuild.PipelineConfig{PipelineID: "p-1"},
-		})).To(Succeed())
+		}, "")).To(Succeed())
 
 		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1")
 
