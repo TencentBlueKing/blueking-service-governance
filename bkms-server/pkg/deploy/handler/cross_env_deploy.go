@@ -47,7 +47,7 @@ var updateModeNotImplemented = bkerrs.WhenIs(
 //	@ID				CreateCrossEnvDeploy
 //	@Summary		跨环境部署
 //	@Description	一次对 AppModel 应用的多个环境下发部署，按请求顺序逐环境返回结果。
-//	@Description	参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；
+//	@Description	参数不合法、应用不存在、无应用编辑权限、非 AppModel 应用时整个请求失败；
 //	@Description	单个环境校验或下发失败只记入该环境结果的 error，HTTP 状态码仍为 200。
 //	@Tags			deploy
 //	@Accept			json
@@ -80,9 +80,9 @@ func (h *Handler) CreateCrossEnvDeploy(c *gin.Context) {
 		return
 	}
 
-	// 逐环境的部署权限在编排中校验，这里只要求应用查看权限
+	// 逐环境的部署权限在编排中校验，这里要求应用编辑权限
 	ctx := c.Request.Context()
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeEdit)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return

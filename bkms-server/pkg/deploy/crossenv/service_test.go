@@ -236,6 +236,16 @@ var _ = Describe("Service Deploy", func() {
 			Expect(results[1].Err).To(MatchError(appmodeldeploy.ErrEnvNotDeployed))
 			Expect(deployer.calls).To(BeEmpty())
 		})
+
+		It("fails envs whose batch release has been rolled back instead of redeploying the rolled back image", func() {
+			e := newEnv()
+			newRecord(e, &dbfactory.AppModelDeployRecordOpts{ImageTag: "v2", Status: appmodeldeploy.StatusRolledBack})
+
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeConfig, "", targetsOf(e))
+
+			Expect(results[0].Err).To(MatchError(crossenv.ErrEnvRolledBack))
+			Expect(deployer.calls).To(BeEmpty())
+		})
 	})
 
 	Context("when an env fails validation", func() {

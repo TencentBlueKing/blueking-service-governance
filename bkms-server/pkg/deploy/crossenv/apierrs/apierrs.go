@@ -34,6 +34,8 @@ var Rules = bkerrs.Rules(
 		i18n.Msg("the environment is being uninstalled, deployment is not allowed for now")),
 	bkerrs.WhenIs(appmodeldeploy.ErrEnvNotDeployed, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("only deployed environments support this update method")),
+	bkerrs.WhenIs(crossenv.ErrEnvRolledBack, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("the environment has been rolled back, please redeploy")),
 	bkerrs.WhenIs(crossenv.ErrInplaceNotSupportedOnFederation, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("in-place restart is not supported on federation clusters")),
 	bkerrs.WhenIs(appmodeldeploy.ErrWorkloadNotSupportInplace, bkerrs.ErrCodeInvalidRequest,

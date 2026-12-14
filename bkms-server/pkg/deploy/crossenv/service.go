@@ -77,7 +77,7 @@ func NewService(db *mongo.Database, deployer Deployer) *Service {
 }
 
 // Deploy 按 mode 向各目标环境下发部署，返回与 targets 顺序一致的结果；单个环境失败只记入该环境的结果。
-// 调用方需已校验应用的查看权限，环境的部署权限在这里逐个校验。
+// 调用方需已校验应用的编辑权限，环境的部署权限在这里逐个校验。
 // 各环境不随请求取消而中断，避免客户端断开后只下发了部分环境。
 //
 // 涉及的模型：environments、app_model_deploy_records，以及部署服务涉及的模型
@@ -188,7 +188,8 @@ func (s *Service) validateEnv(
 }
 
 // resolveImageTag 按更新方式确定下发的镜像 Tag：镜像+配置使用请求指定的 Tag，仅配置沿用最新部署记录的 Tag。
-// 仅配置要求环境已部署：最新记录失败、轮询超时等允许重新下发，没有记录或已卸载时拒绝
+// 仅配置要求环境已部署：最新记录失败、轮询超时等允许重新下发，没有记录或已卸载时拒绝。
+// 分批发布回滚后实例运行的是旧版本，记录的镜像仍是回滚掉的新版本，且无法可靠确定回滚到的版本，因此拒绝
 func resolveImageTag(mode UpdateMode, imageTag string, latest *appmodeldeploy.Record) (string, error) {
 	switch mode {
 	case UpdateModeBoth:
@@ -196,6 +197,9 @@ func resolveImageTag(mode UpdateMode, imageTag string, latest *appmodeldeploy.Re
 	case UpdateModeConfig:
 		if latest == nil || latest.Status.IsUninstall() {
 			return "", appmodeldeploy.ErrEnvNotDeployed
+		}
+		if latest.Status == appmodeldeploy.StatusRolledBack {
+			return "", errors.Wrapf(ErrEnvRolledBack, "deploy record %s", latest.ID.Hex())
 		}
 		return tagOf(latest.ImageTag), nil
 	default:

@@ -27,6 +27,8 @@ import (
 var (
 	// ErrEnvUninstalling 环境正在卸载，拒绝下发部署
 	ErrEnvUninstalling = errors.New("app is being uninstalled from the environment")
+	// ErrEnvRolledBack 环境的分批发布已回滚，最新部署记录的镜像不是实际运行的版本，不能沿用
+	ErrEnvRolledBack = errors.New("batch release of the environment has been rolled back")
 	// ErrInplaceNotSupportedOnFederation 联邦集群不支持原地更新实例
 	ErrInplaceNotSupportedOnFederation = errors.New("inplace update is not supported on federation cluster")
 	// ErrNoDeployEnvPerm 用户没有环境的部署权限，权限中心返回的原因折叠在错误信息中

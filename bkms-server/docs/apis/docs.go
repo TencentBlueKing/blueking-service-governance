@@ -4347,7 +4347,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "description": "一次对 AppModel 应用的多个环境下发部署，按请求顺序逐环境返回结果。\n参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；\n单个环境校验或下发失败只记入该环境结果的 error，HTTP 状态码仍为 200。",
+                "description": "一次对 AppModel 应用的多个环境下发部署，按请求顺序逐环境返回结果。\n参数不合法、应用不存在、无应用编辑权限、非 AppModel 应用时整个请求失败；\n单个环境校验或下发失败只记入该环境结果的 error，HTTP 状态码仍为 200。",
                 "consumes": [
                     "application/json"
                 ],
@@ -16695,6 +16695,7 @@ const docTemplate = `{
         },
         "/user_token/validate": {
             "get": {
+                "description": "优先从 Authorization: Bearer 请求头读取 token；access_token 查询参数仅为兼容旧版 CLI 保留",
                 "produces": [
                     "application/json"
                 ],
