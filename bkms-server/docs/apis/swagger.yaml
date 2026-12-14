@@ -764,12 +764,12 @@ definitions:
     - CheckStatusUnchecked
   crossenv.UpdateMode:
     enum:
-    - both
+    - full
     - config
     - image
     type: string
     x-enum-varnames:
-    - UpdateModeBoth
+    - UpdateModeFull
     - UpdateModeConfig
     - UpdateModeImage
   env.NsType:
@@ -4271,7 +4271,7 @@ definitions:
   serializer.CreateCrossEnvDeployInput:
     properties:
       imageTag:
-        description: 所有目标环境共用的镜像 Tag：updateContent 为 both / image 时必填，为 config 时忽略
+        description: 所有目标环境共用的镜像 Tag：updateContent 为 full / image 时必填，为 config 时忽略
         type: string
       targets:
         description: 目标环境，至少 1 个，环境名称不能重复；结果按此顺序返回
@@ -4282,9 +4282,9 @@ definitions:
       updateContent:
         allOf:
         - $ref: '#/definitions/crossenv.UpdateMode'
-        description: 更新内容：both 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）
+        description: 更新内容：full 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）
         enum:
-        - both
+        - full
         - config
         - image
     required:

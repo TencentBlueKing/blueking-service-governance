@@ -24137,12 +24137,12 @@ const docTemplate = `{
         "crossenv.UpdateMode": {
             "type": "string",
             "enum": [
-                "both",
+                "full",
                 "config",
                 "image"
             ],
             "x-enum-varnames": [
-                "UpdateModeBoth",
+                "UpdateModeFull",
                 "UpdateModeConfig",
                 "UpdateModeImage"
             ]
@@ -29263,7 +29263,7 @@ const docTemplate = `{
             ],
             "properties": {
                 "imageTag": {
-                    "description": "所有目标环境共用的镜像 Tag：updateContent 为 both / image 时必填，为 config 时忽略",
+                    "description": "所有目标环境共用的镜像 Tag：updateContent 为 full / image 时必填，为 config 时忽略",
                     "type": "string"
                 },
                 "targets": {
@@ -29275,9 +29275,9 @@ const docTemplate = `{
                     }
                 },
                 "updateContent": {
-                    "description": "更新内容：both 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）",
+                    "description": "更新内容：full 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）",
                     "enum": [
-                        "both",
+                        "full",
                         "config",
                         "image"
                     ],

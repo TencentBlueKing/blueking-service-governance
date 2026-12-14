@@ -151,7 +151,7 @@ var _ = Describe("Service Deploy", func() {
 			targets := targetsOf(envs...)
 			targets[0].Replicas = lo.ToPtr(int32(3))
 
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targets)
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targets)
 
 			Expect(results).To(Equal(lo.Map(envs, func(e *envmodel.Environment, _ int) crossenv.Result {
 				return crossenv.Result{EnvName: e.Name, DeployID: "deploy-" + e.Name, ImageTag: "v2"}
@@ -173,7 +173,7 @@ var _ = Describe("Service Deploy", func() {
 		It("deploys a feature env owned by the app like a normal env", func() {
 			featEnv := dbfactory.FeatEnv(ctx, envSvc, app, newEnv())
 
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targetsOf(featEnv))
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(featEnv))
 
 			Expect(results).To(Equal([]crossenv.Result{
 				{EnvName: featEnv.Name, DeployID: "deploy-" + featEnv.Name, ImageTag: "v2"},
@@ -190,7 +190,7 @@ var _ = Describe("Service Deploy", func() {
 				ReleaseMode: appmodeldeploy.ReleaseModeCanary,
 			})).To(Succeed())
 
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targetsOf(okEnv, batchEnv))
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(okEnv, batchEnv))
 
 			Expect(results[0].Err).NotTo(HaveOccurred())
 			Expect(results[1].Err).To(MatchError(batchrelease.ErrBatchReleaseInProgress))
@@ -203,7 +203,7 @@ var _ = Describe("Service Deploy", func() {
 			e := newEnv()
 			newRecord(e, &dbfactory.AppModelDeployRecordOpts{Status: appmodeldeploy.StatusUninstalling})
 
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targetsOf(e))
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(e))
 
 			Expect(results[0].Err).To(MatchError(crossenv.ErrEnvUninstalling))
 		})
@@ -250,7 +250,7 @@ var _ = Describe("Service Deploy", func() {
 
 	Context("when an env fails validation", func() {
 		It("fails an env that does not exist", func() {
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", []crossenv.Target{{EnvName: "missing"}})
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", []crossenv.Target{{EnvName: "missing"}})
 
 			Expect(results[0].EnvName).To(Equal("missing"))
 			Expect(results[0].Err).To(MatchError(envmodel.ErrEnvNotFound))
@@ -264,7 +264,7 @@ var _ = Describe("Service Deploy", func() {
 				},
 			).Build()
 
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targetsOf(allowed, denied))
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(allowed, denied))
 
 			Expect(results[0].Err).NotTo(HaveOccurred())
 			Expect(results[1].Err).To(MatchError(crossenv.ErrNoDeployEnvPerm))
@@ -277,7 +277,7 @@ var _ = Describe("Service Deploy", func() {
 			visible, invisible := newEnv(), newEnv()
 			app.VisibleEnvNames = []string{visible.Name}
 
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targetsOf(visible, invisible))
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(visible, invisible))
 
 			Expect(results[0].Err).NotTo(HaveOccurred())
 			Expect(results[1].Err).To(MatchError(ContainSubstring("not in the app's visible environments")))
@@ -289,7 +289,7 @@ var _ = Describe("Service Deploy", func() {
 			e := newEnv()
 			deployer.errs[e.Name] = errors.New("cluster unavailable")
 
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targetsOf(e))
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(e))
 
 			var deployErr *crossenv.DeployError
 			Expect(errors.As(results[0].Err, &deployErr)).To(BeTrue())
@@ -302,7 +302,7 @@ var _ = Describe("Service Deploy", func() {
 			e := newEnv()
 			enqueueErr = errors.New("redis down")
 
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targetsOf(e))
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(e))
 
 			Expect(results[0].Err).To(MatchError(ContainSubstring("redis down")))
 			Expect(results[0].DeployID).To(BeEmpty())
@@ -312,7 +312,7 @@ var _ = Describe("Service Deploy", func() {
 			okEnv, panicEnv := newEnv(), newEnv()
 			deployer.panicEnv = panicEnv.Name
 
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targetsOf(okEnv, panicEnv))
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(okEnv, panicEnv))
 
 			Expect(results[0].Err).NotTo(HaveOccurred())
 			Expect(results[1].Err).To(MatchError(ContainSubstring("panic: boom")))
@@ -330,7 +330,7 @@ var _ = Describe("Service Deploy", func() {
 		envs := lo.Times(10, func(int) *envmodel.Environment { return newEnv() })
 		deployer.delay = 100 * time.Millisecond
 
-		results := svc.Deploy(ctx, app, crossenv.UpdateModeBoth, "v2", targetsOf(envs...))
+		results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(envs...))
 
 		Expect(lo.CountBy(results, func(r crossenv.Result) bool { return r.Err == nil })).To(Equal(10))
 		Expect(deployer.maxInflight.Load()).To(Equal(int32(5)))

@@ -23,8 +23,8 @@ package crossenv
 type UpdateMode string
 
 const (
-	// UpdateModeBoth 镜像+配置：以指定镜像 Tag 重新部署
-	UpdateModeBoth UpdateMode = "both"
+	// UpdateModeFull 镜像+配置：以指定镜像 Tag 重新部署，与 CLI 的 Full 更新模式一致
+	UpdateModeFull UpdateMode = "full"
 	// UpdateModeConfig 仅配置：各环境沿用最新部署记录的镜像 Tag 重新部署
 	UpdateModeConfig UpdateMode = "config"
 	// UpdateModeImage 仅镜像：以指定镜像 Tag 原地更新全部实例（原地重启）
@@ -33,5 +33,5 @@ const (
 
 // RequiresImageTag 只有修改镜像时需要指定镜像 Tag
 func (m UpdateMode) RequiresImageTag() bool {
-	return m == UpdateModeBoth || m == UpdateModeImage
+	return m == UpdateModeFull || m == UpdateModeImage
 }

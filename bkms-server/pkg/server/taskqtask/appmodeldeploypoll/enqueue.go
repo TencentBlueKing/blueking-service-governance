@@ -35,8 +35,6 @@ import (
 // Enqueue 部署记录创建后投递首个轮询 tick，由轮询任务推进记录状态，并在终态记录部署的操作记录。
 // 工作负载已下发、部署记录已创建，投递不受请求取消影响；投递失败时记录无任务推进，
 // 将其标记为轮询中断，避免一直停留在部署中。
-//
-// 涉及的模型：app_model_deploy_records
 func Enqueue(
 	ctx context.Context,
 	db *mongo.Database,
