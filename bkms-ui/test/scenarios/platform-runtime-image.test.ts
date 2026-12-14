@@ -33,6 +33,11 @@ const apiMocks = vi.hoisted(() => ({
 }));
 
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
+vi.mock('bkui-vue', async importOriginal => ({
+  ...(await importOriginal<object>()),
+  InfoBox: ({ onConfirm }: { onConfirm: () => void }) => onConfirm(),
+  Message: vi.fn(),
+}));
 vi.mock('~/api/modules/v1', () => ({ PlatmgtService: apiMocks }));
 vi.mock('~/composables/use-time', () => ({ default: () => ({ formatDateString: (v: string) => v }) }));
 vi.mock('@blueking/table', () => ({
@@ -118,6 +123,36 @@ describe('Platform RuntimeImagePage', () => {
 });
 
 describe('Platform TagSortSideslider', () => {
+  it.each([
+    ['sync-tags-btn', apiMocks.syncPlatRuntimeImage],
+    ['reset-tag-order-btn', apiMocks.savePlatRuntimeImageTagOrder],
+  ] as const)('locks dragging and moving to top while %s is pending', async (button, request) => {
+    const wrapper = await openTagDrawer();
+
+    // 暂停请求，确保断言发生在服务端新排序返回之前
+    let finish!: () => void;
+    request.mockReturnValueOnce(
+      new Promise(resolve => {
+        finish = () => resolve({ results: [{ tag: '3.15.2-slim' }, { tag: '3.10.22-slim' }] });
+      }),
+    );
+    await wrapper.get(`[data-testid="${button}"]`).trigger('click');
+    await flushPromises();
+    expect(request).toHaveBeenCalledOnce();
+
+    const row = '[data-testid="tag-row-3.10.22-slim"]';
+    const move = '[data-testid="move-top-3.10.22-slim"]';
+    expect(wrapper.get(row).attributes('draggable')).toBe('false');
+    expect(wrapper.get(move).attributes('disabled')).toBeDefined();
+
+    // 请求结束后恢复编辑，仍以服务端返回的顺序为基线
+    finish();
+    await flushPromises();
+    expect(wrapper.get(row).attributes('draggable')).toBe('true');
+    expect(wrapper.get(move).attributes('disabled')).toBeUndefined();
+    expect(wrapper.get('[data-testid="save-tag-order-btn"]').attributes('disabled')).toBeDefined();
+  });
+
   it('allows dragging when unfiltered and disables dragging while searching', async () => {
     const wrapper = await openTagDrawer();
     expect(wrapper.get('[data-testid="tag-row-3.15.2-slim"]').attributes('draggable')).toBe('true');

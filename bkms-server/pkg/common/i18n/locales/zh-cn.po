@@ -2031,6 +2031,22 @@ msgstr "该环境处于回滚状态，请重新发布"
 msgid "instances %s not found"
 msgstr "实例 %s 不存在"
 
-#: pkg/workload/image/runtime/manager.go
+#: pkg/workload/image/runtime/model.go
 msgid "runtime image tag order not found"
 msgstr "运行时镜像 Tag 排序不存在"
+
+#: pkg/platmgt/runtimeimage/handler.go
+msgid "invalid runtime image parameters"
+msgstr "基础镜像参数不合法"
+
+#: pkg/platmgt/runtimeimage/handler.go
+msgid "remote image repository has no available tags"
+msgstr "远端镜像仓库中没有可用的 Tag"
+
+#: pkg/platmgt/runtimeimage/handler.go
+msgid "remote image repository is unreachable or timed out"
+msgstr "无法访问远端镜像仓库或请求超时"
+
+#: pkg/platmgt/runtimeimage/handler.go
+msgid "submitted tag list does not match current snapshots"
+msgstr "提交的 Tag 列表与当前快照不一致，请刷新后重新排序"

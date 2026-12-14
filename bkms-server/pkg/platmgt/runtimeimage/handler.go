@@ -26,6 +26,7 @@ import (
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	workloadruntime "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/runtime"
@@ -231,7 +232,9 @@ func (h *Handler) ListPlatRuntimeImageTags(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-	ordered, err := h.mgr().ListOrderedTagPage(c.Request.Context(), path.ImageID, "", 0, 0)
+
+	// 平台管理页只读取全量本地排序，不触发后台初始化
+	ordered, err := h.mgr().ListOrderedTags(c.Request.Context(), path.ImageID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, toAPIError(err, "list platform runtime image tags"))
 		return
@@ -292,20 +295,29 @@ func toOrderedTagsOutput(res *workloadruntime.OrderedTagsResult) imageserializer
 }
 
 func toAPIError(err error, fallback string) error {
+	// 用户可处理的错误使用固定译文，不把底层调用链拼到提示中
 	switch {
 	case errors.Is(err, workloadruntime.ErrRuntimeImageNotFound):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, "platform runtime image not found")
+		return bkerrs.Wrap(err, bkerrs.ErrCodeNotFound, i18n.Msg("runtime image not found"))
 	case errors.Is(err, workloadruntime.ErrRuntimeImageAlreadyExists):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, "runtime image already exists")
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest, i18n.Msg("runtime image already exists"))
 	case errors.Is(err, workloadruntime.ErrInvalidRuntimeImage):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, err.Error())
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid runtime image parameters"))
 	case errors.Is(err, workloadruntime.ErrRemoteRegistryUnreachable):
-		return bkerrs.New(bkerrs.ErrCodeInvalidRequest, "remote image repository is unreachable or timed out")
+		return bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("remote image repository is unreachable or timed out"),
+		)
 	case errors.Is(err, workloadruntime.ErrRemoteRepositoryEmpty):
-		return bkerrs.New(bkerrs.ErrCodeInvalidRequest, "remote image repository has no available tags")
+		return bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("remote image repository has no available tags"))
 	case errors.Is(err, workloadruntime.ErrTagOrderMismatch):
-		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, "submitted tag list does not match current snapshots")
+		return bkerrs.Wrap(
+			err,
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("submitted tag list does not match current snapshots"),
+		)
 	default:
+		// 内部错误只保留排障上下文，由统一出口返回通用文案
 		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, fallback)
 	}
 }

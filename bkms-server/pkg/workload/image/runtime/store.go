@@ -66,26 +66,71 @@ func KeywordMatches(keyword string) store.Opt {
 	return store.ContainsIgnoreCase(keyword, "name", "description")
 }
 
-// UpdateDescription 按镜像类型和仓库名称更新运行时镜像描述，其余字段保持不变；
+// UpdateDescription 按基础镜像 ID 更新描述（允许清空），不改动其他字段与既有 Tag 排序
 // 描述超长时返回校验错误，记录不存在时返回 ErrRuntimeImageNotFound
-func UpdateDescription(ctx context.Context, images *Store, imageType ImageType, name, description string) error {
+func (m *Manager) UpdateDescription(ctx context.Context, imageID, description string) error {
+	// 与创建时使用相同的参数错误，调用方无需重复校验
 	if err := (&Image{Description: description}).validateDescription(); err != nil {
-		return err
+		return errors.Wrapf(ErrInvalidRuntimeImage, "validate description for %s: %v", imageID, err)
 	}
-	if err := images.Update(ctx, bson.M{"description": description}, ByTypeAndName(imageType, name)); err != nil {
-		return errors.Wrapf(err, "update runtime image description %s/%s", imageType, name)
+
+	// 只写描述，允许显式清空
+	if err := m.images.Update(ctx, bson.M{"description": description}, store.ByID(strings.TrimSpace(imageID))); err != nil {
+		return errors.Wrapf(err, "update runtime image %s description", imageID)
 	}
+
 	return nil
 }
 
-// UpdateDescriptionByID 按基础镜像 ID 更新描述（允许清空），记录不存在时返回 ErrRuntimeImageNotFound
-func UpdateDescriptionByID(ctx context.Context, images *Store, imageID, description string) error {
-	if err := (&Image{Description: description}).validateDescription(); err != nil {
-		return errors.Wrap(err, "validate runtime image description")
+// TagOrderMeta 平台基础镜像 Tag 排序集合元数据
+// 唯一索引：imageID，由迁移 000035 维护
+var TagOrderMeta = store.Meta[TagOrder]{Collection: "runtime_image_tag_orders", NotFound: ErrTagOrderNotFound}
+
+// loadTagOrder 为尚未保存排序的历史镜像返回空排序，查询时不写库
+func (m *Manager) loadTagOrder(ctx context.Context, imageID string) (*TagOrder, error) {
+	// 仅缺少记录时允许按自然降序兜底，读取失败不能当作没有自定义排序
+	order, err := m.tagOrders.Get(ctx, store.Where("imageID", imageID))
+	if errors.Is(err, ErrTagOrderNotFound) {
+		return &TagOrder{ImageID: imageID}, nil
 	}
 
-	if err := images.Update(ctx, bson.M{"description": description}, store.ByID(strings.TrimSpace(imageID))); err != nil {
-		return errors.Wrapf(err, "update runtime image %s description", imageID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "query tag order for %s", imageID)
 	}
-	return nil
+
+	return order, nil
+}
+
+func (m *Manager) upsertTagOrder(ctx context.Context, order *TagOrder) error {
+	// 空排序也写成数组，避免 BSON null 与空列表混用
+	if order.Tags == nil {
+		order.Tags = []string{}
+	}
+
+	// 以镜像 ID 唯一定位，只更新排序字段
+	_, err := m.tagOrders.Upsert(ctx, order, store.Where("imageID", order.ImageID), store.UpdateSelected("tags"))
+
+	return errors.Wrapf(err, "upsert tag order for %s", order.ImageID)
+}
+
+// trySaveSyncedTagOrder 仅在排序基线未被其他请求改写时保存，返回 false 表示需使用新基线重新合并
+func (m *Manager) trySaveSyncedTagOrder(ctx context.Context, order *TagOrder) (bool, error) {
+	// 首次写入只允许新增，若已有排序说明其他请求已完成初始化
+	if order.ID == "" {
+		err := m.tagOrders.Create(ctx, order)
+		if errors.Is(err, store.ErrDuplicate) {
+			return false, nil
+		}
+
+		return err == nil, errors.Wrapf(err, "initialize tag order for %s", order.ImageID)
+	}
+
+	// 版本不匹配时保留新排序，交给同步流程重读并合并
+	err := m.tagOrders.Update(ctx, order, store.ByID(order.ID),
+		store.Where("updatedAt", order.UpdatedAt), store.UpdateSelected("tags"))
+	if errors.Is(err, ErrTagOrderNotFound) {
+		return false, nil
+	}
+
+	return err == nil, errors.Wrapf(err, "update synced tag order for %s", order.ImageID)
 }

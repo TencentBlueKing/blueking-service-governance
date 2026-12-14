@@ -168,49 +168,31 @@ func (s *Service) GetWorkspaceSnapshotStatus(
 	return GetRepoStatus(ctx, s.db, info.RepoKey)
 }
 
-// ListRepositorySnapshots 从本地快照查询指定镜像仓库的标签列表。
+// ListRepositoryTags 从本地 Image 查询指定镜像仓库的标签名和 RepoSnapshotStatus
 //
 // 如果本地还没有该仓库的快照记录，会复用刷新流程异步触发一次初始化同步；
 // 本次请求仍返回当前本地结果，避免前端接口被远端镜像仓库请求阻塞。
-func (s *Service) ListRepositorySnapshots(
-	ctx context.Context,
-	repoName, keyword string,
-	page, pageSize int,
-) ([]Image, int64, *RepoSnapshotStatus, error) {
-	info, err := s.ResolveRepoKeyForRepository(repoName)
+func (s *Service) ListRepositoryTags(
+	ctx context.Context, info *RepoKeyInfo, keyword string,
+) ([]string, *RepoSnapshotStatus, error) {
+	// 下推关键字匹配，只读排序需要的 Tag 名称，详情由调用方按页回查
+	tags, err := listTags(ctx, s.db, InRepo(info.RepoKey), store.ContainsIgnoreCase(keyword, "tag"))
 	if err != nil {
-		return nil, 0, nil, err
+		return nil, nil, errors.Wrapf(err, "list tag names for %s", info.RepoName)
 	}
 
 	// 官方镜像不启用 TTL 懒刷新，其快照陈旧属存量问题，另行评估
-	return s.listSnapshotsByRepoInfo(ctx, info, keyword, page, pageSize, staleTTLDisabled)
-}
-
-// ListAllRepositorySnapshots 获取指定镜像仓库的全量本地快照与同步状态；triggerIfEmpty 为 true 且为空时异步触发初始化
-func (s *Service) ListAllRepositorySnapshots(
-	ctx context.Context, repoName string, triggerIfEmpty bool,
-) ([]Image, *RepoSnapshotStatus, error) {
-	info, err := s.ResolveRepoKeyForRepository(repoName)
-	if err != nil {
-		return nil, nil, errors.Wrapf(err, "resolve repo key for %s", repoName)
-	}
-	images, err := ListAllImages(ctx, s.db, info.RepoKey)
-	if err != nil {
-		return nil, nil, errors.Wrapf(err, "list all snapshots for %s", repoName)
-	}
 	status, err := GetRepoStatus(ctx, s.db, info.RepoKey)
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "get snapshot status for %s", repoName)
+		return nil, nil, errors.Wrapf(err, "get snapshot status for %s", info.RepoName)
 	}
-	if triggerIfEmpty && s.shouldTriggerRefresh(int64(len(images)), status, "", staleTTLDisabled) {
-		go func() {
-			rCtx := context.WithoutCancel(ctx)
-			if _, rErr := s.refreshSnapshotsByRepoInfo(rCtx, info); rErr != nil {
-				log.Errorf(rCtx, "trigger refresh for %s failed: %v", info.RepoName, rErr)
-			}
-		}()
+
+	// 关键字未命中不能当作仓库尚未初始化
+	if s.shouldTriggerRefresh(int64(len(tags)), status, keyword, staleTTLDisabled) {
+		s.triggerRefreshAsync(ctx, info)
 	}
-	return images, status, nil
+
+	return tags, status, nil
 }
 
 // ListAppSnapshots 从本地快照查询镜像列表
@@ -270,27 +252,32 @@ func (s *Service) listSnapshotsByRepoInfo(
 	// 查询快照
 	snapshots, err := ListImagePage(ctx, s.db, info.RepoKey, keyword, page, pageSize)
 	if err != nil {
-		return nil, 0, nil, err
+		return nil, 0, nil, errors.Wrapf(err, "list snapshot page for %s", info.RepoName)
 	}
 
 	// 获取仓库状态
 	status, err := GetRepoStatus(ctx, s.db, info.RepoKey)
 	if err != nil {
-		return nil, 0, nil, err
+		return nil, 0, nil, errors.Wrapf(err, "get snapshot status for %s", info.RepoName)
 	}
 
 	// 刷新只能异步：本次请求必须立即返回当前快照，不被远端镜像仓库请求阻塞
 	if s.shouldTriggerRefresh(snapshots.Total, status, keyword, staleTTL) {
-		log.Infof(ctx, "snapshot of %s is empty or stale, triggering refresh", info.RepoName)
-		go func() {
-			rCtx := context.WithoutCancel(ctx)
-			if _, rErr := s.refreshSnapshotsByRepoInfo(rCtx, info); rErr != nil {
-				log.Errorf(rCtx, "trigger refresh for %s failed: %v", info.RepoName, rErr)
-			}
-		}()
+		s.triggerRefreshAsync(ctx, info)
 	}
 
 	return snapshots.Items, snapshots.Total, status, nil
+}
+
+func (s *Service) triggerRefreshAsync(ctx context.Context, info *RepoKeyInfo) {
+	// 保留请求身份，查询返回后刷新仍需完成；并发请求由刷新状态互斥
+	log.Infof(ctx, "snapshot of %s is empty or stale, triggering refresh", info.RepoName)
+	go func() {
+		refreshCtx := context.WithoutCancel(ctx)
+		if _, err := s.refreshSnapshotsByRepoInfo(refreshCtx, info); err != nil {
+			log.Errorf(refreshCtx, "trigger refresh for %s failed: %v", info.RepoName, err)
+		}
+	}()
 }
 
 // shouldTriggerRefresh 判断查询标签列表时是否顺带触发一次异步刷新
@@ -351,11 +338,27 @@ func (s *Service) refreshSnapshotsByRepoInfo(
 		}
 	}
 
-	// 幂等性检查
-	acquired, err := TrySetRefreshing(ctx, s.db, info.RepoKey)
+	// 常规刷新沿用远端仓库不存在时清理快照的规则
+	return s.RefreshSnapshotsWithTagLoader(ctx, s.listRemoteTags, info)
+}
+
+// RefreshSnapshotsWithTagLoader 取得刷新权后加载一次远端全集，统一更新 Image、TagSuppression 和 RepoSnapshotStatus
+// 加载失败时不执行差异更新；调用方负责决定空仓库是有效结果还是错误
+func (s *Service) RefreshSnapshotsWithTagLoader(
+	ctx context.Context, loadTags func(context.Context, *RepoKeyInfo) ([]string, error), info *RepoKeyInfo,
+) (*RefreshResult, error) {
+	// 已取消的请求不发起刷新；一旦开始写入刷新状态，必须等到数据库确认是否取得刷新权
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Wrapf(err, "start snapshot refresh for %s", info.RepoKey)
+	}
+
+	// 幂等性检查：未取得刷新权时不调用加载器，也不改写快照
+	persistCtx := context.WithoutCancel(ctx)
+	acquired, err := TrySetRefreshing(persistCtx, s.db, info.RepoKey)
 	if err != nil {
 		return nil, errors.Wrapf(err, "acquire refresh for %s", info.RepoKey)
 	}
+
 	if !acquired {
 		log.Infof(ctx, "snapshot refresh for %s is already in progress", info.RepoKey)
 		return &RefreshResult{
@@ -364,44 +367,54 @@ func (s *Service) refreshSnapshotsByRepoInfo(
 		}, nil
 	}
 
-	result, err := s.doRefresh(ctx, info)
+	// 远端请求仍遵守原请求的取消和超时，失败时走统一的状态回置
+	var result *RefreshResult
+	remoteTags, err := loadTags(ctx, info)
+	if err == nil {
+		// 远端已返回，后续落库不得再受请求取消影响，否则 tag 已拉到却写不进状态
+		result, err = s.applyRemoteTags(persistCtx, info, remoteTags)
+	}
+
 	if err != nil {
 		// 回置要用未取消的 ctx：失败常源于 ctx 超时，复用同一个 ctx 会连状态也写不进去，
 		// 而 TrySetRefreshing 无超时恢复，状态将永久停在 refreshing 挡死后续所有刷新
-		rCtx := context.WithoutCancel(ctx)
-		if statusErr := UpsertRepoStatus(rCtx, s.db, &RepoSnapshotStatus{
+		if statusErr := UpsertRepoStatus(persistCtx, s.db, &RepoSnapshotStatus{
 			RepoKey:       info.RepoKey,
 			RepoName:      info.RepoName,
 			RefreshStatus: RefreshStatusIdle,
 			LastError:     err.Error(),
 		}); statusErr != nil {
-			log.Errorf(rCtx, "record refresh failure status for %s failed: %v", info.RepoKey, statusErr)
+			log.Errorf(persistCtx, "record refresh failure status for %s failed: %v", info.RepoKey, statusErr)
 		}
+
 		return nil, errors.Wrapf(err, "refresh snapshots for %s", info.RepoKey)
 	}
+
 	return result, nil
 }
 
-// doRefresh 执行标签刷新核心逻辑
-func (s *Service) doRefresh(ctx context.Context, info *RepoKeyInfo) (*RefreshResult, error) {
+func (s *Service) listRemoteTags(ctx context.Context, info *RepoKeyInfo) ([]string, error) {
 	// 获取远程所有标签
 	client := registry.New(info.Username, info.Password, true)
 	remoteTags, err := client.ListAllTags(ctx, info.RepoName)
-	if err != nil {
-		if !registry.IsRepoNotFound(err) {
-			return nil, errors.Wrapf(err, "list all tags for %s", info.RepoName)
-		}
+	if registry.IsRepoNotFound(err) {
 		return nil, s.clearMissingRepo(ctx, info, err)
 	}
 
-	// 远端已返回，后续落库不得再受请求取消影响，否则 tag 已拉到却写不进状态
-	persistCtx := context.WithoutCancel(ctx)
+	return remoteTags, errors.Wrapf(err, "list all tags for %s", info.RepoName)
+}
 
+// applyRemoteTags 执行标签刷新核心逻辑，按远端全集更新 Image 与 TagSuppression
+func (s *Service) applyRemoteTags(
+	persistCtx context.Context, info *RepoKeyInfo, remoteTags []string,
+) (*RefreshResult, error) {
 	// 获取本地已有标签
 	localTags, err := ListAllTags(persistCtx, s.db, info.RepoKey)
 	if err != nil {
 		return nil, errors.Wrapf(err, "list local tags for %s", info.RepoKey)
 	}
+
+	// 已标记删除的标签不能仅凭远端列表恢复
 	suppressedTags, err := ListSuppressedTags(persistCtx, s.db, info.RepoKey)
 	if err != nil {
 		return nil, errors.Wrapf(err, "list suppressed tags for %s", info.RepoKey)
@@ -416,6 +429,7 @@ func (s *Service) doRefresh(ctx context.Context, info *RepoKeyInfo) (*RefreshRes
 	recheckTags, unsuppressedTags := lo.FilterReject(remoteTags, func(tag string, _ int) bool {
 		return suppressedTagSet.Has(tag)
 	})
+
 	newTags := lo.Filter(unsuppressedTags, func(tag string, _ int) bool {
 		return !localTagSet.Has(tag)
 	})
@@ -426,17 +440,16 @@ func (s *Service) doRefresh(ctx context.Context, info *RepoKeyInfo) (*RefreshRes
 	staleSuppressions := lo.Filter(suppressedTags, func(tag string, _ int) bool {
 		return !remoteTagSet.Has(tag)
 	})
+
 	if err = DeleteTagSuppressions(persistCtx, s.db, info.RepoKey, staleSuppressions); err != nil {
 		return nil, errors.Wrapf(err, "delete stale suppressions for %s", info.RepoKey)
 	}
 
 	// 只对新增标签进行插入
-	var addedCount int64
 	if len(newTags) > 0 {
 		if err = UpsertTags(persistCtx, s.db, info.RepoKey, newTags); err != nil {
 			return nil, errors.Wrap(err, "upsert new snapshots")
 		}
-		addedCount = int64(len(newTags))
 	}
 
 	// 删除远程已消失的标签
@@ -445,51 +458,59 @@ func (s *Service) doRefresh(ctx context.Context, info *RepoKeyInfo) (*RefreshRes
 		return nil, errors.Wrapf(err, "delete snapshots absent from remote tags for %s", info.RepoKey)
 	}
 
+	// 标签变更已持久化，再释放刷新权并调度详情同步
+	message, err := s.finishRefresh(persistCtx, info, recheckTags)
+	if err != nil {
+		return nil, errors.Wrapf(err, "finish snapshot refresh for %s", info.RepoKey)
+	}
+
+	return &RefreshResult{
+		Status:        RefreshResultSuccess,
+		Message:       message,
+		AddedTagCnt:   int64(len(newTags)),
+		RemovedTagCnt: removedCount,
+	}, nil
+}
+
+// finishRefresh 更新 RepoSnapshotStatus，并为详情缺失的 Image 和待复核的 TagSuppression 提交任务
+func (s *Service) finishRefresh(persistCtx context.Context, info *RepoKeyInfo, recheckTags []string) (string, error) {
 	// 更新状态为 idle + lastRefreshedAt（必须在提交异步任务之前，确保状态已重置为 idle，
 	// 否则异步任务消费时 TrySetDetailSyncing 会因状态非 idle 而失败）
 	refreshAt := time.Now()
-	if err = UpsertRepoStatus(persistCtx, s.db, &RepoSnapshotStatus{
+	if err := UpsertRepoStatus(persistCtx, s.db, &RepoSnapshotStatus{
 		RepoKey:         info.RepoKey,
 		RepoName:        info.RepoName,
 		RefreshStatus:   RefreshStatusIdle,
 		LastRefreshedAt: &refreshAt,
 		LastError:       "",
 	}); err != nil {
-		log.Errorf(persistCtx, "update status after refresh for %s failed: %v", info.RepoKey, err)
-		return nil, errors.Wrap(err, "update status after refresh")
+		return "", errors.Wrapf(err, "update status after refresh for %s", info.RepoKey)
 	}
 
 	// 状态重置为 idle 后，判断是否需要异步触发详情同步
-	resultMsg := "Snapshot refresh completed, no tags need detail sync"
 	unsyncedDetailTags, err := ListUnsyncedDetailTags(persistCtx, s.db, info.RepoKey)
 	if err != nil {
-		return nil, errors.Wrapf(err, "list unsynced detail tags for %s", info.RepoKey)
+		return "", errors.Wrapf(err, "list unsynced detail tags for %s", info.RepoKey)
 	}
 
-	if len(unsyncedDetailTags) > 0 || len(recheckTags) > 0 {
-		// 通过任务队列异步触发详情同步（构造时即完成凭据加密）
-		detailSyncArgs, encryptErr := NewImageDetailSyncArgs(
-			info.RepoKey, info.RepoName, info.Username, info.Password,
-		)
-		if encryptErr != nil {
-			log.Errorf(persistCtx, "encrypt credentials for detail sync task %s failed: %v", info.RepoKey, encryptErr)
-			resultMsg = "Snapshot refresh completed, but the detail sync task was not submitted"
-		} else {
-			detailSyncArgs.SuppressedTags = recheckTags
-			if enqueueErr := taskq.Enqueue(persistCtx, DetailSyncTask.NewTask(*detailSyncArgs)); enqueueErr != nil {
-				log.Errorf(persistCtx, "enqueue image detail sync task for %s failed: %v", info.RepoKey, enqueueErr)
-				return nil, errors.Wrap(enqueueErr, "enqueue image detail sync task")
-			}
-			resultMsg = "Snapshot refresh completed, and the detail sync task has started asynchronously"
-		}
+	if len(unsyncedDetailTags) == 0 && len(recheckTags) == 0 {
+		return "Snapshot refresh completed, no tags need detail sync", nil
 	}
 
-	return &RefreshResult{
-		Status:        RefreshResultSuccess,
-		Message:       resultMsg,
-		AddedTagCnt:   addedCount,
-		RemovedTagCnt: removedCount,
-	}, nil
+	// 通过任务队列异步触发详情同步（构造时即完成凭据加密）
+	detailSyncArgs, err := NewImageDetailSyncArgs(info.RepoKey, info.RepoName, info.Username, info.Password)
+	if err != nil {
+		log.Errorf(persistCtx, "encrypt credentials for detail sync task %s failed: %v", info.RepoKey, err)
+		return "Snapshot refresh completed, but the detail sync task was not submitted", nil
+	}
+
+	// 详情任务入队失败必须对调用方可见
+	detailSyncArgs.SuppressedTags = recheckTags
+	if err := taskq.Enqueue(persistCtx, DetailSyncTask.NewTask(*detailSyncArgs)); err != nil {
+		return "", errors.Wrapf(err, "enqueue image detail sync task for %s", info.RepoKey)
+	}
+
+	return "Snapshot refresh completed, and the detail sync task has started asynchronously", nil
 }
 
 // clearMissingRepo 远端仓库为空或不存在时清空本地快照，再返回 ErrRepoNotFound。

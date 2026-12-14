@@ -179,10 +179,13 @@ func ListAllTags(ctx context.Context, db *mongo.Database, repoKey string) ([]str
 	return tags, errors.Wrapf(err, "list all tags of %s", repoKey)
 }
 
-// ListAllImages 获取仓库中的全量快照记录，用于调用方自定义排序后再过滤和分页
-func ListAllImages(ctx context.Context, db *mongo.Database, repoKey string) ([]Image, error) {
-	images, err := store.Of(db, ImageMeta).List(ctx, InRepo(repoKey))
-	return images, errors.Wrapf(err, "list all snapshots of %s", repoKey)
+// ListTagDetails 获取仓库中符合条件的 Tag 展示字段，管理端可读取全量，分页查询用 TagIn 限定当前页
+func ListTagDetails(ctx context.Context, db *mongo.Database, repoKey string, conds ...store.Opt) ([]Image, error) {
+	// 排序由镜像目录维护，共享快照只提供展示数据
+	opts := append([]store.Opt{InRepo(repoKey), store.SelectFields("tag", "digest", "size", "builtAt")}, conds...)
+	images, err := store.Of(db, ImageMeta).List(ctx, opts...)
+
+	return images, errors.Wrapf(err, "list tag details of %s", repoKey)
 }
 
 // CountTagsByRepoKeys 批量统计多个仓库的快照标签总数
@@ -211,12 +214,20 @@ func CountTagsByRepoKeys(ctx context.Context, db *mongo.Database, repoKeys []str
 
 // listTags 获取匹配快照的标签，只读出 tag 字段
 func listTags(ctx context.Context, db *mongo.Database, conds ...store.Opt) ([]string, error) {
-	opts := append([]store.Opt{store.SelectFields("tag")}, conds...)
-	images, err := store.Of(db, ImageMeta).List(ctx, opts...)
-	if err != nil {
-		return nil, err
+	// 只解码名称，避免每个 Tag 都分配完整的 Image 结构
+	type tagName struct {
+		Tag string `bson:"tag"`
 	}
-	return lo.Map(images, func(img Image, _ int) string { return img.Tag }), nil
+
+	// 排除默认返回的 _id，使按仓库查询可由 repoKey + tag 索引覆盖
+	images, err := store.Aggregate[tagName](ctx, store.Of(db, ImageMeta), mongo.Pipeline{
+		{{Key: "$project", Value: bson.M{"_id": 0, "tag": 1}}},
+	}, conds...)
+	if err != nil {
+		return nil, errors.Wrap(err, "list snapshot tag names")
+	}
+
+	return lo.Map(images, func(img tagName, _ int) string { return img.Tag }), nil
 }
 
 // UpsertTagSuppression 写入 tag suppression，已存在时只刷新 repoName 与 updatedAt

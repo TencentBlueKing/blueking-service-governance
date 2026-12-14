@@ -68,6 +68,11 @@ var _ = Describe("SortTagsNaturalDesc", func() {
 			[]string{"202611240000000000000001", "202611240000000000000010"},
 			[]string{"202611240000000000000010", "202611240000000000000001"},
 		),
+		Entry(
+			"compares following segments before breaking ties on leading zeros",
+			[]string{"1.9", "01.10", "1.09", "1.9-slim"},
+			[]string{"01.10", "1.9-slim", "1.9", "1.09"},
+		),
 	)
 })
 
@@ -78,6 +83,9 @@ var _ = Describe("Manager", func() {
 		mgr          *Manager
 		remoteTags   []string
 		remoteErr    error
+		listCalls    int
+		enqueue      *mockey.Mocker
+		onListTags   func()
 	)
 
 	tagsOf := func(items []snapshot.Image) []string {
@@ -96,14 +104,22 @@ var _ = Describe("Manager", func() {
 		ctx = auth.WithMaintenanceUser(testutil.NewDefaultTenantContext())
 		// 模拟平台管理中间件注入显式租户作用域约束，验证全局集合访问不报错
 		platCtx = store.RequireExplicitTenantScope(tenant.WithTenantID(ctx, "plat-admin-tenant"))
-		db, remoteTags, remoteErr = testutil.NewDB(GinkgoT()), nil, nil
+		db, remoteTags, remoteErr, listCalls = testutil.NewDB(GinkgoT()), nil, nil, 0
+		onListTags = nil
 		mgr = NewManager(db)
+
+		// 统计仓库客户端调用，防止探活和刷新重复拉取
 		mockey.Mock((*registry.Client).ListAllTags).
 			To(func(_ *registry.Client, _ context.Context, _ string) ([]string, error) {
+				listCalls++
+				if onListTags != nil {
+					onListTags()
+				}
+
 				return remoteTags, remoteErr
 			}).
 			Build()
-		mockey.Mock(taskq.Enqueue).Return(nil).Build()
+		enqueue = mockey.Mock(taskq.Enqueue).Return(nil).Build()
 	})
 
 	AfterEach(func() {
@@ -135,12 +151,31 @@ var _ = Describe("Manager", func() {
 		It("persists image, initializes natural descending tag order, and rejects duplicates", func() {
 			imageID, repoName := seedImage("3.10.22-slim", "3.15.2-slim", "3.12.16-slim", "latest")
 
-			ordered, err := mgr.ListOrderedTagPage(platCtx, imageID, "", 0, 0)
+			ordered, err := mgr.ListOrderedTags(platCtx, imageID)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(tagsOf(ordered.Items)).To(Equal([]string{"3.15.2-slim", "3.12.16-slim", "3.10.22-slim", "latest"}))
 
 			_, _, err = mgr.Create(platCtx, ImageTypeRunner, repoName, "dup")
 			Expect(stderrors.Is(err, ErrRuntimeImageAlreadyExists)).To(BeTrue())
+			Expect(listCalls).To(Equal(1))
+		})
+
+		It("rolls back the catalog entry when initial refresh fails", func() {
+			// 快照已写入但详情任务入队失败时，不保留未完成初始化的目录
+			enqueue.Return(stderrors.New("queue unavailable"))
+			remoteTags = []string{"v1"}
+			_, _, err := mgr.Create(platCtx, ImageTypeRunner, "docker.io/library/python", "")
+			Expect(err).To(MatchError(ContainSubstring("queue unavailable")))
+			Expect(mgr.ListWithStatus(platCtx, ImageTypeRunner, "python")).To(BeEmpty())
+
+			// 共享快照可复用，重新创建仍使用归一化名称
+			enqueue.Return(nil)
+			created, _, err := mgr.Create(platCtx, ImageTypeRunner, "docker.io/library/python", "")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(created.Image.Name).To(Equal("python"))
+			Expect(created.TagCount).To(BeEquivalentTo(1))
+			Expect(created.SnapshotStatus).NotTo(BeNil())
+			Expect(created.SnapshotStatus.LastRefreshedAt).NotTo(BeNil())
 		})
 	})
 
@@ -163,6 +198,10 @@ var _ = Describe("Manager", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(tagsOf(saved.Items)).To(Equal(manual))
 
+			current, err := mgr.ListOrderedTags(platCtx, imageID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(tagsOf(current.Items)).To(Equal(manual))
+
 			resetRes, err := mgr.SaveTagOrder(platCtx, imageID, nil, true)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(tagsOf(resetRes.Items)).To(Equal([]string{"3.15.2-slim", "3.12.16-slim", "3.10.22-slim"}))
@@ -170,16 +209,49 @@ var _ = Describe("Manager", func() {
 	})
 
 	Context("Sync", func() {
+		It("merges new tags into an order saved during the remote call", func() {
+			imageID, _ := seedImage("v1", "v2")
+			remoteTags = []string{"v1", "v2", "v3"}
+
+			// 模拟同步已读到旧顺序、远端尚未返回时用户成功保存手动排序
+			onListTags = func() {
+				_, err := mgr.SaveTagOrder(platCtx, imageID, []string{"v1", "v2"}, false)
+				Expect(err).NotTo(HaveOccurred())
+			}
+
+			// 迟到的同步写回不得覆盖手动调整，也不能为了重试再拉一次远端
+			_, err := mgr.Sync(platCtx, imageID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(listCalls).To(Equal(2))
+
+			saved, err := mgr.loadTagOrder(ctx, imageID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(saved.Tags).To(Equal([]string{"v3", "v1", "v2"}))
+		})
+
 		It("prepends newly added tags in natural descending order and keeps existing relative order", func() {
-			imageID, _ := seedImage("3.10.22-slim", "3.15.2-slim", "3.12.16-slim", "latest")
+			imageID, repoName := seedImage("3.10.22-slim", "3.15.2-slim", "3.12.16-slim", "latest")
 			manual := []string{"3.12.16-slim", "3.15.2-slim", "3.10.22-slim", "latest"}
 			_, err := mgr.SaveTagOrder(platCtx, imageID, manual, false)
 			Expect(err).NotTo(HaveOccurred())
 
+			// 远端仍列出的删除项不能直接参与排序
+			info, err := mgr.snapshots.ResolveRepoKeyForRepository(repoName)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(snapshot.UpsertTagSuppression(ctx, db, info.RepoKey, repoName, "deleted")).To(Succeed())
+
 			// 新增 3.14.11-slim、3.15.3-slim，移除 latest
-			remoteTags = []string{"3.10.22-slim", "3.15.2-slim", "3.12.16-slim", "3.14.11-slim", "3.15.3-slim"}
+			remoteTags = []string{
+				"3.10.22-slim",
+				"3.15.2-slim",
+				"3.12.16-slim",
+				"3.14.11-slim",
+				"3.15.3-slim",
+				"deleted",
+			}
 			syncRes, err := mgr.Sync(platCtx, imageID)
 			Expect(err).NotTo(HaveOccurred())
+			Expect(listCalls).To(Equal(2))
 			Expect([]int64{syncRes.AddedTagCnt, syncRes.RemovedTagCnt}).To(Equal([]int64{2, 1}))
 
 			afterSync, err := mgr.ListOrderedTagPage(platCtx, imageID, "", 0, 0)
@@ -187,13 +259,54 @@ var _ = Describe("Manager", func() {
 			Expect(tagsOf(afterSync.Items)).To(Equal([]string{
 				"3.15.3-slim", "3.14.11-slim", "3.12.16-slim", "3.15.2-slim", "3.10.22-slim",
 			}))
+
+			// 查询会自动补齐新增 Tag，额外断言持久化结果，避免漏写被读时合并掩盖
+			saved, err := mgr.loadTagOrder(platCtx, imageID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(saved.Tags).To(Equal(tagsOf(afterSync.Items)))
+		})
+
+		It("skips the remote call and preserves manual order while the repository is refreshing", func() {
+			imageID, repoName := seedImage("v1", "v2")
+			_, err := mgr.SaveTagOrder(platCtx, imageID, []string{"v1", "v2"}, false)
+			Expect(err).NotTo(HaveOccurred())
+
+			// 同仓库已有刷新请求，新目录可初始化，但手动同步不得再次访问远端
+			info, err := mgr.snapshots.ResolveRepoKeyForRepository(repoName)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(snapshot.TrySetRefreshing(ctx, db, info.RepoKey)).To(BeTrue())
+			remoteTags = []string{"v3", "v4", "v5"}
+			created, result, err := mgr.Create(platCtx, ImageTypeBuilder, repoName, "")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Status).To(Equal(snapshot.RefreshResultRefreshing))
+			Expect(created.TagCount).To(BeEquivalentTo(2))
+			Expect(created.SnapshotStatus).NotTo(BeNil())
+			Expect(created.SnapshotStatus.RefreshStatus).To(Equal(snapshot.RefreshStatusRefreshing))
+			Expect(listCalls).To(Equal(2))
+
+			result, err = mgr.Sync(platCtx, imageID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(result.Status).To(Equal(snapshot.RefreshResultRefreshing))
+			Expect(listCalls).To(Equal(2))
+
+			// 同仓库的不同镜像类型只共享快照，不共享排序
+			initial, err := mgr.loadTagOrder(ctx, created.Image.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(initial.Tags).To(Equal([]string{"v2", "v1"}))
+
+			saved, err := mgr.loadTagOrder(ctx, imageID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(saved.Tags).To(Equal([]string{"v1", "v2"}))
 		})
 
 		It("preserves existing snapshots and order when remote fails or returns empty", func() {
-			imageID, _ := seedImage("3.10.22-slim", "3.15.2-slim")
+			imageID, repoName := seedImage("3.10.22-slim", "3.15.2-slim")
+			before, err := mgr.ListWithStatus(platCtx, ImageTypeRunner, repoName)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(before).To(HaveLen(1))
 
 			remoteErr = stderrors.New("registry unavailable")
-			_, err := mgr.Sync(platCtx, imageID)
+			_, err = mgr.Sync(platCtx, imageID)
 			Expect(stderrors.Is(err, ErrRemoteRegistryUnreachable)).To(BeTrue())
 
 			remoteErr, remoteTags = nil, []string{}
@@ -203,6 +316,13 @@ var _ = Describe("Manager", func() {
 			stillOrdered, err := mgr.ListOrderedTagPage(platCtx, imageID, "", 0, 0)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(tagsOf(stillOrdered.Items)).To(Equal([]string{"3.15.2-slim", "3.10.22-slim"}))
+
+			// 列表能展示本次异常，但上次成功时间不变
+			after, err := mgr.ListWithStatus(platCtx, ImageTypeRunner, repoName)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(after).To(HaveLen(1))
+			Expect(after[0].SnapshotStatus.LastError).To(ContainSubstring(ErrRemoteRepositoryEmpty.Error()))
+			Expect(after[0].SnapshotStatus.LastRefreshedAt).To(Equal(before[0].SnapshotStatus.LastRefreshedAt))
 		})
 	})
 
@@ -210,10 +330,19 @@ var _ = Describe("Manager", func() {
 		It("filters and paginates in saved order and returns empty for out-of-range pages", func() {
 			imageID, _ := seedImage("3.15.2-slim", "3.15.3-slim", "3.12.16-slim")
 
-			pageRes, err := mgr.ListOrderedTagPage(ctx, imageID, "3.15", 1, 1)
+			// 搜索下推后仍按手动顺序切页，忽略大小写并按字面量匹配点号
+			manual := []string{"3.15.2-slim", "3.12.16-slim", "3.15.3-slim"}
+			_, err := mgr.SaveTagOrder(platCtx, imageID, manual, false)
+			Expect(err).NotTo(HaveOccurred())
+
+			pageRes, err := mgr.ListOrderedTagPage(ctx, imageID, "3.15", 2, 1)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(pageRes.Total).To(BeEquivalentTo(2))
 			Expect(tagsOf(pageRes.Items)).To(Equal([]string{"3.15.3-slim"}))
+
+			pageRes, err = mgr.ListOrderedTagPage(ctx, imageID, " SLIM ", 1, 2)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(tagsOf(pageRes.Items)).To(Equal(manual[:2]))
 
 			emptyPage, err := mgr.ListOrderedTagPage(ctx, imageID, "3.15", 3, 10)
 			Expect(err).NotTo(HaveOccurred())
@@ -242,6 +371,16 @@ var _ = Describe("Manager", func() {
 			pageRes, err := mgr.ListOrderedTagPage(ctx, img.ID, "", 1, 10)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(tagsOf(pageRes.Items)).To(Equal([]string{"3.15.2-slim", "3.13.18-slim", "3.10.22-slim"}))
+			Expect(pageRes.Items[1].BuiltAt).NotTo(BeNil())
+
+			// 首次同步新增的低版本仍应排在已有高版本之前
+			remoteTags = []string{"3.15.2-slim", "3.10.22-slim", "3.9.1-slim"}
+			_, err = mgr.Sync(platCtx, img.ID)
+			Expect(err).NotTo(HaveOccurred())
+
+			saved, err := mgr.loadTagOrder(ctx, img.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(saved.Tags).To(Equal([]string{"3.9.1-slim", "3.15.2-slim", "3.10.22-slim"}))
 		})
 	})
 })

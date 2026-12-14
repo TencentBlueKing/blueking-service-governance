@@ -80,14 +80,16 @@
         </div>
         <div class="flex items-center gap-[8px] shrink-0">
           <Button
-            :disabled="Boolean(busyAction) && busyAction !== 'sync'"
+            data-testid="sync-tags-btn"
+            :disabled="isBusy"
             :loading="busyAction === 'sync'"
             @click="handleSyncTags"
           >
             {{ t('同步 Tag') }}
           </Button>
           <Button
-            :disabled="orderedTags.length <= 1 || (Boolean(busyAction) && busyAction !== 'reset')"
+            data-testid="reset-tag-order-btn"
+            :disabled="!canReorder"
             :loading="busyAction === 'reset'"
             @click="handleResetOrder"
           >
@@ -166,7 +168,7 @@
               <td class="px-[12px] whitespace-nowrap">
                 <Button
                   :data-testid="`move-top-${item.tag}`"
-                  :disabled="item.fullIndex === 0 || orderedTags.length <= 1 || busyAction === 'save'"
+                  :disabled="item.fullIndex === 0 || !canReorder"
                   text
                   theme="primary"
                   @click="handleMoveToTop(item.tag!)"
@@ -184,7 +186,7 @@
       <div class="flex items-center gap-[8px] px-[24px]">
         <Button
           data-testid="save-tag-order-btn"
-          :disabled="!hasUnsavedChanges || (Boolean(busyAction) && busyAction !== 'save')"
+          :disabled="!hasUnsavedChanges || isBusy"
           :loading="busyAction === 'save'"
           theme="primary"
           @click="handleSaveOrder"
@@ -231,7 +233,11 @@
 
   const draggingIdx = computed(() => orderedTags.value.findIndex(item => item.tag === draggingTag.value));
   const isFiltered = computed(() => keyword.value.trim().length > 0);
-  const canDrag = computed(() => !isFiltered.value && orderedTags.value.length > 1 && busyAction.value !== 'save');
+
+  // 请求返回会替换排序基线，在途期间禁止修改；搜索时仅允许置顶
+  const isBusy = computed(() => isLoading.value || Boolean(busyAction.value));
+  const canReorder = computed(() => !isBusy.value && orderedTags.value.length > 1);
+  const canDrag = computed(() => canReorder.value && !isFiltered.value);
   const hasUnsavedChanges = computed(
     () =>
       orderedTags.value.length !== savedOrder.value.length ||
@@ -322,6 +328,9 @@
   }
 
   function handleMoveToTop(tag: string) {
+    // 即使点击事件比禁用状态的 DOM 更新更早到达，也不能覆盖在途请求
+    if (!canReorder.value) return;
+
     const idx = orderedTags.value.findIndex(item => item.tag === tag);
     if (idx <= 0) return;
     const next = [...orderedTags.value];
@@ -330,7 +339,7 @@
   }
 
   async function handleResetOrder() {
-    if (!props.image?.id || busyAction.value) return;
+    if (!props.image?.id || !canReorder.value) return;
     if (!(await confirmAction(t('确认按自然降序重置排序？'), t('重置后将立即覆盖当前保存的顺序。'), t('确认重置')))) {
       return;
     }
@@ -338,18 +347,23 @@
   }
 
   async function handleSaveOrder() {
-    if (!props.image?.id || busyAction.value || !hasUnsavedChanges.value) return;
+    if (!props.image?.id || isBusy.value || !hasUnsavedChanges.value) return;
     await submitOrder({ tags: orderedTags.value.map(item => item.tag ?? '') }, 'save', t('排序已保存'));
   }
 
   async function handleSyncTags() {
-    if (!props.image?.id || busyAction.value) return;
+    if (!props.image?.id || isBusy.value) return;
     if (
       hasUnsavedChanges.value &&
       !(await confirmAction(t('确认重新同步 Tag？'), t('当前未保存的本地调整将被覆盖。')))
     ) {
       return;
     }
+
+    // 弹窗等待期间状态可能改变，发起请求前再次检查互斥条件
+    if (isBusy.value) return;
+
+    resetDrag();
     busyAction.value = 'sync';
     try {
       const res = await PlatmgtService.syncPlatRuntimeImage({ imageID: props.image.id }, { validateCode: false });
@@ -361,11 +375,12 @@
         theme: 'success',
       });
       await fetchTags();
-      emit('updated');
     } catch (err) {
       console.error(err);
     } finally {
+      // 同步失败也会更新仓库的错误状态，通知列表重新读取
       busyAction.value = '';
+      emit('updated');
     }
   }
 
@@ -375,7 +390,10 @@
   }
 
   async function submitOrder(payload: { reset?: boolean; tags?: string[] }, action: 'reset' | 'save', msg: string) {
-    if (!props.image?.id) return;
+    // 重置需要等待确认框，提交前检查是否已有其他操作进行中
+    if (!props.image?.id || isBusy.value) return;
+
+    resetDrag();
     busyAction.value = action;
     try {
       const data = await PlatmgtService.savePlatRuntimeImageTagOrder(
