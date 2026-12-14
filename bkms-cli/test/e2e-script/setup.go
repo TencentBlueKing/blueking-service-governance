@@ -186,6 +186,11 @@ buildConfig:
     name: mirrors.example.com/test/e2e-image
 appModelSpec:
   command: ["/usr/local/trpc/bin/server"]
+  envVars:
+    - key: E2E_SECRET
+      value: e2e-secret-value
+      description: e2e sensitive var
+      isSensitive: true
 frameworkConfigFile:
   name: trpc_go.yaml
   mountDir: /usr/local/trpc/conf

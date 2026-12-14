@@ -7,6 +7,9 @@ stdout .
 exec $BKMS_CLI_BIN app app-cfg-file view --app $BKMS_APP_ID -o json
 stdout .
 
+# -o json 与 -o yaml 输出等价
+outputequal app app-cfg-file view --app $BKMS_APP_ID
+
 # view 缺 --app
 ! exec $BKMS_CLI_BIN app app-cfg-file view
 stderr 'required flag\(s\) "app" not set'
@@ -21,6 +24,8 @@ stdout .
 
 exec $BKMS_CLI_BIN app app-cfg-file list-versions --app $BKMS_APP_ID -o json
 stdout .
+
+outputequal app app-cfg-file list-versions --app $BKMS_APP_ID
 
 # list-versions 缺 --app
 ! exec $BKMS_CLI_BIN app app-cfg-file list-versions
