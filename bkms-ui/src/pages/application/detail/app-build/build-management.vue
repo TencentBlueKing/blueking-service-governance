@@ -332,7 +332,6 @@
   import { type BuildConfigOutputObj } from '~/@types/v1/app';
   import { type BuildRecordOutputObj, type UpdateBuildConfigRequest } from '~/@types/v1/builds';
   import { BuildsService } from '~/api/modules/v1';
-  import BuildNodeStatusAlert from '~/components/build-node-status-alert.vue';
   import { type RevisionType, revisionRequestFields, sourceMaterialText } from '~/components/code-revision/revision';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { isHelmLikeAppType } from '~/composables/app-type';
@@ -348,6 +347,7 @@
   import useTime from '~/composables/use-time';
   import HelmBuildConfigSideslider from '~/pages/application/detail/base-info/helm/helm-build-config.vue';
   import EditBuilderConfig from '~/pages/application/detail/base-info/trpc/edit-builder-config.vue';
+  import BuildNodeStatusAlert from '~/pages/application/detail/components/build-node-status-alert.vue';
   import ViewBuildLog from '~/pages/application/detail/components/view-build-log/index.vue';
   import { useAppDetail } from '~/stores/app-detail';
 

@@ -39,7 +39,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, watch } from 'vue';
+  import { computed, onWatcherCleanup, ref, watch } from 'vue';
 
   import { Alert } from 'bkui-vue';
   import { BkintegrationsBkciService } from '~/api/modules/v1';
@@ -55,24 +55,22 @@
   const bkciNodeListUrl = computed(() => buildBkciNodeListUrl(projectCode.value));
   const visible = computed(() => shouldShowBuildNodeStatusWarning(state.value));
 
-  async function loadBuildNodeBinding() {
-    const workspaceID = spaceStore.currentSpace;
-    if (!workspaceID) {
-      state.value = null;
-      return;
-    }
+  async function loadBuildNodeBinding(workspaceID: string) {
+    // 切换空间时立即移除旧项目链接，不等新请求返回
+    state.value = null;
+    if (!workspaceID) return;
 
-    try {
-      const next = await BkintegrationsBkciService.getBuildNodeBinding({ workspaceID });
-      if (spaceStore.currentSpace !== workspaceID) return;
+    // 即使切回同一空间，也只接受最近一次查询的结果
+    let stale = false;
+    onWatcherCleanup(() => {
+      stale = true;
+    });
 
-      state.value = next;
-    } catch {
-      // 查询失败不展示提示，避免接口抖动时构建页一直挂着告警
-      if (spaceStore.currentSpace !== workspaceID) return;
-
-      state.value = null;
-    }
+    // 辅助查询失败时保持静默，不干扰用户发起构建
+    const next = await BkintegrationsBkciService.getBuildNodeBinding({ workspaceID }, { interceptorErr: false }).catch(
+      () => null,
+    );
+    if (!stale) state.value = next;
   }
 
   watch(() => spaceStore.currentSpace, loadBuildNodeBinding, { immediate: true });

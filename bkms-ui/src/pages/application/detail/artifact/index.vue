@@ -60,10 +60,10 @@
   import { computed } from 'vue';
 
   import { useI18n } from 'vue-i18n';
-  import BuildNodeStatusAlert from '~/components/build-node-status-alert.vue';
   import TabHeader from '~/components/tab-header.vue';
   import { isHelmLikeAppType } from '~/composables/app-type';
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
+  import BuildNodeStatusAlert from '~/pages/application/detail/components/build-node-status-alert.vue';
   import { useAppDetail } from '~/stores/app-detail';
 
   import ContainerImage from './container-image.vue';
