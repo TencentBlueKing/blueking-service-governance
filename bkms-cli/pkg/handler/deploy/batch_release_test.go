@@ -29,11 +29,11 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client/mocks"
 )
 
-var _ = Describe("appModelUpdateSpec batch release", func() {
+var _ = Describe("bkmsAppUpdateSpec batch release", func() {
 	ctx := context.Background()
 
-	newSpec := func() *appModelUpdateSpec {
-		return &appModelUpdateSpec{
+	newSpec := func() *bkmsAppUpdateSpec {
+		return &bkmsAppUpdateSpec{
 			UpdateMode:   fullUpdateMode,
 			ImageTag:     "v2",
 			BatchRelease: &batchReleaseSpec{Strategy: "careful-rollout"},
@@ -82,20 +82,6 @@ var _ = Describe("appModelUpdateSpec batch release", func() {
 		Expect(err.Error()).To(ContainSubstring("batchRelease.strategy is required"))
 	})
 
-	It("rejects legacy strategyID and releaseStrategy fields", func() {
-		spec := newSpec()
-		spec.StrategyID = "legacy"
-		err := spec.Validate()
-		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("strategyID is no longer supported"))
-
-		spec = newSpec()
-		spec.ReleaseStrategy = "legacy"
-		err = spec.Validate()
-		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("releaseStrategy is no longer supported"))
-	})
-
 	It("treats Full without batchRelease as a normal full update", func() {
 		spec := newSpec()
 		spec.BatchRelease = nil
@@ -124,10 +110,10 @@ var _ = Describe("appModelUpdateSpec batch release", func() {
 	It("submits an image + config batch release with the resolved strategy", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
-			Return([]client.AppModelDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
 		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").
 			Return([]client.ReleaseStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
-		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.AppModelDeployOptions{
+		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.BKMSAppDeployOptions{
 			ImageTag:          "v2",
 			Replicas:          3,
 			ReleaseStrategyID: "strategy-id",
@@ -143,10 +129,10 @@ var _ = Describe("appModelUpdateSpec batch release", func() {
 
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
-			Return([]client.AppModelDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
 		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").
 			Return([]client.ReleaseStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
-		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.AppModelDeployOptions{
+		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.BKMSAppDeployOptions{
 			ImageTag:          "v1",
 			Replicas:          3,
 			ReleaseStrategyID: "strategy-id",
@@ -162,10 +148,10 @@ var _ = Describe("appModelUpdateSpec batch release", func() {
 
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
-			Return([]client.AppModelDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
 		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").
 			Return([]client.ReleaseStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
-		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.AppModelDeployOptions{
+		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.BKMSAppDeployOptions{
 			ImageTag:          "v1",
 			Replicas:          3,
 			ReleaseStrategyID: "strategy-id",
@@ -182,7 +168,7 @@ var _ = Describe("appModelUpdateSpec batch release", func() {
 
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
-			Return([]client.AppModelDeployRecord{{Status: "deployed", Replicas: 3}}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{{Status: "deployed", Replicas: 3}}, nil).Once()
 
 		err := spec.handler(ctx, cli, "app-1", "prod")
 		Expect(err).To(HaveOccurred())
@@ -192,7 +178,7 @@ var _ = Describe("appModelUpdateSpec batch release", func() {
 	It("requires an existing deployment", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
-			Return([]client.AppModelDeployRecord{}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{}, nil).Once()
 
 		err := newSpec().handler(ctx, cli, "app-1", "prod")
 		Expect(err).To(HaveOccurred())
@@ -202,7 +188,7 @@ var _ = Describe("appModelUpdateSpec batch release", func() {
 	It("requires a positive replica count", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
-			Return([]client.AppModelDeployRecord{{Status: "deployed", Replicas: 0}}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{{Status: "deployed", Replicas: 0}}, nil).Once()
 
 		err := newSpec().handler(ctx, cli, "app-1", "prod")
 		Expect(err).To(HaveOccurred())
@@ -235,7 +221,7 @@ var _ = Describe("batch release status", func() {
 		}
 	}
 
-	It("derives state, batch states, actions and summary", func() {
+	It("derives state, batch states and summary", func() {
 		pods := BatchReleasePods{
 			Updated: make([]BatchReleasePod, 3),
 			Pending: make([]BatchReleasePod, 7),
@@ -248,21 +234,11 @@ var _ = Describe("batch release status", func() {
 		Expect(status.Batches[1].State).To(Equal("manual-paused"))
 		Expect(status.Batches[1].Current).To(BeTrue())
 		Expect(status.Batches[2].State).To(Equal("pending"))
-		Expect(status.Actions).To(ContainElements("continue", "skip", "rollback"))
 		Expect(status.Summary.UpdatedPods).To(Equal(3))
 		Expect(status.Summary.PendingPods).To(Equal(7))
 		Expect(status.Summary.TotalPods).To(Equal(10))
 		Expect(status.Summary.CompletedBatches).To(Equal(1))
 		Expect(status.Summary.TotalBatches).To(Equal(4))
-	})
-
-	It("offers pause while a pending batch is running", func() {
-		p := progress()
-		p.CurrentBatchIndex = lo.ToPtr[int64](0)
-		p.BatchPhase = "pending"
-
-		actions := batchReleaseActions(p)
-		Expect(actions).To(ContainElements("pause", "skip", "rollback"))
 	})
 
 	It("classifies pods by workload revision and falls back to images", func() {
@@ -272,6 +248,10 @@ var _ = Describe("batch release status", func() {
 		Expect(classifyBatchReleasePod(client.Instance{Image: "v2"}, p)).To(Equal(podClassUpdated))
 		Expect(classifyBatchReleasePod(client.Instance{Image: "v1"}, p)).To(Equal(podClassPending))
 		Expect(classifyBatchReleasePod(client.Instance{Image: "v0"}, p)).To(Equal(podClassUnknown))
+		Expect(classifyBatchReleasePod(
+			client.Instance{Image: "registry.example.com/ns/app:v2"}, p)).To(Equal(podClassUpdated))
+		Expect(classifyBatchReleasePod(
+			client.Instance{Image: "registry:5000/ns/app:v1"}, p)).To(Equal(podClassPending))
 	})
 })
 

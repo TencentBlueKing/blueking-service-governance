@@ -38,7 +38,7 @@ func List(ctx context.Context, cli client.Client, workspaceID string) ([]client.
 }
 
 // Resolve 将用户输入的策略 ID 或名称解析为发布策略。
-// 先按 ID 精确匹配，再按名称精确匹配；均未命中时返回错误。
+// 输入为策略 ID（24 位十六进制 ObjectID）时直接查询详情，否则按名称精确匹配列表。
 func Resolve(
 	ctx context.Context, cli client.Client, workspaceID, input string,
 ) (*client.ReleaseStrategy, error) {
@@ -47,16 +47,19 @@ func Resolve(
 		return nil, errors.New("release strategy ID or name is required")
 	}
 
+	if isStrategyID(input) {
+		strategy, err := cli.GetReleaseStrategy(ctx, workspaceID, input)
+		if err != nil {
+			return nil, errors.Wrapf(err, "get release strategy %s in workspace %s", input, workspaceID)
+		}
+		return strategy, nil
+	}
+
 	strategies, err := List(ctx, cli, workspaceID)
 	if err != nil {
 		return nil, err
 	}
 
-	for i := range strategies {
-		if strategies[i].ID == input {
-			return &strategies[i], nil
-		}
-	}
 	for i := range strategies {
 		if strategies[i].Name == input {
 			return &strategies[i], nil
@@ -64,4 +67,19 @@ func Resolve(
 	}
 
 	return nil, errors.Errorf("release strategy %q not found in workspace %s", input, workspaceID)
+}
+
+// isStrategyID 判断输入是否为策略 ID；服务端策略 ID 为 24 位十六进制 ObjectID。
+func isStrategyID(input string) bool {
+	if len(input) != 24 {
+		return false
+	}
+	for _, char := range input {
+		if (char < '0' || char > '9') &&
+			(char < 'a' || char > 'f') &&
+			(char < 'A' || char > 'F') {
+			return false
+		}
+	}
+	return true
 }

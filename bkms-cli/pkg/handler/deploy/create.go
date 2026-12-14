@@ -105,7 +105,7 @@ func createDeployForEnv(
 		return errors.Errorf("unsupported app type for deploy: %s", app.Type)
 	}
 
-	opts := new(client.AppModelDeployOptions)
+	opts := new(client.BKMSAppDeployOptions)
 	if err := yaml.Unmarshal(file, opts); err != nil {
 		return errors.Wrapf(err, "parse deploy spec file %s failed", deploySpecFile)
 	}

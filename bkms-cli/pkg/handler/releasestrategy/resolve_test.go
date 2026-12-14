@@ -20,6 +20,7 @@ package releasestrategy
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -41,13 +42,24 @@ var _ = Describe("Resolve", func() {
 		{ID: "000000000000000000000003", Name: "Three-batch gray release", IsBuiltin: true},
 	}
 
-	It("resolves a strategy by ID", func() {
+	It("resolves a strategy by ID with a single detail request", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").Return(strategies, nil).Once()
+		cli.EXPECT().GetReleaseStrategy(ctx, "ws-1", "6b1cb48f1bb0657ff5b0035e").
+			Return(&strategies[0], nil).Once()
 
 		resolved, err := Resolve(ctx, cli, "ws-1", "6b1cb48f1bb0657ff5b0035e")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(resolved.Name).To(Equal("careful-rollout"))
+	})
+
+	It("returns an error when the ID does not exist", func() {
+		cli := mocks.NewMockClient(GinkgoT())
+		cli.EXPECT().GetReleaseStrategy(ctx, "ws-1", "6b1cb48f1bb0657ff5b0035f").
+			Return(nil, errors.New("release strategy not found")).Once()
+
+		_, err := Resolve(ctx, cli, "ws-1", "6b1cb48f1bb0657ff5b0035f")
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("not found"))
 	})
 
 	It("resolves a strategy by exact name", func() {
@@ -68,7 +80,7 @@ var _ = Describe("Resolve", func() {
 		Expect(resolved.ID).To(Equal("6b1cb48f1bb0657ff5b0035e"))
 	})
 
-	It("returns an error when the strategy does not exist", func() {
+	It("returns an error when the name does not exist", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").Return(strategies, nil).Once()
 
@@ -77,7 +89,7 @@ var _ = Describe("Resolve", func() {
 		Expect(err.Error()).To(ContainSubstring("not found"))
 	})
 
-	It("rejects an empty input without listing strategies", func() {
+	It("rejects an empty input without requesting strategies", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 
 		_, err := Resolve(ctx, cli, "ws-1", "   ")

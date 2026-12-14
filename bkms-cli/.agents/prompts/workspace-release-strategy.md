@@ -66,4 +66,4 @@ bkms-cli workspace release-strategy get careful-rollout -o json
 bkms-cli workspace release-strategy get careful-rollout -o 'jq=.batches'
 ```
 
-名称解析先按 ID、再按名称精确匹配；均未命中时报错。
+输入为 24 位十六进制策略 ID 时直接按 ID 查询详情；否则按名称精确匹配列表。均未命中时报错。

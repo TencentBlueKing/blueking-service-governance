@@ -249,7 +249,6 @@ batchRelease:
 
 - `batchRelease.strategy` 支持策略 ID 或名称，CLI 提交前会解析为策略 ID；可用 `bkms-cli workspace release-strategy list` 查询（见 [workspace-release-strategy.md](workspace-release-strategy.md)）。
 - `batchRelease` 仅支持 `Full` / `Config`；`Image` / `Grayscale` 带 `batchRelease` 会在提交前报错。
-- 旧的 `strategyID` / `releaseStrategy` 字段会被显式拒绝，请使用 `batchRelease.strategy`。
 - 不支持 `replicas`、`strategy`、`instanceIDs` 字段。实例数量由 CLI 从当前部署记录获取后提交，不能修改；写了这些字段会在提交前报错。
 - 仅支持单个 `--env`，不支持 `--env-type` 或逗号分隔多环境。
 - `update` 提交成功后立即返回，服务端按批次推进。进度查询及暂停/继续/回退/跳过/回滚等操作使用 `bkms-cli app deploy release`（见 [app-deploy-release.md](app-deploy-release.md)）。

@@ -94,7 +94,7 @@ func listRecords(
 	return records, errors.Wrapf(err, "list dev mode publish records (env %q, env types %v)", envName, envTypes)
 }
 
-// formatFileSize 将字节数格式化为人类可读字符串（B / KB / MB / GB ...）。
+// formatFileSize 将字节数格式化为可读字符串（B / KB / MB / GB ...）。
 func formatFileSize(bytes int64) string {
 	const unit = 1024
 	if bytes < unit {

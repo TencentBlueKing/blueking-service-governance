@@ -26,7 +26,7 @@ func (o *HelmDeployOptions) Validate() error {
 	return validator.New().Struct(o)
 }
 
-// Validate validates the TrpcDeployOptions
-func (o *AppModelDeployOptions) Validate() error {
+// Validate validates the BKMSAppDeployOptions
+func (o *BKMSAppDeployOptions) Validate() error {
 	return validator.New().Struct(o)
 }

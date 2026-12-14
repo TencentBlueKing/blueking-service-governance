@@ -55,7 +55,7 @@ func ResolveEnvByName(ctx context.Context, cli client.Client, workspaceID, envNa
 }
 
 // ResolveScopedEnvVarID 通过 key + scopeType + scopeValue 从公共环境变量列表中查找变量 ID。
-// 用于 public 级别的 update/delete 命令，通过人类可读的标识定位变量。
+// 用于 public 级别的 update/delete 命令，通过可读的标识定位变量。
 func ResolveScopedEnvVarID(
 	ctx context.Context, cli client.Client, workspaceID, key, scopeType, scopeValue string,
 ) (string, error) {
@@ -99,7 +99,7 @@ func ResolveScopedEnvVar(
 }
 
 // ResolveEnvScopedEnvVarID 通过 envID + key 从环境级别环境变量列表中查找变量 ID。
-// 用于 env 级别的 update/delete 命令，通过人类可读的标识定位变量。
+// 用于 env 级别的 update/delete 命令，通过可读的标识定位变量。
 func ResolveEnvScopedEnvVarID(ctx context.Context, cli client.Client, envID, key string) (string, error) {
 	envVar, err := ResolveEnvScopedEnvVar(ctx, cli, envID, key)
 	if err != nil {

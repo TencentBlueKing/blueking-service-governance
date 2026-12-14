@@ -57,12 +57,7 @@ The output defaults to YAML of the full strategy object. Use -o json for JSON,
 				return errors.Wrapf(err, "resolve release strategy %q", args[0])
 			}
 
-			strategy, err := cli.GetReleaseStrategy(cmd.Context(), workspaceID, resolved.ID)
-			if err != nil {
-				return errors.Wrapf(err, "get release strategy %s", resolved.ID)
-			}
-
-			formatted, err := output.FormatData(cmd.Context(), strategy, outputFormat)
+			formatted, err := output.FormatData(cmd.Context(), resolved, outputFormat)
 			if err != nil {
 				return errors.Wrap(err, "format output")
 			}

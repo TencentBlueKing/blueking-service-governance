@@ -44,9 +44,9 @@ func NewStatusCmd() *cobra.Command {
 		Long: `Show the latest deploy and batch release progress once.
 
 Reads the latest batch release of exactly one application environment and prints
-the strategy snapshot, batch states, updated/pending pods and the actions the
-server would accept right now. This is a one-shot query: it never watches or
-polls. When no batch release is in progress it prints a message and exits 0.
+the strategy snapshot, batch states and updated/pending pods. This is a one-shot
+query: it never watches or polls. When no batch release is in progress it prints
+a message and exits 0.
 
 If --deploy-id is set, the command refuses to print a different release.`,
 		Example: `  # Show the latest batch release status
@@ -100,7 +100,7 @@ If --deploy-id is set, the command refuses to print a different release.`,
 	return cmd
 }
 
-// printEmptyStatus 输出无分批发布的结果：人类可读模式给出提示，结构化模式输出 null。
+// printEmptyStatus 输出无分批发布的结果：可读模式给出提示，结构化模式输出 null。
 func printEmptyStatus(cmd *cobra.Command, appID, envName, outputFormat string) error {
 	if outputFormat == "" || outputFormat == string(output.FormatTable) {
 		console.Info("no batch release in progress for app %s in env %s", appID, envName)
@@ -115,7 +115,7 @@ func printEmptyStatus(cmd *cobra.Command, appID, envName, outputFormat string) e
 	return nil
 }
 
-// printBatchReleaseStatus 以人类可读格式输出分批发布状态。
+// printBatchReleaseStatus 以可读格式输出分批发布状态。
 func printBatchReleaseStatus(status *deployhandler.BatchReleaseStatus) {
 	strategyName := status.StrategyName
 	if strategyName == "" {
@@ -129,15 +129,12 @@ func printBatchReleaseStatus(status *deployhandler.BatchReleaseStatus) {
 	console.Info("%-10s %s", "Env", status.EnvName)
 	console.Info("%-10s %s", "Deploy", status.DeployID)
 	console.Info("%-10s %s", "Status", formatStatusLine(status))
-	console.Info(
-		"%-10s %s (%s, %d batches)", "Strategy", strategyName, status.StrategyKind(), status.BatchCount,
-	)
+	console.Info("%-10s %s (%d batches)", "Strategy", strategyName, status.BatchCount)
 	console.Info("%-10s %s -> %s", "Images", status.OldImageTag, status.NewImageTag)
 	console.Info("%-10s %d/%d", "Updated", status.UpdatedReplicas, status.Replicas)
 	if status.PauseStartTime != nil {
 		console.Info("%-10s since %s (%s)", "Paused", formatPauseTime(status.PauseStartTime), pauseNote(status))
 	}
-	console.Info("%-10s %s", "Actions", formatActions(status.Actions))
 	if status.Paused() {
 		console.Info("%-10s %s", "Next", nextStatusCommand(status))
 	}
@@ -182,14 +179,6 @@ func pauseNote(status *deployhandler.BatchReleaseStatus) string {
 // formatPauseTime 格式化暂停开始时间。
 func formatPauseTime(t *time.Time) string {
 	return t.Local().Format("2006-01-02 15:04:05")
-}
-
-// formatActions 格式化允许的操作列表。
-func formatActions(actions []string) string {
-	if len(actions) == 0 {
-		return "none"
-	}
-	return strings.Join(actions, ", ")
 }
 
 // nextStatusCommand 构造暂停后继续发布并查询状态的提示命令。

@@ -161,11 +161,11 @@ type Client interface {
 	DeleteHelmDeploy(ctx context.Context, appID, envName, deployID string) error
 
 	// CreateBKMSAppDeploy 部署 bkmsApp 应用
-	CreateBKMSAppDeploy(ctx context.Context, appID, envName string, opts AppModelDeployOptions) error
+	CreateBKMSAppDeploy(ctx context.Context, appID, envName string, opts BKMSAppDeployOptions) error
 	// ListBKMSAppDeployRecords 获取 bkmsApp 应用部署记录列表
 	ListBKMSAppDeployRecords(
 		ctx context.Context, appID, envName, keyword, trafficLaneName string,
-	) ([]AppModelDeployRecord, error)
+	) ([]BKMSAppDeployRecord, error)
 	// DeleteBKMSAppDeploy 删除 bkmsApp 应用部署
 	DeleteBKMSAppDeploy(ctx context.Context, appID, envName string) error
 	// PreCheckBKMSAppDeploy bkmsApp 应用部署前检查
@@ -174,7 +174,7 @@ type Client interface {
 	GetBatchReleaseProgress(
 		ctx context.Context, appID, envName, trafficLaneName string,
 	) (*BatchReleaseProgress, error)
-	// OperateBatchRelease 对进行中的分批发布执行手动操作
+	// OperateBatchRelease 对进行中的分批发布执行操作
 	OperateBatchRelease(ctx context.Context, appID, envName, trafficLaneName, action string) error
 
 	// ---------- 发布策略 ----------

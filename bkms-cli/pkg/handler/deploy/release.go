@@ -21,11 +21,11 @@ package deploy
 import (
 	"context"
 	"log/slog"
-	"time"
 
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/imagex"
 )
 
 const (
@@ -34,9 +34,6 @@ const (
 	batchReleaseStatusDeployed   = "deployed"
 	batchReleaseStatusRolledBack = "rolled-back"
 	batchReleaseStatusFailed     = "failed"
-
-	// Rollout 原始 phase
-	batchReleaseRolloutPhaseRunning = "Running"
 
 	// 批次状态
 	batchReleasePhasePending      = "pending"
@@ -53,117 +50,7 @@ const (
 	podClassUpdated = "updated"
 	podClassPending = "pending"
 	podClassUnknown = "unknown"
-
-	// 内置发布策略 ID
-	builtinThreeBatchStrategyID = "000000000000000000000003"
-	builtinFourBatchStrategyID  = "000000000000000000000004"
-	builtinFiveBatchStrategyID  = "000000000000000000000005"
 )
-
-// BatchReleaseBatchStatus 批次展示状态，TARGET/PAUSE 直接取自策略快照，不在 CLI 侧换算比例。
-type BatchReleaseBatchStatus struct {
-	// Index 批次序号，从 0 开始
-	Index int `json:"index" yaml:"index"`
-	// Target 本批"累计更新到"的实例数或百分比（策略快照）
-	Target string `json:"target" yaml:"target"`
-	// PauseMode 本批完成后的暂停方式（策略快照）
-	PauseMode string `json:"pauseMode" yaml:"pauseMode"`
-	// PauseSeconds 定时暂停时长（秒）
-	PauseSeconds int `json:"pauseSeconds" yaml:"pauseSeconds"`
-	// State 批次状态：completed / pending / updating / timed-paused / manual-paused / canceled / failed
-	State string `json:"state" yaml:"state"`
-	// Current 是否为当前批次
-	Current bool `json:"current" yaml:"current"`
-}
-
-// BatchReleasePod 分批发布中的 Pod 状态。
-type BatchReleasePod struct {
-	// Name Pod 名称
-	Name string `json:"name" yaml:"name"`
-	// Image 镜像
-	Image string `json:"image" yaml:"image"`
-	// WorkloadRevision 实例对应工作负载的 revision
-	WorkloadRevision string `json:"workloadRevision" yaml:"workloadRevision"`
-}
-
-// BatchReleasePods Pod 分类结果，分别对应已更新、待更新与无法判断的实例。
-type BatchReleasePods struct {
-	// Updated 已更新为新版本的 Pod
-	Updated []BatchReleasePod `json:"updated" yaml:"updated"`
-	// Pending 尚未更新的 Pod
-	Pending []BatchReleasePod `json:"pending" yaml:"pending"`
-	// Unknown 无法判断版本的 Pod
-	Unknown []BatchReleasePod `json:"unknown" yaml:"unknown"`
-}
-
-// BatchReleaseSummary 分批发布摘要。
-type BatchReleaseSummary struct {
-	// UpdatedPods 已更新 Pod 数
-	UpdatedPods int `json:"updatedPods" yaml:"updatedPods"`
-	// PendingPods 待更新 Pod 数
-	PendingPods int `json:"pendingPods" yaml:"pendingPods"`
-	// TotalPods Pod 总数
-	TotalPods int `json:"totalPods" yaml:"totalPods"`
-	// CompletedBatches 已完成批次数
-	CompletedBatches int `json:"completedBatches" yaml:"completedBatches"`
-	// TotalBatches 批次总数
-	TotalBatches int `json:"totalBatches" yaml:"totalBatches"`
-}
-
-// BatchReleaseStatus 分批发布的最新状态快照。
-type BatchReleaseStatus struct {
-	// AppID 应用 ID，仅用于人类可读输出
-	AppID string `json:"-" yaml:"-"`
-	// EnvName 环境名称，仅用于人类可读输出
-	EnvName string `json:"-" yaml:"-"`
-	// DeployID 部署记录 ID
-	DeployID string `json:"deployID" yaml:"deployID"`
-	// State 终态状态或当前批次状态
-	State string `json:"state" yaml:"state"`
-	// Status 部署记录状态
-	Status string `json:"status" yaml:"status"`
-	// BatchPhase 当前批次状态
-	BatchPhase string `json:"batchPhase" yaml:"batchPhase"`
-	// RolloutPhase Rollout 原始 phase
-	RolloutPhase string `json:"rolloutPhase" yaml:"rolloutPhase"`
-	// CurrentBatchIndex 当前批次序号，从 0 开始，nil 表示无当前批次
-	CurrentBatchIndex *int64 `json:"currentBatchIndex" yaml:"currentBatchIndex"`
-	// CurrentBatchNumber 当前批次编号，从 1 开始，nil 表示无当前批次
-	CurrentBatchNumber *int64 `json:"currentBatchNumber" yaml:"currentBatchNumber"`
-	// BatchCount 批次总数
-	BatchCount int `json:"batchCount" yaml:"batchCount"`
-	// StrategyID 策略 ID（快照）
-	StrategyID string `json:"strategyID" yaml:"strategyID"`
-	// StrategyName 策略名称（快照）
-	StrategyName string `json:"strategyName" yaml:"strategyName"`
-	// Batches 批次列表
-	Batches []BatchReleaseBatchStatus `json:"batches" yaml:"batches"`
-	// Pods 分类是展示增强，实例列表失败时保留聚合进度并标记 unavailable。
-	Pods BatchReleasePods `json:"pods" yaml:"pods"`
-	// PodsAvailable 实例列表是否成功，false 时 Pods 列表不可用
-	PodsAvailable bool `json:"-" yaml:"-"`
-	// Summary 汇总信息
-	Summary BatchReleaseSummary `json:"summary" yaml:"summary"`
-	// OldImageTag 旧镜像标签
-	OldImageTag string `json:"oldImageTag" yaml:"oldImageTag"`
-	// NewImageTag 新镜像标签
-	NewImageTag string `json:"newImageTag" yaml:"newImageTag"`
-	// Message Rollout 提示信息
-	Message string `json:"message" yaml:"message"`
-	// PauseStartTime 当前批次暂停开始时间
-	PauseStartTime *time.Time `json:"pauseStartTime" yaml:"pauseStartTime"`
-	// WorkloadUpdateRevision 新版本工作负载 revision
-	WorkloadUpdateRevision string `json:"workloadUpdateRevision" yaml:"workloadUpdateRevision"`
-	// WorkloadCurrentRevision 旧版本工作负载 revision
-	WorkloadCurrentRevision string `json:"workloadCurrentRevision" yaml:"workloadCurrentRevision"`
-
-	// UpdatedReplicas 已更新实例数，仅用于人类可读输出
-	UpdatedReplicas int32 `json:"-" yaml:"-"`
-	// Replicas 总实例数，仅用于人类可读输出
-	Replicas int32 `json:"-" yaml:"-"`
-	// Actions 当前允许的操作，仅用于人类可读输出
-	Actions []string `json:"-" yaml:"-"`
-}
 
 // Paused 判断分批发布是否正在等待人工继续或定时暂停。
 func (s *BatchReleaseStatus) Paused() bool {
@@ -171,16 +58,6 @@ func (s *BatchReleaseStatus) Paused() bool {
 		return false
 	}
 	return s.BatchPhase == batchReleasePhaseManualPaused || s.BatchPhase == batchReleasePhaseTimedPaused
-}
-
-// StrategyKind 返回策略类型：内置策略返回 builtin，其他返回 custom。
-func (s *BatchReleaseStatus) StrategyKind() string {
-	switch s.StrategyID {
-	case builtinThreeBatchStrategyID, builtinFourBatchStrategyID, builtinFiveBatchStrategyID:
-		return "builtin"
-	default:
-		return "custom"
-	}
 }
 
 // GetBatchReleaseStatus 查询应用环境最新部署的分批发布状态。
@@ -191,7 +68,13 @@ func GetBatchReleaseStatus(
 	return getBatchReleaseStatus(ctx, client.New(), appID, envName, deployID)
 }
 
-// getBatchReleaseStatus 使用指定 client 查询分批发布状态，便于测试。
+// OperateBatchRelease 对最新部署的分批发布执行一次操作。
+// 仅当显式传入 deployID 时才预读进度并校验归属；是否允许该操作由服务端校验。
+func OperateBatchRelease(ctx context.Context, appID, envName, deployID, action string) error {
+	return operateBatchRelease(ctx, client.New(), appID, envName, deployID, action)
+}
+
+// getBatchReleaseStatus 查询分批发布状态
 func getBatchReleaseStatus(
 	ctx context.Context, cli client.Client, appID, envName, deployID string,
 ) (*BatchReleaseStatus, error) {
@@ -199,9 +82,9 @@ func getBatchReleaseStatus(
 	if err != nil {
 		return nil, errors.Wrapf(err, "get batch release progress for app %s in env %s", appID, envName)
 	}
-	// 没有部署记录或最新记录不是分批发布：返回空结果，由命令层给出提示。
+	// 没有部署记录或最新记录不是分批发布；返回空结果，由命令层给出提示。
 	if progress == nil {
-		return nil, nil //nolint:nilnil // 无分批发布是合法的空结果
+		return nil, nil //nolint:nilnil // 无分批发布
 	}
 	if deployID != "" && progress.DeployID != deployID {
 		return nil, newDeployIDMismatchError(deployID, progress.DeployID)
@@ -211,20 +94,10 @@ func getBatchReleaseStatus(
 	return buildBatchReleaseStatus(appID, envName, progress, pods, podsAvailable), nil
 }
 
-// OperateBatchRelease 对最新部署的分批发布执行一次手动操作。
-// 仅当显式传入 deployID 时才预读进度并校验归属，提交后不等待、不轮询。
-func OperateBatchRelease(ctx context.Context, appID, envName, deployID, action string) error {
-	return operateBatchRelease(ctx, client.New(), appID, envName, deployID, action)
-}
-
-// operateBatchRelease 使用指定 client 执行分批发布操作，便于测试。
+// operateBatchRelease 执行分批发布操作
 func operateBatchRelease(
 	ctx context.Context, cli client.Client, appID, envName, deployID, action string,
 ) error {
-	if err := validateBatchReleaseAction(action); err != nil {
-		return err
-	}
-
 	// 可选断言：仅在用户显式提供 --deploy-id 时预读一次进度。
 	if deployID != "" {
 		progress, err := cli.GetBatchReleaseProgress(ctx, appID, envName, "")
@@ -243,20 +116,6 @@ func operateBatchRelease(
 		return errors.Wrapf(err, "operate batch release %s for app %s in env %s", action, appID, envName)
 	}
 	return nil
-}
-
-// validateBatchReleaseAction 校验操作类型。
-func validateBatchReleaseAction(action string) error {
-	switch action {
-	case client.BatchReleaseActionContinue,
-		client.BatchReleaseActionPause,
-		client.BatchReleaseActionBackward,
-		client.BatchReleaseActionSkip,
-		client.BatchReleaseActionRollback:
-		return nil
-	default:
-		return errors.Errorf("unknown batch release action: %q", action)
-	}
 }
 
 // newDeployIDMismatchError 构造 --deploy-id 断言失败的错误。
@@ -336,16 +195,21 @@ func classifyBatchReleasePod(
 	if progress.WorkloadCurrentRevision != "" && instance.WorkloadRevision == progress.WorkloadCurrentRevision {
 		return podClassPending
 	}
-	if progress.NewImageTag != "" && instance.Image == progress.NewImageTag {
+
+	// instance.Image 通常是完整镜像引用，而进度里的新旧镜像是 Tag，统一提取 Tag 后再比较。
+	imageTag := imagex.Tag(instance.Image)
+	newImageTag := imagex.Tag(progress.NewImageTag)
+	oldImageTag := imagex.Tag(progress.OldImageTag)
+	if newImageTag != "" && imageTag == newImageTag {
 		return podClassUpdated
 	}
-	if progress.OldImageTag != "" && instance.Image == progress.OldImageTag {
+	if oldImageTag != "" && imageTag == oldImageTag {
 		return podClassPending
 	}
 	return podClassUnknown
 }
 
-// buildBatchReleaseStatus 将客户端进度转换为命令输出所需的完整状态。
+// buildBatchReleaseStatus 将客户端进度转换为命令输出所需的完整状态信息。
 func buildBatchReleaseStatus(
 	appID, envName string, progress *client.BatchReleaseProgress, pods BatchReleasePods, podsAvailable bool,
 ) *BatchReleaseStatus {
@@ -390,7 +254,6 @@ func buildBatchReleaseStatus(
 		WorkloadCurrentRevision: progress.WorkloadCurrentRevision,
 		UpdatedReplicas:         progress.UpdatedReplicas,
 		Replicas:                progress.Replicas,
-		Actions:                 batchReleaseActions(progress),
 	}
 }
 
@@ -485,35 +348,4 @@ func batchReleaseBatchState(progress *client.BatchReleaseProgress, index int) st
 	default:
 		return batchReleasePhasePending
 	}
-}
-
-// batchReleaseActions 计算当前状态下服务端允许的操作。
-func batchReleaseActions(progress *client.BatchReleaseProgress) []string {
-	if progress.Status != batchReleaseStatusDeploying ||
-		progress.RolloutPhase != batchReleaseRolloutPhaseRunning {
-		return nil
-	}
-	if progress.CurrentBatchIndex == nil {
-		return nil
-	}
-	index := *progress.CurrentBatchIndex
-	if index < 0 || index >= int64(len(progress.Batches)) {
-		return nil
-	}
-
-	actions := make([]string, 0, 4)
-	switch progress.BatchPhase {
-	case batchReleasePhaseManualPaused, batchReleasePhaseTimedPaused:
-		actions = append(actions, client.BatchReleaseActionContinue)
-	case batchReleasePhaseUpdating, batchReleasePhasePending, "":
-		actions = append(actions, client.BatchReleaseActionPause)
-	default:
-		return nil
-	}
-
-	if index >= 1 {
-		actions = append(actions, client.BatchReleaseActionBackward)
-	}
-	actions = append(actions, client.BatchReleaseActionSkip, client.BatchReleaseActionRollback)
-	return actions
 }

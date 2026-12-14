@@ -52,7 +52,7 @@ bkms-cli app deploy release rollback --app myapp --env prod --deploy-id "$DEPLOY
 
 一次性读取最新分批发布状态并退出。没有进行中的分批发布时打印提示并以 0 退出；`-o json` 等结构化输出则为 `null`。
 
-默认表格输出包括应用/环境/部署记录/状态、策略名称与类型、新旧镜像、已更新实例数、暂停时间、当前允许的 Actions，以及批次表和 Pod 分布。批次表的 `TARGET`、`PAUSE` 直接来自策略快照，CLI 不自行换算实例比例。
+默认表格输出包括应用/环境/部署记录/状态、策略名称与批次数、新旧镜像、已更新实例数、暂停时间，以及批次表和 Pod 分布。批次表的 `TARGET`、`PAUSE` 直接来自策略快照，CLI 不自行换算实例比例。是否分批发布只看进度接口是否有数据，不依赖策略 ID；需要查看策略是否为内置策略时，可用 `workspace release-strategy get <strategyID>` 查询其 `isBuiltin` 字段。
 
 `--deploy-id` 提供时，若存在最新分批发布但不是该部署记录，命令报错，不会输出其他发布；没有进行中的分批发布时仍按上面的空结果处理。
 
@@ -67,7 +67,7 @@ bkms-cli app deploy release status --app myapp --env prod -o json
 bkms-cli app deploy release status --app myapp --env prod --deploy-id deploy-123
 ```
 
-批次状态包括 `completed`、`pending`、`updating`、`timed-paused`、`manual-paused`、`canceled`、`failed`；部署记录状态包括 `deploying`、`deployed`、`rolled-back`、`failed`。输出的 `Actions` 列出服务端当前允许的操作。
+批次状态包括 `completed`、`pending`、`updating`、`timed-paused`、`manual-paused`、`canceled`、`failed`；部署记录状态包括 `deploying`、`deployed`、`rolled-back`、`failed`。CLI 不计算当前允许的操作；操作命令直接提交请求，由服务端校验当前状态是否允许该操作，不允许时返回错误。
 
 ## continue
 
@@ -87,7 +87,7 @@ bkms-cli app deploy release pause --app myapp --env prod
 
 ## backward
 
-回退到上一批：当前批次已更新的实例恢复为旧镜像，并重新执行上一批的暂停策略。属于破坏性操作，交互式终端会要求输入确认；非终端环境（脚本、CI）必须显式加 `--yes`。仅当已进入第二批及以后时可用，以 `status` 输出的 `Actions` 为准。
+回退到上一批：当前批次已更新的实例恢复为旧镜像，并重新执行上一批的暂停策略。属于破坏性操作，交互式终端会要求输入确认；非终端环境（脚本、CI）必须显式加 `--yes`。当前状态不允许该操作时，服务端会返回错误。
 
 ```bash
 bkms-cli app deploy release backward --app myapp --env prod

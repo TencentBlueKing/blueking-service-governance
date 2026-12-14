@@ -29,7 +29,7 @@ import (
 	"github.com/pkg/errors"
 )
 
-// 分批发布手动操作
+// 分批发布操作
 const (
 	// BatchReleaseActionContinue 继续发布
 	BatchReleaseActionContinue = "continue"
@@ -198,14 +198,14 @@ func (c *SvcBasedClient) GetBatchReleaseProgress(
 		return nil, formatAPIError(resp, "get batch release progress")
 	}
 	if respData.Data == nil {
-		// data:null 表示没有部署记录或最新记录不是分批发布，是合法空结果，由调用方决定如何提示。
+		// 表示没有部署记录或最新记录不是分批发布
 		return nil, nil //nolint:nilnil // 空结果不是错误
 	}
 
 	return respData.Data, nil
 }
 
-// OperateBatchRelease 对进行中的分批发布执行手动操作（不自动重试）
+// OperateBatchRelease 对进行中的分批发布执行操作
 func (c *SvcBasedClient) OperateBatchRelease(
 	ctx context.Context, appID, envName, trafficLaneName, action string,
 ) error {

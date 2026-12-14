@@ -901,7 +901,7 @@ func (_c *MockClient_CreateBKMSApp_Call) RunAndReturn(run func(ctx context.Conte
 }
 
 // CreateBKMSAppDeploy provides a mock function for the type MockClient
-func (_mock *MockClient) CreateBKMSAppDeploy(ctx context.Context, appID string, envName string, opts client.AppModelDeployOptions) error {
+func (_mock *MockClient) CreateBKMSAppDeploy(ctx context.Context, appID string, envName string, opts client.BKMSAppDeployOptions) error {
 	ret := _mock.Called(ctx, appID, envName, opts)
 
 	if len(ret) == 0 {
@@ -909,7 +909,7 @@ func (_mock *MockClient) CreateBKMSAppDeploy(ctx context.Context, appID string, 
 	}
 
 	var r0 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, client.AppModelDeployOptions) error); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, client.BKMSAppDeployOptions) error); ok {
 		r0 = returnFunc(ctx, appID, envName, opts)
 	} else {
 		r0 = ret.Error(0)
@@ -926,12 +926,12 @@ type MockClient_CreateBKMSAppDeploy_Call struct {
 //   - ctx context.Context
 //   - appID string
 //   - envName string
-//   - opts client.AppModelDeployOptions
+//   - opts client.BKMSAppDeployOptions
 func (_e *MockClient_Expecter) CreateBKMSAppDeploy(ctx any, appID any, envName any, opts any) *MockClient_CreateBKMSAppDeploy_Call {
 	return &MockClient_CreateBKMSAppDeploy_Call{Call: _e.mock.On("CreateBKMSAppDeploy", ctx, appID, envName, opts)}
 }
 
-func (_c *MockClient_CreateBKMSAppDeploy_Call) Run(run func(ctx context.Context, appID string, envName string, opts client.AppModelDeployOptions)) *MockClient_CreateBKMSAppDeploy_Call {
+func (_c *MockClient_CreateBKMSAppDeploy_Call) Run(run func(ctx context.Context, appID string, envName string, opts client.BKMSAppDeployOptions)) *MockClient_CreateBKMSAppDeploy_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -945,9 +945,9 @@ func (_c *MockClient_CreateBKMSAppDeploy_Call) Run(run func(ctx context.Context,
 		if args[2] != nil {
 			arg2 = args[2].(string)
 		}
-		var arg3 client.AppModelDeployOptions
+		var arg3 client.BKMSAppDeployOptions
 		if args[3] != nil {
-			arg3 = args[3].(client.AppModelDeployOptions)
+			arg3 = args[3].(client.BKMSAppDeployOptions)
 		}
 		run(
 			arg0,
@@ -964,7 +964,7 @@ func (_c *MockClient_CreateBKMSAppDeploy_Call) Return(err error) *MockClient_Cre
 	return _c
 }
 
-func (_c *MockClient_CreateBKMSAppDeploy_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, opts client.AppModelDeployOptions) error) *MockClient_CreateBKMSAppDeploy_Call {
+func (_c *MockClient_CreateBKMSAppDeploy_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, opts client.BKMSAppDeployOptions) error) *MockClient_CreateBKMSAppDeploy_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -4584,23 +4584,23 @@ func (_c *MockClient_ListApps_Call) RunAndReturn(run func(ctx context.Context, w
 }
 
 // ListBKMSAppDeployRecords provides a mock function for the type MockClient
-func (_mock *MockClient) ListBKMSAppDeployRecords(ctx context.Context, appID string, envName string, keyword string, trafficLaneName string) ([]client.AppModelDeployRecord, error) {
+func (_mock *MockClient) ListBKMSAppDeployRecords(ctx context.Context, appID string, envName string, keyword string, trafficLaneName string) ([]client.BKMSAppDeployRecord, error) {
 	ret := _mock.Called(ctx, appID, envName, keyword, trafficLaneName)
 
 	if len(ret) == 0 {
 		panic("no return value specified for ListBKMSAppDeployRecords")
 	}
 
-	var r0 []client.AppModelDeployRecord
+	var r0 []client.BKMSAppDeployRecord
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) ([]client.AppModelDeployRecord, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) ([]client.BKMSAppDeployRecord, error)); ok {
 		return returnFunc(ctx, appID, envName, keyword, trafficLaneName)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) []client.AppModelDeployRecord); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string, string) []client.BKMSAppDeployRecord); ok {
 		r0 = returnFunc(ctx, appID, envName, keyword, trafficLaneName)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]client.AppModelDeployRecord)
+			r0 = ret.Get(0).([]client.BKMSAppDeployRecord)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string, string) error); ok {
@@ -4659,12 +4659,12 @@ func (_c *MockClient_ListBKMSAppDeployRecords_Call) Run(run func(ctx context.Con
 	return _c
 }
 
-func (_c *MockClient_ListBKMSAppDeployRecords_Call) Return(appModelDeployRecords []client.AppModelDeployRecord, err error) *MockClient_ListBKMSAppDeployRecords_Call {
-	_c.Call.Return(appModelDeployRecords, err)
+func (_c *MockClient_ListBKMSAppDeployRecords_Call) Return(bKMSAppDeployRecords []client.BKMSAppDeployRecord, err error) *MockClient_ListBKMSAppDeployRecords_Call {
+	_c.Call.Return(bKMSAppDeployRecords, err)
 	return _c
 }
 
-func (_c *MockClient_ListBKMSAppDeployRecords_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, keyword string, trafficLaneName string) ([]client.AppModelDeployRecord, error)) *MockClient_ListBKMSAppDeployRecords_Call {
+func (_c *MockClient_ListBKMSAppDeployRecords_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, keyword string, trafficLaneName string) ([]client.BKMSAppDeployRecord, error)) *MockClient_ListBKMSAppDeployRecords_Call {
 	_c.Call.Return(run)
 	return _c
 }
