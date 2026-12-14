@@ -162,7 +162,7 @@ func UpdateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuild
 	}
 	cfg.UpdatedAt = buildCfg.UpdatedAt
 	if err := sources.Update(
-		ctx, src, store.UpdateSelected("sourceType", "codeRepo", "pipeline"), ByApp(cfg.AppID),
+		ctx, src, store.UpdateSelected("sourceType", "codeRepo", "pipelineID"), ByApp(cfg.AppID),
 	); err != nil {
 		return errors.Wrapf(err, "update app %s build source", cfg.AppID)
 	}

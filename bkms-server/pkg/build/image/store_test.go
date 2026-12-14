@@ -151,7 +151,7 @@ var _ = Describe("AppBuildConfig store", func() {
 
 			src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(appID))
 			Expect(err).NotTo(HaveOccurred())
-			Expect(src.Pipeline).To(Equal(&Pipeline{PipelineID: "p-123"}))
+			Expect(src.PipelineID).To(Equal("p-123"))
 
 			var raw struct {
 				Pipeline struct {
@@ -174,7 +174,7 @@ var _ = Describe("AppBuildConfig store", func() {
 			Expect(UpdateAppBuildConfig(ctx, db, cfg, "bob")).To(Succeed())
 			src, err = store.Of(db, BuildSourceMeta).Get(ctx, ByApp(appID))
 			Expect(err).NotTo(HaveOccurred())
-			Expect(src.Pipeline).To(BeNil())
+			Expect(src.PipelineID).To(BeEmpty())
 		})
 
 		It("should return error and keep no build config when the app already has one", func() {

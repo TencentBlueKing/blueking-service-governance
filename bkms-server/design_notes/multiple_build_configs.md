@@ -14,7 +14,7 @@
 |---|---|---|
 | 来源类型 `sourceType` | `build_configs` | `build_sources` |
 | 代码库 `codeRepo.type / repoAlias / repoURL` | `build_configs` | `build_sources.codeRepo` |
-| 流水线 `pipeline.pipelineID` | `build_configs` | `build_sources.pipeline` |
+| 流水线 `pipeline.pipelineID` | `build_configs` | `build_sources.pipelineID` |
 | 默认配置 | 无（只有一份） | `build_sources.defaultConfigID`，可以为空 |
 | 分支、构建目录、Dockerfile、构建参数、构建方式、平台构建配置等 `codeRepo` 其余字段 | `build_configs` | 不变 |
 | 流水线参数 `pipeline.params` | `build_configs` | 不变 |

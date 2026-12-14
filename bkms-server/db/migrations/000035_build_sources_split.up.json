@@ -40,10 +40,10 @@
               "else": "$$REMOVE"
             }
           },
-          "pipeline": {
+          "pipelineID": {
             "$cond": {
               "if": { "$eq": [{ "$type": "$pipeline" }, "object"] },
-              "then": { "pipelineID": "$pipeline.pipelineID" },
+              "then": "$pipeline.pipelineID",
               "else": "$$REMOVE"
             }
           },

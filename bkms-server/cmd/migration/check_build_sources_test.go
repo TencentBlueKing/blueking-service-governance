@@ -216,6 +216,10 @@ var _ = Describe("check_build_sources", func() {
 		Expect(configColl.FindOne(ctx, bson.M{"_id": configID}).Decode(&raw)).To(Succeed())
 		Expect(raw.PipelineType).To(BeNil())
 		Expect(raw.Pipeline.PipelineID).To(BeNil())
+		var rawSource bson.M
+		Expect(sourceColl.FindOne(ctx, bson.M{"appID": "pipeline-app"}).Decode(&rawSource)).To(Succeed())
+		Expect(rawSource).To(HaveKeyWithValue("pipelineID", "p-123"))
+		Expect(rawSource).NotTo(HaveKey("pipeline"))
 		Expect(run(false).Findings).To(BeEmpty())
 	})
 

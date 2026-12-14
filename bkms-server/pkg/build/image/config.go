@@ -162,8 +162,8 @@ type BuildSource struct {
 	SourceType SourceType `bson:"sourceType"`
 	// CodeRepo 代码库，仅代码仓库来源有值
 	CodeRepo *CodeRepo `bson:"codeRepo,omitempty"`
-	// Pipeline 流水线，仅流水线来源有值
-	Pipeline *Pipeline `bson:"pipeline,omitempty"`
+	// PipelineID 蓝盾流水线 ID，仅流水线来源有值
+	PipelineID string `bson:"pipelineID,omitempty"`
 	// DefaultConfigID 默认构建配置的 ID。默认配置可以删除，删除后为空，应用暂时没有默认配置；
 	// 来源可以在没有任何配置时单独存在
 	DefaultConfigID *bson.ObjectID `bson:"defaultConfigID,omitempty"`
@@ -330,19 +330,12 @@ type ImageConfig struct {
 }
 
 // PipelineConfig 流水线来源的完整配置：应用的流水线加上单份构建配置的流水线参数
-// 不落库：内存中的合成视图，两部分分别作为 build_sources 与 build_configs 文档中 pipeline 的子文档存储
+// 不落库：内存中的合成视图，流水线 ID 存于 build_sources 的 pipelineID，参数存于 build_configs 的 pipeline 子文档
 type PipelineConfig struct {
 	// PipelineID 流水线 ID
 	PipelineID string `bson:"pipelineID"`
 	// Params 构建流水线参数
 	Params map[string]string `bson:"params,omitempty"`
-}
-
-// Pipeline 应用的蓝盾流水线，对应用的全部构建配置生效
-// 不单独落库：作为 build_sources 文档中 pipeline 的子文档存储
-type Pipeline struct {
-	// PipelineID 流水线 ID
-	PipelineID string `bson:"pipelineID"`
 }
 
 // PipelineBuildConfig 流水线来源下，单份构建配置自己的构建选项
@@ -370,9 +363,9 @@ func newAppBuildConfig(src *BuildSource, cfg *BuildConfig) *AppBuildConfig {
 			CodeRepoBuildConfig: lo.FromPtr(cfg.CodeRepoBuild),
 		}
 	}
-	if src.Pipeline != nil || cfg.PipelineBuild != nil {
+	if src.PipelineID != "" || cfg.PipelineBuild != nil {
 		appCfg.Pipeline = &PipelineConfig{
-			PipelineID: lo.FromPtr(src.Pipeline).PipelineID,
+			PipelineID: src.PipelineID,
 			Params:     lo.FromPtr(cfg.PipelineBuild).Params,
 		}
 	}
@@ -394,7 +387,7 @@ func (c *AppBuildConfig) split() (*BuildSource, *BuildConfig) {
 		cfg.CodeRepoBuild = lo.ToPtr(c.CodeRepo.CodeRepoBuildConfig)
 	}
 	if c.Pipeline != nil {
-		src.Pipeline = &Pipeline{PipelineID: c.Pipeline.PipelineID}
+		src.PipelineID = c.Pipeline.PipelineID
 		cfg.PipelineBuild = &PipelineBuildConfig{Params: c.Pipeline.Params}
 	}
 	return src, cfg

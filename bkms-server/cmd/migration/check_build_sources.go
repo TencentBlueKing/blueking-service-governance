@@ -108,7 +108,7 @@ func (c *rawBuildConfig) legacySourceFields() bson.M {
 		}
 	}
 	if c.Pipeline.present() {
-		fields["pipeline"] = bson.M{"pipelineID": *c.Pipeline.PipelineID}
+		fields["pipelineID"] = *c.Pipeline.PipelineID
 	}
 	return fields
 }
@@ -331,7 +331,7 @@ func updateSourceFromLegacy(ctx context.Context, coll *mongo.Collection, id bson
 	set["updatedAt"] = cfg.UpdatedAt
 	update := bson.M{"$set": set}
 	unset := bson.M{}
-	for _, field := range []string{"codeRepo", "pipeline"} {
+	for _, field := range []string{"codeRepo", "pipelineID"} {
 		if _, ok := set[field]; !ok {
 			unset[field] = ""
 		}
