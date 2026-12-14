@@ -176,6 +176,9 @@ type BuildSource struct {
 
 // AppBuildConfig 应用的构建来源与其中一份构建配置合成的完整构建配置，构建、部署按它取值
 // 不落库：内存中的合成视图，读取时由 BuildSource 与 BuildConfig 合成，写入时拆回两者
+//
+// TODO: 过渡结构，兼容来源与配置拆分前按一份整体构建配置读写的接口、CLI 与构建、部署调用方。
+// 这些调用方改为分别使用 BuildSource 与 BuildConfig 后删除
 type AppBuildConfig struct {
 	// AppID 应用 ID
 	AppID string
