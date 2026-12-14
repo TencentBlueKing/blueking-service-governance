@@ -289,9 +289,9 @@ export interface DisableWorkspaceLinkedSystemResOutputObj {
 
 export interface LinkedSystemResOutputObj {
   /**
-   * 不能启停的原因，为空表示可以启停。可选值：unsupported（平台不支持）、noPermission（没有资源管理权限）
+   * 不能启停的原因，为 null 表示可以启停
    */
-  blockedReason?: string;
+  blocked?: LinkedSystemResBlockOutputObj;
   /**
    * 资源在平台的 ID：蓝盾、容器为项目 Code，监控为空间 ID
    */
@@ -312,6 +312,28 @@ export interface LinkedSystemResOutputObj {
    * 所属平台，可选值：bkci（蓝盾项目）、bkmonitor（监控空间）、bcs（容器服务项目）
    */
   system?: string;
+}
+
+export interface LinkedSystemResBlockOutputObj {
+  /**
+   * 原因分类，可选值：unsupported（平台不支持）、inUse（还被其他未停用的空间使用）
+   */
+  reason?: string;
+  /**
+   * 还在使用该资源的其他未停用空间，仅 reason 为 inUse 时非空
+   */
+  usedByWorkspaces?: WorkspaceRefOutputObj[];
+}
+
+export interface WorkspaceRefOutputObj {
+  /**
+   * 空间名称
+   */
+  displayName?: string;
+  /**
+   * 空间 ID
+   */
+  id?: string;
 }
 
 export interface ImageRegistryCredentialOutputObj {

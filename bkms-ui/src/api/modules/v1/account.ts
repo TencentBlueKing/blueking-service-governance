@@ -65,6 +65,8 @@ export const AccountService = {
   /**
    * Validate user access token
    *
+   * 优先从 Authorization: Bearer 请求头读取 token；access_token 查询参数仅为兼容旧版 CLI 保留
+   *
    * @method GET
    * @path /user_token/validate
    * @tag account
