@@ -123,7 +123,7 @@
         </TableColumn>
         <TableColumn
           :label="t('操作')"
-          width="220"
+          min-width="320"
         >
           <template #default="{ row }: { row: PlatRuntimeImageOutput }">
             <div class="flex items-center gap-[12px]">
