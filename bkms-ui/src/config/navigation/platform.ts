@@ -17,6 +17,7 @@
  */
 
 import administrator from '~/pages/platform/administrator/index.vue';
+import runtimeImage from '~/pages/platform/runtime-image/index.vue';
 import workspace from '~/pages/platform/workspace/index.vue';
 
 import { i18n } from '../../modules/i18n';
@@ -29,6 +30,12 @@ export const PLATFORM_NAVIGATION: NavigationItem[] = [
     name: i18n.global.t('空间管理'),
     icon: 'space-basic',
     component: workspace,
+  },
+  {
+    key: 'runtimeImage',
+    name: i18n.global.t('基础镜像'),
+    icon: 'artifact-management',
+    component: runtimeImage,
   },
   {
     key: 'admin',

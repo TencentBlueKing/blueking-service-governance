@@ -1,0 +1,8 @@
+[
+  {
+    "dropIndexes": "runtime_image_tag_orders",
+    "index": [
+      "imageID_1"
+    ]
+  }
+]

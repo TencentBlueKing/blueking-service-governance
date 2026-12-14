@@ -1,0 +1,14 @@
+[
+  {
+    "createIndexes": "runtime_image_tag_orders",
+    "indexes": [
+      {
+        "key": {
+          "imageID": 1
+        },
+        "name": "imageID_1",
+        "unique": true
+      }
+    ]
+  }
+]

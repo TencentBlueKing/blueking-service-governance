@@ -78,12 +78,15 @@ func NewUpsertRuntimeImageCmd() *cobra.Command {
 			database.InitClient(ctx, cfg.Mongo)
 			// 详情同步要入队，命令进程不初始化投递端时 client 为空
 			taskq.InitClient(ctx, cfg.Asynq)
+			defer taskq.CloseClient(ctx)
 
 			images := store.Of(database.DB(), workloadruntime.Meta)
+			mgr := workloadruntime.NewManager(database.DB())
 			image.Type = workloadruntime.ImageType(imageType)
 
 			// 判断是否已存在，决定走新增还是幂等分支
-			_, err = images.Get(ctx, workloadruntime.ByTypeAndName(image.Type, image.Name))
+			existing, err := images.Get(ctx, workloadruntime.ByTypeAndName(image.Type, image.Name))
+			var result *snapshot.RefreshResult
 			switch {
 			case err == nil:
 				// 已存在：跳过创建，按需更新 description
@@ -94,8 +97,7 @@ func NewUpsertRuntimeImageCmd() *cobra.Command {
 				)
 				// 仅当用户显式传入了非空 --description 时才更新描述
 				if cmd.Flags().Changed(descriptionFlag) && image.Description != "" {
-					err = workloadruntime.UpdateDescription(ctx, images, image.Type, image.Name, image.Description)
-					if err != nil {
+					if err = mgr.UpdateDescription(ctx, existing.ID, image.Description); err != nil {
 						log.Fatalf("update runtime image description failed: %v", err)
 					}
 					_, _ = fmt.Fprintf(
@@ -104,9 +106,13 @@ func NewUpsertRuntimeImageCmd() *cobra.Command {
 						image.Type, image.Name, image.Description,
 					)
 				}
+				result, err = mgr.Sync(ctx, existing.ID)
+				if err != nil {
+					log.Fatalf("sync runtime image tags failed: %v", err)
+				}
 			case errors.Is(err, workloadruntime.ErrRuntimeImageNotFound):
-				// 不存在：走原有新增分支
-				if err = images.Create(ctx, &image); err != nil {
+				// 不存在：经 Manager 探活远端仓库后落库、同步快照并初始化排序表
+				if _, result, err = mgr.Create(ctx, image.Type, image.Name, image.Description); err != nil {
 					log.Fatalf("add runtime image failed: %v", err)
 				}
 				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "added %s runtime image: %s\n", image.Type, image.Name)
@@ -114,10 +120,6 @@ func NewUpsertRuntimeImageCmd() *cobra.Command {
 				log.Fatalf("check runtime image existence failed: %v", err)
 			}
 
-			result, err := snapshot.NewService(database.DB()).RefreshRepositorySnapshots(ctx, image.Name)
-			if err != nil {
-				log.Fatalf("sync runtime image tags failed: %v", err)
-			}
 			_, _ = fmt.Fprintf(
 				cmd.OutOrStdout(),
 				"synced runtime image tags: status=%s added=%d removed=%d message=%s\n",

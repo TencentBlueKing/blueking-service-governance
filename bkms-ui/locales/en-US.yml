@@ -3123,3 +3123,6 @@ BSCP: BSCP
 "平台暂时无法响应，请稍后重试": "The platform is not responding. Try again later."
 "平台返回错误，请到对应平台查看": "The platform returned an error. Check it on the platform."
 "请求 ID：{0}": "Request ID: {0}"
+'共 {0} 个 Tag': '{0} Tags in Total'
+'添加成功，已同步 {0} 个 Tag': 'Added successfully, synced {0} tags'
+'同步完成：新增 {0} 个，移除 {1} 个': 'Sync completed: {0} added, {1} removed'

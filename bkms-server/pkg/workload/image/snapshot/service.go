@@ -186,6 +186,33 @@ func (s *Service) ListRepositorySnapshots(
 	return s.listSnapshotsByRepoInfo(ctx, info, keyword, page, pageSize, staleTTLDisabled)
 }
 
+// ListAllRepositorySnapshots 获取指定镜像仓库的全量本地快照与同步状态；triggerIfEmpty 为 true 且为空时异步触发初始化
+func (s *Service) ListAllRepositorySnapshots(
+	ctx context.Context, repoName string, triggerIfEmpty bool,
+) ([]Image, *RepoSnapshotStatus, error) {
+	info, err := s.ResolveRepoKeyForRepository(repoName)
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "resolve repo key for %s", repoName)
+	}
+	images, err := ListAllImages(ctx, s.db, info.RepoKey)
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "list all snapshots for %s", repoName)
+	}
+	status, err := GetRepoStatus(ctx, s.db, info.RepoKey)
+	if err != nil {
+		return nil, nil, errors.Wrapf(err, "get snapshot status for %s", repoName)
+	}
+	if triggerIfEmpty && s.shouldTriggerRefresh(int64(len(images)), status, "", staleTTLDisabled) {
+		go func() {
+			rCtx := context.WithoutCancel(ctx)
+			if _, rErr := s.refreshSnapshotsByRepoInfo(rCtx, info); rErr != nil {
+				log.Errorf(rCtx, "trigger refresh for %s failed: %v", info.RepoName, rErr)
+			}
+		}()
+	}
+	return images, status, nil
+}
+
 // ListAppSnapshots 从本地快照查询镜像列表
 func (s *Service) ListAppSnapshots(
 	ctx context.Context,

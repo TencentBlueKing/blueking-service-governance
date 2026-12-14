@@ -77,3 +77,15 @@ func UpdateDescription(ctx context.Context, images *Store, imageType ImageType, 
 	}
 	return nil
 }
+
+// UpdateDescriptionByID 按基础镜像 ID 更新描述（允许清空），记录不存在时返回 ErrRuntimeImageNotFound
+func UpdateDescriptionByID(ctx context.Context, images *Store, imageID, description string) error {
+	if err := (&Image{Description: description}).validateDescription(); err != nil {
+		return errors.Wrap(err, "validate runtime image description")
+	}
+
+	if err := images.Update(ctx, bson.M{"description": description}, store.ByID(strings.TrimSpace(imageID))); err != nil {
+		return errors.Wrapf(err, "update runtime image %s description", imageID)
+	}
+	return nil
+}

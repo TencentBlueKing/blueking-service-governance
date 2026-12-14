@@ -1419,6 +1419,66 @@ definitions:
     type: object
   github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_workload_networking_serializer.EmptyOutput:
     type: object
+  runtimeimage.CreatePlatRuntimeImageInput:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      type:
+        enum:
+        - builder
+        - runner
+        type: string
+    required:
+    - name
+    - type
+    type: object
+  runtimeimage.ListPlatRuntimeImagesResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/runtimeimage.PlatRuntimeImageOutput'
+        type: array
+    type: object
+  runtimeimage.PlatRuntimeImageOutput:
+    properties:
+      createdAt:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      snapshotStatus:
+        $ref: '#/definitions/serializer.SnapshotStatusInfoOutputObj'
+      tagCount:
+        type: integer
+      type:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  runtimeimage.PlatRuntimeImageResponse:
+    properties:
+      data:
+        $ref: '#/definitions/runtimeimage.PlatRuntimeImageOutput'
+    type: object
+  runtimeimage.SavePlatRuntimeImageTagOrderInput:
+    properties:
+      reset:
+        type: boolean
+      tags:
+        items:
+          type: string
+        type: array
+    type: object
+  runtimeimage.UpdatePlatRuntimeImageInput:
+    properties:
+      description:
+        type: string
+    type: object
   runtimemod.PublicModView:
     properties:
       props:
@@ -21863,6 +21923,182 @@ paths:
       - BkUserInfo: []
       - BkUserCredential: []
       summary: 查询可分配的平台管理员角色列表
+      tags:
+      - platmgt
+  /plat-mgt/runtime-images:
+    get:
+      operationId: ListPlatRuntimeImages
+      parameters:
+      - description: 镜像类型：builder / runner
+        in: query
+        name: type
+        required: true
+        type: string
+      - description: 搜索关键字
+        in: query
+        name: keyword
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/runtimeimage.ListPlatRuntimeImagesResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 查询平台基础镜像列表
+      tags:
+      - platmgt
+    post:
+      consumes:
+      - application/json
+      operationId: CreatePlatRuntimeImage
+      parameters:
+      - description: 基础镜像参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/runtimeimage.CreatePlatRuntimeImageInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/runtimeimage.PlatRuntimeImageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 添加平台基础镜像
+      tags:
+      - platmgt
+  /plat-mgt/runtime-images/{imageID}:
+    put:
+      consumes:
+      - application/json
+      operationId: UpdatePlatRuntimeImage
+      parameters:
+      - description: 基础镜像 ID
+        in: path
+        name: imageID
+        required: true
+        type: string
+      - description: 描述信息
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/runtimeimage.UpdatePlatRuntimeImageInput'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 编辑平台基础镜像描述
+      tags:
+      - platmgt
+  /plat-mgt/runtime-images/{imageID}/sync:
+    post:
+      operationId: SyncPlatRuntimeImage
+      parameters:
+      - description: 基础镜像 ID
+        in: path
+        name: imageID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.RefreshAppImagesOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 同步平台基础镜像 Tag 快照
+      tags:
+      - platmgt
+  /plat-mgt/runtime-images/{imageID}/tags:
+    get:
+      operationId: ListPlatRuntimeImageTags
+      parameters:
+      - description: 基础镜像 ID
+        in: path
+        name: imageID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.ListRuntimeImageTagsOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 查询平台基础镜像全量已排序 Tag 列表
+      tags:
+      - platmgt
+  /plat-mgt/runtime-images/{imageID}/tags/order:
+    put:
+      consumes:
+      - application/json
+      operationId: SavePlatRuntimeImageTagOrder
+      parameters:
+      - description: 基础镜像 ID
+        in: path
+        name: imageID
+        required: true
+        type: string
+      - description: 排序参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/runtimeimage.SavePlatRuntimeImageTagOrderInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.ListRuntimeImageTagsOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 保存或重置平台基础镜像 Tag 排序
       tags:
       - platmgt
   /plat-mgt/workspaces:

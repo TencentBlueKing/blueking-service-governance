@@ -179,6 +179,36 @@ func ListAllTags(ctx context.Context, db *mongo.Database, repoKey string) ([]str
 	return tags, errors.Wrapf(err, "list all tags of %s", repoKey)
 }
 
+// ListAllImages 获取仓库中的全量快照记录，用于调用方自定义排序后再过滤和分页
+func ListAllImages(ctx context.Context, db *mongo.Database, repoKey string) ([]Image, error) {
+	images, err := store.Of(db, ImageMeta).List(ctx, InRepo(repoKey))
+	return images, errors.Wrapf(err, "list all snapshots of %s", repoKey)
+}
+
+// CountTagsByRepoKeys 批量统计多个仓库的快照标签总数
+func CountTagsByRepoKeys(ctx context.Context, db *mongo.Database, repoKeys []string) (map[string]int64, error) {
+	counts := map[string]int64{}
+	uniqKeys := lo.Uniq(repoKeys)
+	if len(uniqKeys) == 0 {
+		return counts, nil
+	}
+
+	type repoTagCount struct {
+		RepoKey string `bson:"_id"`
+		Count   int64  `bson:"count"`
+	}
+	rows, err := store.Aggregate[repoTagCount](ctx, store.Of(db, ImageMeta), mongo.Pipeline{
+		{{Key: "$group", Value: bson.M{"_id": "$repoKey", "count": bson.M{"$sum": 1}}}},
+	}, store.Where("repoKey", bson.M{"$in": uniqKeys}))
+	if err != nil {
+		return nil, errors.Wrap(err, "count image snapshots by repo keys")
+	}
+	for _, row := range rows {
+		counts[row.RepoKey] = row.Count
+	}
+	return counts, nil
+}
+
 // listTags 获取匹配快照的标签，只读出 tag 字段
 func listTags(ctx context.Context, db *mongo.Database, conds ...store.Opt) ([]string, error) {
 	opts := append([]store.Opt{store.SelectFields("tag")}, conds...)
@@ -227,6 +257,26 @@ func GetRepoStatus(ctx context.Context, db *mongo.Database, repoKey string) (*Re
 		return nil, nil
 	}
 	return status, errors.Wrapf(err, "get status for %s", repoKey)
+}
+
+// ListRepoStatuses 批量获取多个仓库的快照状态
+func ListRepoStatuses(
+	ctx context.Context, db *mongo.Database, repoKeys []string,
+) (map[string]*RepoSnapshotStatus, error) {
+	result := map[string]*RepoSnapshotStatus{}
+	uniqKeys := lo.Uniq(repoKeys)
+	if len(uniqKeys) == 0 {
+		return result, nil
+	}
+	statuses, err := store.Of(db, RepoStatusMeta).List(ctx, store.Where("repoKey", bson.M{"$in": uniqKeys}))
+	if err != nil {
+		return nil, errors.Wrap(err, "list repo snapshot statuses")
+	}
+	for i := range statuses {
+		s := statuses[i]
+		result[s.RepoKey] = &s
+	}
+	return result, nil
 }
 
 // UpsertRepoStatus 创建或更新仓库快照状态。refreshStatus 与 lastError 总会写入；
