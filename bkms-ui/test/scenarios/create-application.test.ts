@@ -29,6 +29,7 @@ import { buildBKMSAppPayload, createBKMSAppForm } from '~/pages/application/temp
 import TemplateSelect from '~/pages/application/template/index.vue';
 import { useAppDetail } from '~/stores/app-detail';
 import { useAppStore } from '~/stores/apps';
+import { useSourceProvidersStore } from '~/stores/source-providers';
 
 import { i18nGlobalMocks, i18nPlugin } from '../helpers/mock-i18n';
 
@@ -175,8 +176,8 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-async function openCreateStep(framework: string) {
-  routeState.query = { framework, language: framework === 'taf' ? 'cpp' : 'go' };
+async function openCreateStep(framework: string, language = framework === 'taf' ? 'cpp' : 'go') {
+  routeState.query = { framework, language };
   const page = renderPage(WizardHarness);
   await screen.findByTestId('parameters');
   if (framework !== 'blank') {
@@ -293,14 +294,25 @@ describe('创建应用模板', () => {
 });
 
 describe('统一平台托管创建向导', () => {
+  it('tRPC 选定镜像仓库后代码源返回空列表，仍按镜像来源提交框架配置', async () => {
+    const imageBuildConfig = { name: 'registry.example.com/app', username: 'user', password: 'image-password' };
+    mocks.paramValue.mockImplementationOnce(form => ({
+      ...form,
+      buildConfig: { ...form.buildConfig, sourceType: 'imageRegistry', imageBuildConfig: { ...imageBuildConfig } },
+    }));
+    await openCreateStep('trpc');
+    useSourceProvidersStore().loaded = true;
+    await userEvent.click(screen.getByRole('button', { name: '创建' }));
+    await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
+    const payload = mocks.create.mock.calls[0][0];
+    expect(mocks.gitEnsureReady).not.toHaveBeenCalled();
+    expect(payload.buildConfig).toEqual({ sourceType: 'imageRegistry', imageBuildConfig });
+    expect(payload.frameworkConfigFile.content).toBe('server: demo');
+    expect(payload.appModelSpec.command).toEqual(['/server']);
+  });
+
   it.each(combinations)('%s + %s使用新创建请求，结果跳转真实类型', async (framework, language) => {
-    routeState.query = { framework, language };
-    renderPage(WizardHarness);
-    await screen.findByTestId('parameters');
-    if (framework !== 'blank') {
-      await userEvent.click(screen.getByRole('button', { name: '下一步' }));
-      await screen.findByTestId('framework-config');
-    }
+    await openCreateStep(framework, language);
     await userEvent.click(screen.getByRole('button', { name: '创建' }));
     expect(await screen.findByText(/应用创建成功/)).toBeVisible();
     const payload = mocks.create.mock.calls[0][0];
@@ -466,6 +478,7 @@ describe('创建请求隔离表单状态', () => {
     form.buildConfig.sourceType = 'pipeline';
     const payload = buildBKMSAppPayload(form, runtime);
     expect(payload.buildConfig).not.toHaveProperty('repoBuildConfig');
+    expect(payload.buildConfig).not.toHaveProperty('imageBuildConfig');
     expect(payload.buildConfig.pipelineBuildConfig).toEqual({ pipelineID: '', params: {} });
   });
 });

@@ -216,8 +216,8 @@ var _ = Describe("FilterShouldGrayscalePodNames", func() {
 	It("should only keep specified running pods whose main container image tag differs", func() {
 		workloadPods := []unstructured.Unstructured{
 			newPodWithImageForTest("pod-1", "Running", map[string]string{"main": "app:v1"}),
-			// 已是灰度镜像
-			newPodWithImageForTest("pod-2", "Running", map[string]string{"main": "app:v2"}),
+			// 已是灰度镜像，端口不能被当成 Tag 的一部分
+			newPodWithImageForTest("pod-2", "Running", map[string]string{"main": "registry.example.com:5000/app:v2"}),
 			// 终止态
 			newPodWithImageForTest("pod-3", "Failed", map[string]string{"main": "app:v1"}),
 			// 未指定

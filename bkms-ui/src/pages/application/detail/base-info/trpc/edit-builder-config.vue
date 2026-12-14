@@ -53,6 +53,12 @@
               @click="toggleBuilderType('pipeline')"
               >{{ $t('流水线') }}</Button
             >
+            <Button
+              class="flex-1"
+              :selected="currentBuilderType === 'imageRegistry'"
+              @click="toggleBuilderType('imageRegistry')"
+              >{{ $t('镜像仓库') }}</Button
+            >
           </Button.ButtonGroup>
         </Form.FormItem>
         <div v-if="currentBuilderType === 'codeRepository' && !sourceProviders.unavailable">
@@ -317,6 +323,14 @@
             property="pipelineBuildConfig.tagConfig"
           />
         </template>
+        <ImageRegistryFields
+          v-else-if="currentBuilderType === 'imageRegistry' && builderData.imageBuildConfig"
+          v-model="builderData.imageBuildConfig"
+          editing
+          :original-name="originalName"
+          :original-username="originalUsername"
+          prefix="imageBuildConfig"
+        />
       </Form>
     </div>
     <template #footer>
@@ -375,23 +389,20 @@
   import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
   import GoBuildArgs from '~/pages/application/components/go-build-args.vue';
   import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
+  import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
   import PipelineParamsForm from '~/pages/application/components/pipeline-params-form.vue';
   import { useAppDetail } from '~/stores/app-detail';
   import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
-  // BuildConfigOutputObj 已包含 tagConfig 字段，使用 Partial 使其可选
-  // 同时使 repoBuildConfig 和 pipelineBuildConfig 可以为 null
-  type BuilderData = Omit<BuildConfigOutputObj, 'pipelineBuildConfig' | 'repoBuildConfig' | 'tagConfig'> & {
-    pipelineBuildConfig?: BuildConfigOutputObj['pipelineBuildConfig'] | null;
-    repoBuildConfig?: (GitRepositoryConfig & NonNullable<BuildConfigOutputObj['repoBuildConfig']>) | null;
-    tagConfig?: null | TagConfigOutputObj;
-  };
+  import { type BuilderData, type BuilderType, formatUpdateBuildConfig } from './build-config';
 
-  type BuilderType = 'codeRepository' | 'pipeline';
+  import type { UpdateBuildConfigRequest } from '~/@types/v1/builds';
+
   interface IProps {
     appName?: string;
     language?: string;
+    preferredSource?: BuilderType;
     saving?: boolean;
     type: BuilderType;
   }
@@ -399,7 +410,7 @@
   const isShow = defineModel<boolean>('isShow');
   const builderData = defineModel<BuilderData>('builderData', { required: true });
   const props = defineProps<IProps>();
-  const emit = defineEmits(['confirm']);
+  const emit = defineEmits<{ confirm: [params: UpdateBuildConfigRequest] }>();
   const spaceStore = useSpaceStore();
   const appDetailStore = useAppDetail();
   const sourceProviders = useSourceProvidersStore();
@@ -412,9 +423,11 @@
   /** 仓库信息加载状态：加载期间 ImageModeSelect 显示 loading 并等待就绪后再初始化 */
   const repoInfoLoading = ref(false);
   // 使用 useLeaveConfirm hook 管理表单变化检测
-  const { confirmBox, forceCleanDirtyTag } = useLeaveConfirm(builderData);
+  const { confirmBox, forceCleanDirtyTag, withPausedWatch } = useLeaveConfirm(builderData);
   /** 当前选中的来源 */
-  const currentBuilderType = ref();
+  const currentBuilderType = ref<BuilderType>(props.type);
+  const originalName = ref<string>();
+  const originalUsername = ref<string>();
   const gitRepositoryRef = ref<InstanceType<typeof GitRepositoryForm> | null>(null);
   const initialGitRepository = ref<GitRepositoryConfig>();
   const validating = ref(false);
@@ -422,8 +435,10 @@
   /** 缓存各来源的表单数据，切换时不丢失已填写内容 */
   const repoBuildConfigCache = ref<BuilderData['repoBuildConfig']>(null);
   const pipelineBuildConfigCache = ref<BuildConfigOutputObj['pipelineBuildConfig'] | null>(null);
+  const imageBuildConfigCache = ref<BuilderData['imageBuildConfig']>();
   const tagConfigCache = ref<Record<BuilderType, null | TagConfigOutputObj>>({
     codeRepository: null,
+    imageRegistry: null,
     pipeline: null,
   });
   /** 缓存流水线参数列表 */
@@ -562,46 +577,49 @@
     if (type === 'codeRepository') {
       if (builderData.value.repoBuildConfig) delete builderData.value.repoBuildConfig.password;
       repoBuildConfigCache.value = cloneDeep(builderData.value.repoBuildConfig);
-    } else {
+    } else if (type === 'pipeline') {
       pipelineBuildConfigCache.value = cloneDeep(builderData.value.pipelineBuildConfig);
       pipelineParamsCache_list.value = cloneDeep(params.value);
+    } else {
+      // 切换来源时只保留镜像名称和账号，密码不进入缓存
+      const { name, username } = builderData.value.imageBuildConfig!;
+      imageBuildConfigCache.value = { name, username };
     }
     tagConfigCache.value[type] = cloneDeep(tagConfig.value);
   };
 
   /** 恢复目标来源的表单数据 */
   const restoreTargetTypeData = (type: BuilderType) => {
+    builderData.value.repoBuildConfig = null;
+    builderData.value.pipelineBuildConfig = null;
+    delete builderData.value.imageBuildConfig;
+    tagConfig.value = tagConfigCache.value[type];
+    builderData.value.tagConfig = tagConfig.value;
+    builderData.value.sourceType = type;
     if (type === 'pipeline') {
       builderData.value.pipelineBuildConfig = pipelineBuildConfigCache.value
         ? cloneDeep(pipelineBuildConfigCache.value)
         : cloneDeep(DEFAULT_PIPELINE_CONFIG);
-      builderData.value.repoBuildConfig = null;
-      params.value = pipelineBuildConfigCache.value ? cloneDeep(pipelineParamsCache_list.value) : params.value;
-    } else {
+      params.value = cloneDeep(pipelineParamsCache_list.value);
+    } else if (type === 'codeRepository') {
       builderData.value.repoBuildConfig = repoBuildConfigCache.value
         ? cloneDeep(repoBuildConfigCache.value)
         : cloneDeep(DEFAULT_REPO_CONFIG);
-      builderData.value.pipelineBuildConfig = null;
-      if (!pipelineBuildConfigCache.value) params.value = [];
+    } else {
+      builderData.value.imageBuildConfig = { name: '', username: '', ...imageBuildConfigCache.value, password: '' };
     }
-    tagConfig.value = tagConfigCache.value[type] ?? null;
   };
 
   /** 切换来源，保留之前填写的表单数据 */
   const toggleBuilderType = (type: BuilderType) => {
-    if (type === currentBuilderType.value) return;
-    cacheCurrentTypeData(currentBuilderType.value as BuilderType);
+    if (type === currentBuilderType.value || validating.value || props.saving) return;
+    cacheCurrentTypeData(currentBuilderType.value);
     restoreTargetTypeData(type);
     currentBuilderType.value = type;
   };
 
   // 推荐版本号配置（使用 TagConfigForm 组件的 v-model）
   const tagConfig = ref<null | TagConfigOutputObj>(null);
-
-  /** 保存 tagConfig 到 builderData */
-  const saveTagConfig = () => {
-    builderData.value.tagConfig = tagConfig.value;
-  };
 
   /** 从 builderData 回显 tagConfig */
   const restoreTagConfig = () => {
@@ -658,6 +676,8 @@
         workspaceID: spaceStore.currentSpace,
         pipelineID: pipelineId,
       });
+      // 请求返回前可能已切换构建来源或流水线，不再回填旧参数
+      if (!isShow.value || builderData.value.pipelineBuildConfig?.pipelineID !== pipelineId) return;
       params.value = res || [];
       isPipelineIdValid.value = true;
       // 回显pipelineId对应的cacheValue
@@ -708,38 +728,31 @@
           if (!valid) return;
           params = data;
         }
-        forceCleanDirtyTag(() => {
-          builderData.value.sourceType = 'pipeline';
-          if (builderData.value.pipelineBuildConfig) builderData.value.pipelineBuildConfig.params = params;
-          builderData.value.repoBuildConfig = null;
-          saveTagConfig();
-          emit('confirm');
-        });
-      } else {
-        forceCleanDirtyTag(() => {
-          builderData.value.sourceType = 'codeRepository';
-          builderData.value.pipelineBuildConfig = null;
-          // 根据构建方式清理不相关字段
-          const repo = serializeGitRepository(
-            builderData.value.repoBuildConfig!,
-            sourceProviders.providers,
-            gitRepositoryRef.value?.username,
-          );
-          if (repo.imageBuildMode === 'platform') {
-            // platform 模式下清空 dockerfile；单阶段模板清空构建镜像与打包额外文件
-            repo.dockerfile = '';
-            if (!requiresBuilderImage.value && repo.platformBuildConfig) {
-              repo.platformBuildConfig.builderImage = '';
-              repo.platformBuildConfig.extraFiles = [];
-            }
-          } else {
-            repo.platformBuildConfig = undefined;
+        builderData.value.pipelineBuildConfig!.params = params;
+      } else if (currentBuilderType.value === 'codeRepository') {
+        // 根据构建方式清理不相关字段
+        const repo = serializeGitRepository(
+          builderData.value.repoBuildConfig!,
+          sourceProviders.providers,
+          gitRepositoryRef.value?.username,
+        );
+        if (repo.imageBuildMode === 'platform') {
+          // platform 模式下清空 dockerfile；单阶段模板清空构建镜像与打包额外文件
+          repo.dockerfile = '';
+          if (!requiresBuilderImage.value && repo.platformBuildConfig) {
+            repo.platformBuildConfig.builderImage = '';
+            repo.platformBuildConfig.extraFiles = [];
           }
-          builderData.value.repoBuildConfig = repo;
-          saveTagConfig();
-          emit('confirm');
-        });
+        } else {
+          repo.platformBuildConfig = undefined;
+        }
+        builderData.value.repoBuildConfig = repo;
       }
+      builderData.value.sourceType = currentBuilderType.value;
+      builderData.value.tagConfig = currentBuilderType.value === 'imageRegistry' ? null : tagConfig.value;
+      forceCleanDirtyTag(() => {
+        emit('confirm', formatUpdateBuildConfig(appDetailStore.appID, builderData.value, originalUsername.value));
+      });
       await nextTick();
     } finally {
       validating.value = false;
@@ -747,7 +760,10 @@
   };
 
   /** 初始化侧栏数据 */
-  const init = async () => {
+  const init = () => {
+    const originalImage = props.type === 'imageRegistry' ? builderData.value.imageBuildConfig : undefined;
+    originalName.value = originalImage?.name;
+    originalUsername.value = originalImage?.username;
     initialGitRepository.value =
       props.type === 'codeRepository' && builderData.value.repoBuildConfig?.repoURL
         ? cloneDeep(builderData.value.repoBuildConfig)
@@ -755,14 +771,15 @@
     // 回显来源
     currentBuilderType.value = props.type;
 
-    // 拉取空间镜像仓库信息（供 ImageModeSelect 复用）
-    fetchWorkspaceRepoInfo();
-
     // 重置缓存（每次打开侧边栏时重新开始）
+    workspaceRepoInfo.value = null;
     repoBuildConfigCache.value = null;
     pipelineBuildConfigCache.value = null;
+    pipelineParamsCache.clear();
+    params.value = [];
     pipelineParamsCache_list.value = [];
-    tagConfigCache.value = { codeRepository: null, pipeline: null };
+    imageBuildConfigCache.value = undefined;
+    tagConfigCache.value = { codeRepository: null, imageRegistry: null, pipeline: null };
 
     // 将当前来源的初始数据存入缓存，以便切换回来时恢复
     if (props.type === 'pipeline' && builderData.value.pipelineBuildConfig) {
@@ -770,10 +787,6 @@
       // 初始化时便将上一次使用的参数存入Map
       const pipelineID = builderData.value.pipelineBuildConfig.pipelineID ?? '';
       pipelineParamsCache.set(pipelineID, cloneDeep(builderData.value.pipelineBuildConfig.params ?? {}));
-
-      if (pipelineID) {
-        getParamsData(pipelineID);
-      }
     } else if (props.type === 'codeRepository') {
       repoBuildConfigCache.value = cloneDeep(builderData.value?.repoBuildConfig);
       // 初始化构建方式默认值
@@ -800,6 +813,8 @@
     restoreTagConfig();
     // 将初始 tagConfig 存入对应来源的缓存
     tagConfigCache.value[props.type] = cloneDeep(tagConfig.value);
+    // 先回显已保存的配置再切到指定来源，用户仍能切回原来的表单
+    if (props.preferredSource) toggleBuilderType(props.preferredSource);
   };
 
   /** 拉取空间镜像仓库信息，供 ImageModeSelect 复用（避免 builder/runner 两个实例重复请求） */
@@ -858,9 +873,28 @@
       init();
     } else {
       if (builderData.value.repoBuildConfig) delete builderData.value.repoBuildConfig.password;
+      if (builderData.value.imageBuildConfig) delete builderData.value.imageBuildConfig.password;
+      imageBuildConfigCache.value = undefined;
       repoBuildConfigCache.value = null;
       gitRepositoryRef.value?.invalidate();
     }
     forceCleanDirtyTag();
+  });
+
+  // 代码源列表可能晚于侧栏就绪，不能让不可用的源码表单占据当前选项
+  watch([isShow, () => sourceProviders.unavailable], ([open, unavailable]) => {
+    if (open && unavailable && currentBuilderType.value === 'codeRepository') {
+      withPausedWatch(() => toggleBuilderType('imageRegistry'));
+    }
+  });
+
+  // 只加载当前来源需要的辅助信息，镜像仓库不依赖空间仓库或流水线
+  watch([isShow, currentBuilderType], ([open, source]) => {
+    if (!open) return;
+    if (source === 'codeRepository' && !workspaceRepoInfo.value) fetchWorkspaceRepoInfo();
+    if (source === 'pipeline' && builderData.value.pipelineBuildConfig?.pipelineID) {
+      if (params.value.length) nextTick(handleFeedbackParamsValue);
+      else getParamsData(builderData.value.pipelineBuildConfig.pipelineID);
+    }
   });
 </script>

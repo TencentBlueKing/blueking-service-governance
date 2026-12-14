@@ -50,16 +50,17 @@ func buildConfigFromInput(
 		if input.Image == nil {
 			return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("image configuration is required"))
 		}
-		cfg.Image = &imagebuild.ImageConfig{Name: input.Image.Name}
 		var existingImage *imagebuild.ImageConfig
 		if dataBefore != nil {
 			existingImage = dataBefore.Image
 		}
-		if err := cfg.Image.SetUserPass(existingImage, input.Image.Username, input.Image.Password); err != nil {
+		image, err := input.Image.ToModel(existingImage)
+		if err != nil {
 			return nil, bkerrs.Wrap(
-				err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid image registry credentials"),
+				err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid image repository or credentials"),
 			)
 		}
+		cfg.Image = image
 	case imagebuild.SourceTypeCodeRepository:
 		if input.CodeRepo == nil {
 			return nil, bkerrs.New(

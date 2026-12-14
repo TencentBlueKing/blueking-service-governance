@@ -104,45 +104,14 @@
       :property="`${prefix}tagConfig`"
     />
   </template>
-  <template v-else-if="buildConfigData.sourceType === 'imageRegistry'">
-    <Form.FormItem
-      class="col-span-2"
-      :label="$t('镜像仓库')"
-      :property="`${prefix}imageBuildConfig.name`"
-      required
-    >
-      <Input
-        v-model.trim="buildConfigData.imageBuildConfig!.name"
-        clearable
-        :placeholder="$t('请输入镜像仓库，如：{0}', ['mirrors.tencent.com/blueking/helloworld'])"
-      />
-      <div class="bkms-text-secondary text-[12px] leading-[20px]">{{ $t('镜像仓库地址，无需包含 tag') }}</div>
-    </Form.FormItem>
-    <Form.FormItem
-      :label="$t('镜像凭证')"
-      :property="`${prefix}imageBuildConfig.username`"
-    >
-      <div class="flex items-center gap-[8px]">
-        <Input
-          v-model.trim="buildConfigData.imageBuildConfig!.username"
-          class="flex-1"
-          clearable
-          :placeholder="$t('请输入账号')"
-        />
-        <!-- 构建配置 -->
-        <PasswordInput
-          v-model="buildConfigData.imageBuildConfig!.password"
-          v-model:modified="passwordModified"
-          class="flex-1"
-          :has-credential="hasInitialCredential"
-          :is-edit-mode="isEditMode"
-        />
-      </div>
-      <div class="bkms-text-secondary text-[12px] leading-[20px]">
-        {{ $t('私有镜像需要填写镜像凭证才能拉取镜像') }}
-      </div>
-    </Form.FormItem>
-  </template>
+  <ImageRegistryFields
+    v-else-if="buildConfigData.sourceType === 'imageRegistry'"
+    v-model="buildConfigData.imageBuildConfig!"
+    :editing="isEditMode"
+    :original-name="originalName"
+    :original-username="originalUsername"
+    :prefix="`${prefix}imageBuildConfig`"
+  />
 </template>
 <script lang="ts" setup>
   import { computed, onBeforeUnmount, ref, watch } from 'vue';
@@ -155,6 +124,7 @@
     serializeGitRepository,
   } from '~/composables/use-git-repository-credentials';
   import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
+  import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
   import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
@@ -195,8 +165,8 @@
   const tagConfig = ref<null | TagConfigOutputObj>(props.modelValue?.tagConfig || null);
   // 保存初始 tagConfig 值，用于切换镜像来源时重置
   let initialTagConfig: null | TagConfigOutputObj = cloneDeep(props.modelValue?.tagConfig) || null;
-  /** 记录是否有凭证（username 有值），用于控制 PasswordInput 占位符显示 */
-  const hasInitialCredential = ref(false);
+  const originalName = ref('');
+  const originalUsername = ref('');
 
   watch(
     () => props.modelValue,
@@ -211,12 +181,19 @@
         buildConfigData.value = cloneDeep(newVal);
       }
 
-      // 根据 API 返回的 username 判断是否有凭证（username 有值才显示小圆点占位）
-      const username = buildConfigData.value?.imageBuildConfig?.username;
-      hasInitialCredential.value = typeof username === 'string' && username.length > 0;
+      originalName.value = newVal.imageBuildConfig?.name ?? '';
+      originalUsername.value = newVal.imageBuildConfig?.username ?? '';
       passwordModified.value = false;
     },
     { immediate: true },
+  );
+
+  // 编辑时留空密码沿用原值；清除已有账号时必须显式提交空密码，才能同时清除旧凭证
+  watch(
+    () => buildConfigData.value.imageBuildConfig,
+    image => {
+      passwordModified.value = !!image && (!!image.password || (!!originalUsername.value && !image.username));
+    },
   );
 
   watch(buildConfigData, () => {

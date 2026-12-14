@@ -872,6 +872,33 @@ var _ = Describe("App serializers", func() {
 		),
 	)
 
+	It("rejects tags and digests in the image repository name", func() {
+		for _, suffix := range []string{":v1", "@sha256:" + strings.Repeat("a", 64)} {
+			image := &serializer.ImageBuildConfigInput{Name: "registry.example.com:5000/team/service" + suffix}
+			_, err := image.ToModel(nil)
+			Expect(err).To(MatchError(ContainSubstring("tag or digest")))
+		}
+	})
+
+	It("accepts anonymous or paired credentials for a prebuilt image", func() {
+		image := &serializer.ImageBuildConfigInput{Name: "registry.example.com:5000/team/service"}
+		input := &serializer.BuildConfigInput{SourceType: "imageRegistry", ImageBuildConfig: image}
+		cfg, err := input.ToModel("demo")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg.Image).To(Equal(&build.ImageConfig{Name: image.Name}))
+
+		image.Username = lo.ToPtr("reader")
+		_, err = input.ToModel("demo")
+		Expect(err).To(MatchError(ContainSubstring("username and password")))
+
+		image.Password = lo.ToPtr("test-password")
+		cfg, err = input.ToModel("demo")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(
+			cfg.Image,
+		).To(Equal(&build.ImageConfig{Name: image.Name, Username: "reader", Password: "test-password"}))
+	})
+
 	It("converts build config input to model for code repository source", func() {
 		output, err := (&serializer.BuildConfigInput{
 			SourceType: "codeRepository",

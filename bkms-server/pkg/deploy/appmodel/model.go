@@ -198,6 +198,8 @@ type BatchProgress struct {
 
 // BuildAutoDeployInfo 表示构建阶段透传到部署记录中的构建信息快照。
 type BuildAutoDeployInfo struct {
+	// Artifact 构建记录中的完整镜像引用，自动部署前须与目标镜像一致
+	Artifact string
 	// Branch 兼容字段，仅按分支检出时有值
 	Branch string
 	// RevisionType 代码来源类型 branch / tag / commit
@@ -265,6 +267,8 @@ type Record struct {
 	Namespace string `bson:"namespace"`
 	// ImageTag 当前 pod 使用的镜像标签
 	ImageTag string `bson:"imageTag"`
+	// ImageRepoKey 完整部署时的仓库与拉取凭证指纹，存量记录为空
+	ImageRepoKey string `json:"-" bson:"imageRepoKey,omitempty"`
 	// UpdateStrategy 更新策略
 	UpdateStrategy string `bson:"updateStrategy"`
 	// Replicas app model app 实例数量（pod 数量）

@@ -46,6 +46,13 @@
           <span>{{ $t('去晋级') }}</span>
         </SelectBottomActionItem>
         <SelectBottomActionItem
+          v-else-if="appDetailStore.appDetail?.buildConfig?.sourceType === 'imageRegistry'"
+          @click="handleGotoArtifact"
+        >
+          <Share />
+          <span>{{ $t('制品管理') }}</span>
+        </SelectBottomActionItem>
+        <SelectBottomActionItem
           v-else
           @click="handleGotoBuild"
         >

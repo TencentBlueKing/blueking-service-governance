@@ -21,13 +21,7 @@ script:pre-request {
   if (!bru.getVar("trpcLcReady")) {
     const suffix = bru.getVar("randomSuffix");
     // BKMS_APITEST_WORKLOAD_IMAGE 为不带 tag 的 <registry>/<name>，需提供 1.0.0 且镜像内有 sleep
-    const imageRepository = bru.getProcessEnv("BKMS_APITEST_WORKLOAD_IMAGE");
-    if (!imageRepository || imageRepository.includes(":") || imageRepository.lastIndexOf("/") <= 0) {
-      throw new Error(`BKMS_APITEST_WORKLOAD_IMAGE must be a tag-less <registry>/<name>, got: ${imageRepository}`);
-    }
-    const slashIdx = imageRepository.lastIndexOf("/");
-    const registry = imageRepository.slice(0, slashIdx);
-    const imageName = imageRepository.slice(slashIdx + 1);
+    const {registry, imageRepository} = common.getWorkloadImageRepository();
     const envName = `trpclc-env-${suffix}`;
 
     const ws = await common.createWorkspace({
@@ -43,13 +37,12 @@ script:pre-request {
     });
     const app = await common.createBKMSApp({
       id: `trpclc-app-${suffix}`,
-      name: imageName,
       workspaceID: ws.id,
       framework: "trpc",
       language: "go",
       appModelSpec: {command: ["sleep"], args: ["3600"], envVars: []},
       frameworkConfigFile: {name: "trpc_go.yaml", mountDir: "/tmp/", content: "dGVzdAo="},
-      buildConfig: {sourceType: "imageRegistry", imageBuildConfig: {name: imageName}}
+      buildConfig: {sourceType: "imageRegistry", imageBuildConfig: {name: imageRepository}}
     });
     // 降低资源请求，保证单节点 kind 集群能调度
     await common.updateDefaultAppSpecResources({

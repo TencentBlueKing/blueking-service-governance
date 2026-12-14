@@ -142,20 +142,6 @@
         validator: () => !!route.params.space,
       },
     ],
-    'buildConfig.imageBuildConfig.username': [
-      {
-        message: t('请输入镜像凭证'),
-        trigger: 'blur',
-        validator: () => {
-          const buildConfig = formData.value.buildConfig;
-          if (!buildConfig) return true; // 如果buildConfig不存在，跳过验证
-
-          const username = !!buildConfig.imageBuildConfig?.username;
-          const password = !!buildConfig.imageBuildConfig?.password;
-          return (username && password) || (!username && !password);
-        },
-      },
-    ],
   });
 
   function clearGitDrafts() {

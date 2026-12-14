@@ -22,7 +22,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"slices"
 	"time"
 
@@ -61,7 +60,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload/defaults"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
 
 // AnnotationKeyDeployID 部署 ID 的 Annotation Key，用于在主工作负载及其 PodTemplate、分批发布的 Rollout 中标记当前部署 ID
@@ -73,6 +72,10 @@ var (
 	ErrEnvNotDeployed = errors.New("app is not deployed in the environment")
 	// ErrWorkloadNotSupportInplace 主工作负载类型不支持原地更新实例
 	ErrWorkloadNotSupportInplace = errors.New("workload does not support inplace update")
+	// ErrImageRepoChanged 实例更新只替换 Tag，仓库或凭证变化须先通过完整部署同步拉取配置
+	ErrImageRepoChanged = errors.New("image repository or credentials changed")
+	// ErrCurrentImageChanged 仅更新配置时不能替换实际运行的镜像
+	ErrCurrentImageChanged = errors.New("current workload image differs from deployment target")
 )
 
 // Deployer appmodel 应用部署器
@@ -125,24 +128,44 @@ func (d *Deployer) clusterConfig(ctx context.Context, clusterID string) (*cluste
 // recordExtras 原样写入部署记录的 Extras
 func (d *Deployer) Deploy(
 	ctx context.Context,
+	image DeployImage,
 	appModel *appmodel.AppModel,
 	env *bkmsenv.Environment,
-	imageRegistry *registry.ImageRegistry,
-	trafficLaneName, imageTag, updateStrategy string,
+	trafficLaneName, updateStrategy string,
 	requestedReplicas *int32,
 	recordExtras map[string]string,
 	strategy *releasestrategy.ReleaseStrategy,
 ) (deployID string, retErr error) {
+	if image.keepCurrent {
+		live, err := d.getLiveWorkload(ctx, env, trafficLaneName)
+		if err != nil {
+			return "", errors.Wrapf(err, "check current image for app %s in env %s", d.app.ID, env.Name)
+		}
+
+		if live == nil {
+			return "", errors.Wrapf(ErrEnvNotDeployed, "keep current image for app %s in env %s", d.app.ID, env.Name)
+		}
+
+		if !image.matchesWorkload(live) {
+			return "", errors.Wrapf(
+				ErrCurrentImageChanged,
+				"keep current image for app %s in env %s",
+				d.app.ID,
+				env.Name,
+			)
+		}
+	}
+
 	replicas, err := d.resolveReplicas(ctx, env, trafficLaneName, requestedReplicas)
 	if err != nil {
 		return "", errors.Wrap(err, "resolve replicas")
 	}
 	// 获取待下发的主工作负载 & 额外 k8s 资源
 	buildResult, err := d.buildWorkload(
-		ctx, appModel, env, imageRegistry, trafficLaneName, imageTag, updateStrategy, replicas,
+		ctx, image, appModel, env, trafficLaneName, updateStrategy, replicas,
 	)
 	if err != nil {
-		return "", err
+		return "", errors.Wrapf(err, "build workload for app %s", d.app.ID)
 	}
 	extraObjs := buildResult.ExtraObjects
 
@@ -173,7 +196,7 @@ func (d *Deployer) Deploy(
 		return "", errors.Wrap(err, "get expired resources")
 	}
 	deployID, err = d.createDeployRecord(
-		ctx, env, trafficLaneName, imageTag, updateStrategy,
+		ctx, env, trafficLaneName, image, updateStrategy,
 		replicas, recordExtras, buildResult, resourceKeys, strategy,
 	)
 	if err != nil {
@@ -190,8 +213,8 @@ func (d *Deployer) Deploy(
 	if err = bkmsenv.AddApp(ctx, d.db, env.ID, d.app.ID); err != nil {
 		return "", errors.Wrap(err, "track app in env")
 	}
-	if err = d.applyResources(ctx, env, deployID, buildResult, rollout); err != nil {
-		return "", err
+	if err = d.applyResources(ctx, image.config, env, deployID, buildResult, rollout); err != nil {
+		return "", errors.Wrapf(err, "apply resources for deployment %s", deployID)
 	}
 	// 持久化已下发资源清单；异步执行，不能随请求结束而取消
 	go saveResourceSnapshots(
@@ -218,13 +241,14 @@ func (d *Deployer) Deploy(
 // applyResources 将本次部署的资源下发到集群：ImagePullSecret、额外资源（如 ConfigMap 等）、主工作负载
 func (d *Deployer) applyResources(
 	ctx context.Context,
+	buildCfg *build.AppBuildConfig,
 	env *bkmsenv.Environment,
 	deployID string,
 	buildResult *workload.BuildResult,
 	rollout *workloadRollout,
 ) error {
-	if err := d.syncImagePullSecret(ctx, env); err != nil {
-		return err
+	if err := secret.NewImagePullSecretSyncer(d.db, env, d.app.ID, buildCfg).Sync(ctx); err != nil {
+		return errors.Wrapf(err, "sync image pull secret for app %s", d.app.ID)
 	}
 	clusterID, namespace := env.Cluster.ClusterID, env.Cluster.Namespace
 	// 额外资源须先于主工作负载下发
@@ -362,6 +386,22 @@ func (d *Deployer) UpdateInstances(
 	if err != nil {
 		return "", errors.Wrap(err, "get latest game deployment")
 	}
+
+	// 在清理 Rollout 或调整灰度分区前确认仓库和拉取凭证均未变更
+	image, err := d.ResolveImage(ctx, imageTag, false, nil)
+	if err != nil {
+		return "", errors.Wrapf(err, "prepare instance update for app %s", d.app.ID)
+	}
+	if !image.canUpdateInstances(record) {
+		return "", ErrImageRepoChanged
+	}
+
+	patchBuilder := NewGameDeploymentJSONPatchBuilder(gameDeploy)
+	imagePatch, err := patchBuilder.BuildMainContainerImagePatch(image.repo, imageTag)
+	if err != nil {
+		return "", errors.Wrapf(err, "build image patch for game deployment %s", gameDeploy.Name)
+	}
+
 	clusterID, namespace := record.ClusterID, record.Namespace
 	// 分批发布结束后 Rollout 与标签仍保留在集群中，修改 Pod 模板前不清理会按旧策略再分批一次
 	clusterCfg, err := d.clusterConfig(ctx, clusterID)
@@ -377,11 +417,11 @@ func (d *Deployer) UpdateInstances(
 	if err != nil {
 		return "", err
 	}
-	patches, wantPartition, imagePatch, updateStrategy, err := d.buildInstancesUpdatePatches(
-		ctx, record, gameDeploy, clusterID, namespace, imageTag, updateStrategy, podNames, workloadPods,
+	patches, wantPartition, updateStrategy, err := d.buildInstancesUpdatePatches(
+		ctx, record, gameDeploy, imagePatch, clusterID, namespace, imageTag, updateStrategy, podNames, workloadPods,
 	)
 	if err != nil {
-		return "", err
+		return "", errors.Wrapf(err, "build instance update patches for game deployment %s", gameDeploy.Name)
 	}
 
 	live, err := d.patchWorkload(ctx, clusterID, namespace, gameDeploy.Name, gvr.GameDeploy, patches)
@@ -441,17 +481,17 @@ func (d *Deployer) resolveInstancesUpdatePods(
 	return podNames, workloadPods, nil
 }
 
-// buildInstancesUpdatePatches 构建镜像与更新策略的 Patch；灰度更新时调低待更新 Pod 的 DeletionCost
+// buildInstancesUpdatePatches 在已校验的镜像 Patch 上追加更新策略，灰度更新时调低待更新 Pod 的 DeletionCost
 func (d *Deployer) buildInstancesUpdatePatches(
 	ctx context.Context,
 	record *Record,
 	gameDeploy *tkex.GameDeployment,
+	imagePatch map[string]any,
 	clusterID, namespace, imageTag, updateStrategy string,
 	podNames []string,
 	workloadPods []unstructured.Unstructured,
-) (patches []map[string]any, wantPartition int64, imagePatch map[string]any, strategy string, err error) {
+) (patches []map[string]any, wantPartition int64, strategy string, err error) {
 	patchBuilder := NewGameDeploymentJSONPatchBuilder(gameDeploy)
-	imagePatch = patchBuilder.BuildMainContainerImagePatch(imageTag)
 	patches = []map[string]any{imagePatch}
 	strategy = updateStrategy
 
@@ -461,7 +501,7 @@ func (d *Deployer) buildInstancesUpdatePatches(
 		if err = d.podManager.SetPodDeletionCost(
 			ctx, clusterID, namespace, shouldGrayscalePodNames, record.DeletionCost,
 		); err != nil {
-			return nil, 0, nil, "", errors.Wrap(err, "set pod deletion cost")
+			return nil, 0, "", errors.Wrap(err, "set pod deletion cost")
 		}
 		// 分区 = 旧版本 Pod 数 - 本次待灰度 Pod 数（灰度进行中时旧版本数需扣除已更新的 Pod）
 		var partition int
@@ -473,7 +513,7 @@ func (d *Deployer) buildInstancesUpdatePatches(
 		partition = max(0, partition)
 		wantPartition = int64(partition)
 		patches = append(patches, patchBuilder.BuildInplaceUpdatePatch(partition)...)
-		return patches, wantPartition, imagePatch, strategy, nil
+		return patches, wantPartition, strategy, nil
 	}
 	if strategy == string(tkex.InPlaceGameDeploymentUpdateStrategyType) {
 		patches = append(patches, patchBuilder.BuildInplaceUpdatePatch(0)...)
@@ -481,7 +521,7 @@ func (d *Deployer) buildInstancesUpdatePatches(
 		strategy = string(tkex.RollingGameDeploymentUpdateStrategyType)
 		patches = append(patches, patchBuilder.BuildRollingUpdatePatch()...)
 	}
-	return patches, 0, imagePatch, strategy, nil
+	return patches, 0, strategy, nil
 }
 
 // finishInstancesUpdate 灰度更新回写 DeletionCost；全量更新创建部署记录并异步复制资源快照
@@ -689,19 +729,73 @@ func injectDeployIDAnno(meta *metav1.ObjectMeta, deployID string) {
 	meta.Annotations[AnnotationKeyDeployID] = deployID
 }
 
-// setupAppModel 设置工作负载名称 & 镜像
+// DeployImage 同一次部署的晋级检查、主容器镜像和拉取凭证共用一份来源配置
+type DeployImage struct {
+	config      *build.AppBuildConfig
+	repo        string
+	tag         string
+	RepoKey     string
+	keepCurrent bool
+}
+
+// ResolveImage 按应用构建配置解析目标镜像，自动部署还需核对构建记录中的产物
+func (d *Deployer) ResolveImage(
+	ctx context.Context, tag string, keepCurrent bool, buildInfo *BuildAutoDeployInfo,
+) (DeployImage, error) {
+	cfg, err := build.GetAppBuildConfig(ctx, d.db, d.app.ID)
+	if err != nil {
+		return DeployImage{}, errors.Wrapf(err, "get build config for app %s", d.app.ID)
+	}
+	info, err := build.ResolveImageRepoInfo(ctx, d.db, cfg, d.app.WorkspaceID, d.app.Name)
+	if err != nil {
+		return DeployImage{}, errors.Wrapf(err, "resolve image repository for app %s", d.app.ID)
+	}
+	image := DeployImage{
+		config: cfg, repo: info.RepoName, tag: tag, keepCurrent: keepCurrent,
+		RepoKey: snapshot.GenerateRepoKey(info.RepoName, info.Username, info.Password),
+	}
+
+	// 构建期间允许编辑来源，但自动部署只能使用该构建记录对应的产物
+	if buildInfo != nil && buildInfo.Artifact != image.buildReference() {
+		return DeployImage{}, errors.Errorf(
+			"image repository changed during build for app %s; automatic deployment stopped", d.app.ID,
+		)
+	}
+
+	return image, nil
+}
+
+func (i DeployImage) buildReference() string {
+	return i.repo + ":" + i.tag
+}
+
+// matchesWorkload 仅配置更新必须比对目标环境的完整镜像，不能只比较同名 Tag
+func (i DeployImage) matchesWorkload(live *k8sworkload.View) bool {
+	for _, container := range live.Containers {
+		if container.Name == defaults.WorkloadMainContainerName {
+			return container.Image == i.buildReference()
+		}
+	}
+	return false
+}
+
+func (i DeployImage) canUpdateInstances(record *Record) bool {
+	if record.ImageRepoKey != "" {
+		return record.ImageRepoKey == i.RepoKey
+	}
+	// 旧记录没有凭证指纹，应用级私有仓库需先完整部署一次；其他来源仍由 Patch 校验实际仓库
+	return i.config.Image == nil || i.config.Image.Username == ""
+}
+
+// setupAppModel 工作负载名称沿用应用名，镜像路径则由构建来源决定
 func (d *Deployer) setupAppModel(
+	image DeployImage,
 	appModel *appmodel.AppModel,
 	env *bkmsenv.Environment,
-	imageRegistry *registry.ImageRegistry,
-	trafficLaneName, imageTag, updateStrategy string,
+	trafficLaneName, updateStrategy string,
 ) {
-	// 统一计算集群中的工作负载名称（含环境资源前缀与流量泳道前缀）
 	appModel.Workload.Name = resname.ForEnv(env).WithTrafficLane(trafficLaneName).Build(d.app.Name)
-
-	// 根据目前用户选中的镜像仓库 + 镜像 tag 生成镜像地址
-	appModel.Workload.Image = fmt.Sprintf("%s/%s:%s", imageRegistry.Registry, d.app.Name, imageTag)
-	// 设置应用实例更新策略
+	appModel.Workload.Image = image.buildReference()
 	appModel.UpdateStrategy.Type = updateStrategy
 }
 
@@ -954,7 +1048,9 @@ func (d *Deployer) getExpiredResources(
 func (d *Deployer) createDeployRecord(
 	ctx context.Context,
 	env *bkmsenv.Environment,
-	trafficLaneName, imageTag, updateStrategy string,
+	trafficLaneName string,
+	image DeployImage,
+	updateStrategy string,
 	replicas int32,
 	extras map[string]string,
 	buildResult *workload.BuildResult,
@@ -981,7 +1077,7 @@ func (d *Deployer) createDeployRecord(
 			BatchPhase:  batchrelease.BatchPhasePending,
 			Replicas:    replicas,
 			OldImageTag: oldImageTag,
-			NewImageTag: imageTag,
+			NewImageTag: image.tag,
 		}
 	}
 	record := Record{
@@ -991,7 +1087,8 @@ func (d *Deployer) createDeployRecord(
 		TrafficLaneName: trafficLaneName,
 		ClusterID:       env.Cluster.ClusterID,
 		Namespace:       env.Cluster.Namespace,
-		ImageTag:        imageTag,
+		ImageTag:        image.tag,
+		ImageRepoKey:    image.RepoKey,
 		UpdateStrategy:  updateStrategy,
 		Replicas:        replicas,
 		DeletionCost:    defaults.PodDeletionCost,
@@ -1050,6 +1147,7 @@ func (d *Deployer) createInstancesUpdateRecord(
 		ClusterID:       base.ClusterID,
 		Namespace:       base.Namespace,
 		ImageTag:        imageTag,
+		ImageRepoKey:    base.ImageRepoKey,
 		UpdateStrategy:  updateStrategy,
 		Replicas:        replicas,
 		DeletionCost:    base.DeletionCost,
@@ -1134,35 +1232,24 @@ func (d *Deployer) UpdateInstancePolaris(
 // 会先保存环境的副本数：构建时从环境的部署规格读取副本数
 func (d *Deployer) buildWorkload(
 	ctx context.Context,
+	image DeployImage,
 	appModel *appmodel.AppModel,
 	env *bkmsenv.Environment,
-	imageRegistry *registry.ImageRegistry,
-	trafficLaneName, imageTag, updateStrategy string,
+	trafficLaneName, updateStrategy string,
 	replicas int32,
 ) (*workload.BuildResult, error) {
+	d.setupAppModel(image, appModel, env, trafficLaneName, updateStrategy)
 	if err := appspec.SetReplicas(ctx, d.db, d.app.ID, env.Name, replicas); err != nil {
 		return nil, errors.Wrap(err, "setting replicas for the env")
 	}
-	d.setupAppModel(appModel, env, imageRegistry, trafficLaneName, imageTag, updateStrategy)
 	if err := d.validateAppModel(appModel); err != nil {
 		return nil, errors.Wrap(err, "validate app model")
 	}
-	buildResult, err := workload.NewBuilder(d.builderService, d.app, appModel).Build(ctx, env)
+	buildResult, err := workload.NewBuilder(d.builderService, d.app, appModel).BuildWithConfig(ctx, image.config, env)
 	if err != nil {
 		return nil, errors.Wrap(err, "build app model workload")
 	}
 	return buildResult, nil
-}
-
-// syncImagePullSecret 确保待部署环境中已经存在应用镜像仓库对应的 ImagePullSecret
-func (d *Deployer) syncImagePullSecret(ctx context.Context, env *bkmsenv.Environment) error {
-	buildCfg, err := build.GetAppBuildConfig(ctx, d.db, d.app.ID)
-	if err != nil {
-		return errors.Wrap(err, "get build config")
-	}
-	return errors.Wrap(
-		secret.NewImagePullSecretSyncer(d.db, env, d.app.ID, buildCfg).Sync(ctx), "sync image pull secret",
-	)
 }
 
 // applyMainWorkload 下发主工作负载。Rollout 的存在与否决定了本次更新是否分批，

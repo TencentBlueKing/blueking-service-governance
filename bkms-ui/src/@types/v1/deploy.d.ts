@@ -567,6 +567,10 @@ export interface CreateAppModelDeployInput {
    */
   imageTag: string;
   /**
+   * 仅更新配置时为 true，目标镜像必须与当前工作负载一致
+   */
+  keepCurrentImage?: boolean;
+  /**
    * 发布策略 ID：指定时按该策略分批更新实例（仅支持非联邦集群），不指定时一次更新全部实例
    */
   releaseStrategyID?: string;

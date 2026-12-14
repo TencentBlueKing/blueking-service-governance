@@ -31,4 +31,6 @@ var Rules = bkerrs.Rules(
 		i18n.Msg("only deployed environments support this update method")),
 	bkerrs.WhenIs(appmodeldeploy.ErrWorkloadNotSupportInplace, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("the current workload type does not support in-place update")),
+	bkerrs.WhenIs(appmodeldeploy.ErrImageRepoChanged, bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("app or workspace registry settings changed; redeploy before updating instances")),
 )

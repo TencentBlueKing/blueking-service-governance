@@ -24,6 +24,7 @@ import (
 
 	tkex "github.com/Tencent/bk-bcs/bcs-scenarios/kourse/pkg/apis/tkex/v1alpha1"
 	"github.com/TencentBlueKing/gopkg/collection/set"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload/defaults"
 )
@@ -70,20 +71,26 @@ func (b *GameDeploymentJSONPatchBuilder) BuildPodsToDeletePatch(podNames []strin
 //   - 原地更新不会重建 pod 实例，也会触发 kubelet 拉取新镜像，但是 pod 实例名称、pod IP 不会发生变化。
 //
 // 使用场景: 业务需要仅更新镜像，但是不希望重建 pod 实例。一般用于有状态服务，或者不方便重启的 pod 实例。
-func (b *GameDeploymentJSONPatchBuilder) BuildMainContainerImagePatch(imageTag string) map[string]any {
+func (b *GameDeploymentJSONPatchBuilder) BuildMainContainerImagePatch(repo, imageTag string) (map[string]any, error) {
 	// 逐个容器检查，按名称找到主容器
 	for idx, c := range b.gameDeploy.Spec.Template.Spec.Containers {
-		if c.Name == defaults.WorkloadMainContainerName {
-			repo, _, _ := strings.Cut(c.Image, ":")
-			return map[string]any{
-				"op":    "replace",
-				"path":  fmt.Sprintf("/spec/template/spec/containers/%d/image", idx),
-				"value": fmt.Sprintf("%s:%s", repo, imageTag),
-			}
+		if c.Name != defaults.WorkloadMainContainerName {
+			continue
 		}
+
+		// 仓库主机可带端口，只有最后一个冒号分隔部署时写入的 Tag
+		if sep := strings.LastIndexByte(c.Image, ':'); sep < 0 || c.Image[:sep] != repo {
+			return nil, ErrImageRepoChanged
+		}
+
+		return map[string]any{
+			"op":    "replace",
+			"path":  fmt.Sprintf("/spec/template/spec/containers/%d/image", idx),
+			"value": repo + ":" + imageTag,
+		}, nil
 	}
 
-	return nil
+	return nil, errors.New("main container not found")
 }
 
 // BuildInplaceUpdatePatch 构建原地更新 Patch

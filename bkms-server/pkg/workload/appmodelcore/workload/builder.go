@@ -109,6 +109,20 @@ func (b *Builder) Build(
 	ctx context.Context,
 	env *envmodel.Environment,
 ) (*BuildResult, error) {
+	cfg, err := build.GetAppBuildConfig(ctx, b.db, b.app.ID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "get build config for app %s", b.app.ID)
+	}
+
+	return b.BuildWithConfig(ctx, cfg, env)
+}
+
+// BuildWithConfig 部署时复用解析镜像地址的配置，避免构建期间切换仓库导致 Pod 引用另一个拉取凭证
+func (b *Builder) BuildWithConfig(
+	ctx context.Context,
+	cfg *build.AppBuildConfig,
+	env *envmodel.Environment,
+) (*BuildResult, error) {
 	appModel, err := b.ComputeAppModel(ctx, env)
 	if err != nil {
 		return nil, errors.Wrap(err, "computing app model")
@@ -133,11 +147,7 @@ func (b *Builder) Build(
 		return nil, err
 	}
 
-	gd, err := b.buildGameDeployment(in, pod)
-	if err != nil {
-		return nil, err
-	}
-
+	gd := b.buildGameDeployment(cfg, in, pod)
 	gd, extraObjs, hostPortAppliedPorts, err := b.applyPostProcessing(in, gd, pod.extraObjs)
 	if err != nil {
 		return nil, err
@@ -262,12 +272,11 @@ func (b *Builder) appendPluginResources(in *buildInputs, pod *podContents) error
 }
 
 // buildGameDeployment 构造 GameDeployment 资源对象（含 strategy、secrets、PodTemplate）。
-func (b *Builder) buildGameDeployment(in *buildInputs, pod *podContents) (tkex.GameDeployment, error) {
-	buildCfg, err := build.GetAppBuildConfig(in.ctx, b.db, b.app.ID)
-	if err != nil {
-		return tkex.GameDeployment{}, errors.Wrap(err, "get build config")
-	}
-
+func (b *Builder) buildGameDeployment(
+	buildCfg *build.AppBuildConfig,
+	in *buildInputs,
+	pod *podContents,
+) tkex.GameDeployment {
 	secretNames := in.appModel.Workload.ImagePullSecrets
 	if name := secret.ResolveImagePullSecretName(
 		in.env.WorkspaceID, b.app.ID, buildCfg,
@@ -322,7 +331,7 @@ func (b *Builder) buildGameDeployment(in *buildInputs, pod *podContents) (tkex.G
 	if in.appModel.Replicas != nil {
 		gd.Spec.Replicas = in.appModel.Replicas
 	}
-	return gd, nil
+	return gd
 }
 
 // buildUpdateStrategy 根据 AppModel 配置构造 GameDeployment 更新策略。

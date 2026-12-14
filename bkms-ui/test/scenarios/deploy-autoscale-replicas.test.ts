@@ -37,6 +37,7 @@ import { installVxeShims } from '../helpers/mock-table';
 /* eslint-disable vue/one-component-per-file */
 
 const mocks = vi.hoisted(() => ({
+  sourceType: 'codeRepository',
   gpa: vi.fn(),
   create: vi.fn(),
   build: vi.fn(),
@@ -112,7 +113,11 @@ vi.mock('~/composables/use-recommend-tag', () => ({
   useRecommendTag: () => ({ getDefaultBranch: () => 'main', fetchRecommendTag: vi.fn() }),
 }));
 vi.mock('~/stores/app-detail', () => ({
-  useAppDetail: () => ({ appID: 'app-a', appType: 'trpc', appDetail: {} }),
+  useAppDetail: () => ({
+    appID: 'app-a',
+    appType: 'trpc',
+    appDetail: { buildConfig: { sourceType: mocks.sourceType } },
+  }),
 }));
 vi.mock('~/stores/space', () => ({ useSpaceStore: () => ({ currentSpace: 'ws-1' }) }));
 vi.mock('~/stores/trpc-deploy', async () => {
@@ -217,6 +222,7 @@ Element.prototype.scrollIntoView = vi.fn();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.sourceType = 'codeRepository';
   mocks.gpa.mockReset().mockResolvedValue({ enabled: false });
   mocks.create.mockResolvedValue({});
   mocks.build.mockResolvedValue({ buildID: 'build-1', status: 'running' });
@@ -226,10 +232,12 @@ beforeEach(() => {
 });
 
 describe.each<Entry>(['快速部署', '实例页部署'])('%s：自动扩缩容副本数', entry => {
-  it('开启时显示只读区间和自动扩缩容标签，镜像部署不提交 replicas', async () => {
+  it('开启时显示只读区间和自动扩缩容标签，镜像仓库来源只能直接部署且不提交 replicas', async () => {
+    mocks.sourceType = 'imageRegistry';
     mocks.gpa.mockResolvedValue(GPA_ENABLED);
     await mountForm(entry);
     expect(await screen.findByText('2 ～ 8')).toBeVisible();
+    expect(screen.getByRole('button', { name: '从源码构建' })).toBeDisabled();
     expect(replicasField().querySelector('input')).toBeNull();
     expect(screen.getByText('自动扩缩容', { exact: true })).toBeVisible();
     expect(
@@ -241,6 +249,7 @@ describe.each<Entry>(['快速部署', '实例页部署'])('%s：自动扩缩容�
     await waitFor(() =>
       expect(mocks.create).toHaveBeenCalledWith({ appID: 'app-a', envName: 'stag', imageTag: 'new-tag' }),
     );
+    expect(mocks.build).not.toHaveBeenCalled();
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('replicas');
   });
 
@@ -388,7 +397,12 @@ describe('实例页部署：自动扩缩容其他更新方式', () => {
     await userEvent.click(screen.getByRole('radio', { name: '仅配置' }));
     await clickSubmit('实例页部署');
     await waitFor(() =>
-      expect(mocks.create).toHaveBeenCalledWith({ appID: 'app-a', envName: 'stag', imageTag: 'old-tag' }),
+      expect(mocks.create).toHaveBeenCalledWith({
+        appID: 'app-a',
+        envName: 'stag',
+        imageTag: 'old-tag',
+        keepCurrentImage: true,
+      }),
     );
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('replicas');
   });

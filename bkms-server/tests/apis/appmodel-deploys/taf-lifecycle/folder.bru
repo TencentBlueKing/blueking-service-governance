@@ -30,20 +30,7 @@ script:pre-request {
     // formatted as `<registry>/<name>`. The registry must host both
     // `<repo>:1.0.0` and `<repo>:2.0.0`, each containing `sleep`, because the
     // workload is started as `sleep 3600` and v2 switches the tag to 2.0.0.
-    const imageRepository = bru.getProcessEnv("BKMS_APITEST_WORKLOAD_IMAGE");
-    if (!imageRepository) {
-      throw new Error("BKMS_APITEST_WORKLOAD_IMAGE is required for taf lifecycle tests");
-    }
-    if (imageRepository.includes(":")) {
-      throw new Error(`BKMS_APITEST_WORKLOAD_IMAGE must be a tag-less <registry>/<name>, got: ${imageRepository}`);
-    }
-    const slashIdx = imageRepository.lastIndexOf("/");
-    if (slashIdx <= 0 || slashIdx === imageRepository.length - 1) {
-      throw new Error(`BKMS_APITEST_WORKLOAD_IMAGE must be in <registry>/<name> form, got: ${imageRepository}`);
-    }
-    const registry = imageRepository.slice(0, slashIdx);
-    const imageName = imageRepository.slice(slashIdx + 1);
-    const appName = imageName;
+    const {registry, imageRepository} = common.getWorkloadImageRepository();
     const imageTag1 = "1.0.0";
     const imageTag2 = "2.0.0";
 
@@ -68,7 +55,6 @@ script:pre-request {
     });
     const app = await common.createTafApp({
       id: appID,
-      name: appName,
       workspaceID: ws.id,
       appModelSpec: {
         tafSpec: {
@@ -82,7 +68,7 @@ script:pre-request {
       },
       buildConfig: {
         sourceType: "imageRegistry",
-        imageBuildConfig: {name: imageName}
+        imageBuildConfig: {name: imageRepository}
       }
     });
     // Keep resource requests low so the real GameDeployment pods can be

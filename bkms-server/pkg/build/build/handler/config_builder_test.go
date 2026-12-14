@@ -227,23 +227,34 @@ var _ = Describe("buildConfigFromInput", func() {
 		))
 	})
 
-	It("reuses stored image credentials when the request omits them", func() {
-		cfg, err := buildConfigFromInput("demo-app", buildserializer.UpdateBuildConfigInput{
+	It("only reuses stored image credentials for the same registry and username", func() {
+		input := buildserializer.UpdateBuildConfigInput{
 			SourceType: string(imagebuild.SourceTypeImageRegistry),
-			Image: &buildserializer.ImageBuildConfigInput{
-				Name: "example/demo",
-			},
-		}, &imagebuild.AppBuildConfig{
+			Image:      &buildserializer.ImageBuildConfigInput{Name: "registry.example.com:5000/demo"},
+		}
+		previous := &imagebuild.AppBuildConfig{
 			Image: &imagebuild.ImageConfig{
+				Name:     "registry.example.com:5000/previous",
 				Username: "kept-user",
 				Password: "kept-pass",
 			},
-		})
+		}
 
+		cfg, err := buildConfigFromInput("demo-app", input, previous)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(cfg.Image).NotTo(BeNil())
 		Expect(cfg.Image.Username).To(Equal("kept-user"))
 		Expect(cfg.Image.Password).To(Equal("kept-pass"))
+
+		user := "other"
+		input.Image.Username = &user
+		_, err = buildConfigFromInput("demo-app", input, previous)
+		Expect(err).To(HaveOccurred())
+
+		input.Image.Username = nil
+		input.Image.Name = "registry.example.com:5001/demo"
+		_, err = buildConfigFromInput("demo-app", input, previous)
+		Expect(err).To(HaveOccurred())
 	})
 
 	It("rejects an unusable custom tag configuration", func() {

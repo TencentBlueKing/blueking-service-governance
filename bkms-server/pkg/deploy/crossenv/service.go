@@ -165,10 +165,11 @@ func (s *Service) redeploy(
 		return "", "", errors.Wrapf(err, "env %s", env.Name)
 	}
 	deployID, err = s.deployer.Deploy(ctx, app, appmodeldeploysvc.DeployParams{
-		EnvName:      env.Name,
-		ImageTag:     usedTag,
-		Replicas:     replicas,
-		DeploySource: appmodeldeploy.DeploySourceCrossEnvDeploy,
+		EnvName:          env.Name,
+		ImageTag:         usedTag,
+		KeepCurrentImage: mode == UpdateModeConfig,
+		Replicas:         replicas,
+		DeploySource:     appmodeldeploy.DeploySourceCrossEnvDeploy,
 	})
 	if err != nil {
 		return "", usedTag, &DeployError{Env: env, Err: err}

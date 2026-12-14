@@ -1,5 +1,3 @@
-import { defineComponent, h } from 'vue';
-
 /*
  * TencentBlueKing is pleased to support the open source community by making
  * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
@@ -17,19 +15,20 @@ import { defineComponent, h } from 'vue';
  * We undertake not to change the open source license (MIT license) applicable
  * to the current version of the project delivered to anyone in the future.
  */
+
 /**
  * 场景级测试：构建管理（路径清单见 docs/vitest/guides/TEST_SCENARIOS_ROUTES.md S18）
  *
- * 覆盖三组用户可感知行为：
- *   镜像仓库来源禁用执行构建 / 代码仓库来源可执行构建 / 点击后弹出执行配置 → V = 3
+ * 覆盖构建入口、执行配置和制品页跳转后的镜像仓库配置
  *
  * 说明：构建历史为列表（vxe），本场景聚焦「构建入口」的判定与弹层；
  * CodeRevisionField 为重型子件，使用与宿主 wiring 对齐的契约 stub；FlexRow 仅保留 left 插槽。
  */
 import userEvent from '@testing-library/user-event';
-import { render, screen, waitFor } from '@testing-library/vue';
+import { fireEvent, render, screen, waitFor } from '@testing-library/vue';
 import { createPinia } from 'pinia';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { defineComponent, h } from 'vue';
 
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
 import { installVxeShims } from '../helpers/mock-table';
@@ -47,6 +46,10 @@ beforeAll(() => {
 
 const harness = vi.hoisted(() => ({
   sourceType: 'imageRegistry' as string,
+  pendingBuilderSource: null as null | string,
+  consumePendingBuilderSource: vi.fn(),
+  fetchAppDetail: vi.fn(),
+  updateBuildConfig: vi.fn().mockResolvedValue({}),
 }));
 
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
@@ -59,7 +62,10 @@ vi.mock('vue-router', async () => {
 vi.mock('~/api/modules/v1', async () => {
   const { createAnyServiceMock } = await import('../helpers/mock-service');
   return {
-    BuildsService: createAnyServiceMock('BuildsService'),
+    BuildsService: {
+      listBuildRecords: vi.fn().mockResolvedValue({ results: [] }),
+      updateBuildConfig: harness.updateBuildConfig,
+    },
     BkintegrationsBkciService: createAnyServiceMock('BkintegrationsBkciService'),
   };
 });
@@ -71,6 +77,11 @@ vi.mock('~/api/modules/bkmsserver', async () => {
 vi.mock('~/stores/app-detail', () => ({
   useAppDetail: () => ({
     appID: 'app-a',
+    appType: 'trpc',
+    loading: false,
+    pendingBuilderSource: harness.pendingBuilderSource,
+    consumePendingBuilderSource: harness.consumePendingBuilderSource,
+    fetchAppDetail: harness.fetchAppDetail,
     appDetail: { buildConfig: { sourceType: harness.sourceType } },
     updateAppName: vi.fn(),
     updateAppID: vi.fn(),
@@ -79,6 +90,7 @@ vi.mock('~/stores/app-detail', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   harness.sourceType = 'imageRegistry';
+  harness.pendingBuilderSource = null;
 });
 
 async function renderPage() {
@@ -114,24 +126,70 @@ async function renderPage() {
 }
 
 describe('构建管理：构建入口按镜像来源分发', () => {
+  it.each(['保留', '清除'])('基本信息回显镜像仓库，%s凭证后刷新详情', async action => {
+    const { default: trpcInfo } = await import('~/pages/application/detail/base-info/trpc/trpc-info.vue');
+    const image = { name: 'registry.example.com/team/app', username: 'reader' };
+    harness.fetchAppDetail.mockResolvedValue({ buildConfig: { sourceType: 'imageRegistry', imageBuildConfig: image } });
+    const infoOptions = {
+      global: {
+        plugins: [createPinia()],
+        mocks: i18nGlobalMocks,
+        stubs: {
+          BkmsContent: {
+            props: ['title'],
+            template: '<div><button @click="$emit(\'edit\')">{{ title }}</button><slot /></div>',
+          },
+          FieldItem: { props: ['value'], template: '<span>{{ value }}</span>' },
+          DeleteAppDialog: true,
+        },
+      },
+    };
+    render(trpcInfo as never, infoOptions as never);
+    expect(await screen.findByText(image.name)).toBeVisible();
+    expect(screen.getByText(image.username)).toBeVisible();
+    expect(screen.getByText('镜像仓库')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: '构建配置' }));
+    const username = await screen.findByDisplayValue(image.username);
+    if (action === '清除') await fireEvent.update(username, '');
+
+    await userEvent.click(await screen.findByRole('button', { name: '保存' }));
+    await waitFor(() => expect(harness.fetchAppDetail).toHaveBeenCalledTimes(2));
+    const expected = action === '保留' ? image : { name: image.name, username: '', password: '' };
+    expect(harness.updateBuildConfig.mock.calls[0]).toStrictEqual([
+      { appID: 'app-a', sourceType: 'imageRegistry', image: expected, tagConfig: null },
+      { validateCode: false },
+    ]);
+  });
+
+  it('制品页「去配置」预选镜像仓库，提交时不携带原流水线配置', async () => {
+    harness.sourceType = 'pipeline';
+    harness.pendingBuilderSource = 'imageRegistry';
+    await renderPage();
+    const name = 'registry.example.com/team/app';
+    await fireEvent.update(await screen.findByPlaceholderText(/请输入镜像仓库/), name);
+    expect(harness.consumePendingBuilderSource).toHaveBeenCalledOnce();
+    await userEvent.click(await screen.findByRole('button', { name: '保存' }));
+    await waitFor(() =>
+      expect(harness.updateBuildConfig).toHaveBeenCalledWith(
+        { appID: 'app-a', sourceType: 'imageRegistry', image: { name, username: '' }, tagConfig: null },
+        { validateCode: false },
+      ),
+    );
+    expect(harness.fetchAppDetail).toHaveBeenCalledOnce();
+  });
+
   it('当应用镜像来源为镜像仓库时，执行构建应被禁用', async () => {
     await renderPage();
     await waitFor(() => expect(screen.getByRole('button', { name: '执行构建' })).toBeInTheDocument());
     expect(screen.getByRole('button', { name: '执行构建' })).toBeDisabled();
   });
 
-  it('当应用镜像来源为代码仓库时，执行构建应可用', async () => {
+  it('代码仓库来源可执行构建，点击后弹出执行配置', async () => {
     harness.sourceType = 'codeRepository';
     await renderPage();
-    await waitFor(() => expect(screen.getByRole('button', { name: '执行构建' })).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: '执行构建' })).toBeEnabled();
-  });
-
-  it('当用户点击执行构建时，应弹出执行配置', async () => {
-    harness.sourceType = 'codeRepository';
-    await renderPage();
-    await waitFor(() => expect(screen.getByRole('button', { name: '执行构建' })).toBeInTheDocument());
-    await userEvent.click(screen.getByRole('button', { name: '执行构建' }));
+    const button = await screen.findByRole('button', { name: '执行构建' });
+    expect(button).toBeEnabled();
+    await userEvent.click(button);
     // Popover 内容在点击后异步渲染，全量并行下可能超过 waitFor 默认 1s
     await waitFor(() => expect(screen.getByText('执行配置')).toBeInTheDocument(), { timeout: 5000 });
   });

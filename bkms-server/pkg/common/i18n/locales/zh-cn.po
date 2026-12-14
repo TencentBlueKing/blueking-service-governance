@@ -1168,8 +1168,8 @@ msgid "invalid image registry address, expected host/namespace without a protoco
 msgstr "镜像仓库地址不合法，应为不带协议前缀的 host/namespace"
 
 #: pkg/build/build/handler/config_builder.go
-msgid "invalid image registry credentials"
-msgstr "镜像仓库凭证不合法"
+msgid "invalid image repository or credentials"
+msgstr "镜像仓库地址或凭证不合法"
 
 #: pkg/build/build/handler/build.go
 msgid "invalid platform build image configuration"
@@ -2082,3 +2082,11 @@ msgstr "该基础镜像正在被应用构建配置使用，无法删除。请先
 #: pkg/deploy/appmodel/apierrs/apierrs.go
 msgid "the current workload type does not support in-place update"
 msgstr "当前工作负载类型不支持原地更新"
+
+#: pkg/deploy/handler/appmodel_deploy_steps.go
+msgid "the current image has changed; select an image to deploy with the configuration"
+msgstr "当前镜像与部署目标不一致，请选择「镜像+配置」并重新指定镜像"
+
+#: pkg/deploy/appmodel/apierrs/apierrs.go
+msgid "app or workspace registry settings changed; redeploy before updating instances"
+msgstr "应用或工作空间的镜像仓库配置（含凭证）已变更，请先重新部署应用，再更新实例"

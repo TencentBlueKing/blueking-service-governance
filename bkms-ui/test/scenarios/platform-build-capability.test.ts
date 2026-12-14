@@ -23,11 +23,13 @@ import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CardRadio from '~/components/card-radio.vue';
 import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
+import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
 import EditBuilderConfig from '~/pages/application/detail/base-info/trpc/edit-builder-config.vue';
+import { useSourceProvidersStore } from '~/stores/source-providers';
 
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
 
-import type { PublicView } from '~/@types/v1/app';
+import type { PublicView, TagConfigOutputObj } from '~/@types/v1/app';
 
 const mocks = vi.hoisted(() => ({
   clearValidate: vi.fn(),
@@ -35,7 +37,7 @@ const mocks = vi.hoisted(() => ({
   getWorkspace: vi.fn(),
   listSourceProviders: vi.fn(),
 }));
-let state: { runtime: null | PublicView };
+let state: { appID: string; runtime: null | PublicView };
 
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
 vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => state }));
@@ -46,20 +48,24 @@ vi.mock('~/api/modules/v1/code-repositories', () => ({
   CodeRepositoriesService: { listSourceProviders: mocks.listSourceProviders },
 }));
 vi.mock('~/composables/use-leave-confirm', () => ({
-  default: () => ({ confirmBox: vi.fn(), forceCleanDirtyTag: (callback?: () => void) => callback?.() }),
+  default: () => ({
+    confirmBox: vi.fn(),
+    forceCleanDirtyTag: (callback?: () => void) => callback?.(),
+    withPausedWatch: (callback: () => void) => callback(),
+  }),
 }));
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.resetAllMocks();
-  state = reactive({ runtime: null as null | PublicView });
+  state = reactive({ appID: 'app-a', runtime: null as null | PublicView });
   mocks.validate.mockResolvedValue(true);
   mocks.getWorkspace.mockResolvedValue({});
   mocks.listSourceProviders.mockResolvedValue([{ name: 'TGit', spec: 'bkci_git' }]);
 });
 
-async function openEditor() {
-  const builderData = platformConfig();
+async function openEditor(tagConfig?: TagConfigOutputObj) {
+  const builderData = reactive({ ...platformConfig(), tagConfig });
   const wrapper = shallowMount(EditBuilderConfig, {
     props: { type: 'codeRepository', builderData, isShow: false },
     global: {
@@ -106,6 +112,42 @@ function platformConfig() {
     },
   };
 }
+
+describe('构建配置的镜像仓库来源', () => {
+  it('切换来源时只提交当前配置，代码源不可用时恢复镜像地址和账号但不恢复密码', async () => {
+    state.runtime = { mods: { platformBuild: { supported: true } } };
+    const tagConfig = { type: 'semver' };
+    const { wrapper, builderData } = await openEditor(tagConfig);
+    const click = async (label: string) => {
+      const button = wrapper.findAll('button').find(item => item.text() === label)!;
+      await button.trigger('click');
+      await flushPromises();
+    };
+    const save = async () => {
+      await click('保存');
+      return wrapper.emitted('confirm')?.at(-1)?.[0];
+    };
+
+    const image = { name: 'registry.example.com/team/app', username: 'reader', password: 'new' };
+    await click('镜像仓库');
+    wrapper.getComponent(ImageRegistryFields).vm.$emit('update:modelValue', image);
+    expect(await save()).toEqual({ appID: 'app-a', sourceType: 'imageRegistry', image, tagConfig: null });
+
+    await click('流水线');
+    wrapper.props('builderData').pipelineBuildConfig!.pipelineID = 'pipeline-a';
+    const pipeline = { pipelineID: 'pipeline-a', params: {} };
+    expect(await save()).toEqual({ appID: 'app-a', sourceType: 'pipeline', pipeline, codeRepo: null, tagConfig: null });
+
+    await click('源码仓库');
+    const codeRepo = builderData.repoBuildConfig;
+    expect(await save()).toEqual({ appID: 'app-a', sourceType: 'codeRepository', codeRepo, pipeline: null, tagConfig });
+
+    useSourceProvidersStore().loaded = true;
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('源码仓库');
+    expect(wrapper.getComponent(ImageRegistryFields).props('modelValue')).toEqual({ ...image, password: '' });
+  });
+});
 
 describe('构建配置的平台通用构建能力', () => {
   it('不支持时保留禁用选项，打开侧栏不改写已有平台构建配置', async () => {

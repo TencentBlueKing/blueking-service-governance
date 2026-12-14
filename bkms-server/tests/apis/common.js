@@ -950,8 +950,20 @@ async function createBKMSApp(options = {}) {
   }
 }
 
+// 空间配置只需要仓库前缀，应用使用完整路径。端口可以包含冒号，镜像名不能包含 Tag 或摘要
+function getWorkloadImageRepository() {
+  const imageRepository = bru.getProcessEnv('BKMS_APITEST_WORKLOAD_IMAGE') || '';
+  const slash = imageRepository.lastIndexOf('/');
+  const name = imageRepository.slice(slash + 1);
+  if (slash <= 0 || !name || /[:@]/.test(name)) {
+    throw new Error(`BKMS_APITEST_WORKLOAD_IMAGE must be a tag-less <registry>/<name>, got: ${imageRepository}`);
+  }
+  return {registry: imageRepository.slice(0, slash), imageRepository};
+}
+
 module.exports = {
   authHeaders,
+  getWorkloadImageRepository,
   sleep,
   createAppConfigFile,
   updateAppConfigFileContent,

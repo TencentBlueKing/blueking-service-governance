@@ -46,6 +46,8 @@ type PreDeployCheckParams struct {
 	AppID   string
 	// 镜像晋级检查所需参数
 	ImageTag string
+	// AppModel 复用本次部署已解析的仓库，避免晋级检查和镜像下发读到不同配置
+	ImageRepoKey string
 }
 
 // PreDeployChecker 部署前检查器
@@ -123,14 +125,18 @@ func (c *PreDeployChecker) checkIfImagePromoted(ctx context.Context, params *Pre
 		return nil
 	}
 
-	// 获取应用对应的 repoKey
-	repoInfo, err := c.snapshotSvc.ResolveRepoKeyForApp(ctx, params.AppID)
-	if err != nil {
-		return errors.Wrapf(err, "resolve repo key for app %s", params.AppID)
+	// 未预先解析镜像的入口仍按应用配置查找仓库
+	repoKey := params.ImageRepoKey
+	if repoKey == "" {
+		repoInfo, resolveErr := c.snapshotSvc.ResolveRepoKeyForApp(ctx, params.AppID)
+		if resolveErr != nil {
+			return errors.Wrapf(resolveErr, "resolve repo key for app %s", params.AppID)
+		}
+		repoKey = repoInfo.RepoKey
 	}
 
 	// 查询指定 tag 是否已晋级
-	exists, err := c.promotions.Exists(ctx, promotion.ByTag(params.AppID, repoInfo.RepoKey, params.ImageTag))
+	exists, err := c.promotions.Exists(ctx, promotion.ByTag(params.AppID, repoKey, params.ImageTag))
 	if err != nil {
 		return errors.Wrapf(err, "check promotion exists for app %s tag %s", params.AppID, params.ImageTag)
 	}

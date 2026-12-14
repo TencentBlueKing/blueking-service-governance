@@ -227,8 +227,9 @@ func (m *podManager) isPodShouldGrayscale(po map[string]any, grayscaleImageTag s
 		if !ok || mapx.GetStr(c, "name") != defaults.WorkloadMainContainerName {
 			return false
 		}
-		_, tag, _ := strings.Cut(mapx.GetStr(c, "image"), ":")
-		return tag != grayscaleImageTag
+
+		// 只比较末尾的 Tag，仓库地址中的端口不参与灰度判断
+		return !strings.HasSuffix(mapx.GetStr(c, "image"), ":"+grayscaleImageTag)
 	})
 }
 

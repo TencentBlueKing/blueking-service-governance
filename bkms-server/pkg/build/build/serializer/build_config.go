@@ -23,6 +23,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/distribution/reference"
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
@@ -522,6 +523,32 @@ type ImageBuildConfigInput struct {
 	Username *string `json:"username,omitempty" binding:"omitempty,max=64"`
 	// 镜像仓库密码
 	Password *string `json:"password,omitempty" binding:"omitempty,max=64"`
+}
+
+// ToModel 创建和编辑都只接受仓库名，部署时再拼接用户选定的 Tag
+func (in *ImageBuildConfigInput) ToModel(previous *imagebuild.ImageConfig) (*imagebuild.ImageConfig, error) {
+	named, err := reference.ParseNormalizedNamed(in.Name)
+	if err != nil {
+		return nil, errors.Wrap(err, "parse image repository name")
+	}
+	if !reference.IsNameOnly(named) {
+		return nil, errors.New("image repository must not include a tag or digest")
+	}
+
+	// 仅同一仓库主机和账号可省略密码；切换主机或账号时需重新填写，或显式清空两项
+	if previous != nil && previous.Username != "" && in.Password == nil {
+		old, parseErr := reference.ParseNormalizedNamed(previous.Name)
+		if parseErr != nil || reference.Domain(old) != reference.Domain(named) ||
+			(in.Username != nil && *in.Username != previous.Username) {
+			return nil, errors.New("image registry host or username changed; re-enter credentials")
+		}
+	}
+
+	image := &imagebuild.ImageConfig{Name: in.Name}
+	if err = image.SetUserPass(previous, in.Username, in.Password); err != nil {
+		return nil, errors.Wrap(err, "validate image registry credentials")
+	}
+	return image, nil
 }
 
 // PipelineBuildConfigInput is the JSON representation of pipeline build config.

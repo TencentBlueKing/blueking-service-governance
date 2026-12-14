@@ -30,7 +30,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy"
 	deployappmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy"
@@ -42,16 +41,16 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
 
 // DeployParams appmodel 部署动作所需参数
 type DeployParams struct {
-	EnvName         string
-	TrafficLaneName string
-	ImageTag        string
-	UpdateStrategy  string
+	EnvName          string
+	TrafficLaneName  string
+	ImageTag         string
+	KeepCurrentImage bool
+	UpdateStrategy   string
 	// Replicas 副本数，为 nil 时保持当前副本数
 	Replicas            *int32
 	BuildAutoDeployInfo *deployappmodel.BuildAutoDeployInfo
@@ -133,36 +132,30 @@ func (s *Service) Deploy(ctx context.Context, app *bkmsapp.Application, params D
 		return "", errors.Wrap(err, "get env")
 	}
 
+	updateStrategy := params.UpdateStrategy
+	if updateStrategy == "" {
+		updateStrategy = string(tkex.RollingGameDeploymentUpdateStrategyType)
+	}
+	deployer := s.newDeployer(app)
+	image, err := deployer.ResolveImage(ctx, params.ImageTag, params.KeepCurrentImage, params.BuildAutoDeployInfo)
+	if err != nil {
+		return "", errors.Wrapf(err, "prepare deployment image for app %s", app.ID)
+	}
+
 	if err = s.runPreDeployChecks(ctx, app, env, params); err != nil {
-		return "", err
+		return "", errors.Wrapf(err, "run pre-deploy checks for app %s", app.ID)
 	}
 
 	appModel, err := store.Of(s.db, appmodel.AppModelMeta).Get(ctx, appmodel.ByApp(app.ID))
 	if err != nil {
 		return "", errors.Wrapf(err, "get app %s model", app.ID)
 	}
-	ws, err := store.Of(s.db, workspace.Meta).Get(ctx, workspace.ByWorkspaceID(app.WorkspaceID))
-	if err != nil {
-		return "", errors.Wrap(err, "get workspace")
-	}
-	imageRegistry, err := store.Of(s.db, registry.ImageRegistryMeta).Get(
-		ctx, registry.ByWorkspaceAndType(ws.ID, ws.ImageRegistryType),
-	)
-	if err != nil {
-		return "", errors.Wrap(err, "get image registry")
-	}
-
-	updateStrategy := params.UpdateStrategy
-	if updateStrategy == "" {
-		updateStrategy = string(tkex.RollingGameDeploymentUpdateStrategyType)
-	}
-	deployID, err := s.newDeployer(app).Deploy(
+	deployID, err := deployer.Deploy(
 		ctx,
+		image,
 		appModel,
 		env,
-		imageRegistry,
 		params.TrafficLaneName,
-		params.ImageTag,
 		updateStrategy,
 		params.Replicas,
 		deployappmodel.NewDeployExtras(params.DeploySource, params.BuildAutoDeployInfo),

@@ -379,6 +379,21 @@
                 </template>
               </FieldItem>
             </template>
+            <template v-else-if="builderType === 'imageRegistry'">
+              <FieldItem
+                :container-height="20"
+                :field-value="$t('镜像仓库')"
+                :value="getBuildConfigFieldValue('imageBuildConfig.name')"
+                value-color="var(--bkms-neutral-1)"
+                value-max-width="100%"
+              />
+              <FieldItem
+                :container-height="20"
+                :field-value="$t('仓库账号')"
+                :value="getBuildConfigFieldValue('imageBuildConfig.username')"
+                value-color="var(--bkms-neutral-1)"
+              />
+            </template>
             <template v-else-if="builderType === 'pipeline'">
               <FieldItem
                 :container-height="20"
@@ -428,7 +443,7 @@
         :language="appData?.language"
         :saving="updating"
         :type="builderType"
-        @confirm="handleUpdateApp('buildConfig', builderData)"
+        @confirm="handleUpdateBuildConfig"
       />
     </Skeleton>
   </div>
@@ -438,9 +453,9 @@
 
   import { Button, Message, OverflowTitle, Tag } from 'bkui-vue';
   import { ExclamationCircleShape } from 'bkui-vue/lib/icon';
-  import { cloneDeep, get, isEmpty, set } from 'lodash-es';
+  import { get, isEmpty } from 'lodash-es';
   import { useI18n } from 'vue-i18n';
-  import { AppDetailOutputObj, BuildConfigOutputObj } from '~/@types/v1/app';
+  import { AppDetailOutputObj } from '~/@types/v1/app';
   import { UpdateBuildConfigRequest } from '~/@types/v1/builds';
   import { BuildsService } from '~/api/modules/v1';
   import Layout from '~/components/skeleton/skeleton-layout';
@@ -449,21 +464,14 @@
   import { isPlatformBuilderImageRequired } from '~/composables/use-app-runtime';
   import { resolveGitRepositoryProvider, useSavedGitRepository } from '~/composables/use-git-repository-credentials';
   import { formatArtifactDirDisplay } from '~/composables/use-platform-build';
-  import { getTagConfigDisplayText, normalizeTagConfig } from '~/composables/use-tag-config';
+  import { getTagConfigDisplayText } from '~/composables/use-tag-config';
   import DeleteAppDialog from '~/pages/application/components/delete-app-dialog.vue';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
   import { useAppDetail } from '~/stores/app-detail';
   import { useSourceProvidersStore } from '~/stores/source-providers';
 
+  import { createBuilderData, getBuilderType } from './build-config';
   import EditBuilderConfig from './edit-builder-config.vue';
-
-  type BuilderData = {
-    imageBuildConfig?: BuildConfigOutputObj['imageBuildConfig'];
-    pipelineBuildConfig: BuildConfigOutputObj['pipelineBuildConfig'] | null;
-    repoBuildConfig: BuildConfigOutputObj['repoBuildConfig'] | null;
-    sourceType?: string;
-    tagConfig?: BuildConfigOutputObj['tagConfig'] | null;
-  };
 
   const { t } = useI18n();
   const appDetailStore = useAppDetail();
@@ -552,19 +560,6 @@
    * 保存组件
    */
   const updating = ref(false);
-  // 构建 trpc UpdateBuildConfig 请求数据
-  function formatUpdateBuildConfig(data: AppDetailOutputObj): UpdateBuildConfigRequest {
-    const { buildConfig: buildConfigData } = data;
-    return {
-      appID: appDetailStore.appID,
-      sourceType: buildConfigData?.sourceType,
-      tagConfig: normalizeTagConfig(buildConfigData?.tagConfig),
-      // 源码仓库类型
-      codeRepo: buildConfigData?.repoBuildConfig,
-      // 流水线类型
-      pipeline: buildConfigData?.pipelineBuildConfig,
-    } as UpdateBuildConfigRequest;
-  }
 
   // 获取构建配置对应字段展示值
   function getBuildConfigFieldValue(key: string): string {
@@ -573,14 +568,11 @@
   }
 
   // 更新构建配置信息
-  async function handleUpdateApp(key: string, value: BuilderData) {
-    if (!key || !appData.value || updating.value) return false;
+  async function handleUpdateBuildConfig(params: UpdateBuildConfigRequest) {
+    if (!appData.value || updating.value) return false;
 
     updating.value = true;
-    const data = cloneDeep<AppDetailOutputObj>(appData.value);
-    set(data, key, value); // 更新数据
-    const parmas = formatUpdateBuildConfig(data);
-    const result = await BuildsService.updateBuildConfig(parmas, { validateCode: false })
+    const result = await BuildsService.updateBuildConfig(params, { validateCode: false })
       .then(() => true)
       .catch(() => false);
     updating.value = false;
@@ -598,46 +590,20 @@
 
   // 编辑应用构建配置
   const showBuilderDialog = ref(false);
-  const builderData = ref<BuilderData>({
-    pipelineBuildConfig: null,
-    repoBuildConfig: null,
-  } as BuilderData);
-  const builderType = ref<'codeRepository' | 'pipeline'>('codeRepository'); // 构建类型，默认源码仓库
+  const builderData = ref(createBuilderData());
+  const builderType = computed(() => getBuilderType(appData.value?.buildConfig));
 
   const curBuilderType = computed(() => {
     const builderTypeTextMap = {
       codeRepository: t('源码仓库'),
+      imageRegistry: t('镜像仓库'),
       pipeline: t('流水线'),
     };
     return builderTypeTextMap[builderType.value];
   });
 
-  // function handleChangeBuilderType(type: typeof builderType.value) {
-  //   if (type === 'pipeline' && builderData.value) {
-  //     builderData.value.pipeline = {
-  //       name: '',
-  //       pID: '',
-  //       params: {},
-  //     };
-  //     (builderData.value as Partial<Builder>).source = undefined; // 清除源码仓库配置
-  //   } else if (type === 'source' && builderData.value) {
-  //     builderData.value.source = {
-  //       name: '',
-  //       git: '',
-  //       branch: '',
-  //       credential: '',
-  //       system: 'linux',
-  //       dockerfile: {
-  //         content: '',
-  //         path: '',
-  //       },
-  //     };
-  //     (builderData.value as Partial<Builder>).pipeline = undefined; // 清除流水线配置
-  //   }
-  //   builderType.value = type;
-  // }
   function handleBeforeEditBuilder() {
-    builderData.value = cloneDeep(appData.value?.buildConfig || {}) as unknown as BuilderData;
+    builderData.value = createBuilderData(appData.value?.buildConfig);
     showBuilderDialog.value = true;
   }
 
@@ -650,7 +616,6 @@
     try {
       const detail = await appDetailStore.fetchAppDetail();
       appData.value = detail || ({} as AppDetailOutputObj);
-      builderType.value = (appData.value?.buildConfig?.sourceType as typeof builderType.value) || 'codeRepository';
     } finally {
       isLoading.value = false;
     }
@@ -661,7 +626,6 @@
     () => appDetailStore.appDetail,
     newDetail => {
       appData.value = newDetail || ({} as AppDetailOutputObj);
-      builderType.value = (newDetail?.buildConfig?.sourceType as typeof builderType.value) || 'codeRepository';
     },
     { immediate: true },
   );

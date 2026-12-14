@@ -186,6 +186,7 @@ func startDeployAfterBuild(ctx context.Context, record *build.Record, args Args)
 		UpdateStrategy:  string(tkex.RollingGameDeploymentUpdateStrategyType),
 		Replicas:        args.AutoDeploy.Replicas,
 		BuildAutoDeployInfo: &appmodeldeploy.BuildAutoDeployInfo{
+			Artifact:     record.Artifact,
 			Branch:       rev.LegacyBranch(),
 			RevisionType: string(rev.Type),
 			Revision:     rev.Value,
