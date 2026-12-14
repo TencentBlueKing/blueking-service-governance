@@ -51,7 +51,7 @@ var (
 	ErrTagOrderMismatch = errors.New("runtime image tag order does not match current snapshots")
 )
 
-// TagOrder 平台基础镜像的 Tag 展示顺序记录（全局集合，imageID 唯一索引由迁移 000031 维护）
+// TagOrder 平台基础镜像的 Tag 展示顺序记录（全局集合，imageID 唯一索引由迁移 000035 维护）
 type TagOrder struct {
 	ID        string    `bson:"_id,omitempty"`
 	ImageID   string    `bson:"imageID"`

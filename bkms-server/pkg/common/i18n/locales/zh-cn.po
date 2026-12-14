@@ -2030,3 +2030,7 @@ msgstr "该环境处于回滚状态，请重新发布"
 #: pkg/workload/instance/handler/event.go
 msgid "instances %s not found"
 msgstr "实例 %s 不存在"
+
+#: pkg/workload/image/runtime/manager.go
+msgid "runtime image tag order not found"
+msgstr "运行时镜像 Tag 排序不存在"
