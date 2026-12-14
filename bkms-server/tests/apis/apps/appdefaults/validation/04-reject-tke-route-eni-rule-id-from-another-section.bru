@@ -1,0 +1,36 @@
+meta {
+  name: reject-tke-route-eni-rule-id-from-another-section
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{serviceURL}}/workspaces/{{appDefaultsWorkspaceID}}/app-spec/tke-route-eni/{{resourcesRuleID}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "envTypes": ["production"],
+    "spec": {
+      "enabled": true
+    }
+  }
+}
+
+assert {
+  res.status: eq 404
+  res.body: isJson
+}
+
+tests {
+  test("should scope tke-route-eni rule IDs to their section", () => {
+    expect(res.status).to.equal(404);
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

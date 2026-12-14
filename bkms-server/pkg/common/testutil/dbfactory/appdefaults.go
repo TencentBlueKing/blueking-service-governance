@@ -65,3 +65,19 @@ func DevModeRule(
 	gomega.Expect(ruleStore.Create(ctx, rule)).To(gomega.Succeed())
 	return rule
 }
+
+// TkeRouteEniRule 创建并持久化一条 workspace 级 tkeRouteEni 规则
+func TkeRouteEniRule(
+	ctx context.Context, ruleStore *appdefaults.RuleStore, workspaceID string, enabled bool, envTypes ...string,
+) *appdefaults.Rule {
+	rule := &appdefaults.Rule{
+		WorkspaceID: workspaceID,
+		ConfigType:  appspec.AppSpecSectionTkeRouteEni,
+		EnvTypes:    envTypes,
+		Spec: &appspec.AppSpec{
+			TkeRouteEni: &appspec.TkeRouteEniSpec{Enabled: lo.ToPtr(enabled)},
+		},
+	}
+	gomega.Expect(ruleStore.Create(ctx, rule)).To(gomega.Succeed())
+	return rule
+}

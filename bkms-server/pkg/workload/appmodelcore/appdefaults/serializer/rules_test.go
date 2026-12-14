@@ -61,6 +61,28 @@ var _ = Describe("Rule serializers", func() {
 			expected := &appspec.AppSpec{DevMode: &appspec.DevModeSpec{Enabled: pointerTo(false)}}
 			return input.ToModel(), expected
 		})),
+		Entry("tke route eni with enabled value", conversionFactory(func() (
+			appdefaults.RuleDefinition,
+			*appspec.AppSpec,
+		) {
+			input := serializer.TkeRouteEniRuleInput{
+				EnvTypes: []string{"production"},
+				Spec:     &serializer.TkeRouteEniSpecInput{Enabled: pointerTo(true)},
+			}
+			expected := &appspec.AppSpec{TkeRouteEni: &appspec.TkeRouteEniSpec{Enabled: pointerTo(true)}}
+			return input.ToModel(), expected
+		})),
+		Entry("tke route eni with disabled value", conversionFactory(func() (
+			appdefaults.RuleDefinition,
+			*appspec.AppSpec,
+		) {
+			input := serializer.TkeRouteEniRuleInput{
+				EnvTypes: []string{"production"},
+				Spec:     &serializer.TkeRouteEniSpecInput{Enabled: pointerTo(false)},
+			}
+			expected := &appspec.AppSpec{TkeRouteEni: &appspec.TkeRouteEniSpec{Enabled: pointerTo(false)}}
+			return input.ToModel(), expected
+		})),
 	)
 
 	DescribeTable(
@@ -78,7 +100,8 @@ var _ = Describe("Rule serializers", func() {
 						MemoryRequests: pointerTo("2Gi"),
 						MemoryLimits:   pointerTo("4Gi"),
 					},
-					DevMode: &appspec.DevModeSpec{Enabled: pointerTo(false)},
+					DevMode:     &appspec.DevModeSpec{Enabled: pointerTo(false)},
+					TkeRouteEni: &appspec.TkeRouteEniSpec{Enabled: pointerTo(true)},
 				},
 				CreatedAt: time.Date(2026, 7, 23, 8, 0, 0, 0, time.UTC),
 				UpdatedAt: time.Date(2026, 7, 23, 9, 0, 0, 0, time.UTC),
@@ -115,6 +138,13 @@ var _ = Describe("Rule serializers", func() {
 				return new(serializer.DevModeRuleOutputObj).FromModel(rule)
 			}),
 			map[string]any{"enabled": false},
+		),
+		Entry(
+			"tke route eni with enabled value",
+			outputFactory(func(rule appdefaults.Rule) any {
+				return new(serializer.TkeRouteEniRuleOutputObj).FromModel(rule)
+			}),
+			map[string]any{"enabled": true},
 		),
 	)
 })
