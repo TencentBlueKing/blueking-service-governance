@@ -34,8 +34,8 @@
             type="capsule"
             @change="handleTypeChange"
           >
-            <Radio.Button label="builder">{{ t('构建镜像（Builder）') }}</Radio.Button>
-            <Radio.Button label="runner">{{ t('运行镜像（Runner）') }}</Radio.Button>
+            <Radio.Button label="builder">{{ t('构建镜像') }}</Radio.Button>
+            <Radio.Button label="runner">{{ t('运行镜像') }}</Radio.Button>
           </Radio.Group>
           <Button
             data-testid="add-runtime-image-btn"
@@ -197,8 +197,8 @@
             required
           >
             <Radio.Group v-model="formData.type">
-              <Radio label="builder">{{ t('构建镜像（Builder）') }}</Radio>
-              <Radio label="runner">{{ t('运行镜像（Runner）') }}</Radio>
+              <Radio label="builder">{{ t('构建镜像') }}</Radio>
+              <Radio label="runner">{{ t('运行镜像') }}</Radio>
             </Radio.Group>
           </Form.FormItem>
           <Form.FormItem
