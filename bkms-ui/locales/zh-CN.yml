@@ -969,6 +969,9 @@ Request为最小值，Limit为最大值: Request为最小值，Limit为最大值
 网络接入: 网络接入
 VPC 网络（underlay）: VPC 网络（underlay）
 为容器分配 VPC IP，可以腾讯自研云（IDC）直接互通: 为容器分配 VPC IP，可以腾讯自研云（IDC）直接互通
+为容器分配 VPC IP，可与腾讯自研云（IDC）直接互通: 为容器分配 VPC IP，可与腾讯自研云（IDC）直接互通
+默认开启 VPC 网络（underlay）: 默认开启 VPC 网络（underlay）
+开启 VPC 网络（underlay）后，为容器分配 VPC IP，可与腾讯自研云（IDC）直接互通。: 开启 VPC 网络（underlay）后，为容器分配 VPC IP，可与腾讯自研云（IDC）直接互通。
 '开启后部署时自动为工作负载注入 annotation {0}。': '开启后部署时自动为工作负载注入 annotation {0}。'
 确认启用 VPC 网络？: 确认启用 VPC 网络？
 启用后，需要重新部署应用才能生效。: 启用后，需要重新部署应用才能生效。

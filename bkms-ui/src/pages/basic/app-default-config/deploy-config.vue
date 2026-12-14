@@ -23,7 +23,7 @@
       class="flex flex-col gap-[16px] pb-[8px]"
     >
       <div
-        v-for="index in 2"
+        v-for="index in 3"
         :key="index"
         class="overflow-hidden rounded-bkms-card bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
       >
@@ -93,6 +93,11 @@
         @has-data-change="hasDevMode = $event"
         @loading-change="devModeLoading = $event"
       />
+      <NetworkAccessForm
+        ref="networkAccessFormRef"
+        @has-data-change="hasNetworkAccess = $event"
+        @loading-change="networkAccessLoading = $event"
+      />
 
       <!-- 新增配置项：整行可点击打开菜单；全部配齐后禁用并在整行展示 tips -->
       <Popover
@@ -151,10 +156,11 @@
   import Layout from '~/components/skeleton/skeleton-layout';
 
   import DevModeForm from './components/dev-mode-form.vue';
+  import NetworkAccessForm from './components/network-access-form.vue';
   import ResourcesForm from './components/resources-form.vue';
 
   /** 本期可新增的配置项类型 */
-  type ConfigItemKey = 'devMode' | 'resources';
+  type ConfigItemKey = 'devMode' | 'networkAccess' | 'resources';
 
   /** 菜单中展示的配置项 */
   interface ConfigItemOption {
@@ -167,16 +173,19 @@
 
   const resourcesFormRef = ref<InstanceType<typeof ResourcesForm>>();
   const devModeFormRef = ref<InstanceType<typeof DevModeForm>>();
+  const networkAccessFormRef = ref<InstanceType<typeof NetworkAccessForm>>();
   const addConfigPopoverRef = ref<InstanceType<typeof Popover>>();
 
   /** 各配置项是否已有规则数据（有数据才展示对应卡片，菜单中不再出现） */
   const hasResources = ref(false);
   const hasDevMode = ref(false);
+  const hasNetworkAccess = ref(false);
 
   /** 子组件查询状态：内容始终挂载，父层根据状态切换骨架 */
   const resourcesLoading = ref(true);
   const devModeLoading = ref(true);
-  const isLoading = computed(() => resourcesLoading.value || devModeLoading.value);
+  const networkAccessLoading = ref(true);
+  const isLoading = computed(() => resourcesLoading.value || devModeLoading.value || networkAccessLoading.value);
 
   const skeletonTableStyle = {
     gridTemplateColumns: 'repeat(3, minmax(160px, 1fr)) minmax(88px, 0.8fr)',
@@ -189,7 +198,7 @@
     [152, 36, 76, 52],
   ];
 
-  /** 本期仅开放资源规格、开发模式 */
+  /** 本期开放资源规格、开发模式、网络接入 */
   const allConfigItems = computed<ConfigItemOption[]>(() => [
     {
       key: 'resources',
@@ -201,11 +210,17 @@
       label: t('开发模式'),
       description: t('支持通过 bkms-cli 上传二进制的方式热更新服务'),
     },
+    {
+      key: 'networkAccess',
+      label: t('网络接入'),
+      description: t('为容器分配 VPC IP，可与腾讯自研云（IDC）直接互通'),
+    },
   ]);
 
   const hasConfigMap = computed<Record<ConfigItemKey, boolean>>(() => ({
     resources: hasResources.value,
     devMode: hasDevMode.value,
+    networkAccess: hasNetworkAccess.value,
   }));
 
   /** 尚未添加的配置项，已添加的不再出现在菜单中 */
@@ -220,6 +235,10 @@
     await nextTick();
     if (key === 'resources') {
       resourcesFormRef.value?.openCreate();
+      return;
+    }
+    if (key === 'networkAccess') {
+      networkAccessFormRef.value?.openCreate();
       return;
     }
     devModeFormRef.value?.openCreate();
