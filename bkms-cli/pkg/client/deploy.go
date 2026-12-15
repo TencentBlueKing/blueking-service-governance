@@ -89,8 +89,8 @@ type BKMSAppDeployOptions struct {
 	// Replicas 副本数/实例数量，发布实例数量必须大于或等于 1（必填）
 	Replicas uint64 `json:"replicas" yaml:"replicas" validate:"required,gte=1"`
 
-	// ReleaseStrategyID 发布策略 ID，指定时按该策略分批更新实例（仅分批发布使用）
-	ReleaseStrategyID string `json:"releaseStrategyID" yaml:"releaseStrategyID"`
+	// RolloutStrategyID rollout 策略 ID，指定时按该策略分批更新实例（仅 rollout 使用）；请求字段沿用服务端的 releaseStrategyID
+	RolloutStrategyID string `json:"releaseStrategyID" yaml:"releaseStrategyID"`
 
 	// fixme 暂时不支持泳道
 	// TrafficLaneName 部署的泳道名称（空字符串表示不使用泳道）

@@ -1114,8 +1114,8 @@ func (c *SvcBasedClient) CreateBKMSAppDeploy(
 		"replicas":        opts.Replicas,
 		"trafficLaneName": opts.TrafficLaneName,
 	}
-	if opts.ReleaseStrategyID != "" {
-		body["releaseStrategyID"] = opts.ReleaseStrategyID
+	if opts.RolloutStrategyID != "" {
+		body["releaseStrategyID"] = opts.RolloutStrategyID
 	}
 
 	// 部署是非幂等写操作，不使用自动重试，避免请求被重复提交

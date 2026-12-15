@@ -60,7 +60,7 @@ var _ = Describe("bkmsAppUpdateSpec rollout", func() {
 		Expect(spec.Rollout.Strategy).To(Equal("careful-rollout"))
 	})
 
-	It("allows a config-only release with updateMode Config", func() {
+	It("allows a config-only rollout with updateMode Config", func() {
 		spec := newSpec()
 		spec.UpdateMode = configUpdateMode
 		spec.ImageTag = "   "
@@ -121,12 +121,12 @@ var _ = Describe("bkmsAppUpdateSpec rollout", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
 			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
-		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").
-			Return([]client.ReleaseStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
+		cli.EXPECT().ListRolloutStrategies(ctx, "ws-1").
+			Return([]client.RolloutStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
 		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.BKMSAppDeployOptions{
 			ImageTag:          "v2",
 			Replicas:          3,
-			ReleaseStrategyID: "strategy-id",
+			RolloutStrategyID: "strategy-id",
 		}).Return(nil).Once()
 
 		Expect(newSpec().handler(ctx, cli, "app-1", "prod")).To(Succeed())
@@ -140,12 +140,12 @@ var _ = Describe("bkmsAppUpdateSpec rollout", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
 			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
-		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").
-			Return([]client.ReleaseStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
+		cli.EXPECT().ListRolloutStrategies(ctx, "ws-1").
+			Return([]client.RolloutStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
 		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.BKMSAppDeployOptions{
 			ImageTag:          "v1",
 			Replicas:          3,
-			ReleaseStrategyID: "strategy-id",
+			RolloutStrategyID: "strategy-id",
 		}).Return(nil).Once()
 
 		Expect(spec.handler(ctx, cli, "app-1", "prod")).To(Succeed())
@@ -159,19 +159,19 @@ var _ = Describe("bkmsAppUpdateSpec rollout", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
 			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
-		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").
-			Return([]client.ReleaseStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
+		cli.EXPECT().ListRolloutStrategies(ctx, "ws-1").
+			Return([]client.RolloutStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
 		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.BKMSAppDeployOptions{
 			ImageTag:          "v1",
 			Replicas:          3,
-			ReleaseStrategyID: "strategy-id",
+			RolloutStrategyID: "strategy-id",
 		}).Return(nil).Once()
 
 		Expect(spec.Validate()).To(Succeed())
 		Expect(spec.handler(ctx, cli, "app-1", "prod")).To(Succeed())
 	})
 
-	It("requires an image tag when a config-only release has no current image", func() {
+	It("requires an image tag when a config-only rollout has no current image", func() {
 		spec := newSpec()
 		spec.UpdateMode = configUpdateMode
 		spec.ImageTag = ""

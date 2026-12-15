@@ -3046,86 +3046,6 @@ func (_c *MockClient_GetAppSpecEnvEffectiveSection_Call) RunAndReturn(run func(c
 	return _c
 }
 
-// GetBatchReleaseProgress provides a mock function for the type MockClient
-func (_mock *MockClient) GetBatchReleaseProgress(ctx context.Context, appID string, envName string, trafficLaneName string) (*client.BatchReleaseProgress, error) {
-	ret := _mock.Called(ctx, appID, envName, trafficLaneName)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetBatchReleaseProgress")
-	}
-
-	var r0 *client.BatchReleaseProgress
-	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (*client.BatchReleaseProgress, error)); ok {
-		return returnFunc(ctx, appID, envName, trafficLaneName)
-	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) *client.BatchReleaseProgress); ok {
-		r0 = returnFunc(ctx, appID, envName, trafficLaneName)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*client.BatchReleaseProgress)
-		}
-	}
-	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
-		r1 = returnFunc(ctx, appID, envName, trafficLaneName)
-	} else {
-		r1 = ret.Error(1)
-	}
-	return r0, r1
-}
-
-// MockClient_GetBatchReleaseProgress_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetBatchReleaseProgress'
-type MockClient_GetBatchReleaseProgress_Call struct {
-	*mock.Call
-}
-
-// GetBatchReleaseProgress is a helper method to define mock.On call
-//   - ctx context.Context
-//   - appID string
-//   - envName string
-//   - trafficLaneName string
-func (_e *MockClient_Expecter) GetBatchReleaseProgress(ctx any, appID any, envName any, trafficLaneName any) *MockClient_GetBatchReleaseProgress_Call {
-	return &MockClient_GetBatchReleaseProgress_Call{Call: _e.mock.On("GetBatchReleaseProgress", ctx, appID, envName, trafficLaneName)}
-}
-
-func (_c *MockClient_GetBatchReleaseProgress_Call) Run(run func(ctx context.Context, appID string, envName string, trafficLaneName string)) *MockClient_GetBatchReleaseProgress_Call {
-	_c.Call.Run(func(args mock.Arguments) {
-		var arg0 context.Context
-		if args[0] != nil {
-			arg0 = args[0].(context.Context)
-		}
-		var arg1 string
-		if args[1] != nil {
-			arg1 = args[1].(string)
-		}
-		var arg2 string
-		if args[2] != nil {
-			arg2 = args[2].(string)
-		}
-		var arg3 string
-		if args[3] != nil {
-			arg3 = args[3].(string)
-		}
-		run(
-			arg0,
-			arg1,
-			arg2,
-			arg3,
-		)
-	})
-	return _c
-}
-
-func (_c *MockClient_GetBatchReleaseProgress_Call) Return(batchReleaseProgress *client.BatchReleaseProgress, err error) *MockClient_GetBatchReleaseProgress_Call {
-	_c.Call.Return(batchReleaseProgress, err)
-	return _c
-}
-
-func (_c *MockClient_GetBatchReleaseProgress_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, trafficLaneName string) (*client.BatchReleaseProgress, error)) *MockClient_GetBatchReleaseProgress_Call {
-	_c.Call.Return(run)
-	return _c
-}
-
 // GetEnv provides a mock function for the type MockClient
 func (_mock *MockClient) GetEnv(ctx context.Context, envID string) (*client.Env, error) {
 	ret := _mock.Called(ctx, envID)
@@ -3336,24 +3256,104 @@ func (_c *MockClient_GetRainbowTConf_Call) RunAndReturn(run func(ctx context.Con
 	return _c
 }
 
-// GetReleaseStrategy provides a mock function for the type MockClient
-func (_mock *MockClient) GetReleaseStrategy(ctx context.Context, workspaceID string, strategyID string) (*client.ReleaseStrategy, error) {
+// GetRolloutProgress provides a mock function for the type MockClient
+func (_mock *MockClient) GetRolloutProgress(ctx context.Context, appID string, envName string, trafficLaneName string) (*client.RolloutProgress, error) {
+	ret := _mock.Called(ctx, appID, envName, trafficLaneName)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetRolloutProgress")
+	}
+
+	var r0 *client.RolloutProgress
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) (*client.RolloutProgress, error)); ok {
+		return returnFunc(ctx, appID, envName, trafficLaneName)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string, string) *client.RolloutProgress); ok {
+		r0 = returnFunc(ctx, appID, envName, trafficLaneName)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*client.RolloutProgress)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string, string) error); ok {
+		r1 = returnFunc(ctx, appID, envName, trafficLaneName)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClient_GetRolloutProgress_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetRolloutProgress'
+type MockClient_GetRolloutProgress_Call struct {
+	*mock.Call
+}
+
+// GetRolloutProgress is a helper method to define mock.On call
+//   - ctx context.Context
+//   - appID string
+//   - envName string
+//   - trafficLaneName string
+func (_e *MockClient_Expecter) GetRolloutProgress(ctx any, appID any, envName any, trafficLaneName any) *MockClient_GetRolloutProgress_Call {
+	return &MockClient_GetRolloutProgress_Call{Call: _e.mock.On("GetRolloutProgress", ctx, appID, envName, trafficLaneName)}
+}
+
+func (_c *MockClient_GetRolloutProgress_Call) Run(run func(ctx context.Context, appID string, envName string, trafficLaneName string)) *MockClient_GetRolloutProgress_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 string
+		if args[2] != nil {
+			arg2 = args[2].(string)
+		}
+		var arg3 string
+		if args[3] != nil {
+			arg3 = args[3].(string)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+			arg3,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_GetRolloutProgress_Call) Return(rolloutProgress *client.RolloutProgress, err error) *MockClient_GetRolloutProgress_Call {
+	_c.Call.Return(rolloutProgress, err)
+	return _c
+}
+
+func (_c *MockClient_GetRolloutProgress_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, trafficLaneName string) (*client.RolloutProgress, error)) *MockClient_GetRolloutProgress_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// GetRolloutStrategy provides a mock function for the type MockClient
+func (_mock *MockClient) GetRolloutStrategy(ctx context.Context, workspaceID string, strategyID string) (*client.RolloutStrategy, error) {
 	ret := _mock.Called(ctx, workspaceID, strategyID)
 
 	if len(ret) == 0 {
-		panic("no return value specified for GetReleaseStrategy")
+		panic("no return value specified for GetRolloutStrategy")
 	}
 
-	var r0 *client.ReleaseStrategy
+	var r0 *client.RolloutStrategy
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*client.ReleaseStrategy, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) (*client.RolloutStrategy, error)); ok {
 		return returnFunc(ctx, workspaceID, strategyID)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *client.ReleaseStrategy); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, string) *client.RolloutStrategy); ok {
 		r0 = returnFunc(ctx, workspaceID, strategyID)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*client.ReleaseStrategy)
+			r0 = ret.Get(0).(*client.RolloutStrategy)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string, string) error); ok {
@@ -3364,20 +3364,20 @@ func (_mock *MockClient) GetReleaseStrategy(ctx context.Context, workspaceID str
 	return r0, r1
 }
 
-// MockClient_GetReleaseStrategy_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetReleaseStrategy'
-type MockClient_GetReleaseStrategy_Call struct {
+// MockClient_GetRolloutStrategy_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetRolloutStrategy'
+type MockClient_GetRolloutStrategy_Call struct {
 	*mock.Call
 }
 
-// GetReleaseStrategy is a helper method to define mock.On call
+// GetRolloutStrategy is a helper method to define mock.On call
 //   - ctx context.Context
 //   - workspaceID string
 //   - strategyID string
-func (_e *MockClient_Expecter) GetReleaseStrategy(ctx any, workspaceID any, strategyID any) *MockClient_GetReleaseStrategy_Call {
-	return &MockClient_GetReleaseStrategy_Call{Call: _e.mock.On("GetReleaseStrategy", ctx, workspaceID, strategyID)}
+func (_e *MockClient_Expecter) GetRolloutStrategy(ctx any, workspaceID any, strategyID any) *MockClient_GetRolloutStrategy_Call {
+	return &MockClient_GetRolloutStrategy_Call{Call: _e.mock.On("GetRolloutStrategy", ctx, workspaceID, strategyID)}
 }
 
-func (_c *MockClient_GetReleaseStrategy_Call) Run(run func(ctx context.Context, workspaceID string, strategyID string)) *MockClient_GetReleaseStrategy_Call {
+func (_c *MockClient_GetRolloutStrategy_Call) Run(run func(ctx context.Context, workspaceID string, strategyID string)) *MockClient_GetRolloutStrategy_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -3400,12 +3400,12 @@ func (_c *MockClient_GetReleaseStrategy_Call) Run(run func(ctx context.Context, 
 	return _c
 }
 
-func (_c *MockClient_GetReleaseStrategy_Call) Return(releaseStrategy *client.ReleaseStrategy, err error) *MockClient_GetReleaseStrategy_Call {
-	_c.Call.Return(releaseStrategy, err)
+func (_c *MockClient_GetRolloutStrategy_Call) Return(rolloutStrategy *client.RolloutStrategy, err error) *MockClient_GetRolloutStrategy_Call {
+	_c.Call.Return(rolloutStrategy, err)
 	return _c
 }
 
-func (_c *MockClient_GetReleaseStrategy_Call) RunAndReturn(run func(ctx context.Context, workspaceID string, strategyID string) (*client.ReleaseStrategy, error)) *MockClient_GetReleaseStrategy_Call {
+func (_c *MockClient_GetRolloutStrategy_Call) RunAndReturn(run func(ctx context.Context, workspaceID string, strategyID string) (*client.RolloutStrategy, error)) *MockClient_GetRolloutStrategy_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -5261,24 +5261,24 @@ func (_c *MockClient_ListPublicEnvVars_Call) RunAndReturn(run func(ctx context.C
 	return _c
 }
 
-// ListReleaseStrategies provides a mock function for the type MockClient
-func (_mock *MockClient) ListReleaseStrategies(ctx context.Context, workspaceID string) ([]client.ReleaseStrategy, error) {
+// ListRolloutStrategies provides a mock function for the type MockClient
+func (_mock *MockClient) ListRolloutStrategies(ctx context.Context, workspaceID string) ([]client.RolloutStrategy, error) {
 	ret := _mock.Called(ctx, workspaceID)
 
 	if len(ret) == 0 {
-		panic("no return value specified for ListReleaseStrategies")
+		panic("no return value specified for ListRolloutStrategies")
 	}
 
-	var r0 []client.ReleaseStrategy
+	var r0 []client.RolloutStrategy
 	var r1 error
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]client.ReleaseStrategy, error)); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]client.RolloutStrategy, error)); ok {
 		return returnFunc(ctx, workspaceID)
 	}
-	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []client.ReleaseStrategy); ok {
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []client.RolloutStrategy); ok {
 		r0 = returnFunc(ctx, workspaceID)
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).([]client.ReleaseStrategy)
+			r0 = ret.Get(0).([]client.RolloutStrategy)
 		}
 	}
 	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
@@ -5289,19 +5289,19 @@ func (_mock *MockClient) ListReleaseStrategies(ctx context.Context, workspaceID 
 	return r0, r1
 }
 
-// MockClient_ListReleaseStrategies_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListReleaseStrategies'
-type MockClient_ListReleaseStrategies_Call struct {
+// MockClient_ListRolloutStrategies_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListRolloutStrategies'
+type MockClient_ListRolloutStrategies_Call struct {
 	*mock.Call
 }
 
-// ListReleaseStrategies is a helper method to define mock.On call
+// ListRolloutStrategies is a helper method to define mock.On call
 //   - ctx context.Context
 //   - workspaceID string
-func (_e *MockClient_Expecter) ListReleaseStrategies(ctx any, workspaceID any) *MockClient_ListReleaseStrategies_Call {
-	return &MockClient_ListReleaseStrategies_Call{Call: _e.mock.On("ListReleaseStrategies", ctx, workspaceID)}
+func (_e *MockClient_Expecter) ListRolloutStrategies(ctx any, workspaceID any) *MockClient_ListRolloutStrategies_Call {
+	return &MockClient_ListRolloutStrategies_Call{Call: _e.mock.On("ListRolloutStrategies", ctx, workspaceID)}
 }
 
-func (_c *MockClient_ListReleaseStrategies_Call) Run(run func(ctx context.Context, workspaceID string)) *MockClient_ListReleaseStrategies_Call {
+func (_c *MockClient_ListRolloutStrategies_Call) Run(run func(ctx context.Context, workspaceID string)) *MockClient_ListRolloutStrategies_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -5319,12 +5319,12 @@ func (_c *MockClient_ListReleaseStrategies_Call) Run(run func(ctx context.Contex
 	return _c
 }
 
-func (_c *MockClient_ListReleaseStrategies_Call) Return(releaseStrategys []client.ReleaseStrategy, err error) *MockClient_ListReleaseStrategies_Call {
-	_c.Call.Return(releaseStrategys, err)
+func (_c *MockClient_ListRolloutStrategies_Call) Return(rolloutStrategys []client.RolloutStrategy, err error) *MockClient_ListRolloutStrategies_Call {
+	_c.Call.Return(rolloutStrategys, err)
 	return _c
 }
 
-func (_c *MockClient_ListReleaseStrategies_Call) RunAndReturn(run func(ctx context.Context, workspaceID string) ([]client.ReleaseStrategy, error)) *MockClient_ListReleaseStrategies_Call {
+func (_c *MockClient_ListRolloutStrategies_Call) RunAndReturn(run func(ctx context.Context, workspaceID string) ([]client.RolloutStrategy, error)) *MockClient_ListRolloutStrategies_Call {
 	_c.Call.Return(run)
 	return _c
 }
@@ -5625,12 +5625,12 @@ func (_c *MockClient_OpenPortForwardTunnel_Call) RunAndReturn(run func(ctx conte
 	return _c
 }
 
-// OperateBatchRelease provides a mock function for the type MockClient
-func (_mock *MockClient) OperateBatchRelease(ctx context.Context, appID string, envName string, trafficLaneName string, action string) error {
+// OperateRollout provides a mock function for the type MockClient
+func (_mock *MockClient) OperateRollout(ctx context.Context, appID string, envName string, trafficLaneName string, action string) error {
 	ret := _mock.Called(ctx, appID, envName, trafficLaneName, action)
 
 	if len(ret) == 0 {
-		panic("no return value specified for OperateBatchRelease")
+		panic("no return value specified for OperateRollout")
 	}
 
 	var r0 error
@@ -5642,22 +5642,22 @@ func (_mock *MockClient) OperateBatchRelease(ctx context.Context, appID string, 
 	return r0
 }
 
-// MockClient_OperateBatchRelease_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OperateBatchRelease'
-type MockClient_OperateBatchRelease_Call struct {
+// MockClient_OperateRollout_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'OperateRollout'
+type MockClient_OperateRollout_Call struct {
 	*mock.Call
 }
 
-// OperateBatchRelease is a helper method to define mock.On call
+// OperateRollout is a helper method to define mock.On call
 //   - ctx context.Context
 //   - appID string
 //   - envName string
 //   - trafficLaneName string
 //   - action string
-func (_e *MockClient_Expecter) OperateBatchRelease(ctx any, appID any, envName any, trafficLaneName any, action any) *MockClient_OperateBatchRelease_Call {
-	return &MockClient_OperateBatchRelease_Call{Call: _e.mock.On("OperateBatchRelease", ctx, appID, envName, trafficLaneName, action)}
+func (_e *MockClient_Expecter) OperateRollout(ctx any, appID any, envName any, trafficLaneName any, action any) *MockClient_OperateRollout_Call {
+	return &MockClient_OperateRollout_Call{Call: _e.mock.On("OperateRollout", ctx, appID, envName, trafficLaneName, action)}
 }
 
-func (_c *MockClient_OperateBatchRelease_Call) Run(run func(ctx context.Context, appID string, envName string, trafficLaneName string, action string)) *MockClient_OperateBatchRelease_Call {
+func (_c *MockClient_OperateRollout_Call) Run(run func(ctx context.Context, appID string, envName string, trafficLaneName string, action string)) *MockClient_OperateRollout_Call {
 	_c.Call.Run(func(args mock.Arguments) {
 		var arg0 context.Context
 		if args[0] != nil {
@@ -5690,12 +5690,12 @@ func (_c *MockClient_OperateBatchRelease_Call) Run(run func(ctx context.Context,
 	return _c
 }
 
-func (_c *MockClient_OperateBatchRelease_Call) Return(err error) *MockClient_OperateBatchRelease_Call {
+func (_c *MockClient_OperateRollout_Call) Return(err error) *MockClient_OperateRollout_Call {
 	_c.Call.Return(err)
 	return _c
 }
 
-func (_c *MockClient_OperateBatchRelease_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, trafficLaneName string, action string) error) *MockClient_OperateBatchRelease_Call {
+func (_c *MockClient_OperateRollout_Call) RunAndReturn(run func(ctx context.Context, appID string, envName string, trafficLaneName string, action string) error) *MockClient_OperateRollout_Call {
 	_c.Call.Return(run)
 	return _c
 }

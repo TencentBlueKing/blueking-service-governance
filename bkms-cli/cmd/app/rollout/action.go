@@ -26,6 +26,7 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
 	rollouthandler "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/rollout"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/clierr"
 	cmdutil "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/cmd"
@@ -35,7 +36,7 @@ import (
 // NewContinueCmd returns a Command instance for 'app rollout continue' sub command
 func NewContinueCmd() *cobra.Command {
 	return newActionCmd(
-		"continue",
+		client.RolloutActionContinue,
 		"Continue a paused rollout",
 		`Continue the latest rollout after a pause.
 
@@ -48,7 +49,7 @@ Sends action "continue" once and returns immediately. Use
 // NewPauseCmd returns a Command instance for 'app rollout pause' sub command
 func NewPauseCmd() *cobra.Command {
 	return newActionCmd(
-		"pause",
+		client.RolloutActionPause,
 		"Pause the rollout before the next batch",
 		`Pause the latest rollout before the next batch.
 
@@ -62,7 +63,7 @@ check progress afterwards.`,
 // NewBackwardCmd returns a Command instance for 'app rollout backward' sub command
 func NewBackwardCmd() *cobra.Command {
 	return newActionCmd(
-		"backward",
+		client.RolloutActionBackward,
 		"Return to the previous batch (the rollout continues)",
 		`Return the latest rollout to the previous batch. The rollout stays in progress.
 
@@ -79,7 +80,7 @@ Prompts for confirmation unless --yes is given.`,
 // NewSkipCmd returns a Command instance for 'app rollout skip' sub command
 func NewSkipCmd() *cobra.Command {
 	return newActionCmd(
-		"skip",
+		client.RolloutActionSkip,
 		"Skip all remaining batches",
 		`Skip all remaining batches of the latest rollout.
 
@@ -92,7 +93,7 @@ without further pauses. Prompts for confirmation unless --yes is given.`,
 // NewRollbackCmd returns a Command instance for 'app rollout rollback' sub command
 func NewRollbackCmd() *cobra.Command {
 	return newActionCmd(
-		"rollback",
+		client.RolloutActionRollback,
 		"Roll back and end the latest rollout",
 		`Roll back the latest rollout completely. The rollout ends.
 

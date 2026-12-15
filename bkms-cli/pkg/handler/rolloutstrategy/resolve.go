@@ -30,8 +30,8 @@ import (
 )
 
 // List 获取工作空间可用的 rollout 策略列表。
-func List(ctx context.Context, cli client.Client, workspaceID string) ([]client.ReleaseStrategy, error) {
-	strategies, err := cli.ListReleaseStrategies(ctx, workspaceID)
+func List(ctx context.Context, cli client.Client, workspaceID string) ([]client.RolloutStrategy, error) {
+	strategies, err := cli.ListRolloutStrategies(ctx, workspaceID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "list rollout strategies for workspace %s", workspaceID)
 	}
@@ -42,14 +42,14 @@ func List(ctx context.Context, cli client.Client, workspaceID string) ([]client.
 // 输入为策略 ID（MongoDB ObjectID）时直接查询详情，否则按名称精确匹配列表。
 func Resolve(
 	ctx context.Context, cli client.Client, workspaceID, input string,
-) (*client.ReleaseStrategy, error) {
+) (*client.RolloutStrategy, error) {
 	input = strings.TrimSpace(input)
 	if input == "" {
 		return nil, errors.New("rollout strategy ID or name is required")
 	}
 
 	if isStrategyID(input) {
-		strategy, err := cli.GetReleaseStrategy(ctx, workspaceID, input)
+		strategy, err := cli.GetRolloutStrategy(ctx, workspaceID, input)
 		if err != nil {
 			return nil, errors.Wrapf(err, "get rollout strategy %s in workspace %s", input, workspaceID)
 		}

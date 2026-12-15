@@ -80,7 +80,7 @@ func Operate(ctx context.Context, appID, envName, deployID, action string) error
 func getStatus(
 	ctx context.Context, cli client.Client, appID, envName, deployID string,
 ) (*Status, error) {
-	progress, err := cli.GetBatchReleaseProgress(ctx, appID, envName, "")
+	progress, err := cli.GetRolloutProgress(ctx, appID, envName, "")
 	if err != nil {
 		return nil, errors.Wrapf(err, "get rollout progress for app %s in env %s", appID, envName)
 	}
@@ -102,7 +102,7 @@ func operate(
 ) error {
 	// 可选断言：仅在用户显式提供 --deploy-id 时预读一次进度。
 	if deployID != "" {
-		progress, err := cli.GetBatchReleaseProgress(ctx, appID, envName, "")
+		progress, err := cli.GetRolloutProgress(ctx, appID, envName, "")
 		if err != nil {
 			return errors.Wrapf(err, "get rollout progress for app %s in env %s", appID, envName)
 		}
@@ -114,7 +114,7 @@ func operate(
 		}
 	}
 
-	if err := cli.OperateBatchRelease(ctx, appID, envName, "", action); err != nil {
+	if err := cli.OperateRollout(ctx, appID, envName, "", action); err != nil {
 		return errors.Wrapf(err, "operate rollout %s for app %s in env %s", action, appID, envName)
 	}
 	return nil
@@ -132,7 +132,7 @@ func newDeployIDMismatchError(expected, latest string) error {
 // listPods 分页拉取应用实例并按工作负载 revision 分类。
 // 实例列表拉取失败时仅告警，返回空分类结果。
 func listPods(
-	ctx context.Context, cli client.Client, appID, envName string, progress *client.BatchReleaseProgress,
+	ctx context.Context, cli client.Client, appID, envName string, progress *client.RolloutProgress,
 ) (Pods, bool) {
 	pods := newPods()
 
@@ -189,7 +189,7 @@ func newPods() Pods {
 
 // classifyPod 按工作负载 revision 分类 Pod；revision 不可用时回退到镜像比较。
 func classifyPod(
-	instance client.Instance, progress *client.BatchReleaseProgress,
+	instance client.Instance, progress *client.RolloutProgress,
 ) string {
 	if progress.WorkloadUpdateRevision != "" && instance.WorkloadRevision == progress.WorkloadUpdateRevision {
 		return podClassUpdated
@@ -213,7 +213,7 @@ func classifyPod(
 
 // buildStatus 将客户端进度转换为命令输出所需的完整状态信息。
 func buildStatus(
-	appID, envName string, progress *client.BatchReleaseProgress, pods Pods, podsAvailable bool,
+	appID, envName string, progress *client.RolloutProgress, pods Pods, podsAvailable bool,
 ) *Status {
 	batches := buildBatchStatuses(progress)
 	completedBatches := 0
@@ -273,7 +273,7 @@ func buildSummary(
 }
 
 // overallState 返回终态状态或当前批次状态。
-func overallState(progress *client.BatchReleaseProgress) string {
+func overallState(progress *client.RolloutProgress) string {
 	if progress.Status != "" && progress.Status != statusDeploying {
 		return progress.Status
 	}
@@ -284,7 +284,7 @@ func overallState(progress *client.BatchReleaseProgress) string {
 }
 
 // currentBatchNumber 返回从 1 开始的当前批次编号，当前批次不存在时返回 nil。
-func currentBatchNumber(progress *client.BatchReleaseProgress) *int64 {
+func currentBatchNumber(progress *client.RolloutProgress) *int64 {
 	if progress.CurrentBatchIndex == nil {
 		return nil
 	}
@@ -297,7 +297,7 @@ func currentBatchNumber(progress *client.BatchReleaseProgress) *int64 {
 }
 
 // buildBatchStatuses 基于策略快照与当前进度生成批次展示状态。
-func buildBatchStatuses(progress *client.BatchReleaseProgress) []BatchStatus {
+func buildBatchStatuses(progress *client.RolloutProgress) []BatchStatus {
 	batches := make([]BatchStatus, 0, len(progress.Batches))
 	currentIndex := int64(-1)
 	if progress.CurrentBatchIndex != nil {
@@ -318,7 +318,7 @@ func buildBatchStatuses(progress *client.BatchReleaseProgress) []BatchStatus {
 }
 
 // batchState 计算单个批次的展示状态。
-func batchState(progress *client.BatchReleaseProgress, index int) string {
+func batchState(progress *client.RolloutProgress, index int) string {
 	switch progress.Status {
 	case statusDeployed:
 		return batchStateCompleted

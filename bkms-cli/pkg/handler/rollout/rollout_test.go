@@ -30,13 +30,13 @@ import (
 )
 
 var _ = Describe("rollout status", func() {
-	progress := func() *client.BatchReleaseProgress {
-		return &client.BatchReleaseProgress{
+	progress := func() *client.RolloutProgress {
+		return &client.RolloutProgress{
 			DeployID:     "deploy-1",
 			Status:       "deploying",
 			StrategyID:   "strategy-1",
 			StrategyName: "careful-rollout",
-			Batches: []client.ReleaseStrategyBatch{
+			Batches: []client.RolloutStrategyBatch{
 				{Target: "1", PauseMode: "permanent"},
 				{Target: "25%", PauseMode: "permanent"},
 				{Target: "50%", PauseMode: "permanent"},
@@ -93,15 +93,15 @@ var _ = Describe("operate", func() {
 
 	It("pre-reads only when a deploy ID is provided", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().OperateBatchRelease(ctx, "app-1", "prod", "", "continue").Return(nil).Once()
+		cli.EXPECT().OperateRollout(ctx, "app-1", "prod", "", "continue").Return(nil).Once()
 
 		Expect(operate(ctx, cli, "app-1", "prod", "", "continue")).To(Succeed())
 	})
 
 	It("refuses a mismatched deploy ID without submitting", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().GetBatchReleaseProgress(ctx, "app-1", "prod", "").
-			Return(&client.BatchReleaseProgress{DeployID: "deploy-2"}, nil).Once()
+		cli.EXPECT().GetRolloutProgress(ctx, "app-1", "prod", "").
+			Return(&client.RolloutProgress{DeployID: "deploy-2"}, nil).Once()
 
 		err := operate(ctx, cli, "app-1", "prod", "deploy-1", "continue")
 		Expect(err).To(HaveOccurred())
@@ -110,16 +110,16 @@ var _ = Describe("operate", func() {
 
 	It("submits when the deploy ID matches", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().GetBatchReleaseProgress(ctx, "app-1", "prod", "").
-			Return(&client.BatchReleaseProgress{DeployID: "deploy-1"}, nil).Once()
-		cli.EXPECT().OperateBatchRelease(ctx, "app-1", "prod", "", "rollback").Return(nil).Once()
+		cli.EXPECT().GetRolloutProgress(ctx, "app-1", "prod", "").
+			Return(&client.RolloutProgress{DeployID: "deploy-1"}, nil).Once()
+		cli.EXPECT().OperateRollout(ctx, "app-1", "prod", "", "rollback").Return(nil).Once()
 
 		Expect(operate(ctx, cli, "app-1", "prod", "deploy-1", "rollback")).To(Succeed())
 	})
 
-	It("reports no release when a deploy ID is provided but progress is empty", func() {
+	It("reports no rollout when a deploy ID is provided but progress is empty", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().GetBatchReleaseProgress(ctx, "app-1", "prod", "").Return(nil, nil).Once()
+		cli.EXPECT().GetRolloutProgress(ctx, "app-1", "prod", "").Return(nil, nil).Once()
 
 		err := operate(ctx, cli, "app-1", "prod", "deploy-1", "continue")
 		Expect(err).To(HaveOccurred())

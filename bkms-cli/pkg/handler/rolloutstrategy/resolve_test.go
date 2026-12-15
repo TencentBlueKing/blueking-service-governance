@@ -37,14 +37,14 @@ func TestRolloutStrategy(t *testing.T) {
 
 var _ = Describe("Resolve", func() {
 	ctx := context.Background()
-	strategies := []client.ReleaseStrategy{
+	strategies := []client.RolloutStrategy{
 		{ID: "6b1cb48f1bb0657ff5b0035e", Name: "careful-rollout"},
 		{ID: "000000000000000000000003", Name: "Three-batch gray release", IsBuiltin: true},
 	}
 
 	It("resolves a strategy by ID with a single detail request", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().GetReleaseStrategy(ctx, "ws-1", "6b1cb48f1bb0657ff5b0035e").
+		cli.EXPECT().GetRolloutStrategy(ctx, "ws-1", "6b1cb48f1bb0657ff5b0035e").
 			Return(&strategies[0], nil).Once()
 
 		resolved, err := Resolve(ctx, cli, "ws-1", "6b1cb48f1bb0657ff5b0035e")
@@ -54,7 +54,7 @@ var _ = Describe("Resolve", func() {
 
 	It("returns an error when the ID does not exist", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().GetReleaseStrategy(ctx, "ws-1", "6b1cb48f1bb0657ff5b0035f").
+		cli.EXPECT().GetRolloutStrategy(ctx, "ws-1", "6b1cb48f1bb0657ff5b0035f").
 			Return(nil, errors.New("release strategy not found")).Once()
 
 		_, err := Resolve(ctx, cli, "ws-1", "6b1cb48f1bb0657ff5b0035f")
@@ -64,7 +64,7 @@ var _ = Describe("Resolve", func() {
 
 	It("resolves a strategy by exact name", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").Return(strategies, nil).Once()
+		cli.EXPECT().ListRolloutStrategies(ctx, "ws-1").Return(strategies, nil).Once()
 
 		resolved, err := Resolve(ctx, cli, "ws-1", "careful-rollout")
 		Expect(err).NotTo(HaveOccurred())
@@ -73,7 +73,7 @@ var _ = Describe("Resolve", func() {
 
 	It("trims surrounding whitespace", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").Return(strategies, nil).Once()
+		cli.EXPECT().ListRolloutStrategies(ctx, "ws-1").Return(strategies, nil).Once()
 
 		resolved, err := Resolve(ctx, cli, "ws-1", "  careful-rollout  ")
 		Expect(err).NotTo(HaveOccurred())
@@ -82,7 +82,7 @@ var _ = Describe("Resolve", func() {
 
 	It("returns an error when the name does not exist", func() {
 		cli := mocks.NewMockClient(GinkgoT())
-		cli.EXPECT().ListReleaseStrategies(ctx, "ws-1").Return(strategies, nil).Once()
+		cli.EXPECT().ListRolloutStrategies(ctx, "ws-1").Return(strategies, nil).Once()
 
 		_, err := Resolve(ctx, cli, "ws-1", "missing")
 		Expect(err).To(HaveOccurred())

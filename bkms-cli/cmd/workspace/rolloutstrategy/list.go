@@ -68,7 +68,7 @@ order returned by the server. Use --keyword to filter by strategy name
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			workspaceID = cmdutil.GetWorkspaceID(workspaceID)
 
-			strategies, err := client.New().ListReleaseStrategies(cmd.Context(), workspaceID)
+			strategies, err := client.New().ListRolloutStrategies(cmd.Context(), workspaceID)
 			if err != nil {
 				return errors.Wrapf(err, "list rollout strategies in workspace %s", workspaceID)
 			}
@@ -104,14 +104,14 @@ func isTableFormat(format string) bool {
 }
 
 // filterStrategiesByName 按名称做大小写不敏感的包含匹配，保持服务端返回顺序。
-func filterStrategiesByName(strategies []client.ReleaseStrategy, keyword string) []client.ReleaseStrategy {
+func filterStrategiesByName(strategies []client.RolloutStrategy, keyword string) []client.RolloutStrategy {
 	keyword = strings.TrimSpace(keyword)
 	if keyword == "" {
 		return strategies
 	}
 
 	lowerKeyword := strings.ToLower(keyword)
-	filtered := make([]client.ReleaseStrategy, 0, len(strategies))
+	filtered := make([]client.RolloutStrategy, 0, len(strategies))
 	for _, strategy := range strategies {
 		if strings.Contains(strings.ToLower(strategy.Name), lowerKeyword) {
 			filtered = append(filtered, strategy)
@@ -128,7 +128,7 @@ func filterStrategiesByName(strategies []client.ReleaseStrategy, keyword string)
 //
 // BATCHES 为批次数，PAUSES 为暂停方式不是 none 的批次数（含 permanent 与 duration）；
 // 批次明细（target / pauseMode / pauseSeconds）需使用 -o json / -o yaml 查看。
-func toStrategyTableRows(strategies []client.ReleaseStrategy) []strategyTableRow {
+func toStrategyTableRows(strategies []client.RolloutStrategy) []strategyTableRow {
 	rows := make([]strategyTableRow, 0, len(strategies))
 	for _, strategy := range strategies {
 		row := strategyTableRow{

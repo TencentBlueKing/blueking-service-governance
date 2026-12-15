@@ -170,19 +170,19 @@ type Client interface {
 	DeleteBKMSAppDeploy(ctx context.Context, appID, envName string) error
 	// PreCheckBKMSAppDeploy bkmsApp 应用部署前检查
 	PreCheckBKMSAppDeploy(ctx context.Context, appID, envName string) (*DeployPrecheckResult, error)
-	// GetBatchReleaseProgress 获取应用环境/泳道最新部署的分批发布进度
-	GetBatchReleaseProgress(
+	// GetRolloutProgress 获取应用环境/泳道最新部署的 rollout 进度
+	GetRolloutProgress(
 		ctx context.Context, appID, envName, trafficLaneName string,
-	) (*BatchReleaseProgress, error)
-	// OperateBatchRelease 对进行中的分批发布执行操作
-	OperateBatchRelease(ctx context.Context, appID, envName, trafficLaneName, action string) error
+	) (*RolloutProgress, error)
+	// OperateRollout 对进行中的 rollout 执行操作
+	OperateRollout(ctx context.Context, appID, envName, trafficLaneName, action string) error
 
-	// ---------- 发布策略 ----------
+	// ---------- rollout 策略 ----------
 
-	// ListReleaseStrategies 获取工作空间可用的发布策略列表
-	ListReleaseStrategies(ctx context.Context, workspaceID string) ([]ReleaseStrategy, error)
-	// GetReleaseStrategy 获取发布策略详情
-	GetReleaseStrategy(ctx context.Context, workspaceID, strategyID string) (*ReleaseStrategy, error)
+	// ListRolloutStrategies 获取工作空间可用的 rollout 策略列表
+	ListRolloutStrategies(ctx context.Context, workspaceID string) ([]RolloutStrategy, error)
+	// GetRolloutStrategy 获取 rollout 策略详情
+	GetRolloutStrategy(ctx context.Context, workspaceID, strategyID string) (*RolloutStrategy, error)
 
 	// --- 通用 ---
 

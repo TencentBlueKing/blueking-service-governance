@@ -222,25 +222,25 @@ func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appI
 		}
 		return errNotDeployed
 	}
-	release := records[0]
+	latest := records[0]
 
 	// rollout 指定时走分批发布：Full=镜像+配置，Config=仅配置；复用当前实例数。
 	if s.isRollout() {
-		return s.rollout(ctx, cli, appID, envName, release)
+		return s.rollout(ctx, cli, appID, envName, latest)
 	}
 
 	switch s.UpdateMode {
 	case fullUpdateMode:
 		opts := client.BKMSAppDeployOptions{
 			ImageTag: s.ImageTag,
-			Replicas: cast.ToUint64(release.Replicas),
+			Replicas: cast.ToUint64(latest.Replicas),
 		}
 		return cli.CreateBKMSAppDeploy(ctx, appID, envName, opts)
 
 	case configUpdateMode:
 		opts := client.BKMSAppDeployOptions{
-			ImageTag: release.ImageTag,
-			Replicas: cast.ToUint64(release.Replicas),
+			ImageTag: latest.ImageTag,
+			Replicas: cast.ToUint64(latest.Replicas),
 		}
 		return cli.CreateBKMSAppDeploy(ctx, appID, envName, opts)
 
@@ -258,13 +258,13 @@ func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appI
 
 // rollout 提交分批发布：实例数量沿用当前部署记录，rollout 策略由 CLI 解析 rollout.strategy 后提交。
 func (s *bkmsAppUpdateSpec) rollout(
-	ctx context.Context, cli client.Client, appID, envName string, release client.BKMSAppDeployRecord,
+	ctx context.Context, cli client.Client, appID, envName string, latest client.BKMSAppDeployRecord,
 ) error {
-	if release.Replicas <= 0 {
+	if latest.Replicas <= 0 {
 		return errors.Errorf(
 			"current deployment in env %s has no instances (replicas=%d): "+
 				"rollout requires an existing instance count",
-			envName, release.Replicas,
+			envName, latest.Replicas,
 		)
 	}
 
@@ -279,14 +279,14 @@ func (s *bkmsAppUpdateSpec) rollout(
 			return errors.Errorf("imageTag is required for rollout with updateMode Full")
 		}
 	case configUpdateMode:
-		if release.ImageTag == "" {
+		if latest.ImageTag == "" {
 			return errors.Errorf(
 				"current deployment in env %s has no image tag: "+
 					"deploy the app before using config-only rollout",
 				envName,
 			)
 		}
-		imageTag = imagex.Tag(release.ImageTag)
+		imageTag = imagex.Tag(latest.ImageTag)
 	default:
 		return errors.Errorf(
 			"rollout requires updateMode Full or Config with rollout.strategy, got %s", s.UpdateMode,
@@ -300,8 +300,8 @@ func (s *bkmsAppUpdateSpec) rollout(
 
 	return cli.CreateBKMSAppDeploy(ctx, appID, envName, client.BKMSAppDeployOptions{
 		ImageTag:          imageTag,
-		Replicas:          cast.ToUint64(release.Replicas),
-		ReleaseStrategyID: rolloutStrategy.ID,
+		Replicas:          cast.ToUint64(latest.Replicas),
+		RolloutStrategyID: rolloutStrategy.ID,
 		TrafficLaneName:   "",
 	})
 }
