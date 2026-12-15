@@ -26,10 +26,6 @@ const (
 )
 
 // Env 环境。表格仅展示核心字段，JSON/YAML/JQ 保留完整信息。
-//
-// 注意：列表类接口（EnvOutput）与详情接口（EnvDetailOutput）返回的字段并不相同：
-// 列表不含 description，详情不含 kind / ownerAppID / sourceEnvID。
-// 这些字段使用 omitempty，避免某一接口未返回时输出误导性的空值。
 type Env struct {
 	ID          string          `json:"id" yaml:"id" table:"-"`
 	Name        string          `json:"name" yaml:"name"`

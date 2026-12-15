@@ -193,10 +193,6 @@ func (f jsonFormatter) Format(_ context.Context, data any) (string, error) {
 }
 
 // yamlFormatter 将数据输出为 YAML 字符串。
-//
-// 先按 json tag 序列化为 JSON，再转换为 YAML，保证 YAML 与 JSON 输出的字段名、omitempty
-// 行为完全一致。不直接使用 yaml.Marshal：大多数响应结构只声明了 json tag，yaml 库会退化为
-// 小写的 Go 字段名（如 initialdelayseconds），导致字段名与 JSON 输出、服务端接口都对不上。
 type yamlFormatter struct{}
 
 func (f yamlFormatter) Format(_ context.Context, data any) (string, error) {
