@@ -166,7 +166,7 @@ store 在 Encode 钩子执行后，按已填好租户的原对象把租户写回
 直接操作原始集合的只剩迁移与运维命令，按设计跨租户：
 
 - `db/migrations`
-- `cmd/migration` 的 `scan_app_runtime_model`（只读）、`cleanup_orphan_app_config_file_versions`（按 appID 清理）
+- `cmd/migration` 的 `cleanup_orphan_app_config_file_versions`（按 appID 清理）
 - `extension/component/migrate`（`migrate_component_patch`）：遍历全部组件定义并原地更新
 - `workload/appmodelcore/appspec/migrate`（`migrate_tke_route_eni_component`）：跨租户读出，写入经 store 并用
   `ScopeToTenant` 落到文档所属租户
