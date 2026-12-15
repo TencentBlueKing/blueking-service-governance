@@ -36,13 +36,17 @@ const mocks = vi.hoisted(() => ({
   validate: vi.fn(),
   getWorkspace: vi.fn(),
   listSourceProviders: vi.fn(),
+  updateBuildConfig: vi.fn(),
 }));
 let state: { appID: string; runtime: null | PublicView };
 
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
 vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => state }));
 vi.mock('~/stores/space', () => ({ useSpaceStore: () => ({ currentSpace: 'workspace' }) }));
-vi.mock('~/api/modules/v1', () => ({ BkintegrationsBkciService: { getBkCIPipelineVariables: vi.fn() } }));
+vi.mock('~/api/modules/v1', () => ({
+  BkintegrationsBkciService: { getBkCIPipelineVariables: vi.fn() },
+  BuildsService: { updateBuildConfig: mocks.updateBuildConfig },
+}));
 vi.mock('~/api/modules/v1/workspace', () => ({ WorkspaceService: { getWorkspace: mocks.getWorkspace } }));
 vi.mock('~/api/modules/v1/code-repositories', () => ({
   CodeRepositoriesService: { listSourceProviders: mocks.listSourceProviders },
@@ -60,6 +64,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   state = reactive({ appID: 'app-a', runtime: null as null | PublicView });
   mocks.validate.mockResolvedValue(true);
+  mocks.updateBuildConfig.mockResolvedValue({});
   mocks.getWorkspace.mockResolvedValue({});
   mocks.listSourceProviders.mockResolvedValue([{ name: 'TGit', spec: 'bkci_git' }]);
 });
@@ -84,7 +89,7 @@ async function openEditor(tagConfig?: TagConfigOutputObj) {
         },
         GitRepositoryForm: {
           template: '<div />',
-          setup: () => ({ ensureReady: async () => true }),
+          setup: () => ({ ensureReady: async () => true, invalidate: vi.fn() }),
         },
       },
       directives: { bkloading: {}, 'bk-tooltips': {} },
@@ -123,9 +128,11 @@ describe('构建配置的镜像仓库来源', () => {
       await button.trigger('click');
       await flushPromises();
     };
+    // 保存失败时侧栏保持打开，允许切换来源重新提交
     const save = async () => {
+      mocks.updateBuildConfig.mockRejectedValueOnce(new Error('save failed'));
       await click('保存');
-      return wrapper.emitted('confirm')?.at(-1)?.[0];
+      return mocks.updateBuildConfig.mock.lastCall?.[0];
     };
 
     const image = { name: 'registry.example.com/team/app', username: 'reader', password: 'new' };
@@ -141,6 +148,9 @@ describe('构建配置的镜像仓库来源', () => {
     await click('源码仓库');
     const codeRepo = builderData.repoBuildConfig;
     expect(await save()).toEqual({ appID: 'app-a', sourceType: 'codeRepository', codeRepo, pipeline: null, tagConfig });
+    expect(mocks.updateBuildConfig).toHaveBeenCalledTimes(3);
+    expect(wrapper.emitted('update')).toBeUndefined();
+    expect(wrapper.emitted('update:isShow')).toBeUndefined();
 
     useSourceProvidersStore().loaded = true;
     await flushPromises();
@@ -175,7 +185,7 @@ describe('构建配置的平台通用构建能力', () => {
     expect(save.attributes('disabled')).toBeDefined();
     await save.trigger('click');
     expect(mocks.validate).not.toHaveBeenCalled();
-    expect(wrapper.emitted('confirm')).toBeUndefined();
+    expect(mocks.updateBuildConfig).not.toHaveBeenCalled();
   });
 
   it('用户主动改为仓库 Dockerfile 后可以保存', async () => {
@@ -186,11 +196,14 @@ describe('构建配置的平台通用构建能力', () => {
     builderData.repoBuildConfig.dockerfile = 'Dockerfile';
     const save = wrapper.findAll('button').find(button => button.text() === '保存')!;
     expect(save.attributes('disabled')).toBeUndefined();
-    await save.trigger('click');
+    // 连点保存只发出一次请求，也只通知父页面刷新一次
+    await Promise.all([save.trigger('click'), save.trigger('click')]);
     await flushPromises();
 
     expect(mocks.validate).toHaveBeenCalledOnce();
-    expect(wrapper.emitted('confirm')).toHaveLength(1);
+    expect(mocks.updateBuildConfig).toHaveBeenCalledOnce();
+    expect(wrapper.emitted('update')).toHaveLength(1);
+    expect(wrapper.emitted('update:isShow')).toEqual([[false]]);
     expect(builderData.repoBuildConfig).toMatchObject({
       imageBuildMode: 'repositoryDockerfile',
       dockerfile: 'Dockerfile',
@@ -221,7 +234,7 @@ describe('构建配置的平台通用构建能力', () => {
     await save.trigger('click');
     await flushPromises();
 
-    expect(wrapper.emitted('confirm')).toHaveLength(1);
+    expect(wrapper.emitted('update')).toHaveLength(1);
     expect(builderData.repoBuildConfig.platformBuildConfig).toMatchObject({
       artifactDir: '/custom',
       builderImage: '',

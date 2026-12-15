@@ -441,9 +441,8 @@
         v-model:is-show="showBuilderDialog"
         :app-name="appData?.name"
         :language="appData?.language"
-        :saving="updating"
         :type="builderType"
-        @confirm="handleUpdateBuildConfig"
+        @update="getData"
       />
     </Skeleton>
   </div>
@@ -451,13 +450,11 @@
 <script setup lang="ts">
   import { computed, onBeforeMount, ref, watch } from 'vue';
 
-  import { Button, Message, OverflowTitle, Tag } from 'bkui-vue';
+  import { Button, OverflowTitle, Tag } from 'bkui-vue';
   import { ExclamationCircleShape } from 'bkui-vue/lib/icon';
   import { get, isEmpty } from 'lodash-es';
   import { useI18n } from 'vue-i18n';
   import { AppDetailOutputObj } from '~/@types/v1/app';
-  import { UpdateBuildConfigRequest } from '~/@types/v1/builds';
-  import { BuildsService } from '~/api/modules/v1';
   import Layout from '~/components/skeleton/skeleton-layout';
   import ToggleCard from '~/components/toggle-card.vue';
   import { getAppDisplayKind, getAppDisplayLabel } from '~/composables/app-type';
@@ -556,36 +553,10 @@
     return (extraFiles as string[]).join('\n');
   });
 
-  /**
-   * 保存组件
-   */
-  const updating = ref(false);
-
   // 获取构建配置对应字段展示值
   function getBuildConfigFieldValue(key: string): string {
     const value = get(appData.value?.buildConfig, key);
     return value || '--';
-  }
-
-  // 更新构建配置信息
-  async function handleUpdateBuildConfig(params: UpdateBuildConfigRequest) {
-    if (!appData.value || updating.value) return false;
-
-    updating.value = true;
-    const result = await BuildsService.updateBuildConfig(params, { validateCode: false })
-      .then(() => true)
-      .catch(() => false);
-    updating.value = false;
-    if (result) {
-      Message({
-        message: t('操作成功'),
-        theme: 'success',
-        delay: 1500,
-      });
-      showBuilderDialog.value = false;
-      getData();
-    }
-    return result;
   }
 
   // 编辑应用构建配置

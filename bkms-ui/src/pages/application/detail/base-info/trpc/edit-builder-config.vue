@@ -26,7 +26,7 @@
   >
     <div
       class="py-[16px] px-[24px]"
-      :inert="saving"
+      :inert="savePhase === 'saving'"
     >
       <Form
         ref="formRef"
@@ -342,7 +342,7 @@
             builderData.repoBuildConfig?.imageBuildMode === 'platform' &&
             !platformBuildSupported
           "
-          :loading="validating || saving"
+          :loading="busy"
           theme="primary"
           @click="handleSave"
         >
@@ -362,13 +362,13 @@
 <script lang="ts" setup>
   import { computed, nextTick, ref, watch } from 'vue';
 
-  import { Button, Form, Input, Sideslider, Tag } from 'bkui-vue';
+  import { Button, Form, Input, Message, Sideslider, Tag } from 'bkui-vue';
   import { Share } from 'bkui-vue/lib/icon';
   import { cloneDeep } from 'lodash-es';
   import { useI18n } from 'vue-i18n';
   import { BuildConfigOutputObj, TagConfigOutputObj } from '~/@types/v1/app';
   import { BkCIPipelineVariableOutput } from '~/@types/v1/bkintegrations-bkci';
-  import { BkintegrationsBkciService } from '~/api/modules/v1';
+  import { BkintegrationsBkciService, BuildsService } from '~/api/modules/v1';
   import { WorkspaceService } from '~/api/modules/v1/workspace';
   import { DOC_LINKS } from '~/common/const';
   import CardRadio, { type CardRadioOption } from '~/components/card-radio.vue';
@@ -397,20 +397,17 @@
 
   import { type BuilderData, type BuilderType, formatUpdateBuildConfig } from './build-config';
 
-  import type { UpdateBuildConfigRequest } from '~/@types/v1/builds';
-
   interface IProps {
     appName?: string;
     language?: string;
     preferredSource?: BuilderType;
-    saving?: boolean;
     type: BuilderType;
   }
 
   const isShow = defineModel<boolean>('isShow');
   const builderData = defineModel<BuilderData>('builderData', { required: true });
   const props = defineProps<IProps>();
-  const emit = defineEmits<{ confirm: [params: UpdateBuildConfigRequest] }>();
+  const emit = defineEmits<{ update: [] }>();
   const spaceStore = useSpaceStore();
   const appDetailStore = useAppDetail();
   const sourceProviders = useSourceProvidersStore();
@@ -430,7 +427,9 @@
   const originalUsername = ref<string>();
   const gitRepositoryRef = ref<InstanceType<typeof GitRepositoryForm> | null>(null);
   const initialGitRepository = ref<GitRepositoryConfig>();
-  const validating = ref(false);
+  // 校验时仍需聚焦错误字段，仅在请求发出后锁定表单
+  const savePhase = ref<'idle' | 'saving' | 'validating'>('idle');
+  const busy = computed(() => savePhase.value !== 'idle');
 
   /** 缓存各来源的表单数据，切换时不丢失已填写内容 */
   const repoBuildConfigCache = ref<BuilderData['repoBuildConfig']>(null);
@@ -612,7 +611,7 @@
 
   /** 切换来源，保留之前填写的表单数据 */
   const toggleBuilderType = (type: BuilderType) => {
-    if (type === currentBuilderType.value || validating.value || props.saving) return;
+    if (type === currentBuilderType.value || busy.value) return;
     cacheCurrentTypeData(currentBuilderType.value);
     restoreTargetTypeData(type);
     currentBuilderType.value = type;
@@ -705,14 +704,14 @@
 
   /** 保存编辑 */
   const handleSave = async () => {
-    if (validating.value || props.saving) return;
+    if (busy.value) return;
     if (
       currentBuilderType.value === 'codeRepository' &&
       builderData.value.repoBuildConfig?.imageBuildMode === 'platform' &&
       !platformBuildSupported.value
     )
       return;
-    validating.value = true;
+    savePhase.value = 'validating';
     try {
       handleArtifactDirBlur();
       const formValid = await formRef.value.validate().catch(() => false);
@@ -750,12 +749,19 @@
       }
       builderData.value.sourceType = currentBuilderType.value;
       builderData.value.tagConfig = currentBuilderType.value === 'imageRegistry' ? null : tagConfig.value;
-      forceCleanDirtyTag(() => {
-        emit('confirm', formatUpdateBuildConfig(appDetailStore.appID, builderData.value, originalUsername.value));
-      });
-      await nextTick();
+      const params = formatUpdateBuildConfig(appDetailStore.appID, builderData.value, originalUsername.value);
+      savePhase.value = 'saving';
+      // 失败由 API 层提示，保留草稿和离开确认；仅在成功后通知页面刷新
+      const saved = await BuildsService.updateBuildConfig(params, { validateCode: false })
+        .then(() => true)
+        .catch(() => false);
+      if (!saved) return;
+
+      Message({ message: t('操作成功'), theme: 'success', delay: 1500 });
+      isShow.value = false;
+      emit('update');
     } finally {
-      validating.value = false;
+      savePhase.value = 'idle';
     }
   };
 
@@ -850,7 +856,7 @@
   }
 
   function handleBeforeClose() {
-    if (validating.value || props.saving) return false;
+    if (busy.value) return false;
     return confirmBox();
   }
 

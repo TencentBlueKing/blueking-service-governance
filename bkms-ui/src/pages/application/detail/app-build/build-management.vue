@@ -302,7 +302,7 @@
       :data="helmBuildConfigData"
       :is-show="showBuilderSideslider"
       @close="showBuilderSideslider = false"
-      @update="handleHelmBuildConfigUpdate"
+      @update="handleBuildConfigUpdate"
     />
     <EditBuilderConfig
       v-else
@@ -311,9 +311,8 @@
       :app-name="appDetailStore.appDetail?.name"
       :language="appDetailStore.appDetail?.language"
       :preferred-source="lockedBuilderSource"
-      :saving="savingBuilderConfig"
       :type="builderType"
-      @confirm="handleUpdateBuildConfig"
+      @update="handleBuildConfigUpdate"
     />
     <ViewBuildLog
       v-model:visible="showBuildLog"
@@ -329,7 +328,7 @@
   import { useDebounce } from '@vueuse/core';
   import { Button, Form, Input, Message, Popover } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
-  import { type BuildRecordOutputObj, type UpdateBuildConfigRequest } from '~/@types/v1/builds';
+  import { type BuildRecordOutputObj } from '~/@types/v1/builds';
   import { BuildsService } from '~/api/modules/v1';
   import { type RevisionType, revisionRequestFields, sourceMaterialText } from '~/components/code-revision/revision';
   import Layout from '~/components/skeleton/skeleton-layout';
@@ -786,7 +785,6 @@
   const showBuilderSideslider = ref(false);
   const builderData = ref(createBuilderData());
   const builderType = computed(() => getBuilderType(appDetailStore.appDetail?.buildConfig));
-  const savingBuilderConfig = ref(false);
 
   /**
    * 打开编辑构建配置侧栏
@@ -818,30 +816,10 @@
     if (!isShow) lockedBuilderSource.value = undefined;
   });
 
-  /** Helm 构建配置更新回调 */
-  async function handleHelmBuildConfigUpdate() {
+  // 两种侧栏保存后都要刷新应用来源和构建记录
+  async function handleBuildConfigUpdate() {
     showBuilderSideslider.value = false;
     await Promise.all([appDetailStore.fetchAppDetail(), fetchBuildList()]);
-  }
-
-  async function handleUpdateBuildConfig(params: UpdateBuildConfigRequest) {
-    if (savingBuilderConfig.value) return;
-    savingBuilderConfig.value = true;
-    const result = await BuildsService.updateBuildConfig(params, { validateCode: false })
-      .then(() => true)
-      .catch(() => false);
-    savingBuilderConfig.value = false;
-
-    if (result) {
-      Message({
-        message: t('操作成功'),
-        theme: 'success',
-        delay: 1500,
-      });
-      showBuilderSideslider.value = false;
-      await Promise.all([appDetailStore.fetchAppDetail(), fetchBuildList()]);
-    }
-    return result;
   }
 </script>
 
