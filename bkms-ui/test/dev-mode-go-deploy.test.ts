@@ -148,8 +148,7 @@ describe('dev mode deploy navigation', () => {
       menuName: 'deployment',
       type: APP_TYPES.TAF,
     });
-    expect(router.currentRoute.value.query).toEqual({ envName: ENV_NAME });
-    expect(router.currentRoute.value.query.activeTab).toBeUndefined();
+    expect(router.currentRoute.value.query).toEqual({ activeTab: 'instance', envName: ENV_NAME });
     expect(useDeployEnvStore().currentEnv).toBe(ENV_NAME);
     expect(useDeployEnvStore().getAppEnvSelection(`${SPACE}:${APP_NAME}`)).toMatchObject({
       mode: 'single',
