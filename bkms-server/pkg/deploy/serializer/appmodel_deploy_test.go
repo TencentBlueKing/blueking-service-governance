@@ -213,6 +213,22 @@ var _ = Describe("AppModel deploy serializers", func() {
 			Expect(output.ReleaseStrategyName).To(BeEmpty())
 		})
 
+		It("returns the cross env deploy source without build info", func() {
+			output := new(
+				serializer.AppModelDeployRecordOutputObj,
+			).FromModel(context.Background(), appmodeldeploy.Record{
+				ID: bson.NewObjectID(),
+				Extras: map[string]string{
+					appmodeldeploy.ExtraKeyDeploySource: appmodeldeploy.DeploySourceCrossEnvDeploy,
+				},
+			})
+
+			Expect(output.DeploySource).To(Equal(appmodeldeploy.DeploySourceCrossEnvDeploy))
+			Expect(output.IsBuildAutoDeploy).To(BeFalse())
+			Expect(output.RevisionType).To(BeEmpty())
+			Expect(output.Revision).To(BeEmpty())
+		})
+
 		It("returns the release mode and strategy name of a batch release record", func() {
 			output := new(
 				serializer.AppModelDeployRecordOutputObj,

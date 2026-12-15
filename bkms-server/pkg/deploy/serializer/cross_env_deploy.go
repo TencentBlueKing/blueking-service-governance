@@ -31,9 +31,9 @@ type AppURIInput struct {
 
 // CreateCrossEnvDeployInput contains the request body for a cross-env deploy.
 type CreateCrossEnvDeployInput struct {
-	// 更新内容：both 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）
-	UpdateContent crossenv.UpdateMode `json:"updateContent" binding:"required,oneof=both config image" enums:"both,config,image"`
-	// 所有目标环境共用的镜像 Tag：updateContent 为 both / image 时必填，为 config 时忽略
+	// 更新内容：full 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）
+	UpdateContent crossenv.UpdateMode `json:"updateContent" binding:"required,oneof=full config image" enums:"full,config,image"`
+	// 所有目标环境共用的镜像 Tag：updateContent 为 full / image 时必填，为 config 时忽略
 	ImageTag string `json:"imageTag"`
 	// 目标环境，至少 1 个，环境名称不能重复；结果按此顺序返回
 	Targets []CrossEnvDeployTarget `json:"targets" binding:"required,min=1,dive"`

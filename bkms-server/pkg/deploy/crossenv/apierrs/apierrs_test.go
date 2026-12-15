@@ -68,6 +68,7 @@ var _ = Describe("Rules", func() {
 		},
 		Entry("env uninstalling", crossenv.ErrEnvUninstalling, "该环境正在卸载中，暂不支持发起部署"),
 		Entry("env not deployed", appmodeldeploy.ErrEnvNotDeployed, "仅已部署的环境支持该更新方式"),
+		Entry("env rolled back", crossenv.ErrEnvRolledBack, "该环境处于回滚状态，请重新发布"),
 		Entry("inplace on federation", crossenv.ErrInplaceNotSupportedOnFederation, "联邦集群不支持原地重启"),
 		Entry("workload not support inplace", appmodeldeploy.ErrWorkloadNotSupportInplace,
 			"当前工作负载类型不支持原地重启"),

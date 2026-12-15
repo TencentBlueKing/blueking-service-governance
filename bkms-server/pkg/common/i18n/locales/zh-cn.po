@@ -2018,3 +2018,7 @@ msgstr "目标环境 %s 重复"
 #: pkg/deploy/handler/cross_env_deploy.go
 msgid "image tag is required when updating the image"
 msgstr "更新镜像时必须指定镜像标签"
+
+#: pkg/deploy/crossenv/apierrs/apierrs.go
+msgid "the environment has been rolled back, please redeploy"
+msgstr "该环境处于回滚状态，请重新发布"

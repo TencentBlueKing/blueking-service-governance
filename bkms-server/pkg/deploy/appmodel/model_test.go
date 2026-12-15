@@ -205,4 +205,26 @@ var _ = Describe("BuildAutoDeployExtras", func() {
 			Expect(appmodel.NewBuildAutoDeployExtras(nil)).To(BeNil())
 		})
 	})
+
+	Describe("NewDeployExtras", func() {
+		It("marks the deploy source when there is no build info", func() {
+			Expect(appmodel.NewDeployExtras(appmodel.DeploySourceCrossEnvDeploy, nil)).To(Equal(map[string]string{
+				appmodel.ExtraKeyDeploySource: appmodel.DeploySourceCrossEnvDeploy,
+			}))
+		})
+
+		It("uses the build auto deploy source when build info is present", func() {
+			extras := appmodel.NewDeployExtras(appmodel.DeploySourceCrossEnvDeploy, &appmodel.BuildAutoDeployInfo{
+				RevisionType: "tag",
+				Revision:     "v1.0.0",
+			})
+
+			Expect(extras).To(HaveKeyWithValue(appmodel.ExtraKeyDeploySource, appmodel.DeploySourceBuildAutoDeploy))
+			Expect(extras).To(HaveKeyWithValue(appmodel.ExtraKeyBuildRevision, "v1.0.0"))
+		})
+
+		It("returns nil when neither the source nor build info is given", func() {
+			Expect(appmodel.NewDeployExtras("", nil)).To(BeNil())
+		})
+	})
 })

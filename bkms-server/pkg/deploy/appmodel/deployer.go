@@ -122,6 +122,7 @@ func (d *Deployer) clusterConfig(ctx context.Context, clusterID string) (*cluste
 // strategy 不为 nil 时按发布策略分批更新（下发 Rollout CR），为 nil 时一次更新全部实例（先清理遗留的 Rollout）。
 // 上一次分批发布未结束（发布中、回滚后）时，分批更新只能沿用它的批次，否则返回 ErrStrategyChangeNotAllowed。
 // requestedReplicas 为 nil 时保持当前副本数；实际下发的副本数见 resolveReplicas，不一定等于 requestedReplicas。
+// recordExtras 原样写入部署记录的 Extras
 func (d *Deployer) Deploy(
 	ctx context.Context,
 	appModel *appmodel.AppModel,
@@ -129,7 +130,7 @@ func (d *Deployer) Deploy(
 	imageRegistry *registry.ImageRegistry,
 	trafficLaneName, imageTag, updateStrategy string,
 	requestedReplicas *int32,
-	buildAutoDeployInfo *BuildAutoDeployInfo,
+	recordExtras map[string]string,
 	strategy *releasestrategy.ReleaseStrategy,
 ) (deployID string, retErr error) {
 	replicas, err := d.resolveReplicas(ctx, env, trafficLaneName, requestedReplicas)
@@ -173,7 +174,7 @@ func (d *Deployer) Deploy(
 	}
 	deployID, err = d.createDeployRecord(
 		ctx, env, trafficLaneName, imageTag, updateStrategy,
-		replicas, buildAutoDeployInfo, buildResult, resourceKeys, strategy,
+		replicas, recordExtras, buildResult, resourceKeys, strategy,
 	)
 	if err != nil {
 		return "", errors.Wrap(err, "create deploy record")
@@ -905,7 +906,7 @@ func (d *Deployer) createDeployRecord(
 	env *bkmsenv.Environment,
 	trafficLaneName, imageTag, updateStrategy string,
 	replicas int32,
-	buildAutoDeployInfo *BuildAutoDeployInfo,
+	extras map[string]string,
 	buildResult *workload.BuildResult,
 	resourceKeys ResourceKeys,
 	strategy *releasestrategy.ReleaseStrategy,
@@ -952,7 +953,7 @@ func (d *Deployer) createDeployRecord(
 		BatchProgress:   progress,
 		Message:         "",
 		Status:          StatusDeploying,
-		Extras:          NewBuildAutoDeployExtras(buildAutoDeployInfo),
+		Extras:          extras,
 		Creator:         operator,
 		Updater:         operator,
 		StartedAt:       timeNow,

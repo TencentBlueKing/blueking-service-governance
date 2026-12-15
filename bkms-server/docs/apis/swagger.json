@@ -4344,7 +4344,7 @@
                         "BkUserCredential": []
                     }
                 ],
-                "description": "一次对 AppModel 应用的多个环境下发部署，按请求顺序逐环境返回结果。\n参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；\n单个环境校验或下发失败只记入该环境结果的 error，HTTP 状态码仍为 200。",
+                "description": "一次对 AppModel 应用的多个环境下发部署，按请求顺序逐环境返回结果。\n参数不合法、应用不存在、无应用编辑权限、非 AppModel 应用时整个请求失败；\n单个环境校验或下发失败只记入该环境结果的 error，HTTP 状态码仍为 200。",
                 "consumes": [
                     "application/json"
                 ],
@@ -24340,12 +24340,12 @@
         "crossenv.UpdateMode": {
             "type": "string",
             "enum": [
-                "both",
+                "full",
                 "config",
                 "image"
             ],
             "x-enum-varnames": [
-                "UpdateModeBoth",
+                "UpdateModeFull",
                 "UpdateModeConfig",
                 "UpdateModeImage"
             ]
@@ -29466,7 +29466,7 @@
             ],
             "properties": {
                 "imageTag": {
-                    "description": "所有目标环境共用的镜像 Tag：updateContent 为 both / image 时必填，为 config 时忽略",
+                    "description": "所有目标环境共用的镜像 Tag：updateContent 为 full / image 时必填，为 config 时忽略",
                     "type": "string"
                 },
                 "targets": {
@@ -29478,9 +29478,9 @@
                     }
                 },
                 "updateContent": {
-                    "description": "更新内容：both 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）",
+                    "description": "更新内容：full 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）",
                     "enum": [
-                        "both",
+                        "full",
                         "config",
                         "image"
                     ],

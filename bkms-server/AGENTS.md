@@ -98,7 +98,7 @@ Tests run without a language header, so responses use the English source text. W
 #### Database model & migrations
 
 * Models are persisted with `GenericStore` (`pkg/store`): define a `store.Meta` and named `Opt`s in the model package, and get the store with `store.Of(db, XxxMeta)`; do not define a per-model Store interface. Read `design_notes/generic_store.md` first, and use `pkg/core/app/store.go` as a full example (hooks, unique keys, aggregation).
-* Domain code receives `*mongo.Database` explicitly instead of accessing `storereg.G()`. Functions that read or write more than one model must list those models in their doc comment, since the signature no longer shows them.
+* Domain code receives `*mongo.Database` explicitly instead of accessing `storereg.G()`. Only a function in a database access file such as `store.go` that itself reads or writes more than one model lists those models in its doc comment, since the signature no longer shows them. Service, handler, and task functions do not add this comment.
 * When adding new migrations, read the guide in `README.md`, specifically the "数据库迁移" section
 * ALWAYS add a comment for extra indexes in the store source file
 * Secret fields (passwords, tokens, sensitive env var values) on models that may be written to operation records MUST carry an `audit` struct tag (`audit:"mask"` or `audit:"mask,if=IsSensitive"`), see `pkg/misc/audit/sanitize.go`.
