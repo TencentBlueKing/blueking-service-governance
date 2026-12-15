@@ -299,7 +299,7 @@ var _ = Describe("Deployer during a batch release", func() {
 			Expect(latest.Status).To(Equal(StatusDeploying))
 		},
 		Entry("grayscale update instances", func() error {
-			_, err := deployer.UpdateInstances(f.ctx, "prod", "", "v3", "", []string{"demo-0"})
+			_, err := deployer.UpdateInstances(f.ctx, "prod", "", "v3", "", "", []string{"demo-0"})
 			return err
 		}),
 		Entry("delete instances", func() error {

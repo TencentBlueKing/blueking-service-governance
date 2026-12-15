@@ -78,7 +78,7 @@ var _ = Describe("createInstancesUpdateRecord", func() {
 			baseID := base.ID.Hex()
 
 			deployer := &Deployer{db: db, app: &bkmsapp.Application{ID: appID}}
-			deployID, err := deployer.createInstancesUpdateRecord(ctx, base, "v2", "InplaceUpdate", 4)
+			deployID, err := deployer.createInstancesUpdateRecord(ctx, base, "v2", "InplaceUpdate", 4, "")
 			Expect(err).NotTo(HaveOccurred())
 			Expect(deployID).NotTo(Equal(baseID))
 
@@ -108,6 +108,73 @@ var _ = Describe("createInstancesUpdateRecord", func() {
 			Expect(old.Status).To(Equal(StatusDeployed))
 			Expect(old.ImageTag).To(Equal("v1"))
 		})
+
+		It("should mark the deploy source on the new record", func() {
+			base := &Record{
+				AppID:        appID,
+				EnvName:      "prod",
+				WorkloadKind: k8skind.GameDeploy,
+				Status:       StatusDeployed,
+			}
+			Expect(recordStore.Create(ctx, base)).To(Succeed())
+
+			deployer := &Deployer{db: db, app: &bkmsapp.Application{ID: appID}}
+			deployID, err := deployer.createInstancesUpdateRecord(
+				ctx, base, "v2", "InplaceUpdate", 1, DeploySourceCrossEnvDeploy,
+			)
+			Expect(err).NotTo(HaveOccurred())
+
+			record, err := GetRecord(ctx, db, appID, deployID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(record.Extras).To(Equal(map[string]string{ExtraKeyDeploySource: DeploySourceCrossEnvDeploy}))
+		})
+	})
+})
+
+var _ = Describe("UpdateInstances eligibility", func() {
+	var (
+		ctx         context.Context
+		recordStore *RecordStore
+		deployer    *Deployer
+		appID       string
+	)
+
+	BeforeEach(func() {
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("tester"))
+		appID = "inst-update-elig-" + stringx.Random(6)
+		db := testutil.NewDB(GinkgoT())
+		recordStore = store.Of(db, RecordMeta)
+		DeferCleanup(func() { _, _ = recordStore.DeleteMany(ctx, store.Where("appID", appID)) })
+		deployer = &Deployer{db: db, app: &bkmsapp.Application{ID: appID}}
+	})
+
+	createRecord := func(status Status, kind string) {
+		Expect(recordStore.Create(ctx, &Record{
+			AppID:        appID,
+			EnvName:      "prod",
+			WorkloadKind: kind,
+			ResourceKeys: ResourceKeys{{Kind: kind, Name: "demo"}},
+			Status:       status,
+		})).To(Succeed())
+	}
+
+	DescribeTable("rejects an env whose latest deploy record is not deployed",
+		func(status Status) {
+			createRecord(status, k8skind.GameDeploy)
+
+			_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "InplaceUpdate", "", nil)
+			Expect(err).To(MatchError(ErrEnvNotDeployed))
+		},
+		Entry("failed", StatusFailed),
+		Entry("deploying", StatusDeploying),
+		Entry("uninstalled", StatusUninstalled),
+	)
+
+	It("rejects a workload that does not support inplace update", func() {
+		createRecord(StatusDeployed, k8skind.Deploy)
+
+		_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "InplaceUpdate", "", nil)
+		Expect(err).To(MatchError(ErrWorkloadNotSupportInplace))
 	})
 })
 

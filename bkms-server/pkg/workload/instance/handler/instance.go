@@ -33,6 +33,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
+	appmodelapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel/apierrs"
 	batchreleaseapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/hostport"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
@@ -197,6 +198,7 @@ func (h *Handler) UpdateAppInstances(c *gin.Context) {
 		input.TrafficLaneName,
 		input.ImageTag,
 		input.UpdateStrategy,
+		appmodeldeploy.DeploySourceDirectDeploy,
 		input.InstanceIDs,
 	)
 	if err != nil {
@@ -204,6 +206,7 @@ func (h *Handler) UpdateAppInstances(c *gin.Context) {
 			c,
 			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update app instances"),
 			deployRecordNotFoundRule,
+			appmodelapierrs.Rules,
 			batchreleaseapierrs.Rules,
 		)
 		return

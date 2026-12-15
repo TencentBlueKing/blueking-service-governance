@@ -2003,13 +2003,9 @@ msgstr "该资源还在被其他空间使用，不能随本空间停用"
 msgid "in-place restart is not supported on federation clusters"
 msgstr "联邦集群不支持原地重启"
 
-#: pkg/deploy/crossenv/apierrs/apierrs.go
+#: pkg/deploy/appmodel/apierrs/apierrs.go
 msgid "only deployed environments support this update method"
 msgstr "仅已部署的环境支持该更新方式"
-
-#: pkg/deploy/crossenv/apierrs/apierrs.go
-msgid "the current workload type does not support in-place restart"
-msgstr "当前工作负载类型不支持原地重启"
 
 #: pkg/deploy/crossenv/apierrs/apierrs.go
 msgid "the environment is being uninstalled, deployment is not allowed for now"
@@ -2050,3 +2046,7 @@ msgstr "输入的镜像仓库地址与所选基础镜像不一致"
 #: pkg/platmgt/runtimeimage/handler/handler.go
 msgid "this base image is used by an application build configuration and cannot be deleted"
 msgstr "该基础镜像正在被应用构建配置使用，无法删除。请先更换配置中的镜像，再尝试删除。"
+
+#: pkg/deploy/appmodel/apierrs/apierrs.go
+msgid "the current workload type does not support in-place update"
+msgstr "当前工作负载类型不支持原地更新"

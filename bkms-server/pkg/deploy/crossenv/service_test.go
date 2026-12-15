@@ -24,6 +24,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/TencentBlueKing/gopkg/stringx"
 	"github.com/bytedance/mockey"
 	"github.com/hibiken/asynq"
 	. "github.com/onsi/ginkgo/v2"
@@ -50,8 +51,9 @@ import (
 
 // fakeDeployer 替代会访问集群的部署服务，记录调用参数与同时下发的环境数
 type fakeDeployer struct {
-	mu    sync.Mutex
-	calls []appmodeldeploysvc.DeployParams
+	mu             sync.Mutex
+	calls          []appmodeldeploysvc.DeployParams
+	instancesCalls []appmodeldeploysvc.InstancesUpdateParams
 	// errs 按环境名称返回的下发错误
 	errs map[string]error
 	// panicEnv 下发时 panic 的环境
@@ -87,10 +89,30 @@ func (d *fakeDeployer) Deploy(
 	return "deploy-" + params.EnvName, nil
 }
 
+func (d *fakeDeployer) UpdateAllInstances(
+	_ context.Context, _ *bkmsapp.Application, params appmodeldeploysvc.InstancesUpdateParams,
+) (string, error) {
+	d.mu.Lock()
+	d.instancesCalls = append(d.instancesCalls, params)
+	d.mu.Unlock()
+	if err := d.errs[params.EnvName]; err != nil {
+		return "", err
+	}
+	return "update-" + params.EnvName, nil
+}
+
 func (d *fakeDeployer) callOf(envName string) (appmodeldeploysvc.DeployParams, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return lo.Find(d.calls, func(p appmodeldeploysvc.DeployParams) bool { return p.EnvName == envName })
+}
+
+func (d *fakeDeployer) instancesCallOf(envName string) (appmodeldeploysvc.InstancesUpdateParams, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return lo.Find(d.instancesCalls, func(p appmodeldeploysvc.InstancesUpdateParams) bool {
+		return p.EnvName == envName
+	})
 }
 
 var _ = Describe("Service Deploy", func() {
@@ -317,12 +339,79 @@ var _ = Describe("Service Deploy", func() {
 			Expect(results[0].Err).NotTo(HaveOccurred())
 			Expect(results[1].Err).To(MatchError(ContainSubstring("panic: boom")))
 		})
+	})
 
-		It("rejects update modes that are not implemented yet", func() {
-			results := svc.Deploy(ctx, app, crossenv.UpdateModeImage, "v2", targetsOf(newEnv()))
+	Context("when updating image only", func() {
+		It("updates all instances in place and enqueues polling, ignoring replicas", func() {
+			env1, env2 := newEnv(), newEnv()
+			newRecord(env1, nil)
+			newRecord(env2, nil)
+			targets := targetsOf(env1, env2)
+			targets[0].Replicas = lo.ToPtr(int32(3))
 
-			Expect(results[0].Err).To(MatchError(crossenv.ErrUpdateModeNotImplemented))
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeImage, "v2", targets)
+
+			Expect(results).To(Equal([]crossenv.Result{
+				{EnvName: env1.Name, DeployID: "update-" + env1.Name, ImageTag: "v2"},
+				{EnvName: env2.Name, DeployID: "update-" + env2.Name, ImageTag: "v2"},
+			}))
+			Expect(enqueueCount.Load()).To(Equal(int32(2)))
+			params, ok := deployer.instancesCallOf(env1.Name)
+			Expect(ok).To(BeTrue())
+			Expect(params).To(Equal(appmodeldeploysvc.InstancesUpdateParams{
+				EnvName:        env1.Name,
+				ImageTag:       "v2",
+				UpdateStrategy: "InplaceUpdate",
+				DeploySource:   appmodeldeploy.DeploySourceCrossEnvDeploy,
+			}))
+			// 不走重新部署
 			Expect(deployer.calls).To(BeEmpty())
+		})
+
+		It("fails only the env on a federation cluster", func() {
+			okEnv := newEnv()
+			fedEnv := dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
+				WorkspaceID: app.WorkspaceID,
+				Cluster: &envmodel.BizCluster{
+					ClusterID: "BCS-K8S-FED", Namespace: "ns-" + stringx.Random(6), IsFederation: true,
+				},
+			})
+			newRecord(okEnv, nil)
+			newRecord(fedEnv, nil)
+
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeImage, "v2", targetsOf(okEnv, fedEnv))
+
+			Expect(results[0].Err).NotTo(HaveOccurred())
+			Expect(results[1].Err).To(MatchError(crossenv.ErrInplaceNotSupportedOnFederation))
+			Expect(results[1].DeployID).To(BeEmpty())
+			_, called := deployer.instancesCallOf(fedEnv.Name)
+			Expect(called).To(BeFalse())
+		})
+
+		It("fails the env that has never been deployed without calling the deploy service", func() {
+			e := newEnv()
+
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeImage, "v2", targetsOf(e))
+
+			Expect(results[0].Err).To(MatchError(appmodeldeploy.ErrEnvNotDeployed))
+			Expect(deployer.instancesCalls).To(BeEmpty())
+		})
+
+		It("fails the env whose instances can not be updated in place", func() {
+			notDeployed, deployment := newEnv(), newEnv()
+			newRecord(notDeployed, &dbfactory.AppModelDeployRecordOpts{Status: appmodeldeploy.StatusFailed})
+			newRecord(deployment, nil)
+			deployer.errs[notDeployed.Name] = errors.Wrap(appmodeldeploy.ErrEnvNotDeployed, "status is failed")
+			deployer.errs[deployment.Name] = errors.Wrap(appmodeldeploy.ErrWorkloadNotSupportInplace, "Deployment")
+
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeImage, "v2", targetsOf(notDeployed, deployment))
+
+			Expect(results[0].Err).To(MatchError(appmodeldeploy.ErrEnvNotDeployed))
+			Expect(results[1].Err).To(MatchError(appmodeldeploy.ErrWorkloadNotSupportInplace))
+			// 部署服务的错误不按重新部署的规则处理
+			var deployErr *crossenv.DeployError
+			Expect(errors.As(results[1].Err, &deployErr)).To(BeFalse())
+			Expect(enqueueCount.Load()).To(BeZero())
 		})
 	})
 

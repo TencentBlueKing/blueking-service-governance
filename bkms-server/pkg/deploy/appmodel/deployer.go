@@ -342,9 +342,11 @@ func (d *Deployer) syncBuildAutoDeployStatus(ctx context.Context, record *Record
 // UpdateInstances 更新应用实例镜像
 //   - 灰度更新：指定部分 Pod 原地更新，不新建部署记录，返回空 deployID
 //   - 全量更新：未指定 Pod 或指定了全部运行态 Pod，视为一次部署，新建部署记录并返回 deployID
+//
+// 最新部署记录不是已部署状态时返回 ErrEnvNotDeployed，主工作负载不支持原地更新时返回 ErrWorkloadNotSupportInplace
 func (d *Deployer) UpdateInstances(
 	ctx context.Context,
-	envName, trafficLaneName, imageTag, updateStrategy string,
+	envName, trafficLaneName, imageTag, updateStrategy, deploySource string,
 	podNames []string,
 ) (deployID string, err error) {
 	// 获取最新的部署记录
@@ -358,7 +360,7 @@ func (d *Deployer) UpdateInstances(
 	}
 	// 检查是否为可更新的状态
 	if record.Status != StatusDeployed {
-		return "", errors.Errorf("deploy record status is %s, cannot update", record.Status)
+		return "", errors.Wrapf(ErrEnvNotDeployed, "deploy record %s status is %s", record.ID.Hex(), record.Status)
 	}
 	kind, _ := record.MainWorkload()
 	driver, err := k8sworkload.GetMain(kind)
@@ -366,7 +368,7 @@ func (d *Deployer) UpdateInstances(
 		return "", errors.Wrap(err, "get main workload driver")
 	}
 	if !driver.Capabilities().InplaceUpdate {
-		return "", errors.Errorf("workload %s does not support inplace or grayscale instance update", kind)
+		return "", errors.Wrapf(ErrWorkloadNotSupportInplace, "deploy record %s workload %s", record.ID.Hex(), kind)
 	}
 
 	// 获取最新的 GameDeployment
@@ -453,7 +455,7 @@ func (d *Deployer) UpdateInstances(
 
 	// 全量更新：Patch 成功后再建记录，避免 Patch 失败留下失败记录阻塞后续更新
 	replicas := lo.FromPtrOr(gameDeploy.Spec.Replicas, record.Replicas)
-	deployID, err = d.createInstancesUpdateRecord(ctx, record, imageTag, updateStrategy, replicas)
+	deployID, err = d.createInstancesUpdateRecord(ctx, record, imageTag, updateStrategy, replicas, deploySource)
 	if err != nil {
 		// 工作负载已 Patch 但记录未创建，重试同一操作即可恢复
 		return "", errors.Wrapf(
@@ -981,12 +983,14 @@ func (d *Deployer) getRunningImageTag(ctx context.Context, envName, trafficLaneN
 
 // createInstancesUpdateRecord 为全量实例更新创建部署记录
 // 全量更新无论采用何种更新策略（RollingUpdate / InplaceUpdate），都视为一次部署，需写入部署记录；
-// 除镜像 Tag、更新策略、副本数外，其余部署信息均沿用当前部署记录
+// 除镜像 Tag、更新策略、副本数外，其余部署信息均沿用当前部署记录；
+// 不继承当前记录的 Extras，只按 deploySource 标记来源
 func (d *Deployer) createInstancesUpdateRecord(
 	ctx context.Context,
 	base *Record,
 	imageTag, updateStrategy string,
 	replicas int32,
+	deploySource string,
 ) (string, error) {
 	timeNow := time.Now()
 	operator := auth.MustGetUser(ctx).ID
@@ -1004,6 +1008,7 @@ func (d *Deployer) createInstancesUpdateRecord(
 		LabelSelector:   base.LabelSelector,
 		WorkloadKind:    base.WorkloadKind,
 		ResourceKeys:    base.ResourceKeys,
+		Extras:          NewDeployExtras(deploySource, nil),
 		Message:         "",
 		Status:          StatusDeploying,
 		Creator:         operator,

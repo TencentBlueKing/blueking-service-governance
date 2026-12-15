@@ -33,8 +33,6 @@ var (
 	ErrInplaceNotSupportedOnFederation = errors.New("inplace update is not supported on federation cluster")
 	// ErrNoDeployEnvPerm 用户没有环境的部署权限，权限中心返回的原因折叠在错误信息中
 	ErrNoDeployEnvPerm = errors.New("no permission to deploy to the environment")
-	// ErrUpdateModeNotImplemented 更新方式尚未接入编排
-	ErrUpdateModeNotImplemented = errors.New("update mode is not implemented")
 )
 
 // DeployError 环境已通过校验、调用部署服务下发时失败，调用方按单环境部署的规则处理 Err

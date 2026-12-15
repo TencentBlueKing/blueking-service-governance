@@ -22,23 +22,21 @@ package apierrs
 import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
-	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
+	appmodelapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel/apierrs"
 	batchreleaseapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/crossenv"
 )
 
-// Rules 跨环境部署单个环境不满足下发条件的业务错误，并组合发布策略与分批发布的规则（如分批发布进行中）。
+// Rules 跨环境部署单个环境不满足下发条件的业务错误，并组合 AppModel 部署（如环境未部署）、
+// 发布策略与分批发布（如分批发布进行中）的规则。
 // 逐环境结果通过 bkerrs.RenderError(c, err, Rules) 渲染，全局规则由它统一应用；未命中的错误按错误出口的规则定码
 var Rules = bkerrs.Rules(
 	bkerrs.WhenIs(crossenv.ErrEnvUninstalling, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("the environment is being uninstalled, deployment is not allowed for now")),
-	bkerrs.WhenIs(appmodeldeploy.ErrEnvNotDeployed, bkerrs.ErrCodeInvalidRequest,
-		i18n.Msg("only deployed environments support this update method")),
 	bkerrs.WhenIs(crossenv.ErrEnvRolledBack, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("the environment has been rolled back, please redeploy")),
 	bkerrs.WhenIs(crossenv.ErrInplaceNotSupportedOnFederation, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("in-place restart is not supported on federation clusters")),
-	bkerrs.WhenIs(appmodeldeploy.ErrWorkloadNotSupportInplace, bkerrs.ErrCodeInvalidRequest,
-		i18n.Msg("the current workload type does not support in-place restart")),
+	appmodelapierrs.Rules,
 	batchreleaseapierrs.Rules,
 )

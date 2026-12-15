@@ -71,7 +71,7 @@ var _ = Describe("Rules", func() {
 		Entry("env rolled back", crossenv.ErrEnvRolledBack, "该环境处于回滚状态，请重新发布"),
 		Entry("inplace on federation", crossenv.ErrInplaceNotSupportedOnFederation, "联邦集群不支持原地重启"),
 		Entry("workload not support inplace", appmodeldeploy.ErrWorkloadNotSupportInplace,
-			"当前工作负载类型不支持原地重启"),
+			"当前工作负载类型不支持原地更新"),
 	)
 
 	It("reuses the batch release rules", func() {
