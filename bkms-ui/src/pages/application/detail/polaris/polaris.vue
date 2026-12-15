@@ -20,10 +20,10 @@
   <div class="flex flex-col h-full overflow-hidden">
     <div
       ref="wrapperRef"
-      class="min-h-0 flex-1 overflow-hidden p-[24px]"
+      class="flex min-h-0 flex-1 flex-col overflow-hidden p-[24px]"
     >
       <div
-        class="flex min-h-0 max-h-full flex-col overflow-hidden rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
+        class="flex min-h-0 flex-col overflow-x-hidden overflow-y-auto rounded-bkms-card bkms-bg-card p-[16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
       >
         <Skeleton
           :loading="loading"
@@ -40,12 +40,14 @@
             </FlexRow>
             <Layout.table />
           </template>
+          <!-- 操作区按内容撑开卡片，空间不足时最多收缩到内容高度与预留高度中的较小值。 -->
           <div
             ref="headerRef"
-            class="flex shrink-0 flex-col gap-[16px]"
+            class="flex basis-[content] flex-col gap-[16px]"
+            :style="{ height: `${headerBaseHeight}px` }"
           >
-            <!-- 北极星待重部署提示 -->
             <PolarisPendingRedeployAlert
+              class="min-h-0"
               :configs="originalList"
               :deploying-env-names="deployingEnvNames"
               :env-list="envList"
@@ -53,7 +55,7 @@
               @go-deploy="handleGoDeploy"
               @refresh="handleRefreshPendingRedeploy"
             />
-            <FlexRow>
+            <FlexRow class="shrink-0">
               <template #left>
                 <Button
                   v-test="'polaris-config-add-button'"
@@ -88,7 +90,7 @@
           <Table
             ref="tableRef"
             v-bkloading="{ loading, zIndex: 8 }"
-            class="bkms-bg-card mt-[16px]"
+            class="bkms-bg-card mt-[16px] shrink-0"
             :data="list"
             :filter-config="{ remote: true }"
             :max-height="tableMaxHeight"
@@ -445,17 +447,21 @@
     });
   });
   const loading = ref(true);
-  /** 可用高度 = 外层容器高度 - 外层与白卡片上下内边距。 */
+  /** 扣除外层上下内边距 48px、卡片上下内边距 32px 和表格上间距 16px。 */
   const wrapperRef = ref<HTMLElement>();
   const { height: wrapperHeight } = useElementHeight(wrapperRef);
-  const availableHeight = computed(() => Math.max(wrapperHeight.value - 64, 0));
-  /** 表格最大高度 = 可用高度 - 操作区高度 - 操作区与表格间距。 */
+  const availableHeight = computed(() => Math.max(wrapperHeight.value - 96, 0));
+  /** 标题、操作栏和间距约 90px，明细通常预留 360px。小窗口按一半高度分配，至少能看到一行明细。 */
+  const headerBaseHeight = computed(() => Math.min(450, Math.max(200, Math.floor(availableHeight.value / 2))));
   const headerRef = ref<HTMLElement>();
   const { height: headerHeight } = useElementHeight(headerRef, {
     defaultHeight: 48,
     watchSource: loading,
   });
-  const tableMaxHeight = computed(() => Math.max(availableHeight.value - headerHeight.value - 16, 0));
+  /** 上方扩展的空间可在翻页时让回配置表，极小窗口下仍保留表头、数据行和分页栏。 */
+  const tableMaxHeight = computed(() =>
+    Math.max(availableHeight.value - Math.min(headerHeight.value, headerBaseHeight.value), 160),
+  );
   const pendingRedeployRefreshing = ref(false);
   const deployingEnvNames = ref<string[]>([]);
   const redeployChecking = ref(false);
