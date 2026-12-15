@@ -1,0 +1,30 @@
+meta {
+  name: get-build-source
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{serviceURL}}/apps/{{bcAppID}}/build-source
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("should return the code repository source with a default config", () => {
+    const src = res.body.data;
+    expect(src.sourceType).to.equal("codeRepository");
+    expect(src.codeRepo.repoURL).to.equal("https://example.com/example.git");
+    expect(src.defaultConfigID).to.be.a("string").and.not.empty;
+    bru.setVar("bcDefaultConfigID", src.defaultConfigID);
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

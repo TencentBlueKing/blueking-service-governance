@@ -36,6 +36,8 @@ import (
 var (
 	// ErrConfigNotFound 构建配置未找到
 	ErrConfigNotFound = errors.New("build config not found")
+	// ErrConfigNameDuplicated 同一应用下已有同名的构建配置
+	ErrConfigNameDuplicated = errors.New("build config name already exists")
 	// ErrRecordNotFound 构建记录未找到。调用方据此区分「记录不存在」与 DB 瞬时故障
 	ErrRecordNotFound = errors.New("build record not found")
 )
@@ -52,6 +54,7 @@ var BuildConfigMeta = store.Meta[BuildConfig]{
 	Collection:   "build_configs",
 	TenantScoped: true,
 	NotFound:     ErrConfigNotFound,
+	Duplicate:    ErrConfigNameDuplicated,
 	Encode:       []func(*BuildConfig) error{encryptImagePassword},
 	Decode:       []func(*BuildConfig) error{decryptImagePassword},
 }
@@ -96,8 +99,8 @@ var BuildSourceMeta = store.Meta[BuildSource]{
 // GetAppBuildConfig 读取应用当前生效的完整构建配置，即构建来源与默认配置的合成；
 // 来源不存在、应用没有默认配置或默认配置已删除时返回 ErrConfigNotFound。读取 BuildSource 与 BuildConfig
 //
-// TODO: 过渡入口，供尚未区分配置的构建、部署、镜像快照等调用方隐式使用默认配置。
-// 这些调用方改为按配置 ID 读取后（子单「构建、制品、部署关联构建配置」），只保留确实需要默认配置的场景
+// TODO: 构建、部署、镜像快照等调用方目前仍隐式取默认配置；子单「构建、制品、部署关联构建配置」
+// 改为按配置 ID 读取后，此处只保留确实需要默认配置的场景
 func GetAppBuildConfig(ctx context.Context, db *mongo.Database, appID string) (*AppBuildConfig, error) {
 	src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(appID))
 	if err != nil {
@@ -137,31 +140,37 @@ func CreateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuild
 }
 
 // UpdateAppBuildConfig 更新应用的构建来源，以及 cfg.ConfigID 指向的构建配置的全部可变字段，cfg.ConfigID 必填；
-// 配置名称不变；cfg 中为空的可选配置会从库中清除。来源或配置不存在、配置已删除时返回 ErrConfigNotFound。写入 BuildSource 与 BuildConfig
+// 配置名称不变；cfg 中为空的可选配置会从库中清除；来源类型改变时按 switchBuildSource 替换全部配置，
+// 并回填新配置的 ID 与名称。来源或配置不存在、配置已删除时返回 ErrConfigNotFound。写入 BuildSource 与 BuildConfig
 //
-// TODO: 过渡入口，对应现有「一个表单同时改代码库与构建选项」的接口：修改任意一份配置都会同时改写应用共享的来源。
-// 配置管理接口拆分「改来源」与「改某份配置」后（子单「构建配置管理接口」），改为两个独立入口
+// 供整包更新接口 PUT /apps/:appID/build-configs 使用：一次表单同时修改来源与默认配置，
+// 负责切换来源类型，以及流水线、镜像仓库来源的修改；按配置 ID 的管理接口只修改代码仓库来源
 func UpdateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuildConfig, operator string) error {
 	if cfg.ConfigID.IsZero() {
 		return errors.Errorf("update app %s build config: config ID is required", cfg.AppID)
 	}
 	// 先确认来源存在，避免只更新了配置、来源却缺失
 	sources := store.Of(db, BuildSourceMeta)
-	if _, err := sources.Get(ctx, ByApp(cfg.AppID)); err != nil {
+	existing, err := sources.Get(ctx, ByApp(cfg.AppID))
+	if err != nil {
 		return errors.Wrapf(err, "get app %s build source", cfg.AppID)
+	}
+	if existing.SourceType != cfg.SourceType {
+		return switchBuildSource(ctx, db, cfg, operator)
 	}
 	src, buildCfg := cfg.split()
 	buildCfg.Updater = operator
 
-	if err := store.Of(db, BuildConfigMeta).Update(
+	configs := store.Of(db, BuildConfigMeta)
+	if err = configs.Update(
 		ctx, buildCfg,
 		store.UpdateSelected("tagConfig", "codeRepo", "image", "pipeline", "updater"),
 		ByApp(cfg.AppID), store.ByID(buildCfg.ID), notDeleted(),
 	); err != nil {
 		return errors.Wrapf(err, "update app %s build config %s", cfg.AppID, buildCfg.ID.Hex())
 	}
-	cfg.UpdatedAt = buildCfg.UpdatedAt
-	if err := sources.Update(
+	cfg.UpdatedAt, cfg.Updater = buildCfg.UpdatedAt, operator
+	if err = sources.Update(
 		ctx, src, store.UpdateSelected("sourceType", "codeRepo", "pipelineID"), ByApp(cfg.AppID),
 	); err != nil {
 		return errors.Wrapf(err, "update app %s build source", cfg.AppID)

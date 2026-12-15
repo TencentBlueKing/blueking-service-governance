@@ -77,7 +77,9 @@ func (h *Handler) newBuildService() (*build.Service, error) {
 	)
 }
 
-// UpdateBuildConfig 更新应用构建配置。
+// UpdateBuildConfig 整包更新应用构建配置：同时修改构建来源与默认配置；
+// 切换来源类型时删除原有配置并新建默认配置。流水线 / 镜像仓库来源与 Helm、Agones
+// 应用只有一份配置，以及 bkms-cli，继续使用本接口；按配置 ID 的管理接口只服务代码仓库来源的多配置编辑。
 //
 //	@ID				UpdateBuildConfig
 //	@Summary		更新应用构建配置
@@ -203,25 +205,43 @@ func (h *Handler) scheduleBuildConfigUpdateFollowUps(
 		}
 	}()
 
-	// 尚无成功快照的自定义镜像会在这里触发一次刷新；失败不回滚已保存的构建配置
+	h.schedulePersistCustomImages(ctx, app, cfg)
+	h.recordBuildConfigOperation(ctx, app, audit.OperationTypeUpdate, audit.AttributeBuildConfig, dataBefore, cfg)
+}
+
+// schedulePersistCustomImages 异步落库构建配置引用的自定义镜像，
+// 尚无成功快照的自定义镜像会在这里触发一次刷新；失败只打日志，不回滚已保存的构建配置
+func (h *Handler) schedulePersistCustomImages(
+	ctx context.Context, app *bkmsapp.Application, cfg *imagebuild.AppBuildConfig,
+) {
 	go func() {
 		rCtx := context.WithoutCancel(ctx)
 		if persistErr := h.persistMgr.PersistAfterSave(rCtx, app.WorkspaceID, cfg); persistErr != nil {
 			log.Errorf(rCtx, "persist custom runtime images for workspace %s failed: %v", app.WorkspaceID, persistErr)
 		}
 	}()
+}
 
-	go audit.AddOperationRecordAsync(
-		context.WithoutCancel(ctx),
-		audit.OperationTypeUpdate,
-		audit.ResourceTypeApp,
-		app.ID,
-		audit.WithAttribute(audit.AttributeBuildConfig),
-		audit.WithDataBefore(dataBefore),
-		audit.WithDataAfter(cfg),
+// recordBuildConfigOperation 异步记录构建配置或构建来源的操作记录，dataBefore / dataAfter 为 nil 时不记录对应内容
+func (h *Handler) recordBuildConfigOperation(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	opType audit.OperationType,
+	attr audit.Attribute,
+	dataBefore, dataAfter *imagebuild.AppBuildConfig,
+) {
+	opts := []audit.Option{
+		audit.WithAttribute(attr),
 		audit.WithWorkspaceID(app.WorkspaceID),
 		audit.WithAppID(app.ID),
-	)
+	}
+	if dataBefore != nil {
+		opts = append(opts, audit.WithDataBefore(dataBefore))
+	}
+	if dataAfter != nil {
+		opts = append(opts, audit.WithDataAfter(dataAfter))
+	}
+	go audit.AddOperationRecordAsync(context.WithoutCancel(ctx), opType, audit.ResourceTypeApp, app.ID, opts...)
 }
 
 // ListBuildRecords 获取应用构建记录列表。

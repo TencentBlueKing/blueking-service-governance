@@ -15,7 +15,7 @@
 | 来源类型 `sourceType` | `build_configs` | `build_sources` |
 | 代码库 `codeRepo.type / repoAlias / repoURL` | `build_configs` | `build_sources.codeRepo` |
 | 流水线 `pipeline.pipelineID` | `build_configs` | `build_sources.pipelineID` |
-| 默认配置 | 无（只有一份） | `build_sources.defaultConfigID`，可以为空 |
+| 默认配置 | 无（只有一份） | `build_sources.defaultConfigID` |
 | 分支、构建目录、Dockerfile、构建参数、构建方式、平台构建配置等 `codeRepo` 其余字段 | `build_configs` | 不变 |
 | 流水线参数 `pipeline.params` | `build_configs` | 不变 |
 | `tagConfig`、`image` | `build_configs` | 不变 |
@@ -26,13 +26,30 @@
 
 为什么这样拆：
 
-- **代码库、流水线只存一份**：修改代码库或流水线对应用的全部配置生效，不需要同步多份。流水线参数与代码库来源下的构建选项同类，留在配置上，同一条流水线可以按不同参数出多份配置；目前流水线来源每个应用只有一份配置。
-- **默认配置记在来源上**，而不是在配置上加 `isDefault`：一个应用天然只有一份默认配置，切换默认只改一条文档。默认配置可以删除，删除后清空 `defaultConfigID`，由用户重新指定。
-- **来源可以单独存在**：应用可以只有来源、没有任何配置。没有默认配置时，需要配置内容的流程（发起构建、部署时取镜像信息等）报"构建配置不存在"。创建应用时仍同时创建来源和一份名为 `default` 的默认配置。
+- **代码库、流水线只存一份**：修改代码库或流水线对应用的全部配置生效，不需要同步多份。流水线来源每个应用只有一条流水线、一份配置；流水线参数仍留在配置上，与代码仓库来源下的构建选项对称：来源记录从哪里构建，配置记录怎么构建。
+- **默认配置记在来源上**，而不是在配置上加 `isDefault`：一个应用天然只有一份默认配置，切换默认只改一条文档。默认配置不能删除，要删除先把其他配置设为默认，因此应用始终至少有一份配置。
+- **创建应用时同时创建来源和一份名为 `default` 的默认配置**。名称不随默认配置的切换变化，是否为默认以 `defaultConfigID` 为准。来源上缺少默认配置属于异常数据，需要配置内容的流程（发起构建、部署时取镜像信息等）报"构建配置不存在"，不自动补建。
 - **单独成表**，而不是放进 `apps`：应用包被构建包依赖，构建来源放进应用会让依赖方向反过来。
 - **配置只做软删除**：构建、制品、部署记录只存配置 ID，名称只存在配置上；展示时一次查出应用的全部配置（含已删除的）按 ID 取名称。这样改名后所有记录显示新名称，配置删除后记录仍能显示名称，不需要在记录里冗余名称再做同步。删除整个应用时仍物理删除。
 
-对代码的影响：业务代码不直接读写这两个集合，统一通过 `pkg/build/image` 的 `GetAppBuildConfig` / `CreateAppBuildConfig` / `UpdateAppBuildConfig` / `DeleteAppBuildConfigs`，拿到的是来源（`BuildSource`）与一份配置（`BuildConfig`）合成的 `AppBuildConfig`。接口请求与返回结构不变。
+对代码的影响：业务代码不直接读写这两个集合，统一通过 `pkg/build/image` 的 `GetAppBuildConfig` / `CreateAppBuildConfig` / `UpdateAppBuildConfig` / `DeleteAppBuildConfigs`，拿到的是来源（`BuildSource`）与一份配置（`BuildConfig`）合成的 `AppBuildConfig`。整包更新接口 `PUT /apps/:appID/build-configs` 的请求与返回结构不变，只读写默认配置。
+
+## 调整三：构建来源与构建配置管理接口（已实现）
+
+| 接口 | 说明 |
+|---|---|
+| `GET / PUT /apps/:appID/build-source` | 查看构建来源；修改代码库，对全部配置生效 |
+| `GET / POST /apps/:appID/build-configs` | 列出配置（默认配置排第一，其余按创建时间）、新建配置 |
+| `GET / PUT / DELETE /apps/:appID/build-configs/:configID` | 查看、修改、删除配置 |
+| `POST /apps/:appID/build-configs/:configID/clone` | 以新名称复制配置 |
+| `POST /apps/:appID/build-configs/:configID/set-default` | 设为默认配置 |
+
+规则：
+
+- 名称必填，最长 32 个字符，未删除的配置间不重名。
+- 写接口只支持代码仓库来源。流水线来源与 Helm、Agones 应用只有一份配置，写接口返回 400，读接口照常可用，修改仍走整包更新 `PUT /build-configs`：它一次保存来源与默认配置，流水线与流水线参数需要一起修改，正好适用。
+- 切换来源类型也走整包更新 `PUT /build-configs`：原有配置全部软删除，以请求内容新建一份名为 `default` 的默认配置。旧的构建、制品、部署记录仍关联已删除的旧配置。
+- 配置的修改、删除不受正在进行的构建限制：构建发起时已读取配置内容并提交给流水线，之后的改动不影响该次构建。
 
 ## 调整二：构建、制品、部署记录所属配置（待实现）
 

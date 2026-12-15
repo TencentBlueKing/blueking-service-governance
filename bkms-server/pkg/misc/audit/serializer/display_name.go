@@ -65,6 +65,7 @@ var attributeDisplayNames = map[audit.Attribute]i18n.Msg{
 	audit.AttributeAppModel:                 i18n.Msg("Application Model"),
 	audit.AttributeAppConfigFile:            i18n.Msg("Configuration File"),
 	audit.AttributeBuildConfig:              i18n.Msg("Build Configuration"),
+	audit.AttributeBuildSource:              i18n.Msg("Build Source"),
 	audit.AttributeUserRole:                 i18n.Msg("Workspace Role"),
 	audit.AttributeAppComponents:            i18n.Msg("Application Components"),
 	audit.AttributeWorkspaceComponent:       i18n.Msg("Workspace Component"),

@@ -1,0 +1,43 @@
+meta {
+  name: update-build-config-by-id
+  type: http
+  seq: 3
+}
+
+put {
+  url: {{serviceURL}}/apps/{{bcAppID}}/build-configs/{{bcReleaseConfigID}}
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "release-v2",
+    "tagConfig": {"type": "semver"},
+    "codeRepo": {
+      "defaultBranch": "release-v2",
+      "sourceDir": "cmd/server"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("should update the name and build options only", () => {
+    const cfg = res.body.data;
+    expect(cfg.id).to.equal(bru.getVar("bcReleaseConfigID"));
+    expect(cfg.name).to.equal("release-v2");
+    expect(cfg.codeRepo.defaultBranch).to.equal("release-v2");
+    expect(cfg.codeRepo.dockerfile).to.equal("");
+    expect(cfg.codeRepo.repoURL).to.equal("https://example.com/example.git");
+    expect(cfg.updater).to.be.a("string").and.not.empty;
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

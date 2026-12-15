@@ -1,0 +1,27 @@
+meta {
+  name: set-default-build-config
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{serviceURL}}/apps/{{bcAppID}}/build-configs/{{bcReleaseConfigID}}/set-default
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("should make the config the default", () => {
+    expect(res.body.data.id).to.equal(bru.getVar("bcReleaseConfigID"));
+    expect(res.body.data.isDefault).to.equal(true);
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

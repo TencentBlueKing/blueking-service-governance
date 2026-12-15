@@ -164,7 +164,7 @@ type BuildSource struct {
 	CodeRepo *CodeRepo `bson:"codeRepo,omitempty"`
 	// PipelineID 蓝盾流水线 ID，仅流水线来源有值
 	PipelineID string `bson:"pipelineID,omitempty"`
-	// DefaultConfigID 默认构建配置的 ID。默认配置可以删除，删除后为空，应用暂时没有默认配置；
+	// DefaultConfigID 默认构建配置的 ID。默认配置不能删除，只在写入中途失败时为空；
 	// 来源可以在没有任何配置时单独存在
 	DefaultConfigID *bson.ObjectID `bson:"defaultConfigID,omitempty"`
 
@@ -174,11 +174,9 @@ type BuildSource struct {
 	UpdatedAt time.Time `bson:"updatedAt"`
 }
 
-// AppBuildConfig 应用的构建来源与其中一份构建配置合成的完整构建配置，构建、部署按它取值
-// 不落库：内存中的合成视图，读取时由 BuildSource 与 BuildConfig 合成，写入时拆回两者
-//
-// TODO: 过渡结构，兼容来源与配置拆分前按一份整体构建配置读写的接口、CLI 与构建、部署调用方。
-// 这些调用方改为分别使用 BuildSource 与 BuildConfig 后删除
+// AppBuildConfig 应用的构建来源与其中一份构建配置合成的完整构建配置。
+// 不落库：内存中的合成视图，读取时由 BuildSource 与 BuildConfig 合成，写入时拆回两者。
+// 供整包更新、创建默认配置，以及仍按「来源 + 配置」一体取值的构建、部署调用方使用。
 type AppBuildConfig struct {
 	// AppID 应用 ID
 	AppID string
@@ -186,10 +184,13 @@ type AppBuildConfig struct {
 	ConfigID bson.ObjectID
 	// ConfigName 所用构建配置的名称
 	ConfigName string
+	// IsDefault 所用构建配置是否为应用的默认配置，只读，写入时忽略
+	IsDefault bool
 
 	// SourceType 应用来源类型
-	SourceType SourceType // TagConfig 镜像 Tag 配置
-	TagConfig  TagConfig
+	SourceType SourceType
+	// TagConfig 镜像 Tag 配置
+	TagConfig TagConfig
 	// CodeRepo 代码库与构建选项，仅代码仓库来源有值
 	CodeRepo *CodeRepoConfig
 	// Image 镜像配置， 目前仅 helm 类型 app 支持
@@ -197,6 +198,9 @@ type AppBuildConfig struct {
 	// Pipeline 流水线配置, 目前仅 trpc 类型 app 支持
 	Pipeline *PipelineConfig
 
+	// Creator / Updater 所用构建配置的创建人、最近一次修改人，由写入入口按操作人填写
+	Creator string
+	Updater string
 	// CreatedAt / UpdatedAt 所用构建配置的创建、更新时间
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -354,9 +358,12 @@ func newAppBuildConfig(src *BuildSource, cfg *BuildConfig) *AppBuildConfig {
 		AppID:      src.AppID,
 		ConfigID:   cfg.ID,
 		ConfigName: cfg.Name,
+		IsDefault:  src.DefaultConfigID != nil && *src.DefaultConfigID == cfg.ID,
 		SourceType: src.SourceType,
 		TagConfig:  cfg.TagConfig,
 		Image:      cfg.Image,
+		Creator:    cfg.Creator,
+		Updater:    cfg.Updater,
 		CreatedAt:  cfg.CreatedAt,
 		UpdatedAt:  cfg.UpdatedAt,
 	}
