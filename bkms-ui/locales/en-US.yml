@@ -1063,7 +1063,6 @@ Request为最小值，Limit为最大值: Request is the minimum value, Limit is 
 开发模式（生产环境不支持）: Dev Mode (Not supported in production environment)
 网络接入: Network Access
 VPC 网络（underlay）: VPC Network (underlay)
-为容器分配 VPC IP，可以腾讯自研云（IDC）直接互通: Assigns VPC IPs to containers for direct connectivity with Tencent's internal cloud (IDC)
 为容器分配 VPC IP，可与腾讯自研云（IDC）直接互通: Assigns VPC IPs to containers for direct connectivity with Tencent's internal cloud (IDC)
 默认开启 VPC 网络（underlay）: Enable VPC network (underlay) by default
 开启 VPC 网络（underlay）后，为容器分配 VPC IP，可与腾讯自研云（IDC）直接互通。: After VPC network (underlay) is enabled, containers are assigned VPC IPs and can connect directly with Tencent's internal cloud (IDC).

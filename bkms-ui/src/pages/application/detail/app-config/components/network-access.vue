@@ -47,7 +47,7 @@
           />
         </PopConfirm>
         <span class="font-bold bkms-text-title mr-[4px]">{{ $t('VPC 网络（underlay）') }}</span>
-        <span>{{ $t('为容器分配 VPC IP，可以腾讯自研云（IDC）直接互通') }}</span>
+        <span>{{ $t('为容器分配 VPC IP，可与腾讯自研云（IDC）直接互通') }}</span>
         <Tag
           v-if="isCustom"
           v-bk-tooltips="{ content: defaultValueTip }"

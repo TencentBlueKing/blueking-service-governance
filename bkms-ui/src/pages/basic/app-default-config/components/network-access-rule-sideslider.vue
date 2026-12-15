@@ -54,7 +54,7 @@
                   class="mr-[6px]"
                   theme="primary"
                 />
-                {{ $t('为容器分配 VPC IP，可以腾讯自研云（IDC）直接互通') }}
+                {{ $t('为容器分配 VPC IP，可与腾讯自研云（IDC）直接互通') }}
               </div>
               <p class="mt-[14px]">
                 <i18n-t keypath="开启后部署时自动为工作负载注入 annotation {0}。">
