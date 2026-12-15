@@ -1,0 +1,59 @@
+# app rollout 子命令：只做一次性查询，以及不会真正提交操作的失败场景
+
+# 命令位置：rollout 位于 app 下，与 deploy 平级；deploy 下不再有 release 子命令
+exec $BKMS_CLI_BIN app rollout --help
+stdout '(?m)^\s+status\s'
+stdout '(?m)^\s+continue\s'
+stdout '(?m)^\s+pause\s'
+stdout '(?m)^\s+backward\s'
+stdout '(?m)^\s+skip\s'
+stdout '(?m)^\s+rollback\s'
+exec $BKMS_CLI_BIN app deploy --help
+! stdout '(?m)^\s+release\s'
+
+# status 表格：无进行中的 rollout 时打印提示；有则打印状态头与批次表
+exec $BKMS_CLI_BIN app rollout status --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+stdout '(?s)^(no rollout in progress for app \S+ in env \S+\s*$|App\s+.*\nStrategy\s+.*\n#\s+TARGET\s+PAUSE\s+STATE\s+CURRENT)'
+
+# status 结构化输出：无 rollout 时为 null；有则必须包含批次、Pod 分类与摘要
+# （JSON/YAML 等价性见 base/output-format.txtar）
+exec $BKMS_CLI_BIN app rollout status --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+stdout '(?s)^(null\s*$|\{.*"deployID".*"batches".*"pods".*"summary")'
+
+# 缺 --app / --env
+! exec $BKMS_CLI_BIN app rollout status --env $BKMS_ENV_NAME
+stderr 'required flag\(s\) "app" not set'
+! exec $BKMS_CLI_BIN app rollout status --app $BKMS_APP_ID
+stderr 'required flag\(s\) "env" not set'
+
+# 仅支持单个环境：逗号分隔与空环境名在发请求前失败
+! exec $BKMS_CLI_BIN app rollout status --app $BKMS_APP_ID --env $BKMS_ENV_NAME,$BKMS_ENV_NAME
+stderr 'rollout supports exactly one environment'
+! exec $BKMS_CLI_BIN app rollout continue --app $BKMS_APP_ID --env $BKMS_ENV_NAME,$BKMS_ENV_NAME
+stderr 'rollout supports exactly one environment'
+! exec $BKMS_CLI_BIN app rollout status --app $BKMS_APP_ID --env ''
+stderr 'single environment name'
+
+# 不支持 --env-type
+! exec $BKMS_CLI_BIN app rollout status --app $BKMS_APP_ID --env-type test
+stderr 'unknown flag: --env-type'
+
+# 破坏性操作在非终端且未加 --yes 时要求确认，不会提交
+! exec $BKMS_CLI_BIN app rollout backward --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+stderr 'requires confirmation'
+! exec $BKMS_CLI_BIN app rollout skip --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+stderr 'requires confirmation'
+! exec $BKMS_CLI_BIN app rollout rollback --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+stderr 'requires confirmation'
+
+# 非破坏性操作没有 --yes
+! exec $BKMS_CLI_BIN app rollout continue --app $BKMS_APP_ID --env $BKMS_ENV_NAME --yes
+stderr 'unknown flag: --yes'
+! exec $BKMS_CLI_BIN app rollout pause --app $BKMS_APP_ID --env $BKMS_ENV_NAME --yes
+stderr 'unknown flag: --yes'
+
+# --deploy-id 断言不成立时不提交：无 rollout 或最新 rollout 不是该部署记录
+! exec $BKMS_CLI_BIN app rollout continue --app $BKMS_APP_ID --env $BKMS_ENV_NAME --deploy-id e2e-nonexistent-deploy
+stderr 'no rollout in progress|rollout changed'
+! exec $BKMS_CLI_BIN app rollout rollback --app $BKMS_APP_ID --env $BKMS_ENV_NAME --deploy-id e2e-nonexistent-deploy --yes
+stderr 'no rollout in progress|rollout changed'

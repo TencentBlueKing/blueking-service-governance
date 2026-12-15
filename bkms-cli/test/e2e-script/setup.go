@@ -42,6 +42,9 @@ type envConfig struct {
 	WorkspaceID string `env:"BKMS_WORKSPACE_ID,required"`
 	AppID       string `env:"BKMS_APP_ID,required"`
 	EnvName     string `env:"BKMS_ENV_NAME,required"`
+
+	// RolloutStrategy 可选：工作空间内已存在的 rollout 策略 ID 或名称，未设置时跳过依赖它的用例
+	RolloutStrategy string `env:"BKMS_ROLLOUT_STRATEGY"`
 }
 
 // setup 是已认证场景的 Setup 钩子，每个脚本执行前调用一次。
@@ -168,6 +171,7 @@ func injectEnv(env *testscript.Env, cfg *envConfig, binPath, cfgPath string) {
 	env.Setenv("BKMS_WORKSPACE_ID", cfg.WorkspaceID)
 	env.Setenv("BKMS_APP_ID", cfg.AppID)
 	env.Setenv("BKMS_ENV_NAME", cfg.EnvName)
+	env.Setenv("BKMS_ROLLOUT_STRATEGY", cfg.RolloutStrategy)
 	env.Setenv("UNIQUE", unique)
 
 	// txtar 内嵌文件段中 $VAR 不展开，含唯一名的 fixture 只能在此生成

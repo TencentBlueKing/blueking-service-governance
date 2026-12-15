@@ -1,0 +1,32 @@
+# workspace rollout-strategy 子命令（只读）
+
+# list 默认表格：校验列头，确认精简列未丢失
+exec $BKMS_CLI_BIN workspace rollout-strategy list
+stdout '(?m)^ID\s+NAME\s+BUILTIN\s+BATCHES\s+PAUSES\s+DESCRIPTION'
+
+# list 结构化输出：JSON 与 YAML 等价，且保留服务端完整对象（含批次明细）。
+# 内置策略所有空间可见且排在最前，因此下标 0 必然存在。
+outputequal workspace rollout-strategy list
+jsonhas 0.id 0.name 0.isBuiltin 0.batches.0.target 0.batches.0.pauseMode
+
+# list 按关键字过滤：不存在的关键字返回空数组
+exec $BKMS_CLI_BIN workspace rollout-strategy list --keyword e2e-nonexistent-keyword-xyz -o json
+stdout '^\[\]$'
+
+# get 缺少参数
+! exec $BKMS_CLI_BIN workspace rollout-strategy get
+stderr 'accepts 1 arg'
+
+# get 不存在的名称：列表查询成功后按名称精确匹配失败（CLI 侧报错）
+! exec $BKMS_CLI_BIN workspace rollout-strategy get e2e-nonexistent-strategy-xyz
+stderr 'rollout strategy "e2e-nonexistent-strategy-xyz" not found'
+! stderr 'failed to connect'
+
+# get 不存在的策略 ID：ObjectID 形式直接按 ID 查询，由服务端返回 not found
+! exec $BKMS_CLI_BIN workspace rollout-strategy get ffffffffffffffffffffffff
+stderr 'release strategy not found'
+! stderr 'failed to connect'
+
+# get 已存在的策略（可选：设置 BKMS_ROLLOUT_STRATEGY 为策略 ID 或名称时执行）
+[env:BKMS_ROLLOUT_STRATEGY] outputequal workspace rollout-strategy get $BKMS_ROLLOUT_STRATEGY
+[env:BKMS_ROLLOUT_STRATEGY] jsonhas id name isBuiltin batches.0.target batches.0.pauseMode

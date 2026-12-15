@@ -29,11 +29,11 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/constant"
 )
 
-var _ = Describe("appModelUpdateSpec.handler", func() {
+var _ = Describe("bkmsAppUpdateSpec.handler", func() {
 	ctx := context.Background()
 
-	newSpec := func() *appModelUpdateSpec {
-		return &appModelUpdateSpec{
+	newSpec := func() *bkmsAppUpdateSpec {
+		return &bkmsAppUpdateSpec{
 			UpdateMode: imageUpdateMode,
 			ImageTag:   "v2",
 			Strategy:   inplaceUpdateStrategy,
@@ -43,7 +43,7 @@ var _ = Describe("appModelUpdateSpec.handler", func() {
 	It("skips env without deploy record", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "test", "", "").
-			Return([]client.AppModelDeployRecord{}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{}, nil).Once()
 
 		err := newSpec().handler(ctx, cli, "app-1", "test")
 		Expect(err).To(MatchError(errNotDeployed))
@@ -52,7 +52,7 @@ var _ = Describe("appModelUpdateSpec.handler", func() {
 	It("skips env whose latest deploy is uninstalled", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "test", "", "").
-			Return([]client.AppModelDeployRecord{{Status: constant.DeployStatusUninstalled}}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{{Status: constant.DeployStatusUninstalled}}, nil).Once()
 
 		err := newSpec().handler(ctx, cli, "app-1", "test")
 		Expect(err).To(MatchError(errNotDeployed))
@@ -61,7 +61,7 @@ var _ = Describe("appModelUpdateSpec.handler", func() {
 	It("updates env that has been deployed", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "test", "", "").
-			Return([]client.AppModelDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 2}}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 2}}, nil).Once()
 		cli.EXPECT().BatchUpdateInstance(ctx, "app-1", "test", "v2", string(inplaceUpdateStrategy)).
 			Return(nil).Once()
 

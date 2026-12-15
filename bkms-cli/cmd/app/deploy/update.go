@@ -35,6 +35,9 @@ When multiple environments are specified, the update will be executed for each e
 sequentially. Environment names are validated against the application's available environments,
 including its feature environments, before updating.
 
+Rollout (batch release) supports exactly one environment: --env-type and comma-separated --env
+values are rejected before anything is submitted.
+
 The --env-type flag updates every environment of the given type(s), separated by commas
 (e.g. --env-type test,development). Valid types: development | test | staging | production.
 --env and --env-type are mutually exclusive; exactly one of them must be provided.
@@ -48,10 +51,18 @@ This command supports four update modes, specified via the 'updateMode' field in
 
   [Full] - Full update with image and configuration
     imageTag:      Image tag (required)
+    rollout:       Optional rollout block. When present, starts a rollout (batch release)
+                   with image + configuration; strategy accepts a strategy ID or name:
+                     rollout:
+                       strategy: <strategy ID or name>
     Rebuilds Workload and Pod.
 
   [Config] - Configuration only update
-    No additional fields required.
+    rollout:       Optional rollout block. When present, starts a rollout (batch release)
+                   with configuration only (the current image tag is reused):
+                     rollout:
+                       strategy: <strategy ID or name>
+    imageTag is ignored in this mode.
     Rebuilds Workload and Pod.
 
   [Image] - Image only update with strategy
@@ -64,6 +75,16 @@ This command supports four update modes, specified via the 'updateMode' field in
     imageTag:      Image tag (required)
     instanceIDs: Pod names separated by semicolon (required)
     Uses InplaceUpdate strategy by default.
+
+Adding a 'rollout' block to Full or Config starts a rollout (batch release):
+  - Full + rollout:   image + configuration
+  - Config + rollout: configuration only (current image tag is reused)
+
+Rollout supports exactly one environment, cannot change the instance count, and
+rejects 'replicas', 'strategy' and 'instanceIDs'. The CLI resolves a strategy name to its
+ID before submitting and returns immediately after submission. Query and control the
+rollout with 'bkms-cli app rollout':
+  bkms-cli app rollout status --app <app> --env <env>
 `
 	// updateDeployExample help text
 	updateDeployExample = `  # 1. Full update (update-full.yaml):
@@ -100,21 +121,41 @@ This command supports four update modes, specified via the 'updateMode' field in
   # Execute grayscale update
   bkms-cli app deploy update --app my-app --env prod -f update-grayscale.yaml
 
+  # 5. Rollout: image + configuration (updateMode Full + rollout):
+  updateMode: Full
+  imageTag: v1.0.0
+  rollout:
+    strategy: strategy-1   # rollout strategy ID or name
+  # Single environment only; replicas cannot be changed.
+
+  bkms-cli app deploy update --app my-app --env prod -f update-rollout.yaml
+
+  # 6. Rollout: configuration only (updateMode Config + rollout):
+  updateMode: Config
+  rollout:
+    strategy: strategy-1
+  # imageTag is ignored; the current deployment's image tag is reused.
+
+  bkms-cli app deploy update --app my-app --env prod -f update-rollout-config.yaml
+
+  # Query rollout progress
+  bkms-cli app rollout status --app my-app --env prod
+
   # Specify workspace explicitly
   bkms-cli app deploy update --workspace ws-demo --app my-app --env prod -f update-full.yaml
 
-  # 5. Update multiple environments at once
+  # 7. Update multiple environments at once
   bkms-cli app deploy update --app my-app --env prod,staging,test -f update-image.yaml
 
-  # 6. Update all environments of given types at once
+  # 8. Update all environments of given types at once
   bkms-cli app deploy update --app my-app --env-type test,development -f update-image.yaml
 `
 )
 
 // NewUpdateCmd returns a Command instance for 'app deploy update' sub command
 // 更新模式：
-// Full update：全量更新；更新内容：镜像Tag+配置；该更新模式会重建Workload、Pod。
-// Config update：全量更新；更新内容：仅配置；该更新模式会重建Workload、Pod。
+// Full update：全量更新；更新内容：镜像Tag+配置；该更新模式会重建Workload、Pod。可带 rollout 块走分批发布（镜像+配置）。
+// Config update：全量更新；更新内容：仅配置；该更新模式会重建Workload、Pod。可带 rollout 块走分批发布（仅配置，复用当前镜像）。
 // Image update： 全量更新；更新内容：仅镜像Tag + 更新策略，策略：RollingUpdate（滚动更新，重建 Pod）、InplaceUpdate（原地更新，重启 Pod）
 // Grayscale update： 灰度更新，更新内容：镜像Tag + 实例名称，默认为 InplaceUpdate（原地更新，重启 Pod）
 func NewUpdateCmd() *cobra.Command {
@@ -138,7 +179,7 @@ func NewUpdateCmd() *cobra.Command {
 
 	cmdutil.AddWorkspaceFlag(cmd, &workspaceID)
 	cmd.Flags().StringVar(&appID, "app", "", "application ID or name")
-	cmd.Flags().StringVar(&envName, "env", "", "environment name")
+	cmd.Flags().StringVar(&envName, "env", "", "environment name (rollout supports exactly one)")
 	cmd.Flags().
 		StringVar(&envType, "env-type", "", "environment type (comma-separated): development | test | staging | production")
 	cmd.Flags().StringVarP(&updateSpecFile, "update-spec-file", "f", "", "update spec file path")

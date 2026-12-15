@@ -34,6 +34,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/app/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/app/publish"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/app/rainbow"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/app/rollout"
 	appupdate "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/app/update"
 )
 
@@ -64,6 +65,8 @@ Use this command to list and manage applications in your BKMS workspaces.`,
 	cmd.AddCommand(appenv.NewCmd())
 	// 应用部署管理（命令组）
 	cmd.AddCommand(deploy.NewCmd())
+	// 分批（灰度）发布的查询与控制（命令组）
+	cmd.AddCommand(rollout.NewCmd())
 	// 应用镜像管理（命令组）
 	cmd.AddCommand(image.NewCmd())
 	// 应用配置文件管理（命令组）

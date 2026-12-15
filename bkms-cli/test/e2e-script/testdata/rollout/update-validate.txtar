@@ -1,0 +1,80 @@
+# app deploy update 的 rollout 块：所有用例都在提交部署前失败，不会真正发起 rollout。
+# 策略统一使用不存在的名称，即使校验意外通过，也会在解析策略时失败而不会提交。
+
+# rollout 不允许修改实例数量
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f with-replicas.yaml
+stderr 'replicas is not supported for rollout'
+
+# rollout 不允许同时指定更新策略
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f with-strategy.yaml
+stderr 'strategy is not supported for rollout'
+
+# rollout 不允许指定实例
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f with-instances.yaml
+stderr 'instanceIDs is not supported for rollout'
+
+# rollout.strategy 必填
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f empty-strategy.yaml
+stderr 'rollout.strategy is required'
+
+# Full + rollout 仍需 imageTag
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f full-no-image.yaml
+stderr 'imageTag is empty'
+
+# rollout 仅支持 Full / Config
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f image-mode.yaml
+stderr 'rollout is only supported with updateMode Full or Config'
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f grayscale-mode.yaml
+stderr 'rollout is only supported with updateMode Full or Config'
+
+# rollout 仅支持单个环境：逗号分隔多环境、--env-type 均在提交前失败
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env $BKMS_ENV_NAME,$BKMS_ENV_NAME -f config-rollout.yaml
+stderr 'rollout supports a single environment only'
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env-type development,test,staging,production -f config-rollout.yaml
+stderr 'rollout supports a single environment only: --env-type is not supported'
+
+# 校验全部通过、走到真实环境：策略不存在（或环境未部署）时报错，不会提交
+! exec $BKMS_CLI_BIN app deploy update --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f config-rollout.yaml
+stdout 'Deploy update failed for env: .*(not found|requires an existing deployment|has no instances)'
+
+-- with-replicas.yaml --
+updateMode: Full
+imageTag: e2e-v1
+replicas: 3
+rollout:
+  strategy: e2e-nonexistent-strategy-xyz
+-- with-strategy.yaml --
+updateMode: Full
+imageTag: e2e-v1
+strategy: InplaceUpdate
+rollout:
+  strategy: e2e-nonexistent-strategy-xyz
+-- with-instances.yaml --
+updateMode: Config
+instanceIDs: "pod-1;pod-2"
+rollout:
+  strategy: e2e-nonexistent-strategy-xyz
+-- empty-strategy.yaml --
+updateMode: Config
+rollout:
+  strategy: "  "
+-- full-no-image.yaml --
+updateMode: Full
+rollout:
+  strategy: e2e-nonexistent-strategy-xyz
+-- image-mode.yaml --
+updateMode: Image
+imageTag: e2e-v1
+strategy: InplaceUpdate
+rollout:
+  strategy: e2e-nonexistent-strategy-xyz
+-- grayscale-mode.yaml --
+updateMode: Grayscale
+imageTag: e2e-v1
+instanceIDs: "pod-1"
+rollout:
+  strategy: e2e-nonexistent-strategy-xyz
+-- config-rollout.yaml --
+updateMode: Config
+rollout:
+  strategy: e2e-nonexistent-strategy-xyz

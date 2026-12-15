@@ -15,13 +15,15 @@ go test -run 'TestApp/crud' ./test/e2e-script/
 ```
 
 需先准备 `test/e2e-script/.env`（已 gitignore），含 `BKMS_API_URL`、`BKMS_USERNAME`、
-`BKMS_TOKEN`、`BKMS_WORKSPACE_ID`、`BKMS_APP_ID`、`BKMS_ENV_NAME`。
+`BKMS_TOKEN`、`BKMS_WORKSPACE_ID`、`BKMS_APP_ID`、`BKMS_ENV_NAME`；可选 `BKMS_ROLLOUT_STRATEGY`
+（工作空间内已存在的 rollout 策略 ID 或名称，未设置时跳过依赖它的用例）。
 `make` 会自动加载；直接用 `go test` 需自行导出并设置 `BKMS_CLI_BIN`。
 
 ## 目录
 
 脚本按领域分目录，每个目录一个测试函数：`app/` → `TestApp`、`appspec/` → `TestAppspec`、
-`base/` → `TestBase`、`deploy/`、`envvar/`、`extension/`、`unauth/`（未认证场景，配置不含 token）。
+`base/` → `TestBase`、`deploy/`、`envvar/`、`extension/`、`rollout/`（分批发布与 rollout 策略，只读查询和提交前
+即失败的场景，不会真正发起 rollout）、`unauth/`（未认证场景，配置不含 token）。
 
 Go 侧：`e2e_test.go`（入口）、`setup.go`（环境变量注入 + 登录）、`cmds.go`（自定义命令）。
 
@@ -37,6 +39,10 @@ Setup 注入（testscript 默认只传 `PATH`）：
 - `$BKMS_*` — `.env` 各项原样透传
 - `$UNIQUE` — 每脚本独享时间戳，用于无冲突资源名
 - `$APP_SPEC` — 含唯一 app 名的 spec 文件路径
+
+## 自定义条件
+
+- `[env:NAME]` — 环境变量 `NAME` 非空时执行该行，用于按可选配置跳过用例
 
 ## 自定义命令
 

@@ -26,6 +26,10 @@ outputequal app deploy list --app $BKMS_APP_ID --env $BKMS_ENV_NAME
 outputequal app deploy precheck --app $BKMS_APP_ID --env $BKMS_ENV_NAME
 outputequal app instance list --app $BKMS_APP_ID --env $BKMS_ENV_NAME
 
+# rollout（无进行中的 rollout 时两种格式均为 null）
+outputequal workspace rollout-strategy list
+outputequal app rollout status --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+
 # 应用编排（默认级）
 outputequal app appspec view --app $BKMS_APP_ID
 outputequal app appspec start-command view --app $BKMS_APP_ID

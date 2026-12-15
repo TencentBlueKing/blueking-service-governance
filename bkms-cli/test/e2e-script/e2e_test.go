@@ -48,9 +48,10 @@ func runDomain(t *testing.T, domain string, setupFn func(*testscript.Env) error)
 	t.Helper()
 
 	p := testscript.Params{
-		Dir:   filepath.Join("testdata", domain),
-		Setup: setupFn,
-		Cmds:  customCmds(),
+		Dir:       filepath.Join("testdata", domain),
+		Setup:     setupFn,
+		Cmds:      customCmds(),
+		Condition: customCondition,
 	}
 	// deadline 传递是 testscript.Run 的行为，RunT 不做，故在此补上
 	if deadline, ok := t.Deadline(); ok {
@@ -65,4 +66,5 @@ func TestBase(t *testing.T)      { runDomain(t, "base", setup) }
 func TestDeploy(t *testing.T)    { runDomain(t, "deploy", setup) }
 func TestEnvvar(t *testing.T)    { runDomain(t, "envvar", setup) }
 func TestExtension(t *testing.T) { runDomain(t, "extension", setup) }
+func TestRollout(t *testing.T)   { runDomain(t, "rollout", setup) }
 func TestUnauth(t *testing.T)    { runDomain(t, "unauth", setupUnauth) }

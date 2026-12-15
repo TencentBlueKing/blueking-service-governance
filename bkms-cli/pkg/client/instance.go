@@ -41,6 +41,8 @@ type Instance struct {
 	ID string `json:"id"`
 	// 部署记录 ID
 	DeployID string `json:"deployID"`
+	// 实例对应工作负载的 revision
+	WorkloadRevision string `json:"workloadRevision"`
 	// Pod IP
 	IP string `json:"ip"`
 	// 镜像

@@ -21,6 +21,7 @@ package e2escript_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"reflect"
 	"strconv"
 	"strings"
@@ -170,4 +171,12 @@ func lookupJSONPath(data any, path string) (any, bool) {
 		}
 	}
 	return cur, true
+}
+
+// customCondition 提供脚本可用的自定义条件
+func customCondition(cond string) (bool, error) {
+	if name, ok := strings.CutPrefix(cond, "env:"); ok {
+		return os.Getenv(name) != "", nil
+	}
+	return false, fmt.Errorf("unknown condition %q", cond)
 }

@@ -81,21 +81,24 @@ type PaginatedHelmDeployRecords struct {
 	Results []HelmDeployRecord `json:"results"`
 }
 
-// AppModelDeployOptions AppModel 部署参数
-type AppModelDeployOptions struct {
+// BKMSAppDeployOptions bkmsApp 部署参数
+type BKMSAppDeployOptions struct {
 	// ImageTag 部署的镜像版本
 	ImageTag string `json:"imageTag" yaml:"imageTag" validate:"required"`
 
 	// Replicas 副本数/实例数量，发布实例数量必须大于或等于 1（必填）
 	Replicas uint64 `json:"replicas" yaml:"replicas" validate:"required,gte=1"`
 
+	// RolloutStrategyID rollout 策略 ID，指定时按该策略分批更新实例（仅 rollout 使用）；请求字段沿用服务端的 releaseStrategyID
+	RolloutStrategyID string `json:"releaseStrategyID" yaml:"releaseStrategyID"`
+
 	// fixme 暂时不支持泳道
 	// TrafficLaneName 部署的泳道名称（空字符串表示不使用泳道）
 	TrafficLaneName string `json:"trafficLaneName" yaml:"trafficLaneName"`
 }
 
-// AppModelDeployRecord 部署记录
-type AppModelDeployRecord struct {
+// BKMSAppDeployRecord bkmsApp 部署记录
+type BKMSAppDeployRecord struct {
 	// ID 部署记录 ID
 	ID string `json:"id" yaml:"id"`
 
@@ -127,19 +130,19 @@ type AppModelDeployRecord struct {
 	UpdatedAt string `json:"updatedAt" yaml:"updatedAt"`
 }
 
-// AppModelDeployRecordsRespData 部署记录返回数据
-type AppModelDeployRecordsRespData struct {
+// BKMSAppDeployRecordsRespData 部署记录返回数据
+type BKMSAppDeployRecordsRespData struct {
 	// Count 总数
 	Count string `json:"count"`
 
 	// Results 部署记录
-	Results []AppModelDeployRecord `json:"results"`
+	Results []BKMSAppDeployRecord `json:"results"`
 }
 
-// AppModelDeployRecordsResp 部署记录返回
-type AppModelDeployRecordsResp struct {
+// BKMSAppDeployRecordsResp 部署记录返回
+type BKMSAppDeployRecordsResp struct {
 	// Data 返回数据
-	Data AppModelDeployRecordsRespData `json:"data"`
+	Data BKMSAppDeployRecordsRespData `json:"data"`
 }
 
 // --- Precheck types ---

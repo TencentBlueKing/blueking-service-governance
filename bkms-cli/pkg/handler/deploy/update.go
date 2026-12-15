@@ -31,12 +31,12 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/constant"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/rolloutstrategy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/apptype"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/clierr"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/console"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/imagex"
 )
-
-// updateMode 更新模式
-type updateMode string
 
 const (
 	// fullUpdateMode 全量更新
@@ -52,8 +52,6 @@ const (
 	grayscaleUpdateMode updateMode = "Grayscale"
 )
 
-type strategy string
-
 const (
 	// inplaceUpdateStrategy 原地更新
 	inplaceUpdateStrategy strategy = "InplaceUpdate"
@@ -64,28 +62,6 @@ const (
 
 // errNotDeployed 环境未部署（无部署记录或已卸载），更新时跳过
 var errNotDeployed = errors.New("app is not deployed in env")
-
-// appModelUpdateSpec AppModel 更新配置
-type appModelUpdateSpec struct {
-	// UpdateMode 更新模式
-	UpdateMode updateMode `json:"updateMode" yaml:"updateMode" validate:"required"`
-
-	// ImageTag 镜像
-	ImageTag string `json:"imageTag" yaml:"imageTag"`
-
-	// Strategy 更新策略
-	// InplaceUpdate or RollingUpdate 二选一，不能为空；一般情况使用 InplaceUpdate。
-	Strategy strategy `json:"strategy" yaml:"strategy"`
-
-	// InstanceIDs 实例名称，从文件读取的字段，非最终提交给后端的字段
-	// 分隔符仅支持分号(';')，这里会兼容 字符串 和 数组输入；因此，写作 any，后续需要做类型转换
-	InstanceIDs any `json:"instanceIDs" yaml:"instanceIDs"`
-
-	// fixme 暂时不支持泳道
-
-	// podNames 实例名称，最终提交给后端的字段
-	podNames []string
-}
 
 // UpdateDeploy 更新部署，支持多环境（逗号分隔名称）或按环境类型批量部署
 func UpdateDeploy(
@@ -121,13 +97,20 @@ func UpdateDeploy(
 		return errors.New("helm app type is not supported yet")
 
 	case apptype.IsAppModel(app.Type):
-		spec := new(appModelUpdateSpec)
+		spec := new(bkmsAppUpdateSpec)
 		if err = yaml.Unmarshal(fileContent, spec); err != nil {
 			return errors.Wrapf(err, "parse update spec file %s", updateSpecFilePath)
 		}
 		if err = spec.Validate(); err != nil {
 			return err
 		}
+		// rollout 仅支持单个环境，必须在提交前完成校验
+		if spec.isRollout() {
+			if err = validateRolloutEnv(envName, envType, envNames); err != nil {
+				return err
+			}
+		}
+		spec.workspaceID = workspaceID
 
 		// 对每个环境依次执行更新，未部署的环境跳过
 		var errs []string
@@ -140,7 +123,14 @@ func UpdateDeploy(
 				errs = append(errs, fmt.Sprintf("env %s: %v", env, updateErr))
 				fmt.Printf("✗ Deploy update failed for env: %s (%v)\n", env, updateErr)
 			default:
-				fmt.Printf("✓ Deploy updated successfully for env: %s\n", env)
+				if spec.isRollout() {
+					console.Info("✓ Rollout submitted for env: %s", env)
+					console.Tips(
+						"Next: bkms-cli app rollout status --app %s --env %s", appID, env,
+					)
+				} else {
+					fmt.Printf("✓ Deploy updated successfully for env: %s\n", env)
+				}
 			}
 		}
 
@@ -154,34 +144,103 @@ func UpdateDeploy(
 	}
 }
 
+// Validate 验证
+func (s *bkmsAppUpdateSpec) Validate() error {
+	if err := validator.New().Struct(s); err != nil {
+		return err
+	}
+	if s.Rollout != nil {
+		s.Rollout.Strategy = strings.TrimSpace(s.Rollout.Strategy)
+	}
+
+	switch s.UpdateMode {
+	case fullUpdateMode:
+		if err := s.imageValidate(); err != nil {
+			return err
+		}
+		if s.Rollout != nil {
+			return s.rolloutFieldsValidate()
+		}
+		return nil
+
+	case configUpdateMode:
+		if s.Rollout != nil {
+			return s.rolloutFieldsValidate()
+		}
+		return nil
+
+	case imageUpdateMode:
+		if s.Rollout != nil {
+			return clierr.Usagef("rollout is only supported with updateMode Full or Config")
+		}
+		if err := s.imageValidate(); err != nil {
+			return err
+		}
+		return s.Strategy.Validate()
+
+	case grayscaleUpdateMode:
+		if s.Rollout != nil {
+			return clierr.Usagef("rollout is only supported with updateMode Full or Config")
+		}
+		if err := s.podsValidate(); err != nil {
+			return err
+		}
+		return s.imageValidate()
+
+	default:
+		return errors.Errorf("unknown update strategy: %s", s.UpdateMode)
+	}
+}
+
+// Validate 更新策略
+func (s strategy) Validate() error {
+	switch s {
+	case inplaceUpdateStrategy, rollingUpdateStrategy:
+		return nil
+	default:
+		return errors.Errorf("invalid update strategy: %s", s)
+	}
+}
+
 // handler 处理四种更新模式
 // 1. 全量更新，走发布接口重新发布一次，参数：imageTag、replicas；对应页面的配置+镜像更新功能（全量更新）
 // 2. 配置更新，走发布接口重新发布一次，参数：config；对应页面的仅配置更新功能（全量更新）
 // 3. 镜像更新，走实例更新接口，参数：imageTag、strategy；对应页面的仅镜像更新功能（全量更新）
 // 4. 灰度更新，走实例更新接口，参数：imageTag、instanceIDs(pod名称)；对应页面的灰度更新功能（灰度更新）
-func (s *appModelUpdateSpec) handler(ctx context.Context, cli client.Client, appID, envName string) error {
+// Full/Config 额外带 rollout 块时走分批发布：Full 为镜像+配置，Config 为仅配置（复用当前镜像）。
+func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appID, envName string) error {
 	records, err := cli.ListBKMSAppDeployRecords(ctx, appID, envName, "", "")
 	if err != nil {
 		return err
 	}
-	// 从未部署或已卸载的环境不做更新
+	// 从未部署或已卸载的环境不做更新；分批发布必须基于已有部署，返回真实错误而非跳过
 	if len(records) == 0 || records[0].Status == constant.DeployStatusUninstalled {
+		if s.isRollout() {
+			return errors.Errorf(
+				"rollout requires an existing deployment in env %s: deploy the app first", envName,
+			)
+		}
 		return errNotDeployed
 	}
-	release := records[0]
+	latest := records[0]
+
+	// rollout 指定时走分批发布：Full=镜像+配置，Config=仅配置；复用当前实例数。
+	if s.isRollout() {
+		return s.rollout(ctx, cli, appID, envName, latest)
+	}
 
 	switch s.UpdateMode {
 	case fullUpdateMode:
-		opts := client.AppModelDeployOptions{
+		opts := client.BKMSAppDeployOptions{
 			ImageTag: s.ImageTag,
-			Replicas: cast.ToUint64(release.Replicas),
+			Replicas: cast.ToUint64(latest.Replicas),
 		}
 		return cli.CreateBKMSAppDeploy(ctx, appID, envName, opts)
 
 	case configUpdateMode:
-		opts := client.AppModelDeployOptions{
-			ImageTag: release.ImageTag,
-			Replicas: cast.ToUint64(release.Replicas),
+		opts := client.BKMSAppDeployOptions{
+			ImageTag: latest.ImageTag,
+			Replicas: cast.ToUint64(latest.Replicas),
 		}
 		return cli.CreateBKMSAppDeploy(ctx, appID, envName, opts)
 
@@ -197,45 +256,71 @@ func (s *appModelUpdateSpec) handler(ctx context.Context, cli client.Client, app
 	}
 }
 
-// Validate 验证
-func (s *appModelUpdateSpec) Validate() error {
-	if err := validator.New().Struct(s); err != nil {
+// rollout 提交分批发布：实例数量沿用当前部署记录，rollout 策略由 CLI 解析 rollout.strategy 后提交。
+func (s *bkmsAppUpdateSpec) rollout(
+	ctx context.Context, cli client.Client, appID, envName string, latest client.BKMSAppDeployRecord,
+) error {
+	if latest.Replicas <= 0 {
+		return errors.Errorf(
+			"current deployment in env %s has no instances (replicas=%d): "+
+				"rollout requires an existing instance count",
+			envName, latest.Replicas,
+		)
+	}
+
+	// imageTag 由更新模式决定：
+	//   Full（镜像+配置）：使用 spec 中指定的新镜像；
+	//   Config（仅配置）：忽略 spec.imageTag，复用当前部署记录的镜像 Tag。
+	var imageTag string
+	switch s.UpdateMode {
+	case fullUpdateMode:
+		imageTag = s.ImageTag
+		if imageTag == "" {
+			return errors.Errorf("imageTag is required for rollout with updateMode Full")
+		}
+	case configUpdateMode:
+		if latest.ImageTag == "" {
+			return errors.Errorf(
+				"current deployment in env %s has no image tag: "+
+					"deploy the app before using config-only rollout",
+				envName,
+			)
+		}
+		imageTag = imagex.Tag(latest.ImageTag)
+	default:
+		return errors.Errorf(
+			"rollout requires updateMode Full or Config with rollout.strategy, got %s", s.UpdateMode,
+		)
+	}
+
+	rolloutStrategy, err := rolloutstrategy.Resolve(ctx, cli, s.workspaceID, s.Rollout.Strategy)
+	if err != nil {
 		return err
 	}
 
-	switch s.UpdateMode {
-	case fullUpdateMode:
-		return s.imageValidate()
+	return cli.CreateBKMSAppDeploy(ctx, appID, envName, client.BKMSAppDeployOptions{
+		ImageTag:          imageTag,
+		Replicas:          cast.ToUint64(latest.Replicas),
+		RolloutStrategyID: rolloutStrategy.ID,
+		TrafficLaneName:   "",
+	})
+}
 
-	case configUpdateMode:
-		return nil
-
-	case imageUpdateMode:
-		if err := s.imageValidate(); err != nil {
-			return err
-		}
-		return s.Strategy.Validate()
-
-	case grayscaleUpdateMode:
-		if err := s.podsValidate(); err != nil {
-			return err
-		}
-		return s.imageValidate()
-
-	default:
-		return errors.Errorf("unknown update strategy: %s", s.UpdateMode)
-	}
+// isRollout 是否在 Full/Config 上启用了分批发布（配置了 rollout）。
+func (s *bkmsAppUpdateSpec) isRollout() bool {
+	return s.Rollout != nil &&
+		(s.UpdateMode == fullUpdateMode || s.UpdateMode == configUpdateMode)
 }
 
 // imageValidate 镜像验证
 // config更新模式不需要提交镜像tag，因此只能手动验证非空
-func (s *appModelUpdateSpec) imageValidate() error {
+func (s *bkmsAppUpdateSpec) imageValidate() error {
 	return imageValidate(&s.ImageTag)
 }
 
 // podsValidate pod验证
 // 兼容处理 写作一行使用分号的模式、以及数组的模式
-func (s *appModelUpdateSpec) podsValidate() error {
+func (s *bkmsAppUpdateSpec) podsValidate() error {
 	pods, err := parsePodNames(s.InstanceIDs)
 	if err != nil {
 		return err
@@ -244,14 +329,33 @@ func (s *appModelUpdateSpec) podsValidate() error {
 	return nil
 }
 
-// Validate 更新策略
-func (s strategy) Validate() error {
-	switch s {
-	case inplaceUpdateStrategy, rollingUpdateStrategy:
+// rolloutFieldsValidate 校验 Full/Config 启用分批发布时不允许同时出现的字段。
+// 分批发布不能修改实例数量（沿用当前部署），策略由 CLI 根据 rollout.strategy 解析。
+func (s *bkmsAppUpdateSpec) rolloutFieldsValidate() error {
+	if s.Rollout == nil {
 		return nil
-	default:
-		return errors.Errorf("invalid update strategy: %s", s)
 	}
+	if s.Rollout.Strategy == "" {
+		return clierr.Usagef("rollout.strategy is required (rollout strategy ID or name)")
+	}
+	if s.Replicas != nil {
+		return clierr.Usagef(
+			"replicas is not supported for rollout: the instance count is inherited from the " +
+				"current deployment and cannot be changed; remove the replicas field",
+		)
+	}
+	if s.Strategy != "" {
+		return clierr.Usagef(
+			"strategy is not supported for rollout: the rollout strategy is resolved from rollout.strategy",
+		)
+	}
+	if s.InstanceIDs != nil {
+		return clierr.Usagef(
+			"instanceIDs is not supported for rollout: batch progression is driven by the rollout strategy",
+		)
+	}
+
+	return nil
 }
 
 // imageValidate 镜像验证（包级函数，供多个 spec 复用）
@@ -289,4 +393,21 @@ func parsePodNames(instanceIDs any) ([]string, error) {
 		return nil, errors.Errorf("instance ids is empty")
 	}
 	return pods, nil
+}
+
+// validateRolloutEnv rollout 仅支持单个环境，且不支持按环境类型展开。
+func validateRolloutEnv(envName, envType string, envNames []string) error {
+	if envType != "" {
+		return clierr.Usagef(
+			"rollout supports a single environment only: --env-type is not supported, " +
+				"use --env with one environment name",
+		)
+	}
+	if strings.Contains(envName, ",") || len(envNames) > 1 {
+		return clierr.Usagef(
+			"rollout supports a single environment only: specify exactly one environment name with --env",
+		)
+	}
+
+	return nil
 }

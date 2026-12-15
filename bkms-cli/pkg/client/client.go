@@ -1075,7 +1075,7 @@ func (c *SvcBasedClient) ListHelmDeployRecords(
 // 旧 trpc / taf 应用同样走这个接口。
 func (c *SvcBasedClient) ListBKMSAppDeployRecords(
 	ctx context.Context, appID, envName, keyword, trafficLaneName string,
-) ([]AppModelDeployRecord, error) {
+) ([]BKMSAppDeployRecord, error) {
 	path := fmt.Sprintf(
 		"/bkms/v1/bkms-server/apps/%s/envs/%s/bkmsapp-deploys",
 		url.PathEscape(appID),
@@ -1088,13 +1088,13 @@ func (c *SvcBasedClient) ListBKMSAppDeployRecords(
 		"pageSize":        "10",
 	}
 
-	var respData AppModelDeployRecordsResp
+	var respData BKMSAppDeployRecordsResp
 	resp, err := c.cli.R().SetContext(ctx).SetQueryParams(queryParams).SetResult(&respData).Get(path)
 	if err != nil {
 		return nil, err
 	}
 	if resp.StatusCode() != http.StatusOK {
-		return nil, formatAPIError(resp, "list app model deploy records")
+		return nil, formatAPIError(resp, "list bkmsapp deploy records")
 	}
 
 	return respData.Data.Results, nil
@@ -1102,7 +1102,7 @@ func (c *SvcBasedClient) ListBKMSAppDeployRecords(
 
 // CreateBKMSAppDeploy 部署 bkmsApp 应用
 func (c *SvcBasedClient) CreateBKMSAppDeploy(
-	ctx context.Context, appID, envName string, opts AppModelDeployOptions,
+	ctx context.Context, appID, envName string, opts BKMSAppDeployOptions,
 ) error {
 	path := fmt.Sprintf(
 		"/bkms/v1/bkms-server/apps/%s/envs/%s/bkmsapp-deploys",
@@ -1114,13 +1114,17 @@ func (c *SvcBasedClient) CreateBKMSAppDeploy(
 		"replicas":        opts.Replicas,
 		"trafficLaneName": opts.TrafficLaneName,
 	}
+	if opts.RolloutStrategyID != "" {
+		body["releaseStrategyID"] = opts.RolloutStrategyID
+	}
 
-	resp, err := c.cli.R().SetContext(ctx).SetBody(body).Post(path)
+	// 部署是非幂等写操作，不使用自动重试，避免请求被重复提交
+	resp, err := c.noRetryCli.R().SetContext(ctx).SetBody(body).Post(path)
 	if err != nil {
-		return err
+		return errors.Wrap(err, "create bkmsapp deploy request failed")
 	}
 	if resp.StatusCode() != http.StatusOK {
-		return formatAPIError(resp, "create app model deploy")
+		return formatAPIError(resp, "create bkmsapp deploy")
 	}
 
 	return nil
@@ -1139,7 +1143,7 @@ func (c *SvcBasedClient) DeleteBKMSAppDeploy(ctx context.Context, appID, envName
 		return err
 	}
 	if resp.StatusCode() != http.StatusOK && resp.StatusCode() != http.StatusNoContent {
-		return formatAPIError(resp, "delete app model deploy")
+		return formatAPIError(resp, "delete bkmsapp deploy")
 	}
 
 	return nil
@@ -1155,7 +1159,7 @@ func (c *SvcBasedClient) PreCheckBKMSAppDeploy(
 		url.PathEscape(appID),
 		url.PathEscape(envName),
 	)
-	return c.preCheckDeploy(ctx, path, "precheck app model deploy")
+	return c.preCheckDeploy(ctx, path, "precheck bkmsapp deploy")
 }
 
 // DeleteHelmDeploy 删除 Helm 部署
