@@ -21,7 +21,9 @@ package bkci
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -98,14 +100,16 @@ var _ = Describe("PipelineTemplatesReloader", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			renderedData, err := renderPipelineTemplate("dockerfile.json", rawData, map[string]any{
-				pipelineTmplCtxKeyImageCode:    testBuilderImageCode,
-				pipelineTmplCtxKeyImageVersion: testBuilderImageVersion,
+				pipelineTmplCtxKeyImageCode:     testBuilderImageCode,
+				pipelineTmplCtxKeyImageVersion:  testBuilderImageVersion,
+				pipelineTmplCtxKeyBaseImageHost: "",
 			})
 			Expect(err).NotTo(HaveOccurred())
 
 			var rendered map[string]any
 			Expect(json.Unmarshal(renderedData, &rendered)).To(Succeed())
-			Expect(rendered["version"]).To(Equal("1.6.0"))
+			Expect(rendered["version"]).To(Equal("1.7.0"))
+			Expect(string(renderedData)).NotTo(ContainSubstring("bkms_base_"))
 			// 渲染结果中不得再出现构建并推送镜像插件
 			Expect(string(renderedData)).NotTo(ContainSubstring("DockerBuildAndPushImage"))
 
@@ -118,6 +122,9 @@ var _ = Describe("PipelineTemplatesReloader", func() {
 			}
 			Expect(paramIDs).To(ContainElement("BKMS_DOCKER_BUILD_ARG_NAMES"))
 			Expect(paramIDs).To(ContainElement("BKMS_IMAGE_REGISTRY_HOST"))
+			Expect(
+				paramIDs,
+			).To(ContainElements("BKMS_IMAGE_CREDENTIAL", "BKMS_BASE_IMAGE_REGISTRY_HOST", "BKMS_BASE_IMAGE_CREDENTIAL"))
 			Expect(paramIDs).To(ContainElement("BKMS_DOCKERFILE_SOURCE_TYPE"))
 			Expect(paramIDs).To(ContainElement("BKMS_DOCKERFILE_LANGUAGE"))
 			Expect(paramIDs).To(ContainElement("BKMS_IMAGE_BUILD_TOOLCHAIN_BASE_URL"))
@@ -195,10 +202,9 @@ var _ = Describe("PipelineTemplatesReloader", func() {
 			rawData, err := os.ReadFile(templatePath)
 			Expect(err).NotTo(HaveOccurred())
 
-			renderedData, err := renderPipelineTemplate("dockerfile.json", rawData, map[string]any{
-				pipelineTmplCtxKeyImageCode:    testBuilderImageCode,
-				pipelineTmplCtxKeyImageVersion: testBuilderImageVersion,
-			})
+			renderedData, err := renderPipelineTemplate(
+				"dockerfile.json", rawData, newPipelineTemplatesReloader(nil, nil).buildRenderContext(),
+			)
 			Expect(err).NotTo(HaveOccurred())
 
 			var rendered map[string]any
@@ -215,6 +221,9 @@ var _ = Describe("PipelineTemplatesReloader", func() {
 					"key":   "BKMS_IMAGE_REGISTRY_PASSWORD",
 					"value": "${{settings.${BKMS_IMAGE_CREDENTIAL}.password}}",
 				},
+				// 未配置时不生成指向空凭证的 settings 引用
+				map[string]any{"key": "BKMS_BASE_IMAGE_REGISTRY_USERNAME", "value": ""},
+				map[string]any{"key": "BKMS_BASE_IMAGE_REGISTRY_PASSWORD", "value": ""},
 			))
 
 			buildElement := findElementByName(buildContainer["elements"].([]any), "构建并推送 Docker 镜像")
@@ -237,15 +246,13 @@ var _ = Describe("PipelineTemplatesReloader", func() {
 					"BKMS_IMAGE_NAME BKMS_IMAGE_TAG BKMS_IMAGE_CREDENTIAL; do",
 			))
 			Expect(script).To(ContainSubstring(`if ! command -v docker >/dev/null 2>&1; then`))
-			// 账密通过带引号的 heredoc 承接，由蓝盾在执行前替换为明文
+			// 未启用官方源时仅工作空间凭证进入登录脚本
+			Expect(script).NotTo(ContainSubstring("BKMS_BASE_IMAGE_REGISTRY_HOST"))
 			Expect(script).To(ContainSubstring(
-				"IFS= read -r registry_username <<'BKMS_CREDENTIAL_EOF'\n${BKMS_IMAGE_REGISTRY_USERNAME}\n",
-			))
-			Expect(script).To(ContainSubstring(
-				"IFS= read -r registry_password <<'BKMS_CREDENTIAL_EOF'\n${BKMS_IMAGE_REGISTRY_PASSWORD}\n",
+				"<<'BKMS_CREDENTIAL_EOF'\n${BKMS_IMAGE_REGISTRY_USERNAME}\n${BKMS_IMAGE_REGISTRY_PASSWORD}\n",
 			))
 			// settings 引用残留、Job 环境变量未生效两种兑换失败都要拦下
-			Expect(script).To(ContainSubstring(`'' | *'{{settings.'* | *'{BKMS_IMAGE_REGISTRY_'*)`))
+			Expect(script).To(ContainSubstring(`'' | *'{{settings.'* | *'{BKMS_IMAGE_REGISTRY_'*`))
 			// 登录态写入临时 DOCKER_CONFIG，取消或超时也要清理；密码只走 stdin，登录后不再保留
 			Expect(script).To(ContainSubstring(`DOCKER_CONFIG="$(mktemp -d)"`))
 			Expect(script).To(ContainSubstring("trap cleanup_docker_config EXIT\n"))
@@ -254,7 +261,7 @@ var _ = Describe("PipelineTemplatesReloader", func() {
 			Expect(script).To(ContainSubstring(
 				`printf '%s' "$registry_password" | docker login --username "$registry_username" --password-stdin "$registry_host"`,
 			))
-			Expect(script).To(ContainSubstring("unset registry_username registry_password\n"))
+			Expect(script).To(ContainSubstring(`local registry_host="$1" registry_username registry_password`))
 			Expect(script).NotTo(ContainSubstring(`echo "$registry_password"`))
 			Expect(script).NotTo(ContainSubstring("--password \""))
 			// 构建参数不能从环境变量读：蓝盾导出时会删掉换行和单引号
@@ -278,6 +285,90 @@ var _ = Describe("PipelineTemplatesReloader", func() {
 			Expect(script).To(ContainSubstring(`echo "[ERROR] docker login to $registry_host failed"`))
 			Expect(script).To(ContainSubstring(`echo "[ERROR] docker build $target_image failed"`))
 			Expect(script).To(ContainSubstring(`echo "[ERROR] docker push $target_image failed"`))
+		})
+
+		It("logs in once per host and keeps the workspace credential for a shared registry", func() {
+			const host = "base.example.com:5000"
+			cfg := &config.Config{}
+			cfg.ImageBuild.BaseImageRegistry = config.BaseImageRegistryConfig{
+				Host: host, Username: "base-reader", Password: "fixture-only",
+			}
+			raw, err := os.ReadFile(filepath.Join("assets", "pipeline_templates", "dockerfile.json"))
+			Expect(err).NotTo(HaveOccurred())
+			data, err := renderPipelineTemplate(
+				"dockerfile.json",
+				raw,
+				newPipelineTemplatesReloader(cfg, nil).buildRenderContext(),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(string(data)).NotTo(ContainSubstring("fixture-only"))
+			var tmpl PipelineTemplate
+			Expect(json.Unmarshal(data, &tmpl)).To(Succeed())
+			Expect(tmpl.BaseImageRegistryHost).To(Equal(host))
+
+			// 只替换蓝盾运行时展开的字段，使用 shell 函数记录 Docker 调用，不连接真实仓库
+			container := tmpl.Stages[1]["containers"].([]any)[0].(map[string]any)
+			Expect(container["customEnv"]).To(ContainElements(
+				map[string]any{
+					"key":   "BKMS_BASE_IMAGE_REGISTRY_USERNAME",
+					"value": "${{settings.${BKMS_BASE_IMAGE_CREDENTIAL}.username}}",
+				},
+				map[string]any{
+					"key":   "BKMS_BASE_IMAGE_REGISTRY_PASSWORD",
+					"value": "${{settings.${BKMS_BASE_IMAGE_CREDENTIAL}.password}}",
+				},
+			))
+			script := findElementByName(container["elements"].([]any), "构建并推送 Docker 镜像")["script"].(string)
+			script = strings.NewReplacer(
+				"${BKMS_BASE_IMAGE_REGISTRY_USERNAME}",
+				"base-reader",
+				"${BKMS_BASE_IMAGE_REGISTRY_PASSWORD}",
+				"fixture-only",
+				"${BKMS_IMAGE_REGISTRY_USERNAME}",
+				"writer",
+				"${BKMS_IMAGE_REGISTRY_PASSWORD}",
+				"test-only",
+				"${BKMS_DOCKER_BUILD_ARGS}",
+				"",
+			).Replace(script)
+			// 模拟 docker login 消费标准输入，否则 pipefail 下写入端可能因管道提前关闭而失败
+			const fakeDocker = `docker() {
+  if [ "$1" = login ]; then
+    case "$3" in
+      writer) [ "$(cat)" = test-only ] || return 1 ;;
+      base-reader) [ "$(cat)" = fixture-only ] || return 1 ;;
+      *) return 1 ;;
+    esac
+  fi
+  echo "docker $*"
+}
+`
+			runBuild := func(output string) string {
+				GinkgoHelper()
+				cmd := exec.Command("bash", "-s")
+				cmd.Stdin = strings.NewReader(fakeDocker + script)
+				cmd.Env = []string{
+					"WORKSPACE=" + GinkgoT().TempDir(), "BKMS_DOCKERFILE_PATH=Dockerfile", "BKMS_DOCKER_BUILD_DIR=.",
+					"BKMS_IMAGE_REGISTRY=" + output + "/ns", "BKMS_IMAGE_NAME=app", "BKMS_IMAGE_TAG=v1",
+					"BKMS_IMAGE_CREDENTIAL=output",
+					"BKMS_BASE_IMAGE_REGISTRY_HOST=" + host, "BKMS_BASE_IMAGE_CREDENTIAL=" + BuildBaseImageCredentialID(host),
+				}
+
+				out, runErr := cmd.CombinedOutput()
+				Expect(runErr).NotTo(HaveOccurred(), string(out))
+				Expect(string(out)).To(ContainSubstring("docker push " + output + "/ns/app:v1"))
+				Expect(string(out)).To(ContainSubstring("docker login --username writer --password-stdin " + output))
+				Expect(string(out)).NotTo(ContainSubstring("fixture-only"))
+				return string(out)
+			}
+
+			// 同域名不同端口是两个源；相同端口时，不能让只读账号覆盖推送账号
+			separate := runBuild("base.example.com:5001")
+			Expect(separate).To(ContainSubstring("docker login --username base-reader --password-stdin " + host))
+			Expect(strings.Count(separate, "docker login --username")).To(Equal(2))
+			shared := runBuild(host)
+			Expect(strings.Count(shared, "docker login --username")).To(Equal(1))
+			Expect(shared).NotTo(ContainSubstring("base-reader"))
 		})
 
 		It("should return error when template key is missing", func() {

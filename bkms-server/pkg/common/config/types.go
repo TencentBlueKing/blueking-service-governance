@@ -21,6 +21,8 @@ package config
 import (
 	"fmt"
 	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/pkg/errors"
 )
@@ -458,10 +460,58 @@ func (c *HelmConfig) GenBuiltinRepoURL(projectID string) (string, error) {
 	return fmt.Sprintf(c.BuiltinRepoURLTmpl, projectID), nil
 }
 
-// ImageBuildConfig 镜像构建工具链配置
+// ImageBuildConfig 镜像构建配置
 type ImageBuildConfig struct {
 	// ToolchainBaseURL 镜像构建工具链下载基础 URL（流水线中使用，需拼接具体工具名称）
 	ToolchainBaseURL string
+	// BaseImageRegistry 仅供官方构建镜像和运行镜像使用
+	BaseImageRegistry BaseImageRegistryConfig
+}
+
+// BaseImageRegistryConfig 官方基础镜像源，Host 为空表示未配置认证
+type BaseImageRegistryConfig struct {
+	Host     string
+	Username string
+	Password string
+}
+
+// normalizeAndValidate 校验可选的整组配置，保留密码原文，不在错误中回显配置值
+func (c *BaseImageRegistryConfig) normalizeAndValidate() error {
+	// 蓝盾脚本逐行读取凭证，禁止多行值导致标签同步和构建使用不同的账密
+	if strings.ContainsAny(c.Username, "\r\n") || strings.ContainsAny(c.Password, "\r\n") {
+		return errors.New("username and password must be single-line values")
+	}
+
+	c.Host = strings.ToLower(strings.TrimSpace(c.Host))
+	c.Username = strings.TrimSpace(c.Username)
+	if *c == (BaseImageRegistryConfig{}) {
+		return nil
+	}
+
+	if c.Host == "" || c.Username == "" || strings.TrimSpace(c.Password) == "" {
+		return errors.New("host, username and password must be configured together")
+	}
+
+	// 不带端口的单段名称会被镜像客户端当成默认仓库下的路径
+	host, port, hasPort := strings.Cut(c.Host, ":")
+	if validate.Var(host, "hostname_rfc1123") != nil || (!hasPort && !strings.Contains(host, ".")) {
+		return errors.New("host must be a registry host[:port] without scheme or path")
+	}
+
+	if hasPort {
+		n, err := strconv.ParseUint(port, 10, 16)
+		if err != nil || n == 0 {
+			return errors.New("invalid registry port")
+		}
+	}
+
+	return nil
+}
+
+// Matches 只比较镜像引用的完整首段（含端口），后续路径和标签不参与匹配
+func (c BaseImageRegistryConfig) Matches(repoName string) bool {
+	host, path, _ := strings.Cut(strings.TrimSpace(repoName), "/")
+	return c.Host != "" && path != "" && strings.EqualFold(host, c.Host)
 }
 
 // PollConfig 轮询配置

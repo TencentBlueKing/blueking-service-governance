@@ -887,8 +887,7 @@ httpServer:
 			Expect(err).To(MatchError(ContainSubstring("at least one source provider is required")))
 		})
 
-		Context("bcs.clusterTokenSource", func() {
-			const baseContent = `
+		const baseContent = `
 bkApp:
   code: test-app
   secret: test-secret
@@ -906,6 +905,49 @@ sourceProviders:
   - {name: Git, spec: bare_git, label: Git, enabled: true}
 `
 
+		It("matches only the registry host and port configured in YAML", func() {
+			content := baseContent + `
+imageBuild:
+  baseImageRegistry: {host: " Registry.Example.com:5000 ", username: reader, password: " sample "}
+`
+			Expect(os.WriteFile(configFile, []byte(content), 0o600)).To(Succeed())
+			cfg, err := config.Load(ctx, configFile)
+			Expect(err).NotTo(HaveOccurred())
+			reg := cfg.ImageBuild.BaseImageRegistry
+			Expect(reg).To(Equal(config.BaseImageRegistryConfig{
+				Host: "registry.example.com:5000", Username: "reader", Password: " sample ",
+			}))
+			Expect(reg.Matches("Registry.example.com:5000/team/builder/go:1.24")).To(BeTrue())
+			Expect(reg.Matches("registry.example.com:5001/team/go")).To(BeFalse())
+			Expect(reg.Matches("registry.example.com/team/go")).To(BeFalse())
+		})
+
+		It("rejects multiline base image registry passwords in YAML", func() {
+			content := baseContent + `
+imageBuild:
+  baseImageRegistry: {host: registry.example.com, username: reader, password: "line1\nline2"}
+`
+			Expect(os.WriteFile(configFile, []byte(content), 0o600)).To(Succeed())
+			_, err := config.Load(ctx, configFile)
+			Expect(err).To(MatchError(ContainSubstring("single-line")))
+		})
+
+		It("rejects incomplete or invalid base image registries without echoing inputs", func() {
+			hosts := []string{"", "https://reg.example.com", "reg.example.com/path", "reg.example.com:65536", "reg"}
+			// 每种错误均只应报告配置字段，不回显原始地址或凭据
+			for _, host := range hosts {
+				content := baseContent + `
+imageBuild:
+  baseImageRegistry: {host: "` + host + `", username: reader, password: sample}
+`
+				Expect(os.WriteFile(configFile, []byte(content), 0o600)).To(Succeed())
+				_, err := config.Load(ctx, configFile)
+				Expect(err).To(MatchError(ContainSubstring("imageBuild.baseImageRegistry")))
+				Expect(err.Error()).NotTo(MatchRegexp(`example\.com|reader|sample`))
+			}
+		})
+
+		Context("bcs.clusterTokenSource", func() {
 			It("should default to platform", func() {
 				Expect(os.WriteFile(configFile, []byte(baseContent), 0o644)).To(Succeed())
 

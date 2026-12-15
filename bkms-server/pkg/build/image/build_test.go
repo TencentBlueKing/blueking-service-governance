@@ -425,6 +425,8 @@ var _ = Describe("Build Functions", func() {
 			Expect(params[pipelineparam.ImageCredential]).To(Equal("cred-123"))
 			Expect(params[pipelineparam.ImageRegistry]).To(Equal("hub.example.com"))
 			Expect(params[pipelineparam.ImageRegistryHost]).To(BeEmpty())
+			Expect(params).NotTo(HaveKey(pipelineparam.BaseImageRegistryHost))
+			Expect(params).NotTo(HaveKey(pipelineparam.BaseImageCredential))
 			Expect(params[pipelineparam.ImageName]).To(Equal(testApp.Name))
 			Expect(params[pipelineparam.ImageTag]).To(Equal(imageTag))
 			// 验证 platform 构建相关参数：repositoryDockerfile 模式下参数集固定，除 sourceType 和 ToolchainBaseURL 外其余为空字符串
@@ -442,6 +444,8 @@ var _ = Describe("Build Functions", func() {
 		})
 
 		It("should fill registry host for repository Dockerfile mode", func() {
+			const host = "base.example.com:5000"
+			config.G.ImageBuild.BaseImageRegistry.Host = host
 			// 仓库自带 Dockerfile 也可能引用镜像源里的私有基础镜像，凭证配对不能因构建方式被跳过
 			mockey.Mock(workspace.GetWorkspaceImageRegistry).Return(&registry.ImageRegistry{
 				Registry:         "mirrors.tencent.com/example",
@@ -455,9 +459,12 @@ var _ = Describe("Build Functions", func() {
 			Expect(params[pipelineparam.DockerfileSourceType]).To(Equal(bkciDockerfileSourceRepository))
 			Expect(params[pipelineparam.ImageRegistryHost]).To(Equal("mirrors.tencent.com"))
 			Expect(params[pipelineparam.ImageCredential]).To(Equal("cred-123"))
+			Expect(params[pipelineparam.BaseImageRegistryHost]).To(Equal(host))
+			Expect(params[pipelineparam.BaseImageCredential]).To(Equal(bkci.BuildBaseImageCredentialID(host)))
 		})
 
 		It("should populate platform build params when image build mode is platform", func() {
+			config.G.ImageBuild.BaseImageRegistry.Host = "base.example.com"
 			// Mock 工作空间镜像仓库
 			mockey.Mock(workspace.GetWorkspaceImageRegistry).Return(&registry.ImageRegistry{
 				Registry:         "hub.example.com",
@@ -482,6 +489,10 @@ var _ = Describe("Build Functions", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(params[pipelineparam.DockerfileSourceType]).To(Equal(bkciDockerfileSourceGenerated))
+			Expect(params[pipelineparam.BaseImageRegistryHost]).To(Equal("base.example.com"))
+			Expect(
+				params[pipelineparam.BaseImageCredential],
+			).To(Equal(bkci.BuildBaseImageCredentialID("base.example.com")))
 			Expect(params[pipelineparam.DockerfileLanguage]).To(Equal(appmodel.LanguageGo))
 			Expect(params[pipelineparam.ImageBuildToolchainBaseURL]).To(Equal(config.G.ImageBuild.ToolchainBaseURL))
 			Expect(params[pipelineparam.DockerfileBuilderImage]).To(Equal("golang:1.24"))
@@ -700,6 +711,7 @@ var _ = Describe("Build Functions", func() {
 		})
 
 		It("should fill registry host when registry has username and credential", func() {
+			config.G.ImageBuild.BaseImageRegistry.Host = "base.example.com"
 			mockey.Mock(workspace.GetWorkspaceImageRegistry).Return(&registry.ImageRegistry{
 				Registry:         "https://mirrors.tencent.com/example",
 				Username:         "robot",
@@ -717,6 +729,9 @@ var _ = Describe("Build Functions", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(params[pipelineparam.ImageRegistryHost]).To(Equal("mirrors.tencent.com"))
 			Expect(params[pipelineparam.ImageCredential]).To(Equal("cred-123"))
+			// 自定义流水线只接收工作空间参数，不注入平台凭证引用
+			Expect(params).NotTo(HaveKey(pipelineparam.BaseImageRegistryHost))
+			Expect(params).NotTo(HaveKey(pipelineparam.BaseImageCredential))
 		})
 
 		It("should leave registry host empty for public registry", func() {

@@ -2094,3 +2094,7 @@ msgstr "镜像仓库或镜像版本已发生变化，无法仅更新配置，请
 #: pkg/deploy/appmodel/apierrs/apierrs.go
 msgid "app or workspace registry settings changed; redeploy before updating instances"
 msgstr "应用或工作空间的镜像仓库配置（含凭证）已变更，请先重新部署应用，再更新实例"
+
+#: pkg/server/ginutils/error_rules.go
+msgid "contact the BKCI project administrator to initialize the base image credential and retry"
+msgstr "请联系蓝盾项目管理员初始化基础镜像凭证后重试"

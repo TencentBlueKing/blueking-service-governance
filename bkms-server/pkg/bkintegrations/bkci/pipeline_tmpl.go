@@ -43,8 +43,10 @@ const (
 	// 默认流水线构建镜像版本
 	defaultPipelineBuilderImageVersion = "1.*"
 
-	pipelineTmplCtxKeyImageCode    = "builderImageCode"
-	pipelineTmplCtxKeyImageVersion = "builderImageVersion"
+	pipelineTmplCtxKeyImageCode           = "builderImageCode"
+	pipelineTmplCtxKeyImageVersion        = "builderImageVersion"
+	pipelineTmplCtxKeyBaseImageHost       = "baseImageRegistryHost"
+	pipelineTmplCtxKeyBaseImageCredential = "baseImageCredentialID" // #nosec G101 -- 模板字段名
 	// 实例期字段 key；模板侧用 [[ `[[ .xxx ]]` ]] 自逃逸，Reload 不消费这些 key
 	pipelineTmplCtxKeyAppID        = "appID"
 	pipelineTmplCtxKeyCallbackURL  = "callbackURL"
@@ -98,13 +100,19 @@ func (r *PipelineTemplatesReloader) Reload(ctx context.Context) error {
 func (r *PipelineTemplatesReloader) buildRenderContext() map[string]any {
 	imageCode := defaultPipelineBuilderImageCode
 	imageVersion := defaultPipelineBuilderImageVersion
+	var baseImageHost string
 	if r.cfg != nil {
 		imageCode = cmp.Or(r.cfg.BKCI.PipelineTmpl.BuilderImageCode, defaultPipelineBuilderImageCode)
 		imageVersion = cmp.Or(r.cfg.BKCI.PipelineTmpl.BuilderImageVersion, defaultPipelineBuilderImageVersion)
+		baseImageHost = r.cfg.ImageBuild.BaseImageRegistry.Host
 	}
+
+	// 将允许的主机和凭证 ID 固定在模板中，脚本登录前核对本次构建传入的参数
 	return map[string]any{
-		pipelineTmplCtxKeyImageCode:    imageCode,
-		pipelineTmplCtxKeyImageVersion: imageVersion,
+		pipelineTmplCtxKeyImageCode:           imageCode,
+		pipelineTmplCtxKeyImageVersion:        imageVersion,
+		pipelineTmplCtxKeyBaseImageHost:       baseImageHost,
+		pipelineTmplCtxKeyBaseImageCredential: BuildBaseImageCredentialID(baseImageHost),
 	}
 }
 

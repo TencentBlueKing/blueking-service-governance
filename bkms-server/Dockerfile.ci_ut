@@ -15,7 +15,8 @@ ENV TZ=Asia/Shanghai
 
 RUN sed -i 's/dl-cdn.alpinelinux.org/mirrors.tencent.com/g' /etc/apk/repositories
 
-RUN apk --update --no-cache add make git curl tzdata
+# bash：内置 Dockerfile 流水线脚本用 bash 语法，单测会直接执行渲染结果
+RUN apk --update --no-cache add bash make git curl tzdata
 
 ARG GOPROXY
 ARG GOSUMDB

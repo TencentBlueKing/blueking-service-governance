@@ -48,6 +48,9 @@ import (
 )
 
 var _ = Describe("Service", func() {
+	officialRegistry := config.BaseImageRegistryConfig{
+		Host: "registry.example.com", Username: "reader", Password: "sample",
+	}
 	var (
 		ctx              context.Context
 		db               *mongo.Database
@@ -159,6 +162,13 @@ var _ = Describe("Service", func() {
 			Expect(info.Username).To(BeEmpty())
 			Expect(info.Password).To(BeEmpty())
 			Expect(info.RepoKey).To(Equal(GenerateRepoKey("registry.example.com/team/runtime", "", "")))
+
+			// 相似前缀仍走匿名仓库，不能复用官方源的凭据
+			config.G.ImageBuild.BaseImageRegistry = officialRegistry
+			const other = "registry.example.com.other.example.com/team/runtime"
+			info, err = service.ResolveRepoKeyForRepository(other)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(info).To(Equal(&RepoKeyInfo{RepoName: other, RepoKey: GenerateRepoKey(other, "", "")}))
 		})
 	})
 
@@ -516,19 +526,19 @@ var _ = Describe("Service", func() {
 	})
 
 	Describe("RefreshRepositorySnapshots", func() {
-		It("should refresh repository snapshots without credentials", func() {
+		const repoName = "registry.example.com/team/runtime"
+
+		checkRepositorySnapshots := func(cfg config.BaseImageRegistryConfig) {
 			mockey.PatchConvey("test", GinkgoT(), func() {
-				repoName := "registry.example.com/team/runtime"
-				repoKey := GenerateRepoKey(repoName, "", "")
+				config.G.ImageBuild.BaseImageRegistry = cfg
+				repoKey := GenerateRepoKey(repoName, cfg.Username, cfg.Password)
 				err := UpsertTags(ctx, db, repoKey, []string{"stale"})
 				Expect(err).NotTo(HaveOccurred())
 
-				var gotUsername string
-				var gotPassword string
 				var preparedArgs *ImageDetailSyncArgs
 				mockey.Mock(registry.New).To(func(username, password string, insecure bool) *registry.Client {
-					gotUsername = username
-					gotPassword = password
+					Expect(username).To(Equal(cfg.Username))
+					Expect(password).To(Equal(cfg.Password))
 					Expect(insecure).To(BeTrue())
 					return &registry.Client{}
 				}).Build()
@@ -538,8 +548,8 @@ var _ = Describe("Service", func() {
 						repoKey, repoName, username, password string,
 					) (*ImageDetailSyncArgs, error) {
 						preparedArgs = &ImageDetailSyncArgs{RepoKey: repoKey, RepoName: repoName}
-						Expect(username).To(BeEmpty())
-						Expect(password).To(BeEmpty())
+						Expect(username).To(Equal(cfg.Username))
+						Expect(password).To(Equal(cfg.Password))
 						return preparedArgs, nil
 					}).
 					Build()
@@ -550,17 +560,14 @@ var _ = Describe("Service", func() {
 				Expect(result.Status).To(Equal("success"))
 				Expect(result.AddedTagCnt).To(BeEquivalentTo(2))
 				Expect(result.RemovedTagCnt).To(BeEquivalentTo(1))
-				Expect(gotUsername).To(BeEmpty())
-				Expect(gotPassword).To(BeEmpty())
 
-				snapshots, total, err := listSnapshots(ctx, db, repoKey)
+				snapshots, total, status, err := service.ListRepositorySnapshots(ctx, repoName, "", 1, 10)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(total).To(BeEquivalentTo(2))
 				Expect(snapshots).To(HaveLen(2))
 				Expect([]string{snapshots[0].Tag, snapshots[1].Tag}).To(ContainElements(TagLatest, "v1.0.0"))
 
-				status, err := GetRepoStatus(ctx, db, repoKey)
-				Expect(err).NotTo(HaveOccurred())
+				Expect(status.RepoKey).To(Equal(repoKey))
 				Expect(status.RepoName).To(Equal(repoName))
 				Expect(status.RefreshStatus).To(Equal(RefreshStatusIdle))
 				Expect(status.LastRefreshedAt).NotTo(BeNil())
@@ -570,11 +577,15 @@ var _ = Describe("Service", func() {
 				Expect(preparedArgs.RepoKey).To(Equal(repoKey))
 				Expect(preparedArgs.RepoName).To(Equal(repoName))
 			})
-		})
+		}
+		DescribeTable("uses consistent registry credentials for refresh, detail sync and lookup",
+			checkRepositorySnapshots,
+			Entry("anonymous", config.BaseImageRegistryConfig{}),
+			Entry("private official registry", officialRegistry),
+		)
 
 		It("should keep task enqueue error context", func() {
 			mockey.PatchConvey("test", GinkgoT(), func() {
-				repoName := "registry.example.com/team/runtime-failed"
 				mockey.Mock(registry.New).Return(&registry.Client{}).Build()
 				mockey.Mock((*registry.Client).ListAllTags).Return([]string{TagLatest}, nil).Build()
 				mockey.Mock(NewImageDetailSyncArgs).
@@ -590,27 +601,29 @@ var _ = Describe("Service", func() {
 			})
 		})
 
-		It("should reset the refresh status even when the context deadline has already passed", func() {
+		It("resets the authenticated snapshot status when tag listing is canceled", func() {
 			mockey.PatchConvey("test", GinkgoT(), func() {
+				config.G.ImageBuild.BaseImageRegistry = officialRegistry
+				refreshCtx, cancel := context.WithCancel(ctx)
+				defer cancel()
+
 				mockey.Mock(registry.New).Return(&registry.Client{}).Build()
-				// 让远程调用一直等到 ctx 超时，复现「失败原因就是超时」这一场景
+				// 在拿到刷新权、开始请求仓库时再取消，避免数据库耗时导致提前退出
 				mockey.Mock((*registry.Client).ListAllTags).To(
 					func(_ *registry.Client, rCtx context.Context, _ string) ([]string, error) {
-						<-rCtx.Done()
+						cancel()
 						return nil, rCtx.Err()
 					},
 				).Build()
 
-				expiring, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-				defer cancel()
+				_, err := service.RefreshRepositorySnapshots(refreshCtx, repoName)
+				Expect(err).To(MatchError(context.Canceled))
 
-				_, err := service.RefreshAppSnapshots(expiring, testAppID1)
-				Expect(err).To(HaveOccurred())
-
-				// 回置若复用已超时的 ctx 就会写不进去，状态将永久停在 refreshing 挡住后续刷新
-				repoKey := GenerateRepoKey("library/busybox", "alice", "secret")
+				// 请求取消后仍应回置同一认证仓库的刷新状态
+				repoKey := GenerateRepoKey(repoName, "reader", "sample")
 				status, getErr := GetRepoStatus(ctx, db, repoKey)
 				Expect(getErr).NotTo(HaveOccurred())
+				Expect(status).NotTo(BeNil())
 				Expect(status.RefreshStatus).To(Equal(RefreshStatusIdle))
 				Expect(status.LastError).NotTo(BeEmpty())
 			})
