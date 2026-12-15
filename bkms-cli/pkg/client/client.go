@@ -128,10 +128,6 @@ func withBizRetry(cli *resty.Client) *resty.Client {
 		)
 }
 
-// restySlogLogger 将 resty 内部日志转发到 slog 的 debug 级别，
-// 请求详情由 logResponse 与 CLI 统一错误出口负责展示。
-type restySlogLogger struct{}
-
 // newRestyClient 创建访问 bkms-server 的 resty client，设置公共请求头与响应日志
 func newRestyClient(transport http.RoundTripper, timeout time.Duration) *resty.Client {
 	cli := resty.New().
@@ -1919,19 +1915,4 @@ func logResponse(_ *resty.Client, resp *resty.Response) error {
 		"duration", resp.Time(),
 	)
 	return nil
-}
-
-// Errorf 输出 resty 错误日志
-func (restySlogLogger) Errorf(format string, v ...any) {
-	slog.Debug(fmt.Sprintf("resty: "+format, v...))
-}
-
-// Warnf 输出 resty 警告日志
-func (restySlogLogger) Warnf(format string, v ...any) {
-	slog.Debug(fmt.Sprintf("resty: "+format, v...))
-}
-
-// Debugf 输出 resty 调试日志
-func (restySlogLogger) Debugf(format string, v ...any) {
-	slog.Debug(fmt.Sprintf("resty: "+format, v...))
 }

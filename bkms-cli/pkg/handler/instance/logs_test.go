@@ -142,7 +142,7 @@ var _ = Describe("ListLogs", func() {
 	})
 })
 
-var _ = Describe("entriesAfterCursor", func() {
+var _ = Describe("logCursor", func() {
 	entries := []client.LogEntry{
 		{Timestamp: "t1", Content: "a"},
 		{Timestamp: "t2", Content: "b"},
@@ -150,33 +150,30 @@ var _ = Describe("entriesAfterCursor", func() {
 	}
 
 	It("returns entries after the cursor", func() {
-		cursor := &entries[1]
-		Expect(entriesAfterCursor(entries, cursor)).To(Equal(entries[2:]))
+		cursor := newLogCursor(entries[:2])
+		Expect(cursor.advance(entries)).To(Equal(entries[2:]))
 	})
 
-	It("returns all entries when cursor is nil", func() {
-		Expect(entriesAfterCursor(entries, nil)).To(Equal(entries))
+	It("returns all entries when the cursor is empty", func() {
+		cursor := newLogCursor(nil)
+		Expect(cursor.advance(entries)).To(Equal(entries))
 	})
 
-	It("returns all entries when cursor is not found", func() {
-		cursor := &client.LogEntry{Timestamp: "tX", Content: "x"}
-		Expect(entriesAfterCursor(entries, cursor)).To(Equal(entries))
+	It("returns all entries when the cursor is not found", func() {
+		cursor := &logCursor{last: &client.LogEntry{Timestamp: "tX", Content: "x"}}
+		Expect(cursor.advance(entries)).To(Equal(entries))
 	})
 
-	It("returns empty slice when cursor is the last entry", func() {
-		cursor := &entries[2]
-		Expect(entriesAfterCursor(entries, cursor)).To(BeEmpty())
-	})
-})
-
-var _ = Describe("lastLogEntry", func() {
-	It("returns the last entry", func() {
-		entries := []client.LogEntry{{Timestamp: "t1"}, {Timestamp: "t2"}}
-		Expect(lastLogEntry(entries)).To(Equal(&client.LogEntry{Timestamp: "t2"}))
+	It("returns empty slice when the cursor is the last entry", func() {
+		cursor := newLogCursor(entries)
+		Expect(cursor.advance(entries)).To(BeEmpty())
 	})
 
-	It("returns nil for empty list", func() {
-		Expect(lastLogEntry(nil)).To(BeNil())
+	It("advances the cursor to the latest entry", func() {
+		cursor := newLogCursor(entries[:1])
+		Expect(cursor.advance(entries)).To(Equal(entries[1:]))
+		Expect(cursor.last).To(Equal(&client.LogEntry{Timestamp: "t3", Content: "c"}))
+		Expect(cursor.advance(entries)).To(BeEmpty())
 	})
 })
 

@@ -32,6 +32,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/stringx"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/timex"
 )
 
 // allowedEventLevels 后端支持的事件级别过滤值。
@@ -142,7 +143,7 @@ func BuildEventOutputs(events []client.Event, now time.Time) []EventOutput {
 	outputs := make([]EventOutput, 0, len(events))
 	for _, e := range events {
 		outputs = append(outputs, EventOutput{
-			Age:       FormatAge(now.Sub(e.CreatedAt)),
+			Age:       timex.FormatAge(now.Sub(e.CreatedAt)),
 			Level:     e.Level,
 			Type:      e.Type,
 			Component: e.ComponentName,
@@ -151,36 +152,4 @@ func BuildEventOutputs(events []client.Event, now time.Time) []EventOutput {
 		})
 	}
 	return outputs
-}
-
-// FormatAge 将时间差格式化为 kubectl 风格的相对时间（如 2m34s、1h2m、3d4h）。
-func FormatAge(d time.Duration) string {
-	if d < 0 {
-		d = 0
-	}
-	switch {
-	case d < time.Minute:
-		return fmt.Sprintf("%ds", int(d.Seconds()))
-	case d < time.Hour:
-		m := int(d.Minutes())
-		s := int(d.Seconds()) % 60
-		if s == 0 {
-			return fmt.Sprintf("%dm", m)
-		}
-		return fmt.Sprintf("%dm%ds", m, s)
-	case d < 24*time.Hour:
-		h := int(d.Hours())
-		m := int(d.Minutes()) % 60
-		if m == 0 {
-			return fmt.Sprintf("%dh", h)
-		}
-		return fmt.Sprintf("%dh%dm", h, m)
-	default:
-		days := int(d.Hours()) / 24
-		h := int(d.Hours()) % 24
-		if h == 0 {
-			return fmt.Sprintf("%dd", days)
-		}
-		return fmt.Sprintf("%dd%dh", days, h)
-	}
 }

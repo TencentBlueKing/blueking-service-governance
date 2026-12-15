@@ -137,7 +137,7 @@ func FollowLogs(ctx context.Context, cli client.Client, opts LogsOptions) error 
 		return errors.Wrap(err, "fetch initial logs")
 	}
 	PrintLogEntries(entries)
-	cursor := lastLogEntry(entries)
+	cursor := newLogCursor(entries)
 
 	ticker := time.NewTicker(followPollInterval)
 	defer ticker.Stop()
@@ -163,11 +163,7 @@ func FollowLogs(ctx context.Context, cli client.Client, opts LogsOptions) error 
 			return errors.Wrap(err, "fetch logs while following")
 		}
 
-		fresh := entriesAfterCursor(entries, cursor)
-		PrintLogEntries(fresh)
-		if len(fresh) > 0 {
-			cursor = &fresh[len(fresh)-1]
-		}
+		PrintLogEntries(cursor.advance(entries))
 	}
 }
 
@@ -203,27 +199,44 @@ func PrintLogEntries(entries []client.LogEntry) {
 	}
 }
 
-// entriesAfterCursor 返回游标之后的日志行；游标为空或未找到时返回全部（日志可能已被截断）。
-func entriesAfterCursor(entries []client.LogEntry, cursor *client.LogEntry) []client.LogEntry {
-	if cursor == nil {
-		return entries
-	}
-	for i := len(entries) - 1; i >= 0; i-- {
-		if entries[i].Timestamp == cursor.Timestamp && entries[i].Content == cursor.Content {
-			return entries[i+1:]
-		}
-	}
-	slog.Debug(
-		"log cursor not found in latest window, logs may have rolled over",
-		"cursorTimestamp", cursor.Timestamp,
-	)
-	return entries
+// logCursor follow 模式的读取游标，记录已输出的最后一条日志，用于识别轮询窗口中的新增日志。
+type logCursor struct {
+	// last 已输出的最后一条日志；为 nil 表示还没有输出过日志
+	last *client.LogEntry
 }
 
-// lastLogEntry 返回最后一条日志，空列表时返回 nil。
-func lastLogEntry(entries []client.LogEntry) *client.LogEntry {
-	if len(entries) == 0 {
-		return nil
+// newLogCursor 基于首次拉取的日志创建游标。
+func newLogCursor(entries []client.LogEntry) *logCursor {
+	cursor := &logCursor{}
+	if len(entries) > 0 {
+		cursor.last = &entries[len(entries)-1]
 	}
-	return &entries[len(entries)-1]
+	return cursor
+}
+
+// advance 返回窗口中游标之后的新增日志，并将游标推进到新增日志的末尾。
+func (c *logCursor) advance(entries []client.LogEntry) []client.LogEntry {
+	var fresh []client.LogEntry
+	if c.last == nil {
+		fresh = entries
+	} else {
+		for i := len(entries) - 1; i >= 0; i-- {
+			if entries[i].Timestamp == c.last.Timestamp && entries[i].Content == c.last.Content {
+				fresh = entries[i+1:]
+				break
+			}
+			if i == 0 {
+				// 游标已滚出窗口，无法判断增量，按全部为新日志处理
+				slog.Debug(
+					"log cursor not found in latest window, logs may have rolled over",
+					"cursorTimestamp", c.last.Timestamp,
+				)
+				fresh = entries
+			}
+		}
+	}
+	if len(fresh) > 0 {
+		c.last = &fresh[len(fresh)-1]
+	}
+	return fresh
 }

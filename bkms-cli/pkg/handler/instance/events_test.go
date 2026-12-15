@@ -172,31 +172,6 @@ var _ = Describe("ListEvents", func() {
 	})
 })
 
-var _ = Describe("FormatAge", func() {
-	It("formats sub-minute durations", func() {
-		Expect(FormatAge(30 * time.Second)).To(Equal("30s"))
-	})
-
-	It("formats minutes and seconds", func() {
-		Expect(FormatAge(2*time.Minute + 34*time.Second)).To(Equal("2m34s"))
-		Expect(FormatAge(5 * time.Minute)).To(Equal("5m"))
-	})
-
-	It("formats hours and minutes", func() {
-		Expect(FormatAge(time.Hour + 2*time.Minute)).To(Equal("1h2m"))
-		Expect(FormatAge(3 * time.Hour)).To(Equal("3h"))
-	})
-
-	It("formats days and hours", func() {
-		Expect(FormatAge(72*time.Hour + 4*time.Hour)).To(Equal("3d4h"))
-		Expect(FormatAge(24 * time.Hour)).To(Equal("1d"))
-	})
-
-	It("clamps negative durations to zero", func() {
-		Expect(FormatAge(-time.Minute)).To(Equal("0s"))
-	})
-})
-
 var _ = Describe("BuildEventOutputs", func() {
 	It("builds table outputs with relative age", func() {
 		now := time.Now()
