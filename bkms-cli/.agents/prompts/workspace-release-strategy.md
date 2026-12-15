@@ -2,7 +2,7 @@
 
 `bkms-cli workspace release-strategy` 用于查询工作空间可用的发布策略。发布策略在 CLI 中是只读的，仅提供 `list` 和 `get`，不支持创建、修改或删除；需要变更策略请到平台页面操作。内置策略所有空间可见，且不可修改、删除。
 
-策略由若干批次组成：`target` 是本批“累计更新到”的实例数（如 `1`）或百分比（如 `25%`），`pauseMode` 为 `none`、`duration` 或 `permanent`；`duration` 时由 `pauseSeconds` 指定暂停时长。分批发布（`app deploy update` 的 `updateMode: Full`（镜像+配置）或 `Config`（仅配置）加上 `batchRelease.strategy`）使用这里的策略，`batchRelease.strategy` 可以直接填策略 ID 或名称。
+策略由若干批次组成：`target` 是本批“累计更新到”的实例数（如 `1`）或百分比（如 `25%`），`pauseMode` 为 `none`、`duration` 或 `permanent`；`duration` 时由 `pauseSeconds` 指定暂停时长。分批发布（`app deploy update` 的 `updateMode: Full`（镜像+配置）或 `Config`（仅配置）加上 `rollout.strategy`）使用这里的策略，`rollout.strategy` 可以直接填策略 ID 或名称。
 
 若已执行 `workspace set`，可省略 `--workspace`。
 
@@ -27,12 +27,12 @@ bkms-cli workspace release-strategy get careful-rollout
 # 1. 找到策略 ID 或名称
 bkms-cli workspace release-strategy list -o 'jq=[.[] | {id, name}]'
 
-# 2. 在分批发布 YAML 中填写 batchRelease.strategy（Full=镜像+配置，Config=仅配置）
+# 2. 在分批发布 YAML 中填写 rollout.strategy（Full=镜像+配置，Config=仅配置）
 # updateMode: Full
 # imageTag: v1.1.0
-# batchRelease:
+# rollout:
 #   strategy: careful-rollout
-bkms-cli app deploy update --app myapp --env prod -f update-batch-release.yaml
+bkms-cli app deploy update --app myapp --env prod -f update-rollout.yaml
 ```
 
 ## list

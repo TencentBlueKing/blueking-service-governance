@@ -16,8 +16,8 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package release provides commands to observe and control the latest batch release.
-package release
+// Package rollout provides commands to observe and control the latest rollout (batch release).
+package rollout
 
 import (
 	"strings"
@@ -27,30 +27,30 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/clierr"
 )
 
-// NewCmd returns a Command instance for 'app deploy release' command group
+// NewCmd returns a Command instance for 'app rollout' command group
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "release",
-		Short: "Observe and control the latest batch release",
-		Long: `Observe and control the latest batch (gray) release of an application environment.
+		Use:   "rollout",
+		Short: "Observe and control the latest rollout (batch release)",
+		Long: `Observe and control the latest rollout (batch / gray release) of an application environment.
 
-A batch release is started by 'bkms-cli app deploy update' with updateMode: Full (image + config)
-or updateMode: Config (config only) plus a batchRelease block:
-  batchRelease:
+A rollout is started by 'bkms-cli app deploy update' with updateMode: Full (image + config)
+or updateMode: Config (config only) plus a rollout block:
+  rollout:
     strategy: <strategy ID or name>
-The server advances the release batch by batch; these commands either query the latest
+The server advances the rollout batch by batch; these commands either query the latest
 status once or submit one manual action. They never watch or wait for completion.
 
 Only one environment can be specified. --env-type and comma-separated --env values are
 not supported.`,
-		Example: `  # Show the latest batch release status
-  bkms-cli app deploy release status --app my-app --env prod
+		Example: `  # Show the latest rollout status
+  bkms-cli app rollout status --app my-app --env prod
 
-  # Continue a paused release
-  bkms-cli app deploy release continue --app my-app --env prod
+  # Continue a paused rollout
+  bkms-cli app rollout continue --app my-app --env prod
 
   # Roll back with confirmation
-  bkms-cli app deploy release rollback --app my-app --env prod`,
+  bkms-cli app rollout rollback --app my-app --env prod`,
 		DisableFlagsInUseLine: true,
 	}
 
@@ -64,11 +64,11 @@ not supported.`,
 	return cmd
 }
 
-// validateSingleEnv 校验分批发布只指定一个环境，拒绝逗号分隔的 --env。
+// validateSingleEnv 校验 rollout 只指定一个环境，拒绝逗号分隔的 --env。
 func validateSingleEnv(envName string) error {
 	if strings.Contains(envName, ",") {
 		return clierr.Usagef(
-			"batch release supports exactly one environment: " +
+			"rollout supports exactly one environment: " +
 				"--env must be a single environment name without commas",
 		)
 	}

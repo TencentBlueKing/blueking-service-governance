@@ -23,6 +23,7 @@ import (
 	"context"
 	"strings"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
@@ -38,7 +39,7 @@ func List(ctx context.Context, cli client.Client, workspaceID string) ([]client.
 }
 
 // Resolve 将用户输入的策略 ID 或名称解析为发布策略。
-// 输入为策略 ID（24 位十六进制 ObjectID）时直接查询详情，否则按名称精确匹配列表。
+// 输入为策略 ID（MongoDB ObjectID）时直接查询详情，否则按名称精确匹配列表。
 func Resolve(
 	ctx context.Context, cli client.Client, workspaceID, input string,
 ) (*client.ReleaseStrategy, error) {
@@ -69,17 +70,10 @@ func Resolve(
 	return nil, errors.Errorf("release strategy %q not found in workspace %s", input, workspaceID)
 }
 
-// isStrategyID 判断输入是否为策略 ID；服务端策略 ID 为 24 位十六进制 ObjectID。
+// strategyIDValidator 复用 validator 实例，避免每次判断都重新构建。
+var strategyIDValidator = validator.New()
+
+// isStrategyID 判断输入是否为策略 ID；服务端策略 ID 为 MongoDB ObjectID（24 位小写十六进制）。
 func isStrategyID(input string) bool {
-	if len(input) != 24 {
-		return false
-	}
-	for _, char := range input {
-		if (char < '0' || char > '9') &&
-			(char < 'a' || char > 'f') &&
-			(char < 'A' || char > 'F') {
-			return false
-		}
-	}
-	return true
+	return strategyIDValidator.Var(input, "mongodb") == nil
 }

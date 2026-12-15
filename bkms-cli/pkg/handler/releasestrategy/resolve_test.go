@@ -97,3 +97,16 @@ var _ = Describe("Resolve", func() {
 		Expect(err.Error()).To(ContainSubstring("required"))
 	})
 })
+
+var _ = DescribeTable("isStrategyID",
+	func(input string, expected bool) {
+		Expect(isStrategyID(input)).To(Equal(expected))
+	},
+	Entry("lowercase ObjectID", "6b1cb48f1bb0657ff5b0035e", true),
+	Entry("builtin-style ObjectID", "000000000000000000000004", true),
+	Entry("uppercase hex is treated as a name", "6B1CB48F1BB0657FF5B0035E", false),
+	Entry("23 characters", "6b1cb48f1bb0657ff5b0035", false),
+	Entry("25 characters", "6b1cb48f1bb0657ff5b0035ee", false),
+	Entry("non-hex character", "6b1cb48f1bb0657ff5b0035g", false),
+	Entry("strategy name", "careful-rollout", false),
+)

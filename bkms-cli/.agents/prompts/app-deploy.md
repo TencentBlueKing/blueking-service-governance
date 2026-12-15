@@ -1,10 +1,10 @@
 # bkms-cli app deploy Reference
 
-`bkms-cli app deploy` 用于管理应用的部署，包括创建部署、查看部署记录、更新已有部署（含分批发布）、删除部署以及部署前检查。支持 helm、trpc、taf 三种应用类型。分批发布的进度查询与手动操作见 [app-deploy-release.md](app-deploy-release.md)。
+`bkms-cli app deploy` 用于管理应用的部署，包括创建部署、查看部署记录、更新已有部署（含分批发布）、删除部署以及部署前检查。支持 helm、trpc、taf 三种应用类型。分批发布的进度查询与手动操作使用 `bkms-cli app rollout`，见 [app-rollout.md](app-rollout.md)。
 
 `--env` 参数支持多环境（逗号分隔），操作将对每个环境依次执行。`create`、`update`、`delete`、`list` 还支持 `--env-type` 参数按环境类型批量操作（如 `--env-type test,development`），将对指定类型下的所有环境依次执行。二者互斥，必须提供其一。
 
-分批发布（`updateMode: Full` 或 `Config` + `batchRelease.strategy`）和 `app deploy release` 仅支持单个环境，不支持 `--env-type` 或逗号分隔的 `--env`。
+分批发布（`updateMode: Full` 或 `Config` + `rollout.strategy`）和 `app rollout` 仅支持单个环境，不支持 `--env-type` 或逗号分隔的 `--env`。
 
 ## precheck
 
@@ -153,12 +153,12 @@ bkms-cli app deploy list --app myapp --env prod -o 'jq=.[0].imageTag'
 
 ## update
 
-更新已有部署。仅支持平台托管应用（trpc、taf、blank）。支持四种更新模式；在 `Full` / `Config` 上额外添加 `batchRelease` 块时走分批发布：
+更新已有部署。仅支持平台托管应用（trpc、taf、blank）。支持四种更新模式；在 `Full` / `Config` 上额外添加 `rollout` 块时走分批发布：
 
 | 模式 | YAML 字段 | 说明 |
 |------|-----------|------|
-| `Full` | `imageTag`（必填）, `batchRelease.strategy`（可选） | 全量更新（镜像 + 配置），重建 Workload 和 Pod；带 `batchRelease` 时为分批发布（镜像+配置） |
-| `Config` | `batchRelease.strategy`（可选） | 仅更新配置，重建 Workload 和 Pod；带 `batchRelease` 时为分批发布（仅配置，复用当前镜像） |
+| `Full` | `imageTag`（必填）, `rollout.strategy`（可选） | 全量更新（镜像 + 配置），重建 Workload 和 Pod；带 `rollout` 时为分批发布（镜像+配置） |
+| `Config` | `rollout.strategy`（可选） | 仅更新配置，重建 Workload 和 Pod；带 `rollout` 时为分批发布（仅配置，复用当前镜像） |
 | `Image` | `imageTag`, `strategy` | 仅更新镜像；strategy: `InplaceUpdate`（原地更新，推荐）或 `RollingUpdate` |
 | `Grayscale` | `imageTag`, `instanceIDs` | 灰度更新指定实例，`instanceIDs` 用分号分隔 |
 
@@ -174,14 +174,14 @@ bkms-cli app deploy update --app myapp --env prod -f update-image.yaml
 # 灰度更新指定实例
 bkms-cli app deploy update --app myapp --env prod -f update-grayscale.yaml
 
-# 分批发布：镜像+配置（Full + batchRelease，仅支持单个环境，实例数量沿用当前部署）
-bkms-cli app deploy update --app myapp --env prod -f update-batch-release.yaml
+# 分批发布：镜像+配置（Full + rollout，仅支持单个环境，实例数量沿用当前部署）
+bkms-cli app deploy update --app myapp --env prod -f update-rollout.yaml
 
-# 分批发布：仅配置（Config + batchRelease，复用当前部署镜像）
-bkms-cli app deploy update --app myapp --env prod -f update-batch-release-config.yaml
+# 分批发布：仅配置（Config + rollout，复用当前部署镜像）
+bkms-cli app deploy update --app myapp --env prod -f update-rollout-config.yaml
 
 # 查询分批发布进度（update 提交后立即返回，不等待完成）
-bkms-cli app deploy release status --app myapp --env prod
+bkms-cli app rollout status --app myapp --env prod
 
 # 多环境同步更新
 bkms-cli app deploy update --app myapp --env prod,staging -f update-image.yaml
@@ -225,33 +225,33 @@ instanceIDs: "pod1;pod2"
 ```
 
 ```yaml
-# 分批发布：镜像+配置（updateMode: Full + batchRelease，按工作空间发布策略逐批更新，提交后异步执行）
+# 分批发布：镜像+配置（updateMode: Full + rollout，按工作空间发布策略逐批更新，提交后异步执行）
 updateMode: Full
 imageTag: v1.1.0
-batchRelease:
+rollout:
   strategy: careful-rollout   # 发布策略 ID 或名称
 ```
 
 ```yaml
-# 分批发布：仅配置（updateMode: Config + batchRelease，不换镜像，复用当前部署的镜像 Tag）
+# 分批发布：仅配置（updateMode: Config + rollout，不换镜像，复用当前部署的镜像 Tag）
 updateMode: Config
-batchRelease:
+rollout:
   strategy: careful-rollout
 # imageTag 在 Config 下会被忽略
 ```
 
 ### 分批发布说明
 
-分批发布仅支持平台托管应用，且环境必须已有部署、实例数大于 0。通过现有更新模式 + `batchRelease` 块支持两种方式：
+分批发布仅支持平台托管应用，且环境必须已有部署、实例数大于 0。通过现有更新模式 + `rollout` 块支持两种方式：
 
-- **镜像+配置**：`updateMode: Full` + `imageTag` + `batchRelease.strategy`，按新镜像和当前配置分批发布。
-- **仅配置**：`updateMode: Config` + `batchRelease.strategy`，CLI 使用当前部署记录的镜像 Tag，仅配置变更；`imageTag` 会被忽略。
+- **镜像+配置**：`updateMode: Full` + `imageTag` + `rollout.strategy`，按新镜像和当前配置分批发布。
+- **仅配置**：`updateMode: Config` + `rollout.strategy`，CLI 使用当前部署记录的镜像 Tag，仅配置变更；`imageTag` 会被忽略。
 
-- `batchRelease.strategy` 支持策略 ID 或名称，CLI 提交前会解析为策略 ID；可用 `bkms-cli workspace release-strategy list` 查询（见 [workspace-release-strategy.md](workspace-release-strategy.md)）。
-- `batchRelease` 仅支持 `Full` / `Config`；`Image` / `Grayscale` 带 `batchRelease` 会在提交前报错。
+- `rollout.strategy` 支持策略 ID 或名称，CLI 提交前会解析为策略 ID；可用 `bkms-cli workspace release-strategy list` 查询（见 [workspace-release-strategy.md](workspace-release-strategy.md)）。
+- `rollout` 仅支持 `Full` / `Config`；`Image` / `Grayscale` 带 `rollout` 会在提交前报错。
 - 不支持 `replicas`、`strategy`、`instanceIDs` 字段。实例数量由 CLI 从当前部署记录获取后提交，不能修改；写了这些字段会在提交前报错。
 - 仅支持单个 `--env`，不支持 `--env-type` 或逗号分隔多环境。
-- `update` 提交成功后立即返回，服务端按批次推进。进度查询及暂停/继续/回退/跳过/回滚等操作使用 `bkms-cli app deploy release`（见 [app-deploy-release.md](app-deploy-release.md)）。
+- `update` 提交成功后立即返回，服务端按批次推进。进度查询及暂停/继续/回退/跳过/回滚等操作使用 `bkms-cli app rollout`（见 [app-rollout.md](app-rollout.md)）。
 
 ### 参数说明
 

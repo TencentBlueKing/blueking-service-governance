@@ -19,11 +19,7 @@
 // Package deploy provides deploy command group
 package deploy
 
-import (
-	"github.com/spf13/cobra"
-
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/app/deploy/release"
-)
+import "github.com/spf13/cobra"
 
 // NewCmd returns a Command instance for 'app deploy' command group
 func NewCmd() *cobra.Command {
@@ -46,8 +42,6 @@ Use this command to create new deploys or view deploy records for your applicati
 	cmd.AddCommand(NewPrecheckCmd())
 	// 删除部署
 	cmd.AddCommand(NewDeployDeleteCmd())
-	// 分批发布控制
-	cmd.AddCommand(release.NewCmd())
 
 	return cmd
 }

@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package release
+package rollout
 
 import (
 	"bytes"
@@ -28,35 +28,35 @@ import (
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 
-	deployhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/deploy"
+	rollouthandler "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/rollout"
 	cmdutil "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/cmd"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/console"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/output"
 )
 
-// NewStatusCmd returns a Command instance for 'app deploy release status' sub command
+// NewStatusCmd returns a Command instance for 'app rollout status' sub command
 func NewStatusCmd() *cobra.Command {
 	var appID, envName, deployID, outputFormat, workspaceID string
 
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Show the latest batch release status",
-		Long: `Show the latest deploy and batch release progress once.
+		Short: "Show the latest rollout status",
+		Long: `Show the latest deploy and rollout progress once.
 
-Reads the latest batch release of exactly one application environment and prints
+Reads the latest rollout of exactly one application environment and prints
 the strategy snapshot, batch states and updated/pending pods. This is a one-shot
-query: it never watches or polls. When no batch release is in progress it prints
+query: it never watches or polls. When no rollout is in progress it prints
 a message and exits 0.
 
-If --deploy-id is set, the command refuses to print a different release.`,
-		Example: `  # Show the latest batch release status
-  bkms-cli app deploy release status --app my-app --env prod
+If --deploy-id is set, the command refuses to print a different rollout.`,
+		Example: `  # Show the latest rollout status
+  bkms-cli app rollout status --app my-app --env prod
 
   # Output JSON for scripting
-  bkms-cli app deploy release status --app my-app --env prod -o json
+  bkms-cli app rollout status --app my-app --env prod -o json
 
-  # Assert that the latest release is a specific deploy record
-  bkms-cli app deploy release status --app my-app --env prod --deploy-id deploy-123`,
+  # Assert that the latest rollout is a specific deploy record
+  bkms-cli app rollout status --app my-app --env prod --deploy-id deploy-123`,
 		Args: cobra.NoArgs,
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			if err := validateSingleEnv(envName); err != nil {
@@ -65,9 +65,9 @@ If --deploy-id is set, the command refuses to print a different release.`,
 			return cmdutil.ResolveAppPreRunE(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			status, err := deployhandler.GetBatchReleaseStatus(cmd.Context(), appID, envName, deployID)
+			status, err := rollouthandler.GetStatus(cmd.Context(), appID, envName, deployID)
 			if err != nil {
-				return errors.Wrap(err, "get batch release status")
+				return errors.Wrap(err, "get rollout status")
 			}
 
 			if status == nil {
@@ -75,7 +75,7 @@ If --deploy-id is set, the command refuses to print a different release.`,
 			}
 
 			if outputFormat == "" || outputFormat == string(output.FormatTable) {
-				printBatchReleaseStatus(status)
+				printRolloutStatus(status)
 				return nil
 			}
 
@@ -91,7 +91,7 @@ If --deploy-id is set, the command refuses to print a different release.`,
 	cmdutil.AddWorkspaceFlag(cmd, &workspaceID)
 	cmd.Flags().StringVar(&appID, "app", "", "application ID or name")
 	cmd.Flags().StringVar(&envName, "env", "", "environment name (exactly one)")
-	cmd.Flags().StringVar(&deployID, "deploy-id", "", "assert that the latest release is this deploy record")
+	cmd.Flags().StringVar(&deployID, "deploy-id", "", "assert that the latest rollout is this deploy record")
 	output.AddFormatFlag(cmd, &outputFormat)
 
 	_ = cmd.MarkFlagRequired("app")
@@ -100,10 +100,10 @@ If --deploy-id is set, the command refuses to print a different release.`,
 	return cmd
 }
 
-// printEmptyStatus 输出无分批发布的结果：可读模式给出提示，结构化模式输出 null。
+// printEmptyStatus 输出无 rollout 的结果：可读模式给出提示，结构化模式输出 null。
 func printEmptyStatus(cmd *cobra.Command, appID, envName, outputFormat string) error {
 	if outputFormat == "" || outputFormat == string(output.FormatTable) {
-		console.Info("no batch release in progress for app %s in env %s", appID, envName)
+		console.Info("no rollout in progress for app %s in env %s", appID, envName)
 		return nil
 	}
 
@@ -115,8 +115,31 @@ func printEmptyStatus(cmd *cobra.Command, appID, envName, outputFormat string) e
 	return nil
 }
 
-// printBatchReleaseStatus 以可读格式输出分批发布状态。
-func printBatchReleaseStatus(status *deployhandler.BatchReleaseStatus) {
+// printRolloutStatus 以可读格式输出 rollout 状态。输出示例（手动暂停在第 2 批）：
+//
+//	App        my-app
+//	Env        prod
+//	Deploy     6b1cb48f1bb0657ff5b00400
+//	Status     deploying / manual-paused at batch 2/4 (rollout Running)
+//	Strategy   careful-rollout (4 batches)
+//	Images     v1.2.3 -> v1.2.4
+//	Updated    3/10
+//	Paused     since 2026-12-15 10:30:00 (paused=true: no next batch; current batch may still be updating)
+//	Next       bkms-cli app rollout continue --app my-app --env prod --deploy-id 6b1cb48f1bb0657ff5b00400
+//
+//	#  TARGET  PAUSE          STATE          CURRENT
+//	1  1       permanent      completed
+//	2  30%     permanent      manual-paused  *
+//	3  60%     duration 600s  pending
+//	4  100%    none           pending
+//
+//	Updated pods (3): my-app-0, my-app-1, my-app-2
+//	Pending pods (7): my-app-3, my-app-4, my-app-5, my-app-6, my-app-7, my-app-8, my-app-9
+//
+// 实例列表拉取失败时，最后两行替换为 "Pods       unavailable (failed to list instances)"；
+// 存在无法判断版本的实例时额外输出 "Unknown pods (N): ..."。
+// 没有进行中的 rollout 时由 printEmptyStatus 输出 "no rollout in progress for app <app> in env <env>"。
+func printRolloutStatus(status *rollouthandler.Status) {
 	strategyName := status.StrategyName
 	if strategyName == "" {
 		strategyName = status.StrategyID
@@ -154,7 +177,7 @@ func printBatchReleaseStatus(status *deployhandler.BatchReleaseStatus) {
 }
 
 // formatStatusLine 组合部署状态、批次状态、当前批次与 Rollout phase。
-func formatStatusLine(status *deployhandler.BatchReleaseStatus) string {
+func formatStatusLine(status *rollouthandler.Status) string {
 	line := status.Status
 	if status.Status == "deploying" && status.BatchPhase != "" {
 		line += " / " + status.BatchPhase
@@ -169,7 +192,7 @@ func formatStatusLine(status *deployhandler.BatchReleaseStatus) string {
 }
 
 // pauseNote 说明暂停语义：pause=true 只是不再进入下一批，本批可能仍在更新。
-func pauseNote(status *deployhandler.BatchReleaseStatus) string {
+func pauseNote(status *rollouthandler.Status) string {
 	if status.BatchPhase == "timed-paused" {
 		return "timed pause; current batch may still be updating"
 	}
@@ -182,9 +205,9 @@ func formatPauseTime(t *time.Time) string {
 }
 
 // nextStatusCommand 构造暂停后继续发布并查询状态的提示命令。
-func nextStatusCommand(status *deployhandler.BatchReleaseStatus) string {
+func nextStatusCommand(status *rollouthandler.Status) string {
 	command := fmt.Sprintf(
-		"bkms-cli app deploy release continue --app %s --env %s", status.AppID, status.EnvName,
+		"bkms-cli app rollout continue --app %s --env %s", status.AppID, status.EnvName,
 	)
 	if status.DeployID != "" {
 		command += " --deploy-id " + status.DeployID
@@ -193,7 +216,7 @@ func nextStatusCommand(status *deployhandler.BatchReleaseStatus) string {
 }
 
 // formatBatchTable 输出批次表；TARGET 与 PAUSE 直接使用策略快照。
-func formatBatchTable(batches []deployhandler.BatchReleaseBatchStatus) string {
+func formatBatchTable(batches []rollouthandler.BatchStatus) string {
 	var buffer bytes.Buffer
 	writer := tabwriter.NewWriter(&buffer, 0, 0, 2, ' ', 0)
 
@@ -235,7 +258,7 @@ func formatPause(pauseMode string, pauseSeconds int) string {
 }
 
 // printPodList 输出一类 Pod 的名称列表。
-func printPodList(label string, pods []deployhandler.BatchReleasePod) {
+func printPodList(label string, pods []rollouthandler.Pod) {
 	names := make([]string, 0, len(pods))
 	for _, pod := range pods {
 		names = append(names, pod.Name)

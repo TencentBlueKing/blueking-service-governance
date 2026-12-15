@@ -104,9 +104,9 @@ func UpdateDeploy(
 		if err = spec.Validate(); err != nil {
 			return err
 		}
-		// 分批发布仅支持单个环境，必须在提交前完成校验
-		if spec.isBatchRelease() {
-			if err = validateBatchReleaseEnv(envName, envType, envNames); err != nil {
+		// rollout 仅支持单个环境，必须在提交前完成校验
+		if spec.isRollout() {
+			if err = validateRolloutEnv(envName, envType, envNames); err != nil {
 				return err
 			}
 		}
@@ -123,10 +123,10 @@ func UpdateDeploy(
 				errs = append(errs, fmt.Sprintf("env %s: %v", env, updateErr))
 				fmt.Printf("✗ Deploy update failed for env: %s (%v)\n", env, updateErr)
 			default:
-				if spec.isBatchRelease() {
-					console.Info("✓ Batch release submitted for env: %s", env)
+				if spec.isRollout() {
+					console.Info("✓ Rollout submitted for env: %s", env)
 					console.Tips(
-						"Next: bkms-cli app deploy release status --app %s --env %s", appID, env,
+						"Next: bkms-cli app rollout status --app %s --env %s", appID, env,
 					)
 				} else {
 					fmt.Printf("✓ Deploy updated successfully for env: %s\n", env)
@@ -149,8 +149,8 @@ func (s *bkmsAppUpdateSpec) Validate() error {
 	if err := validator.New().Struct(s); err != nil {
 		return err
 	}
-	if s.BatchRelease != nil {
-		s.BatchRelease.Strategy = strings.TrimSpace(s.BatchRelease.Strategy)
+	if s.Rollout != nil {
+		s.Rollout.Strategy = strings.TrimSpace(s.Rollout.Strategy)
 	}
 
 	switch s.UpdateMode {
@@ -158,20 +158,20 @@ func (s *bkmsAppUpdateSpec) Validate() error {
 		if err := s.imageValidate(); err != nil {
 			return err
 		}
-		if s.BatchRelease != nil {
-			return s.batchReleaseFieldsValidate()
+		if s.Rollout != nil {
+			return s.rolloutFieldsValidate()
 		}
 		return nil
 
 	case configUpdateMode:
-		if s.BatchRelease != nil {
-			return s.batchReleaseFieldsValidate()
+		if s.Rollout != nil {
+			return s.rolloutFieldsValidate()
 		}
 		return nil
 
 	case imageUpdateMode:
-		if s.BatchRelease != nil {
-			return clierr.Usagef("batchRelease is only supported with updateMode Full or Config")
+		if s.Rollout != nil {
+			return clierr.Usagef("rollout is only supported with updateMode Full or Config")
 		}
 		if err := s.imageValidate(); err != nil {
 			return err
@@ -179,8 +179,8 @@ func (s *bkmsAppUpdateSpec) Validate() error {
 		return s.Strategy.Validate()
 
 	case grayscaleUpdateMode:
-		if s.BatchRelease != nil {
-			return clierr.Usagef("batchRelease is only supported with updateMode Full or Config")
+		if s.Rollout != nil {
+			return clierr.Usagef("rollout is only supported with updateMode Full or Config")
 		}
 		if err := s.podsValidate(); err != nil {
 			return err
@@ -207,7 +207,7 @@ func (s strategy) Validate() error {
 // 2. 配置更新，走发布接口重新发布一次，参数：config；对应页面的仅配置更新功能（全量更新）
 // 3. 镜像更新，走实例更新接口，参数：imageTag、strategy；对应页面的仅镜像更新功能（全量更新）
 // 4. 灰度更新，走实例更新接口，参数：imageTag、instanceIDs(pod名称)；对应页面的灰度更新功能（灰度更新）
-// Full/Config 额外带 batchRelease 块时走分批发布：Full 为镜像+配置，Config 为仅配置（复用当前镜像）。
+// Full/Config 额外带 rollout 块时走分批发布：Full 为镜像+配置，Config 为仅配置（复用当前镜像）。
 func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appID, envName string) error {
 	records, err := cli.ListBKMSAppDeployRecords(ctx, appID, envName, "", "")
 	if err != nil {
@@ -215,18 +215,18 @@ func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appI
 	}
 	// 从未部署或已卸载的环境不做更新；分批发布必须基于已有部署，返回真实错误而非跳过
 	if len(records) == 0 || records[0].Status == constant.DeployStatusUninstalled {
-		if s.isBatchRelease() {
+		if s.isRollout() {
 			return errors.Errorf(
-				"batch release requires an existing deployment in env %s: deploy the app first", envName,
+				"rollout requires an existing deployment in env %s: deploy the app first", envName,
 			)
 		}
 		return errNotDeployed
 	}
 	release := records[0]
 
-	// batchRelease 指定时走分批发布：Full=镜像+配置，Config=仅配置；复用当前实例数。
-	if s.isBatchRelease() {
-		return s.batchRelease(ctx, cli, appID, envName, release)
+	// rollout 指定时走分批发布：Full=镜像+配置，Config=仅配置；复用当前实例数。
+	if s.isRollout() {
+		return s.rollout(ctx, cli, appID, envName, release)
 	}
 
 	switch s.UpdateMode {
@@ -256,14 +256,14 @@ func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appI
 	}
 }
 
-// batchRelease 提交分批发布：实例数量沿用当前部署记录，发布策略由 CLI 解析 batchRelease.strategy 后提交。
-func (s *bkmsAppUpdateSpec) batchRelease(
+// rollout 提交分批发布：实例数量沿用当前部署记录，发布策略由 CLI 解析 rollout.strategy 后提交。
+func (s *bkmsAppUpdateSpec) rollout(
 	ctx context.Context, cli client.Client, appID, envName string, release client.BKMSAppDeployRecord,
 ) error {
 	if release.Replicas <= 0 {
 		return errors.Errorf(
 			"current deployment in env %s has no instances (replicas=%d): "+
-				"batch release requires an existing instance count",
+				"rollout requires an existing instance count",
 			envName, release.Replicas,
 		)
 	}
@@ -276,24 +276,24 @@ func (s *bkmsAppUpdateSpec) batchRelease(
 	case fullUpdateMode:
 		imageTag = s.ImageTag
 		if imageTag == "" {
-			return errors.Errorf("imageTag is required for batch release with updateMode Full")
+			return errors.Errorf("imageTag is required for rollout with updateMode Full")
 		}
 	case configUpdateMode:
 		if release.ImageTag == "" {
 			return errors.Errorf(
 				"current deployment in env %s has no image tag: "+
-					"deploy the app before using config-only batch release",
+					"deploy the app before using config-only rollout",
 				envName,
 			)
 		}
 		imageTag = imagex.Tag(release.ImageTag)
 	default:
 		return errors.Errorf(
-			"batch release requires updateMode Full or Config with batchRelease.strategy, got %s", s.UpdateMode,
+			"rollout requires updateMode Full or Config with rollout.strategy, got %s", s.UpdateMode,
 		)
 	}
 
-	releaseStrategy, err := releasestrategy.Resolve(ctx, cli, s.workspaceID, s.BatchRelease.Strategy)
+	releaseStrategy, err := releasestrategy.Resolve(ctx, cli, s.workspaceID, s.Rollout.Strategy)
 	if err != nil {
 		return err
 	}
@@ -306,9 +306,9 @@ func (s *bkmsAppUpdateSpec) batchRelease(
 	})
 }
 
-// isBatchRelease 是否在 Full/Config 上启用了分批发布（配置了 batchRelease）。
-func (s *bkmsAppUpdateSpec) isBatchRelease() bool {
-	return s.BatchRelease != nil &&
+// isRollout 是否在 Full/Config 上启用了分批发布（配置了 rollout）。
+func (s *bkmsAppUpdateSpec) isRollout() bool {
+	return s.Rollout != nil &&
 		(s.UpdateMode == fullUpdateMode || s.UpdateMode == configUpdateMode)
 }
 
@@ -329,29 +329,29 @@ func (s *bkmsAppUpdateSpec) podsValidate() error {
 	return nil
 }
 
-// batchReleaseFieldsValidate 校验 Full/Config 启用分批发布时不允许同时出现的字段。
-// 分批发布不能修改实例数量（沿用当前部署），策略由 CLI 根据 batchRelease.strategy 解析。
-func (s *bkmsAppUpdateSpec) batchReleaseFieldsValidate() error {
-	if s.BatchRelease == nil {
+// rolloutFieldsValidate 校验 Full/Config 启用分批发布时不允许同时出现的字段。
+// 分批发布不能修改实例数量（沿用当前部署），策略由 CLI 根据 rollout.strategy 解析。
+func (s *bkmsAppUpdateSpec) rolloutFieldsValidate() error {
+	if s.Rollout == nil {
 		return nil
 	}
-	if s.BatchRelease.Strategy == "" {
-		return clierr.Usagef("batchRelease.strategy is required (release strategy ID or name)")
+	if s.Rollout.Strategy == "" {
+		return clierr.Usagef("rollout.strategy is required (release strategy ID or name)")
 	}
 	if s.Replicas != nil {
 		return clierr.Usagef(
-			"replicas is not supported for batch release: the instance count is inherited from the " +
+			"replicas is not supported for rollout: the instance count is inherited from the " +
 				"current deployment and cannot be changed; remove the replicas field",
 		)
 	}
 	if s.Strategy != "" {
 		return clierr.Usagef(
-			"strategy is not supported for batch release: the release strategy is resolved from batchRelease.strategy",
+			"strategy is not supported for rollout: the release strategy is resolved from rollout.strategy",
 		)
 	}
 	if s.InstanceIDs != nil {
 		return clierr.Usagef(
-			"instanceIDs is not supported for batch release: batch progression is driven by the release strategy",
+			"instanceIDs is not supported for rollout: batch progression is driven by the release strategy",
 		)
 	}
 
@@ -395,17 +395,17 @@ func parsePodNames(instanceIDs any) ([]string, error) {
 	return pods, nil
 }
 
-// validateBatchReleaseEnv 分批发布仅支持单个环境，且不支持按环境类型展开。
-func validateBatchReleaseEnv(envName, envType string, envNames []string) error {
+// validateRolloutEnv rollout 仅支持单个环境，且不支持按环境类型展开。
+func validateRolloutEnv(envName, envType string, envNames []string) error {
 	if envType != "" {
 		return clierr.Usagef(
-			"batch release supports a single environment only: --env-type is not supported, " +
+			"rollout supports a single environment only: --env-type is not supported, " +
 				"use --env with one environment name",
 		)
 	}
 	if strings.Contains(envName, ",") || len(envNames) > 1 {
 		return clierr.Usagef(
-			"batch release supports a single environment only: specify exactly one environment name with --env",
+			"rollout supports a single environment only: specify exactly one environment name with --env",
 		)
 	}
 

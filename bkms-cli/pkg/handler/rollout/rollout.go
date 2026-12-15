@@ -16,7 +16,9 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package deploy
+// Package rollout 提供分批（灰度）发布 rollout 的状态查询与手动操作能力。
+// rollout 由 app deploy update 的 rollout 块发起，本包只负责发起之后的查询与控制。
+package rollout
 
 import (
 	"context"
@@ -30,16 +32,16 @@ import (
 
 const (
 	// 部署记录状态
-	batchReleaseStatusDeploying  = "deploying"
-	batchReleaseStatusDeployed   = "deployed"
-	batchReleaseStatusRolledBack = "rolled-back"
-	batchReleaseStatusFailed     = "failed"
+	statusDeploying  = "deploying"
+	statusDeployed   = "deployed"
+	statusRolledBack = "rolled-back"
+	statusFailed     = "failed"
 
 	// 批次状态
-	batchReleasePhasePending      = "pending"
-	batchReleasePhaseUpdating     = "updating"
-	batchReleasePhaseTimedPaused  = "timed-paused"
-	batchReleasePhaseManualPaused = "manual-paused"
+	phasePending      = "pending"
+	phaseUpdating     = "updating"
+	phaseTimedPaused  = "timed-paused"
+	phaseManualPaused = "manual-paused"
 
 	// 批次展示状态
 	batchStateCompleted = "completed"
@@ -53,34 +55,34 @@ const (
 )
 
 // Paused 判断分批发布是否正在等待人工继续或定时暂停。
-func (s *BatchReleaseStatus) Paused() bool {
-	if s.Status != batchReleaseStatusDeploying {
+func (s *Status) Paused() bool {
+	if s.Status != statusDeploying {
 		return false
 	}
-	return s.BatchPhase == batchReleasePhaseManualPaused || s.BatchPhase == batchReleasePhaseTimedPaused
+	return s.BatchPhase == phaseManualPaused || s.BatchPhase == phaseTimedPaused
 }
 
-// GetBatchReleaseStatus 查询应用环境最新部署的分批发布状态。
+// GetStatus 查询应用环境最新部署的分批发布状态。
 // 没有进行中的分批发布时返回 nil, nil。
-func GetBatchReleaseStatus(
+func GetStatus(
 	ctx context.Context, appID, envName, deployID string,
-) (*BatchReleaseStatus, error) {
-	return getBatchReleaseStatus(ctx, client.New(), appID, envName, deployID)
+) (*Status, error) {
+	return getStatus(ctx, client.New(), appID, envName, deployID)
 }
 
-// OperateBatchRelease 对最新部署的分批发布执行一次操作。
+// Operate 对最新部署的分批发布执行一次操作。
 // 仅当显式传入 deployID 时才预读进度并校验归属；是否允许该操作由服务端校验。
-func OperateBatchRelease(ctx context.Context, appID, envName, deployID, action string) error {
-	return operateBatchRelease(ctx, client.New(), appID, envName, deployID, action)
+func Operate(ctx context.Context, appID, envName, deployID, action string) error {
+	return operate(ctx, client.New(), appID, envName, deployID, action)
 }
 
-// getBatchReleaseStatus 查询分批发布状态
-func getBatchReleaseStatus(
+// getStatus 查询分批发布状态
+func getStatus(
 	ctx context.Context, cli client.Client, appID, envName, deployID string,
-) (*BatchReleaseStatus, error) {
+) (*Status, error) {
 	progress, err := cli.GetBatchReleaseProgress(ctx, appID, envName, "")
 	if err != nil {
-		return nil, errors.Wrapf(err, "get batch release progress for app %s in env %s", appID, envName)
+		return nil, errors.Wrapf(err, "get rollout progress for app %s in env %s", appID, envName)
 	}
 	// 没有部署记录或最新记录不是分批发布；返回空结果，由命令层给出提示。
 	if progress == nil {
@@ -90,22 +92,22 @@ func getBatchReleaseStatus(
 		return nil, newDeployIDMismatchError(deployID, progress.DeployID)
 	}
 
-	pods, podsAvailable := listBatchReleasePods(ctx, cli, appID, envName, progress)
-	return buildBatchReleaseStatus(appID, envName, progress, pods, podsAvailable), nil
+	pods, podsAvailable := listPods(ctx, cli, appID, envName, progress)
+	return buildStatus(appID, envName, progress, pods, podsAvailable), nil
 }
 
-// operateBatchRelease 执行分批发布操作
-func operateBatchRelease(
+// operate 执行分批发布操作
+func operate(
 	ctx context.Context, cli client.Client, appID, envName, deployID, action string,
 ) error {
 	// 可选断言：仅在用户显式提供 --deploy-id 时预读一次进度。
 	if deployID != "" {
 		progress, err := cli.GetBatchReleaseProgress(ctx, appID, envName, "")
 		if err != nil {
-			return errors.Wrapf(err, "get batch release progress for app %s in env %s", appID, envName)
+			return errors.Wrapf(err, "get rollout progress for app %s in env %s", appID, envName)
 		}
 		if progress == nil {
-			return errors.Errorf("no batch release in progress for app %s in env %s", appID, envName)
+			return errors.Errorf("no rollout in progress for app %s in env %s", appID, envName)
 		}
 		if progress.DeployID != deployID {
 			return newDeployIDMismatchError(deployID, progress.DeployID)
@@ -113,7 +115,7 @@ func operateBatchRelease(
 	}
 
 	if err := cli.OperateBatchRelease(ctx, appID, envName, "", action); err != nil {
-		return errors.Wrapf(err, "operate batch release %s for app %s in env %s", action, appID, envName)
+		return errors.Wrapf(err, "operate rollout %s for app %s in env %s", action, appID, envName)
 	}
 	return nil
 }
@@ -121,18 +123,18 @@ func operateBatchRelease(
 // newDeployIDMismatchError 构造 --deploy-id 断言失败的错误。
 func newDeployIDMismatchError(expected, latest string) error {
 	return errors.Errorf(
-		"release changed: expected deploy %s, latest is %s; "+
-			"run 'bkms-cli app deploy release status' and retry",
+		"rollout changed: expected deploy %s, latest is %s; "+
+			"run 'bkms-cli app rollout status' and retry",
 		expected, latest,
 	)
 }
 
-// listBatchReleasePods 分页拉取应用实例并按工作负载 revision 分类。
+// listPods 分页拉取应用实例并按工作负载 revision 分类。
 // 实例列表拉取失败时仅告警，返回空分类结果。
-func listBatchReleasePods(
+func listPods(
 	ctx context.Context, cli client.Client, appID, envName string, progress *client.BatchReleaseProgress,
-) (BatchReleasePods, bool) {
-	pods := newBatchReleasePods()
+) (Pods, bool) {
+	pods := newPods()
 
 	for page := 1; ; page++ {
 		resp, err := cli.ListAppInstances(ctx, appID, envName, client.ListAppInstancesOptions{
@@ -147,19 +149,19 @@ func listBatchReleasePods(
 				"envName", envName,
 				"error", err.Error(),
 			)
-			return newBatchReleasePods(), false
+			return newPods(), false
 		}
 		if resp == nil {
 			return pods, true
 		}
 
 		for _, instance := range resp.Results {
-			pod := BatchReleasePod{
+			pod := Pod{
 				Name:             instance.ID,
 				Image:            instance.Image,
 				WorkloadRevision: instance.WorkloadRevision,
 			}
-			switch classifyBatchReleasePod(instance, progress) {
+			switch classifyPod(instance, progress) {
 			case podClassUpdated:
 				pods.Updated = append(pods.Updated, pod)
 			case podClassPending:
@@ -176,17 +178,17 @@ func listBatchReleasePods(
 	}
 }
 
-// newBatchReleasePods 返回空但非 nil 的 Pod 分类结果，保证 JSON 输出为 []。
-func newBatchReleasePods() BatchReleasePods {
-	return BatchReleasePods{
-		Updated: make([]BatchReleasePod, 0),
-		Pending: make([]BatchReleasePod, 0),
-		Unknown: make([]BatchReleasePod, 0),
+// newPods 返回空但非 nil 的 Pod 分类结果，保证 JSON 输出为 []。
+func newPods() Pods {
+	return Pods{
+		Updated: make([]Pod, 0),
+		Pending: make([]Pod, 0),
+		Unknown: make([]Pod, 0),
 	}
 }
 
-// classifyBatchReleasePod 按工作负载 revision 分类 Pod；revision 不可用时回退到镜像比较。
-func classifyBatchReleasePod(
+// classifyPod 按工作负载 revision 分类 Pod；revision 不可用时回退到镜像比较。
+func classifyPod(
 	instance client.Instance, progress *client.BatchReleaseProgress,
 ) string {
 	if progress.WorkloadUpdateRevision != "" && instance.WorkloadRevision == progress.WorkloadUpdateRevision {
@@ -209,18 +211,18 @@ func classifyBatchReleasePod(
 	return podClassUnknown
 }
 
-// buildBatchReleaseStatus 将客户端进度转换为命令输出所需的完整状态信息。
-func buildBatchReleaseStatus(
-	appID, envName string, progress *client.BatchReleaseProgress, pods BatchReleasePods, podsAvailable bool,
-) *BatchReleaseStatus {
-	batches := buildBatchReleaseBatchStatuses(progress)
+// buildStatus 将客户端进度转换为命令输出所需的完整状态信息。
+func buildStatus(
+	appID, envName string, progress *client.BatchReleaseProgress, pods Pods, podsAvailable bool,
+) *Status {
+	batches := buildBatchStatuses(progress)
 	completedBatches := 0
 	for _, batch := range batches {
 		if batch.State == batchStateCompleted {
 			completedBatches++
 		}
 	}
-	summary := batchReleaseSummary(pods, completedBatches, len(progress.Batches))
+	summary := buildSummary(pods, completedBatches, len(progress.Batches))
 	// 实例列表不可用或返回空列表时，用进度接口的聚合计数兜底，避免 summary 全为 0。
 	if progress.Replicas > 0 && summary.TotalPods == 0 {
 		podsAvailable = false
@@ -229,11 +231,11 @@ func buildBatchReleaseStatus(
 		summary.TotalPods = int(progress.Replicas)
 	}
 
-	return &BatchReleaseStatus{
+	return &Status{
 		AppID:                   appID,
 		EnvName:                 envName,
 		DeployID:                progress.DeployID,
-		State:                   batchReleaseState(progress),
+		State:                   overallState(progress),
 		Status:                  progress.Status,
 		BatchPhase:              progress.BatchPhase,
 		RolloutPhase:            progress.RolloutPhase,
@@ -257,11 +259,11 @@ func buildBatchReleaseStatus(
 	}
 }
 
-// batchReleaseSummary 构造摘要信息。
-func batchReleaseSummary(
-	pods BatchReleasePods, completedBatches, totalBatches int,
-) BatchReleaseSummary {
-	return BatchReleaseSummary{
+// buildSummary 构造摘要信息。
+func buildSummary(
+	pods Pods, completedBatches, totalBatches int,
+) Summary {
+	return Summary{
 		UpdatedPods:      len(pods.Updated),
 		PendingPods:      len(pods.Pending),
 		TotalPods:        len(pods.Updated) + len(pods.Pending) + len(pods.Unknown),
@@ -270,15 +272,15 @@ func batchReleaseSummary(
 	}
 }
 
-// batchReleaseState 返回终态状态或当前批次状态。
-func batchReleaseState(progress *client.BatchReleaseProgress) string {
-	if progress.Status != "" && progress.Status != batchReleaseStatusDeploying {
+// overallState 返回终态状态或当前批次状态。
+func overallState(progress *client.BatchReleaseProgress) string {
+	if progress.Status != "" && progress.Status != statusDeploying {
 		return progress.Status
 	}
 	if progress.BatchPhase != "" {
 		return progress.BatchPhase
 	}
-	return batchReleasePhasePending
+	return phasePending
 }
 
 // currentBatchNumber 返回从 1 开始的当前批次编号，当前批次不存在时返回 nil。
@@ -294,33 +296,33 @@ func currentBatchNumber(progress *client.BatchReleaseProgress) *int64 {
 	return &number
 }
 
-// buildBatchReleaseBatchStatuses 基于策略快照与当前进度生成批次展示状态。
-func buildBatchReleaseBatchStatuses(progress *client.BatchReleaseProgress) []BatchReleaseBatchStatus {
-	batches := make([]BatchReleaseBatchStatus, 0, len(progress.Batches))
+// buildBatchStatuses 基于策略快照与当前进度生成批次展示状态。
+func buildBatchStatuses(progress *client.BatchReleaseProgress) []BatchStatus {
+	batches := make([]BatchStatus, 0, len(progress.Batches))
 	currentIndex := int64(-1)
 	if progress.CurrentBatchIndex != nil {
 		currentIndex = *progress.CurrentBatchIndex
 	}
 
 	for index, batch := range progress.Batches {
-		batches = append(batches, BatchReleaseBatchStatus{
+		batches = append(batches, BatchStatus{
 			Index:        index,
 			Target:       batch.Target,
 			PauseMode:    batch.PauseMode,
 			PauseSeconds: batch.PauseSeconds,
-			State:        batchReleaseBatchState(progress, index),
+			State:        batchState(progress, index),
 			Current:      int64(index) == currentIndex,
 		})
 	}
 	return batches
 }
 
-// batchReleaseBatchState 计算单个批次的展示状态。
-func batchReleaseBatchState(progress *client.BatchReleaseProgress, index int) string {
+// batchState 计算单个批次的展示状态。
+func batchState(progress *client.BatchReleaseProgress, index int) string {
 	switch progress.Status {
-	case batchReleaseStatusDeployed:
+	case statusDeployed:
 		return batchStateCompleted
-	case batchReleaseStatusRolledBack:
+	case statusRolledBack:
 		return batchStateCanceled
 	}
 
@@ -331,21 +333,21 @@ func batchReleaseBatchState(progress *client.BatchReleaseProgress, index int) st
 
 	switch {
 	case currentIndex < 0:
-		if progress.Status == batchReleaseStatusFailed {
+		if progress.Status == statusFailed {
 			return batchStateFailed
 		}
-		return batchReleasePhasePending
+		return phasePending
 	case index < currentIndex:
 		return batchStateCompleted
 	case index == currentIndex:
-		if progress.Status == batchReleaseStatusFailed {
+		if progress.Status == statusFailed {
 			return batchStateFailed
 		}
 		if progress.BatchPhase != "" {
 			return progress.BatchPhase
 		}
-		return batchReleasePhasePending
+		return phasePending
 	default:
-		return batchReleasePhasePending
+		return phasePending
 	}
 }

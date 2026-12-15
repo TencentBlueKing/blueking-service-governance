@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package release
+package rollout
 
 import (
 	"fmt"
@@ -26,59 +26,62 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	deployhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/deploy"
+	rollouthandler "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/rollout"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/clierr"
 	cmdutil "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/cmd"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/console"
 )
 
-// NewContinueCmd returns a Command instance for 'app deploy release continue' sub command
+// NewContinueCmd returns a Command instance for 'app rollout continue' sub command
 func NewContinueCmd() *cobra.Command {
 	return newActionCmd(
 		"continue",
-		"Continue a paused batch release",
-		`Continue the latest batch release after a pause.
+		"Continue a paused rollout",
+		`Continue the latest rollout after a pause.
 
 Sends action "continue" once and returns immediately. Use
-'app deploy release status' to check progress afterwards.`,
+'app rollout status' to check progress afterwards.`,
 		false,
 	)
 }
 
-// NewPauseCmd returns a Command instance for 'app deploy release pause' sub command
+// NewPauseCmd returns a Command instance for 'app rollout pause' sub command
 func NewPauseCmd() *cobra.Command {
 	return newActionCmd(
 		"pause",
-		"Pause a batch release before the next batch",
-		`Pause the latest batch release before the next batch.
+		"Pause the rollout before the next batch",
+		`Pause the latest rollout before the next batch.
 
 Sends action "pause" once and returns immediately. Instances already updating in
-the current batch continue to their target. Use 'app deploy release status' to
+the current batch continue to their target. Use 'app rollout status' to
 check progress afterwards.`,
 		false,
 	)
 }
 
-// NewBackwardCmd returns a Command instance for 'app deploy release backward' sub command
+// NewBackwardCmd returns a Command instance for 'app rollout backward' sub command
 func NewBackwardCmd() *cobra.Command {
 	return newActionCmd(
 		"backward",
-		"Return to the previous batch",
-		`Return the latest batch release to the previous batch.
+		"Return to the previous batch (the rollout continues)",
+		`Return the latest rollout to the previous batch. The rollout stays in progress.
 
 Sends action "backward" once. Instances updated by the current batch are restored
-to the old image and the previous batch's pause policy is re-executed. Prompts for
-confirmation unless --yes is given.`,
+to the old image and the previous batch's pause policy is re-executed. The rollout
+is NOT ended: it can still be continued, paused, skipped or rolled back afterwards.
+Not allowed on the first batch. Compare with 'rollback', which ends the rollout.
+
+Prompts for confirmation unless --yes is given.`,
 		true,
 	)
 }
 
-// NewSkipCmd returns a Command instance for 'app deploy release skip' sub command
+// NewSkipCmd returns a Command instance for 'app rollout skip' sub command
 func NewSkipCmd() *cobra.Command {
 	return newActionCmd(
 		"skip",
 		"Skip all remaining batches",
-		`Skip all remaining batches of the latest batch release.
+		`Skip all remaining batches of the latest rollout.
 
 Sends action "skip" once: every remaining instance is updated to the new version
 without further pauses. Prompts for confirmation unless --yes is given.`,
@@ -86,21 +89,28 @@ without further pauses. Prompts for confirmation unless --yes is given.`,
 	)
 }
 
-// NewRollbackCmd returns a Command instance for 'app deploy release rollback' sub command
+// NewRollbackCmd returns a Command instance for 'app rollout rollback' sub command
 func NewRollbackCmd() *cobra.Command {
 	return newActionCmd(
 		"rollback",
-		"Roll back the latest batch release",
-		`Roll back the latest batch release and restore old pods.
+		"Roll back and end the latest rollout",
+		`Roll back the latest rollout completely. The rollout ends.
 
-Sends action "rollback" once. Running instances are restored to the old image; the
-workload spec and image stay on the new version, so a later deploy starts from the
-new image. Prompts for confirmation unless --yes is given.`,
+Sends action "rollback" once. All instances are restored to the old image and the
+rollout is finished: continue, pause, backward, skip and rollback are no longer
+accepted for it. Compare with 'backward', which only returns one batch and keeps
+the rollout in progress.
+
+The workload spec and image stay on the new version, so a later deploy starts from
+the new image. A later rollout must use the same batches as this one, or update all
+instances at once (deploy without a rollout block).
+
+Prompts for confirmation unless --yes is given.`,
 		true,
 	)
 }
 
-// newActionCmd 构造分批发布操作命令。
+// newActionCmd 构造 rollout 操作命令。
 // deployID 是可选断言：提供时先读取一次最新进度并校验归属，不提供时直接提交。
 func newActionCmd(action, short, long string, destructive bool) *cobra.Command {
 	var appID, envName, deployID, workspaceID string
@@ -119,14 +129,14 @@ func newActionCmd(action, short, long string, destructive bool) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if destructive && !yes {
-				if !isTerminal(os.Stdin) {
+				if !term.IsTerminal(int(os.Stdin.Fd())) {
 					return clierr.Usagef(
 						"action %q requires confirmation; re-run with --yes when stdin is not a terminal", action,
 					)
 				}
 				confirmed, err := cmdutil.PromptConfirm(
 					fmt.Sprintf(
-						"Send %q to the latest batch release? Type 'yes' to confirm: ", action,
+						"Send %q to the latest rollout? Type 'yes' to confirm: ", action,
 					),
 					false,
 				)
@@ -138,10 +148,10 @@ func newActionCmd(action, short, long string, destructive bool) *cobra.Command {
 				}
 			}
 
-			if err := deployhandler.OperateBatchRelease(
+			if err := rollouthandler.Operate(
 				cmd.Context(), appID, envName, deployID, action,
 			); err != nil {
-				return errors.Wrap(err, "operate batch release")
+				return errors.Wrap(err, "operate rollout")
 			}
 
 			console.Info("✓ %s accepted", action)
@@ -153,7 +163,7 @@ func newActionCmd(action, short, long string, destructive bool) *cobra.Command {
 	cmdutil.AddWorkspaceFlag(cmd, &workspaceID)
 	cmd.Flags().StringVar(&appID, "app", "", "application ID or name")
 	cmd.Flags().StringVar(&envName, "env", "", "environment name (exactly one)")
-	cmd.Flags().StringVar(&deployID, "deploy-id", "", "assert that the latest release is this deploy record")
+	cmd.Flags().StringVar(&deployID, "deploy-id", "", "assert that the latest rollout is this deploy record")
 	if destructive {
 		cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip the interactive confirmation")
 	}
@@ -164,14 +174,9 @@ func newActionCmd(action, short, long string, destructive bool) *cobra.Command {
 	return cmd
 }
 
-// isTerminal 判断标准输入是否连接终端。
-func isTerminal(file *os.File) bool {
-	return term.IsTerminal(int(file.Fd()))
-}
-
 // nextStatusHint 构造操作成功后查询状态的提示命令。
 func nextStatusHint(appID, envName, deployID string) string {
-	command := fmt.Sprintf("bkms-cli app deploy release status --app %s --env %s", appID, envName)
+	command := fmt.Sprintf("bkms-cli app rollout status --app %s --env %s", appID, envName)
 	if deployID != "" {
 		command += " --deploy-id " + deployID
 	}

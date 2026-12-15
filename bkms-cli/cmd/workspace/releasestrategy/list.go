@@ -120,7 +120,14 @@ func filterStrategiesByName(strategies []client.ReleaseStrategy, keyword string)
 	return filtered
 }
 
-// toStrategyTableRows 将发布策略转换为表格输出行。
+// toStrategyTableRows 将发布策略转换为表格输出行。默认表格输出示例：
+//
+//	ID                         NAME                       BUILTIN   BATCHES   PAUSES   DESCRIPTION
+//	000000000000000000000003   Three-batch gray release   true      3         2        1 → 50% → 100%
+//	6b1cb48f1bb0657ff5b0035e   careful-rollout            false     4         3        manual pause per batch
+//
+// BATCHES 为批次数，PAUSES 为暂停方式不是 none 的批次数（含 permanent 与 duration）；
+// 批次明细（target / pauseMode / pauseSeconds）需使用 -o json / -o yaml 查看。
 func toStrategyTableRows(strategies []client.ReleaseStrategy) []strategyTableRow {
 	rows := make([]strategyTableRow, 0, len(strategies))
 	for _, strategy := range strategies {
