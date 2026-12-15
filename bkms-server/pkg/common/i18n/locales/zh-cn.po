@@ -2022,3 +2022,7 @@ msgstr "更新镜像时必须指定镜像标签"
 #: pkg/deploy/crossenv/apierrs/apierrs.go
 msgid "the environment has been rolled back, please redeploy"
 msgstr "该环境处于回滚状态，请重新发布"
+
+#: pkg/server/ginutils/error_rules.go
+msgid "contact the BKCI project administrator to initialize the base image credential and retry"
+msgstr "请联系蓝盾项目管理员初始化基础镜像凭证后重试"

@@ -29,6 +29,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
@@ -67,19 +68,22 @@ type RepoKeyInfo struct {
 	Password string
 }
 
-// ResolveRepoKeyForRepository 根据镜像仓库名称生成无凭据的仓库实例信息。
-//
-// 运行时镜像当前只保存仓库名称，不保存访问凭据，因此 repoKey 仅由仓库名称决定；
-// 后续如果运行时镜像支持独立凭据，可在这里扩展为“仓库名称 + 凭据”的完整仓库实例。
+// ResolveRepoKeyForRepository 为平台运行时镜像统一解析快照查询、刷新和标签校验使用的仓库实例
 func (s *Service) ResolveRepoKeyForRepository(repoName string) (*RepoKeyInfo, error) {
 	repoName = strings.TrimSpace(repoName)
 	if repoName == "" {
 		return nil, errors.New("repository name is required")
 	}
-	return &RepoKeyInfo{
-		RepoKey:  GenerateRepoKey(repoName, "", ""),
-		RepoName: repoName,
-	}, nil
+
+	// 仅显式指向官方源的镜像使用平台凭据，未配置或其他源仍按匿名仓库查询
+	info := &RepoKeyInfo{RepoName: repoName}
+	if config.G != nil && config.G.ImageBuild.BaseImageRegistry.Matches(repoName) {
+		cfg := config.G.ImageBuild.BaseImageRegistry
+		info.Username, info.Password = cfg.Username, cfg.Password
+	}
+
+	info.RepoKey = GenerateRepoKey(repoName, info.Username, info.Password)
+	return info, nil
 }
 
 // ResolveRepoKeyForApp 解析应用的仓库信息，返回 repoKey、repoName 和认证信息
@@ -111,9 +115,7 @@ func (s *Service) ResolveRepoKeyForApp(
 
 // ResolveRepoKeyForWorkspace 解析工作空间自定义镜像的仓库信息，返回 repoKey、repoName 和认证信息。
 //
-// 自定义镜像既不像运行时镜像那样无凭据（ResolveRepoKeyForRepository），也不像应用镜像
-// 那样能从构建配置里取到凭据（ResolveRepoKeyForApp），它必须按 workspaceID 反查
-// image_registries 拿到工作空间当前生效镜像源的账密，再按「镜像名 + 账密」生成 repoKey。
+// 自定义镜像必须按 workspaceID 反查 image_registries 获取当前生效的镜像源账密，不使用平台基础镜像配置
 //
 // 契约约束：涉及自定义镜像的下游实现一律通过本方法取 repoKey，不得各自直接调用
 // GenerateRepoKey，否则同一镜像会算出不同的 repoKey 导致快照对不上。
@@ -179,7 +181,7 @@ func (s *Service) ListRepositorySnapshots(
 ) ([]Image, int64, *RepoSnapshotStatus, error) {
 	info, err := s.ResolveRepoKeyForRepository(repoName)
 	if err != nil {
-		return nil, 0, nil, err
+		return nil, 0, nil, errors.Wrapf(err, "resolve repo key for repository %s", repoName)
 	}
 
 	// 官方镜像不启用 TTL 懒刷新，其快照陈旧属存量问题，另行评估
@@ -303,9 +305,7 @@ func (s *Service) RefreshAppSnapshots(
 	return s.refreshSnapshotsByRepoInfo(ctx, info, forceDetailSyncTags...)
 }
 
-// RefreshRepositorySnapshots 刷新指定镜像仓库的快照。
-//
-// 该方法用于平台运行时镜像等不依赖应用构建配置的场景，当前只按仓库名称访问远端镜像仓库。
+// RefreshRepositorySnapshots 按与快照查询相同的认证信息主动刷新平台运行时镜像
 func (s *Service) RefreshRepositorySnapshots(ctx context.Context, repoName string) (*RefreshResult, error) {
 	info, err := s.ResolveRepoKeyForRepository(repoName)
 	if err != nil {

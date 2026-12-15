@@ -42,6 +42,10 @@ const (
 	ImageTag = "BKMS_IMAGE_TAG"
 	// ImageCredential 镜像凭证
 	ImageCredential = "BKMS_IMAGE_CREDENTIAL" // nolint: gosec
+	// BaseImageRegistryHost 官方基础镜像拉取地址，仅含主机和可选端口
+	BaseImageRegistryHost = "BKMS_BASE_IMAGE_REGISTRY_HOST"
+	// BaseImageCredential 官方基础镜像的蓝盾只读凭证 ID，与工作空间产物推送凭证独立
+	BaseImageCredential = "BKMS_BASE_IMAGE_CREDENTIAL" // #nosec G101 -- 流水线参数名
 	// DockerBuildDir Docker Build 目录
 	DockerBuildDir = "BKMS_DOCKER_BUILD_DIR"
 	// DockerfilePath Dockerfile 路径。
