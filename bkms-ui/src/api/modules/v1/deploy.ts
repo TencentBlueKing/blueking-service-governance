@@ -6,9 +6,28 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { GetBatchReleaseProgressRequest, BatchReleaseProgressOutputObj, OperateBatchReleaseRequest, EmptyOutput, ListBKMSAppDeployRecordsRequest, PaginatedAppModelDeployRecordsOutputObjs, CreateBKMSAppDeployRequest, DeleteBKMSAppDeployRequest, GetLatestBKMSAppDeployStatusRequest, LatestDeployStatus, PreCheckBKMSAppDeployRequest, DeployPreCheckOutput, ListBKMSAppResourceSnapshotsRequest, PaginatedAppModelResourceSnapshotsOutputObjs, GetBKMSAppResourceSnapshotRequest, GetAppModelResourceSnapshotOutput, ListHelmDeployRecordsRequest, PaginatedHelmDeployRecordOutputObjs, CreateHelmDeployRequest, PreviewHelmDeployRequest, PreviewHelmDeployOutput, RollbackHelmDeployRequest, DeleteHelmDeployRequest, PreviewRollbackHelmDeployRequest, ListTafDeployRecordsRequest, CreateTafDeployRequest, DeleteTafDeployRequest, GetLatestTafDeployStatusRequest, PreCheckTafDeployRequest, ListTafResourceSnapshotsRequest, GetTafResourceSnapshotRequest, ListTrpcDeployRecordsRequest, CreateTrpcDeployRequest, DeleteTrpcDeployRequest, GetLatestTrpcDeployStatusRequest, PreCheckTrpcDeployRequest, ListTrpcResourceSnapshotsRequest, GetTrpcResourceSnapshotRequest } from '~/@types/v1/deploy';
+import type { CreateCrossEnvDeployRequest, CrossEnvDeployOutputObj, GetBatchReleaseProgressRequest, BatchReleaseProgressOutputObj, OperateBatchReleaseRequest, EmptyOutput, ListBKMSAppDeployRecordsRequest, PaginatedAppModelDeployRecordsOutputObjs, CreateBKMSAppDeployRequest, DeleteBKMSAppDeployRequest, GetLatestBKMSAppDeployStatusRequest, LatestDeployStatus, PreCheckBKMSAppDeployRequest, DeployPreCheckOutput, ListBKMSAppResourceSnapshotsRequest, PaginatedAppModelResourceSnapshotsOutputObjs, GetBKMSAppResourceSnapshotRequest, GetAppModelResourceSnapshotOutput, ListHelmDeployRecordsRequest, PaginatedHelmDeployRecordOutputObjs, CreateHelmDeployRequest, PreviewHelmDeployRequest, PreviewHelmDeployOutput, RollbackHelmDeployRequest, DeleteHelmDeployRequest, PreviewRollbackHelmDeployRequest, ListTafDeployRecordsRequest, CreateTafDeployRequest, DeleteTafDeployRequest, GetLatestTafDeployStatusRequest, PreCheckTafDeployRequest, ListTafResourceSnapshotsRequest, GetTafResourceSnapshotRequest, ListTrpcDeployRecordsRequest, CreateTrpcDeployRequest, DeleteTrpcDeployRequest, GetLatestTrpcDeployStatusRequest, PreCheckTrpcDeployRequest, ListTrpcResourceSnapshotsRequest, GetTrpcResourceSnapshotRequest } from '~/@types/v1/deploy';
 
 export const DeployService = {
+  /**
+   * 跨环境部署
+   *
+   * 一次对 AppModel 应用的多个环境下发部署，按请求顺序逐环境返回结果。
+   * 参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；
+   * 单个环境校验或下发失败只记入该环境结果的 error，HTTP 状态码仍为 200。
+   *
+   * @method POST
+   * @path /apps/{appID}/cross-env-deploys
+   * @tag deploy
+   * @param appID path string required 应用 ID
+   * @param body body CreateCrossEnvDeployInput required 跨环境部署请求
+   * @response 200 CreateCrossEnvDeployOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  createCrossEnvDeploy: async <Request extends CreateCrossEnvDeployRequest = CreateCrossEnvDeployRequest, ResponseData = CrossEnvDeployOutputObj>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.post<Request, ResponseData>('/apps/{appID}/cross-env-deploys')(params, config),
   /**
    * 获取分批发布进度
    *

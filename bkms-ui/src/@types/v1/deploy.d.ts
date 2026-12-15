@@ -3,6 +3,13 @@
 // 来源：apps/bkms-server/docs/apis/swagger.json
 // 模块：deploy
 
+export type CreateCrossEnvDeployRequest = CreateCrossEnvDeployInput & {
+  /**
+   * 应用 ID
+   */
+  appID: string;
+};
+
 export interface GetBatchReleaseProgressRequest {
   /**
    * 应用 ID
@@ -510,6 +517,25 @@ export interface GetTrpcResourceSnapshotRequest {
   snapshotID: string;
 }
 
+export interface CreateCrossEnvDeployInput {
+  /**
+   * 所有目标环境共用的镜像 Tag：updateContent 为 both / image 时必填，为 config 时忽略
+   */
+  imageTag?: string;
+  /**
+   * 目标环境，至少 1 个，环境名称不能重复；结果按此顺序返回
+   */
+  targets: CrossEnvDeployTarget[];
+  /**
+   * 更新内容：both 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）
+   */
+  updateContent: UpdateMode;
+}
+
+export interface CreateCrossEnvDeployOutput {
+  data?: CrossEnvDeployOutputObj;
+}
+
 export interface GetBatchReleaseProgressOutput {
   /**
    * 最新部署记录的分批发布进度；没有部署记录或最新记录不是分批发布时为 null
@@ -800,7 +826,7 @@ export interface AppModelDeployRecordOutputObj {
   commitID?: string;
   createdAt?: string;
   /**
-   * 部署来源
+   * 部署来源：directDeploy 直接部署 / buildAutoDeploy 构建+部署 / crossEnvDeploy 跨环境部署
    */
   deploySource?: string;
   id?: string;
@@ -920,3 +946,64 @@ export interface BatchOutputObj {
    */
   target?: string;
 }
+
+export interface CrossEnvDeployOutputObj {
+  /**
+   * 失败的环境数
+   */
+  failedCount?: number;
+  /**
+   * 各环境的结果，按请求中 targets 的顺序
+   */
+  results?: CrossEnvDeployEnvResult[];
+  /**
+   * 下发成功的环境数
+   */
+  successCount?: number;
+}
+
+export interface CrossEnvDeployEnvResult {
+  /**
+   * 下发成功时的部署记录 ID
+   */
+  deployID?: string;
+  /**
+   * 环境名称
+   */
+  envName?: string;
+  /**
+   * 失败原因，成功时为 null；与全局错误结构一致，无权限时 details[0] 带权限中心用户组信息
+   */
+  error?: GinError;
+  /**
+   * 实际下发的镜像 Tag；updateContent 为 config 时为该环境沿用的镜像 Tag
+   */
+  imageTag?: string;
+  /**
+   * 是否下发成功；部署终态由该环境的部署状态轮询展示
+   */
+  success?: boolean;
+}
+
+export interface GinError {
+  code?: ErrCode;
+  details?: Record<string, unknown>[];
+  message?: string;
+  module?: string;
+  system?: string;
+}
+
+export type ErrCode = "INVALID_ARGUMENT" | "INVALID_REQUEST" | "UNAUTHENTICATED" | "IAM_NO_PERMISSION" | "NO_PERMISSION" | "NOT_FOUND" | "ALREADY_EXISTS" | "ABORTED" | "RATE_LIMIT_EXCEEDED" | "RESOURCE_EXHAUSTED" | "INTERNAL_ERROR" | "INTERNAL_SERVER_ERROR" | "NOT_IMPLEMENTED";
+
+export interface CrossEnvDeployTarget {
+  /**
+   * 环境名称
+   */
+  envName: string;
+  /**
+   * 副本数量；不传时保持当前副本数，启用自动扩缩容的环境不传；updateContent 为 image 时忽略
+   */
+  replicas?: number;
+}
+
+export type UpdateMode = "both" | "config" | "image";

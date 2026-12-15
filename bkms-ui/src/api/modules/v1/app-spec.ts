@@ -6,7 +6,7 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { GetAppDefaultAppSpecAnnotationsRequest, AppSpecAnnotationsOutput, SetAppDefaultAppSpecAnnotationsRequest, EmptyOutput, GetAppDefaultAppSpecLabelsRequest, AppSpecLabelsOutput, SetAppDefaultAppSpecLabelsRequest, GetAppDefaultAppSpecLifecycleRequest, AppSpecLifecycleOutput, SetAppDefaultAppSpecLifecycleRequest, GetAppDefaultAppSpecProbeRequest, AppSpecProbeOutput, SetAppDefaultAppSpecProbeRequest, GetAppDefaultAppSpecResourcesRequest, AppSpecResourcesOutput, SetAppDefaultAppSpecResourcesRequest, GetAppDefaultAppSpecTkeRouteEniRequest, AppSpecTkeRouteEniOutput, SetAppDefaultAppSpecTkeRouteEniRequest, GetAppDefaultAppSpecUpdateStrategyRequest, AppSpecUpdateStrategyOutput, SetAppDefaultAppSpecUpdateStrategyRequest, GetAppSpecOverviewRequest, AppSpecOverviewOutput, GetEnvAppSpecAnnotationsRequest, SetEnvAppSpecAnnotationsRequest, DeleteEnvAppSpecAnnotationsRequest, GetEnvEffectiveAppSpecAnnotationsRequest, GetEnvAppSpecDevModeRequest, AppSpecDevModeOutput, SetEnvAppSpecDevModeRequest, DeleteEnvAppSpecDevModeRequest, GetEnvEffectiveAppSpecDevModeRequest, GetEnvAppSpecLabelsRequest, SetEnvAppSpecLabelsRequest, DeleteEnvAppSpecLabelsRequest, GetEnvEffectiveAppSpecLabelsRequest, GetEnvAppSpecLifecycleRequest, SetEnvAppSpecLifecycleRequest, DeleteEnvAppSpecLifecycleRequest, GetEnvEffectiveAppSpecLifecycleRequest, GetEnvAppSpecProbeRequest, SetEnvAppSpecProbeRequest, DeleteEnvAppSpecProbeRequest, GetEnvEffectiveAppSpecProbeRequest, DeleteEnvAppSpecProbeByTypeRequest, GetEnvAppSpecResourcesRequest, SetEnvAppSpecResourcesRequest, DeleteEnvAppSpecResourcesRequest, GetEnvEffectiveAppSpecResourcesRequest, GetEnvAppSpecTkeRouteEniRequest, SetEnvAppSpecTkeRouteEniRequest, DeleteEnvAppSpecTkeRouteEniRequest, GetEnvEffectiveAppSpecTkeRouteEniRequest, GetEnvAppSpecUpdateStrategyRequest, SetEnvAppSpecUpdateStrategyRequest, DeleteEnvAppSpecUpdateStrategyRequest, GetEnvEffectiveAppSpecUpdateStrategyRequest, ListWorkspaceAppSpecDevModeRulesRequest, DevModeRuleOutputObj, CreateWorkspaceAppSpecDevModeRuleRequest, UpdateWorkspaceAppSpecDevModeRuleRequest, DeleteWorkspaceAppSpecDevModeRuleRequest, ListWorkspaceAppSpecResourcesRulesRequest, ResourcesRuleOutputObj, CreateWorkspaceAppSpecResourcesRuleRequest, UpdateWorkspaceAppSpecResourcesRuleRequest, DeleteWorkspaceAppSpecResourcesRuleRequest } from '~/@types/v1/app-spec';
+import type { GetAppDefaultAppSpecAnnotationsRequest, AppSpecAnnotationsOutput, SetAppDefaultAppSpecAnnotationsRequest, EmptyOutput, GetAppDefaultAppSpecLabelsRequest, AppSpecLabelsOutput, SetAppDefaultAppSpecLabelsRequest, GetAppDefaultAppSpecLifecycleRequest, AppSpecLifecycleOutput, SetAppDefaultAppSpecLifecycleRequest, GetAppDefaultAppSpecProbeRequest, AppSpecProbeOutput, SetAppDefaultAppSpecProbeRequest, GetAppDefaultAppSpecResourcesRequest, AppSpecResourcesOutput, SetAppDefaultAppSpecResourcesRequest, GetAppDefaultAppSpecTkeRouteEniRequest, AppSpecTkeRouteEniOutput, SetAppDefaultAppSpecTkeRouteEniRequest, GetAppDefaultAppSpecUpdateStrategyRequest, AppSpecUpdateStrategyOutput, SetAppDefaultAppSpecUpdateStrategyRequest, GetAppSpecOverviewRequest, AppSpecOverviewOutput, GetEnvAppSpecAnnotationsRequest, SetEnvAppSpecAnnotationsRequest, DeleteEnvAppSpecAnnotationsRequest, GetEnvEffectiveAppSpecAnnotationsRequest, GetEnvAppSpecDevModeRequest, AppSpecDevModeOutput, SetEnvAppSpecDevModeRequest, DeleteEnvAppSpecDevModeRequest, GetEnvEffectiveAppSpecDevModeRequest, GetEnvAppSpecLabelsRequest, SetEnvAppSpecLabelsRequest, DeleteEnvAppSpecLabelsRequest, GetEnvEffectiveAppSpecLabelsRequest, GetEnvAppSpecLifecycleRequest, SetEnvAppSpecLifecycleRequest, DeleteEnvAppSpecLifecycleRequest, GetEnvEffectiveAppSpecLifecycleRequest, GetEnvAppSpecProbeRequest, SetEnvAppSpecProbeRequest, DeleteEnvAppSpecProbeRequest, GetEnvEffectiveAppSpecProbeRequest, DeleteEnvAppSpecProbeByTypeRequest, GetEnvAppSpecResourcesRequest, SetEnvAppSpecResourcesRequest, DeleteEnvAppSpecResourcesRequest, GetEnvEffectiveAppSpecResourcesRequest, GetEnvAppSpecTkeRouteEniRequest, SetEnvAppSpecTkeRouteEniRequest, DeleteEnvAppSpecTkeRouteEniRequest, GetEnvEffectiveAppSpecTkeRouteEniRequest, GetEnvAppSpecUpdateStrategyRequest, SetEnvAppSpecUpdateStrategyRequest, DeleteEnvAppSpecUpdateStrategyRequest, GetEnvEffectiveAppSpecUpdateStrategyRequest, ListWorkspaceAppSpecDevModeRulesRequest, DevModeRuleOutputObj, CreateWorkspaceAppSpecDevModeRuleRequest, UpdateWorkspaceAppSpecDevModeRuleRequest, DeleteWorkspaceAppSpecDevModeRuleRequest, ListWorkspaceAppSpecResourcesRulesRequest, ResourcesRuleOutputObj, CreateWorkspaceAppSpecResourcesRuleRequest, UpdateWorkspaceAppSpecResourcesRuleRequest, DeleteWorkspaceAppSpecResourcesRuleRequest, ListWorkspaceAppSpecTkeRouteEniRulesRequest, TkeRouteEniRuleOutputObj, CreateWorkspaceAppSpecTkeRouteEniRuleRequest, UpdateWorkspaceAppSpecTkeRouteEniRuleRequest, DeleteWorkspaceAppSpecTkeRouteEniRuleRequest } from '~/@types/v1/app-spec';
 
 export const AppSpecService = {
   /**
@@ -906,4 +906,64 @@ export const AppSpecService = {
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.delete<Request, ResponseData>('/workspaces/{workspaceID}/app-spec/resources/{ruleID}')(params, config),
+  /**
+   * 查询工作空间网络接入默认配置规则
+   *
+   * @method GET
+   * @path /workspaces/{workspaceID}/app-spec/tke-route-eni
+   * @tag app-spec
+   * @param workspaceID path string required 工作空间 ID
+   * @response 200 ListTkeRouteEniRulesOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  listWorkspaceAppSpecTkeRouteEniRules: async <Request extends ListWorkspaceAppSpecTkeRouteEniRulesRequest = ListWorkspaceAppSpecTkeRouteEniRulesRequest, ResponseData = TkeRouteEniRuleOutputObj[]>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/app-spec/tke-route-eni')(params, config),
+  /**
+   * 新增工作空间网络接入默认配置规则
+   *
+   * @method POST
+   * @path /workspaces/{workspaceID}/app-spec/tke-route-eni
+   * @tag app-spec
+   * @param workspaceID path string required 工作空间 ID
+   * @param body body TkeRouteEniRuleInput required 网络接入默认配置规则
+   * @response 200 TkeRouteEniRuleOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  createWorkspaceAppSpecTkeRouteEniRule: async <Request extends CreateWorkspaceAppSpecTkeRouteEniRuleRequest = CreateWorkspaceAppSpecTkeRouteEniRuleRequest, ResponseData = TkeRouteEniRuleOutputObj>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.post<Request, ResponseData>('/workspaces/{workspaceID}/app-spec/tke-route-eni')(params, config),
+  /**
+   * 编辑工作空间网络接入默认配置规则
+   *
+   * @method PUT
+   * @path /workspaces/{workspaceID}/app-spec/tke-route-eni/{ruleID}
+   * @tag app-spec
+   * @param workspaceID path string required 工作空间 ID
+   * @param ruleID path string required 规则 ID
+   * @param body body TkeRouteEniRuleInput required 网络接入默认配置规则
+   * @response 200 TkeRouteEniRuleOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  updateWorkspaceAppSpecTkeRouteEniRule: async <Request extends UpdateWorkspaceAppSpecTkeRouteEniRuleRequest = UpdateWorkspaceAppSpecTkeRouteEniRuleRequest, ResponseData = TkeRouteEniRuleOutputObj>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.put<Request, ResponseData>('/workspaces/{workspaceID}/app-spec/tke-route-eni/{ruleID}')(params, config),
+  /**
+   * 删除工作空间网络接入默认配置规则
+   *
+   * @method DELETE
+   * @path /workspaces/{workspaceID}/app-spec/tke-route-eni/{ruleID}
+   * @tag app-spec
+   * @param workspaceID path string required 工作空间 ID
+   * @param ruleID path string required 规则 ID
+   * @response 200 EmptyOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  deleteWorkspaceAppSpecTkeRouteEniRule: async <Request extends DeleteWorkspaceAppSpecTkeRouteEniRuleRequest = DeleteWorkspaceAppSpecTkeRouteEniRuleRequest, ResponseData = EmptyOutput>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.delete<Request, ResponseData>('/workspaces/{workspaceID}/app-spec/tke-route-eni/{ruleID}')(params, config),
 };
