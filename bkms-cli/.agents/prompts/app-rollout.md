@@ -1,6 +1,6 @@
 # bkms-cli app rollout Reference
 
-`bkms-cli app rollout` 用于查询和控制应用环境最近一次 rollout（分批/灰度发布，对应集群中的 Rollout 资源）。rollout 由 `bkms-cli app deploy update` 的 `updateMode: Full`（镜像+配置）或 `Config`（仅配置）加上 `rollout.strategy` 发起（见 [app-deploy.md](app-deploy.md)），服务端按发布策略逐批推进；本组命令只做一次性查询或提交一次手动操作，**不 watch、不轮询、不等待完成**。
+`bkms-cli app rollout` 用于查询和控制应用环境最近一次 rollout（分批/灰度发布，对应集群中的 Rollout 资源）。rollout 由 `bkms-cli app deploy update` 的 `updateMode: Full`（镜像+配置）或 `Config`（仅配置）加上 `rollout.strategy` 发起（见 [app-deploy.md](app-deploy.md)），服务端按 rollout 策略（见 [workspace-rollout-strategy.md](workspace-rollout-strategy.md)）逐批推进；本组命令只做一次性查询或提交一次手动操作，**不 watch、不轮询、不等待完成**。
 
 每次只能指定一个环境：`--env` 必须是单个环境名，不支持逗号分隔多环境或 `--env-type`。所有子命令均支持 `--workspace`，已执行 `workspace set` 时可省略。
 
@@ -52,7 +52,7 @@ bkms-cli app rollout rollback --app myapp --env prod --deploy-id "$DEPLOY_ID" --
 
 一次性读取最新分批发布状态并退出。没有进行中的分批发布时打印提示并以 0 退出；`-o json` 等结构化输出则为 `null`。
 
-默认表格输出包括应用/环境/部署记录/状态、策略名称与批次数、新旧镜像、已更新实例数、暂停时间，以及批次表和 Pod 分布。批次表的 `TARGET`、`PAUSE` 直接来自策略快照，CLI 不自行换算实例比例。是否分批发布只看进度接口是否有数据，不依赖策略 ID；需要查看策略是否为内置策略时，可用 `workspace release-strategy get <strategyID>` 查询其 `isBuiltin` 字段。
+默认表格输出包括应用/环境/部署记录/状态、策略名称与批次数、新旧镜像、已更新实例数、暂停时间，以及批次表和 Pod 分布。批次表的 `TARGET`、`PAUSE` 直接来自策略快照，CLI 不自行换算实例比例。是否分批发布只看进度接口是否有数据，不依赖策略 ID；需要查看策略是否为内置策略时，可用 `workspace rollout-strategy get <strategyID>` 查询其 `isBuiltin` 字段。
 
 `--deploy-id` 提供时，若存在最新分批发布但不是该部署记录，命令报错，不会输出其他发布；没有进行中的分批发布时仍按上面的空结果处理。
 

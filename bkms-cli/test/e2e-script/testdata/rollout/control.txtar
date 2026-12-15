@@ -2,19 +2,23 @@
 
 # 命令位置：rollout 位于 app 下，与 deploy 平级；deploy 下不再有 release 子命令
 exec $BKMS_CLI_BIN app rollout --help
-stdout 'status'
-stdout 'continue'
-stdout 'rollback'
+stdout '(?m)^\s+status\s'
+stdout '(?m)^\s+continue\s'
+stdout '(?m)^\s+pause\s'
+stdout '(?m)^\s+backward\s'
+stdout '(?m)^\s+skip\s'
+stdout '(?m)^\s+rollback\s'
 exec $BKMS_CLI_BIN app deploy --help
 ! stdout '(?m)^\s+release\s'
 
-# status 正常退出：无进行中的 rollout 时打印提示，有则打印状态
+# status 表格：无进行中的 rollout 时打印提示；有则打印状态头与批次表
 exec $BKMS_CLI_BIN app rollout status --app $BKMS_APP_ID --env $BKMS_ENV_NAME
-stdout .
+stdout '(?s)^(no rollout in progress for app \S+ in env \S+\s*$|App\s+.*\nStrategy\s+.*\n#\s+TARGET\s+PAUSE\s+STATE\s+CURRENT)'
 
-# status 结构化输出正常退出（无 rollout 时为 null）
+# status 结构化输出：无 rollout 时为 null；有则必须包含批次、Pod 分类与摘要
+# （JSON/YAML 等价性见 base/output-format.txtar）
 exec $BKMS_CLI_BIN app rollout status --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
-stdout .
+stdout '(?s)^(null\s*$|\{.*"deployID".*"batches".*"pods".*"summary")'
 
 # 缺 --app / --env
 ! exec $BKMS_CLI_BIN app rollout status --env $BKMS_ENV_NAME

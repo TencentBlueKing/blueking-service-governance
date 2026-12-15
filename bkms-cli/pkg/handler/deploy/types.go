@@ -26,7 +26,7 @@ type strategy string
 
 // rolloutSpec 分批（灰度）发布配置；在 Full/Config 模式下指定即表示按策略分批发布。
 type rolloutSpec struct {
-	// Strategy 发布策略 ID 或名称
+	// Strategy rollout 策略 ID 或名称
 	Strategy string `json:"strategy" yaml:"strategy"`
 }
 
@@ -52,7 +52,7 @@ type bkmsAppUpdateSpec struct {
 	// Replicas 副本数（仅用于校验）；分批发布不允许修改实例数量，实例数量沿用当前部署
 	Replicas *uint32 `json:"replicas" yaml:"replicas"`
 
-	// workspaceID 运行时上下文（非配置文件字段），用于解析发布策略
+	// workspaceID 运行时上下文（非配置文件字段），用于解析 rollout 策略
 	workspaceID string
 
 	// fixme 暂时不支持泳道

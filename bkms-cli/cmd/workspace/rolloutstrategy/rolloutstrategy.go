@@ -16,20 +16,22 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package releasestrategy provides workspace release strategy query commands.
-package releasestrategy
+// Package rolloutstrategy provides workspace rollout strategy query commands.
+package rolloutstrategy
 
 import "github.com/spf13/cobra"
 
-// NewCmd returns a Command instance for 'workspace release-strategy' command group
+// NewCmd returns a Command instance for 'workspace rollout-strategy' command group
 func NewCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "release-strategy",
-		Short: "Query workspace release strategies",
-		Long: `Query release strategies available in a workspace.
+		Use:   "rollout-strategy",
+		Short: "Query workspace rollout strategies",
+		Long: `Query rollout strategies available in a workspace.
 
-Release strategies are read-only from the CLI. Use 'workspace release-strategy list'
-to discover strategies and 'workspace release-strategy get' to inspect one.`,
+A rollout strategy defines the batches of a rollout (see 'app rollout'); set it in
+the rollout block of 'app deploy update' by ID or name. Rollout strategies are
+read-only from the CLI. Use 'workspace rollout-strategy list' to discover strategies
+and 'workspace rollout-strategy get' to inspect one.`,
 		DisableFlagsInUseLine: true,
 	}
 

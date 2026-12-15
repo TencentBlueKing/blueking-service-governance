@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package releasestrategy
+package rolloutstrategy
 
 import (
 	"strings"
@@ -33,7 +33,7 @@ import (
 // pauseModeNone 表示批次完成后不暂停。
 const pauseModeNone = "none"
 
-// strategyTableRow 是发布策略表格输出的精简行，批次与暂停数量由策略批次推导。
+// strategyTableRow 是 rollout 策略表格输出的精简行，批次与暂停数量由策略批次推导。
 type strategyTableRow struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
@@ -43,26 +43,26 @@ type strategyTableRow struct {
 	Description string `json:"description"`
 }
 
-// NewListCmd returns a Command instance for 'workspace release-strategy list' sub command
+// NewListCmd returns a Command instance for 'workspace rollout-strategy list' sub command
 func NewListCmd() *cobra.Command {
 	var workspaceID, keyword, outputFormat string
 
 	cmd := &cobra.Command{
 		Use:   "list",
-		Short: "List workspace release strategies",
-		Long: `List release strategies available in a workspace.
+		Short: "List workspace rollout strategies",
+		Long: `List rollout strategies available in a workspace.
 
 Built-in strategies are listed first, followed by workspace strategies, in the
 order returned by the server. Use --keyword to filter by strategy name
 (case-insensitive).`,
-		Example: `  # List release strategies (default workspace)
-  bkms-cli workspace release-strategy list
+		Example: `  # List rollout strategies (default workspace)
+  bkms-cli workspace rollout-strategy list
 
   # Filter strategies by name
-  bkms-cli workspace release-strategy list --keyword careful
+  bkms-cli workspace rollout-strategy list --keyword careful
 
   # Output in JSON format
-  bkms-cli workspace release-strategy list -o json`,
+  bkms-cli workspace rollout-strategy list -o json`,
 		Args:   cobra.NoArgs,
 		PreRun: cmdutil.CommonPreRun,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -70,7 +70,7 @@ order returned by the server. Use --keyword to filter by strategy name
 
 			strategies, err := client.New().ListReleaseStrategies(cmd.Context(), workspaceID)
 			if err != nil {
-				return errors.Wrapf(err, "list release strategies in workspace %s", workspaceID)
+				return errors.Wrapf(err, "list rollout strategies in workspace %s", workspaceID)
 			}
 
 			strategies = filterStrategiesByName(strategies, keyword)
@@ -120,7 +120,7 @@ func filterStrategiesByName(strategies []client.ReleaseStrategy, keyword string)
 	return filtered
 }
 
-// toStrategyTableRows 将发布策略转换为表格输出行。默认表格输出示例：
+// toStrategyTableRows 将 rollout 策略转换为表格输出行。默认表格输出示例：
 //
 //	ID                         NAME                       BUILTIN   BATCHES   PAUSES   DESCRIPTION
 //	000000000000000000000003   Three-batch gray release   true      3         2        1 → 50% → 100%

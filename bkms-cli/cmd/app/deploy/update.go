@@ -125,7 +125,7 @@ rollout with 'bkms-cli app rollout':
   updateMode: Full
   imageTag: v1.0.0
   rollout:
-    strategy: strategy-1   # release strategy ID or name
+    strategy: strategy-1   # rollout strategy ID or name
   # Single environment only; replicas cannot be changed.
 
   bkms-cli app deploy update --app my-app --env prod -f update-rollout.yaml

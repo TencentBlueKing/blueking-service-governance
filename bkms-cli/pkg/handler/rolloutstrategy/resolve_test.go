@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package releasestrategy
+package rolloutstrategy
 
 import (
 	"context"
@@ -30,9 +30,9 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client/mocks"
 )
 
-func TestReleaseStrategy(t *testing.T) {
+func TestRolloutStrategy(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "pkg/handler/releasestrategy Suite")
+	RunSpecs(t, "pkg/handler/rolloutstrategy Suite")
 }
 
 var _ = Describe("Resolve", func() {

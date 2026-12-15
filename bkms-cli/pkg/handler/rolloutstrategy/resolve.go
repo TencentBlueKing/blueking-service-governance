@@ -16,8 +16,8 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package releasestrategy 提供发布策略查询与解析能力
-package releasestrategy
+// Package rolloutstrategy 提供 rollout 策略（服务端发布策略）查询与解析能力
+package rolloutstrategy
 
 import (
 	"context"
@@ -29,29 +29,29 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
 )
 
-// List 获取工作空间可用的发布策略列表。
+// List 获取工作空间可用的 rollout 策略列表。
 func List(ctx context.Context, cli client.Client, workspaceID string) ([]client.ReleaseStrategy, error) {
 	strategies, err := cli.ListReleaseStrategies(ctx, workspaceID)
 	if err != nil {
-		return nil, errors.Wrapf(err, "list release strategies for workspace %s", workspaceID)
+		return nil, errors.Wrapf(err, "list rollout strategies for workspace %s", workspaceID)
 	}
 	return strategies, nil
 }
 
-// Resolve 将用户输入的策略 ID 或名称解析为发布策略。
+// Resolve 将用户输入的策略 ID 或名称解析为 rollout 策略。
 // 输入为策略 ID（MongoDB ObjectID）时直接查询详情，否则按名称精确匹配列表。
 func Resolve(
 	ctx context.Context, cli client.Client, workspaceID, input string,
 ) (*client.ReleaseStrategy, error) {
 	input = strings.TrimSpace(input)
 	if input == "" {
-		return nil, errors.New("release strategy ID or name is required")
+		return nil, errors.New("rollout strategy ID or name is required")
 	}
 
 	if isStrategyID(input) {
 		strategy, err := cli.GetReleaseStrategy(ctx, workspaceID, input)
 		if err != nil {
-			return nil, errors.Wrapf(err, "get release strategy %s in workspace %s", input, workspaceID)
+			return nil, errors.Wrapf(err, "get rollout strategy %s in workspace %s", input, workspaceID)
 		}
 		return strategy, nil
 	}
@@ -67,7 +67,7 @@ func Resolve(
 		}
 	}
 
-	return nil, errors.Errorf("release strategy %q not found in workspace %s", input, workspaceID)
+	return nil, errors.Errorf("rollout strategy %q not found in workspace %s", input, workspaceID)
 }
 
 // strategyIDValidator 复用 validator 实例，避免每次判断都重新构建。

@@ -31,7 +31,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/constant"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/releasestrategy"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/rolloutstrategy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/apptype"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/clierr"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/console"
@@ -256,7 +256,7 @@ func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appI
 	}
 }
 
-// rollout 提交分批发布：实例数量沿用当前部署记录，发布策略由 CLI 解析 rollout.strategy 后提交。
+// rollout 提交分批发布：实例数量沿用当前部署记录，rollout 策略由 CLI 解析 rollout.strategy 后提交。
 func (s *bkmsAppUpdateSpec) rollout(
 	ctx context.Context, cli client.Client, appID, envName string, release client.BKMSAppDeployRecord,
 ) error {
@@ -293,7 +293,7 @@ func (s *bkmsAppUpdateSpec) rollout(
 		)
 	}
 
-	releaseStrategy, err := releasestrategy.Resolve(ctx, cli, s.workspaceID, s.Rollout.Strategy)
+	rolloutStrategy, err := rolloutstrategy.Resolve(ctx, cli, s.workspaceID, s.Rollout.Strategy)
 	if err != nil {
 		return err
 	}
@@ -301,7 +301,7 @@ func (s *bkmsAppUpdateSpec) rollout(
 	return cli.CreateBKMSAppDeploy(ctx, appID, envName, client.BKMSAppDeployOptions{
 		ImageTag:          imageTag,
 		Replicas:          cast.ToUint64(release.Replicas),
-		ReleaseStrategyID: releaseStrategy.ID,
+		ReleaseStrategyID: rolloutStrategy.ID,
 		TrafficLaneName:   "",
 	})
 }
@@ -336,7 +336,7 @@ func (s *bkmsAppUpdateSpec) rolloutFieldsValidate() error {
 		return nil
 	}
 	if s.Rollout.Strategy == "" {
-		return clierr.Usagef("rollout.strategy is required (release strategy ID or name)")
+		return clierr.Usagef("rollout.strategy is required (rollout strategy ID or name)")
 	}
 	if s.Replicas != nil {
 		return clierr.Usagef(
@@ -346,12 +346,12 @@ func (s *bkmsAppUpdateSpec) rolloutFieldsValidate() error {
 	}
 	if s.Strategy != "" {
 		return clierr.Usagef(
-			"strategy is not supported for rollout: the release strategy is resolved from rollout.strategy",
+			"strategy is not supported for rollout: the rollout strategy is resolved from rollout.strategy",
 		)
 	}
 	if s.InstanceIDs != nil {
 		return clierr.Usagef(
-			"instanceIDs is not supported for rollout: batch progression is driven by the release strategy",
+			"instanceIDs is not supported for rollout: batch progression is driven by the rollout strategy",
 		)
 	}
 

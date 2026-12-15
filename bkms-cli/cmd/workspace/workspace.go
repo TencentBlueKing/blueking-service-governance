@@ -24,7 +24,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/workspace/component"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/workspace/dashboard"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/workspace/releasestrategy"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/workspace/rolloutstrategy"
 )
 
 // NewCmd create workspace command
@@ -48,8 +48,8 @@ Use this command to list workspaces, set or unset default workspace for your CLI
 	cmd.AddCommand(component.NewCmd())
 	// 工作空间仪表盘目录树
 	cmd.AddCommand(dashboard.NewCmd())
-	// 工作空间发布策略查询
-	cmd.AddCommand(releasestrategy.NewCmd())
+	// 工作空间 rollout 策略查询
+	cmd.AddCommand(rolloutstrategy.NewCmd())
 
 	return cmd
 }

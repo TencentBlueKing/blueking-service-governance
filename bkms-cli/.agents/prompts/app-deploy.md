@@ -225,11 +225,11 @@ instanceIDs: "pod1;pod2"
 ```
 
 ```yaml
-# 分批发布：镜像+配置（updateMode: Full + rollout，按工作空间发布策略逐批更新，提交后异步执行）
+# 分批发布：镜像+配置（updateMode: Full + rollout，按工作空间 rollout 策略逐批更新，提交后异步执行）
 updateMode: Full
 imageTag: v1.1.0
 rollout:
-  strategy: careful-rollout   # 发布策略 ID 或名称
+  strategy: careful-rollout   # rollout 策略 ID 或名称
 ```
 
 ```yaml
@@ -247,7 +247,7 @@ rollout:
 - **镜像+配置**：`updateMode: Full` + `imageTag` + `rollout.strategy`，按新镜像和当前配置分批发布。
 - **仅配置**：`updateMode: Config` + `rollout.strategy`，CLI 使用当前部署记录的镜像 Tag，仅配置变更；`imageTag` 会被忽略。
 
-- `rollout.strategy` 支持策略 ID 或名称，CLI 提交前会解析为策略 ID；可用 `bkms-cli workspace release-strategy list` 查询（见 [workspace-release-strategy.md](workspace-release-strategy.md)）。
+- `rollout.strategy` 支持策略 ID 或名称，CLI 提交前会解析为策略 ID；可用 `bkms-cli workspace rollout-strategy list` 查询（见 [workspace-rollout-strategy.md](workspace-rollout-strategy.md)）。
 - `rollout` 仅支持 `Full` / `Config`；`Image` / `Grayscale` 带 `rollout` 会在提交前报错。
 - 不支持 `replicas`、`strategy`、`instanceIDs` 字段。实例数量由 CLI 从当前部署记录获取后提交，不能修改；写了这些字段会在提交前报错。
 - 仅支持单个 `--env`，不支持 `--env-type` 或逗号分隔多环境。
