@@ -25,6 +25,7 @@ import (
 	. "github.com/onsi/gomega"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
@@ -53,7 +54,7 @@ var _ = Describe("ImageReferenceValidator", func() {
 		Expect(images.Create(ctx, &Image{Type: imageType, Name: name})).To(Succeed())
 	}
 
-	// seedSnapshotTags 为运行时镜像（无凭证仓库）预置标签快照
+	// seedSnapshotTags 为匿名仓库预置标签快照
 	seedSnapshotTags := func(name string, tags ...string) {
 		Expect(snapshot.UpsertTags(ctx, db, snapshot.GenerateRepoKey(name, "", ""), tags)).To(Succeed())
 	}
@@ -66,6 +67,24 @@ var _ = Describe("ImageReferenceValidator", func() {
 
 		Expect(err).NotTo(HaveOccurred())
 		Expect(ref).To(Equal(&ImageReference{Name: "golang", Tag: "1.24"}))
+	})
+
+	It("validates official image tags against the authenticated snapshot only", func() {
+		const name = "registry.example.com:5000/team/go"
+		original := config.G.ImageBuild.BaseImageRegistry
+		DeferCleanup(func() { config.G.ImageBuild.BaseImageRegistry = original })
+		config.G.ImageBuild.BaseImageRegistry = config.BaseImageRegistryConfig{
+			Host: "registry.example.com:5000", Username: "reader", Password: "sample",
+		}
+		createRuntimeImage(ImageTypeBuilder, name)
+		seedSnapshotTags(name, "old")
+		key := snapshot.GenerateRepoKey(name, "reader", "sample")
+		Expect(snapshot.UpsertTags(ctx, db, key, []string{"new"})).To(Succeed())
+
+		_, err := validator.ValidateTaggedReference(ctx, ImageTypeBuilder, name+":new")
+		Expect(err).NotTo(HaveOccurred())
+		_, err = validator.ValidateTaggedReference(ctx, ImageTypeBuilder, name+":old")
+		Expect(err).To(MatchError(ErrRuntimeImageTagNotFound))
 	})
 
 	It("returns not found when runtime image name does not exist", func() {

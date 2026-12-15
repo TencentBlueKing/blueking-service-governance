@@ -94,6 +94,10 @@ func Load(ctx context.Context, cfgFile string) (*Config, error) {
 		return nil, errors.Wrap(err, "validate HelmConfig")
 	}
 
+	if err := cfg.ImageBuild.BaseImageRegistry.normalizeAndValidate(); err != nil {
+		return nil, errors.Wrap(err, "validate imageBuild.baseImageRegistry")
+	}
+
 	// Set default values
 	cfg.Account.AuthEnvName = cmp.Or(cfg.Account.AuthEnvName, "prod")
 	cfg.Account.BackendType = cmp.Or(cfg.Account.BackendType, AuthBackendBkToken)
