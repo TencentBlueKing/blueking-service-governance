@@ -19,6 +19,8 @@
 // Package client 应用实例相关类型定义
 package client
 
+import "time"
+
 // PolarisInfo 北极星实例注册信息
 type PolarisInfo struct {
 	// 北极星命名空间
@@ -158,4 +160,87 @@ type BatchDeleteInstancesOptions struct {
 	TrafficLaneName string `json:"trafficLaneName"`
 	// InstanceIDs 实例 ID 列表
 	InstanceIDs []string `json:"instanceIDs"`
+}
+
+// -----------------------------------------------------------------------------
+// 实例日志
+
+// LogEntry 单条应用实例日志。
+type LogEntry struct {
+	// 日志时间戳
+	Timestamp string `json:"timestamp"`
+	// 日志内容
+	Content string `json:"content"`
+}
+
+// ListAppInstanceLogsRespData 应用实例日志列表响应。
+type ListAppInstanceLogsRespData struct {
+	Data []LogEntry `json:"data"`
+}
+
+// ListAppInstanceLogsOptions 查询应用实例日志参数。
+type ListAppInstanceLogsOptions struct {
+	// Previous 是否获取重启前日志
+	Previous bool
+	// TailLines 日志行数（从尾部起算），范围 [1, 2000]
+	TailLines int64
+}
+
+// DownloadAppInstanceLogsOptions 下载应用实例日志参数。
+type DownloadAppInstanceLogsOptions struct {
+	// Previous 是否获取重启前日志
+	Previous bool
+}
+
+// DownloadAppInstanceLogsOutput 下载应用实例日志结果。
+type DownloadAppInstanceLogsOutput struct {
+	// Content 日志完整内容
+	Content []byte
+	// Filename 服务端建议的附件文件名
+	Filename string
+}
+
+// -----------------------------------------------------------------------------
+// 环境事件
+
+// Event 单条事件记录。
+type Event struct {
+	// BCS 集群 ID
+	ClusterID string `json:"clusterID"`
+	// 命名空间
+	Namespace string `json:"namespace"`
+	// 事件级别
+	Level string `json:"level"`
+	// 事件内容
+	Content string `json:"content"`
+	// 事件类型
+	Type string `json:"type"`
+	// 组件名称
+	ComponentName string `json:"componentName"`
+	// 关联的资源类型，如：Deployment, Pod，Node 等
+	ResourceKind string `json:"resourceKind"`
+	// 关联的资源名称，如：nginx-ingress-2695bd-58877d456b
+	ResourcesName string `json:"resourcesName"`
+	// 事件创建时间
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// ListEventsOutput 事件列表查询结果。
+type ListEventsOutput struct {
+	// Events 当前页事件列表
+	Events []Event
+	// Total 结果总数
+	Total int64
+}
+
+// ListEventsOptions 查询事件列表参数。
+type ListEventsOptions struct {
+	// InstanceIDs 实例 ID 列表，仅查询这些 Pod 的事件
+	InstanceIDs []string
+	// Level 事件级别，可选值：Normal, Warning
+	Level string
+	// Page 页码，从 1 开始
+	Page int
+	// PageSize 每页数量
+	PageSize int
 }

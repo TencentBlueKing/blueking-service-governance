@@ -9013,6 +9013,16 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "collectionFormat": "csv",
+                        "description": "实例 ID 列表",
+                        "name": "instanceID",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "事件级别（可选过滤参数，可选值：Normal, Warning）",
                         "name": "level",

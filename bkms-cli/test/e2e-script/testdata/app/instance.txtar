@@ -10,3 +10,23 @@ stderr 'required flag\(s\) "app" not set'
 # list 缺 --env
 ! exec $BKMS_CLI_BIN app instance list --app $BKMS_APP_ID
 stderr 'required flag\(s\) "env" not set'
+
+# logs 缺 --instance
+! exec $BKMS_CLI_BIN app instance logs --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+stderr 'required flag\(s\) "instance" not set'
+
+# events 缺 --instance
+! exec $BKMS_CLI_BIN app instance events --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+stderr 'required flag\(s\) "instance" not set'
+
+# logs 非法 tail（超过上限 2000）
+! exec $BKMS_CLI_BIN app instance logs --app $BKMS_APP_ID --env $BKMS_ENV_NAME --instance x --tail 2001
+stderr 'tail lines must be in range'
+
+# logs 非法 pod 名
+! exec $BKMS_CLI_BIN app instance logs --app $BKMS_APP_ID --env $BKMS_ENV_NAME --instance 'Pod_1'
+stderr 'must be a valid pod name'
+
+# events 非法 level
+! exec $BKMS_CLI_BIN app instance events --app $BKMS_APP_ID --env $BKMS_ENV_NAME --instance x --level Error
+stderr 'level must be one of'

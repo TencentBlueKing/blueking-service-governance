@@ -612,7 +612,7 @@ type ListAppInstanceLogsQueryInput struct {
 	// 是否获取重启前日志
 	Previous bool `form:"previous"`
 	// 日志行数（从尾部起算），最大 2000
-	TailLines int64 `form:"tailLines" binding:"required,gte=100,lte=2000"`
+	TailLines int64 `form:"tailLines" binding:"required,gte=1,lte=2000"`
 }
 
 // LogEntryOutputObj 单条应用实例日志。
@@ -641,6 +641,8 @@ type ListAppInstanceLogsOutput struct {
 type ListEventsQueryInput struct {
 	// 部署的泳道名称（空字符串表示不使用泳道）
 	TrafficLaneName string `form:"trafficLaneName"`
+	// 实例 ID 列表（可选过滤参数；指定时仅查询这些 Pod 的事件）
+	InstanceIDs []string `form:"instanceID"`
 	// 事件级别（可选过滤参数，可选值：Normal, Warning）
 	Level string `form:"level"`
 	// 起始时间戳（可选过滤参数，如：1772223278）

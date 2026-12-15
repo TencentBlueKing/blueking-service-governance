@@ -34,6 +34,10 @@ Use this command to view and manage running instances for your applications.`,
 
 	// 查询应用实例列表
 	cmd.AddCommand(NewListCmd())
+	// 查询应用实例日志
+	cmd.AddCommand(NewLogsCmd())
+	// 查询应用实例事件
+	cmd.AddCommand(NewEventsCmd())
 	// 查询管理命令列表
 	cmd.AddCommand(NewListAdminCmdsCmd())
 	// 执行管理命令（自动根据 appType 路由 Trpc/Taf）

@@ -17594,6 +17594,13 @@ paths:
         in: query
         name: trafficLaneName
         type: string
+      - collectionFormat: csv
+        description: 实例 ID 列表
+        in: query
+        items:
+          type: string
+        name: instanceID
+        type: array
       - description: 事件级别（可选过滤参数，可选值：Normal, Warning）
         in: query
         name: level

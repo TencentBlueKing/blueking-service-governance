@@ -23,7 +23,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
+	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -45,8 +48,14 @@ const (
 	DefaultListAppConfigFileVersionsPageSize = 100
 	// DefaultListAppInstancesPageSize 获取应用实例列表时的每页默认数量。
 	DefaultListAppInstancesPageSize = 100
-	// writeRequestTimeout 非幂等写请求（如提交异步重启）的超时时间
+	// bizRequestTimeout 正常请求的超时时间
+	bizRequestTimeout = 30 * time.Second
+	// writeRequestTimeout 非幂等写请求的超时时间
 	writeRequestTimeout = 30 * time.Second
+	// downloadRequestTimeout 日志下载请求的超时时间（下载上限 30MB）
+	downloadRequestTimeout = 10 * time.Minute
+	// eventsRequestTimeout 事件查询请求的超时时间（后端需列出环境全部 Pod 并调用 BCS API，较慢）
+	eventsRequestTimeout = 60 * time.Second
 
 	// headerDeviceID 上报设备 ID 的请求头，bkms-server 据此统计 CLI 使用情况
 	headerDeviceID = "X-Bkms-Device-Id"
@@ -66,6 +75,10 @@ type SvcBasedClient struct {
 	authCli *resty.Client
 	// noRetryCli 用于非幂等写请求：不自动重试，避免请求被重复提交
 	noRetryCli *resty.Client
+	// downloadCli 用于日志下载等大响应流式请求：超时更长且不自动重试
+	downloadCli *resty.Client
+	// eventsCli 用于事件查询
+	eventsCli *resty.Client
 }
 
 // New 新建 SvcBasedClient 实例
@@ -77,8 +90,29 @@ func New() Client {
 		IdleConnTimeout:     30 * time.Second,
 	}
 
-	bizCli := newRestyClient(transport, 30*time.Second).
-		// 配置重试策略
+	bizCli := withBizRetry(newRestyClient(transport, bizRequestTimeout)).SetHeaders(bizHeaders())
+
+	// 用于 ValidateAccessToken / ExchangeBkTicketForToken 等登录前的鉴权操作
+	authCli := newRestyClient(transport, 10*time.Second)
+
+	noRetryCli := newRestyClient(transport, writeRequestTimeout).SetHeaders(bizHeaders())
+
+	downloadCli := newRestyClient(transport, downloadRequestTimeout).SetHeaders(bizHeaders())
+
+	eventsCli := withBizRetry(newRestyClient(transport, eventsRequestTimeout)).SetHeaders(bizHeaders())
+
+	return &SvcBasedClient{
+		cli:         bizCli,
+		authCli:     authCli,
+		noRetryCli:  noRetryCli,
+		downloadCli: downloadCli,
+		eventsCli:   eventsCli,
+	}
+}
+
+// withBizRetry 为 resty client 配置与默认业务请求一致的重试策略
+func withBizRetry(cli *resty.Client) *resty.Client {
+	return cli.
 		SetRetryCount(2).
 		SetRetryWaitTime(5 * time.Second).
 		SetRetryMaxWaitTime(10 * time.Second).
@@ -91,15 +125,7 @@ func New() Client {
 				// fixme err 读取
 				return response.StatusCode() >= http.StatusInternalServerError
 			},
-		).
-		SetHeaders(bizHeaders())
-
-	// 用于 ValidateAccessToken / ExchangeBkTicketForToken 等登录前的鉴权操作
-	authCli := newRestyClient(transport, 10*time.Second)
-
-	noRetryCli := newRestyClient(transport, writeRequestTimeout).SetHeaders(bizHeaders())
-
-	return &SvcBasedClient{cli: bizCli, authCli: authCli, noRetryCli: noRetryCli}
+		)
 }
 
 // newRestyClient 创建访问 bkms-server 的 resty client，设置公共请求头与响应日志
@@ -109,6 +135,7 @@ func newRestyClient(transport http.RoundTripper, timeout time.Duration) *resty.C
 		SetBaseURL(config.G.BkmsBaseURL).
 		SetTimeout(timeout).
 		SetHeader("User-Agent", version.UserAgent()).
+		SetLogger(restySlogLogger{}).
 		OnAfterResponse(logResponse)
 	if deviceID := deviceid.Get(); deviceID != "" {
 		cli.SetHeader(headerDeviceID, deviceID)
@@ -1242,6 +1269,173 @@ func (c *SvcBasedClient) ListAppInstances(
 	}
 
 	return &respData.Data, nil
+}
+
+// ListAppInstanceLogs 获取应用实例（Pod）日志
+func (c *SvcBasedClient) ListAppInstanceLogs(
+	ctx context.Context,
+	appID, envName, instanceID string,
+	opts ListAppInstanceLogsOptions,
+) ([]LogEntry, error) {
+	path := fmt.Sprintf(
+		"/bkms/v1/bkms-server/apps/%s/envs/%s/instances/%s/logs",
+		url.PathEscape(appID),
+		url.PathEscape(envName),
+		url.PathEscape(instanceID),
+	)
+
+	query := url.Values{
+		"previous":  {strconv.FormatBool(opts.Previous)},
+		"tailLines": {strconv.FormatInt(opts.TailLines, 10)},
+	}
+
+	var respData ListAppInstanceLogsRespData
+	resp, err := c.cli.R().SetContext(ctx).SetQueryParamsFromValues(query).SetResult(&respData).Get(path)
+	if err != nil {
+		return nil, errors.Wrap(err, "list app instance logs request failed")
+	}
+	if resp.StatusCode() != http.StatusOK {
+		return nil, formatAPIError(resp, "list app instance logs")
+	}
+
+	return respData.Data, nil
+}
+
+// DownloadAppInstanceLogs 下载应用实例（Pod）日志，读取完整内容后返回日志数据与附件文件名。
+func (c *SvcBasedClient) DownloadAppInstanceLogs(
+	ctx context.Context,
+	appID, envName, instanceID string,
+	opts DownloadAppInstanceLogsOptions,
+) (*DownloadAppInstanceLogsOutput, error) {
+	path := fmt.Sprintf(
+		"/bkms/v1/bkms-server/apps/%s/envs/%s/instances/%s/logs/download",
+		url.PathEscape(appID),
+		url.PathEscape(envName),
+		url.PathEscape(instanceID),
+	)
+
+	query := url.Values{
+		"previous": {strconv.FormatBool(opts.Previous)},
+	}
+
+	resp, err := c.downloadCli.R().
+		SetContext(ctx).
+		SetQueryParamsFromValues(query).
+		SetDoNotParseResponse(true).
+		Get(path)
+	if err != nil {
+		return nil, errors.Wrap(err, "download app instance logs request failed")
+	}
+	if resp.StatusCode() != http.StatusOK {
+		return nil, formatAPIError(resp, "download app instance logs")
+	}
+
+	rawBody := resp.RawBody()
+	defer rawBody.Close()
+
+	content, err := io.ReadAll(rawBody)
+	if err != nil {
+		return nil, errors.Wrap(err, "read app instance logs response")
+	}
+
+	return &DownloadAppInstanceLogsOutput{
+		Content: content,
+		Filename: attachmentFilename(
+			resp.Header().Get("Content-Disposition"),
+			fmt.Sprintf("%s.log", instanceID),
+		),
+	}, nil
+}
+
+// attachmentFilename 从 Content-Disposition 响应头解析附件文件名，解析失败时返回 fallback。
+func attachmentFilename(disposition, fallback string) string {
+	if disposition == "" {
+		return fallback
+	}
+	_, params, err := mime.ParseMediaType(disposition)
+	if err != nil {
+		return fallback
+	}
+	if name := params["filename"]; name != "" {
+		return name
+	}
+	return fallback
+}
+
+// isTimeoutError 判断错误是否为请求超时（含 http client 超时与 context deadline）。
+func isTimeoutError(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var netErr net.Error
+	return errors.As(err, &netErr) && netErr.Timeout()
+}
+
+// ListEvents 获取应用环境事件列表。
+func (c *SvcBasedClient) ListEvents(
+	ctx context.Context,
+	appID, envName string,
+	opts ListEventsOptions,
+) (*ListEventsOutput, error) {
+	path := fmt.Sprintf(
+		"/bkms/v1/bkms-server/apps/%s/envs/%s/events",
+		url.PathEscape(appID),
+		url.PathEscape(envName),
+	)
+
+	page := opts.Page
+	if page <= 0 {
+		page = 1
+	}
+	pageSize := opts.PageSize
+	if pageSize <= 0 {
+		pageSize = DefaultListAppInstancesPageSize
+	}
+
+	// instanceID 以重复参数传递，后端按列表过滤
+	query := url.Values{
+		"page":     {strconv.Itoa(page)},
+		"pageSize": {strconv.Itoa(pageSize)},
+	}
+	if opts.Level != "" {
+		query.Set("level", opts.Level)
+	}
+	for _, id := range opts.InstanceIDs {
+		query.Add("instanceID", id)
+	}
+
+	var respData struct {
+		Data struct {
+			Count   string  `json:"count"`
+			Results []Event `json:"results"`
+		} `json:"data"`
+	}
+	resp, err := c.eventsCli.R().
+		SetContext(ctx).
+		SetQueryParamsFromValues(query).
+		SetResult(&respData).
+		Get(path)
+	if err != nil {
+		// 用户取消（如 Ctrl+C）保持原错误，由上层按取消处理
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if isTimeoutError(err) {
+			return nil, errors.Errorf(
+				"list events timed out after %d seconds, the environment may have many pods, please retry later",
+				int(eventsRequestTimeout.Seconds()),
+			)
+		}
+		return nil, errors.Wrap(err, "list events request failed")
+	}
+	if resp.StatusCode() != http.StatusOK {
+		return nil, formatAPIError(resp, "list events")
+	}
+
+	return &ListEventsOutput{
+		Events: respData.Data.Results,
+		Total:  parseRecordCount(respData.Data.Count),
+	}, nil
 }
 
 // UpdateInstancePolaris 更新实例北极星权重/隔离状态
