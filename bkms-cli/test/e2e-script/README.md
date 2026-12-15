@@ -40,10 +40,18 @@ Setup 注入（testscript 默认只传 `PATH`）：
 
 ## 自定义命令
 
-均支持 `!` 反向断言，其余用 testscript 内置命令：
+其余用 testscript 内置命令：
 
-- `jsonhas <key>...` — stdout 是 JSON 且含指定顶层键
-- `jsonfield <key>=<value>` — 字段值匹配
+- `jsonhas <path>...` — stdout 是 JSON 且含指定字段，支持 `!`
+- `jsonfield <path>=<value>` — 字段值（按 `%v` 格式化）匹配，支持 `!`；值含空格时整个参数加单引号
+- `outputequal <cli args...>` — 分别以 `-o yaml`、`-o json` 执行同一条命令，断言两者语义等价；
+  有输出的非零退出（如 precheck 未通过）照常比较；执行后 stdout 为 JSON，可继续接 `jsonhas` / `jsonfield`
+
+`<path>` 为点分路径：对象按键、数组按下标，如 `preStop.exec.shCommand`、`0.name`。
+回读断言优先校验嵌套字段（如 `liveness.probeHandler.type=HTTP`），只校验顶层或 `stdout .`
+无法发现字段名与服务端不一致导致的静默丢数据。
+
+注意：本版本 testscript 不支持 `?` 前缀（允许失败），需要容忍失败时用 `outputequal` 或 `! exec`。
 
 错误断言用内置 `stderr <regex>`，成功输出用 `stdout <regex>`（两者均为 RE2 正则，
 `(?m)` 多行匹配）。CLI 错误统一走 stderr，正常输出走 stdout。

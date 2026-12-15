@@ -58,9 +58,9 @@ func compute(readID func() (string, error)) string {
 		slog.Debug("read machine id failed", "error", err)
 		return ""
 	}
-	// 统一小写：正则匹配与 HMAC 使用同一个值
-	id = strings.ToLower(id)
-	if !rawIDPattern.MatchString(id) {
+	// 仅格式校验时忽略大小写（macOS IOPlatformUUID 为大写）；
+	// HMAC 必须使用原始值，否则在 macOS 上与 machineid.ProtectedID 的结果不一致
+	if !rawIDPattern.MatchString(strings.ToLower(id)) {
 		slog.Debug("ignore untrusted machine id")
 		return ""
 	}

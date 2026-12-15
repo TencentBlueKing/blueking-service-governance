@@ -28,7 +28,7 @@ import (
 
 	"github.com/itchyny/gojq"
 	"github.com/pkg/errors"
-	"gopkg.in/yaml.v2"
+	"gopkg.in/yaml.v3"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/clierr"
 )
@@ -199,11 +199,45 @@ func (f yamlFormatter) Format(_ context.Context, data any) (string, error) {
 	if data == nil {
 		return "null", nil
 	}
-	yamlBytes, err := yaml.Marshal(data)
+	jsonBytes, err := json.Marshal(data)
+	if err != nil {
+		return "", errors.Wrap(err, "marshal json for yaml output")
+	}
+	yamlBytes, err := jsonToYAML(jsonBytes)
 	if err != nil {
 		return "", errors.Wrap(err, "marshal yaml output")
 	}
 	return string(yamlBytes), nil
+}
+
+// jsonToYAML 将 JSON 转换为 YAML，保留对象键的原始顺序。
+// JSON 是合法的 YAML，解析为 yaml.Node 后清除 flow / 引号样式，交由编码器按块样式重新输出。
+func jsonToYAML(jsonBytes []byte) ([]byte, error) {
+	var node yaml.Node
+	if err := yaml.Unmarshal(jsonBytes, &node); err != nil {
+		return nil, err
+	}
+	resetYAMLStyle(&node)
+
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&node); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// resetYAMLStyle 递归清除节点样式。标量节点保留 Tag，编码器会在必要时自动加引号
+// （例如字符串 "45" 仍输出为 "45"，不会变成整数）。
+func resetYAMLStyle(node *yaml.Node) {
+	node.Style = 0
+	for _, child := range node.Content {
+		resetYAMLStyle(child)
+	}
 }
 
 // jqFormatter 使用 jq 表达式从数据中提取并格式化输出。

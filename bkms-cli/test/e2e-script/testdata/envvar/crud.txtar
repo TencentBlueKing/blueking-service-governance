@@ -14,35 +14,68 @@ stdout .
 ! exec $BKMS_CLI_BIN envvar list app
 stderr 'required flag\(s\) "app" not set'
 
+# 回归：服务端 update 接口的 description 为必传语义（不传即清空），
+# CLI 未指定 --description 时必须回填当前值，否则仅更新 value / 敏感标记也会清空描述。
+# 每个作用域均验证：仅改 value 保留描述 → 仅改敏感标记保留描述 → 显式传空可清空。
+
 # scoped CRUD
-exec $BKMS_CLI_BIN envvar create scoped --key E2E_TEST_SCOPED_VAR --value test-value
+exec $BKMS_CLI_BIN envvar create scoped --key E2E_TEST_SCOPED_VAR --value test-value --description e2e-desc
 stdout .
 
 exec $BKMS_CLI_BIN envvar update scoped --key E2E_TEST_SCOPED_VAR --value updated-value
-exec $BKMS_CLI_BIN envvar list scoped
-stdout 'updated-value'
+exec $BKMS_CLI_BIN envvar list scoped -o 'jq=.[] | select(.key == "E2E_TEST_SCOPED_VAR") | "\(.value)|\(.description)"'
+stdout '^updated-value\|e2e-desc$'
+
+exec $BKMS_CLI_BIN envvar update scoped --key E2E_TEST_SCOPED_VAR --sensitive
+exec $BKMS_CLI_BIN envvar list scoped -o 'jq=.[] | select(.key == "E2E_TEST_SCOPED_VAR") | "\(.isSensitive)|\(.description)"'
+stdout '^true\|e2e-desc$'
+
+exec $BKMS_CLI_BIN envvar update scoped --key E2E_TEST_SCOPED_VAR --description ''
+exec $BKMS_CLI_BIN envvar list scoped -o 'jq=.[] | select(.key == "E2E_TEST_SCOPED_VAR") | .description'
+! stdout .
 
 exec $BKMS_CLI_BIN envvar delete scoped --key E2E_TEST_SCOPED_VAR
 stdout .
 
 # app CRUD
-exec $BKMS_CLI_BIN envvar create app --app $BKMS_APP_ID --key E2E_TEST_APP_VAR --value test-value
+exec $BKMS_CLI_BIN envvar create app --app $BKMS_APP_ID --key E2E_TEST_APP_VAR --value test-value --description e2e-desc
 stdout .
 
 exec $BKMS_CLI_BIN envvar update app --app $BKMS_APP_ID --key E2E_TEST_APP_VAR --value updated-value
-exec $BKMS_CLI_BIN envvar list app --app $BKMS_APP_ID
-stdout 'updated-value'
+exec $BKMS_CLI_BIN envvar list app --app $BKMS_APP_ID -o 'jq=.[] | select(.key == "E2E_TEST_APP_VAR") | "\(.value)|\(.description)"'
+stdout '^updated-value\|e2e-desc$'
+
+exec $BKMS_CLI_BIN envvar update app --app $BKMS_APP_ID --key E2E_TEST_APP_VAR --sensitive
+exec $BKMS_CLI_BIN envvar list app --app $BKMS_APP_ID -o 'jq=.[] | select(.key == "E2E_TEST_APP_VAR") | "\(.isSensitive)|\(.description)"'
+stdout '^true\|e2e-desc$'
+
+exec $BKMS_CLI_BIN envvar update app --app $BKMS_APP_ID --key E2E_TEST_APP_VAR --description ''
+exec $BKMS_CLI_BIN envvar list app --app $BKMS_APP_ID -o 'jq=.[] | select(.key == "E2E_TEST_APP_VAR") | .description'
+! stdout .
 
 exec $BKMS_CLI_BIN envvar delete app --app $BKMS_APP_ID --key E2E_TEST_APP_VAR
 stdout .
 
 # env CRUD
-exec $BKMS_CLI_BIN envvar create env --env $BKMS_ENV_NAME --key E2E_TEST_ENV_VAR --value test-value
+exec $BKMS_CLI_BIN envvar create env --env $BKMS_ENV_NAME --key E2E_TEST_ENV_VAR --value test-value --description e2e-desc
 stdout .
 
 exec $BKMS_CLI_BIN envvar update env --env $BKMS_ENV_NAME --key E2E_TEST_ENV_VAR --value updated-value
-exec $BKMS_CLI_BIN envvar list env --env $BKMS_ENV_NAME
-stdout 'updated-value'
+exec $BKMS_CLI_BIN envvar list env --env $BKMS_ENV_NAME -o 'jq=.[] | select(.key == "E2E_TEST_ENV_VAR") | "\(.value)|\(.description)"'
+stdout '^updated-value\|e2e-desc$'
+
+exec $BKMS_CLI_BIN envvar update env --env $BKMS_ENV_NAME --key E2E_TEST_ENV_VAR --sensitive
+exec $BKMS_CLI_BIN envvar list env --env $BKMS_ENV_NAME -o 'jq=.[] | select(.key == "E2E_TEST_ENV_VAR") | "\(.isSensitive)|\(.description)"'
+stdout '^true\|e2e-desc$'
+
+exec $BKMS_CLI_BIN envvar update env --env $BKMS_ENV_NAME --key E2E_TEST_ENV_VAR --description ''
+exec $BKMS_CLI_BIN envvar list env --env $BKMS_ENV_NAME -o 'jq=.[] | select(.key == "E2E_TEST_ENV_VAR") | .description'
+! stdout .
+
+# json 与 yaml 输出等价（env 级 json/yaml 输出嵌套结构，table/jq 输出扁平结构）
+outputequal envvar list scoped
+outputequal envvar list app --app $BKMS_APP_ID
+outputequal envvar list env --env $BKMS_ENV_NAME
 
 exec $BKMS_CLI_BIN envvar delete env --env $BKMS_ENV_NAME --key E2E_TEST_ENV_VAR
 stdout .

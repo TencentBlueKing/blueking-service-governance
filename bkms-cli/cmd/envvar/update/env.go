@@ -74,7 +74,7 @@ Only specified fields will be updated.`,
 			}
 
 			// 解析 key → varID
-			varID, err := envhandler.ResolveEnvScopedEnvVarID(cmd.Context(), cli, envID, key)
+			current, err := envhandler.ResolveEnvScopedEnvVar(cmd.Context(), cli, envID, key)
 			if err != nil {
 				return errors.Wrapf(err, "resolve env var '%s' in env '%s'", key, envName)
 			}
@@ -91,8 +91,11 @@ Only specified fields will be updated.`,
 			if cmd.Flags().Changed("value") {
 				opts.Value = &value
 			}
+			// 服务端 description 为必传语义（不传即清空），未指定 --description 时回填当前值
 			if cmd.Flags().Changed("description") {
 				opts.Description = &description
+			} else {
+				opts.Description = &current.Description
 			}
 			if sensitive {
 				t := true
@@ -102,7 +105,7 @@ Only specified fields will be updated.`,
 				opts.IsSensitive = &f
 			}
 
-			result, err := cli.UpdateScopedEnvVar(cmd.Context(), workspaceID, varID, opts)
+			result, err := cli.UpdateScopedEnvVar(cmd.Context(), workspaceID, current.ID, opts)
 			if err != nil {
 				return errors.Wrap(err, "update env scoped env var")
 			}

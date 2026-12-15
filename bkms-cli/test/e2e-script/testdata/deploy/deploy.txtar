@@ -19,6 +19,12 @@ stderr 'not found'
 # precheck：仅验证命令不崩溃，不断言退出码
 exec $BKMS_CLI_BIN app deploy precheck --app $BKMS_APP_ID --env $BKMS_ENV_NAME
 
+# 输出必须包含服务端返回的全部阻断项字段及客户端推导的 passed，且 JSON 与 YAML 等价
+# （回归：CLI 曾遗漏 unsupportedComponents，组件不受支持时仍误报 passed；
+#   passed 曾只出现在 YAML 中）。outputequal 允许检查未通过时的非零退出码。
+outputequal app deploy precheck --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+jsonhas passed undefinedVars missingRequiredClusterAddons unsupportedComponents
+
 # precheck 缺 --app
 ! exec $BKMS_CLI_BIN app deploy precheck --env $BKMS_ENV_NAME
 stderr 'required flag\(s\) "app" not set'

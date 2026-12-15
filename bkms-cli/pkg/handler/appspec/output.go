@@ -199,25 +199,22 @@ func formatLifecycleHandlerTable(handler *client.LifecycleHandlerConfig) string 
 		return "    Not configured"
 	}
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Type:", handler.Type))
-	switch handler.Type {
-	case "EXEC":
-		if handler.SleepSeconds != nil && *handler.SleepSeconds != "" {
-			sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Sleep Seconds:", *handler.SleepSeconds))
+	sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Type:", orDash(handler.Type)))
+	if e := handler.Exec; e != nil {
+		if e.SleepSeconds != nil && *e.SleepSeconds != "" {
+			sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Sleep Seconds:", *e.SleepSeconds))
 		}
-		if handler.ShCommand != "" {
-			sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Shell Command:", handler.ShCommand))
+		if e.ShCommand != "" {
+			sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Shell Command:", e.ShCommand))
 		}
-		if len(handler.Command) > 0 {
-			sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Command:", strings.Join(handler.Command, " ")))
+		if len(e.Command) > 0 {
+			sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Command:", strings.Join(e.Command, " ")))
 		}
-	case "HTTP":
-		sb.WriteString(fmt.Sprintf("    %-18s %s\n", "URL:", handler.URL))
-		if handler.Port > 0 {
-			sb.WriteString(fmt.Sprintf("    %-18s %d\n", "Port:", handler.Port))
-		}
-		if len(handler.Headers) > 0 {
-			sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Headers:", formatMap(handler.Headers)))
+	}
+	if h := handler.HTTP; h != nil {
+		sb.WriteString(fmt.Sprintf("    %-18s %s\n", "URL:", h.URL))
+		if len(h.Headers) > 0 {
+			sb.WriteString(fmt.Sprintf("    %-18s %s\n", "Headers:", formatMap(h.Headers)))
 		}
 	}
 	return strings.TrimRight(sb.String(), "\n")
@@ -243,25 +240,23 @@ func formatProbeItemTable(item *client.ProbeItemConfig) string {
 		return "    Not configured"
 	}
 	var sb strings.Builder
-	if item.Handler != nil {
-		sb.WriteString(fmt.Sprintf("    %-20s %s\n", "Type:", item.Handler.Type))
-		switch item.Handler.Type {
-		case "HTTP":
-			sb.WriteString(fmt.Sprintf("    %-20s %s\n", "URL:", item.Handler.URL))
-			if item.Handler.Port > 0 {
-				sb.WriteString(fmt.Sprintf("    %-20s %d\n", "Port:", item.Handler.Port))
-			}
-		case "TCP":
-			if item.Handler.Port > 0 {
-				sb.WriteString(fmt.Sprintf("    %-20s %d\n", "Port:", item.Handler.Port))
-			}
-		case "EXEC":
-			if item.Handler.ShCommand != "" {
-				sb.WriteString(fmt.Sprintf("    %-20s %s\n", "Shell Command:", item.Handler.ShCommand))
-			}
-			if len(item.Handler.Command) > 0 {
-				sb.WriteString(fmt.Sprintf("    %-20s %s\n", "Command:", strings.Join(item.Handler.Command, " ")))
-			}
+	// 按字段是否有值展示，而不是按 Type 分支：即使 Type 异常也不会隐藏已配置的数据
+	if h := item.Handler; h != nil {
+		sb.WriteString(fmt.Sprintf("    %-20s %s\n", "Type:", orDash(h.Type)))
+		if h.URL != "" {
+			sb.WriteString(fmt.Sprintf("    %-20s %s\n", "URL:", h.URL))
+		}
+		if h.Port > 0 {
+			sb.WriteString(fmt.Sprintf("    %-20s %d\n", "Port:", h.Port))
+		}
+		if len(h.Headers) > 0 {
+			sb.WriteString(fmt.Sprintf("    %-20s %s\n", "Headers:", formatMap(h.Headers)))
+		}
+		if h.ShCommand != "" {
+			sb.WriteString(fmt.Sprintf("    %-20s %s\n", "Shell Command:", h.ShCommand))
+		}
+		if len(h.Command) > 0 {
+			sb.WriteString(fmt.Sprintf("    %-20s %s\n", "Command:", strings.Join(h.Command, " ")))
 		}
 	}
 	sb.WriteString(fmt.Sprintf("    %-20s %s\n", "Initial Delay (s):", ptrInt32Str(item.InitialDelaySeconds)))

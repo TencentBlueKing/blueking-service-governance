@@ -20,10 +20,14 @@
 package app
 
 import (
+	"encoding/json"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"gopkg.in/yaml.v3"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
 )
 
 var _ = Describe("buildCreateAppRequest", func() {
@@ -297,6 +301,84 @@ var _ = Describe("buildCreateAppRequest", func() {
 			Expect(req.BuildConfig.SourceType).To(Equal("pipeline"))
 			Expect(req.BuildConfig.PipelineBuildConfig.PipelineID).To(Equal("p-xxxx"))
 			Expect(req.BuildConfig.PipelineBuildConfig.Params).To(Equal(map[string]string{"env": "prod"}))
+		})
+	})
+
+	// ==================== YAML 字段完整透传到请求体 ====================
+	// 回归：YAML 解析会静默忽略结构体未声明的字段，曾导致 artifactDir / extraFiles /
+	// username / password / isSensitive 未提交到服务端。
+	Describe("yaml fields reach the request body", func() {
+		It("should send platform build, repo credential and sensitive env var fields on create", func() {
+			content := `
+name: my-platform-app
+framework: trpc
+language: go
+buildConfig:
+  sourceType: codeRepository
+  repoBuildConfig:
+    type: TGit
+    repoAlias: myrepo
+    repoURL: https://git.example.com/myrepo.git
+    defaultBranch: main
+    username: repo-user
+    password: repo-pass
+    imageBuildMode: platform
+    platformBuildConfig:
+      builderImage: golang:1.21
+      runnerImage: alpine:3.18
+      artifactDir: /out
+      extraFiles: ["conf", "static"]
+appModelSpec:
+  envVars:
+    - key: SECRET
+      value: s3cr3t
+      isSensitive: true
+frameworkConfigFile:
+  name: trpc_go.yaml
+  mountDir: /app/conf
+`
+			var spec AppCreateSpec
+			Expect(yaml.Unmarshal([]byte(content), &spec)).To(Succeed())
+			Expect(spec.Validate()).To(Succeed())
+
+			_, req, err := buildCreateAppRequest("test-app-id", &spec)
+			Expect(err).NotTo(HaveOccurred())
+			body, err := json.Marshal(req)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(string(body)).To(ContainSubstring(`"username":"repo-user"`))
+			Expect(string(body)).To(ContainSubstring(`"password":"repo-pass"`))
+			Expect(string(body)).To(ContainSubstring(`"artifactDir":"/out"`))
+			Expect(string(body)).To(ContainSubstring(`"extraFiles":["conf","static"]`))
+			Expect(string(body)).To(ContainSubstring(`"isSensitive":true`))
+		})
+
+		It("should send platform build and repo credential fields on build-config update", func() {
+			content := `
+sourceType: codeRepository
+codeRepo:
+  type: TGit
+  repoAlias: myrepo
+  repoURL: https://git.example.com/myrepo.git
+  defaultBranch: main
+  username: repo-user
+  password: repo-pass
+  imageBuildMode: platform
+  platformBuildConfig:
+    builderImage: golang:1.21
+    runnerImage: alpine:3.18
+    artifactDir: /out
+    extraFiles: ["conf"]
+`
+			var body client.AppBuildConfigUpdateBody
+			Expect(yaml.Unmarshal([]byte(content), &body)).To(Succeed())
+			payload, err := json.Marshal(body)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(string(payload)).To(ContainSubstring(`"username":"repo-user"`))
+			Expect(string(payload)).To(ContainSubstring(`"password":"repo-pass"`))
+			Expect(string(payload)).To(ContainSubstring(`"artifactDir":"/out"`))
+			Expect(string(payload)).To(ContainSubstring(`"extraFiles":["conf"]`))
 		})
 	})
 

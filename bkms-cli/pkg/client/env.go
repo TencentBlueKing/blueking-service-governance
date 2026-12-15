@@ -31,14 +31,14 @@ type Env struct {
 	Name        string          `json:"name" yaml:"name"`
 	DisplayName string          `json:"displayName" yaml:"displayName"`
 	Type        string          `json:"type" yaml:"type"`
-	Description string          `json:"description" yaml:"description" table:"-"`
+	Description string          `json:"description,omitempty" yaml:"description,omitempty" table:"-"`
 	CreatedAt   string          `json:"createdAt" yaml:"createdAt" table:"-"`
 	UpdatedAt   string          `json:"updatedAt" yaml:"updatedAt" table:"-"`
 	Cluster     *EnvClusterInfo `json:"cluster" yaml:"cluster" table:"-"`
 	// Status 环境就绪状态：Ready / NotReady。
 	Status string `json:"status" yaml:"status"`
 	// Kind 环境类别：standard / feature，区别于部署阶段 Type。
-	Kind string `json:"kind" yaml:"kind"`
+	Kind string `json:"kind,omitempty" yaml:"kind,omitempty"`
 	// OwnerAppID 特性环境所属应用 ID，仅特性环境返回。
 	OwnerAppID string `json:"ownerAppID,omitempty" yaml:"ownerAppID,omitempty" table:"-"`
 	// SourceEnvID 创建特性环境时的来源标准环境 ID，仅特性环境返回。

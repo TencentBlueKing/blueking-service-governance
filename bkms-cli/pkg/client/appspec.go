@@ -59,6 +59,8 @@ type AppModelSpec struct {
 	TrpcSpec   *TrpcSpec        `json:"trpcSpec,omitempty"`
 	TafSpec    *TafSpec         `json:"tafSpec,omitempty"`
 	EnvVars    []AppModelEnvVar `json:"envVars"`
+	// FrameworkConfig 框架扩展配置，仅 bkmsApp 应用返回
+	FrameworkConfig map[string]any `json:"frameworkConfig,omitempty"`
 }
 
 // AppModelEnvVar 内联在应用模型 Spec 中的环境变量（对应 server 的 VariableOutputObj）
@@ -66,6 +68,7 @@ type AppModelEnvVar struct {
 	Key         string `json:"key" yaml:"key"`
 	Value       string `json:"value" yaml:"value"`
 	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+	IsSensitive bool   `json:"isSensitive" yaml:"isSensitive"`
 }
 
 // TrpcSpec tRPC 框架配置
@@ -112,25 +115,26 @@ type LifecycleConfig struct {
 	TerminationGracePeriodSeconds *string                 `json:"terminationGracePeriodSeconds,omitempty"`
 }
 
-// Sanitize 清理空值字段，将无效配置置为 nil。
-func (c *LifecycleConfig) Sanitize() {
-	if c.PostStart != nil && c.PostStart.Type == "" {
-		c.PostStart = nil
-	}
-	if c.PreStop != nil && c.PreStop.Type == "" {
-		c.PreStop = nil
-	}
+// LifecycleHandlerConfig 生命周期 handler 配置，与服务端 LifecycleHandlerOutput 的嵌套结构保持一致
+type LifecycleHandlerConfig struct {
+	// Type 处理器类型：EXEC 或 HTTP
+	Type string                        `json:"type"`
+	Exec *LifecycleExecActionConfig    `json:"exec,omitempty"`
+	HTTP *LifecycleHTTPGetActionConfig `json:"http,omitempty"`
 }
 
-// LifecycleHandlerConfig 生命周期 handler 配置
-type LifecycleHandlerConfig struct {
-	Type         string            `json:"_type"`
-	Command      []string          `json:"command,omitempty"`
-	ShCommand    string            `json:"shCommand,omitempty"`
-	SleepSeconds *string           `json:"sleepSeconds,omitempty"`
-	URL          string            `json:"url,omitempty"`
-	Port         int32             `json:"port,omitempty"`
-	Headers      map[string]string `json:"headers,omitempty"`
+// LifecycleExecActionConfig 生命周期 Exec 动作配置
+type LifecycleExecActionConfig struct {
+	Command   []string `json:"command,omitempty"`
+	ShCommand string   `json:"shCommand,omitempty"`
+	// SleepSeconds 服务端为兼容 proto JSON，int64 以字符串形式返回
+	SleepSeconds *string `json:"sleepSeconds,omitempty"`
+}
+
+// LifecycleHTTPGetActionConfig 生命周期 HTTP 动作配置
+type LifecycleHTTPGetActionConfig struct {
+	URL     string            `json:"url,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
 }
 
 // ProbeConfig 探针配置
@@ -152,7 +156,8 @@ type ProbeItemConfig struct {
 
 // ProbeHandlerConfig 探针 handler 配置
 type ProbeHandlerConfig struct {
-	Type      string            `json:"_type"`
+	// Type 处理器类型：EXEC、HTTP 或 TCP
+	Type      string            `json:"type"`
 	Command   []string          `json:"command,omitempty"`
 	ShCommand string            `json:"shCommand,omitempty"`
 	URL       string            `json:"url,omitempty"`

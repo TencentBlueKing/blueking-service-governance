@@ -71,6 +71,11 @@ codeRepo:
     builderImage: example.com/build-images/golang:1.21-alpine
     # 运行阶段基础镜像
     runnerImage: example.com/base-images/alpine:3.18
+    # 构建产物目录（可选），为空时使用语言默认值（go/cpp 为 /out，python 为 /app）
+    # 注意：build-config 为全量覆盖，未填写会重置为默认值
+    artifactDir: /out
+    # 打包额外文件路径，相对构建目录（可选）；未填写会清空已有配置
+    extraFiles: []
     commands:
       # 编译前置命令（如安装依赖）
       preBuild: []

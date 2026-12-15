@@ -4,13 +4,74 @@ exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID
 
 exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID -o json
 
+# ---------- 默认级配置：preStop EXEC(shCommand + sleepSeconds) + postStart HTTP ----------
 exec $BKMS_CLI_BIN app appspec lifecycle edit --app $BKMS_APP_ID -f lifecycle.yaml
+
+# preStop / postStart 必须完整回显
+# （回归：CLI 曾使用扁平结构解析服务端嵌套的 exec/http，且 type 字段名错误，
+#   随后 Sanitize 按 type 为空把整个 hook 置空，导致 preStop 整段丢失）
 exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID -o json
 jsonfield terminationGracePeriodSeconds=60
+jsonfield preStop.type=EXEC
+jsonfield 'preStop.exec.shCommand=echo draining'
+jsonfield preStop.exec.sleepSeconds=5
+jsonfield postStart.type=HTTP
+jsonfield postStart.http.url=http://127.0.0.1:8080/warmup
+jsonfield postStart.http.headers.X-From=bkms
+! jsonhas preStop._type
 
-exec $BKMS_CLI_BIN app appspec lifecycle edit --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f lifecycle.yaml
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID
+stdout 'Grace Period \(s\):\s+60'
+stdout 'Type:\s+EXEC'
+stdout 'Sleep Seconds:\s+5'
+stdout 'Shell Command:\s+echo draining'
+stdout 'Type:\s+HTTP'
+stdout 'URL:\s+http://127.0.0.1:8080/warmup'
+! stdout 'Not configured'
 
+# YAML 输出与 JSON 等价（回归：YAML 曾输出 prestop / terminationgraceperiodseconds）
+outputequal app appspec lifecycle view --app $BKMS_APP_ID
+jsonhas preStop.exec
+
+# ---------- 环境级配置：preStop 使用 command 写法 ----------
+exec $BKMS_CLI_BIN app appspec lifecycle edit --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f lifecycle-env.yaml
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+jsonfield terminationGracePeriodSeconds=45
+jsonfield preStop.type=EXEC
+jsonfield preStop.exec.command.0=/bin/sleep
+jsonfield preStop.exec.command.1=10
+
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+stdout 'Command:\s+/bin/sleep 10'
+
+outputequal app appspec lifecycle view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+
+# 聚合视图中的 lifecycle 同样完整
+exec $BKMS_CLI_BIN app appspec view --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+jsonfield lifecycle.preStop.type=EXEC
+
+# reset 后环境级回落为默认配置
 exec $BKMS_CLI_BIN app appspec lifecycle reset --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+jsonfield terminationGracePeriodSeconds=60
+jsonfield postStart.type=HTTP
 
 -- lifecycle.yaml --
+preStop:
+  type: EXEC
+  exec:
+    sleepSeconds: 5
+    shCommand: "echo draining"
+postStart:
+  type: HTTP
+  http:
+    url: http://127.0.0.1:8080/warmup
+    headers:
+      X-From: bkms
 terminationGracePeriodSeconds: 60
+-- lifecycle-env.yaml --
+preStop:
+  type: EXEC
+  exec:
+    command: ["/bin/sleep", "10"]
+terminationGracePeriodSeconds: 45

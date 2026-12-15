@@ -4,13 +4,57 @@ exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID
 
 exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID -o json
 
+# ---------- 默认级配置 ----------
 exec $BKMS_CLI_BIN app appspec probe edit --app $BKMS_APP_ID -f probe.yaml
 exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID
 stdout 'Failure Threshold:\s+9'
+stdout 'Type:\s+HTTP'
+stdout 'URL:\s+/healthz'
+stdout 'Port:\s+8080'
 
-exec $BKMS_CLI_BIN app appspec probe edit --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f probe.yaml
+# 回读的 handler 类型、URL、端口必须与提交一致
+# （回归：json tag 曾写成服务端 bson 字段名 _type，导致 type 恒为空）
+exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID -o json
+jsonfield liveness.probeHandler.type=HTTP
+jsonfield liveness.probeHandler.url=/healthz
+jsonfield liveness.probeHandler.port=8080
+jsonfield liveness.failureThreshold=9
+! jsonhas liveness.probeHandler._type
 
+# YAML 输出与 JSON 等价（回归：YAML 曾输出 handler / initialdelayseconds 等小写字段名）
+outputequal app appspec probe view --app $BKMS_APP_ID
+jsonfield liveness.initialDelaySeconds=10
+
+# ---------- 环境级配置：覆盖 HTTP / EXEC / TCP 三种 handler ----------
+exec $BKMS_CLI_BIN app appspec probe edit --app $BKMS_APP_ID --env $BKMS_ENV_NAME -f probe-env.yaml
+exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+jsonfield readiness.probeHandler.type=HTTP
+jsonfield readiness.probeHandler.url=/healthz
+jsonfield readiness.probeHandler.port=18090
+jsonfield readiness.successThreshold=1
+jsonfield liveness.probeHandler.type=EXEC
+jsonfield 'liveness.probeHandler.shCommand=cat /tmp/healthy'
+jsonfield startup.probeHandler.type=TCP
+jsonfield startup.probeHandler.port=18090
+
+exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+stdout 'Type:\s+HTTP'
+stdout 'Type:\s+EXEC'
+stdout 'Shell Command:\s+cat /tmp/healthy'
+stdout 'Type:\s+TCP'
+! stdout 'Not configured'
+
+outputequal app appspec probe view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+
+# 聚合视图中的 probe 同样完整
+exec $BKMS_CLI_BIN app appspec view --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+jsonfield probe.readiness.probeHandler.type=HTTP
+
+# reset 后环境级回落为默认配置
 exec $BKMS_CLI_BIN app appspec probe reset --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+exec $BKMS_CLI_BIN app appspec probe view --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+jsonfield liveness.probeHandler.type=HTTP
+jsonfield liveness.failureThreshold=9
 
 -- probe.yaml --
 liveness:
@@ -22,3 +66,25 @@ liveness:
   timeoutSeconds: 3
   periodSeconds: 10
   failureThreshold: 9
+-- probe-env.yaml --
+liveness:
+  handler:
+    type: EXEC
+    shCommand: cat /tmp/healthy
+  periodSeconds: 10
+readiness:
+  handler:
+    type: HTTP
+    url: /healthz
+    port: 18090
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  timeoutSeconds: 3
+  successThreshold: 1
+  failureThreshold: 3
+startup:
+  handler:
+    type: TCP
+    port: 18090
+  failureThreshold: 30
+  periodSeconds: 10

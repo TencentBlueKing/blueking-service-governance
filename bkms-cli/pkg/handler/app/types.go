@@ -95,6 +95,10 @@ type RepoBuildConfigSpec struct {
 	RepoURL string `yaml:"repoURL" json:"repoURL" validate:"required"`
 	// DefaultBranch 默认分支（必填）
 	DefaultBranch string `yaml:"defaultBranch" json:"defaultBranch" validate:"required"`
+	// Username 仓库账号，仅 bare_git 代码源使用（可选）
+	Username string `yaml:"username,omitempty" json:"username,omitempty"`
+	// Password 仓库密码，仅 bare_git 代码源使用（可选）
+	Password string `yaml:"password,omitempty" json:"password,omitempty"`
 	// SourceDir 源码目录（可选）
 	SourceDir string `yaml:"sourceDir,omitempty" json:"sourceDir,omitempty"`
 	// Dockerfile Dockerfile 路径（可选，仅 imageBuildMode=repositoryDockerfile 时有效）
@@ -113,8 +117,12 @@ type PlatformBuildConfigSpec struct {
 	BuilderImage string `yaml:"builderImage" json:"builderImage"`
 	// RunnerImage 运行阶段基础镜像
 	RunnerImage string `yaml:"runnerImage" json:"runnerImage"`
+	// ArtifactDir 构建产物目录（可选），为空时使用语言默认值
+	ArtifactDir string `yaml:"artifactDir,omitempty" json:"artifactDir,omitempty"`
 	// Commands 命令配置（可选）
 	Commands *BuildCommandsSpec `yaml:"commands,omitempty" json:"commands,omitempty"`
+	// ExtraFiles 打包额外文件路径，相对构建目录（可选）
+	ExtraFiles []string `yaml:"extraFiles,omitempty" json:"extraFiles,omitempty"`
 }
 
 // BuildCommandsSpec 平台构建命令配置
@@ -157,6 +165,8 @@ type VariableSpec struct {
 	Value string `yaml:"value" json:"value"`
 	// Description 描述（可选）
 	Description string `yaml:"description,omitempty" json:"description,omitempty"`
+	// IsSensitive 是否敏感（可选），敏感变量的值在查询时会被掩码
+	IsSensitive bool `yaml:"isSensitive,omitempty" json:"isSensitive,omitempty"`
 }
 
 // HelmSpecSpec Helm 应用描述规范

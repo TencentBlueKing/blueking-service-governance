@@ -1,0 +1,51 @@
+# 所有支持 -o 的只读命令：-o json 与 -o yaml 输出必须语义等价
+#
+# 回归：YAML 输出曾直接对只声明了 json tag 的结构体做 yaml.Marshal，
+# 退化为小写的 Go 字段名（如 initialdelayseconds、poststart），且 json:"-" / yaml tag
+# 不一致的字段只出现在其中一种格式里。现统一为先输出 JSON 再转 YAML。
+#
+# 仅包含其他用例中已对 $BKMS_APP_ID / $BKMS_ENV_NAME 正常执行的命令，均为只读操作。
+# 新增支持 -o 的只读命令时，请在此补一行。
+# 依赖特定数据的命令放在对应领域用例中（如 app-cfg-file 见 extension/cfg-file.txtar）。
+
+# 工作空间 / 环境
+outputequal workspace list
+outputequal env list
+outputequal env get --env $BKMS_ENV_NAME
+
+# 应用
+outputequal app list
+outputequal app get --app $BKMS_APP_ID
+outputequal app image list --app $BKMS_APP_ID
+outputequal app component list --app $BKMS_APP_ID
+outputequal app polaris list --app $BKMS_APP_ID
+outputequal app rainbow view --app $BKMS_APP_ID
+
+# 部署 / 实例
+outputequal app deploy list --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+outputequal app deploy precheck --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+outputequal app instance list --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+
+# 应用编排（默认级）
+outputequal app appspec view --app $BKMS_APP_ID
+outputequal app appspec start-command view --app $BKMS_APP_ID
+outputequal app appspec lifecycle view --app $BKMS_APP_ID
+outputequal app appspec probe view --app $BKMS_APP_ID
+outputequal app appspec resources view --app $BKMS_APP_ID
+outputequal app appspec update-strategy view --app $BKMS_APP_ID
+outputequal app appspec underlay-ip view --app $BKMS_APP_ID
+outputequal app appspec labels view --app $BKMS_APP_ID
+outputequal app appspec annotations view --app $BKMS_APP_ID
+
+# 应用编排（环境级生效配置）
+outputequal app appspec view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+outputequal app appspec lifecycle view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+outputequal app appspec probe view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+outputequal app appspec dev-mode view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+outputequal app appspec labels view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+outputequal app appspec annotations view --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+
+# 环境变量
+outputequal envvar list scoped
+outputequal envvar list app --app $BKMS_APP_ID
+outputequal envvar list env --env $BKMS_ENV_NAME

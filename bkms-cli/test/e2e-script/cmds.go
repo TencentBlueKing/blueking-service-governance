@@ -21,44 +21,47 @@ package e2escript_test
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
+	"strconv"
 	"strings"
 
 	"github.com/rogpeppe/go-internal/testscript"
+	"gopkg.in/yaml.v3"
 )
 
 // customCmds 返回脚本中可用的自定义命令映射。
-// 各命令均读取上一条 exec 的输出；加 ! 前缀为反向断言。
+// jsonhas / jsonfield 读取上一条 exec 的输出；加 ! 前缀为反向断言。
 func customCmds() map[string]func(ts *testscript.TestScript, neg bool, args []string) {
 	return map[string]func(ts *testscript.TestScript, neg bool, args []string){
-		"jsonhas":   cmdJSONHas,
-		"jsonfield": cmdJSONField,
+		"jsonhas":     cmdJSONHas,
+		"jsonfield":   cmdJSONField,
+		"outputequal": cmdOutputEqual,
 	}
 }
 
-// cmdJSONHas 断言 stdout 是 JSON 对象且含指定顶层键：jsonhas <key>...
+// cmdJSONHas 断言 stdout 是 JSON 且含指定字段：jsonhas <path>...
+// path 为点分路径，如 preStop.exec.shCommand；数组用下标，如 0.name。
 func cmdJSONHas(ts *testscript.TestScript, neg bool, args []string) {
 	if len(args) == 0 {
 		ts.Fatalf("jsonhas: at least one key required")
 	}
 
 	raw := ts.ReadFile("stdout")
-	var m map[string]any
-	if err := json.Unmarshal([]byte(raw), &m); err != nil {
-		ts.Fatalf("jsonhas: stdout is not a JSON object: %v\nstdout: %s", err, raw)
-	}
+	data := parseJSONStdout(ts, "jsonhas", raw)
 
-	for _, key := range args {
-		_, has := m[key]
+	for _, path := range args {
+		_, has := lookupJSONPath(data, path)
 		if neg && has {
-			ts.Fatalf("jsonhas: key %q unexpectedly present in JSON output", key)
+			ts.Fatalf("jsonhas: key %q unexpectedly present in JSON output\nstdout: %s", path, raw)
 		}
 		if !neg && !has {
-			ts.Fatalf("jsonhas: key %q not found in JSON output\nstdout: %s", key, raw)
+			ts.Fatalf("jsonhas: key %q not found in JSON output\nstdout: %s", path, raw)
 		}
 	}
 }
 
-// cmdJSONField 断言 stdout 中指定字段的值与期望相符：jsonfield <key>=<expected>
+// cmdJSONField 断言 stdout 中指定字段的值与期望相符：jsonfield <path>=<expected>
+// path 规则同 jsonhas；值按 fmt %v 格式化后比较（数字 18090、布尔 true、空串为空）。
 func cmdJSONField(ts *testscript.TestScript, neg bool, args []string) {
 	if len(args) != 1 {
 		ts.Fatalf("jsonfield: exactly one key=value argument required")
@@ -68,25 +71,103 @@ func cmdJSONField(ts *testscript.TestScript, neg bool, args []string) {
 	if len(parts) != 2 {
 		ts.Fatalf("jsonfield: argument must be key=value, got %q", args[0])
 	}
-	key, expected := parts[0], parts[1]
+	path, expected := parts[0], parts[1]
 
 	raw := ts.ReadFile("stdout")
-	var m map[string]any
-	if err := json.Unmarshal([]byte(raw), &m); err != nil {
-		ts.Fatalf("jsonfield: stdout is not a JSON object: %v\nstdout: %s", err, raw)
-	}
+	data := parseJSONStdout(ts, "jsonfield", raw)
 
-	val, has := m[key]
+	val, has := lookupJSONPath(data, path)
 	if !has {
-		ts.Fatalf("jsonfield: key %q not found in JSON output\nstdout: %s", key, raw)
+		ts.Fatalf("jsonfield: key %q not found in JSON output\nstdout: %s", path, raw)
 	}
 
 	actual := fmt.Sprintf("%v", val)
 	match := actual == expected
 	if neg && match {
-		ts.Fatalf("jsonfield: field %q unexpectedly equals %q", key, expected)
+		ts.Fatalf("jsonfield: field %q unexpectedly equals %q", path, expected)
 	}
 	if !neg && !match {
-		ts.Fatalf("jsonfield: field %q: got %q, want %q\nstdout: %s", key, actual, expected, raw)
+		ts.Fatalf("jsonfield: field %q: got %q, want %q\nstdout: %s", path, actual, expected, raw)
 	}
+}
+
+// cmdOutputEqual 以 -o json 与 -o yaml 分别执行同一条 CLI 命令
+func cmdOutputEqual(ts *testscript.TestScript, neg bool, args []string) {
+	if neg {
+		ts.Fatalf("outputequal: negation is not supported")
+	}
+	if len(args) == 0 {
+		ts.Fatalf("outputequal: CLI arguments required")
+	}
+
+	yamlOut := execWithFormat(ts, args, "yaml")
+	jsonOut := execWithFormat(ts, args, "json")
+
+	var fromJSON any
+	if err := json.Unmarshal([]byte(jsonOut), &fromJSON); err != nil {
+		ts.Fatalf("outputequal: -o json output is not valid JSON: %v\nstdout: %s", err, jsonOut)
+	}
+	var fromYAML any
+	if err := yaml.Unmarshal([]byte(yamlOut), &fromYAML); err != nil {
+		ts.Fatalf("outputequal: -o yaml output is not valid YAML: %v\nstdout: %s", err, yamlOut)
+	}
+	// 经 JSON 往返统一数值类型（YAML 解码为 int，JSON 解码为 float64）
+	normalizedYAML, err := json.Marshal(fromYAML)
+	if err != nil {
+		ts.Fatalf("outputequal: YAML output cannot be represented as JSON: %v\nstdout: %s", err, yamlOut)
+	}
+	var fromYAMLNormalized any
+	if err = json.Unmarshal(normalizedYAML, &fromYAMLNormalized); err != nil {
+		ts.Fatalf("outputequal: normalize YAML output: %v", err)
+	}
+
+	if !reflect.DeepEqual(fromJSON, fromYAMLNormalized) {
+		ts.Fatalf("outputequal: -o json and -o yaml differ\njson: %s\nyaml: %s", jsonOut, yamlOut)
+	}
+}
+
+// execWithFormat 以指定输出格式执行 CLI 并返回 stdout。
+func execWithFormat(ts *testscript.TestScript, args []string, format string) string {
+	cmdArgs := append(append([]string{}, args...), "-o", format)
+	err := ts.Exec(ts.Getenv("BKMS_CLI_BIN"), cmdArgs...)
+	out := ts.ReadFile("stdout")
+	if err != nil && strings.TrimSpace(out) == "" {
+		ts.Fatalf("outputequal: %s -o %s failed: %v\nstderr: %s",
+			strings.Join(args, " "), format, err, ts.ReadFile("stderr"))
+	}
+	return out
+}
+
+// parseJSONStdout 将 stdout 解析为任意 JSON 值，失败时终止脚本。
+func parseJSONStdout(ts *testscript.TestScript, cmd, raw string) any {
+	var data any
+	if err := json.Unmarshal([]byte(raw), &data); err != nil {
+		ts.Fatalf("%s: stdout is not valid JSON: %v\nstdout: %s", cmd, err, raw)
+	}
+	return data
+}
+
+// lookupJSONPath 按点分路径查找 JSON 值，对象按键、数组按下标逐级访问。
+// 值为 null 时视为存在（返回 nil, true）。
+func lookupJSONPath(data any, path string) (any, bool) {
+	cur := data
+	for seg := range strings.SplitSeq(path, ".") {
+		switch node := cur.(type) {
+		case map[string]any:
+			next, ok := node[seg]
+			if !ok {
+				return nil, false
+			}
+			cur = next
+		case []any:
+			idx, err := strconv.Atoi(seg)
+			if err != nil || idx < 0 || idx >= len(node) {
+				return nil, false
+			}
+			cur = node[idx]
+		default:
+			return nil, false
+		}
+	}
+	return cur, true
 }

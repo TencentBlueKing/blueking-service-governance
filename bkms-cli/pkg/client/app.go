@@ -267,9 +267,13 @@ type RepoBuildConfig struct {
 
 // PlatformBuildConfig 平台通用构建配置
 type PlatformBuildConfig struct {
-	BuilderImage string         `json:"builderImage" yaml:"builderImage"`
-	RunnerImage  string         `json:"runnerImage" yaml:"runnerImage"`
-	Commands     *BuildCommands `json:"commands,omitempty" yaml:"commands,omitempty"`
+	BuilderImage string `json:"builderImage" yaml:"builderImage"`
+	RunnerImage  string `json:"runnerImage" yaml:"runnerImage"`
+	// ArtifactDir 构建产物目录，未配置时为空串，生效值为语言默认值
+	ArtifactDir string         `json:"artifactDir,omitempty" yaml:"artifactDir,omitempty"`
+	Commands    *BuildCommands `json:"commands,omitempty" yaml:"commands,omitempty"`
+	// ExtraFiles 打包额外文件路径，相对构建目录
+	ExtraFiles []string `json:"extraFiles,omitempty" yaml:"extraFiles,omitempty"`
 }
 
 // BuildCommands 平台构建命令配置
@@ -336,7 +340,11 @@ type AppBuildCodeRepoConfig struct {
 	RepoAlias     string `json:"repoAlias" yaml:"repoAlias"`
 	RepoURL       string `json:"repoURL" yaml:"repoURL"`
 	DefaultBranch string `json:"defaultBranch" yaml:"defaultBranch"`
-	SourceDir     string `json:"sourceDir,omitempty" yaml:"sourceDir,omitempty"`
+	// Username 仓库账号，仅 bare_git 代码源使用，公开仓库不填
+	Username string `json:"username,omitempty" yaml:"username,omitempty"`
+	// Password 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
+	Password  string `json:"password,omitempty" yaml:"password,omitempty"`
+	SourceDir string `json:"sourceDir,omitempty" yaml:"sourceDir,omitempty"`
 	// Dockerfile 仅 imageBuildMode=repositoryDockerfile 时有效
 	Dockerfile      string            `json:"dockerfile,omitempty" yaml:"dockerfile,omitempty"`
 	DockerBuildArgs map[string]string `json:"dockerBuildArgs,omitempty" yaml:"dockerBuildArgs,omitempty"`
@@ -348,9 +356,13 @@ type AppBuildCodeRepoConfig struct {
 
 // AppBuildPlatformConfig 平台通用构建配置
 type AppBuildPlatformConfig struct {
-	BuilderImage string                    `json:"builderImage" yaml:"builderImage"`
-	RunnerImage  string                    `json:"runnerImage" yaml:"runnerImage"`
-	Commands     *AppBuildPlatformCommands `json:"commands,omitempty" yaml:"commands,omitempty"`
+	BuilderImage string `json:"builderImage" yaml:"builderImage"`
+	RunnerImage  string `json:"runnerImage" yaml:"runnerImage"`
+	// ArtifactDir 构建产物目录，可选；PUT 为全量覆盖，不传会重置为语言默认值
+	ArtifactDir string                    `json:"artifactDir,omitempty" yaml:"artifactDir,omitempty"`
+	Commands    *AppBuildPlatformCommands `json:"commands,omitempty" yaml:"commands,omitempty"`
+	// ExtraFiles 打包额外文件路径，相对构建目录；PUT 为全量覆盖，不传会清空
+	ExtraFiles []string `json:"extraFiles,omitempty" yaml:"extraFiles,omitempty"`
 }
 
 // AppBuildPlatformCommands 平台通用构建命令

@@ -14,6 +14,14 @@ jsonfield type=bkmsApp
 jsonfield framework=trpc
 jsonfield language=go
 
+# spec 中的 isSensitive 必须随创建请求提交，并在查询时回显
+# （回归：CLI 的请求 / 响应结构曾缺少 isSensitive，敏感变量被静默存为非敏感）
+jsonfield appModelSpec.envVars.0.key=E2E_SECRET
+jsonfield appModelSpec.envVars.0.isSensitive=true
+jsonfield 'appModelSpec.envVars.0.description=e2e sensitive var'
+
+outputequal app get --app $UNIQUE
+
 ! exec $BKMS_CLI_BIN app get --app nonexistent-app-xyz-e2e
 stderr 'not found'
 

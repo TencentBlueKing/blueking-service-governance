@@ -45,9 +45,10 @@ func NewPrecheckCmd() *cobra.Command {
 		Short: "Run pre-deployment checks",
 		Long: `Check that environment variables referenced in application config files,
 component properties, and Polaris service labels are defined, and that required
-cluster addons are installed in the specified environment.
+cluster addons are installed in the specified environment, and that the app uses no
+components when the environment shares its namespace with other environments.
 
-Exit code 0 means both checks passed.
+Exit code 0 means all checks passed.
 Exit code 1 means a check failed or could not be completed.
 
 Only supported for trpc and taf application types.`,
@@ -102,12 +103,15 @@ func runDeployPrecheck(cmd *cobra.Command, appID, envName, outputFormat string) 
 }
 
 func printPrecheckFailure(ctx context.Context, result *client.DeployPrecheckResult) error {
-	parts := make([]string, 0, 2)
+	parts := make([]string, 0, 3)
 	if n := len(result.UndefinedVars); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d undefined environment variable(s)", n))
 	}
 	if n := len(result.MissingRequiredClusterAddons); n > 0 {
 		parts = append(parts, fmt.Sprintf("%d missing required cluster addon(s)", n))
+	}
+	if n := len(result.UnsupportedComponents); n > 0 {
+		parts = append(parts, fmt.Sprintf("%d unsupported component(s)", n))
 	}
 	console.Warn("✗ Pre-check FAILED: %s found", strings.Join(parts, ", "))
 
@@ -146,6 +150,22 @@ func printPrecheckFailure(ctx context.Context, result *client.DeployPrecheckResu
 		}
 		console.Info("\n%s", table)
 		console.Tips("Fix: install the missing cluster addons from the environment page, then re-run precheck.")
+	}
+
+	if len(result.UnsupportedComponents) > 0 {
+		type componentRow struct {
+			UnsupportedComponents string
+		}
+		rows := lo.Map(result.UnsupportedComponents, func(name string, _ int) componentRow {
+			return componentRow{UnsupportedComponents: name}
+		})
+		table, err := output.FormatData(ctx, rows, string(output.FormatTable))
+		if err != nil {
+			return errors.Wrap(err, "format unsupported components")
+		}
+		console.Info("\n%s", table)
+		console.Tips("Fix: the environment shares its namespace with other environments and does not support " +
+			"components; remove these components or deploy to a dedicated-namespace environment.")
 	}
 	return nil
 }

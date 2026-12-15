@@ -23,7 +23,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
-	envhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/env"
 	cmdutil "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/cmd"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/console"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/output"
@@ -47,14 +46,18 @@ func NewGetCmd() *cobra.Command {
 			workspaceID = cmdutil.GetWorkspaceID(workspaceID)
 
 			cli := client.New()
-			envID, err := envhandler.ResolveEnvIDByName(cmd.Context(), cli, workspaceID, envName)
+			brief, err := cli.GetEnvByName(cmd.Context(), workspaceID, envName)
+			if err != nil {
+				return errors.Wrapf(err, "resolve environment %q in workspace %q", envName, workspaceID)
+			}
+			env, err := cli.GetEnv(cmd.Context(), brief.ID)
 			if err != nil {
 				return errors.Wrap(err, "get env")
 			}
-			env, err := cli.GetEnv(cmd.Context(), envID)
-			if err != nil {
-				return errors.Wrap(err, "get env")
-			}
+			// 详情接口不返回环境类别等字段，从按名称查询的结果中补齐
+			env.Kind = brief.Kind
+			env.OwnerAppID = brief.OwnerAppID
+			env.SourceEnvID = brief.SourceEnvID
 
 			if outputFormat != "" {
 				formatted, fmtErr := output.FormatData(cmd.Context(), env, outputFormat)

@@ -20,6 +20,7 @@ package client
 
 import (
 	"encoding/json"
+	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -27,12 +28,19 @@ import (
 
 var _ = Describe("DeployPrecheckResult", func() {
 	Describe("Normalize", func() {
-		It("passes when both lists are empty", func() {
+		It("passes when all lists are empty", func() {
 			result := &DeployPrecheckResult{}
 			result.Normalize()
 			Expect(result.Passed).To(BeTrue())
 			Expect(result.UndefinedVars).NotTo(BeNil())
 			Expect(result.MissingRequiredClusterAddons).NotTo(BeNil())
+			Expect(result.UnsupportedComponents).NotTo(BeNil())
+		})
+
+		It("fails when only unsupported components are found", func() {
+			result := &DeployPrecheckResult{UnsupportedComponents: []string{"redis"}}
+			result.Normalize()
+			Expect(result.Passed).To(BeFalse())
 		})
 
 		It("fails when only env vars are missing", func() {
@@ -61,7 +69,7 @@ var _ = Describe("DeployPrecheckResult", func() {
 		})
 	})
 
-	It("omits passed from JSON and keeps named finding lists", func() {
+	It("derives passed and keeps named finding lists in JSON", func() {
 		result := &DeployPrecheckResult{
 			UndefinedVars:                []UndefinedEnvVar{},
 			MissingRequiredClusterAddons: []ClusterAddonReference{{Name: "game", DisplayName: "Gamedeploy"}},
@@ -69,9 +77,28 @@ var _ = Describe("DeployPrecheckResult", func() {
 		result.Normalize()
 		payload, err := json.Marshal(result)
 		Expect(err).NotTo(HaveOccurred())
+		// passed 由客户端推导，JSON 与 YAML 输出保持一致
 		Expect(payload).To(MatchJSON(`{
+			"passed": false,
 			"undefinedVars": [],
-			"missingRequiredClusterAddons": [{"name":"game","displayName":"Gamedeploy"}]
+			"missingRequiredClusterAddons": [{"name":"game","displayName":"Gamedeploy"}],
+			"unsupportedComponents": []
 		}`))
+	})
+
+	It("decodes every field of the server precheck response", func() {
+		// 取自 bkms-server serializer.DeployPreCheckOutput，严格解码防止遗漏阻断项字段
+		resp := `{
+			"undefinedVars": [{"key":"DB_HOST","sources":[{"type":"configFile","name":"app.yaml"}]}],
+			"missingRequiredClusterAddons": [{"name":"game","displayName":"Gamedeploy"}],
+			"unsupportedComponents": ["redis"]
+		}`
+		var result DeployPrecheckResult
+		dec := json.NewDecoder(strings.NewReader(resp))
+		dec.DisallowUnknownFields()
+		Expect(dec.Decode(&result)).To(Succeed())
+		result.Normalize()
+		Expect(result.UnsupportedComponents).To(Equal([]string{"redis"}))
+		Expect(result.Passed).To(BeFalse())
 	})
 })
