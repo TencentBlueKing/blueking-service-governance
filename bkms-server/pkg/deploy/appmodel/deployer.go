@@ -136,60 +136,27 @@ func (d *Deployer) Deploy(
 	recordExtras map[string]string,
 	strategy *releasestrategy.ReleaseStrategy,
 ) (deployID string, retErr error) {
-	if image.keepCurrent {
-		live, err := d.getLiveWorkload(ctx, env, trafficLaneName)
-		if err != nil {
-			return "", errors.Wrapf(err, "check current image for app %s in env %s", d.app.ID, env.Name)
-		}
-
-		if live == nil {
-			return "", errors.Wrapf(ErrEnvNotDeployed, "keep current image for app %s in env %s", d.app.ID, env.Name)
-		}
-
-		if !image.matchesWorkload(live) {
-			return "", errors.Wrapf(
-				ErrCurrentImageChanged,
-				"keep current image for app %s in env %s",
-				d.app.ID,
-				env.Name,
-			)
-		}
+	if err := d.checkCurrentImage(ctx, image, env, trafficLaneName); err != nil {
+		return "", errors.Wrapf(err, "check current image for app %s in env %s", d.app.ID, env.Name)
 	}
 
 	replicas, err := d.resolveReplicas(ctx, env, trafficLaneName, requestedReplicas)
 	if err != nil {
 		return "", errors.Wrap(err, "resolve replicas")
 	}
-	// 获取待下发的主工作负载 & 额外 k8s 资源
-	buildResult, err := d.buildWorkload(
-		ctx, image, appModel, env, trafficLaneName, updateStrategy, replicas,
-	)
+
+	buildResult, err := d.buildWorkload(ctx, image, appModel, env, trafficLaneName, updateStrategy, replicas)
 	if err != nil {
 		return "", errors.Wrapf(err, "build workload for app %s", d.app.ID)
 	}
-	extraObjs := buildResult.ExtraObjects
 
-	clusterID, namespace := env.Cluster.ClusterID, env.Cluster.Namespace
-	clusterCfg, err := d.clusterConfig(ctx, clusterID)
+	rollout, err := d.prepareRollout(ctx, env, buildResult, strategy)
 	if err != nil {
-		return "", err
+		return "", errors.Wrapf(err, "prepare rollout for app %s in env %s", d.app.ID, env.Name)
 	}
-	// 主工作负载不支持分批发布时，在创建部署记录、下发任何资源之前拒绝
-	rollout, err := newWorkloadRollout(
-		clusterCfg, namespace, buildResult.WorkloadKind, buildResult.Name(), strategy,
-	)
-	if err != nil {
-		return "", err
-	}
-	// 同名对象属于其他环境或应用时，在创建部署记录、下发任何资源之前拒绝
-	if err = d.claimOwnership(ctx, env, buildResult, rollout); err != nil {
-		return "", errors.Wrap(err, "claim ownership of objects")
-	}
-	// 上一次分批发布未结束时修改批次，在创建部署记录之前拒绝
-	if err = rollout.CheckStrategy(ctx); err != nil {
-		return "", errors.Wrap(err, "check release strategy")
-	}
+
 	// 找出之前部署中下发、本次不再需要的资源；以已有的部署记录为准，必须在创建本次部署记录之前计算
+	extraObjs := buildResult.ExtraObjects
 	resourceKeys := d.buildResourceKeys(buildResult.WorkloadKind, buildResult.Name(), extraObjs)
 	expiredResources, err := d.getExpiredResources(ctx, env.Name, trafficLaneName, resourceKeys)
 	if err != nil {
@@ -218,15 +185,11 @@ func (d *Deployer) Deploy(
 	}
 	// 持久化已下发资源清单；异步执行，不能随请求结束而取消
 	go saveResourceSnapshots(
-		context.WithoutCancel(ctx),
-		d.db,
-		appModel.AppID,
-		deployID,
-		buildResult.MainWorkload,
-		rollout.SnapshotObjects(extraObjs),
-		buildResult.SensitiveEnvVarValues,
+		context.WithoutCancel(ctx), d.db, appModel.AppID, deployID,
+		buildResult.MainWorkload, rollout.SnapshotObjects(extraObjs), buildResult.SensitiveEnvVarValues,
 	)
 	// 删除之前部署中下发的，现在已经不再需要的资源
+	clusterID, namespace := env.Cluster.ClusterID, env.Cluster.Namespace
 	if err = d.deleteDeployedResources(ctx, clusterID, namespace, expiredResources); err != nil {
 		return "", errors.Wrap(err, "delete expired resources")
 	}
@@ -236,6 +199,61 @@ func (d *Deployer) Deploy(
 	}
 	d.reconcileEnvStates(ctx, env, buildResult)
 	return deployID, nil
+}
+
+// checkCurrentImage 仅更新配置时要求目标泳道已部署，且主容器镜像与本次目标一致
+func (d *Deployer) checkCurrentImage(
+	ctx context.Context, image DeployImage, env *bkmsenv.Environment, trafficLaneName string,
+) error {
+	if !image.keepCurrent {
+		return nil
+	}
+
+	live, err := d.getLiveWorkload(ctx, env, trafficLaneName)
+	if err != nil {
+		return errors.Wrap(err, "get live workload")
+	}
+
+	if live == nil {
+		return ErrEnvNotDeployed
+	}
+
+	if !image.matchesWorkload(live) {
+		return ErrCurrentImageChanged
+	}
+
+	return nil
+}
+
+// prepareRollout 在创建部署记录前校验工作负载是否支持本次发布方式、资源归属和发布策略
+func (d *Deployer) prepareRollout(
+	ctx context.Context,
+	env *bkmsenv.Environment,
+	buildResult *workload.BuildResult,
+	strategy *releasestrategy.ReleaseStrategy,
+) (*workloadRollout, error) {
+	cfg, err := d.clusterConfig(ctx, env.Cluster.ClusterID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "get config for cluster %s", env.Cluster.ClusterID)
+	}
+
+	rollout, err := newWorkloadRollout(
+		cfg, env.Cluster.Namespace, buildResult.WorkloadKind, buildResult.Name(), strategy,
+	)
+	if err != nil {
+		return nil, errors.Wrapf(err, "create rollout for workload %s", buildResult.Name())
+	}
+
+	// 先核对资源归属，再用同名 Rollout 判断上次未结束的发布是否允许本次策略
+	if err = d.claimOwnership(ctx, env, buildResult, rollout); err != nil {
+		return nil, errors.Wrap(err, "claim ownership of objects")
+	}
+
+	if err = rollout.CheckStrategy(ctx); err != nil {
+		return nil, errors.Wrap(err, "check release strategy")
+	}
+
+	return rollout, nil
 }
 
 // applyResources 将本次部署的资源下发到集群：ImagePullSecret、额外资源（如 ConfigMap 等）、主工作负载
