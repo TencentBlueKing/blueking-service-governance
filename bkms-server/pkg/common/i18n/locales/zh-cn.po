@@ -2031,22 +2031,22 @@ msgstr "该环境处于回滚状态，请重新发布"
 msgid "instances %s not found"
 msgstr "实例 %s 不存在"
 
-#: pkg/platmgt/runtimeimage/handler.go
+#: pkg/platmgt/runtimeimage/handler/handler.go
 msgid "invalid runtime image parameters"
 msgstr "基础镜像参数不合法"
 
-#: pkg/platmgt/runtimeimage/handler.go
+#: pkg/platmgt/runtimeimage/handler/handler.go
 msgid "remote image repository has no available tags"
 msgstr "远端镜像仓库中没有可用的 Tag"
 
-#: pkg/platmgt/runtimeimage/handler.go
+#: pkg/platmgt/runtimeimage/handler/handler.go
 msgid "remote image repository is unreachable or timed out"
 msgstr "无法访问远端镜像仓库或请求超时"
 
-#: pkg/platmgt/runtimeimage/handler.go
+#: pkg/platmgt/runtimeimage/handler/handler.go
 msgid "the repository name does not match the selected base image"
 msgstr "输入的镜像仓库地址与所选基础镜像不一致"
 
-#: pkg/platmgt/runtimeimage/handler.go
+#: pkg/platmgt/runtimeimage/handler/handler.go
 msgid "this base image is used by an application build configuration and cannot be deleted"
 msgstr "该基础镜像正在被应用构建配置使用，无法删除。请先更换配置中的镜像，再尝试删除。"

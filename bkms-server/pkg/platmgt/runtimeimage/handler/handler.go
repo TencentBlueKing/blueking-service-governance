@@ -16,95 +16,34 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-package runtimeimage
+// Package handler contains Gin handlers for platform runtime image APIs.
+package handler
 
 import (
-	"time"
-
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/runtimeimage"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/runtimeimage/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	workloadruntime "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/runtime"
 	imageserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/serializer"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
 
-// ImageIDPath 单个平台基础镜像路由的 URI 参数
-type ImageIDPath struct {
-	ImageID string `uri:"imageID" binding:"required"`
-}
-
-// ListPlatRuntimeImagesQuery 查询平台基础镜像列表的 Query 参数
-type ListPlatRuntimeImagesQuery struct {
-	Type    string `form:"type" binding:"required,oneof=builder runner"`
-	Keyword string `form:"keyword"`
-}
-
-// CreatePlatRuntimeImageInput 添加平台基础镜像的请求体
-type CreatePlatRuntimeImageInput struct {
-	Type        string `json:"type" binding:"required,oneof=builder runner"`
-	Name        string `json:"name" binding:"required"`
-	Description string `json:"description"`
-}
-
-// UpdatePlatRuntimeImageInput 编辑平台基础镜像描述的请求体
-type UpdatePlatRuntimeImageInput struct {
-	Description string `json:"description"`
-}
-
-// DeletePlatRuntimeImageQuery 删除前需要完整输入该条记录的镜像仓库名
-type DeletePlatRuntimeImageQuery struct {
-	Name string `form:"name" binding:"required"`
-}
-
-// PlatRuntimeImageOutput 平台基础镜像信息（附带本地快照 Tag 数量与同步状态）
-type PlatRuntimeImageOutput struct {
-	ID             string                                       `json:"id"`
-	Type           string                                       `json:"type"`
-	Name           string                                       `json:"name"`
-	Description    string                                       `json:"description"`
-	TagCount       int64                                        `json:"tagCount"`
-	SnapshotStatus *imageserializer.SnapshotStatusInfoOutputObj `json:"snapshotStatus"`
-	CreatedAt      time.Time                                    `json:"createdAt"`
-	UpdatedAt      time.Time                                    `json:"updatedAt"`
-}
-
-// ListPlatRuntimeImagesResponse 查询平台基础镜像列表响应
-type ListPlatRuntimeImagesResponse struct {
-	Data []*PlatRuntimeImageOutput `json:"data"`
-}
-
-// ListPlatRuntimeImageUsagesResponse 每个引用应用一条，包含该应用下所有命中的构建配置
-type ListPlatRuntimeImageUsagesResponse struct {
-	Data []workloadruntime.ImageUsage `json:"data"`
-}
-
-// PlatRuntimeImageResponse 单个平台基础镜像响应
-type PlatRuntimeImageResponse struct {
-	Data *PlatRuntimeImageOutput `json:"data"`
-}
+var _ runtimeimage.Handler = (*Handler)(nil)
 
 // Handler 处理平台基础镜像管理接口请求
 type Handler struct {
 	registry *storereg.Registry
 }
 
-// Register 注册平台基础镜像管理路由，仅平台管理员可访问
-func Register(rg *gin.RouterGroup, registry *storereg.Registry, middleware gin.HandlerFunc) {
-	h := &Handler{registry: registry}
-	group := rg.Group("/plat-mgt/runtime-images", middleware)
-	group.GET("", h.ListPlatRuntimeImages)
-	group.POST("", h.CreatePlatRuntimeImage)
-	group.PUT("/:imageID", h.UpdatePlatRuntimeImage)
-	group.GET("/:imageID/usages", h.ListPlatRuntimeImageUsages)
-	group.DELETE("/:imageID", h.DeletePlatRuntimeImage)
-	group.POST("/:imageID/sync", h.SyncPlatRuntimeImage)
-	group.GET("/:imageID/tags", h.ListPlatRuntimeImageTags)
+// New creates a Handler.
+func New(registry *storereg.Registry) *Handler {
+	return &Handler{registry: registry}
 }
 
 // ListPlatRuntimeImages 查询平台基础镜像列表
@@ -117,21 +56,29 @@ func Register(rg *gin.RouterGroup, registry *storereg.Registry, middleware gin.H
 //	@Security	BkUserCredential
 //	@Param		type	query		string	true	"镜像类型：builder / runner"
 //	@Param		keyword	query		string	false	"搜索关键字"
-//	@Success	200		{object}	ListPlatRuntimeImagesResponse
+//	@Success	200		{object}	serializer.ListPlatRuntimeImagesResponse
 //	@Failure	400		{object}	bkerrs.GinErrorOutput
 //	@Router		/plat-mgt/runtime-images [get]
 func (h *Handler) ListPlatRuntimeImages(c *gin.Context) {
-	var query ListPlatRuntimeImagesQuery
+	// 类型必填，关键字可选；绑定失败由统一出口返回
+	var query serializer.ListPlatRuntimeImagesQuery
 	if err := ginutils.BindQuery(c, &query); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
+
+	// 列表附带快照状态；查询失败不降级为空列表
 	items, err := h.mgr().ListWithStatus(c.Request.Context(), workloadruntime.ImageType(query.Type), query.Keyword)
 	if err != nil {
 		bkerrs.AbortWithErr(c, toAPIError(err, "list platform runtime images"))
 		return
 	}
-	ginutils.OK(c, ListPlatRuntimeImagesResponse{Data: lo.Map(items, toImageOutput)})
+
+	ginutils.OK(c, serializer.ListPlatRuntimeImagesResponse{
+		Data: lo.Map(items, func(item workloadruntime.ImageWithStatus, _ int) *serializer.PlatRuntimeImageOutput {
+			return serializer.NewPlatRuntimeImageOutput(item)
+		}),
+	})
 }
 
 // CreatePlatRuntimeImage 添加平台基础镜像（前置校验远端仓库可达且非空）
@@ -143,16 +90,19 @@ func (h *Handler) ListPlatRuntimeImages(c *gin.Context) {
 //	@Produce	json
 //	@Security	BkUserInfo
 //	@Security	BkUserCredential
-//	@Param		body	body		CreatePlatRuntimeImageInput	true	"基础镜像参数"
-//	@Success	200		{object}	PlatRuntimeImageResponse
+//	@Param		body	body		serializer.CreatePlatRuntimeImageInput	true	"基础镜像参数"
+//	@Success	200		{object}	serializer.PlatRuntimeImageResponse
 //	@Failure	400		{object}	bkerrs.GinErrorOutput
 //	@Router		/plat-mgt/runtime-images [post]
 func (h *Handler) CreatePlatRuntimeImage(c *gin.Context) {
-	var input CreatePlatRuntimeImageInput
+	// 名称和类型必填，描述可选
+	var input serializer.CreatePlatRuntimeImageInput
 	if err := ginutils.BindJSON(c, &input); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
+
+	// 写入目录并同步远端 Tag；同步失败会回滚本次目录记录
 	item, _, err := h.mgr().Create(
 		c.Request.Context(), workloadruntime.ImageType(input.Type), input.Name, input.Description,
 	)
@@ -160,7 +110,8 @@ func (h *Handler) CreatePlatRuntimeImage(c *gin.Context) {
 		bkerrs.AbortWithErr(c, toAPIError(err, "create platform runtime image"))
 		return
 	}
-	ginutils.OK(c, PlatRuntimeImageResponse{Data: toImageOutput(*item, 0)})
+
+	ginutils.OK(c, serializer.PlatRuntimeImageResponse{Data: serializer.NewPlatRuntimeImageOutput(*item)})
 }
 
 // UpdatePlatRuntimeImage 编辑平台基础镜像描述
@@ -172,22 +123,25 @@ func (h *Handler) CreatePlatRuntimeImage(c *gin.Context) {
 //	@Produce	json
 //	@Security	BkUserInfo
 //	@Security	BkUserCredential
-//	@Param		imageID	path		string						true	"基础镜像 ID"
-//	@Param		body	body		UpdatePlatRuntimeImageInput	true	"描述信息"
+//	@Param		imageID	path		string								true	"基础镜像 ID"
+//	@Param		body	body		serializer.UpdatePlatRuntimeImageInput	true	"描述信息"
 //	@Success	204		{object}	nil
 //	@Failure	400		{object}	bkerrs.GinErrorOutput
 //	@Router		/plat-mgt/runtime-images/{imageID} [put]
 func (h *Handler) UpdatePlatRuntimeImage(c *gin.Context) {
-	var path ImageIDPath
-	var input UpdatePlatRuntimeImageInput
+	var path serializer.ImageIDPath
+	var input serializer.UpdatePlatRuntimeImageInput
 	if err := ginutils.BindURIJSON(c, &path, &input); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
+
+	// 只更新描述，镜像名和类型保持不变
 	if err := h.mgr().UpdateDescription(c.Request.Context(), path.ImageID, input.Description); err != nil {
 		bkerrs.AbortWithErr(c, toAPIError(err, "update platform runtime image description"))
 		return
 	}
+
 	ginutils.NoContent(c)
 }
 
@@ -200,12 +154,12 @@ func (h *Handler) UpdatePlatRuntimeImage(c *gin.Context) {
 //	@Security	BkUserInfo
 //	@Security	BkUserCredential
 //	@Param		imageID	path		string	true	"基础镜像 ID"
-//	@Success	200		{object}	ListPlatRuntimeImageUsagesResponse
+//	@Success	200		{object}	serializer.ListPlatRuntimeImageUsagesResponse
 //	@Failure	400		{object}	bkerrs.GinErrorOutput
 //	@Router		/plat-mgt/runtime-images/{imageID}/usages [get]
 func (h *Handler) ListPlatRuntimeImageUsages(c *gin.Context) {
 	// 只接受目录 ID，不能由调用方指定任意镜像地址
-	var path ImageIDPath
+	var path serializer.ImageIDPath
 	if err := ginutils.BindURI(c, &path); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -219,7 +173,7 @@ func (h *Handler) ListPlatRuntimeImageUsages(c *gin.Context) {
 	}
 
 	// 同一应用的多份构建配置已合并，列表长度即引用应用数
-	ginutils.OK(c, ListPlatRuntimeImageUsagesResponse{Data: items})
+	ginutils.OK(c, serializer.ListPlatRuntimeImageUsagesResponse{Data: items})
 }
 
 // DeletePlatRuntimeImage 删除未被应用构建配置引用的基础镜像目录记录
@@ -237,8 +191,8 @@ func (h *Handler) ListPlatRuntimeImageUsages(c *gin.Context) {
 //	@Router		/plat-mgt/runtime-images/{imageID} [delete]
 func (h *Handler) DeletePlatRuntimeImage(c *gin.Context) {
 	// 记录 ID 与确认名称均必填
-	var path ImageIDPath
-	var query DeletePlatRuntimeImageQuery
+	var path serializer.ImageIDPath
+	var query serializer.DeletePlatRuntimeImageQuery
 	if err := ginutils.BindURIQuery(c, &path, &query); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -272,16 +226,19 @@ func (h *Handler) DeletePlatRuntimeImage(c *gin.Context) {
 //	@Failure	400		{object}	bkerrs.GinErrorOutput
 //	@Router		/plat-mgt/runtime-images/{imageID}/sync [post]
 func (h *Handler) SyncPlatRuntimeImage(c *gin.Context) {
-	var path ImageIDPath
+	var path serializer.ImageIDPath
 	if err := ginutils.BindURI(c, &path); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
+
+	// 手动刷新远端 Tag 快照；远端失败则整次请求失败
 	syncRes, err := h.mgr().Sync(c.Request.Context(), path.ImageID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, toAPIError(err, "sync platform runtime image tags"))
 		return
 	}
+
 	ginutils.OK(c, imageserializer.RefreshAppImagesOutput{
 		Data: new(imageserializer.RefreshResultInfoOutputObj).FromModel(syncRes),
 	})
@@ -300,7 +257,7 @@ func (h *Handler) SyncPlatRuntimeImage(c *gin.Context) {
 //	@Failure	400		{object}	bkerrs.GinErrorOutput
 //	@Router		/plat-mgt/runtime-images/{imageID}/tags [get]
 func (h *Handler) ListPlatRuntimeImageTags(c *gin.Context) {
-	var path ImageIDPath
+	var path serializer.ImageIDPath
 	if err := ginutils.BindURI(c, &path); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -312,31 +269,11 @@ func (h *Handler) ListPlatRuntimeImageTags(c *gin.Context) {
 		bkerrs.AbortWithErr(c, toAPIError(err, "list platform runtime image tags"))
 		return
 	}
-	ginutils.OK(c, toOrderedTagsOutput(ordered))
+
+	ginutils.OK(c, serializer.NewOrderedTagsOutput(ordered))
 }
 
 func (h *Handler) mgr() *workloadruntime.Manager { return workloadruntime.NewManager(h.registry.DB) }
-
-func toImageOutput(item workloadruntime.ImageWithStatus, _ int) *PlatRuntimeImageOutput {
-	return &PlatRuntimeImageOutput{
-		ID: item.Image.ID, Type: string(item.Image.Type), Name: item.Image.Name,
-		Description: item.Image.Description, TagCount: item.TagCount,
-		SnapshotStatus: new(imageserializer.SnapshotStatusInfoOutputObj).FromModel(item.SnapshotStatus),
-		CreatedAt:      item.Image.CreatedAt, UpdatedAt: item.Image.UpdatedAt,
-	}
-}
-
-func toOrderedTagsOutput(res *workloadruntime.OrderedTagsResult) imageserializer.ListRuntimeImageTagsOutput {
-	return imageserializer.ListRuntimeImageTagsOutput{
-		Data: &imageserializer.PaginatedRuntimeImageTagOutputObjs{
-			Count: res.Total,
-			Results: lo.Map(res.Items, func(s snapshot.Image, _ int) *imageserializer.RuntimeImageTagOutputObj {
-				return new(imageserializer.RuntimeImageTagOutputObj).FromModel(s)
-			}),
-			SnapshotStatus: new(imageserializer.SnapshotStatusInfoOutputObj).FromModel(res.SnapshotStatus),
-		},
-	}
-}
 
 func toAPIError(err error, fallback string) error {
 	// 用户可处理的错误使用固定译文，不把底层调用链拼到提示中

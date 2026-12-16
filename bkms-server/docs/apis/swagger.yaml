@@ -1438,64 +1438,6 @@ definitions:
       workspaceName:
         type: string
     type: object
-  runtimeimage.CreatePlatRuntimeImageInput:
-    properties:
-      description:
-        type: string
-      name:
-        type: string
-      type:
-        enum:
-        - builder
-        - runner
-        type: string
-    required:
-    - name
-    - type
-    type: object
-  runtimeimage.ListPlatRuntimeImageUsagesResponse:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/runtime.ImageUsage'
-        type: array
-    type: object
-  runtimeimage.ListPlatRuntimeImagesResponse:
-    properties:
-      data:
-        items:
-          $ref: '#/definitions/runtimeimage.PlatRuntimeImageOutput'
-        type: array
-    type: object
-  runtimeimage.PlatRuntimeImageOutput:
-    properties:
-      createdAt:
-        type: string
-      description:
-        type: string
-      id:
-        type: string
-      name:
-        type: string
-      snapshotStatus:
-        $ref: '#/definitions/serializer.SnapshotStatusInfoOutputObj'
-      tagCount:
-        type: integer
-      type:
-        type: string
-      updatedAt:
-        type: string
-    type: object
-  runtimeimage.PlatRuntimeImageResponse:
-    properties:
-      data:
-        $ref: '#/definitions/runtimeimage.PlatRuntimeImageOutput'
-    type: object
-  runtimeimage.UpdatePlatRuntimeImageInput:
-    properties:
-      description:
-        type: string
-    type: object
   runtimemod.PublicModView:
     properties:
       props:
@@ -4526,6 +4468,21 @@ definitions:
     - chartVersion
     - imageTag
     - valuesFileID
+    type: object
+  serializer.CreatePlatRuntimeImageInput:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      type:
+        enum:
+        - builder
+        - runner
+        type: string
+    required:
+    - name
+    - type
     type: object
   serializer.CreatePortPoolInput:
     properties:
@@ -7560,6 +7517,20 @@ definitions:
           $ref: '#/definitions/serializer.PlaceholderVarOutputObj'
         type: array
     type: object
+  serializer.ListPlatRuntimeImageUsagesResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/runtime.ImageUsage'
+        type: array
+    type: object
+  serializer.ListPlatRuntimeImagesResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/serializer.PlatRuntimeImageOutput'
+        type: array
+    type: object
   serializer.ListPoliciesOutput:
     properties:
       data:
@@ -8460,6 +8431,30 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/serializer.PlatCfgSwitchOutput'
+    type: object
+  serializer.PlatRuntimeImageOutput:
+    properties:
+      createdAt:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      snapshotStatus:
+        $ref: '#/definitions/serializer.SnapshotStatusInfoOutputObj'
+      tagCount:
+        type: integer
+      type:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  serializer.PlatRuntimeImageResponse:
+    properties:
+      data:
+        $ref: '#/definitions/serializer.PlatRuntimeImageOutput'
     type: object
   serializer.PolarisClusterBindInput:
     properties:
@@ -11404,6 +11399,11 @@ definitions:
         type: boolean
     required:
     - enabled
+    type: object
+  serializer.UpdatePlatRuntimeImageInput:
+    properties:
+      description:
+        type: string
     type: object
   serializer.UpdatePortPoolInput:
     properties:
@@ -21961,7 +21961,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/runtimeimage.ListPlatRuntimeImagesResponse'
+            $ref: '#/definitions/serializer.ListPlatRuntimeImagesResponse'
         "400":
           description: Bad Request
           schema:
@@ -21982,14 +21982,14 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/runtimeimage.CreatePlatRuntimeImageInput'
+          $ref: '#/definitions/serializer.CreatePlatRuntimeImageInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/runtimeimage.PlatRuntimeImageResponse'
+            $ref: '#/definitions/serializer.PlatRuntimeImageResponse'
         "400":
           description: Bad Request
           schema:
@@ -22044,7 +22044,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/runtimeimage.UpdatePlatRuntimeImageInput'
+          $ref: '#/definitions/serializer.UpdatePlatRuntimeImageInput'
       produces:
       - application/json
       responses:
@@ -22127,7 +22127,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/runtimeimage.ListPlatRuntimeImageUsagesResponse'
+            $ref: '#/definitions/serializer.ListPlatRuntimeImageUsagesResponse'
         "400":
           description: Bad Request
           schema:

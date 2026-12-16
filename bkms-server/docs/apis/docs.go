@@ -15809,7 +15809,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/runtimeimage.ListPlatRuntimeImagesResponse"
+                            "$ref": "#/definitions/serializer.ListPlatRuntimeImagesResponse"
                         }
                     },
                     "400": {
@@ -15847,7 +15847,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/runtimeimage.CreatePlatRuntimeImageInput"
+                            "$ref": "#/definitions/serializer.CreatePlatRuntimeImageInput"
                         }
                     }
                 ],
@@ -15855,7 +15855,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/runtimeimage.PlatRuntimeImageResponse"
+                            "$ref": "#/definitions/serializer.PlatRuntimeImageResponse"
                         }
                     },
                     "400": {
@@ -15902,7 +15902,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/runtimeimage.UpdatePlatRuntimeImageInput"
+                            "$ref": "#/definitions/serializer.UpdatePlatRuntimeImageInput"
                         }
                     }
                 ],
@@ -16081,7 +16081,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/runtimeimage.ListPlatRuntimeImageUsagesResponse"
+                            "$ref": "#/definitions/serializer.ListPlatRuntimeImageUsagesResponse"
                         }
                     },
                     "400": {
@@ -25638,95 +25638,6 @@ const docTemplate = `{
                 }
             }
         },
-        "runtimeimage.CreatePlatRuntimeImageInput": {
-            "type": "object",
-            "required": [
-                "name",
-                "type"
-            ],
-            "properties": {
-                "description": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "type": {
-                    "type": "string",
-                    "enum": [
-                        "builder",
-                        "runner"
-                    ]
-                }
-            }
-        },
-        "runtimeimage.ListPlatRuntimeImageUsagesResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/runtime.ImageUsage"
-                    }
-                }
-            }
-        },
-        "runtimeimage.ListPlatRuntimeImagesResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/runtimeimage.PlatRuntimeImageOutput"
-                    }
-                }
-            }
-        },
-        "runtimeimage.PlatRuntimeImageOutput": {
-            "type": "object",
-            "properties": {
-                "createdAt": {
-                    "type": "string"
-                },
-                "description": {
-                    "type": "string"
-                },
-                "id": {
-                    "type": "string"
-                },
-                "name": {
-                    "type": "string"
-                },
-                "snapshotStatus": {
-                    "$ref": "#/definitions/serializer.SnapshotStatusInfoOutputObj"
-                },
-                "tagCount": {
-                    "type": "integer"
-                },
-                "type": {
-                    "type": "string"
-                },
-                "updatedAt": {
-                    "type": "string"
-                }
-            }
-        },
-        "runtimeimage.PlatRuntimeImageResponse": {
-            "type": "object",
-            "properties": {
-                "data": {
-                    "$ref": "#/definitions/runtimeimage.PlatRuntimeImageOutput"
-                }
-            }
-        },
-        "runtimeimage.UpdatePlatRuntimeImageInput": {
-            "type": "object",
-            "properties": {
-                "description": {
-                    "type": "string"
-                }
-            }
-        },
         "runtimemod.PublicModView": {
             "type": "object",
             "properties": {
@@ -30165,6 +30076,28 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.CreatePlatRuntimeImageInput": {
+            "type": "object",
+            "required": [
+                "name",
+                "type"
+            ],
+            "properties": {
+                "description": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "builder",
+                        "runner"
+                    ]
+                }
+            }
+        },
         "serializer.CreatePortPoolInput": {
             "type": "object",
             "required": [
@@ -34598,6 +34531,28 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ListPlatRuntimeImageUsagesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/runtime.ImageUsage"
+                    }
+                }
+            }
+        },
+        "serializer.ListPlatRuntimeImagesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.PlatRuntimeImageOutput"
+                    }
+                }
+            }
+        },
         "serializer.ListPoliciesOutput": {
             "type": "object",
             "properties": {
@@ -35923,6 +35878,43 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/serializer.PlatCfgSwitchOutput"
+                }
+            }
+        },
+        "serializer.PlatRuntimeImageOutput": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "snapshotStatus": {
+                    "$ref": "#/definitions/serializer.SnapshotStatusInfoOutputObj"
+                },
+                "tagCount": {
+                    "type": "integer"
+                },
+                "type": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.PlatRuntimeImageResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.PlatRuntimeImageOutput"
                 }
             }
         },
@@ -40143,6 +40135,14 @@ const docTemplate = `{
                 "enabled": {
                     "description": "是否开启；使用指针以区分字段缺失与显式传 false",
                     "type": "boolean"
+                }
+            }
+        },
+        "serializer.UpdatePlatRuntimeImageInput": {
+            "type": "object",
+            "properties": {
+                "description": {
+                    "type": "string"
                 }
             }
         },
