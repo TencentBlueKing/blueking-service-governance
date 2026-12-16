@@ -66,6 +66,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/lifecycle"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/customruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/promotion"
 	workloadruntime "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/runtime"
@@ -119,6 +120,13 @@ func (h *Handler) CreateApp(c *gin.Context) {
 		return
 	}
 
+	// 旧 trpc / taf 创建入口软过渡：内部翻译为 bkmsApp 参数并通过 lifecycle.Create 落库，
+	// 确保不再产生任何旧 type=trpc/taf 数据；helm / agones 仍为当前有效路径，不触发废弃观测。
+	if input.Type == bkmsapp.AppTypeTRPC || input.Type == bkmsapp.AppTypeTAF {
+		h.createLegacyAppModelAsBKMSApp(c, uriInput.WorkspaceID, &input)
+		return
+	}
+
 	// 构建 Application 模型
 	app := &bkmsapp.Application{
 		ID:          input.ID,
@@ -132,13 +140,7 @@ func (h *Handler) CreateApp(c *gin.Context) {
 
 	// 设置类型特定字段
 	var err error
-	if input.Type == bkmsapp.AppTypeTRPC {
-		// TrpcSpec/AppModelSpec 由 struct-level validator 强制要求；
-		// 这里保留 nil 防御，避免 validator 后续被改动时导致 panic。
-		if input.AppModelSpec != nil && input.AppModelSpec.TrpcSpec != nil {
-			app.TrpcSpec = &bkmsapp.TrpcSpec{Language: input.AppModelSpec.TrpcSpec.Language}
-		}
-	} else if appruntime.IsHelmBasedType(input.Type) {
+	if appruntime.IsHelmBasedType(input.Type) {
 		if len(input.HelmSpec.HelmSource.ValueFiles) == 0 {
 			input.HelmSpec.HelmSource.ValueFiles = []string{"values.yaml"}
 		}
@@ -177,6 +179,89 @@ func (h *Handler) CreateApp(c *gin.Context) {
 	// 根据应用类型创建特定资源（复用现有逻辑）
 	if err = h.createAppByType(ctx, app, &input); err != nil {
 		bkerrs.AbortWithErr(c, err, appcfgapierrs.InvalidConfigSpec)
+		return
+	}
+
+	h.onAppCreated(ctx, app, buildConfig)
+
+	ginutils.OK(c, serializer.CreateAppOutput{
+		Data: new(serializer.AppOutputObj).FromModel(app),
+	})
+}
+
+// createLegacyAppModelAsBKMSApp 将旧 POST /apps 的 trpc / taf 请求软过渡为 bkmsApp 落库。
+func (h *Handler) createLegacyAppModelAsBKMSApp(
+	c *gin.Context,
+	workspaceID string,
+	input *serializer.CreateAppInput,
+) {
+	obs := ginutils.BeginDeprecatedRoute(
+		c,
+		"POST /workspaces/:workspaceID/apps#"+input.Type,
+		"/workspaces/:workspaceID/bkmsapps",
+	)
+	obs.SetApp(workspaceID, input.ID)
+	defer obs.Finish()
+
+	ctx := c.Request.Context()
+
+	var framework, language string
+	var params *lifecycle.CreateParams
+	switch input.Type {
+	case bkmsapp.AppTypeTRPC:
+		framework = appruntime.FrameworkTRPC
+		if input.AppModelSpec != nil && input.AppModelSpec.TrpcSpec != nil {
+			language = input.AppModelSpec.TrpcSpec.Language
+		}
+		if input.AppModelSpec != nil {
+			params = input.AppModelSpec.ToTrpcLifecycleCreateParams()
+		}
+	case bkmsapp.AppTypeTAF:
+		framework = appruntime.FrameworkTAF
+		language = appruntime.LanguageCpp
+		if input.AppModelSpec != nil {
+			params = input.AppModelSpec.ToTafLifecycleCreateParams()
+		}
+	}
+	if params == nil {
+		params = &lifecycle.CreateParams{FrameworkConfig: map[string]any{}}
+	}
+
+	app := &bkmsapp.Application{
+		ID:          input.ID,
+		WorkspaceID: workspaceID,
+		Name:        input.Name,
+		Type:        bkmsapp.AppTypeBKMSApp,
+		Framework:   framework,
+		Language:    language,
+		DisplayName: input.Name,
+		Creator:     auth.MustGetUser(ctx).ID,
+		CreatedAt:   time.Now(),
+	}
+
+	// 写入构建配置前先校验，参数不合法时不留下任何数据
+	if err := lifecycle.ValidateCreate(app, params); err != nil {
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("invalid bkmsApp configuration"))
+		return
+	}
+
+	buildConfig, err := h.createBuildConfig(ctx, app, input.BuildConfig)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	if err = lifecycle.NewService(h.registry.DB).Create(ctx, app, params); err != nil {
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "create bkmsApp via legacy create app route"),
+			bkerrs.WhenIs(
+				lifecycle.ErrInvalidParams,
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("invalid bkmsApp configuration"),
+			),
+			appcfgapierrs.InvalidConfigSpec,
+		)
 		return
 	}
 
@@ -916,21 +1001,13 @@ func (h *Handler) GetAppDeployOverview(c *gin.Context) {
 	ginutils.OK(c, new(serializer.GetAppDeployOverviewOutput).FromModel(result))
 }
 
-// createAppByType 根据应用类型创建特定资源
+// createAppByType 根据应用类型创建特定资源（仅 Helm / Agones 走此路径，trpc / taf 已软过渡至 lifecycle）
 func (h *Handler) createAppByType(
 	ctx context.Context,
 	app *bkmsapp.Application,
-	input *serializer.CreateAppInput,
+	_ *serializer.CreateAppInput,
 ) error {
 	switch app.Type {
-	case bkmsapp.AppTypeTRPC:
-		if err := h.createTrpcApp(ctx, app, input.AppModelSpec); err != nil {
-			return errors.Wrap(err, "create trpc app resources")
-		}
-	case bkmsapp.AppTypeTAF:
-		if err := h.createTafApp(ctx, app, input.AppModelSpec); err != nil {
-			return errors.Wrap(err, "create taf app resources")
-		}
 	// Helm，Agones 底层实现都是基于 Helm Chart
 	case bkmsapp.AppTypeHelm, bkmsapp.AppTypeAgones:
 		if err := h.createHelmApp(ctx, app); err != nil {

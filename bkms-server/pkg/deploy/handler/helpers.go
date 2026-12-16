@@ -58,21 +58,33 @@ func (h *Handler) validateHelmDeployAppEnv(
 	return app, env, nil
 }
 
-// validateAppModelDeployAppEnv 是 AppModel 部署相关 handler 的统一前置校验
+// validateAppModelDeployAppEnv 是 AppModel 部署相关 handler 的统一前置校验。
+// expectedFramework 为旧 trpc / taf 专属接口要求的应用框架；bkmsapp-deploys 传空字符串，不校验框架。
 func (h *Handler) validateAppModelDeployAppEnv(
 	ctx context.Context,
 	appID string,
 	envName string,
 	permType ginperm.Type,
 	requireDeployEnvPerm bool,
+	expectedFramework string,
+	obs *ginutils.DeprecatedRouteObserver,
 ) (*bkmsapp.Application, *bkmsenv.Environment, error) {
 	app, env, err := ginperm.ValidateAppEnvByName(ctx, h.registry, appID, envName, permType)
 	if err != nil {
 		return nil, nil, err
 	}
+	obs.SetApp(app.WorkspaceID, app.ID)
 	if !appruntime.IsAppModelType(app.Type) {
 		return nil, nil, bkerrs.New(
 			bkerrs.ErrCodeInvalidRequest, i18n.Msg("this operation requires an AppModel app"),
+		)
+	}
+	if !appMatchesFramework(app, expectedFramework) {
+		return nil, nil, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("app type %s does not match expected framework %s"),
+			app.Type,
+			expectedFramework,
 		)
 	}
 	if requireDeployEnvPerm {

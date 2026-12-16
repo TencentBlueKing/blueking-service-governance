@@ -38,7 +38,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/capability/devmode"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/resname"
@@ -156,8 +155,6 @@ var _ = Describe("FeatureEnvService", func() {
 		Expect(*spec.Resources.MemoryRequests).To(Equal("1Gi"))
 		Expect(*spec.Resources.MemoryLimits).To(Equal("2Gi"))
 		Expect(*spec.DevMode.Enabled).To(BeTrue())
-		Expect(*spec.DevMode.WorkPath).To(Equal(devmode.TrpcWorkPath))
-		Expect(*spec.DevMode.MountPath).To(Equal(devmode.TrpcMountPath))
 		Expect(*spec.TkeRouteEni.Enabled).To(BeTrue())
 	})
 

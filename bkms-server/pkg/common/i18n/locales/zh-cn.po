@@ -658,10 +658,6 @@ msgid "bkci project of the workspace is not initialized"
 msgstr "工作空间的蓝盾项目尚未初始化"
 
 
-#: pkg/core/app/handler/app_taf.go
-msgid "bkmsApp apps must use startup configuration"
-msgstr "bkmsApp 应用必须使用启动配置"
-
 #: pkg/extension/bscpcfg/handler/env_binding.go
 msgid "bscp config binding already exists for app %s in environment %s"
 msgstr "应用 %s 在环境 %s 中已存在 BSCP 配置绑定"
@@ -2026,3 +2022,7 @@ msgstr "该环境处于回滚状态，请重新发布"
 #: pkg/workload/instance/handler/event.go
 msgid "instances %s not found"
 msgstr "实例 %s 不存在"
+
+#: pkg/core/app/handler/app_trpc.go
+msgid "changing app language is not supported"
+msgstr "不支持修改应用开发语言"

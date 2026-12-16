@@ -211,8 +211,6 @@ var _ = Describe("AppSpec Sections", func() {
 			devModeSpec, err := GetDefaultSection(ctx, db, app.ID, DevModeSection)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(*devModeSpec.Enabled).To(BeFalse())
-			Expect(devModeSpec.WorkPath).To(BeNil())
-			Expect(devModeSpec.MountPath).To(BeNil())
 		})
 	})
 
@@ -278,8 +276,6 @@ var _ = Describe("AppSpec Sections", func() {
 			rawDevMode, err := GetEnvSection(ctx, db, app.ID, "stag", DevModeSection)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(*rawDevMode.Enabled).To(BeFalse())
-			Expect(rawDevMode.WorkPath).To(BeNil())
-			Expect(rawDevMode.MountPath).To(BeNil())
 
 			effectiveResources, err := GetEnvEffectiveSection(
 				ctx,

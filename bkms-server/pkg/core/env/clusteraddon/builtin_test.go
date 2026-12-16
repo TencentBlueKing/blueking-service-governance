@@ -76,4 +76,20 @@ var _ = Describe("Builtin ClusterAddonDefs Tests", func() {
 			Expect(err.Error()).To(ContainSubstring("stating path"))
 		})
 	})
+
+	Context("Builtin production addon definitions", func() {
+		It("should not register deprecated trpc or taf app types", func() {
+			err := clusteraddon.LoadBuiltinFromFolder(ctx, store, "./assets/addons")
+			Expect(err).NotTo(HaveOccurred())
+
+			defs, err := store.List(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(defs).NotTo(BeEmpty())
+
+			for _, def := range defs {
+				Expect(def.RequiredForAppTypes).NotTo(ContainElements("trpc", "taf"))
+				Expect(def.OptionalForAppTypes).NotTo(ContainElements("trpc", "taf"))
+			}
+		})
+	})
 })

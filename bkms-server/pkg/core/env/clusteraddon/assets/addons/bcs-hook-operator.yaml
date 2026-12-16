@@ -18,9 +18,6 @@ chartInfo:
         cpu: 1
         memory: 512Mi
 requiredForAppTypes:
-  # trpc / taf 为旧登记值，待废弃（M9 删除）
-  - trpc
-  - taf
   - bkmsApp
 optionalForAppTypes: []
 unsupportedOnFederation: true

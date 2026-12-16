@@ -20,8 +20,10 @@
 package serializer
 
 import (
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 	trpcapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/framework/trpc"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/lifecycle"
 )
 
 // TrpcSpecInput is the tRPC spec input.
@@ -52,20 +54,24 @@ type TrpcSpecOutputObj struct {
 	FileContent string `json:"fileContent"`
 }
 
-// ToTrpcCreateParams 将 AppModelSpecInput 转换为 trpc 内部创建参数类型
-func (input *AppModelSpecInput) ToTrpcCreateParams() *trpcapp.CreateParams {
-	params := &trpcapp.CreateParams{
-		Command:   input.Command,
-		Args:      input.Args,
-		ShCommand: input.ShCommand,
-		EnvVars:   variableInputsToModel(input.EnvVars),
+// ToTrpcLifecycleCreateParams 将旧 tRPC 创建入参翻译为 bkmsApp 的 lifecycle.CreateParams（软过渡）。
+func (input *AppModelSpecInput) ToTrpcLifecycleCreateParams() *lifecycle.CreateParams {
+	params := &lifecycle.CreateParams{
+		Command:         input.Command,
+		Args:            input.Args,
+		ShCommand:       input.ShCommand,
+		EnvVars:         variableInputsToModel(input.EnvVars),
+		FrameworkConfig: map[string]any{},
 	}
 	if input.TrpcSpec != nil {
-		params.TrpcConfig = &trpcapp.TrpcConfigParams{
-			Language:    input.TrpcSpec.Language,
-			FileName:    input.TrpcSpec.FileName,
-			FilePath:    input.TrpcSpec.FilePath,
-			FileContent: input.TrpcSpec.FileContent,
+		fileName := input.TrpcSpec.FileName
+		if fileName == "" {
+			fileName = appcfg.DefaultAppConfigFileName
+		}
+		params.FrameworkFile = &lifecycle.FrameworkFileParams{
+			Name:     fileName,
+			MountDir: input.TrpcSpec.FilePath,
+			Content:  input.TrpcSpec.FileContent,
 		}
 	}
 	return params

@@ -107,8 +107,6 @@ var _ = Describe("Env AppSpec", func() {
 		Expect(*effective.UpdateStrategy.MaxSurge).To(Equal("3"))
 		Expect(effective.DevMode).NotTo(BeNil())
 		Expect(*effective.DevMode.Enabled).To(BeFalse())
-		Expect(effective.DevMode.WorkPath).To(BeNil())
-		Expect(effective.DevMode.MountPath).To(BeNil())
 	})
 
 	It("keeps default resource limits when env override only sets requests", func() {

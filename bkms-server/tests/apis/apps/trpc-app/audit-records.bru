@@ -1,7 +1,7 @@
 meta {
   name: audit-records
   type: http
-  seq: 4
+  seq: 8
 }
 
 get {
@@ -23,7 +23,7 @@ assert {
 tests {
   const records = res.body?.data?.results ?? [];
 
-  test("should contain trpc spec update audit record", () => {
+  test("should contain trpc spec update audit record without writing legacy TrpcConfig", () => {
     const candidates = records.filter((item) =>
       item.operationType === "update" &&
       item.attribute === "appModel" &&
@@ -34,10 +34,10 @@ tests {
       const after = item.data?.after ? JSON.parse(item.data.after) : null;
       return after &&
         after.Workload &&
-        after.Workload.TrpcConfig &&
-        after.Workload.TrpcConfig.Language === "go" &&
-        !after.Workload.TrpcConfig.FileName &&
-        !after.Workload.TrpcConfig.FilePath;
+        Array.isArray(after.Workload.Command) &&
+        after.Workload.Command[0] === "./server" &&
+        !after.Workload.Type &&
+        (!after.Workload.TrpcConfig || !after.Workload.TrpcConfig.Language);
     });
 
     expect(record, `matched records: ${JSON.stringify(candidates, null, 2)}`).to.exist;
