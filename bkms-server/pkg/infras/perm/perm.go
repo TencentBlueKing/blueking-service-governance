@@ -61,6 +61,8 @@ type Manager interface {
 	HasEditWorkspacePerm(ctx context.Context, workspaceID string) error
 	// HasDeleteWorkspacePerm 检查用户是否有删除工作空间的权限
 	HasDeleteWorkspacePerm(ctx context.Context, workspaceID string) error
+	// IsWorkspaceAdmin 检查当前用户是否为工作空间管理员（属于管理员角色）
+	IsWorkspaceAdmin(ctx context.Context, workspaceID string) (bool, error)
 
 	// HasCreateEnvPerm 检查用户是否有创建环境的权限
 	HasCreateEnvPerm(ctx context.Context, workspaceID string) error
@@ -85,6 +87,17 @@ type Manager interface {
 	ListRoleMembers(ctx context.Context, roleID string) ([]string, error)
 	// GetRole 获取角色信息
 	GetRole(ctx context.Context, workspaceID, roleCode string) (*role.Role, error)
+
+	// CreateCustomRole 创建自定义角色、授权并加入初始成员，data 中的权限须已经过 role.NormalizePermissions
+	CreateCustomRole(
+		ctx context.Context, displayName, description string, data bkiam.CustomRoleData, members []string,
+	) (*role.Role, error)
+	// UpdateCustomRole 修改自定义角色并重新授权，以最后一次修改为准
+	UpdateCustomRole(
+		ctx context.Context, roleID, displayName, description string, data bkiam.CustomRoleData,
+	) (*role.Role, error)
+	// DeleteCustomRole 删除自定义角色及其 IAM 用户组
+	DeleteCustomRole(ctx context.Context, roleID string) error
 
 	// CreateWorkspaceAdmin 创建工作空间管理员
 	CreateWorkspaceAdmin(

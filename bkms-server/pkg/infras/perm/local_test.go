@@ -45,6 +45,7 @@ type fakeIAMServicer struct {
 	createWSAdminResp    *role.Role
 	createBuiltinResp    []*role.Role
 	returnedErr          error
+	customRoleResp       *role.Role
 
 	// Captured arguments
 	gotUsername          string
@@ -52,6 +53,7 @@ type fakeIAMServicer struct {
 	gotAppID             string
 	gotEnvID             string
 	gotEnvType           string
+	gotCustomRoleData    bkiam.CustomRoleData
 	gotActionID          string
 	gotIDsForMulti       []string
 	gotActionIDsForMulti []string
@@ -204,6 +206,26 @@ func (f *fakeIAMServicer) AppEnvActionIsAllowed(
 	return f.allowed, f.returnedErr
 }
 
+func (f *fakeIAMServicer) CreateCustomRole(
+	_ context.Context, _, _ string, data bkiam.CustomRoleData, _ []string,
+) (*role.Role, error) {
+	f.gotCustomRoleData = data
+	return f.customRoleResp, f.returnedErr
+}
+
+func (f *fakeIAMServicer) UpdateCustomRole(
+	_ context.Context, roleID, _, _ string, data bkiam.CustomRoleData,
+) (*role.Role, error) {
+	f.gotRoleID = roleID
+	f.gotCustomRoleData = data
+	return f.customRoleResp, f.returnedErr
+}
+
+func (f *fakeIAMServicer) DeleteCustomRole(_ context.Context, roleID string) error {
+	f.gotRoleID = roleID
+	return f.returnedErr
+}
+
 // ctxWithUser returns a context that carries the given username, mimicking
 // the auth middleware that injects auth.User into the request context.
 func ctxWithUser(username string) context.Context {
@@ -309,6 +331,17 @@ var _ = Describe("LocalManager", func() {
 		})
 	})
 
+	Context("custom roles", func() {
+		It("forwards updates to the IAM service", func() {
+			fake.customRoleResp = &role.Role{ID: "r-1", WorkspaceID: testWS}
+			data := bkiam.CustomRoleData{WorkspaceID: testWS}
+			_, err := mgr.UpdateCustomRole(ctx, "r-1", "name", "", data)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(fake.gotRoleID).To(Equal("r-1"))
+			Expect(fake.gotCustomRoleData).To(Equal(data))
+		})
+	})
+
 	Context("FilterViewableWorkspaces", func() {
 		It("returns the subset of workspaces that the IAMService marks as viewable", func() {
 			fake.multiActionsResponse = map[string]map[string]bool{
@@ -399,11 +432,20 @@ var _ = Describe("LocalManager", func() {
 			Expect(r.ID).To(Equal("r2"))
 		})
 
-		It("returns 'role not found' when no role matches", func() {
+		It("returns role.ErrRoleNotFound when no role matches", func() {
 			fake.listRolesResp = []*role.Role{{ID: "r1", RoleCode: RoleCodeAdmin}}
 			_, err := mgr.GetRole(ctx, testWS, RoleCodeOperator)
-			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("role not found"))
+			Expect(errors.Is(err, role.ErrRoleNotFound)).To(BeTrue())
+		})
+	})
+
+	Context("IsWorkspaceAdmin", func() {
+		It("returns true only when the current user belongs to the admin role", func() {
+			fake.listRolesResp = []*role.Role{{ID: "admin-role", RoleCode: RoleCodeAdmin}}
+			fake.listMembersResp = []string{"alice", "bob"}
+
+			Expect(mgr.IsWorkspaceAdmin(ctxWithUser("alice"), testWS)).To(BeTrue())
+			Expect(mgr.IsWorkspaceAdmin(ctxWithUser("carol"), testWS)).To(BeFalse())
 		})
 	})
 

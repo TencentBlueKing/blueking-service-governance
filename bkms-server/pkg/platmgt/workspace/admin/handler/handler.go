@@ -23,6 +23,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkiam/role"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
@@ -151,6 +152,8 @@ func (h *Handler) workspaceAdminService() *workspaceadmin.Service {
 var workspaceAdminRules = bkerrs.Rules(
 	bkerrs.WhenIs(bkmsworkspace.ErrWorkspaceNotFound, bkerrs.ErrCodeNotFound,
 		i18n.Msg("platform workspace not found")),
+	bkerrs.WhenIs(role.ErrRoleNotFound, bkerrs.ErrCodeNotFound,
+		i18n.Msg("workspace role not found")),
 	bkerrs.WhenIs(workspaceadmin.ErrWorkspaceAdminAlreadyExists, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("workspace admin already exists")),
 	bkerrs.WhenIs(workspaceadmin.ErrWorkspaceAdminNotFound, bkerrs.ErrCodeNotFound,
