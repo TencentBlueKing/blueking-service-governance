@@ -39,7 +39,34 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/kubetest"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
 )
+
+var _ = Describe("image pull credentials", func() {
+	It("rejects workspace credential changes between image resolution and secret sync", func() {
+		regs := []registry.ImageRegistry{
+			{Registry: "registry.example.com/team", Username: "reader", Password: "secret"},
+		}
+		syncer := &ImagePullSecretSyncer{}
+		repo := regs[0].Registry + "/demo"
+		syncer.ExpectWorkspaceImage(repo, GeneratePullKey(repo, "reader", "secret"))
+		Expect(syncer.buildAuths(regs)).To(HaveKey(regs[0].Registry))
+
+		regs[0].Username, regs[0].Password = "readers", "ecret"
+		_, err := syncer.buildAuths(regs)
+		Expect(err).To(MatchError(ContainSubstring("image registry changed")))
+	})
+
+	It("normalizes Docker Hub short names without widening credential scope", func() {
+		auths := map[string]any{}
+		addImageConfigAuth(auths, &build.AppBuildConfig{
+			Image: &build.ImageConfig{Name: "team/demo", Username: "reader", Password: "secret"},
+		})
+		Expect(auths).To(Equal(map[string]any{
+			"docker.io/team/demo": map[string]any{"username": "reader", "password": "secret"},
+		}))
+	})
+})
 
 var _ = Describe("imagePullSecretSyncer", func() {
 	var (

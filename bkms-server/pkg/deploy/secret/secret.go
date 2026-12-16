@@ -21,10 +21,13 @@ package secret
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"path"
 
+	"github.com/distribution/reference"
 	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	v1 "k8s.io/api/core/v1"
@@ -49,6 +52,20 @@ type ImagePullSecretSyncer struct {
 	namespace   string
 	appID       string
 	buildCfg    *build.AppBuildConfig
+
+	workspaceRepo    string
+	workspacePullKey string
+}
+
+// GeneratePullKey 部署记录独立使用带字段边界的指纹，不改变历史快照和晋级记录的仓库键
+func GeneratePullKey(repo, username, password string) string {
+	data := fmt.Sprintf("%q:%q:%q", repo, username, password)
+	return fmt.Sprintf("v1:%x", sha256.Sum256([]byte(data)))
+}
+
+// ExpectWorkspaceImage 使用空间仓库部署时，下发前核对本次解析的镜像及凭证
+func (m *ImagePullSecretSyncer) ExpectWorkspaceImage(repo, pullKey string) {
+	m.workspaceRepo, m.workspacePullKey = repo, pullKey
 }
 
 // NewImagePullSecretSyncer 创建 ImagePullSecretSyncer 实例
@@ -148,12 +165,27 @@ func (m *ImagePullSecretSyncer) genAuthsData(ctx context.Context) (map[string]an
 		return nil, errors.Wrapf(err, "list image registry for workspace: %s", m.workspaceID)
 	}
 
+	return m.buildAuths(imageRegistries)
+}
+
+// buildAuths 空间 Secret 由多个应用共用，凭证已轮换时终止部署，不用旧值覆盖新值
+func (m *ImagePullSecretSyncer) buildAuths(imageRegistries []registry.ImageRegistry) (map[string]any, error) {
+	matched := m.workspacePullKey == ""
 	auths := map[string]any{}
+	// 空间镜像路径为 <registry>/<应用名>，只核对目标仓库最终写入 Secret 的凭证
 	for _, reg := range imageRegistries {
+		if m.workspaceRepo != "" && reg.Registry == path.Dir(m.workspaceRepo) {
+			matched = GeneratePullKey(m.workspaceRepo, reg.Username, reg.Password) == m.workspacePullKey
+		}
+
 		auths[reg.Registry] = map[string]any{
 			"username": reg.Username,
 			"password": reg.Password,
 		}
+	}
+
+	if !matched {
+		return nil, errors.Errorf("workspace %s image registry changed during deployment", m.workspaceID)
 	}
 
 	addImageConfigAuth(auths, m.buildCfg)
@@ -164,7 +196,14 @@ func addImageConfigAuth(auths map[string]any, buildCfg *build.AppBuildConfig) {
 	if !hasCustomImageCredential(buildCfg) {
 		return
 	}
-	auths[buildCfg.Image.Name] = map[string]any{
+
+	// 与 kubelet 一样补全 Docker Hub 短名，仍按仓库路径匹配；无法解析的存量配置沿用原值
+	name := buildCfg.Image.Name
+	if named, err := reference.ParseNormalizedNamed(name); err == nil {
+		name = named.Name()
+	}
+
+	auths[name] = map[string]any{
 		"username": buildCfg.Image.Username,
 		"password": buildCfg.Image.Password,
 	}

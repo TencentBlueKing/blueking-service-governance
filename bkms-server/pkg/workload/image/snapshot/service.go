@@ -96,9 +96,16 @@ func (s *Service) ResolveRepoKeyForApp(
 		return nil, errors.Wrapf(err, "get app %s build config", app.ID)
 	}
 
-	info, rErr := build.ResolveImageRepoInfo(ctx, s.db, cfg, app.WorkspaceID, app.Name)
-	if rErr != nil {
-		return nil, errors.Wrap(rErr, "resolve image repo info")
+	return s.ResolveRepoKeyFromConfig(ctx, cfg, app)
+}
+
+// ResolveRepoKeyFromConfig 用调用方选定的配置计算快照键，避免部署或比较新旧配置时重读默认配置
+func (s *Service) ResolveRepoKeyFromConfig(
+	ctx context.Context, cfg *build.AppBuildConfig, app *bkmsapp.Application,
+) (*RepoKeyInfo, error) {
+	info, err := build.ResolveImageRepoInfo(ctx, s.db, cfg, app.WorkspaceID, app.Name)
+	if err != nil {
+		return nil, errors.Wrapf(err, "resolve image repository for app %s", app.ID)
 	}
 
 	return &RepoKeyInfo{

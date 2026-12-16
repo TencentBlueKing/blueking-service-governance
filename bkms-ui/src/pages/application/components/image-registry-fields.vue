@@ -101,6 +101,18 @@
       trigger: 'blur',
       validator: () => !name.value.includes('@') && !name.value.slice(name.value.lastIndexOf('/') + 1).includes(':'),
     },
+    {
+      message: t('镜像路径只能包含小写字母、数字、点、下划线和连字符'),
+      trigger: 'blur',
+      validator: () => {
+        // 只检查路径，带端口的主机和 IPv6 地址由后端解析
+        const path = name.value.split('/');
+        if (path.length > 1 && getRegistryHost(name.value) === path[0]) {
+          path.shift();
+        }
+        return path.every(part => /^[a-z0-9._-]+$/.test(part));
+      },
+    },
   ];
   const canReusePassword = computed(
     () =>

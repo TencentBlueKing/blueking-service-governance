@@ -267,8 +267,8 @@ type Record struct {
 	Namespace string `bson:"namespace"`
 	// ImageTag 当前 pod 使用的镜像标签
 	ImageTag string `bson:"imageTag"`
-	// ImageRepoKey 完整部署时的仓库与拉取凭证指纹，存量记录为空
-	ImageRepoKey string `json:"-" bson:"imageRepoKey,omitempty"`
+	// ImagePullKey 完整部署时的仓库与拉取凭证指纹，存量记录为空
+	ImagePullKey string `json:"-" bson:"imagePullKey,omitempty"`
 	// UpdateStrategy 更新策略
 	UpdateStrategy string `bson:"updateStrategy"`
 	// Replicas app model app 实例数量（pod 数量）

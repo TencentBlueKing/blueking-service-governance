@@ -48,11 +48,11 @@ import (
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/secret"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	k8skind "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/kind"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
 
 const (
@@ -813,8 +813,8 @@ var _ = Describe("UpdateInstances with a leftover rollout", func() {
 		fake.rollouts["demo"] = leftoverRollout()
 		fake.gameDeploys["demo"] = gameDeployWithImage(map[string]any{"rollout": "true"})
 		// 部署指纹只在创建时写入，模拟历史记录时单独设置该字段
-		Expect(store.Of(deployer.db, RecordMeta).Update(ctx, &Record{ImageRepoKey: oldKey},
-			store.UpdateSelected("imageRepoKey"), store.Where("appID", deployer.app.ID))).To(Succeed())
+		Expect(store.Of(deployer.db, RecordMeta).Update(ctx, &Record{ImagePullKey: oldKey},
+			store.UpdateSelected("imagePullKey"), store.Where("appID", deployer.app.ID))).To(Succeed())
 		cfg, err := build.GetAppBuildConfig(ctx, deployer.db, deployer.app.ID)
 		Expect(err).NotTo(HaveOccurred())
 		cfg.Image = &image
@@ -826,9 +826,11 @@ var _ = Describe("UpdateInstances with a leftover rollout", func() {
 		Expect(fake.requestsWith(http.MethodPatch)).To(BeEmpty())
 	},
 		Entry("repository changed on a legacy deployment", "", build.ImageConfig{Name: "repo/new"}),
-		Entry("password rotated", snapshot.GenerateRepoKey(repo, "reader", "old"),
+		Entry("password rotated", secret.GeneratePullKey(repo, "reader", "old"),
 			build.ImageConfig{Name: repo, Username: "reader", Password: "new"}),
-		Entry("credentials removed", snapshot.GenerateRepoKey(repo, "reader", "old"), build.ImageConfig{Name: repo}),
+		Entry("credentials removed", secret.GeneratePullKey(repo, "reader", "old"), build.ImageConfig{Name: repo}),
+		Entry("credential boundaries changed", secret.GeneratePullKey(repo, "reader", "secret"),
+			build.ImageConfig{Name: repo, Username: "readers", Password: "ecret"}),
 	)
 
 	It("cleans up the rollout before updating all instances and releases the injected partition", func() {

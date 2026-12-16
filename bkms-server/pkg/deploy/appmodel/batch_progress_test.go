@@ -341,7 +341,7 @@ var _ = Describe("createDeployRecord for batch release", func() {
 
 	createRecord := func(strategy *releasestrategy.ReleaseStrategy) *Record {
 		deployID, err := deployer.createDeployRecord(
-			ctx, env, "", DeployImage{tag: "v3", RepoKey: "repo-key"}, "", 4, nil,
+			ctx, env, "", DeployImage{tag: "v3", pullKey: "pull-key"}, "", 4, nil,
 			&workload.BuildResult{WorkloadKind: k8skind.GameDeploy},
 			ResourceKeys{{Kind: k8skind.GameDeploy, Name: "demo"}}, strategy,
 		)
@@ -372,7 +372,7 @@ var _ = Describe("createDeployRecord for batch release", func() {
 		})).To(Succeed())
 
 		record := createRecord(strategy)
-		Expect(record.ImageRepoKey).To(Equal("repo-key"))
+		Expect(record.ImagePullKey).To(Equal("pull-key"))
 		Expect(record.ReleaseMode).To(Equal(ReleaseModeCanary))
 		Expect(record.BatchProgress).To(Equal(&BatchProgress{
 			BatchPhase: batchrelease.BatchPhasePending, Replicas: 4, OldImageTag: "v1", NewImageTag: "v3",

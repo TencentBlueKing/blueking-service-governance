@@ -25,7 +25,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	pkgerrors "github.com/pkg/errors"
-	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build"
 	buildserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
@@ -198,7 +197,7 @@ func (h *Handler) scheduleBuildConfigUpdateFollowUps(
 ) {
 	go func() {
 		rCtx := context.WithoutCancel(ctx)
-		refreshErr := h.triggerSnapshotRefreshOnConfigChange(rCtx, app.ID, dataBefore, cfg)
+		refreshErr := h.triggerSnapshotRefreshOnConfigChange(rCtx, app, dataBefore, cfg)
 		if refreshErr != nil {
 			log.Errorf(rCtx, "trigger snapshot refresh on config change for app %s failed: %v", app.ID, refreshErr)
 		}
@@ -448,51 +447,27 @@ func (h *Handler) GetRecommendedImageTag(c *gin.Context) {
 // build config change points the app to a different image repository.
 func (h *Handler) triggerSnapshotRefreshOnConfigChange(
 	ctx context.Context,
-	appID string,
+	app *bkmsapp.Application,
 	oldCfg, newCfg *imagebuild.AppBuildConfig,
 ) error {
-	app, err := store.Of(h.registry.DB, bkmsapp.AppMeta).Get(ctx, bkmsapp.ByID(appID))
+	snapshotService := snapshot.NewService(h.registry.DB)
+	oldRepo, err := snapshotService.ResolveRepoKeyFromConfig(ctx, oldCfg, app)
 	if err != nil {
-		return pkgerrors.Wrapf(err, "get app %s", appID)
+		return pkgerrors.Wrapf(err, "compute old repoKey for app %s", app.ID)
 	}
 
-	oldRepoKey, err := computeRepoKeyFromConfig(ctx, h.registry.DB, oldCfg, app)
+	newRepo, err := snapshotService.ResolveRepoKeyFromConfig(ctx, newCfg, app)
 	if err != nil {
-		return pkgerrors.Wrapf(err, "compute old repoKey for app %s", appID)
+		return pkgerrors.Wrapf(err, "compute new repoKey for app %s", app.ID)
 	}
-	newRepoKey, err := computeRepoKeyFromConfig(ctx, h.registry.DB, newCfg, app)
-	if err != nil {
-		return pkgerrors.Wrapf(err, "compute new repoKey for app %s", appID)
-	}
-	if oldRepoKey == newRepoKey {
+
+	if oldRepo.RepoKey == newRepo.RepoKey {
 		return nil
 	}
 
-	snapshotService := snapshot.NewService(h.registry.DB)
-	if _, err = snapshotService.RefreshAppSnapshots(context.WithoutCancel(ctx), appID); err != nil {
-		return pkgerrors.Wrapf(err, "refresh snapshots on config change for app %s", appID)
+	if _, err = snapshotService.RefreshAppSnapshots(ctx, app.ID); err != nil {
+		return pkgerrors.Wrapf(err, "refresh snapshots on config change for app %s", app.ID)
 	}
+
 	return nil
-}
-
-// computeRepoKeyFromConfig resolves the effective image repository from a build
-// config and turns it into the repo key used by snapshot storage.
-func computeRepoKeyFromConfig(
-	ctx context.Context,
-	db *mongo.Database,
-	cfg *imagebuild.AppBuildConfig,
-	app *bkmsapp.Application,
-) (string, error) {
-	if cfg == nil {
-		return "", nil
-	}
-	if app == nil {
-		return "", pkgerrors.New("app is nil")
-	}
-
-	info, err := imagebuild.ResolveImageRepoInfo(ctx, db, cfg, app.WorkspaceID, app.Name)
-	if err != nil {
-		return "", pkgerrors.Wrap(err, "resolve image repo info")
-	}
-	return snapshot.GenerateRepoKey(info.RepoName, info.Username, info.Password), nil
 }

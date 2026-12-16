@@ -213,7 +213,7 @@ func (d *Deployer) Deploy(
 	if err = bkmsenv.AddApp(ctx, d.db, env.ID, d.app.ID); err != nil {
 		return "", errors.Wrap(err, "track app in env")
 	}
-	if err = d.applyResources(ctx, image.config, env, deployID, buildResult, rollout); err != nil {
+	if err = d.applyResources(ctx, image, env, deployID, buildResult, rollout); err != nil {
 		return "", errors.Wrapf(err, "apply resources for deployment %s", deployID)
 	}
 	// 持久化已下发资源清单；异步执行，不能随请求结束而取消
@@ -241,13 +241,19 @@ func (d *Deployer) Deploy(
 // applyResources 将本次部署的资源下发到集群：ImagePullSecret、额外资源（如 ConfigMap 等）、主工作负载
 func (d *Deployer) applyResources(
 	ctx context.Context,
-	buildCfg *build.AppBuildConfig,
+	image DeployImage,
 	env *bkmsenv.Environment,
 	deployID string,
 	buildResult *workload.BuildResult,
 	rollout *workloadRollout,
 ) error {
-	if err := secret.NewImagePullSecretSyncer(d.db, env, d.app.ID, buildCfg).Sync(ctx); err != nil {
+	syncer := secret.NewImagePullSecretSyncer(d.db, env, d.app.ID, image.config)
+	// 应用自定义镜像已携带本次的凭证，只有空间仓库需要核对再次查询的结果
+	if image.config.Image == nil {
+		syncer.ExpectWorkspaceImage(image.repo, image.pullKey)
+	}
+
+	if err := syncer.Sync(ctx); err != nil {
 		return errors.Wrapf(err, "sync image pull secret for app %s", d.app.ID)
 	}
 	clusterID, namespace := env.Cluster.ClusterID, env.Cluster.Namespace
@@ -731,10 +737,12 @@ func injectDeployIDAnno(meta *metav1.ObjectMeta, deployID string) {
 
 // DeployImage 同一次部署的晋级检查、主容器镜像和拉取凭证共用一份来源配置
 type DeployImage struct {
+	// RepoKey 仅用于镜像快照与晋级检查
+	RepoKey     string
 	config      *build.AppBuildConfig
 	repo        string
 	tag         string
-	RepoKey     string
+	pullKey     string
 	keepCurrent bool
 }
 
@@ -746,13 +754,19 @@ func (d *Deployer) ResolveImage(
 	if err != nil {
 		return DeployImage{}, errors.Wrapf(err, "get build config for app %s", d.app.ID)
 	}
-	info, err := build.ResolveImageRepoInfo(ctx, d.db, cfg, d.app.WorkspaceID, d.app.Name)
+
+	info, err := snapshot.NewService(d.db).ResolveRepoKeyFromConfig(ctx, cfg, d.app)
 	if err != nil {
-		return DeployImage{}, errors.Wrapf(err, "resolve image repository for app %s", d.app.ID)
+		return DeployImage{}, errors.Wrapf(err, "prepare image %s for app %s", tag, d.app.ID)
 	}
+
 	image := DeployImage{
-		config: cfg, repo: info.RepoName, tag: tag, keepCurrent: keepCurrent,
-		RepoKey: snapshot.GenerateRepoKey(info.RepoName, info.Username, info.Password),
+		RepoKey:     info.RepoKey,
+		config:      cfg,
+		repo:        info.RepoName,
+		tag:         tag,
+		pullKey:     secret.GeneratePullKey(info.RepoName, info.Username, info.Password),
+		keepCurrent: keepCurrent,
 	}
 
 	// 构建期间允许编辑来源，但自动部署只能使用该构建记录对应的产物
@@ -780,9 +794,10 @@ func (i DeployImage) matchesWorkload(live *k8sworkload.View) bool {
 }
 
 func (i DeployImage) canUpdateInstances(record *Record) bool {
-	if record.ImageRepoKey != "" {
-		return record.ImageRepoKey == i.RepoKey
+	if record.ImagePullKey != "" {
+		return record.ImagePullKey == i.pullKey
 	}
+
 	// 旧记录没有凭证指纹，应用级私有仓库需先完整部署一次；其他来源仍由 Patch 校验实际仓库
 	return i.config.Image == nil || i.config.Image.Username == ""
 }
@@ -1088,7 +1103,7 @@ func (d *Deployer) createDeployRecord(
 		ClusterID:       env.Cluster.ClusterID,
 		Namespace:       env.Cluster.Namespace,
 		ImageTag:        image.tag,
-		ImageRepoKey:    image.RepoKey,
+		ImagePullKey:    image.pullKey,
 		UpdateStrategy:  updateStrategy,
 		Replicas:        replicas,
 		DeletionCost:    defaults.PodDeletionCost,
@@ -1147,7 +1162,7 @@ func (d *Deployer) createInstancesUpdateRecord(
 		ClusterID:       base.ClusterID,
 		Namespace:       base.Namespace,
 		ImageTag:        imageTag,
-		ImageRepoKey:    base.ImageRepoKey,
+		ImagePullKey:    base.ImagePullKey,
 		UpdateStrategy:  updateStrategy,
 		Replicas:        replicas,
 		DeletionCost:    base.DeletionCost,

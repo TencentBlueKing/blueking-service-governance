@@ -321,7 +321,7 @@ var _ = Describe("Deploy tracks app in env", func() {
 	deploy := func() error {
 		_, err := deployer.Deploy(
 			ctx,
-			DeployImage{tag: "v1"},
+			DeployImage{tag: "v1", config: &build.AppBuildConfig{}},
 			&appmodel.AppModel{},
 			env,
 			"",
