@@ -19,13 +19,13 @@
 /**
  * 场景级测试：构建管理（路径清单见 docs/vitest/guides/TEST_SCENARIOS_ROUTES.md S18）
  *
- * 覆盖构建入口、执行配置和制品页跳转后的镜像仓库配置
+ * V = 5：保留凭证、清除凭证、制品页跳转后修正并保存镜像、禁用构建、打开执行配置。
  *
  * 说明：构建历史为列表（vxe），本场景聚焦「构建入口」的判定与弹层；
  * CodeRevisionField 为重型子件，使用与宿主 wiring 对齐的契约 stub；FlexRow 仅保留 left 插槽。
  */
 import userEvent from '@testing-library/user-event';
-import { fireEvent, render, screen, waitFor } from '@testing-library/vue';
+import { render, screen, waitFor } from '@testing-library/vue';
 import { createPinia } from 'pinia';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
@@ -126,7 +126,7 @@ async function renderPage() {
 }
 
 describe('构建管理：构建入口按镜像来源分发', () => {
-  it.each(['保留', '清除'])('基本信息回显镜像仓库，%s凭证后刷新详情', async action => {
+  it.each(['保留', '清除'])('当用户在基本信息中%s镜像凭证时，应按选择保存并刷新详情', async action => {
     const { default: trpcInfo } = await import('~/pages/application/detail/base-info/trpc/trpc-info.vue');
     const image = { name: 'registry.example.com/team/app', username: 'reader' };
     harness.fetchAppDetail.mockResolvedValue({ buildConfig: { sourceType: 'imageRegistry', imageBuildConfig: image } });
@@ -150,7 +150,7 @@ describe('构建管理：构建入口按镜像来源分发', () => {
     expect(screen.getByText('镜像仓库')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: '构建配置' }));
     const username = await screen.findByDisplayValue(image.username);
-    if (action === '清除') await fireEvent.update(username, '');
+    if (action === '清除') await userEvent.clear(username);
 
     await userEvent.click(await screen.findByRole('button', { name: '保存' }));
     await waitFor(() => expect(harness.fetchAppDetail).toHaveBeenCalledTimes(2));
@@ -161,18 +161,19 @@ describe('构建管理：构建入口按镜像来源分发', () => {
     ]);
   });
 
-  it('制品页「去配置」预选镜像仓库，提交时不携带原流水线配置', async () => {
+  it('当用户从制品页进入镜像配置并修正路径时，应只提交镜像仓库配置', async () => {
     harness.sourceType = 'pipeline';
     harness.pendingBuilderSource = 'imageRegistry';
     await renderPage();
     const input = await screen.findByPlaceholderText(/请输入镜像仓库/);
-    await fireEvent.update(input, 'registry.example.com:5000/team/App');
+    await userEvent.type(input, 'registry.example.com:5000/team/App');
     await userEvent.click(await screen.findByRole('button', { name: '保存' }));
     expect(await screen.findByText(/镜像路径只能包含小写字母/)).toBeInTheDocument();
     expect(harness.updateBuildConfig).not.toHaveBeenCalled();
 
     const name = 'registry.example.com:5000/team/app';
-    await fireEvent.update(input, name);
+    await userEvent.clear(input);
+    await userEvent.type(input, name);
     expect(harness.consumePendingBuilderSource).toHaveBeenCalledOnce();
     await userEvent.click(await screen.findByRole('button', { name: '保存' }));
     await waitFor(() =>
@@ -184,13 +185,13 @@ describe('构建管理：构建入口按镜像来源分发', () => {
     expect(harness.fetchAppDetail).toHaveBeenCalledOnce();
   });
 
-  it('当应用镜像来源为镜像仓库时，执行构建应被禁用', async () => {
+  it('当用户查看镜像仓库来源的应用时，应禁用执行构建', async () => {
     await renderPage();
     await waitFor(() => expect(screen.getByRole('button', { name: '执行构建' })).toBeInTheDocument());
     expect(screen.getByRole('button', { name: '执行构建' })).toBeDisabled();
   });
 
-  it('代码仓库来源可执行构建，点击后弹出执行配置', async () => {
+  it('当用户对代码仓库来源的应用点击执行构建时，应弹出执行配置', async () => {
     harness.sourceType = 'codeRepository';
     await renderPage();
     const button = await screen.findByRole('button', { name: '执行构建' });

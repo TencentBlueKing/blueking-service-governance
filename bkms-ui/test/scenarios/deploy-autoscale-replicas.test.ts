@@ -17,6 +17,7 @@
  */
 /**
  * 场景级测试：自动扩缩容下部署不提交副本数。
+ * 镜像来源 V = 3：快速部署、实例页直接部署、仅配置更新沿用当前镜像。
  * 覆盖快速部署和实例页部署的开启 / 关闭 / 无配置 / 请求失败、镜像和源码请求、
  * 零副本、加载完成前不提交、切换环境、分批策略、生效副本数随后变化，以及仅配置和原地重启回归。
  * GPA 轮询、发布策略逻辑及 bkui Form/Input 真实运行；API 与镜像/代码选择器、构建日志打桩。
@@ -232,7 +233,7 @@ beforeEach(() => {
 });
 
 describe.each<Entry>(['快速部署', '实例页部署'])('%s：自动扩缩容副本数', entry => {
-  it('开启时显示只读区间和自动扩缩容标签，镜像仓库来源只能直接部署且不提交 replicas', async () => {
+  it('当用户部署开启自动扩缩容的镜像仓库应用时，应只允许直接部署且不提交副本数', async () => {
     mocks.sourceType = 'imageRegistry';
     mocks.gpa.mockResolvedValue(GPA_ENABLED);
     await mountForm(entry);
@@ -390,7 +391,7 @@ describe.each<Entry>(['快速部署', '实例页部署'])('%s：自动扩缩容�
 });
 
 describe('实例页部署：自动扩缩容其他更新方式', () => {
-  it('仅配置更新保留当前镜像并省略 replicas', async () => {
+  it('当用户仅更新配置时，应保留当前镜像并省略副本数', async () => {
     mocks.gpa.mockResolvedValue(GPA_ENABLED);
     await mountForm('实例页部署');
     await screen.findByText('2 ～ 8');

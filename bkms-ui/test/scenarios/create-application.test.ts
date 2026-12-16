@@ -16,6 +16,11 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
+/**
+ * 创建应用向导（路径清单见 docs/vitest/guides/TEST_SCENARIOS_ROUTES.md S1）
+ * 构建来源 V = 3：代码仓库预检、流水线隔离草稿、镜像仓库忽略迟到的代码源列表。
+ * 模板和向导使用真实组件，参数页与框架文件编辑器按组件契约打桩，创建请求由 mock 捕获。
+ */
 import { defineComponent, h, ref } from 'vue';
 
 import userEvent from '@testing-library/user-event';
@@ -294,7 +299,7 @@ describe('创建应用模板', () => {
 });
 
 describe('统一平台托管创建向导', () => {
-  it('tRPC 选定镜像仓库后代码源返回空列表，仍按镜像来源提交框架配置', async () => {
+  it('当用户为 tRPC 选择镜像仓库后代码源返回空列表时，应按镜像来源提交框架配置', async () => {
     const imageBuildConfig = { name: 'registry.example.com/app', username: 'user', password: 'image-password' };
     mocks.paramValue.mockImplementationOnce(form => ({
       ...form,

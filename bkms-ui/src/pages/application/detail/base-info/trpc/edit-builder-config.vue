@@ -280,7 +280,6 @@
             <PipelineSelector
               v-model="builderData.pipelineBuildConfig!.pipelineID"
               :workspace="spaceStore.currentSpace"
-              @update:model-value="getParamsData"
             />
             <div class="text-[12px] bkms-text-secondary">
               {{ $t('需要保证流水线会将构建的镜像推送到当前空间的镜像仓库下') }}
@@ -296,13 +295,10 @@
           </Form.FormItem>
 
           <Form.FormItem
-            v-if="isPipelineIdValid && params.length"
+            v-if="activePipelineID && validParams.length"
             :label="$t('流水线参数配置')"
           >
-            <div
-              v-bkloading="{ loading: paramsLoading }"
-              class="bkms-bg-page rounded-bkms-card px-[24px] pt-[16px]"
-            >
+            <div class="bkms-bg-page rounded-bkms-card px-[24px] pt-[16px]">
               <PipelineParamsForm
                 ref="pipelineParamsRef"
                 :params="validParams"
@@ -311,7 +307,8 @@
           </Form.FormItem>
           <BkmsException
             v-else
-            :description="builderData.pipelineBuildConfig?.pipelineID ? $t('流水线无参数配置') : $t('请先选择流水线')"
+            v-bkloading="{ loading: paramsStatus === 'loading' }"
+            :description="pipelineHint"
             scene="part"
             type="empty"
           >
@@ -337,11 +334,7 @@
       <div class="flex items-center">
         <Button
           class="min-w-[88px]"
-          :disabled="
-            currentBuilderType === 'codeRepository' &&
-            builderData.repoBuildConfig?.imageBuildMode === 'platform' &&
-            !platformBuildSupported
-          "
+          :disabled="saveDisabled"
           :loading="busy"
           theme="primary"
           @click="handleSave"
@@ -440,8 +433,6 @@
     imageRegistry: null,
     pipeline: null,
   });
-  /** 缓存流水线参数列表 */
-  const pipelineParamsCache_list = ref<BkCIPipelineVariableOutput[]>([]);
 
   const DEFAULT_REPO_CONFIG: BuildConfigOutputObj['repoBuildConfig'] = {
     type: '',
@@ -578,7 +569,6 @@
       repoBuildConfigCache.value = cloneDeep(builderData.value.repoBuildConfig);
     } else if (type === 'pipeline') {
       pipelineBuildConfigCache.value = cloneDeep(builderData.value.pipelineBuildConfig);
-      pipelineParamsCache_list.value = cloneDeep(params.value);
     } else {
       // 切换来源时只保留镜像名称和账号，密码不进入缓存
       const { name, username } = builderData.value.imageBuildConfig!;
@@ -599,7 +589,6 @@
       builderData.value.pipelineBuildConfig = pipelineBuildConfigCache.value
         ? cloneDeep(pipelineBuildConfigCache.value)
         : cloneDeep(DEFAULT_PIPELINE_CONFIG);
-      params.value = cloneDeep(pipelineParamsCache_list.value);
     } else if (type === 'codeRepository') {
       builderData.value.repoBuildConfig = repoBuildConfigCache.value
         ? cloneDeep(repoBuildConfigCache.value)
@@ -631,66 +620,36 @@
     if (!builderData.value?.repoBuildConfig) return;
     builderData.value.repoBuildConfig.defaultBranch = '';
   };
-  /** 流水线动态表单字段 */
+  // 只监听打开的侧栏中实际选中的流水线，切换来源和关闭侧栏都使请求失效
+  const activePipelineID = computed(() =>
+    isShow.value && currentBuilderType.value === 'pipeline'
+      ? builderData.value.pipelineBuildConfig?.pipelineID
+      : undefined,
+  );
   const params = ref<BkCIPipelineVariableOutput[]>([]);
   const validParams = computed(() =>
     params.value.filter((item): item is BkCIPipelineVariableOutput & { id: string } => !!item.id),
   );
-  /** 请求动态表单字段时loading */
-  const paramsLoading = ref(false);
-  /** 请求的流水线ID是否能够有效查找到字段 */
-  const isPipelineIdValid = ref(true);
+  const paramsStatus = ref<'error' | 'idle' | 'loading'>('idle');
+  let loadedPipelineID: string | undefined;
+  const pipelineHint = computed(() => {
+    if (!activePipelineID.value) return t('请先选择流水线');
+    return paramsStatus.value === 'error' ? t('加载失败') : t('流水线无参数配置');
+  });
 
-  /** 使用上一次的参数，作为动态表单的props传入 */
-  const lastParamsValue = ref<Record<string, number | string | undefined>>({});
-  /** 记录初始化时pipelineId和它的上一次使用的参数 */
-  const pipelineParamsCache: Map<string, Record<string, number | string>> = new Map();
+  // 请求失败和还在加载都不代表流水线没有参数，不能提交空配置
+  const saveDisabled = computed(() => {
+    if (currentBuilderType.value === 'pipeline') return paramsStatus.value !== 'idle';
+    return (
+      currentBuilderType.value === 'codeRepository' &&
+      builderData.value.repoBuildConfig?.imageBuildMode === 'platform' &&
+      !platformBuildSupported.value
+    );
+  });
 
-  /** 切换 使用上一次的参数/默认参数 */
-  const handleFeedbackParamsValue = () => {
-    /** 获取pipelineId缓存的数据（上一次的参数） */
-    const pipelineID = builderData.value.pipelineBuildConfig?.pipelineID;
-    if (!pipelineID) return;
-
-    const cacheValue = pipelineParamsCache.get(pipelineID);
-    if (cacheValue) {
-      // 触发使用上一次的参数
-      for (const item of params.value) {
-        lastParamsValue.value[item.id!] = cacheValue[item.id!];
-      }
-    } else {
-      for (const item of params.value) {
-        lastParamsValue.value[item.id!] = item.defaultValue;
-      }
-    }
-    // 更新动态表单内的input value
-    pipelineParamsRef.value?.setData(lastParamsValue.value);
-  };
-
-  /** 获取动态表单，维护loading状态及pipeline有效状态 */
-  const getParamsData = async (pipelineId: string) => {
-    try {
-      paramsLoading.value = true;
-      const res = await BkintegrationsBkciService.getBkCIPipelineVariables({
-        workspaceID: spaceStore.currentSpace,
-        pipelineID: pipelineId,
-      });
-      // 请求返回前可能已切换构建来源或流水线，不再回填旧参数
-      if (!isShow.value || builderData.value.pipelineBuildConfig?.pipelineID !== pipelineId) return;
-      params.value = res || [];
-      isPipelineIdValid.value = true;
-      // 回显pipelineId对应的cacheValue
-      nextTick(() => handleFeedbackParamsValue());
-    } catch (err) {
-      console.error(err);
-      isPipelineIdValid.value = false;
-    } finally {
-      paramsLoading.value = false;
-    }
-  };
-
+  const pipelineParamsCache = new Map<string, Record<string, string>>();
   const formRef = ref();
-  const pipelineParamsRef = ref();
+  const pipelineParamsRef = ref<InstanceType<typeof PipelineParamsForm> | null>(null);
   function handleArtifactDirBlur() {
     const platformCfg = builderData.value?.repoBuildConfig?.platformBuildConfig;
     if (platformCfg?.artifactDir) {
@@ -704,13 +663,7 @@
 
   /** 保存编辑 */
   const handleSave = async () => {
-    if (busy.value) return;
-    if (
-      currentBuilderType.value === 'codeRepository' &&
-      builderData.value.repoBuildConfig?.imageBuildMode === 'platform' &&
-      !platformBuildSupported.value
-    )
-      return;
+    if (busy.value || saveDisabled.value) return;
     savePhase.value = 'validating';
     try {
       handleArtifactDirBlur();
@@ -748,7 +701,7 @@
         builderData.value.repoBuildConfig = repo;
       }
       builderData.value.sourceType = currentBuilderType.value;
-      builderData.value.tagConfig = currentBuilderType.value === 'imageRegistry' ? null : tagConfig.value;
+      builderData.value.tagConfig = tagConfig.value;
       const params = formatUpdateBuildConfig(appDetailStore.appID, builderData.value, originalUsername.value);
       savePhase.value = 'saving';
       // 失败由 API 层提示，保留草稿和离开确认；仅在成功后通知页面刷新
@@ -783,7 +736,7 @@
     pipelineBuildConfigCache.value = null;
     pipelineParamsCache.clear();
     params.value = [];
-    pipelineParamsCache_list.value = [];
+    loadedPipelineID = undefined;
     imageBuildConfigCache.value = undefined;
     tagConfigCache.value = { codeRepository: null, imageRegistry: null, pipeline: null };
 
@@ -896,11 +849,38 @@
 
   // 只加载当前来源需要的辅助信息，镜像仓库不依赖空间仓库或流水线
   watch([isShow, currentBuilderType], ([open, source]) => {
-    if (!open) return;
-    if (source === 'codeRepository' && !workspaceRepoInfo.value) fetchWorkspaceRepoInfo();
-    if (source === 'pipeline' && builderData.value.pipelineBuildConfig?.pipelineID) {
-      if (params.value.length) nextTick(handleFeedbackParamsValue);
-      else getParamsData(builderData.value.pipelineBuildConfig.pipelineID);
+    if (open && source === 'codeRepository' && !workspaceRepoInfo.value) fetchWorkspaceRepoInfo();
+  });
+
+  watch(activePipelineID, async (pipelineID, _, onCleanup) => {
+    if (!pipelineID) return;
+
+    // 即使切回同一条流水线，旧请求也不能改写新表单或结束新请求的 loading
+    let stale = false;
+    onCleanup(() => {
+      stale = true;
+      paramsStatus.value = 'idle';
+    });
+
+    // 切换来源后再切回时复用已加载的字段，换流水线则重新查询
+    if (loadedPipelineID !== pipelineID) {
+      loadedPipelineID = undefined;
+      params.value = [];
+      paramsStatus.value = 'loading';
+      const result = await BkintegrationsBkciService.getBkCIPipelineVariables({
+        workspaceID: spaceStore.currentSpace,
+        pipelineID,
+      }).catch(() => null);
+      if (stale) return;
+
+      paramsStatus.value = result ? 'idle' : 'error';
+      if (!result) return;
+      loadedPipelineID = pipelineID;
+      params.value = result;
     }
+
+    // 只回填已保存的参数，未配置的字段由 PipelineParamsForm 使用默认值
+    await nextTick();
+    if (!stale) pipelineParamsRef.value?.setData(pipelineParamsCache.get(pipelineID) ?? {});
   });
 </script>

@@ -62,6 +62,7 @@
 
   import { Form, Input } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
+  import { BKMS_REGEX } from '~/common/const';
 
   import type { ImageBuildConfigInput } from '~/@types/v1/app';
 
@@ -88,7 +89,9 @@
   // 主机包含端口；没有显式主机的短名按默认仓库处理
   function getRegistryHost(repo = '') {
     const [host] = repo.split('/');
-    return repo.includes('/') && (host === 'localhost' || /[.:]/.test(host)) ? host : 'docker.io';
+    return repo.includes('/') && (host === 'localhost' || host.includes('.') || host.includes(':'))
+      ? host
+      : 'docker.io';
   }
   const name = bindField('name');
   const username = bindField('username');
@@ -110,7 +113,7 @@
         if (path.length > 1 && getRegistryHost(name.value) === path[0]) {
           path.shift();
         }
-        return path.every(part => /^[a-z0-9._-]+$/.test(part));
+        return path.every(part => BKMS_REGEX.imagePathSegmentRegex.test(part));
       },
     },
   ];

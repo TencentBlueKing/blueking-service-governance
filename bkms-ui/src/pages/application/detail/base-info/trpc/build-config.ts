@@ -27,9 +27,10 @@ export interface BuilderData {
   imageBuildConfig?: ImageBuildConfigInput;
   pipelineBuildConfig?: BuildConfigOutputObj['pipelineBuildConfig'] | null;
   repoBuildConfig?: (GitRepositoryConfig & NonNullable<BuildConfigOutputObj['repoBuildConfig']>) | null;
-  sourceType?: string;
+  sourceType: BuilderType;
   tagConfig?: null | TagConfigOutputObj;
 }
+
 export type BuilderType = UpdateBuildConfigRequest['sourceType'];
 
 /** 只从已保存的来源初始化草稿，镜像密码不回显 */
@@ -52,32 +53,29 @@ export function formatUpdateBuildConfig(
   data: BuilderData,
   originalUsername?: string,
 ): UpdateBuildConfigRequest {
-  const sourceType = data.sourceType;
-  // 更新接口以 null 清空未开启的版本策略和互斥的构建配置，生成类型只声明了可选字段
-  const params = {
-    appID,
-    sourceType,
-    tagConfig: normalizeTagConfig(sourceType === 'imageRegistry' ? null : data.tagConfig),
-  };
-  if (sourceType === 'imageRegistry') {
-    const { name, username = '', password } = data.imageBuildConfig!;
-    const image: ImageBuildConfigInput = { name, username };
-    // 保留账号时省略空密码以沿用原凭证；主动清除账号时同时清除密码
-    if (password || (originalUsername && !username)) image.password = password || '';
+  const { sourceType } = data;
+  const source =
+    sourceType === 'imageRegistry'
+      ? { image: formatImageConfig(data.imageBuildConfig!, originalUsername), tagConfig: null }
+      : {
+          codeRepo: sourceType === 'codeRepository' ? data.repoBuildConfig : null,
+          pipeline: sourceType === 'pipeline' ? data.pipelineBuildConfig : null,
+          tagConfig: normalizeTagConfig(data.tagConfig),
+        };
 
-    const request = { ...params, image };
-    return request as UpdateBuildConfigRequest;
-  }
-
-  const request = {
-    ...params,
-    codeRepo: sourceType === 'codeRepository' ? data.repoBuildConfig : null,
-    pipeline: sourceType === 'pipeline' ? data.pipelineBuildConfig : null,
-  };
+  // 表单校验后仅在请求边界转换类型，接口用 null 清空配置，生成类型只声明了可选字段
+  const request = { appID, sourceType, ...source };
   return request as UpdateBuildConfigRequest;
 }
 
 export function getBuilderType(config?: BuildConfigOutputObj): BuilderType {
   const source = config?.sourceType;
   return source === 'pipeline' || source === 'imageRegistry' ? source : 'codeRepository';
+}
+
+/** 保留账号时省略空密码以沿用原凭证，主动清除账号时同时清除密码 */
+function formatImageConfig({ name, username = '', password }: ImageBuildConfigInput, originalUsername?: string) {
+  const image: ImageBuildConfigInput = { name, username };
+  if (password || (originalUsername && !username)) image.password = password || '';
+  return image;
 }

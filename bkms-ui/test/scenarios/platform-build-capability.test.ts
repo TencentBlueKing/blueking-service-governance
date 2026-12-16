@@ -16,14 +16,21 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
+/**
+ * 构建配置：来源切换与平台构建能力（关联 TEST_SCENARIOS_ROUTES.md S18）
+ * V = 7：来源切换、流水线响应乱序、参数加载失败、能力禁用、能力晚到、切换 Dockerfile、单阶段构建。
+ * 使用 VTU 验证侧栏与子组件契约，表单校验、来源选择器及服务端请求打桩。
+ */
 import { reactive } from 'vue';
 
 import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CardRadio from '~/components/card-radio.vue';
+import PipelineSelector from '~/components/pipeline-selector.vue';
 import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
 import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
+import PipelineParamsForm from '~/pages/application/components/pipeline-params-form.vue';
 import EditBuilderConfig from '~/pages/application/detail/base-info/trpc/edit-builder-config.vue';
 import { useSourceProvidersStore } from '~/stores/source-providers';
 
@@ -34,6 +41,7 @@ import type { PublicView, TagConfigOutputObj } from '~/@types/v1/app';
 const mocks = vi.hoisted(() => ({
   clearValidate: vi.fn(),
   validate: vi.fn(),
+  getPipelineVariables: vi.fn(),
   getWorkspace: vi.fn(),
   listSourceProviders: vi.fn(),
   updateBuildConfig: vi.fn(),
@@ -44,7 +52,7 @@ vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockF
 vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => state }));
 vi.mock('~/stores/space', () => ({ useSpaceStore: () => ({ currentSpace: 'workspace' }) }));
 vi.mock('~/api/modules/v1', () => ({
-  BkintegrationsBkciService: { getBkCIPipelineVariables: vi.fn() },
+  BkintegrationsBkciService: { getBkCIPipelineVariables: mocks.getPipelineVariables },
   BuildsService: { updateBuildConfig: mocks.updateBuildConfig },
 }));
 vi.mock('~/api/modules/v1/workspace', () => ({ WorkspaceService: { getWorkspace: mocks.getWorkspace } }));
@@ -64,6 +72,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   state = reactive({ appID: 'app-a', runtime: null as null | PublicView });
   mocks.validate.mockResolvedValue(true);
+  mocks.getPipelineVariables.mockResolvedValue([]);
   mocks.updateBuildConfig.mockResolvedValue({});
   mocks.getWorkspace.mockResolvedValue({});
   mocks.listSourceProviders.mockResolvedValue([{ name: 'TGit', spec: 'bkci_git' }]);
@@ -91,18 +100,28 @@ async function openEditor(tagConfig?: TagConfigOutputObj) {
           template: '<div />',
           setup: () => ({ ensureReady: async () => true, invalidate: vi.fn() }),
         },
+        PipelineParamsForm: {
+          props: ['params'],
+          template: '<div />',
+          setup: () => ({ setData: vi.fn() }),
+        },
       },
       directives: { bkloading: {}, 'bk-tooltips': {} },
     },
   });
   await wrapper.setProps({ isShow: true });
   await flushPromises();
-  return { wrapper, builderData };
+  const getButton = (label: string) => wrapper.findAll('button').find(button => button.text() === label)!;
+  const click = async (label: string) => {
+    await getButton(label).trigger('click');
+    await flushPromises();
+  };
+  return { wrapper, builderData, click, getButton };
 }
 
 function platformConfig() {
   return {
-    sourceType: 'codeRepository',
+    sourceType: 'codeRepository' as const,
     repoBuildConfig: {
       repoURL: 'repository',
       defaultBranch: 'main',
@@ -118,16 +137,43 @@ function platformConfig() {
   };
 }
 
-describe('构建配置的镜像仓库来源', () => {
-  it('切换来源时只提交当前配置，代码源不可用时恢复镜像地址和账号但不恢复密码', async () => {
+describe('构建配置：切换来源', () => {
+  it('当用户切换流水线后旧请求失败时，应保留当前流水线的参数', async () => {
+    const previous = Promise.withResolvers<never>();
+    mocks.getPipelineVariables.mockReturnValueOnce(previous.promise).mockResolvedValueOnce([{ id: 'branch' }]);
+    const { wrapper, click, getButton } = await openEditor();
+    await click('流水线');
+    const selector = wrapper.getComponent(PipelineSelector);
+    selector.vm.$emit('update:modelValue', 'previous');
+    await flushPromises();
+    expect(getButton('保存').attributes('disabled')).toBeDefined();
+    selector.vm.$emit('update:modelValue', 'current');
+    await flushPromises();
+
+    previous.reject(new Error('previous request failed'));
+    await flushPromises();
+    expect(getButton('保存').attributes('disabled')).toBeUndefined();
+    expect(wrapper.getComponent(PipelineParamsForm).props('params')).toEqual([{ id: 'branch' }]);
+  });
+
+  it('当用户选择的流水线参数加载失败时，应阻止保存，改选无参数流水线后可保存', async () => {
+    mocks.getPipelineVariables.mockRejectedValueOnce(new Error('load failed'));
+    const { wrapper, click, getButton } = await openEditor();
+    await click('流水线');
+    const selector = wrapper.getComponent(PipelineSelector);
+    selector.vm.$emit('update:modelValue', 'failed');
+    await flushPromises();
+    expect(getButton('保存').attributes('disabled')).toBeDefined();
+    selector.vm.$emit('update:modelValue', 'empty');
+    await flushPromises();
+    await click('保存');
+    expect(mocks.updateBuildConfig.mock.lastCall?.[0].pipeline).toEqual({ pipelineID: 'empty', params: {} });
+  });
+
+  it('当用户切换构建来源时，应只提交当前配置，切回镜像仓库后不恢复密码', async () => {
     state.runtime = { mods: { platformBuild: { supported: true } } };
     const tagConfig = { type: 'semver' };
-    const { wrapper, builderData } = await openEditor(tagConfig);
-    const click = async (label: string) => {
-      const button = wrapper.findAll('button').find(item => item.text() === label)!;
-      await button.trigger('click');
-      await flushPromises();
-    };
+    const { wrapper, builderData, click } = await openEditor(tagConfig);
     // 保存失败时侧栏保持打开，允许切换来源重新提交
     const save = async () => {
       mocks.updateBuildConfig.mockRejectedValueOnce(new Error('save failed'));
@@ -141,7 +187,8 @@ describe('构建配置的镜像仓库来源', () => {
     expect(await save()).toEqual({ appID: 'app-a', sourceType: 'imageRegistry', image, tagConfig: null });
 
     await click('流水线');
-    wrapper.props('builderData').pipelineBuildConfig!.pipelineID = 'pipeline-a';
+    wrapper.getComponent(PipelineSelector).vm.$emit('update:modelValue', 'pipeline-a');
+    await flushPromises();
     const pipeline = { pipelineID: 'pipeline-a', params: {} };
     expect(await save()).toEqual({ appID: 'app-a', sourceType: 'pipeline', pipeline, codeRepo: null, tagConfig: null });
 
@@ -159,7 +206,7 @@ describe('构建配置的镜像仓库来源', () => {
   });
 });
 
-describe('构建配置的平台通用构建能力', () => {
+describe('构建配置：平台通用构建能力', () => {
   it('不支持时保留禁用选项，打开侧栏不改写已有平台构建配置', async () => {
     state.runtime = { mods: { platformBuild: { supported: false } } };
     const { wrapper, builderData } = await openEditor();
