@@ -249,11 +249,13 @@
                   <Radio.Group
                     v-else
                     v-model="formModel.polarisNamespace"
+                    class="w-full flex-wrap gap-x-[24px]"
                     :disabled="isEditMode"
                   >
                     <Radio
                       v-for="env in polarisEnvTypes"
                       :key="env"
+                      class="!ml-0 max-w-full !whitespace-normal [overflow-wrap:anywhere] [&_.bk-radio-input]:shrink-0"
                       :label="env"
                     />
                   </Radio.Group>
