@@ -1267,6 +1267,9 @@ msgstr "无权限在该环境使用端口转发"
 msgid "no permission to use the build node in bkci"
 msgstr "无权限在蓝盾中使用该构建机"
 
+msgid "no permission to download build logs"
+msgstr "无权限下载构建日志"
+
 #: pkg/extension/component/devmode/handler/restart.go
 msgid "no restart target specified"
 msgstr "未指定重启目标"

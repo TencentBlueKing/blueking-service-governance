@@ -20,11 +20,13 @@
 package bkci
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -1220,13 +1222,19 @@ func newBusinessError(opName string, code, status int, result map[string]any) *A
 	}
 }
 
-// forbiddenError 蓝盾 API 是否以 403（无权限）拒绝
+// forbiddenError 蓝盾 API 是否以 403（无权限）拒绝。
+// 兼容两种形态：HTTP 403，以及 HTTP 200 但业务 status=403（如下载日志接口）。
 func forbiddenError(err error) bool {
 	var apiErr *APIError
-	return errors.As(err, &apiErr) && apiErr.HTTPStatus == http.StatusForbidden
+	if !errors.As(err, &apiErr) {
+		return false
+	}
+	return apiErr.HTTPStatus == http.StatusForbidden || apiErr.Status == http.StatusForbidden
 }
 
-// handleStreamOperation 发起请求并返回原始响应流，适用于文件下载场景
+// handleStreamOperation 发起请求并返回原始响应流，适用于文件下载场景。
+// 按 Content-Type 分流：JSON 响应按业务信封解析（HTTP 200 也可能是 status=403）；
+// 非 JSON（如 octet-stream / text/plain）直接作为日志流转发。
 func (c *ApiClient) handleStreamOperation(
 	ctx context.Context,
 	apiOperation define.Operation,
@@ -1254,7 +1262,49 @@ func (c *ApiClient) handleStreamOperation(
 			"call bkci api %s failed, status code: %d, err: %s", opName, resp.StatusCode, errMsg,
 		)
 	}
+
+	if isJSONContentType(resp.Header.Get("Content-Type")) {
+		return readJSONStreamResponse(opName, resp)
+	}
 	return resp.Body, nil
+}
+
+// isJSONContentType 判断响应是否应按 JSON 业务信封处理
+func isJSONContentType(contentType string) bool {
+	if contentType == "" {
+		return false
+	}
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return strings.Contains(strings.ToLower(contentType), "json")
+	}
+	return strings.EqualFold(mediaType, "application/json") || strings.HasSuffix(mediaType, "+json")
+}
+
+// readJSONStreamResponse 读取 JSON 响应体：业务 code/status 非零时返回 APIError，否则退回原文流
+func readJSONStreamResponse(opName string, resp *http.Response) (io.ReadCloser, error) {
+	defer resp.Body.Close()
+
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, errors.Wrapf(err, "read bkci api %s json response", opName)
+	}
+
+	var result map[string]any
+	if err := json.Unmarshal(raw, &result); err != nil {
+		return nil, errors.Wrapf(err, "decode bkci api %s json response", opName)
+	}
+
+	code, status := cast.ToInt(result["code"]), cast.ToInt(result["status"])
+	if code != 0 || status != 0 {
+		requestID := cmp.Or(resp.Header.Get(bkapiRequestIDHeader), mapx.GetStr(result, "requestId"))
+		apiErr := newBusinessError(opName, code, status, result)
+		apiErr.RequestID = requestID
+		return nil, apiErr
+	}
+
+	// 极少见：声明为 JSON 且业务成功。仍把原文交回，避免静默丢数据。
+	return io.NopCloser(bytes.NewReader(raw)), nil
 }
 
 // handleOperationWithoutResult 发起请求，忽略返回数据但仍处理错误

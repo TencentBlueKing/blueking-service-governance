@@ -87,7 +87,9 @@ func (h *Handler) DownloadHelmChartBuildLogs(c *gin.Context) {
 	}
 	if err := buildlog.WriteDownloadBuildLogs(c, deps.Service, deps.BKCIClient, deps.Query); err != nil {
 		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "aggregate build logs"),
-			buildLogUnavailableRule(deps.Query))
+			buildLogUnavailableRule(deps.Query),
+			buildlog.NoPermissionRule(),
+		)
 		return
 	}
 }

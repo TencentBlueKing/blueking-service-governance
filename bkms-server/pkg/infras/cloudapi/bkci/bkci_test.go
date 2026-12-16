@@ -20,6 +20,7 @@ package bkci
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 
@@ -502,5 +503,60 @@ var _ = Describe("ApiClient", func() {
 
 		_, err := client.GetThirdPartyAgentNodeStatus(context.Background(), "demo", "missing")
 		Expect(err).To(MatchError(ObjectNotFound))
+	})
+
+	Describe("DownloadBuildLogs", func() {
+		It("returns APIError when Content-Type is JSON and body is a business forbidden envelope", func() {
+			// 蓝盾 download_logs 偶发 HTTP 200 + application/json + {"status":403}，
+			// 按 Content-Type 走 JSON 解析，不能当成日志附件原样转发。
+			client := newClientWithServer(func(w http.ResponseWriter, r *http.Request) {
+				Expect(r.URL.Path).To(HaveSuffix("/logs/download_logs"))
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.Header().Set("X-Bkapi-Request-Id", "req-dl-403")
+				_, _ = w.Write([]byte(`{"status":403,"data":"","result":true,"message":"禁止访问。"}`))
+			})
+
+			reader, err := client.DownloadBuildLogs(context.Background(), "demo", "p-1", "b-1")
+			Expect(reader).To(BeNil())
+
+			var apiErr *APIError
+			Expect(errors.As(err, &apiErr)).To(BeTrue())
+			Expect(apiErr.Status).To(Equal(http.StatusForbidden))
+			Expect(apiErr.Message).To(Equal("禁止访问。"))
+			Expect(apiErr.RequestID).To(Equal("req-dl-403"))
+			Expect(forbiddenError(err)).To(BeTrue())
+		})
+
+		It("streams plain log content when Content-Type is not JSON", func() {
+			client := newClientWithServer(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/octet-stream")
+				_, _ = w.Write([]byte("[INFO] build finished\n"))
+			})
+
+			reader, err := client.DownloadBuildLogs(context.Background(), "demo", "p-1", "b-1")
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() { _ = reader.Close() })
+
+			content, readErr := io.ReadAll(reader)
+			Expect(readErr).NotTo(HaveOccurred())
+			Expect(string(content)).To(Equal("[INFO] build finished\n"))
+		})
+
+		It("does not parse non-JSON Content-Type even if body looks like an error envelope", func() {
+			// Content-Type 才是分流依据：日志流即使正文像 JSON，也不走业务错误解析。
+			body := `{"status":403,"message":"禁止访问。"}`
+			client := newClientWithServer(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/plain")
+				_, _ = w.Write([]byte(body))
+			})
+
+			reader, err := client.DownloadBuildLogs(context.Background(), "demo", "p-1", "b-1")
+			Expect(err).NotTo(HaveOccurred())
+			DeferCleanup(func() { _ = reader.Close() })
+
+			content, readErr := io.ReadAll(reader)
+			Expect(readErr).NotTo(HaveOccurred())
+			Expect(string(content)).To(Equal(body))
+		})
 	})
 })
