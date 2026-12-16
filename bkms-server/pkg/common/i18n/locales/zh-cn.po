@@ -662,10 +662,6 @@ msgid "bkci project of the workspace is not initialized"
 msgstr "工作空间的蓝盾项目尚未初始化"
 
 
-#: pkg/core/app/handler/app_taf.go
-msgid "bkmsApp apps must use startup configuration"
-msgstr "bkmsApp 应用必须使用启动配置"
-
 #: pkg/extension/bscpcfg/handler/env_binding.go
 msgid "bscp config binding already exists for app %s in environment %s"
 msgstr "应用 %s 在环境 %s 中已存在 BSCP 配置绑定"
@@ -2098,3 +2094,7 @@ msgstr "应用或工作空间的镜像仓库配置（含凭证）已变更，请
 #: pkg/bkintegrations/bkci/apierrs/apierrs.go
 msgid "contact the BKCI project administrator to initialize the base image credential and retry"
 msgstr "请联系蓝盾项目管理员初始化基础镜像凭证后重试"
+
+#: pkg/core/app/handler/app_trpc.go
+msgid "changing app language is not supported"
+msgstr "不支持修改应用开发语言"

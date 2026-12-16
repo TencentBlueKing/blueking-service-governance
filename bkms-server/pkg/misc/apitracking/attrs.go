@@ -48,12 +48,8 @@ func Attrs(c *gin.Context, names *HandlerNames) []slog.Attr {
 		return nil
 	}
 	req := c.Request
-	cli, isCLI := IdentifyCLI(req)
+	client, cli := ResolveClient(req)
 	user := requestUser(req.Context())
-	client := ClientCLI
-	if !isCLI {
-		client = clientType(req.UserAgent())
-	}
 	return []slog.Attr{
 		slog.String("event", EventName),
 		slog.Int("schema", schemaVersion),

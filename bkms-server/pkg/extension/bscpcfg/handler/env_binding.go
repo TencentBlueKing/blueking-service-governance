@@ -19,6 +19,7 @@
 package handler
 
 import (
+	"context"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -27,6 +28,9 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
+	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	cfgmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/bscpcfg/model"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/bscpcfg/serializer"
@@ -35,6 +39,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload"
 )
 
 // CreateEnvBinding 创建环境绑定（前置条件：已调用 InitMetadata）。
@@ -109,7 +114,8 @@ func (h *Handler) CreateEnvBinding(c *gin.Context) {
 		return
 	}
 
-	ginutils.OK(c, &slz.EnvBindingResponse{Data: new(slz.EnvBindingOutput).FromModel(config)})
+	workloadKind := resolveEnvWorkloadKind(app, env)
+	ginutils.OK(c, &slz.EnvBindingResponse{Data: toEnvBindingOutput(config, workloadKind)})
 }
 
 // DeleteEnvBinding 删除环境绑定。
@@ -187,7 +193,7 @@ func (h *Handler) GetEnvBinding(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, _, err := h.validateAppEnv(ctx, uri.AppID, uri.EnvName, perm.TypeView)
+	app, env, err := h.validateAppEnv(ctx, uri.AppID, uri.EnvName, perm.TypeView)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -223,7 +229,8 @@ func (h *Handler) GetEnvBinding(c *gin.Context) {
 		}
 		return
 	}
-	ginutils.OK(c, &slz.EnvBindingResponse{Data: new(slz.EnvBindingOutput).FromModel(config)})
+	workloadKind := resolveEnvWorkloadKind(app, env)
+	ginutils.OK(c, &slz.EnvBindingResponse{Data: toEnvBindingOutput(config, workloadKind)})
 }
 
 // ListEnvBindings 获取所有环境的绑定列表。
@@ -268,12 +275,73 @@ func (h *Handler) ListEnvBindings(c *gin.Context) {
 		return
 	}
 
+	workloadKinds, err := h.resolveEnvWorkloadKinds(ctx, app, configs)
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrap(err, "resolve env workload kinds"))
+		return
+	}
+
 	ginutils.OK(
 		c,
 		&slz.EnvBindingListResponse{
 			Data: lo.Map(configs, func(config *cfgmodel.Snapshot, _ int) *slz.EnvBindingOutput {
-				return new(slz.EnvBindingOutput).FromModel(config)
+				return toEnvBindingOutput(config, workloadKinds[snapshotEnvName(config)])
 			}),
 		},
 	)
+}
+
+// usesDynamicWorkloadKind 判断应用是否按环境动态决定 BSCP 目标工作负载类型。
+// AppModel 应用不持久化应用级 WorkloadKind，因为实际渲染出的主工作负载类型随环境集群形态变化
+// （联邦集群为 Deployment，普通集群为 GameDeployment）；Helm 应用由用户在 Metadata 中显式配置，
+// 不需要动态计算。
+func usesDynamicWorkloadKind(app *bkmsapp.Application) bool {
+	return mods.Of(app).BSCPWorkloadMeta.Supported
+}
+
+// resolveEnvWorkloadKind 计算单个环境对应的 BSCP 目标工作负载类型。
+// 返回空字符串表示无需覆盖，直接沿用 Metadata 中已保存的 WorkloadKind。
+func resolveEnvWorkloadKind(app *bkmsapp.Application, env *envmodel.Environment) string {
+	if !usesDynamicWorkloadKind(app) || env == nil {
+		return ""
+	}
+	return workload.MainWorkloadKind(env)
+}
+
+// resolveEnvWorkloadKinds 批量计算应用下各环境对应的 BSCP 目标工作负载类型（envName -> workloadKind）。
+// 仅在需要按环境动态计算且存在绑定记录时，一次性查询应用可见环境（标准环境与特性环境）并完成计算，
+// 避免列表接口逐条查库；不需要动态计算时跳过查询并返回 nil，沿用 Metadata 原值。
+func (h *Handler) resolveEnvWorkloadKinds(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	snapshots []*cfgmodel.Snapshot,
+) (map[string]string, error) {
+	if len(snapshots) == 0 || !usesDynamicWorkloadKind(app) {
+		return nil, nil
+	}
+	envMap, err := envmodel.GetAppEnvMap(ctx, h.registry.DB, app.WorkspaceID, app.ID)
+	if err != nil {
+		return nil, errors.Wrap(err, "list app environments")
+	}
+	kinds := make(map[string]string, len(envMap))
+	for envName, env := range envMap {
+		kinds[envName] = workload.MainWorkloadKind(&env)
+	}
+	return kinds, nil
+}
+
+// toEnvBindingOutput 组装环境绑定响应对象；workloadKind 非空时覆盖 Metadata 中的原值。
+func toEnvBindingOutput(snapshot *cfgmodel.Snapshot, workloadKind string) *slz.EnvBindingOutput {
+	output := new(slz.EnvBindingOutput).FromModel(snapshot)
+	if workloadKind != "" {
+		output.WorkloadKind = workloadKind
+	}
+	return output
+}
+
+func snapshotEnvName(snapshot *cfgmodel.Snapshot) string {
+	if snapshot == nil || snapshot.EnvBinding == nil {
+		return ""
+	}
+	return snapshot.EnvBinding.EnvName
 }

@@ -117,11 +117,11 @@ func envDevModeInput(
 	input serializer.SetEnvAppSpecDevModeInput,
 	app *bkmsapp.Application,
 ) (*appspec.DevModeSpec, error) {
-	props, err := componentdevmode.RequireProps(app)
-	if err != nil && input.AppSpecDevMode != nil && input.AppSpecDevMode.Enabled {
+	if _, err := componentdevmode.RequireProps(app); err != nil &&
+		input.AppSpecDevMode != nil && input.AppSpecDevMode.Enabled {
 		return nil, errors.Wrap(err, "enable dev mode")
 	}
-	return input.AppSpecDevMode.ToModel(props.WorkPath, props.MountPath), nil
+	return input.AppSpecDevMode.ToModel(), nil
 }
 
 // devModeProps 取应用的能力参数；技术栈非法或不支持开发模式时返回零值，由渲染阶段给出能力错误。

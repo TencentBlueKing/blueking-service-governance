@@ -1,7 +1,7 @@
 meta {
   name: create-trpc-app-with-pipeline
   type: http
-  seq: 5
+  seq: 10
 }
 
 post {
@@ -49,9 +49,10 @@ script:post-response {
 }
 
 tests {
-  test("should create trpc app with pipeline successfully", () => {
-    expect(res.body.data.type).to.equal('trpc');
+  test("should create trpc app with pipeline as bkmsApp with deprecation header", () => {
+    expect(res.body.data.type).to.equal('bkmsApp');
     expect(res.body.data.name).to.contain(bru.getVar('randomSuffix'));
+    expect(res.headers['deprecation']).to.equal('true');
   });
 }
 

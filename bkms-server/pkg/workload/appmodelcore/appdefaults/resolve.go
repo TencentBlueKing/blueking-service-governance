@@ -110,13 +110,11 @@ func resolveEnvSpecForRules(
 		}
 	}
 	if spec.DevMode != nil {
-		// devMode 规则只带 enabled；路径来自能力声明。
-		// applyTo 与规则共享 section 指针，先复制再改路径。
+		// 不支持开发模式的技术栈（如 blank）跳过该 section；路径由能力声明实时提供，不再写入 AppSpec。
 		if devModeProps.ScriptSet == "" {
 			spec.DevMode = nil
 		} else {
 			devMode := *spec.DevMode
-			devMode.SetPaths(devModeProps.WorkPath, devModeProps.MountPath)
 			spec.DevMode = &devMode
 		}
 	}

@@ -35,6 +35,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
+	devmodecap "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/capability/devmode"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
@@ -98,8 +99,8 @@ func (h *Handler) DevModePublishPreflight(c *gin.Context) {
 		return
 	}
 
-	// 获取 devmode 生效配置
-	devModeSpec, err := h.getEffectiveDevMode(ctx, app, env.Name)
+	// 校验 devmode 已启用并解析运行时路径能力
+	devModeProps, err := h.getEffectiveDevModeProps(ctx, app, env.Name)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -129,7 +130,7 @@ func (h *Handler) DevModePublishPreflight(c *gin.Context) {
 	}
 
 	// 组装响应
-	ginutils.OK(c, buildPreflightOutput(env, devModeSpec, token, instanceIDs))
+	ginutils.OK(c, buildPreflightOutput(env, devModeProps, token, instanceIDs))
 }
 
 // validateEnv 校验基础设施配置、应用、环境和集群信息。
@@ -185,34 +186,33 @@ func checkEnvSupported(env *envmodel.Environment) error {
 	return nil
 }
 
-// getEffectiveDevMode 获取并校验 devmode 生效配置。
-// 返回 devmode 配置，未启用或获取失败时返回 bkerrs 错误。
-func (h *Handler) getEffectiveDevMode(
+// getEffectiveDevModeProps 校验环境已启用开发模式，并返回应用运行时能力声明的路径参数。
+func (h *Handler) getEffectiveDevModeProps(
 	ctx context.Context, app *bkmsapp.Application, envName string,
-) (*appspec.DevModeSpec, error) {
+) (devmodecap.Props, error) {
 	devModeSpec, err := appspec.GetEnvEffectiveSection(
 		ctx, h.registry.DB,
 		app.ID, envName, appspec.DevModeSection,
 	)
 	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "failed to get devmode configuration")
+		return devmodecap.Props{}, bkerrs.Wrap(
+			err, bkerrs.ErrCodeInternalServerError, "failed to get devmode configuration",
+		)
 	}
 
 	if devModeSpec == nil || devModeSpec.Enabled == nil || !*devModeSpec.Enabled {
-		return nil, bkerrs.Errorf(
+		return devmodecap.Props{}, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidRequest,
 			i18n.Msg("development mode is not enabled for app %s in environment %s"), app.ID, envName,
 		)
 	}
 	props, err := devmode.RequireProps(app)
 	if err != nil {
-		return nil, bkerrs.Wrap(
+		return devmodecap.Props{}, bkerrs.Wrap(
 			err, bkerrs.ErrCodeInvalidRequest, i18n.Msg("development mode configuration is invalid"),
 		)
 	}
-	devModeSpec.SetPaths(props.WorkPath, props.MountPath)
-
-	return devModeSpec, nil
+	return props, nil
 }
 
 // getBCSProjectCode 从工作空间获取 BCS 项目 Code。
@@ -337,19 +337,11 @@ func buildClusterAddress(clusterID string) string {
 // buildPreflightOutput 组装 preflight 响应数据。
 func buildPreflightOutput(
 	env *envmodel.Environment,
-	devModeSpec *appspec.DevModeSpec,
+	devModeProps devmodecap.Props,
 	token string,
 	instanceIDs []string,
 ) *slz.PreflightOutput {
 	address := buildClusterAddress(env.Cluster.ClusterID)
-
-	var workPath, mountPath string
-	if devModeSpec.WorkPath != nil {
-		workPath = *devModeSpec.WorkPath
-	}
-	if devModeSpec.MountPath != nil {
-		mountPath = *devModeSpec.MountPath
-	}
 
 	return &slz.PreflightOutput{
 		Data: &slz.PreflightData{
@@ -358,8 +350,8 @@ func buildPreflightOutput(
 			Namespace:   env.Cluster.Namespace,
 			InstanceIDs: instanceIDs,
 			DevMode: &slz.PreflightDevMode{
-				WorkPath:  workPath,
-				MountPath: mountPath,
+				WorkPath:  devModeProps.WorkPath,
+				MountPath: devModeProps.MountPath,
 			},
 		},
 	}

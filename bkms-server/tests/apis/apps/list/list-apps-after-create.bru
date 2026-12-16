@@ -36,15 +36,15 @@ tests {
     expect(helmApp).to.not.be.undefined;
     expect(helmApp.type).to.equal('helm');
     
-    // Verify the tRPC app we created is in the list
+    // Verify the tRPC app we created is in the list (soft-transitioned to bkmsApp)
     const trpcApp = res.body.data.find(app => app.name === bru.getVar('newTrpcAppName'));
     expect(trpcApp).to.not.be.undefined;
-    expect(trpcApp.type).to.equal('trpc');
+    expect(trpcApp.type).to.equal('bkmsApp');
     
     // Verify we have different types of apps
     const appTypes = [...new Set(res.body.data.map(app => app.type))];
     expect(appTypes).to.include('helm');
-    expect(appTypes).to.include('trpc');
+    expect(appTypes).to.include('bkmsApp');
   });
 }
 

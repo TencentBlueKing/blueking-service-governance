@@ -20,7 +20,9 @@
 package serializer
 
 import (
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	tafapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/framework/taf"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/lifecycle"
 )
 
 // TafSpecInput is the TAF spec input.
@@ -47,19 +49,24 @@ type TafSpecOutputObj struct {
 	FileContent string `json:"fileContent"`
 }
 
-// ToTafCreateParams 将 AppModelSpecInput 转换为 taf 内部创建参数类型
-func (input *AppModelSpecInput) ToTafCreateParams() *tafapp.CreateParams {
-	params := &tafapp.CreateParams{
-		Command:   input.Command,
-		Args:      input.Args,
-		ShCommand: input.ShCommand,
-		EnvVars:   variableInputsToModel(input.EnvVars),
+// ToTafLifecycleCreateParams 将旧 TAF 创建入参翻译为 bkmsApp 的 lifecycle.CreateParams（软过渡）。
+func (input *AppModelSpecInput) ToTafLifecycleCreateParams() *lifecycle.CreateParams {
+	params := &lifecycle.CreateParams{
+		Command:         input.Command,
+		Args:            input.Args,
+		ShCommand:       input.ShCommand,
+		EnvVars:         variableInputsToModel(input.EnvVars),
+		FrameworkConfig: map[string]any{},
 	}
 	if input.TafSpec != nil {
-		params.TafConfig = &tafapp.TafConfigParams{
-			FileName:    input.TafSpec.FileName,
-			FilePath:    input.TafSpec.FilePath,
-			FileContent: input.TafSpec.FileContent,
+		fileName := input.TafSpec.FileName
+		if fileName == "" {
+			fileName = appcfg.DefaultAppConfigFileName
+		}
+		params.FrameworkFile = &lifecycle.FrameworkFileParams{
+			Name:     fileName,
+			MountDir: input.TafSpec.FilePath,
+			Content:  input.TafSpec.FileContent,
 		}
 	}
 	return params

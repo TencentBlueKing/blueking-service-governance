@@ -35,7 +35,6 @@ import (
 	svc "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/bscpcfg/service"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/database"
-	k8skind "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/kind"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -162,18 +161,15 @@ func initBscpCfgForApp(
 		return errors.Wrap(err, "create manager")
 	}
 
-	var workloadName, workloadKind string
-	runtimeMods := mods.Of(app)
-	// 自动填充由能力声明决定；工作负载类型取 AppModel 渲染的默认类型
-	if runtimeMods.BSCPWorkloadMeta.Supported {
+	var workloadName string
+	// 自动填充由能力声明决定；AppModel 的主 workload 类型按环境（是否联邦集群）动态决定，不在应用级元信息里写死
+	if mods.Of(app).BSCPWorkloadMeta.Supported {
 		workloadName = app.Name
-		workloadKind = k8skind.GameDeploy
 	}
 
 	if _, initErr := mgr.InitMetadata(ctx, &svc.InitMetadataParams{
 		AppID:         app.ID,
 		WorkloadName:  workloadName,
-		WorkloadKind:  workloadKind,
 		BscpBizID:     ws.BkSystems.BkCCBizID,
 		BscpProjectID: ws.BkSystems.BkBSCPProjectID,
 		Operator:      user.ID,

@@ -22,6 +22,7 @@ import (
 	"context"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
@@ -34,6 +35,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	trpcapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/framework/trpc"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/lifecycle"
 )
 
 func (h *Handler) newTrpcService() *trpcapp.Service {
@@ -56,6 +58,9 @@ func (h *Handler) newTrpcService() *trpcapp.Service {
 //	@Failure	409		{object}	bkerrs.GinErrorOutput	"文件名和挂载目录已存在，details.code=APP_CONFIG_FILE_MOUNT_IDENTITY_CONFLICT"
 //	@Router		/apps/{appID}/trpc-spec [put]
 func (h *Handler) UpdateAppTrpcSpec(c *gin.Context) {
+	obs := ginutils.BeginDeprecatedRoute(c, "PUT /apps/:appID/trpc-spec", "/apps/:appID/startup-config")
+	defer obs.Finish()
+
 	var uriInput serializer.AppURIInput
 	var input serializer.UpdateAppModelSpecInput
 	if err := ginutils.BindURIJSON(c, &uriInput, &input); err != nil {
@@ -69,18 +74,10 @@ func (h *Handler) UpdateAppTrpcSpec(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
+	obs.SetApp(app.WorkspaceID, app.ID)
 
-	// 新接口创建的 bkmsApp 应用只能通过 startup-config 修改，避免把旧字段写回新应用
-	if app.Type == bkmsapp.AppTypeBKMSApp {
-		bkerrs.AbortWithErr(c, bkerrs.New(
-			bkerrs.ErrCodeInvalidRequest,
-			i18n.Msg("bkmsApp apps must use startup configuration"),
-		))
-		return
-	}
-
-	// 检查应用框架
-	if mods.Of(app).Stack.Framework != appruntime.FrameworkTRPC {
+	// 按框架校验匹配，允许 bkmsApp（framework=trpc）软过渡
+	if !appruntime.IsAppModelType(app.Type) || mods.Of(app).Stack.Framework != appruntime.FrameworkTRPC {
 		bkerrs.AbortWithErr(c, bkerrs.New(
 			bkerrs.ErrCodeInvalidRequest,
 			i18n.Msg("only tRPC apps support tRPC configuration"),
@@ -96,15 +93,37 @@ func (h *Handler) UpdateAppTrpcSpec(c *gin.Context) {
 		return
 	}
 
-	// 更新 AppModel 应用配置（复用现有逻辑）
-	if err = h.updateTrpcApp(ctx, app, input.AppModelSpec); err != nil {
-		spec := input.AppModelSpec.TrpcSpec
+	spec := input.AppModelSpec.TrpcSpec
+	// 软过渡与新模型一致：禁止通过 spec 接口修改语言
+	currentLang := mods.Of(app).Stack.Language
+	if currentLang != "" && spec.Language != "" && spec.Language != currentLang {
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("changing app language is not supported"),
+		))
+		return
+	}
+
+	if app.Type == bkmsapp.AppTypeBKMSApp {
+		err = h.updateBKMSAppViaLegacySpec(
+			ctx, app, appruntime.FrameworkTRPC, input.AppModelSpec, spec.FileName, spec.FilePath,
+		)
+	} else {
+		// 兼容 M8 回填前尚未迁移的存量 type=trpc 应用
+		err = h.updateTrpcApp(ctx, app, input.AppModelSpec)
+	}
+	if err != nil {
 		bkerrs.AbortWithErr(
 			c,
 			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update tRPC app"),
 			mountIdentityConflictRule(app.ID, spec.FileName, spec.FilePath),
 			bkerrs.WhenIs(
 				appcfg.ErrInvalidConfigSpec,
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("invalid tRPC configuration"),
+			),
+			bkerrs.WhenIs(
+				lifecycle.ErrInvalidParams,
 				bkerrs.ErrCodeInvalidRequest,
 				i18n.Msg("invalid tRPC configuration"),
 			),
@@ -115,19 +134,54 @@ func (h *Handler) UpdateAppTrpcSpec(c *gin.Context) {
 	ginutils.OK(c, serializer.EmptyOutput{})
 }
 
-// createTrpcApp 创建 tRPC 应用（handler 层，负责参数转换）
-func (h *Handler) createTrpcApp(
+// updateBKMSAppViaLegacySpec 将旧 trpc-spec / taf-spec 修改请求软过渡到 bkmsApp 新模型：
+// 启动字段转发给 lifecycle.UpdateStartupConfig（不回写旧 TrpcConfig / TafConfig），
+// 携带的框架文件挂载变更按现行 app_config_file_defs 规则同步。
+func (h *Handler) updateBKMSAppViaLegacySpec(
 	ctx context.Context,
 	app *bkmsapp.Application,
+	framework string,
 	input *serializer.AppModelSpecInput,
+	fileName, filePath string,
 ) error {
-	// 参数转换：serializer 输入 -> 内部类型
-	params := input.ToTrpcCreateParams()
+	if err := lifecycle.ValidateStack(app); err != nil {
+		return err
+	}
+	if fileName != "" || filePath != "" {
+		cfgSvc := appcfg.NewAppConfigFileService(h.registry.DB)
+		if err := cfgSvc.SyncFrameworkFileLocation(ctx, app.ID, framework, fileName, filePath); err != nil {
+			return errors.Wrapf(err, "sync framework file location for app %s", app.ID)
+		}
+	}
 
-	return h.newTrpcService().Create(ctx, app, params)
+	oldModel, newModel, err := lifecycle.NewService(h.registry.DB).UpdateStartupConfig(
+		ctx,
+		app,
+		&lifecycle.UpdateStartupConfigParams{
+			Command:   input.Command,
+			Args:      input.Args,
+			ShCommand: input.ShCommand,
+		},
+	)
+	if err != nil {
+		return errors.Wrapf(err, "update startup config for app %s", app.ID)
+	}
+
+	go audit.AddOperationRecordAsync(
+		ctx,
+		audit.OperationTypeUpdate,
+		audit.ResourceTypeApp,
+		app.ID,
+		audit.WithAttribute(audit.AttributeAppModel),
+		audit.WithDataBefore(oldModel),
+		audit.WithDataAfter(newModel),
+		audit.WithWorkspaceID(app.WorkspaceID),
+		audit.WithAppID(app.ID),
+	)
+	return nil
 }
 
-// updateTrpcApp 更新 tRPC 应用（handler 层，负责参数转换和审计）
+// updateTrpcApp 更新存量旧 type=trpc 应用（handler 层，负责参数转换和审计）
 func (h *Handler) updateTrpcApp(
 	ctx context.Context,
 	app *bkmsapp.Application,

@@ -115,8 +115,6 @@ var _ = Describe("Default AppSpec", func() {
 		Expect(*savedSpec.UpdateStrategy.MaxSurge).To(Equal("2"))
 		Expect(savedSpec.DevMode).NotTo(BeNil())
 		Expect(*savedSpec.DevMode.Enabled).To(BeTrue())
-		Expect(savedSpec.DevMode.WorkPath).To(BeNil())
-		Expect(savedSpec.DevMode.MountPath).To(BeNil())
 
 		savedModel, err := store.Of(db, appmodel.AppModelMeta).Get(ctx, appmodel.ByApp(app.ID))
 		Expect(err).NotTo(HaveOccurred())
@@ -139,14 +137,13 @@ var _ = Describe("Default AppSpec", func() {
 		Expect(err).NotTo(HaveOccurred())
 
 		err = SetDefault(ctx, db, app.ID, &AppSpec{
-			DevMode: &DevModeSpec{
-				Enabled:  lo.ToPtr(true),
-				WorkPath: lo.ToPtr("/tmp/dev-mode"),
+			UpdateStrategy: &UpdateStrategySpec{
+				MaxUnavailable: lo.ToPtr("invalid"),
 			},
 		})
 		Expect(err).To(HaveOccurred())
 		Expect(errors.Is(err, ErrAppSpecValidation)).To(BeTrue())
-		Expect(err.Error()).To(ContainSubstring("WorkPath"))
+		Expect(err.Error()).To(ContainSubstring("MaxUnavailable"))
 	})
 
 	It("rejects CPU requests larger than limits", func() {

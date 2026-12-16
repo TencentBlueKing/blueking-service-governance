@@ -53,9 +53,10 @@ script:post-response {
 }
 
 tests {
-  test("should create trpc app successfully", () => {
-    expect(res.body.data.type).to.equal('trpc');
+  test("should create trpc app as bkmsApp with deprecation header", () => {
+    expect(res.body.data.type).to.equal('bkmsApp');
     expect(res.body.data.name).to.contain('api-test-app-trpc');
+    expect(res.headers['deprecation']).to.equal('true');
   });
 }
 

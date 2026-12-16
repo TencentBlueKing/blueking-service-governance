@@ -123,6 +123,17 @@ var (
 		[]string{"handler", "method"},
 	)
 
+	// deprecatedRouteTotal 记录已废弃旧路由的调用次数，用于推进旧客户端（如旧版 bkms-cli）退场。
+	deprecatedRouteTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "bkms",
+			Subsystem: "server",
+			Name:      "deprecated_route_total",
+			Help:      "Total number of calls to deprecated legacy routes.",
+		},
+		[]string{"route", "method", "client", "cli_version"},
+	)
+
 	// createEnvFailure 创建环境失败计数
 	createEnvFailure = promauto.NewCounterVec(
 		prometheus.CounterOpts{
@@ -388,6 +399,11 @@ func ServerRequest(handler, method string, statusCode int, started time.Time) {
 	code := strconv.Itoa(statusCode)
 	serverRequestTotal.WithLabelValues(handler, method, code).Inc()
 	serverRequestLatency.WithLabelValues(handler, method).Observe(time.Since(started).Seconds())
+}
+
+// DeprecatedRouteCalled 记录一次已废弃旧路由的调用，标签保持低基数。
+func DeprecatedRouteCalled(route, method, client, cliVersion string) {
+	deprecatedRouteTotal.WithLabelValues(route, method, client, cliVersion).Inc()
 }
 
 // CreateEnvFailed 记录创建环境失败

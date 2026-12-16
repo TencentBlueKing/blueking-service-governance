@@ -24,6 +24,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/serializer"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 )
 
 // 占位声明，用于让 swag 能在本文件解析 swagger 注释中引用的 serializer 类型
@@ -47,7 +48,11 @@ var _ = serializer.EmptyOutput{}
 //	@Failure	400				{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/taf-deploys [get]
 func (h *Handler) ListTafDeployRecords(c *gin.Context) {
-	h.listAppModelDeployRecords(c)
+	obs := ginutils.BeginDeprecatedRoute(
+		c, "GET /apps/:appID/envs/:envName/taf-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
+	)
+	defer obs.Finish()
+	h.listAppModelDeployRecords(c, appruntime.FrameworkTAF, obs)
 }
 
 // PreCheckTafDeploy checks a TAF deployment before create.
@@ -65,7 +70,13 @@ func (h *Handler) ListTafDeployRecords(c *gin.Context) {
 //	@Failure	404		{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/taf-deploys/precheck [get]
 func (h *Handler) PreCheckTafDeploy(c *gin.Context) {
-	h.preCheckDeploy(c, appruntime.FrameworkTAF)
+	obs := ginutils.BeginDeprecatedRoute(
+		c,
+		"GET /apps/:appID/envs/:envName/taf-deploys/precheck",
+		"/apps/:appID/envs/:envName/bkmsapp-deploys/precheck",
+	)
+	defer obs.Finish()
+	h.preCheckDeploy(c, appruntime.FrameworkTAF, obs)
 }
 
 // CreateTafDeploy 创建 TAF 应用部署
@@ -84,7 +95,11 @@ func (h *Handler) PreCheckTafDeploy(c *gin.Context) {
 //	@Failure	400		{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/taf-deploys [post]
 func (h *Handler) CreateTafDeploy(c *gin.Context) {
-	h.createAppModelDeploy(c)
+	obs := ginutils.BeginDeprecatedRoute(
+		c, "POST /apps/:appID/envs/:envName/taf-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
+	)
+	defer obs.Finish()
+	h.createAppModelDeploy(c, appruntime.FrameworkTAF, obs)
 }
 
 // DeleteTafDeploy 删除 TAF 应用部署（下架当前环境最新版本）
@@ -102,7 +117,11 @@ func (h *Handler) CreateTafDeploy(c *gin.Context) {
 //	@Failure	400				{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/taf-deploys [delete]
 func (h *Handler) DeleteTafDeploy(c *gin.Context) {
-	h.deleteAppModelDeploy(c)
+	obs := ginutils.BeginDeprecatedRoute(
+		c, "DELETE /apps/:appID/envs/:envName/taf-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
+	)
+	defer obs.Finish()
+	h.deleteAppModelDeploy(c, appruntime.FrameworkTAF, obs)
 }
 
 // ListTafResourceSnapshots 获取 TAF 应用资源快照列表
@@ -122,7 +141,13 @@ func (h *Handler) DeleteTafDeploy(c *gin.Context) {
 //	@Failure	400			{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots [get]
 func (h *Handler) ListTafResourceSnapshots(c *gin.Context) {
-	h.listAppModelResourceSnapshots(c)
+	obs := ginutils.BeginDeprecatedRoute(
+		c,
+		"GET /apps/:appID/envs/:envName/taf-deploys/:deployID/resource-snapshots",
+		"/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots",
+	)
+	defer obs.Finish()
+	h.listAppModelResourceSnapshots(c, appruntime.FrameworkTAF, obs)
 }
 
 // GetTafResourceSnapshot 获取 TAF 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）
@@ -141,7 +166,13 @@ func (h *Handler) ListTafResourceSnapshots(c *gin.Context) {
 //	@Failure	400			{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots/{snapshotID} [get]
 func (h *Handler) GetTafResourceSnapshot(c *gin.Context) {
-	h.getAppModelResourceSnapshot(c)
+	obs := ginutils.BeginDeprecatedRoute(
+		c,
+		"GET /apps/:appID/envs/:envName/taf-deploys/:deployID/resource-snapshots/:snapshotID",
+		"/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots/:snapshotID",
+	)
+	defer obs.Finish()
+	h.getAppModelResourceSnapshot(c, appruntime.FrameworkTAF, obs)
 }
 
 // GetLatestTafDeployStatus 获取 TAF 应用最新一次部署的状态
@@ -159,5 +190,11 @@ func (h *Handler) GetTafResourceSnapshot(c *gin.Context) {
 //	@Failure	400				{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/taf-deploys/latest-status [get]
 func (h *Handler) GetLatestTafDeployStatus(c *gin.Context) {
-	h.getLatestAppModelDeployStatus(c, appruntime.FrameworkTAF)
+	obs := ginutils.BeginDeprecatedRoute(
+		c,
+		"GET /apps/:appID/envs/:envName/taf-deploys/latest-status",
+		"/apps/:appID/envs/:envName/bkmsapp-deploys/latest-status",
+	)
+	defer obs.Finish()
+	h.getLatestAppModelDeployStatus(c, appruntime.FrameworkTAF, obs)
 }
