@@ -20,20 +20,16 @@ package runtime
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
 
-const (
-	remoteProbeTimeout = 15 * time.Second
-	// 仅重试本地排序合并，避免持续编辑时同步请求无限等待
-	maxTagOrderAttempts = 3
-)
+const remoteProbeTimeout = 15 * time.Second
 
 var (
 	// ErrRemoteRegistryUnreachable 远端镜像仓库不可达、超时或鉴权失败
@@ -42,39 +38,17 @@ var (
 	ErrRemoteRepositoryEmpty = errors.New("remote image repository has no tags")
 )
 
-// Sync 手动同步指定基础镜像的 Tag 快照，并将新增 Tag 按自然降序整体前置插入排序表
-// 读取 Image，刷新 snapshot.Image 和 TagOrder
+// Sync 读取 Image，手动刷新指定基础镜像的 snapshot.Image 和 snapshot.RepoSnapshotStatus
 func (m *Manager) Sync(ctx context.Context, imageID string) (*snapshot.RefreshResult, error) {
-	// 排序按镜像维护，快照按仓库共享
-	imageID = strings.TrimSpace(imageID)
+	// 同仓库的基础镜像共享快照和刷新状态
 	info, err := m.resolveImageRepo(ctx, imageID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "resolve image %s for sync", imageID)
 	}
 
-	// 刷新前先取排序基线（存量无 TagOrder 时以刷新前本地快照的自然降序为基线），保证首次增量同步也能前置新 Tag
-	order, err := m.loadTagOrderBaseline(ctx, imageID, info.RepoKey)
-	if err != nil {
-		return nil, errors.Wrapf(err, "load tag order baseline for %s", imageID)
-	}
-
-	// 同步前先探活远端可达且非空，避免远端 404/空响应触发 snapshot 清空本地快照与自定义排序
+	// 取得刷新权后才探活，避免远端 404/空响应触发 snapshot 清空本地快照
 	result, err := m.snapshots.RefreshSnapshotsWithTagLoader(ctx, m.probeRemoteTags, info)
-	if err != nil {
-		return nil, errors.Wrapf(err, "refresh runtime image %s", imageID)
-	}
-
-	// 其他请求已取得刷新权，本次不拉远端、不覆盖排序
-	if result.Status == snapshot.RefreshResultRefreshing {
-		return result, nil
-	}
-
-	// 快照已落库后屏蔽请求取消，避免快照与 TagOrder 失步
-	if _, err := m.updateTagOrder(context.WithoutCancel(ctx), order, info.RepoKey); err != nil {
-		return nil, errors.Wrapf(err, "sync tag order for %s", imageID)
-	}
-
-	return result, nil
+	return result, errors.Wrapf(err, "refresh runtime image %s", imageID)
 }
 
 // probeRemoteTags 只接受非空的远端全集，探活结果直接参与快照差异计算
@@ -95,7 +69,7 @@ func (m *Manager) probeRemoteTags(ctx context.Context, info *snapshot.RepoKeyInf
 	return tags, nil
 }
 
-// initializeSnapshots 复用创建前的探活结果初始化 snapshot.Image 和 TagOrder，返回本地数量和 RepoSnapshotStatus
+// initializeSnapshots 复用创建前的探活结果初始化 snapshot.Image，返回本地数量和 RepoSnapshotStatus
 func (m *Manager) initializeSnapshots(
 	ctx context.Context, info *snapshot.RepoKeyInfo, img *Image, remoteTags []string,
 ) (*ImageWithStatus, *snapshot.RefreshResult, error) {
@@ -116,71 +90,11 @@ func (m *Manager) initializeSnapshots(
 		return nil, nil, errors.Wrapf(err, "get initial snapshot status for %s", info.RepoName)
 	}
 
-	// 首次按自然降序初始化，写入失败由创建流程回滚目录
-	count, err := m.updateTagOrder(persistCtx, &TagOrder{ImageID: img.ID}, info.RepoKey)
+	// 远端全集可能包含删除标记命中的条目，最终以本地快照为准
+	count, err := store.Of(m.db, snapshot.ImageMeta).Count(persistCtx, snapshot.InRepo(info.RepoKey))
 	if err != nil {
-		return nil, nil, errors.Wrapf(err, "save initial order for %s", info.RepoName)
+		return nil, nil, errors.Wrapf(err, "count initial snapshots for %s", info.RepoName)
 	}
 
 	return &ImageWithStatus{Image: *img, TagCount: count, SnapshotStatus: status}, result, nil
-}
-
-// loadTagOrderBaseline 优先读取 TagOrder，旧镜像缺少排序时再查询 snapshot.Image
-func (m *Manager) loadTagOrderBaseline(ctx context.Context, imageID, repoKey string) (*TagOrder, error) {
-	// 已有手动排序时不需要读取旧快照
-	order, err := m.loadTagOrder(ctx, imageID)
-	if err != nil {
-		return nil, errors.Wrapf(err, "read saved order for %s", imageID)
-	}
-
-	if len(order.Tags) > 0 {
-		return order, nil
-	}
-
-	// 读取失败不能视作空基线，否则新增 Tag 会和旧 Tag 混排
-	tags, err := snapshot.ListAllTags(ctx, m.db, repoKey)
-	if err != nil {
-		return nil, errors.Wrapf(err, "list previous tags for %s", repoKey)
-	}
-
-	order.Tags = SortTagsNaturalDesc(tags)
-	return order, nil
-}
-
-// updateTagOrder 按刷新后实际保留的 snapshot.Image 合并 TagOrder，不把已屏蔽的 Tag 写回排序
-func (m *Manager) updateTagOrder(ctx context.Context, order *TagOrder, repoKey string) (int64, error) {
-	// 首次沿用刷新前的基线；冲突后重读排序和快照，避免把并发保存的顺序或新增项丢掉
-	for attempt := range maxTagOrderAttempts {
-		if attempt > 0 {
-			latest, err := m.loadTagOrder(ctx, order.ImageID)
-			if err != nil {
-				return 0, errors.Wrapf(err, "reload tag order for %s", order.ImageID)
-			}
-
-			order = latest
-		}
-
-		// 远端全集可能包含删除标记命中的条目，最终以本地快照为准
-		currentTags, err := snapshot.ListAllTags(ctx, m.db, repoKey)
-		if err != nil {
-			return 0, errors.Wrapf(err, "list refreshed tags for %s", repoKey)
-		}
-
-		// 以获取基线时的版本为准，保留同步期间用户保存的排序
-		order.Merge(currentTags)
-		saved, err := m.trySaveSyncedTagOrder(ctx, order)
-		if err != nil {
-			return 0, errors.Wrapf(err, "persist merged tag order for %s", order.ImageID)
-		}
-
-		if saved {
-			return int64(len(currentTags)), nil
-		}
-	}
-
-	return 0, errors.Errorf(
-		"tag order for image %s changed during all %d attempts",
-		order.ImageID,
-		maxTagOrderAttempts,
-	)
 }

@@ -31,16 +31,17 @@ var (
 	// ErrInvalidRuntimeImage 基础镜像参数校验失败
 	ErrInvalidRuntimeImage = errors.New("invalid runtime image")
 
-	// ErrTagOrderNotFound 平台基础镜像 Tag 排序记录不存在
-	ErrTagOrderNotFound = errors.New("runtime image tag order not found")
-	// ErrTagOrderMismatch 提交的 Tag 排序集合与当前本地快照集合不一致
-	ErrTagOrderMismatch = errors.New("runtime image tag order does not match current snapshots")
-
 	// ErrRuntimeImageNotFound 运行时镜像记录不存在
 	ErrRuntimeImageNotFound = errors.New("runtime image not found")
 
 	// ErrRuntimeImageAlreadyExists 运行时镜像记录已存在
 	ErrRuntimeImageAlreadyExists = errors.New("runtime image already exists")
+
+	// ErrRuntimeImageNameMismatch 删除时输入的仓库名与目录记录不一致
+	ErrRuntimeImageNameMismatch = errors.New("runtime image repository name mismatch")
+
+	// ErrRuntimeImageInUse 仍有应用构建配置引用该类型的基础镜像
+	ErrRuntimeImageInUse = errors.New("runtime image is in use")
 )
 
 // ImageType 平台运行时镜像类型
@@ -143,11 +144,3 @@ func (i *Image) validateDescription() error {
 	return nil
 }
 
-// TagOrder 平台基础镜像的 Tag 展示顺序记录（全局集合，imageID 唯一索引由迁移 000035 维护）
-type TagOrder struct {
-	ID        string    `bson:"_id,omitempty"`
-	ImageID   string    `bson:"imageID"`
-	Tags      []string  `bson:"tags"`
-	CreatedAt time.Time `bson:"createdAt"`
-	UpdatedAt time.Time `bson:"updatedAt"`
-}

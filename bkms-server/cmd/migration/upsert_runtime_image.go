@@ -145,7 +145,7 @@ func (o *upsertRuntimeImageOptions) upsert(ctx context.Context, cmd *cobra.Comma
 		}
 
 	case errors.Is(err, workloadruntime.ErrRuntimeImageNotFound):
-		// 不存在：经 Manager 探活远端仓库后落库、同步快照并初始化排序表
+		// 不存在：经 Manager 探活远端仓库后落库并同步快照
 		if _, result, err = mgr.Create(ctx, image.Type, image.Name, image.Description); err != nil {
 			return errors.Wrapf(err, "add runtime image %s", image.Name)
 		}

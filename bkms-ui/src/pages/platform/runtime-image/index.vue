@@ -22,10 +22,12 @@
       class="mb-[16px]"
       closable
       theme="info"
-      :title="t('平台基础镜像供所有空间应用在平台通用构建中选用，支持添加、同步及调整 Tag 顺序，不支持删除。')"
+      :title="t('平台基础镜像供所有空间的应用在平台通用构建中选用。仅可删除未被应用构建配置引用的镜像。')"
     />
 
-    <div class="flex flex-col flex-1 p-[16px] bg-[#fff] shadow-[0_2px_4px_0_#1919290d]">
+    <div
+      class="flex flex-col flex-1 p-[16px] bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-card)] rounded-bkms-card"
+    >
       <div class="flex items-center justify-between gap-[12px] mb-[16px]">
         <div class="flex items-center gap-[12px]">
           <Radio.Group
@@ -51,7 +53,7 @@
           clearable
           :placeholder="t('搜索镜像仓库地址或描述')"
         >
-          <template #suffix><Search class="text-[16px] text-[#979ba5] mr-[6px] mt-[2px]" /></template>
+          <template #suffix><Search class="text-[16px] bkms-text-secondary mr-[6px] mt-[2px]" /></template>
         </Input>
       </div>
 
@@ -75,7 +77,7 @@
           show-overflow="tooltip"
         >
           <template #default="{ row }: { row: PlatRuntimeImageOutput }">
-            <span class="font-mono text-[#313238]">{{ row.name || '--' }}</span>
+            <span class="font-mono bkms-text-title">{{ row.name || '--' }}</span>
           </template>
         </TableColumn>
         <TableColumn
@@ -90,27 +92,39 @@
           field="tagCount"
           :label="t('Tag 数量')"
           width="100"
-        />
+        >
+          <template #default="{ row }: { row: PlatRuntimeImageOutput }">
+            <Button
+              data-testid="image-tag-count"
+              text
+              theme="primary"
+              :title="t('查看 Tag')"
+              @click="openTagDrawer(row)"
+            >
+              {{ row.tagCount ?? 0 }}
+            </Button>
+          </template>
+        </TableColumn>
         <TableColumn
           :label="t('同步状态')"
           width="160"
         >
           <template #default="{ row }: { row: PlatRuntimeImageOutput }">
-            <div class="inline-flex items-center gap-[6px]">
+            <span
+              v-bk-tooltips="{
+                content: row.snapshotStatus?.lastError,
+                disabled: !row.snapshotStatus?.lastError || isRefreshing(row),
+              }"
+              class="inline-flex items-center"
+              :class="{ 'cursor-help': row.snapshotStatus?.lastError && !isRefreshing(row) }"
+            >
               <Tag
                 size="small"
                 :theme="statusInfo(row).theme"
               >
                 {{ statusInfo(row).label }}
               </Tag>
-              <span
-                v-if="row.snapshotStatus?.lastError"
-                v-bk-tooltips="{ content: row.snapshotStatus.lastError }"
-                class="text-[12px] text-[#ea3636] cursor-help"
-              >
-                {{ t('失败原因') }}
-              </span>
-            </div>
+            </span>
           </template>
         </TableColumn>
         <TableColumn
@@ -122,20 +136,16 @@
           </template>
         </TableColumn>
         <TableColumn
+          fixed="right"
           :label="t('操作')"
-          min-width="320"
+          width="260"
         >
           <template #default="{ row }: { row: PlatRuntimeImageOutput }">
-            <div class="flex items-center gap-[12px]">
+            <div class="flex items-center gap-[16px] min-h-[22px]">
               <Button
-                text
-                theme="primary"
-                @click="((sortingImage = row), (isShowTagDrawer = true))"
-              >
-                {{ t('Tag 排序') }}
-              </Button>
-              <Button
-                :loading="syncingImageId === row.id"
+                data-testid="sync-image-btn"
+                :disabled="isSyncing(row)"
+                :loading="syncingImageIds.has(row.id ?? '')"
                 text
                 theme="primary"
                 @click="handleSyncRow(row)"
@@ -147,7 +157,16 @@
                 theme="primary"
                 @click="openFormDialog(row)"
               >
-                {{ t('编辑描述') }}
+                {{ t('编辑') }}
+              </Button>
+              <Button
+                data-testid="delete-image-btn"
+                :disabled="isSyncing(row)"
+                text
+                theme="primary"
+                @click="openDeleteDialog(row)"
+              >
+                {{ t('删除') }}
               </Button>
             </div>
           </template>
@@ -166,12 +185,12 @@
         <DividerHeader
           class="pr-[24px]"
           :show-divider="Boolean(editingImage?.name)"
-          :title="editingImage ? t('编辑描述') : t('添加基础镜像')"
+          :title="editingImage ? t('编辑') : t('添加基础镜像')"
           :title-size="20"
         >
           <span
             v-if="editingImage?.name"
-            class="truncate text-[#979ba5]"
+            class="truncate bkms-text-secondary"
             :title="editingImage.name"
           >
             {{ editingImage.name }}
@@ -182,7 +201,7 @@
         v-if="!editingImage"
         class="mb-[16px]"
         theme="info"
-        :title="t('添加前将校验远端仓库可达且存在可用 Tag；基础镜像添加后不支持删除，请确认仓库地址无误。')"
+        :title="t('添加前将校验远端仓库可达且存在可用 Tag，请确认仓库地址无误。')"
       />
       <Form
         ref="formRef"
@@ -247,10 +266,16 @@
       </template>
     </Dialog>
 
-    <TagSortSideslider
+    <DeleteImageDialog
+      v-model:is-show="isShowDeleteDialog"
+      :image="selectedImage"
+      @deleted="fetchRuntimeImages"
+    />
+    <TagListSideslider
       v-model:is-show="isShowTagDrawer"
-      :image="sortingImage"
-      @updated="fetchRuntimeImages"
+      :image="drawerImage"
+      :syncing="isSyncing(drawerImage)"
+      @sync="handleSyncRow"
     />
   </div>
 </template>
@@ -266,10 +291,12 @@
   import { PlatmgtService } from '~/api/modules/v1';
   import DividerHeader from '~/components/divider-header.vue';
   import TableException from '~/components/table-exception.vue';
+  import useInterval from '~/composables/use-interval';
   import useTableEmpty from '~/composables/use-table-empty';
   import useTime from '~/composables/use-time';
 
-  import TagSortSideslider from './components/tag-sort-sideslider.vue';
+  import DeleteImageDialog from './components/delete-image-dialog.vue';
+  import TagListSideslider from './components/tag-list-sideslider.vue';
 
   import type { PlatRuntimeImageOutput } from '~/@types/v1/platmgt';
 
@@ -280,7 +307,7 @@
   const searchKeyword = ref('');
   const isLoading = ref(false);
   const tableData = ref<PlatRuntimeImageOutput[]>([]);
-  const syncingImageId = ref('');
+  const syncingImageIds = reactive(new Set<string>());
   const isShowFormDialog = ref(false);
   const isSubmitting = ref(false);
   const editingImage = ref<null | PlatRuntimeImageOutput>(null);
@@ -291,8 +318,14 @@
     description: '',
   });
   const isShowTagDrawer = ref(false);
-  const sortingImage = ref<null | PlatRuntimeImageOutput>(null);
+  const selectedImage = ref<null | PlatRuntimeImageOutput>(null);
+  const isShowDeleteDialog = ref(false);
 
+  // 抽屉与列表共用仓库状态轮询，避免轮询时反复读取全量 Tag
+  const drawerImage = computed(
+    () => tableData.value.find(row => row.id === selectedImage.value?.id) ?? selectedImage.value,
+  );
+  const polling = useInterval(() => fetchRuntimeImages({ background: true }), 10_000);
   const { setTypeToError, clearErrorType, curExceptionType } = useTableEmpty({ filters: searchKeyword });
 
   const formRules = computed(() => ({
@@ -318,9 +351,12 @@
 
   let fetchSeq = 0;
 
-  async function fetchRuntimeImages() {
+  async function fetchRuntimeImages({ background = false, checkDetails = false } = {}) {
+    // 后台轮询不打断切换类型、搜索等主动请求，也不重复显示加载遮罩
+    if (background && isLoading.value) return;
+
     const seq = ++fetchSeq;
-    isLoading.value = true;
+    isLoading.value = !background;
     clearErrorType();
     try {
       const keyword = searchKeyword.value.trim();
@@ -329,15 +365,36 @@
           { type: activeType.value, ...(keyword ? { keyword } : {}) },
           { validateCode: false },
         )) ?? [];
-      if (seq === fetchSeq) tableData.value = data;
+      if (seq !== fetchSeq) return;
+
+      tableData.value = data;
+
+      // 详情任务异步入队，创建或同步刚返回时可能仍是 idle，至少再检查一次
+      if (checkDetails || data.some(isRefreshing)) {
+        if (!polling.isPending.value) polling.start();
+      } else {
+        polling.stop();
+      }
     } catch (err) {
       if (seq !== fetchSeq) return;
+
+      polling.stop();
       console.error(err);
       setTypeToError();
       tableData.value = [];
     } finally {
       if (seq === fetchSeq) isLoading.value = false;
     }
+  }
+
+  function isRefreshing(row: PlatRuntimeImageOutput) {
+    const status = row.snapshotStatus?.refreshStatus;
+    return status === 'refreshing' || status === 'detail_syncing';
+  }
+
+  function isSyncing(row: null | PlatRuntimeImageOutput) {
+    // 只互斥同一镜像的操作，其他行可以独立提交
+    return !!row?.id && (syncingImageIds.has(row.id) || isRefreshing(row));
   }
 
   function statusInfo(row: PlatRuntimeImageOutput): { label: string; theme?: 'danger' | 'info' | 'success' } {
@@ -351,7 +408,11 @@
 
   const debouncedFetch = debounce(fetchRuntimeImages, 300);
   watch(searchKeyword, () => debouncedFetch());
-  onBeforeUnmount(() => debouncedFetch.cancel());
+  onBeforeUnmount(() => {
+    // 页面离开后作废尚未返回的列表请求，useInterval 自行清理计时器
+    fetchSeq++;
+    debouncedFetch.cancel();
+  });
 
   async function handleSubmitForm() {
     if (isSubmitting.value || !(await formRef.value?.validate().catch(() => false))) return;
@@ -372,7 +433,7 @@
         if (created?.type === 'builder' || created?.type === 'runner') activeType.value = created.type;
       }
       isShowFormDialog.value = false;
-      await fetchRuntimeImages();
+      await fetchRuntimeImages({ checkDetails: !editingImage.value });
     } catch (err) {
       console.error(err);
     } finally {
@@ -381,22 +442,25 @@
   }
 
   async function handleSyncRow(row: PlatRuntimeImageOutput) {
-    if (!row.id || syncingImageId.value) return;
-    syncingImageId.value = row.id;
+    // 操作列与 Tag 抽屉共用请求和互斥状态，保留抽屉搜索条件
+    if (!row.id || isSyncing(row)) return;
+
+    syncingImageIds.add(row.id);
     try {
       const res = await PlatmgtService.syncPlatRuntimeImage({ imageID: row.id }, { validateCode: false });
       Message({
         message:
           res?.status === 'refreshing'
-            ? t('该镜像正在同步中，请稍后刷新查看')
+            ? t('该镜像正在同步中，完成后将自动刷新')
             : t('同步完成：新增 {0} 个，移除 {1} 个', [res?.addedTagCnt ?? 0, res?.removedTagCnt ?? 0]),
         theme: 'success',
       });
     } catch (err) {
       console.error(err);
     } finally {
-      syncingImageId.value = '';
-      await fetchRuntimeImages();
+      // 同步失败也会更新仓库的错误状态，重新读取后再释放本行
+      await fetchRuntimeImages({ checkDetails: true });
+      syncingImageIds.delete(row.id);
     }
   }
 
@@ -407,6 +471,12 @@
     fetchRuntimeImages();
   }
 
+  function openDeleteDialog(row: PlatRuntimeImageOutput) {
+    // 仅进入删除弹窗时查询引用，列表和 Tag 抽屉不触发查询
+    selectedImage.value = row;
+    isShowDeleteDialog.value = true;
+  }
+
   function openFormDialog(row: null | PlatRuntimeImageOutput) {
     editingImage.value = row;
     formData.type = activeType.value;
@@ -414,6 +484,12 @@
     formData.description = row?.description ?? '';
     formRef.value?.clearValidate();
     isShowFormDialog.value = true;
+  }
+
+  function openTagDrawer(row: PlatRuntimeImageOutput) {
+    // 数量为零时也允许从抽屉同步 Tag
+    selectedImage.value = row;
+    isShowTagDrawer.value = true;
   }
 
   onMounted(fetchRuntimeImages);

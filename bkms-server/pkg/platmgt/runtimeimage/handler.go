@@ -19,10 +19,10 @@
 package runtimeimage
 
 import (
-	"errors"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
@@ -57,10 +57,9 @@ type UpdatePlatRuntimeImageInput struct {
 	Description string `json:"description"`
 }
 
-// SavePlatRuntimeImageTagOrderInput 保存或按自然降序重置基础镜像 Tag 排序的请求体
-type SavePlatRuntimeImageTagOrderInput struct {
-	Reset bool     `json:"reset"`
-	Tags  []string `json:"tags"`
+// DeletePlatRuntimeImageQuery 删除前需要完整输入该条记录的镜像仓库名
+type DeletePlatRuntimeImageQuery struct {
+	Name string `form:"name" binding:"required"`
 }
 
 // PlatRuntimeImageOutput 平台基础镜像信息（附带本地快照 Tag 数量与同步状态）
@@ -80,6 +79,11 @@ type ListPlatRuntimeImagesResponse struct {
 	Data []*PlatRuntimeImageOutput `json:"data"`
 }
 
+// ListPlatRuntimeImageUsagesResponse 每个引用应用一条，包含该应用下所有命中的构建配置
+type ListPlatRuntimeImageUsagesResponse struct {
+	Data []workloadruntime.ImageUsage `json:"data"`
+}
+
 // PlatRuntimeImageResponse 单个平台基础镜像响应
 type PlatRuntimeImageResponse struct {
 	Data *PlatRuntimeImageOutput `json:"data"`
@@ -90,16 +94,17 @@ type Handler struct {
 	registry *storereg.Registry
 }
 
-// Register 注册平台基础镜像管理路由（仅平台管理员可访问，且不暴露删除接口）
+// Register 注册平台基础镜像管理路由，仅平台管理员可访问
 func Register(rg *gin.RouterGroup, registry *storereg.Registry, middleware gin.HandlerFunc) {
 	h := &Handler{registry: registry}
 	group := rg.Group("/plat-mgt/runtime-images", middleware)
 	group.GET("", h.ListPlatRuntimeImages)
 	group.POST("", h.CreatePlatRuntimeImage)
 	group.PUT("/:imageID", h.UpdatePlatRuntimeImage)
+	group.GET("/:imageID/usages", h.ListPlatRuntimeImageUsages)
+	group.DELETE("/:imageID", h.DeletePlatRuntimeImage)
 	group.POST("/:imageID/sync", h.SyncPlatRuntimeImage)
 	group.GET("/:imageID/tags", h.ListPlatRuntimeImageTags)
-	group.PUT("/:imageID/tags/order", h.SavePlatRuntimeImageTagOrder)
 }
 
 // ListPlatRuntimeImages 查询平台基础镜像列表
@@ -186,7 +191,75 @@ func (h *Handler) UpdatePlatRuntimeImage(c *gin.Context) {
 	ginutils.NoContent(c)
 }
 
-// SyncPlatRuntimeImage 手动同步基础镜像 Tag 快照并前置合并新增 Tag
+// ListPlatRuntimeImageUsages 查询引用指定基础镜像的应用与构建配置
+//
+//	@ID			ListPlatRuntimeImageUsages
+//	@Summary	查询平台基础镜像的应用引用
+//	@Tags		platmgt
+//	@Produce	json
+//	@Security	BkUserInfo
+//	@Security	BkUserCredential
+//	@Param		imageID	path		string	true	"基础镜像 ID"
+//	@Success	200		{object}	ListPlatRuntimeImageUsagesResponse
+//	@Failure	400		{object}	bkerrs.GinErrorOutput
+//	@Router		/plat-mgt/runtime-images/{imageID}/usages [get]
+func (h *Handler) ListPlatRuntimeImageUsages(c *gin.Context) {
+	// 只接受目录 ID，不能由调用方指定任意镜像地址
+	var path ImageIDPath
+	if err := ginutils.BindURI(c, &path); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	// 按需查询引用详情，查询失败不能降级为空列表
+	items, err := h.mgr().ListUsages(c.Request.Context(), path.ImageID)
+	if err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "list usages of platform runtime image %s", path.ImageID))
+		return
+	}
+
+	// 同一应用的多份构建配置已合并，列表长度即引用应用数
+	ginutils.OK(c, ListPlatRuntimeImageUsagesResponse{Data: items})
+}
+
+// DeletePlatRuntimeImage 删除未被应用构建配置引用的基础镜像目录记录
+//
+//	@ID			DeletePlatRuntimeImage
+//	@Summary	删除未被引用的平台基础镜像
+//	@Tags		platmgt
+//	@Produce	json
+//	@Security	BkUserInfo
+//	@Security	BkUserCredential
+//	@Param		imageID	path		string	true	"基础镜像 ID"
+//	@Param		name	query		string	true	"确认删除的完整镜像仓库地址，不含 Tag"
+//	@Success	204		{object}	nil
+//	@Failure	400		{object}	bkerrs.GinErrorOutput
+//	@Router		/plat-mgt/runtime-images/{imageID} [delete]
+func (h *Handler) DeletePlatRuntimeImage(c *gin.Context) {
+	// 记录 ID 与确认名称均必填
+	var path ImageIDPath
+	var query DeletePlatRuntimeImageQuery
+	if err := ginutils.BindURIQuery(c, &path, &query); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	// 弹窗打开后可能出现新引用，删除时以最新的构建配置为准
+	if err := h.mgr().Delete(c.Request.Context(), path.ImageID, query.Name); err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "delete platform runtime image %s", path.ImageID),
+			bkerrs.WhenIs(workloadruntime.ErrRuntimeImageNameMismatch, bkerrs.ErrCodeInvalidArgument,
+				i18n.Msg("the repository name does not match the selected base image")),
+			bkerrs.WhenIs(workloadruntime.ErrRuntimeImageInUse, bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("this base image is used by an application build configuration and cannot be deleted")),
+		)
+		return
+	}
+
+	// 仅目录记录被移除，远端镜像与 Tag 快照不变
+	ginutils.NoContent(c)
+}
+
+// SyncPlatRuntimeImage 手动同步基础镜像 Tag 快照
 //
 //	@ID			SyncPlatRuntimeImage
 //	@Summary	同步平台基础镜像 Tag 快照
@@ -214,10 +287,10 @@ func (h *Handler) SyncPlatRuntimeImage(c *gin.Context) {
 	})
 }
 
-// ListPlatRuntimeImageTags 查询基础镜像下全量已排序 Tag 列表
+// ListPlatRuntimeImageTags 按自然降序查询基础镜像下的全量 Tag 列表
 //
 //	@ID			ListPlatRuntimeImageTags
-//	@Summary	查询平台基础镜像全量已排序 Tag 列表
+//	@Summary	按自然降序查询平台基础镜像全量 Tag 列表
 //	@Tags		platmgt
 //	@Produce	json
 //	@Security	BkUserInfo
@@ -233,39 +306,10 @@ func (h *Handler) ListPlatRuntimeImageTags(c *gin.Context) {
 		return
 	}
 
-	// 平台管理页只读取全量本地排序，不触发后台初始化
+	// 平台管理页只读取全量本地快照，不触发后台初始化
 	ordered, err := h.mgr().ListOrderedTags(c.Request.Context(), path.ImageID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, toAPIError(err, "list platform runtime image tags"))
-		return
-	}
-	ginutils.OK(c, toOrderedTagsOutput(ordered))
-}
-
-// SavePlatRuntimeImageTagOrder 保存或按自然降序重置基础镜像 Tag 排序
-//
-//	@ID			SavePlatRuntimeImageTagOrder
-//	@Summary	保存或重置平台基础镜像 Tag 排序
-//	@Tags		platmgt
-//	@Accept		json
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		imageID	path		string								true	"基础镜像 ID"
-//	@Param		body	body		SavePlatRuntimeImageTagOrderInput	true	"排序参数"
-//	@Success	200		{object}	imageserializer.ListRuntimeImageTagsOutput
-//	@Failure	400		{object}	bkerrs.GinErrorOutput
-//	@Router		/plat-mgt/runtime-images/{imageID}/tags/order [put]
-func (h *Handler) SavePlatRuntimeImageTagOrder(c *gin.Context) {
-	var path ImageIDPath
-	var input SavePlatRuntimeImageTagOrderInput
-	if err := ginutils.BindURIJSON(c, &path, &input); err != nil {
-		bkerrs.AbortWithErr(c, err)
-		return
-	}
-	ordered, err := h.mgr().SaveTagOrder(c.Request.Context(), path.ImageID, input.Tags, input.Reset)
-	if err != nil {
-		bkerrs.AbortWithErr(c, toAPIError(err, "save platform runtime image tag order"))
 		return
 	}
 	ginutils.OK(c, toOrderedTagsOutput(ordered))
@@ -310,12 +354,6 @@ func toAPIError(err error, fallback string) error {
 		)
 	case errors.Is(err, workloadruntime.ErrRemoteRepositoryEmpty):
 		return bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("remote image repository has no available tags"))
-	case errors.Is(err, workloadruntime.ErrTagOrderMismatch):
-		return bkerrs.Wrap(
-			err,
-			bkerrs.ErrCodeInvalidArgument,
-			i18n.Msg("submitted tag list does not match current snapshots"),
-		)
 	default:
 		// 内部错误只保留排障上下文，由统一出口返回通用文案
 		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, fallback)

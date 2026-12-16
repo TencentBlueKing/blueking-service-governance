@@ -20,6 +20,7 @@ package runtime
 
 import (
 	"context"
+	"strings"
 
 	"github.com/distribution/reference"
 	"github.com/pkg/errors"
@@ -37,11 +38,10 @@ type ImageWithStatus struct {
 	SnapshotStatus *snapshot.RepoSnapshotStatus
 }
 
-// Manager 封装平台基础镜像目录维护、远端探活、快照同步与 Tag 排序管理
+// Manager 封装平台基础镜像目录维护、远端探活与快照同步
 type Manager struct {
 	db        *mongo.Database
 	images    *Store
-	tagOrders *store.GenericStore[TagOrder]
 	snapshots *snapshot.Service
 }
 
@@ -50,7 +50,6 @@ func NewManager(db *mongo.Database) *Manager {
 	return &Manager{
 		db:        db,
 		images:    store.Of(db, Meta),
-		tagOrders: store.Of(db, TagOrderMeta),
 		snapshots: snapshot.NewService(db),
 	}
 }
@@ -103,8 +102,20 @@ func (m *Manager) ListWithStatus(ctx context.Context, imageType ImageType, keywo
 	}), nil
 }
 
-// Create 添加平台基础镜像：先校验参数、规范化仓库名、查重与 15s 远端探活，全部通过后才落库并初始化快照与排序
-// 写入 Image、snapshot.Image 和 TagOrder
+func (m *Manager) resolveImageRepo(ctx context.Context, imageID string) (*snapshot.RepoKeyInfo, error) {
+	// 先确认目录记录存在，避免查询不存在的镜像触发初始化
+	img, err := m.images.GetByID(ctx, strings.TrimSpace(imageID))
+	if err != nil {
+		return nil, errors.Wrapf(err, "get runtime image %s", imageID)
+	}
+
+	// 快照按仓库共享，Builder 和 Runner 使用同一份 Tag 列表
+	info, err := m.snapshots.ResolveRepoKeyForRepository(img.Name)
+	return info, errors.Wrapf(err, "resolve repository for %s", img.Name)
+}
+
+// Create 添加平台基础镜像：先校验参数、规范化仓库名、查重与 15s 远端探活，全部通过后才落库并初始化快照
+// 写入 Image、snapshot.Image 和 snapshot.RepoSnapshotStatus
 func (m *Manager) Create(
 	ctx context.Context, imageType ImageType, name, description string,
 ) (*ImageWithStatus, *snapshot.RefreshResult, error) {
@@ -131,7 +142,7 @@ func (m *Manager) Create(
 		return nil, nil, errors.Wrapf(err, "create %s runtime image %s", img.Type, img.Name)
 	}
 
-	// 写入目录、同步快照并按自然降序初始化排序表；同步失败时回滚目录记录，避免残留不可删除的脏数据
+	// 写入目录后同步快照；同步失败时回滚目录记录，避免残留未完成初始化的镜像
 	item, result, err := m.initializeSnapshots(ctx, info, img, remoteTags)
 	if err != nil {
 		// 快照由同仓库的镜像共享，只回滚本次创建的目录记录
@@ -149,6 +160,37 @@ func (m *Manager) Create(
 	}
 
 	return item, result, nil
+}
+
+// Delete 检查所有租户的 BuildConfig 后仅删除未被引用的 Image，保留共享快照与远端制品
+func (m *Manager) Delete(ctx context.Context, imageID, confirmedName string) error {
+	// 先按 ID 读取真实类型和名称，同名的 Builder 与 Runner 是两条独立记录
+	img, err := m.images.GetByID(ctx, imageID)
+	if err != nil {
+		return errors.Wrapf(err, "get runtime image %s for deletion", imageID)
+	}
+
+	// 确认值必须与目录中展示的完整仓库名完全一致，不接受短名或带 Tag 的引用
+	if confirmedName != img.Name {
+		return errors.Wrapf(ErrRuntimeImageNameMismatch, "confirm deletion of runtime image %s", imageID)
+	}
+
+	// 仅在确认删除时检查占用；查询失败不能视为没有引用
+	used, err := m.isReferencedByBuildConfig(ctx, img)
+	if err != nil {
+		return errors.Wrapf(err, "check build references to %s image %s", img.Type, img.Name)
+	}
+
+	if used {
+		return errors.Wrapf(ErrRuntimeImageInUse, "delete %s image %s", img.Type, img.Name)
+	}
+
+	// 限定本次确认的记录，避免旧请求删除同名重建的镜像
+	if err := m.images.Delete(ctx, store.ByID(img.ID), ByTypeAndName(img.Type, img.Name)); err != nil {
+		return errors.Wrapf(err, "delete runtime image %s from catalog", img.ID)
+	}
+
+	return nil
 }
 
 func (m *Manager) prepareImage(ctx context.Context, img *Image) error {

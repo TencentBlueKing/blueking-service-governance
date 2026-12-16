@@ -42,6 +42,17 @@ export type UpdatePlatRuntimeImageRequest = UpdatePlatRuntimeImageInput & {
   imageID: string;
 };
 
+export interface DeletePlatRuntimeImageRequest {
+  /**
+   * 基础镜像 ID
+   */
+  imageID: string;
+  /**
+   * 确认删除的完整镜像仓库地址，不含 Tag
+   */
+  name: string;
+}
+
 export interface SyncPlatRuntimeImageRequest {
   /**
    * 基础镜像 ID
@@ -56,12 +67,12 @@ export interface ListPlatRuntimeImageTagsRequest {
   imageID: string;
 }
 
-export type SavePlatRuntimeImageTagOrderRequest = SavePlatRuntimeImageTagOrderInput & {
+export interface ListPlatRuntimeImageUsagesRequest {
   /**
    * 基础镜像 ID
    */
   imageID: string;
-};
+}
 
 export interface ListPlatWorkspacesRequest {
   /**
@@ -210,9 +221,8 @@ export interface ListRuntimeImageTagsOutput {
   data?: PaginatedRuntimeImageTagOutputObjs;
 }
 
-export interface SavePlatRuntimeImageTagOrderInput {
-  reset?: boolean;
-  tags?: string[];
+export interface ListPlatRuntimeImageUsagesResponse {
+  data?: ImageUsage[];
 }
 
 export interface ListWorkspacesResponse {
@@ -449,6 +459,16 @@ export interface WorkspaceWithStatsOutput {
    * 更新人
    */
   updater?: string;
+}
+
+export interface ImageUsage {
+  appCreator?: string;
+  appDisplayName?: string;
+  appID?: string;
+  appName?: string;
+  configNames?: string[];
+  workspaceID?: string;
+  workspaceName?: string;
 }
 
 export interface PaginatedRuntimeImageTagOutputObjs {

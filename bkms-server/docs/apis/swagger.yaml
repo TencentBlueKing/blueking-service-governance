@@ -1419,6 +1419,25 @@ definitions:
     type: object
   github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_workload_networking_serializer.EmptyOutput:
     type: object
+  runtime.ImageUsage:
+    properties:
+      appCreator:
+        type: string
+      appDisplayName:
+        type: string
+      appID:
+        type: string
+      appName:
+        type: string
+      configNames:
+        items:
+          type: string
+        type: array
+      workspaceID:
+        type: string
+      workspaceName:
+        type: string
+    type: object
   runtimeimage.CreatePlatRuntimeImageInput:
     properties:
       description:
@@ -1433,6 +1452,13 @@ definitions:
     required:
     - name
     - type
+    type: object
+  runtimeimage.ListPlatRuntimeImageUsagesResponse:
+    properties:
+      data:
+        items:
+          $ref: '#/definitions/runtime.ImageUsage'
+        type: array
     type: object
   runtimeimage.ListPlatRuntimeImagesResponse:
     properties:
@@ -1464,15 +1490,6 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/runtimeimage.PlatRuntimeImageOutput'
-    type: object
-  runtimeimage.SavePlatRuntimeImageTagOrderInput:
-    properties:
-      reset:
-        type: boolean
-      tags:
-        items:
-          type: string
-        type: array
     type: object
   runtimeimage.UpdatePlatRuntimeImageInput:
     properties:
@@ -21984,6 +22001,34 @@ paths:
       tags:
       - platmgt
   /plat-mgt/runtime-images/{imageID}:
+    delete:
+      operationId: DeletePlatRuntimeImage
+      parameters:
+      - description: 基础镜像 ID
+        in: path
+        name: imageID
+        required: true
+        type: string
+      - description: 确认删除的完整镜像仓库地址，不含 Tag
+        in: query
+        name: name
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 删除未被引用的平台基础镜像
+      tags:
+      - platmgt
     put:
       consumes:
       - application/json
@@ -22064,33 +22109,25 @@ paths:
       security:
       - BkUserInfo: []
       - BkUserCredential: []
-      summary: 查询平台基础镜像全量已排序 Tag 列表
+      summary: 按自然降序查询平台基础镜像全量 Tag 列表
       tags:
       - platmgt
-  /plat-mgt/runtime-images/{imageID}/tags/order:
-    put:
-      consumes:
-      - application/json
-      operationId: SavePlatRuntimeImageTagOrder
+  /plat-mgt/runtime-images/{imageID}/usages:
+    get:
+      operationId: ListPlatRuntimeImageUsages
       parameters:
       - description: 基础镜像 ID
         in: path
         name: imageID
         required: true
         type: string
-      - description: 排序参数
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/runtimeimage.SavePlatRuntimeImageTagOrderInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/serializer.ListRuntimeImageTagsOutput'
+            $ref: '#/definitions/runtimeimage.ListPlatRuntimeImageUsagesResponse'
         "400":
           description: Bad Request
           schema:
@@ -22098,7 +22135,7 @@ paths:
       security:
       - BkUserInfo: []
       - BkUserCredential: []
-      summary: 保存或重置平台基础镜像 Tag 排序
+      summary: 查询平台基础镜像的应用引用
       tags:
       - platmgt
   /plat-mgt/workspaces:

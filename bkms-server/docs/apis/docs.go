@@ -15917,6 +15917,51 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "platmgt"
+                ],
+                "summary": "删除未被引用的平台基础镜像",
+                "operationId": "DeletePlatRuntimeImage",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "基础镜像 ID",
+                        "name": "imageID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "确认删除的完整镜像仓库地址，不含 Tag",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
             }
         },
         "/plat-mgt/runtime-images/{imageID}/sync": {
@@ -15978,7 +16023,7 @@ const docTemplate = `{
                 "tags": [
                     "platmgt"
                 ],
-                "summary": "查询平台基础镜像全量已排序 Tag 列表",
+                "summary": "按自然降序查询平台基础镜像全量 Tag 列表",
                 "operationId": "ListPlatRuntimeImageTags",
                 "parameters": [
                     {
@@ -16005,8 +16050,8 @@ const docTemplate = `{
                 }
             }
         },
-        "/plat-mgt/runtime-images/{imageID}/tags/order": {
-            "put": {
+        "/plat-mgt/runtime-images/{imageID}/usages": {
+            "get": {
                 "security": [
                     {
                         "BkUserInfo": []
@@ -16015,17 +16060,14 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
-                "consumes": [
-                    "application/json"
-                ],
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "platmgt"
                 ],
-                "summary": "保存或重置平台基础镜像 Tag 排序",
-                "operationId": "SavePlatRuntimeImageTagOrder",
+                "summary": "查询平台基础镜像的应用引用",
+                "operationId": "ListPlatRuntimeImageUsages",
                 "parameters": [
                     {
                         "type": "string",
@@ -16033,22 +16075,13 @@ const docTemplate = `{
                         "name": "imageID",
                         "in": "path",
                         "required": true
-                    },
-                    {
-                        "description": "排序参数",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/runtimeimage.SavePlatRuntimeImageTagOrderInput"
-                        }
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serializer.ListRuntimeImageTagsOutput"
+                            "$ref": "#/definitions/runtimeimage.ListPlatRuntimeImageUsagesResponse"
                         }
                     },
                     "400": {
@@ -25576,6 +25609,35 @@ const docTemplate = `{
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_workload_networking_serializer.EmptyOutput": {
             "type": "object"
         },
+        "runtime.ImageUsage": {
+            "type": "object",
+            "properties": {
+                "appCreator": {
+                    "type": "string"
+                },
+                "appDisplayName": {
+                    "type": "string"
+                },
+                "appID": {
+                    "type": "string"
+                },
+                "appName": {
+                    "type": "string"
+                },
+                "configNames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "workspaceID": {
+                    "type": "string"
+                },
+                "workspaceName": {
+                    "type": "string"
+                }
+            }
+        },
         "runtimeimage.CreatePlatRuntimeImageInput": {
             "type": "object",
             "required": [
@@ -25595,6 +25657,17 @@ const docTemplate = `{
                         "builder",
                         "runner"
                     ]
+                }
+            }
+        },
+        "runtimeimage.ListPlatRuntimeImageUsagesResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/runtime.ImageUsage"
+                    }
                 }
             }
         },
@@ -25643,20 +25716,6 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/runtimeimage.PlatRuntimeImageOutput"
-                }
-            }
-        },
-        "runtimeimage.SavePlatRuntimeImageTagOrderInput": {
-            "type": "object",
-            "properties": {
-                "reset": {
-                    "type": "boolean"
-                },
-                "tags": {
-                    "type": "array",
-                    "items": {
-                        "type": "string"
-                    }
                 }
             }
         },

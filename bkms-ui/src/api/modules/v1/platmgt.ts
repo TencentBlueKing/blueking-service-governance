@@ -6,7 +6,7 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { ListRoleBindingsRequest, RoleBindingOutput, AssignRolesRequest, ListRolesRequest, RoleOutput, RevokeRoleRequest, ListPlatRuntimeImagesRequest, PlatRuntimeImageOutput, CreatePlatRuntimeImageRequest, UpdatePlatRuntimeImageRequest, SyncPlatRuntimeImageRequest, RefreshResultInfoOutputObj, ListPlatRuntimeImageTagsRequest, PaginatedRuntimeImageTagOutputObjs, SavePlatRuntimeImageTagOrderRequest, ListPlatWorkspacesRequest, PaginatedWorkspaceOutput, GetPlatWorkspaceStatsRequest, WorkspaceStatsOutput, GetPlatWorkspaceRequest, WorkspaceInfoOutput, GetWorkspaceRoleStatusRequest, RoleStatusOutput, GrantWorkspaceAdminRequest, RevokeWorkspaceAdminRequest, ListPlatCfgSwitchesRequest, PlatCfgSwitchOutput, UpdatePlatCfgSwitchRequest, GetPlatWorkspaceImageRegistryRequest, ImageRegistryOutput, UpdatePlatWorkspaceImageRegistryRequest } from '~/@types/v1/platmgt';
+import type { ListRoleBindingsRequest, RoleBindingOutput, AssignRolesRequest, ListRolesRequest, RoleOutput, RevokeRoleRequest, ListPlatRuntimeImagesRequest, PlatRuntimeImageOutput, CreatePlatRuntimeImageRequest, UpdatePlatRuntimeImageRequest, DeletePlatRuntimeImageRequest, SyncPlatRuntimeImageRequest, RefreshResultInfoOutputObj, ListPlatRuntimeImageTagsRequest, PaginatedRuntimeImageTagOutputObjs, ListPlatRuntimeImageUsagesRequest, ImageUsage, ListPlatWorkspacesRequest, PaginatedWorkspaceOutput, GetPlatWorkspaceStatsRequest, WorkspaceStatsOutput, GetPlatWorkspaceRequest, WorkspaceInfoOutput, GetWorkspaceRoleStatusRequest, RoleStatusOutput, GrantWorkspaceAdminRequest, RevokeWorkspaceAdminRequest, ListPlatCfgSwitchesRequest, PlatCfgSwitchOutput, UpdatePlatCfgSwitchRequest, GetPlatWorkspaceImageRegistryRequest, ImageRegistryOutput, UpdatePlatWorkspaceImageRegistryRequest } from '~/@types/v1/platmgt';
 
 export const PlatmgtService = {
   /**
@@ -116,6 +116,21 @@ export const PlatmgtService = {
     config?: Config,
   ) => await v1Fetch.put<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}')(params, config),
   /**
+   * 删除未被引用的平台基础镜像
+   *
+   * @method DELETE
+   * @path /plat-mgt/runtime-images/{imageID}
+   * @tag platmgt
+   * @param imageID path string required 基础镜像 ID
+   * @param name query string required 确认删除的完整镜像仓库地址，不含 Tag
+   * @response 204 unknown No Content
+   * @response 400 GinErrorOutput Bad Request
+   */
+  deletePlatRuntimeImage: async <Request extends DeletePlatRuntimeImageRequest = DeletePlatRuntimeImageRequest, ResponseData = unknown>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.delete<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}')(params, config),
+  /**
    * 同步平台基础镜像 Tag 快照
    *
    * @method POST
@@ -130,7 +145,7 @@ export const PlatmgtService = {
     config?: Config,
   ) => await v1Fetch.post<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}/sync')(params, config),
   /**
-   * 查询平台基础镜像全量已排序 Tag 列表
+   * 按自然降序查询平台基础镜像全量 Tag 列表
    *
    * @method GET
    * @path /plat-mgt/runtime-images/{imageID}/tags
@@ -144,20 +159,19 @@ export const PlatmgtService = {
     config?: Config,
   ) => await v1Fetch.get<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}/tags')(params, config),
   /**
-   * 保存或重置平台基础镜像 Tag 排序
+   * 查询平台基础镜像的应用引用
    *
-   * @method PUT
-   * @path /plat-mgt/runtime-images/{imageID}/tags/order
+   * @method GET
+   * @path /plat-mgt/runtime-images/{imageID}/usages
    * @tag platmgt
    * @param imageID path string required 基础镜像 ID
-   * @param body body SavePlatRuntimeImageTagOrderInput required 排序参数
-   * @response 200 ListRuntimeImageTagsOutput OK
+   * @response 200 ListPlatRuntimeImageUsagesResponse OK
    * @response 400 GinErrorOutput Bad Request
    */
-  savePlatRuntimeImageTagOrder: async <Request extends SavePlatRuntimeImageTagOrderRequest = SavePlatRuntimeImageTagOrderRequest, ResponseData = PaginatedRuntimeImageTagOutputObjs>(
+  listPlatRuntimeImageUsages: async <Request extends ListPlatRuntimeImageUsagesRequest = ListPlatRuntimeImageUsagesRequest, ResponseData = ImageUsage[]>(
     params?: NoInfer<Request>,
     config?: Config,
-  ) => await v1Fetch.put<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}/tags/order')(params, config),
+  ) => await v1Fetch.get<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}/usages')(params, config),
   /**
    * 查询平台空间列表
    *

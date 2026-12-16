@@ -23,7 +23,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
-	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
@@ -103,7 +102,7 @@ func (h *Handler) ListPlatformBuildImageTags(c *gin.Context) {
 	ctx := c.Request.Context()
 	imageID := strings.TrimSpace(uriInput.ImageID)
 
-	// 按平台维护的 Tag 顺序过滤并分页返回，存量无排序记录时自动按自然降序兜底
+	// 按与平台管理页一致的自然降序分页，数字段按数值大小比较
 	ordered, err := workloadruntime.NewManager(h.registry.DB).ListOrderedTagPage(
 		ctx,
 		imageID,
@@ -112,12 +111,7 @@ func (h *Handler) ListPlatformBuildImageTags(c *gin.Context) {
 		int(queryInput.PageSize),
 	)
 	if err != nil {
-		code := lo.Ternary(
-			errors.Is(err, workloadruntime.ErrRuntimeImageNotFound),
-			bkerrs.ErrCodeNotFound,
-			bkerrs.ErrCodeInternalServerError,
-		)
-		bkerrs.AbortWithErr(c, bkerrs.Wrapf(err, code, "list runtime image tags for %s", uriInput.ImageID))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "list runtime image tags for %s", uriInput.ImageID))
 		return
 	}
 

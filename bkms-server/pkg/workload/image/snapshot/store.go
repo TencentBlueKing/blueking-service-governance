@@ -181,7 +181,7 @@ func ListAllTags(ctx context.Context, db *mongo.Database, repoKey string) ([]str
 
 // ListTagDetails 获取仓库中符合条件的 Tag 展示字段，管理端可读取全量，分页查询用 TagIn 限定当前页
 func ListTagDetails(ctx context.Context, db *mongo.Database, repoKey string, conds ...store.Opt) ([]Image, error) {
-	// 排序由镜像目录维护，共享快照只提供展示数据
+	// 基础镜像在查询层按 Tag 自然降序展示，共享快照只提供展示数据
 	opts := append([]store.Opt{InRepo(repoKey), store.SelectFields("tag", "digest", "size", "builtAt")}, conds...)
 	images, err := store.Of(db, ImageMeta).List(ctx, opts...)
 

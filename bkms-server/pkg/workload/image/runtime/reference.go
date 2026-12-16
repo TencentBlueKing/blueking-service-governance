@@ -19,6 +19,7 @@
 package runtime
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/distribution/reference"
@@ -57,4 +58,28 @@ func ParseTaggedImageReference(image string) (*ImageReference, error) {
 		Name: reference.FamiliarName(named),
 		Tag:  tagged.Tag(),
 	}, nil
+}
+
+// buildTaggedReferencePattern 匹配构建配置中指向同一仓库的任意 Tag，与 ParseTaggedImageReference 的归一化规则一致
+func (i *Image) buildTaggedReferencePattern() (string, error) {
+	// 仓库名包含点号和端口等字符，必须按字面量匹配
+	named, err := i.parseRepositoryName()
+	if err != nil {
+		return "", errors.Wrapf(err, "parse runtime image repository %s", i.Name)
+	}
+
+	// Docker Hub 引用可能保存为短名、完整名或旧域名，官方镜像还可省略 library/
+	pattern := regexp.QuoteMeta(named.Name())
+	if reference.Domain(named) == "docker.io" {
+		name := reference.FamiliarName(named)
+		pattern = regexp.QuoteMeta(name)
+		if !strings.Contains(name, "/") {
+			pattern = `(?:library/)?` + pattern
+		}
+
+		pattern = `(?:(?:index\.)?docker\.io/)?` + pattern
+	}
+
+	// 必须完整匹配 repo:tag，避免同名前缀或仓库端口被误判为引用
+	return `^\s*` + pattern + `:` + reference.TagRegexp.String() + `\s*$`, nil
 }

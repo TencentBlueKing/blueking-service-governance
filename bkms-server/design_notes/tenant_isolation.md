@@ -29,7 +29,7 @@
 
 | 集合 | 原因 |
 |---|---|
-| `runtime_images`、`runtime_image_tag_orders`、`cluster_addon_defs`、`depservice_services`、`bkci_pipeline_templates` | 平台目录及附属排序，启动、命令行或平台管理写入，租户只读 |
+| `runtime_images`、`cluster_addon_defs`、`depservice_services`、`bkci_pipeline_templates` | 平台目录，启动、命令行或平台管理写入，租户只读 |
 | `image_snapshots`、`image_tag_suppressions`、`repo_snapshot_statuses` | 远端镜像仓库的缓存，以 `repoKey = SHA256(仓库名 + 账号 + 密码)` 为 key，没有凭据算不出 key，读不到其他租户的快照 |
 | `plat_admin_role_bindings` | 平台角色，按用户名全局唯一 |
 
