@@ -36,7 +36,7 @@ type bkciProject struct {
 	code string
 }
 
-func newBkciProject(sys workspace.BkSystems) (platformResource, bool) {
+func newBkciProject(_ context.Context, sys workspace.BkSystems) (platformResource, bool) {
 	return bkciProject{code: sys.BkCIProjectID}, sys.BkCIProjectID != ""
 }
 

@@ -28,6 +28,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
+	bcsmanager "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bcs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	bkmonitorapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkmonitor"
@@ -37,12 +38,19 @@ import (
 type bkmonitorSpace struct {
 	spaceID        string
 	bcsProjectCode string
+	// createdByBkms 容器项目 Code 去掉租户前缀后是否以 bkms- 开头，即监控空间是否由 bkms 创建
+	createdByBkms bool
 }
 
-// newBkmonitorSpace 监控空间与容器项目一一对应，空间激活后才写入监控项目 ID
-func newBkmonitorSpace(sys workspace.BkSystems) (platformResource, bool) {
-	return bkmonitorSpace{spaceID: sys.BkMonitorProjectID, bcsProjectCode: sys.BkBCSProjectCode},
-		sys.BkBCSProjectCode != "" && sys.BkMonitorProjectID != ""
+// newBkmonitorSpace 监控空间与容器项目一一对应，空间激活后才写入监控项目 ID。
+// 多租户下 BCS 把容器项目 Code 改写为 {tenantID}-{code}，判断是否由 bkms 创建前需去掉租户前缀
+func newBkmonitorSpace(ctx context.Context, sys workspace.BkSystems) (platformResource, bool) {
+	code := bcsmanager.TrimBCSProjectTenantPrefix(ctx, sys.BkBCSProjectCode)
+	return bkmonitorSpace{
+		spaceID:        sys.BkMonitorProjectID,
+		bcsProjectCode: sys.BkBCSProjectCode,
+		createdByBkms:  strings.HasPrefix(code, bkmonitorapi.BkmsSpaceIDPrefix),
+	}, sys.BkBCSProjectCode != "" && sys.BkMonitorProjectID != ""
 }
 
 func (s bkmonitorSpace) system() BkSystem { return BkSystemBKMonitor }
@@ -51,7 +59,7 @@ func (s bkmonitorSpace) id() string { return s.spaceID }
 
 // blockedReason 监控平台限制只能启停 bkms 创建的监控空间
 func (s bkmonitorSpace) blockedReason() LinkedSystemResBlockedReason {
-	if !strings.HasPrefix(s.bcsProjectCode, bkmonitorapi.BkmsSpaceIDPrefix) {
+	if !s.createdByBkms {
 		return LinkedSystemResUnsupported
 	}
 	return ""

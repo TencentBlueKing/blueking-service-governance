@@ -41,6 +41,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkmonitor"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 )
 
 // linkedSystemResView 关联资源的导出字段，用于断言
@@ -149,6 +150,30 @@ var _ = Describe("Linked resources", func() {
 			Expect(lo.Map(resources, func(r LinkedSystemRes, _ int) LinkedSystemResOrigin { return r.Origin })).
 				To(HaveEach(LinkedSystemResBound))
 			Expect(resourceOf(BkSystemBKMonitor).Blocked).To(Equal(unsupportedBlock))
+		})
+
+		Context("in multi-tenant mode", func() {
+			BeforeEach(func() {
+				config.G.Tenant.EnableMultiTenantMode = true
+			})
+
+			It("allows bkmonitor whose bcs project code has the bkms prefix after the tenant prefix", func() {
+				ws.BkSystems.BkBCSProjectCode = tenant.DefaultTenantID + "-" + code
+
+				Expect(resourceOf(BkSystemBKMonitor).Blocked).To(BeNil())
+			})
+
+			It("marks bkmonitor as unsupported when the bcs project code has no bkms prefix", func() {
+				ws.BkSystems.BkBCSProjectCode = tenant.DefaultTenantID + "-existing"
+
+				Expect(resourceOf(BkSystemBKMonitor).Blocked).To(Equal(unsupportedBlock))
+			})
+
+			It("does not trim the prefix of another tenant", func() {
+				ws.BkSystems.BkBCSProjectCode = "other-" + code
+
+				Expect(resourceOf(BkSystemBKMonitor).Blocked).To(Equal(unsupportedBlock))
+			})
 		})
 
 		It("takes the origin of bkmonitor from bcs when only the bcs project is bound", func() {

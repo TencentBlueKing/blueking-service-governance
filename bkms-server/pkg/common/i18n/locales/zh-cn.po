@@ -99,6 +99,10 @@ msgstr "当前环境未启用 BSCP 配置服务"
 msgid "kube-insight is disabled in current environment"
 msgstr "当前环境未启用集群诊断（KubeInsight）服务"
 
+#: pkg/common/bkerrs/linked_system_res.go
+msgid "linked system resource state change is disabled in current environment"
+msgstr "当前环境未启用工作空间关联资源启停"
+
 #: pkg/infras/cloudapi/bscp/apierrs/apierrs.go
 msgid "no permission to access bscp resources"
 msgstr "无权访问 BSCP 资源，请先申请对应业务的权限"

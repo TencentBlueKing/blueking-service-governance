@@ -156,7 +156,7 @@ type LinkedSystemResResult struct {
 }
 
 // linkedSystemResBuilders 按展示顺序列出各关联资源的构造函数，空间未关联该平台时返回 false
-var linkedSystemResBuilders = []func(workspace.BkSystems) (platformResource, bool){
+var linkedSystemResBuilders = []func(context.Context, workspace.BkSystems) (platformResource, bool){
 	newBkciProject,
 	newBkmonitorSpace,
 	newBcsProject,
@@ -234,7 +234,7 @@ func (r LinkedSystemRes) updateEnabledState(ctx context.Context, enabled bool) L
 func ListLinkedSystemRes(
 	ctx context.Context, db *mongo.Database, ws *workspace.Workspace,
 ) ([]LinkedSystemRes, error) {
-	resources := linkedSystemResOf(ws)
+	resources := linkedSystemResOf(ctx, ws)
 	if err := markLinkedSystemResInUse(ctx, db, ws.ID, resources); err != nil {
 		return nil, err
 	}
@@ -287,10 +287,10 @@ func markLinkedSystemResInUse(
 }
 
 // linkedSystemResOf 根据空间记录的平台项目生成关联资源，名称暂为资源 ID，平台侧状态待查询
-func linkedSystemResOf(ws *workspace.Workspace) []LinkedSystemRes {
+func linkedSystemResOf(ctx context.Context, ws *workspace.Workspace) []LinkedSystemRes {
 	var resources []LinkedSystemRes
 	for _, newPlatformResource := range linkedSystemResBuilders {
-		p, ok := newPlatformResource(ws.BkSystems)
+		p, ok := newPlatformResource(ctx, ws.BkSystems)
 		if !ok {
 			continue
 		}
@@ -317,7 +317,7 @@ func linkedSystemResOf(ws *workspace.Workspace) []LinkedSystemRes {
 //     开启时蓝盾项目总是新建，容器项目可能绑定已有项目，两者可能不同。
 //   - 监控空间：与容器项目一一对应（按容器项目 Code 定位），来源随容器项目，不随蓝盾项目。
 //
-// 该字段上线前创建的空间没有 IsBoundExistedBCSProject，容器项目与监控空间一律视为新建
+// 该字段上线前创建的空间由迁移 000035 按 IsBoundExistedBKCIProject 回填
 func linkedSystemResOriginOf(sys workspace.BkSystems, system BkSystem) LinkedSystemResOrigin {
 	bound := lo.Ternary(system == BkSystemBKCI, sys.IsBoundExistedBKCIProject, sys.IsBoundExistedBCSProject)
 	return lo.Ternary(bound, LinkedSystemResBound, LinkedSystemResCreated)

@@ -450,3 +450,6 @@ svcConf:
     enableBSCP: false
     # 启用 KubeInsight（集群诊断）对接，支持集群诊断的环境设为 true
     enableKubeInsight: false
+    # 启用工作空间启停时联动启停关联平台资源（蓝盾、监控）
+    # 多租户或社区版等监控/蓝盾启停接口尚未完善的环境保持 false
+    enableLinkedSystemResStateChange: false

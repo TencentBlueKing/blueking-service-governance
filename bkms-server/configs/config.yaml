@@ -319,6 +319,8 @@ featureIntegrations:
   enableBSCP: false
   # 启用 KubeInsight（集群诊断）对接
   enableKubeInsight: false
+  # 启用工作空间启停时联动启停关联平台资源（蓝盾、监控）
+  enableLinkedSystemResStateChange: false
 # ------------------------------ 开发环境专用 ------------------------------
 # 开发环境专用配置
 development:

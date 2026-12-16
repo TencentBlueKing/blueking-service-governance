@@ -210,6 +210,7 @@ featureIntegrations:
   disableIndependentBCSProject: true
   enableBSCP: true                   # 启用 BSCP 对接
   enableKubeInsight: true            # 启用 KubeInsight 对接
+  enableLinkedSystemResStateChange: true  # 启用工作空间关联资源启停
 # ------------------------------ 开发环境专用 ------------------------------
 # 重要：测试环境下不启用真实的外部依赖组件，使用 Stub 组件代替
 development:

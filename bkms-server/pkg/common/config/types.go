@@ -505,6 +505,10 @@ type FeatureIntegrationsConfig struct {
 	EnableBSCP bool
 	// EnableKubeInsight 启用 KubeInsight（集群诊断）对接，缺省为 false，未启用时集群诊断相关接口直接返回未启用错误。
 	EnableKubeInsight bool
+	// EnableLinkedSystemResStateChange 启用工作空间启停时联动启停关联平台资源（蓝盾、监控），缺省为 false。
+	// 未启用时停用/启用空间只改 BKMS 空间状态；请求联动停用或调用关联资源接口直接返回未启用错误。
+	// 多租户或社区版等监控/蓝盾启停接口尚未完善的环境保持关闭。
+	EnableLinkedSystemResStateChange bool
 }
 
 // --------------------------- 开发环境专用 ---------------------------

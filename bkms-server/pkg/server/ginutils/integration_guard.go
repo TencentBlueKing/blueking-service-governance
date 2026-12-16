@@ -22,6 +22,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bscp"
 	bscpapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bscp/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/kubeinsight"
@@ -43,6 +44,17 @@ func RequireKubeInsight() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if kubeinsight.IsDisabled() {
 			bkerrs.AbortWithErr(c, bkerrs.NewKubeInsightDisabled())
+			return
+		}
+		c.Next()
+	}
+}
+
+// RequireLinkedSystemResStateChange 当前环境关闭了工作空间关联资源启停时，拦截关联资源接口并返回明确的未启用错误。
+func RequireLinkedSystemResStateChange() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if config.G == nil || !config.G.FeatureIntegrations.EnableLinkedSystemResStateChange {
+			bkerrs.AbortWithErr(c, bkerrs.NewLinkedSystemResStateChangeDisabled())
 			return
 		}
 		c.Next()
