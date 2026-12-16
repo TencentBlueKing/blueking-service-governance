@@ -108,3 +108,31 @@ var _ = Describe("clientType", func() {
 		Entry("empty", "", ClientOther),
 	)
 })
+
+var _ = Describe("CLI.IsVersionBelow", func() {
+	DescribeTable("compares CLI version against 1.0.7",
+		func(version string, expected bool) {
+			Expect(CLI{Version: version}.IsVersionBelow(1, 0, 7)).To(Equal(expected))
+		},
+		Entry("legacy <1.0.3", VersionLegacy, true),
+		Entry("0.9.9", "0.9.9", true),
+		Entry("1.0.3", "1.0.3", true),
+		Entry("1.0.6", "1.0.6", true),
+		Entry("1.0.6 prerelease", "1.0.6-rc.1", true),
+		Entry("1.0.7 prerelease already supports target release", "1.0.7-rc.1", false),
+		Entry("1.0.7 exact", "1.0.7", false),
+		Entry("1.0.8", "1.0.8", false),
+		Entry("1.1.0", "1.1.0", false),
+		Entry("2.0.0", "2.0.0", false),
+		Entry("dev build", VersionDev, false),
+		Entry("invalid version", VersionInvalid, false),
+		Entry("empty version", "", false),
+	)
+
+	It("handles VersionLegacy boundary around 1.0.3", func() {
+		legacy := CLI{Version: VersionLegacy}
+		Expect(legacy.IsVersionBelow(1, 0, 2)).To(BeFalse())
+		Expect(legacy.IsVersionBelow(1, 0, 3)).To(BeTrue())
+		Expect(legacy.IsVersionBelow(1, 0, 7)).To(BeTrue())
+	})
+})

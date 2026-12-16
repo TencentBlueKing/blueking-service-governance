@@ -508,6 +508,7 @@ func (h *Handler) GetApp(c *gin.Context) {
 	outputObj := new(serializer.AppDetailOutputObj).FromModel(
 		app, buildConfig, appModel, components, frameworkSpec,
 	)
+	outputObj.Type = compatAppTypeForRequest(c.Request, app)
 	ginutils.OK(c, serializer.GetAppOutput{Data: outputObj})
 }
 
@@ -636,12 +637,17 @@ func (h *Handler) ListApps(c *gin.Context) {
 		return
 	}
 
+	legacyCLI := isLegacyAppTypeCLI(c.Request)
 	output := make([]*serializer.AppInfoOutputObj, 0, len(filteredApps))
 	for _, app := range filteredApps {
 		latestOperation := latestOperations[app.ID]
-		output = append(output, new(serializer.AppInfoOutputObj).FromModel(
+		item := new(serializer.AppInfoOutputObj).FromModel(
 			app, deployStatusMap[app.ID], latestOperation.CreatedAt, latestOperation.Username,
-		))
+		)
+		if legacyCLI {
+			item.Type = legacyCompatAppType(app)
+		}
+		output = append(output, item)
 	}
 
 	ginutils.OK(c, serializer.ListAppsOutput{Data: output})

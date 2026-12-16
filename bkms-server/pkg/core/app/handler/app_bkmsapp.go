@@ -120,8 +120,10 @@ func (h *Handler) createBKMSApp(
 
 	h.onAppCreated(ctx, app, buildConfig)
 
+	output := new(serializer.AppOutputObj).FromModel(app)
+	output.Type = compatAppTypeForRequest(c.Request, app)
 	ginutils.OK(c, serializer.CreateAppOutput{
-		Data: new(serializer.AppOutputObj).FromModel(app),
+		Data: output,
 	})
 }
 

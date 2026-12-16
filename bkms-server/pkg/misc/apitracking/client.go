@@ -20,6 +20,7 @@
 package apitracking
 
 import (
+	"cmp"
 	"net/http"
 	"regexp"
 	"strings"
@@ -78,6 +79,33 @@ type CLI struct {
 	Arch string
 	// DeviceID 设备 ID，未上报为空，非法为 DeviceIDInvalid
 	DeviceID string
+}
+
+// IsVersionBelow 判断该 CLI 是否低于指定核心版本（major.minor.patch，忽略 prerelease/build 后缀）。
+//   - VersionLegacy（<1.0.3）仅当目标版本 >= 1.0.3 时返回 true；
+//   - VersionDev、VersionInvalid 或空字符串一律返回 false，避免误判源码开发版与非法 UA。
+func (c CLI) IsVersionBelow(major, minor, patch uint64) bool {
+	if c.Version == VersionLegacy {
+		return compareCoreVersion(1, 0, 3, major, minor, patch) <= 0
+	}
+	if c.Version == "" || c.Version == VersionDev || c.Version == VersionInvalid {
+		return false
+	}
+	v, err := semver.StrictNewVersion(c.Version)
+	if err != nil {
+		return false
+	}
+	return compareCoreVersion(v.Major(), v.Minor(), v.Patch(), major, minor, patch) < 0
+}
+
+func compareCoreVersion(aMaj, aMin, aPat, bMaj, bMin, bPat uint64) int {
+	if d := cmp.Compare(aMaj, bMaj); d != 0 {
+		return d
+	}
+	if d := cmp.Compare(aMin, bMin); d != 0 {
+		return d
+	}
+	return cmp.Compare(aPat, bPat)
 }
 
 // IdentifyCLI 识别 bkms-cli 请求。v1.0.1、v1.0.2 按 resty 默认 UA + Bearer 认证识别。
