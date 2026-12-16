@@ -54,6 +54,7 @@ func init() {
 	rootCmd.AddCommand(migration.NewCheckBuildSourcesCmd())
 	// TODO: 完成所有历史数据迁移后，删除此命令已经相关联的功能代码
 	rootCmd.AddCommand(migration.NewAppRuntimeMigrateCmd())
+	rootCmd.AddCommand(migration.NewGrantPlatformAccountCmd())
 }
 
 // Execute ...
