@@ -21,7 +21,7 @@ package runtimemigrate
 import (
 	"context"
 	"fmt"
-	"maps"
+	"reflect"
 
 	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -31,8 +31,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 )
-
-const defaultBatchSize = 50
 
 // Backfiller 按原值条件更新将存量应用切换为主读写新模型。
 //
@@ -56,48 +54,43 @@ func NewBackfiller(db *mongo.Database) *Backfiller {
 	}
 }
 
-// Run 按批次执行回填或 dry-run 预览。
+// Run 执行回填或 dry-run 预览。
 func (b *Backfiller) Run(
 	ctx context.Context,
 	entries []BackupEntry,
 	opts BackfillOptions,
 ) (*BackfillReport, error) {
-	batchSize := opts.BatchSize
-	if batchSize <= 0 {
-		batchSize = defaultBatchSize
-	}
-
 	report := &BackfillReport{
-		Execute:   opts.Execute,
-		BatchSize: batchSize,
-		Limit:     opts.Limit,
-		Items:     make([]BackfillItemResult, 0, len(entries)),
-		ByStatus:  map[ExecutionStatus]int{},
+		Execute:  opts.Execute,
+		Items:    make([]BackfillItemResult, 0, len(entries)),
+		ByStatus: map[ExecutionStatus]int{},
 	}
 
-	processedBackfills := 0
-	for start := 0; start < len(entries); start += batchSize {
-		end := min(start+batchSize, len(entries))
-		for _, entry := range entries[start:end] {
-			if entry.Action == ActionBackfill && opts.Limit > 0 && processedBackfills >= opts.Limit {
-				continue
+	var firstErr error
+	for _, entry := range entries {
+		item, err := b.processEntry(ctx, entry, opts.Execute)
+		report.record(item, entry.Action == ActionBackfill)
+		if err != nil {
+			if firstErr == nil {
+				firstErr = errors.Wrapf(err, "backfill app %s", entry.AppID)
 			}
-			item, err := b.processEntry(ctx, entry, opts.Execute)
-			report.record(item, entry.Action == ActionBackfill)
-			if entry.Action == ActionBackfill {
-				processedBackfills++
-			}
-			if err != nil && opts.StopOnError {
+			if opts.StopOnError {
 				return report, errors.Wrapf(err, "backfill app %s", entry.AppID)
 			}
 		}
 	}
 
-	if opts.FailOnConflict && (report.Conflicts > 0 || report.ConcurrentConflict > 0 || report.Failed > 0) {
+	if opts.FailOnConflict && (report.Conflicts > 0 || report.ConcurrentConflict > 0) {
 		return report, errors.Errorf(
 			"backfill finished with %d conflict(s), %d concurrent conflict(s), %d failure(s)",
 			report.Conflicts, report.ConcurrentConflict, report.Failed,
 		)
+	}
+	if report.Failed > 0 {
+		if firstErr != nil {
+			return report, errors.Wrapf(firstErr, "backfill finished with %d failure(s)", report.Failed)
+		}
+		return report, errors.Errorf("backfill finished with %d failure(s)", report.Failed)
 	}
 	return report, nil
 }
@@ -232,9 +225,16 @@ func (b *Backfiller) applyOne(
 		result.Status = StatusFailed
 		result.Reason = err.Error()
 		if modelMutated {
-			if compErr := b.compensateAppModel(ctx, entry); compErr == nil {
-				result.Compensated = true
+			if compErr := b.compensateAppModel(ctx, entry); compErr != nil {
+				result.Reason = fmt.Sprintf("%v; app_model compensation failed: %v", err, compErr)
+				return result, errors.Wrapf(
+					err,
+					"update application %s (compensation also failed: %v)",
+					entry.AppID,
+					compErr,
+				)
 			}
+			result.Compensated = true
 		}
 		return result, errors.Wrapf(err, "update application %s", entry.AppID)
 	}
@@ -310,24 +310,28 @@ func appModelOriginalConds(appID, tenantID string, orig WorkloadOriginalState) [
 		appmodel.ByApp(appID),
 		store.TenantOf(tenantID),
 		store.Where("workload.type", emptyOrExactString(orig.Type)),
+		store.Where("workload.frameworkConfig", emptyOrExactMap(orig.FrameworkConfig)),
 		store.Where("workload.frameworkConfigVersion", zeroOrExactInt(orig.FrameworkConfigVersion)),
 		store.Where("workload.trpcConfig.language", emptyOrExactString(orig.TrpcConfigLanguage)),
 	}
 }
 
 func appModelTargetConds(appID, tenantID string, target *TargetState) []store.Opt {
-	opts := []store.Opt{
+	return []store.Opt{
 		appmodel.ByApp(appID),
 		store.TenantOf(tenantID),
 		store.Where("workload.frameworkConfigVersion", target.FrameworkConfigVersion),
+		store.Where("workload.frameworkConfig", emptyOrExactMap(target.FrameworkConfig)),
 	}
-	// 空对象在 BSON 中因 omitempty 可能未落库或为 {}，用 $in 兜底；非空时精确匹配，避免覆盖后续用户扩展配置。
-	if len(target.FrameworkConfig) == 0 {
-		opts = append(opts, store.Where("workload.frameworkConfig", bson.M{"$in": []any{nil, bson.M{}}}))
-	} else {
-		opts = append(opts, store.Where("workload.frameworkConfig", target.FrameworkConfig))
+}
+
+// emptyOrExactMap 构造 frameworkConfig 条件：空对象在 BSON 中因 omitempty 可能未落库或为 {}，用 $in 兜底；
+// 非空时按原值匹配，避免覆盖并发写入的配置。
+func emptyOrExactMap(m map[string]any) any {
+	if len(m) == 0 {
+		return bson.M{"$in": []any{nil, bson.M{}}}
 	}
-	return opts
+	return m
 }
 
 func emptyOrExactString(v string) any {
@@ -358,7 +362,7 @@ func modelMatchesTarget(m *appmodel.AppModel, target *TargetState) bool {
 	if m.Workload.FrameworkConfigVersion != target.FrameworkConfigVersion {
 		return false
 	}
-	return mapsEqualShallow(m.Workload.FrameworkConfig, target.FrameworkConfig)
+	return frameworkConfigEqual(m.Workload.FrameworkConfig, target.FrameworkConfig)
 }
 
 func appMatchesOriginal(app *bkmsapp.Application, orig AppOriginalState) bool {
@@ -377,14 +381,16 @@ func modelMatchesOriginal(m *appmodel.AppModel, orig WorkloadOriginalState) bool
 	if m.Workload.FrameworkConfigVersion != orig.FrameworkConfigVersion {
 		return false
 	}
-	return mapsEqualShallow(m.Workload.FrameworkConfig, orig.FrameworkConfig)
+	return frameworkConfigEqual(m.Workload.FrameworkConfig, orig.FrameworkConfig)
 }
 
-func mapsEqualShallow(a, b map[string]any) bool {
+// frameworkConfigEqual 比较两份 frameworkConfig 是否等价。
+// 当前 v1 下各框架配置均为空对象（nil 与 {} 视为等价）；使用 reflect.DeepEqual 避免脏数据中出现嵌套 map/slice 时 panic。
+func frameworkConfigEqual(a, b map[string]any) bool {
 	if len(a) == 0 && len(b) == 0 {
 		return true
 	}
-	return maps.Equal(a, b)
+	return reflect.DeepEqual(a, b)
 }
 
 func joinIssueCodes(issues []Issue) string {

@@ -146,7 +146,7 @@ var _ = Describe("app_runtime_migrate CLI", func() {
 		Expect(dryOut).To(ContainSubstring("dry-run only"))
 
 		// 5. backfill --execute
-		execOut, err := execCmd("backfill", "--backup-file", backupPath, "--execute", "--batch-size", "1")
+		execOut, err := execCmd("backfill", "--backup-file", backupPath, "--execute")
 		Expect(err).NotTo(HaveOccurred())
 		var bfReport runtimemigrate.BackfillReport
 		Expect(json.Unmarshal([]byte(execOut), &bfReport)).To(Succeed())

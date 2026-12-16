@@ -198,4 +198,20 @@ var _ = Describe("Restorer", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(b.Type).To(Equal(bkmsapp.AppTypeBKMSApp))
 	})
+
+	It("returns an error when restore encounters DB failures even with default StopOnError", func() {
+		fixture.insertLegacyTrpc(ctx, "ws-1", "trpc-fail-1", "go", "go")
+		fixture.insertLegacyTrpc(ctx, "ws-1", "trpc-fail-2", "go", "go")
+		manifest := createBackupAndMigrate()
+
+		canceledCtx, cancel := context.WithCancel(context.Background())
+		cancel()
+
+		report, err := restorer.Run(canceledCtx, manifest, runtimemigrate.RestoreOptions{
+			Execute: true,
+		})
+		Expect(err).To(HaveOccurred())
+		Expect(report.Failed).To(Equal(2))
+		Expect(report.TotalEntries).To(Equal(2))
+	})
 })

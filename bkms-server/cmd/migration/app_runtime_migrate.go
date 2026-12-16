@@ -46,7 +46,7 @@ type dbOpener func(ctx context.Context, srvCfg string) (*mongo.Database, error)
 // 提供五个子命令完成全流程：
 //   - scan:     只读扫描存量应用、技术栈冲突、框架 def 与残留文件内容，输出脱敏盘点报告
 //   - backup:   导出记录级脱敏迁移清单与回滚备份文件（JSON）
-//   - backfill: 幂等、按原值条件更新的分批回填（默认 dry-run，加 --execute 落库）
+//   - backfill: 幂等、按原值条件更新的回填（默认 dry-run，加 --execute 落库）
 //   - verify:   迁移后全量核对（无旧类型、无目录外语言、框架 def 唯一性与挂载路径一致）
 //   - restore:  基于备份文件执行条件回滚，不覆盖迁移后的用户编辑（默认 dry-run，加 --execute 落库）
 //
@@ -230,9 +230,6 @@ func newAppRuntimeBackfillSubCmd(srvCfg *string, opener dbOpener) *cobra.Command
 		StringVar(&backupFile, "backup-file", "", "execute backfill using a previously exported backup manifest")
 	cmd.Flags().StringVar(&autoBackup, "auto-backup", "", "save backup manifest to this path before running backfill")
 	cmd.Flags().BoolVar(&runOpts.Execute, "execute", false, "apply writes to MongoDB; default is dry-run")
-	cmd.Flags().IntVar(&runOpts.BatchSize, "batch-size", 50, "number of entries processed per batch")
-	cmd.Flags().
-		IntVar(&runOpts.Limit, "limit", 0, "max number of backfill apps to process in this run (0 = unlimited)")
 	cmd.Flags().BoolVar(&runOpts.StopOnError, "stop-on-error", false, "stop immediately on first write error")
 	cmd.Flags().
 		BoolVar(&runOpts.FailOnConflict, "fail-on-conflict", false, "return non-zero exit if any conflict occurs")
@@ -324,8 +321,6 @@ func newAppRuntimeRestoreSubCmd(srvCfg *string, opener dbOpener) *cobra.Command 
 	bindScopeFlags(cmd, &runOpts.Filter)
 	cmd.Flags().StringVar(&backupFile, "backup-file", "", "path to backup manifest JSON exported before backfill")
 	cmd.Flags().BoolVar(&runOpts.Execute, "execute", false, "apply rollback writes to MongoDB; default is dry-run")
-	cmd.Flags().IntVar(&runOpts.BatchSize, "batch-size", 50, "number of entries processed per batch")
-	cmd.Flags().IntVar(&runOpts.Limit, "limit", 0, "max number of apps to restore in this run (0 = unlimited)")
 	cmd.Flags().BoolVar(&runOpts.StopOnError, "stop-on-error", false, "stop immediately on first write error")
 	cmd.Flags().StringVar(&outputPath, "output", "", "write JSON report to file instead of stdout")
 	_ = cmd.MarkFlagRequired("backup-file")

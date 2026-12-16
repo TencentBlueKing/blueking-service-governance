@@ -271,8 +271,6 @@ type BackupManifest struct {
 // BackfillOptions 控制回填执行。
 type BackfillOptions struct {
 	Execute        bool
-	BatchSize      int
-	Limit          int
 	StopOnError    bool
 	FailOnConflict bool
 }
@@ -292,8 +290,6 @@ type BackfillItemResult struct {
 // BackfillReport 回填执行汇总报告。
 type BackfillReport struct {
 	Execute            bool                    `json:"execute"`
-	BatchSize          int                     `json:"batchSize"`
-	Limit              int                     `json:"limit,omitempty"`
 	TotalConsidered    int                     `json:"totalConsidered"`
 	PlannedBackfill    int                     `json:"plannedBackfill"`
 	Applied            int                     `json:"applied"`
@@ -337,8 +333,6 @@ type VerifyReport struct {
 type RestoreOptions struct {
 	Execute     bool
 	Filter      ScopeFilter
-	BatchSize   int
-	Limit       int
 	StopOnError bool
 }
 
@@ -355,8 +349,6 @@ type RestoreItemResult struct {
 // RestoreReport 条件回滚汇总报告。
 type RestoreReport struct {
 	Execute         bool                    `json:"execute"`
-	BatchSize       int                     `json:"batchSize"`
-	Limit           int                     `json:"limit,omitempty"`
 	TotalEntries    int                     `json:"totalEntries"`
 	Applied         int                     `json:"applied"`
 	DryRun          int                     `json:"dryRun"`

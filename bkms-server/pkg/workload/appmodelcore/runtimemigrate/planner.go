@@ -242,15 +242,11 @@ func buildSnapshot(rec AppRecord) appruntime.Snapshot {
 func buildOriginalState(rec AppRecord, snap appruntime.Snapshot) OriginalState {
 	defs := make([]FrameworkDefMount, 0, len(rec.FrameworkDefs))
 	for _, def := range rec.FrameworkDefs {
-		mountPath := ""
-		if def.MountDir != "" && def.Name != "" {
-			mountPath = path.Join(def.MountDir, def.Name)
-		}
 		defs = append(defs, FrameworkDefMount{
 			DefID:     def.ID.Hex(),
 			Name:      def.Name,
 			MountDir:  def.MountDir,
-			MountPath: mountPath,
+			MountPath: frameworkMountPath(def.MountDir, def.Name),
 		})
 	}
 
@@ -358,7 +354,7 @@ func checkFrameworkDefs(framework string, orig OriginalState) []Issue {
 	legacyName, legacyPath := legacyFileMetaOf(framework, orig.Workload)
 	if legacyName != "" || legacyPath != "" {
 		if len(defs) == 1 && defs[0].MountPath != "" && legacyName != "" && legacyPath != "" {
-			legacyMount := path.Join(appcfg.NormalizeMountDir(legacyPath), legacyName)
+			legacyMount := frameworkMountPath(legacyPath, legacyName)
 			if legacyMount != defs[0].MountPath {
 				issues = append(issues, Issue{
 					Code:     IssueLegacyFileMetaMismatch,
@@ -443,14 +439,15 @@ func checkLegacyFileContent(rec AppRecord, framework string) (FileContentStatus,
 	}
 }
 
-func isAlreadyMigrated(rec AppRecord, target *TargetState) bool {
-	if rec.App == nil || rec.Model == nil || target == nil {
-		return false
+func frameworkMountPath(mountDir, name string) string {
+	if mountDir == "" || name == "" {
+		return ""
 	}
-	return rec.App.Type == target.AppType &&
-		rec.App.Framework == target.Framework &&
-		rec.App.Language == target.Language &&
-		rec.Model.Workload.FrameworkConfigVersion == target.FrameworkConfigVersion
+	return path.Join(appcfg.NormalizeMountDir(mountDir), name)
+}
+
+func isAlreadyMigrated(rec AppRecord, target *TargetState) bool {
+	return appMatchesTarget(rec.App, target) && modelMatchesTarget(rec.Model, target)
 }
 
 func summarizePlans(plans []AppPlan, orphanModelIDs []string, sampleLimit int) ScanSummary {

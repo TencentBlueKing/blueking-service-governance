@@ -54,7 +54,7 @@ func NewRestorer(db *mongo.Database) *Restorer {
 	}
 }
 
-// Run 按批次执行条件回滚或 dry-run 预览。
+// Run 执行条件回滚或 dry-run 预览。
 func (r *Restorer) Run(
 	ctx context.Context,
 	manifest *BackupManifest,
@@ -68,35 +68,30 @@ func (r *Restorer) Run(
 		return nil, errors.Wrap(err, "filter manifest entries for restore")
 	}
 
-	batchSize := opts.BatchSize
-	if batchSize <= 0 {
-		batchSize = defaultBatchSize
-	}
-
 	report := &RestoreReport{
-		Execute:   opts.Execute,
-		BatchSize: batchSize,
-		Limit:     opts.Limit,
-		Items:     make([]RestoreItemResult, 0, len(entries)),
-		ByStatus:  map[ExecutionStatus]int{},
+		Execute:  opts.Execute,
+		Items:    make([]RestoreItemResult, 0, len(entries)),
+		ByStatus: map[ExecutionStatus]int{},
 	}
 
-	processedRestores := 0
-	for start := 0; start < len(entries); start += batchSize {
-		end := min(start+batchSize, len(entries))
-		for _, entry := range entries[start:end] {
-			if entry.Action == ActionBackfill && opts.Limit > 0 && processedRestores >= opts.Limit {
-				continue
+	var firstErr error
+	for _, entry := range entries {
+		item, procErr := r.processEntry(ctx, entry, opts.Execute)
+		report.record(item)
+		if procErr != nil {
+			if firstErr == nil {
+				firstErr = errors.Wrapf(procErr, "restore app %s", entry.AppID)
 			}
-			item, procErr := r.processEntry(ctx, entry, opts.Execute)
-			report.record(item)
-			if entry.Action == ActionBackfill {
-				processedRestores++
-			}
-			if procErr != nil && opts.StopOnError {
+			if opts.StopOnError {
 				return report, errors.Wrapf(procErr, "restore app %s", entry.AppID)
 			}
 		}
+	}
+	if report.Failed > 0 {
+		if firstErr != nil {
+			return report, errors.Wrapf(firstErr, "restore finished with %d failure(s)", report.Failed)
+		}
+		return report, errors.Errorf("restore finished with %d failure(s)", report.Failed)
 	}
 	return report, nil
 }
@@ -218,9 +213,16 @@ func (r *Restorer) applyRestore(
 		result.Status = StatusFailed
 		result.Reason = err.Error()
 		if appMutated {
-			if compErr := r.compensateApplication(ctx, entry); compErr == nil {
-				result.Compensated = true
+			if compErr := r.compensateApplication(ctx, entry); compErr != nil {
+				result.Reason = fmt.Sprintf("%v; application compensation failed: %v", err, compErr)
+				return result, errors.Wrapf(
+					err,
+					"restore app_model %s (compensation also failed: %v)",
+					entry.AppID,
+					compErr,
+				)
 			}
+			result.Compensated = true
 		}
 		return result, errors.Wrapf(err, "restore app_model %s", entry.AppID)
 	}

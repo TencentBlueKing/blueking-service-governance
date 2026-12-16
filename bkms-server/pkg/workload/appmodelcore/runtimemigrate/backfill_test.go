@@ -87,8 +87,7 @@ var _ = Describe("Backfiller", func() {
 
 			// 2. Execute 落库
 			execReport, err := backfiller.Run(context.Background(), plan.Plans, runtimemigrate.BackfillOptions{
-				Execute:   true,
-				BatchSize: 2,
+				Execute: true,
 			})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(execReport.Applied).To(Equal(3))
@@ -205,7 +204,61 @@ var _ = Describe("Backfiller", func() {
 		Expect(report.Items[0].Compensated).To(BeTrue())
 	})
 
-	It("respects --limit and preserves multi-tenant isolation", func() {
+	It("skips concurrent frameworkConfig changes without overwriting them", func() {
+		fixture.insertLegacyTrpc(ctx, "ws-1", "trpc-conc-cfg", "go", "go")
+		plan := loadPlan(runtimemigrate.PlanOptions{})
+
+		// 模拟备份后仅 workload.frameworkConfig 被并发写入（含嵌套结构），version/type/language 未变
+		Expect(fixture.modelStore.Update(ctx,
+			map[string]any{"workload.frameworkConfig": map[string]any{"nested": map[string]any{"k": "v"}}},
+			appmodel.ByApp("trpc-conc-cfg"),
+		)).To(Succeed())
+
+		report, err := backfiller.Run(context.Background(), plan.Plans, runtimemigrate.BackfillOptions{
+			Execute: true,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(report.ConcurrentConflict).To(Equal(1))
+		Expect(report.Applied).To(Equal(0))
+
+		// 确认并发写入的 frameworkConfig 未被覆盖，Application 也保持原状
+		m, err := fixture.modelStore.Get(ctx, appmodel.ByApp("trpc-conc-cfg"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(m.Workload.FrameworkConfig).To(HaveKey("nested"))
+		Expect(m.Workload.FrameworkConfigVersion).To(Equal(0))
+
+		a, err := fixture.appStore.Get(ctx, bkmsapp.ByID("trpc-conc-cfg"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(a.Type).To(Equal(bkmsapp.AppTypeTRPC))
+	})
+
+	It("returns an error when any entry fails even with default StopOnError and FailOnConflict", func() {
+		fixture.insertLegacyTrpc(ctx, "ws-1", "trpc-ok", "go", "go")
+		plan := loadPlan(runtimemigrate.PlanOptions{})
+
+		badEntry := runtimemigrate.BackupEntry{
+			AppID:       "trpc-broken",
+			TenantID:    "default",
+			WorkspaceID: "ws-1",
+			Action:      runtimemigrate.ActionBackfill,
+			Target:      nil,
+		}
+		entries := append([]runtimemigrate.BackupEntry{badEntry}, plan.Plans...)
+
+		// 默认 StopOnError=false、FailOnConflict=false：出错后继续处理剩余条目，但最终仍返回非 nil 错误
+		report, err := backfiller.Run(context.Background(), entries, runtimemigrate.BackfillOptions{
+			Execute: true,
+		})
+		Expect(err).To(HaveOccurred())
+		Expect(report.Failed).To(Equal(1))
+		Expect(report.Applied).To(Equal(1))
+
+		a, err := fixture.appStore.Get(ctx, bkmsapp.ByID("trpc-ok"))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(a.Type).To(Equal(bkmsapp.AppTypeBKMSApp))
+	})
+
+	It("preserves multi-tenant isolation across tenants", func() {
 		ctxA := tenant.WithTenantID(context.Background(), "tenant-a")
 		ctxB := tenant.WithTenantID(context.Background(), "tenant-b")
 		fixture.insertLegacyTrpc(ctxA, "ws-a", "app-a", "go", "go")
@@ -213,35 +266,21 @@ var _ = Describe("Backfiller", func() {
 
 		plan := loadPlan(runtimemigrate.PlanOptions{})
 
-		// 先用 limit=1 只迁第一条
-		first, err := backfiller.Run(context.Background(), plan.Plans, runtimemigrate.BackfillOptions{
+		report, err := backfiller.Run(context.Background(), plan.Plans, runtimemigrate.BackfillOptions{
 			Execute: true,
-			Limit:   1,
 		})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(first.Applied).To(Equal(1))
+		Expect(report.Applied).To(Equal(2))
 
 		a, err := fixture.appStore.Get(ctxA, bkmsapp.ByID("app-a"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(a.Type).To(Equal(bkmsapp.AppTypeBKMSApp))
 		Expect(a.TenantID).To(Equal("tenant-a"))
 
-		bBefore, err := fixture.appStore.Get(ctxB, bkmsapp.ByID("app-b"))
+		b, err := fixture.appStore.Get(ctxB, bkmsapp.ByID("app-b"))
 		Expect(err).NotTo(HaveOccurred())
-		Expect(bBefore.Type).To(Equal(bkmsapp.AppTypeTRPC))
-
-		// 再全量跑完剩余的 tenant-b
-		second, err := backfiller.Run(context.Background(), plan.Plans, runtimemigrate.BackfillOptions{
-			Execute: true,
-		})
-		Expect(err).NotTo(HaveOccurred())
-		Expect(second.Applied).To(Equal(1))
-		Expect(second.AlreadyMigrated).To(Equal(1))
-
-		bAfter, err := fixture.appStore.Get(ctxB, bkmsapp.ByID("app-b"))
-		Expect(err).NotTo(HaveOccurred())
-		Expect(bAfter.Type).To(Equal(bkmsapp.AppTypeBKMSApp))
-		Expect(bAfter.TenantID).To(Equal("tenant-b"))
+		Expect(b.Type).To(Equal(bkmsapp.AppTypeBKMSApp))
+		Expect(b.TenantID).To(Equal("tenant-b"))
 
 		// 确认跨租户读取时 tenantID 未被篡改
 		all, err := fixture.appStore.List(context.Background(), store.TenantAll())

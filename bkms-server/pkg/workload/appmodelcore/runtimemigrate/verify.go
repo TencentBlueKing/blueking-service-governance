@@ -21,7 +21,6 @@ package runtimemigrate
 import (
 	"context"
 	"fmt"
-	"path"
 
 	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/mongo"
@@ -273,12 +272,12 @@ func verifyAgainstBackup(
 			})
 		}
 
-		// 核对每个 AppModel 应用的框架 def 挂载路径 Join(MountDir, Name) 与回填前一致。
+		// 核对每个 AppModel 应用的框架 def 挂载路径 Join(NormalizeMountDir(MountDir), Name) 与回填前一致。
 		if len(entry.Original.FrameworkDefs) == 1 && entry.Original.FrameworkDefs[0].MountPath != "" {
 			expectedMount := entry.Original.FrameworkDefs[0].MountPath
 			actualMount := ""
-			if len(rec.FrameworkDefs) == 1 && rec.FrameworkDefs[0].MountDir != "" && rec.FrameworkDefs[0].Name != "" {
-				actualMount = path.Join(rec.FrameworkDefs[0].MountDir, rec.FrameworkDefs[0].Name)
+			if len(rec.FrameworkDefs) == 1 {
+				actualMount = frameworkMountPath(rec.FrameworkDefs[0].MountDir, rec.FrameworkDefs[0].Name)
 			}
 			if actualMount != expectedMount {
 				matched = false
