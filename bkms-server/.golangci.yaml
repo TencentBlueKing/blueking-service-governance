@@ -36,6 +36,16 @@ linters:
       - common-false-positives
       - legacy
       - std-error-handling
+    rules:
+      # 测试与测试工厂仍需覆盖旧 type=trpc/taf 数据和兼容接口，放行 SA1019
+      - path: _test\.go$
+        linters:
+          - staticcheck
+        text: "SA1019:"
+      - path: pkg/common/testutil/dbfactory/
+        linters:
+          - staticcheck
+        text: "SA1019:"
 # TODO: Use golangci-lint's built-in formatter
 
 formatters:

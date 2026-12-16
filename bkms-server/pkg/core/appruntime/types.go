@@ -29,8 +29,12 @@ const (
 	// AppTypeBKMSApp 使用 AppModel 管理的默认应用类型。
 	AppTypeBKMSApp = "bkmsApp"
 	// AppTypeTRPC 旧持久化值，桥接期仍有效。
+	//
+	// Deprecated: bkmsApp 迁移兼容，新代码请使用 AppTypeBKMSApp 与 FrameworkTRPC。
 	AppTypeTRPC = "trpc"
 	// AppTypeTAF 旧持久化值，桥接期仍有效。
+	//
+	// Deprecated: bkmsApp 迁移兼容，新代码请使用 AppTypeBKMSApp 与 FrameworkTAF。
 	AppTypeTAF = "taf"
 )
 

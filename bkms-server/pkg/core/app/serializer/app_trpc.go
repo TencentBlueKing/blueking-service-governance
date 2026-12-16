@@ -21,15 +21,15 @@ package serializer
 
 import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
-	trpcapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/framework/trpc"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/lifecycle"
 )
 
 // TrpcSpecInput is the tRPC spec input.
 type TrpcSpecInput struct {
 	// 编程语言
-	Language string `json:"language" binding:"required,oneof=go cpp python"`
+	Language string `json:"language" binding:"required,oneof=go cpp"`
 	// 配置文件名，创建应用时必填，写入 framework def，应用模型不保存。
 	// todo 兼容：更新时可不传；传了仍同步到 def。更新改走 def 接口后，该字段只用于创建。
 	FileName string `json:"fileName"`
@@ -77,20 +77,21 @@ func (input *AppModelSpecInput) ToTrpcLifecycleCreateParams() *lifecycle.CreateP
 	return params
 }
 
-// ToTrpcUpdateParams 将 AppModelSpecInput 转换为 trpc 内部更新参数类型
-func (input *AppModelSpecInput) ToTrpcUpdateParams() *trpcapp.UpdateParams {
+// ToTrpcSpecCompatParams 将 AppModelSpecInput 转换为旧 trpc-spec 兼容更新参数。
+//
+// Deprecated: bkmsApp 迁移兼容，仅供旧 trpc-spec 接口使用。
+func (input *AppModelSpecInput) ToTrpcSpecCompatParams() *lifecycle.SpecCompatParams {
 	// 更新 Spec 时忽略 EnvVars 以兼容旧客户端，应用环境变量应通过独立 CRUD 接口修改。
-	params := &trpcapp.UpdateParams{
+	params := &lifecycle.SpecCompatParams{
+		Framework: appruntime.FrameworkTRPC,
 		Command:   input.Command,
 		Args:      input.Args,
 		ShCommand: input.ShCommand,
 	}
 	if input.TrpcSpec != nil {
-		params.TrpcConfig = &trpcapp.TrpcConfigParams{
-			Language: input.TrpcSpec.Language,
-			FileName: input.TrpcSpec.FileName,
-			FilePath: input.TrpcSpec.FilePath,
-		}
+		params.Language = input.TrpcSpec.Language
+		params.FileName = input.TrpcSpec.FileName
+		params.FilePath = input.TrpcSpec.FilePath
 	}
 	return params
 }

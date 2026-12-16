@@ -96,6 +96,24 @@ var _ = Describe("DeprecatedRouteObserver", func() {
 		Expect(gatherDeprecatedRouteCount(route, http.MethodPost, "cli", "<1.0.3")).To(Equal(before + 1))
 	})
 
+	It("normalizes prerelease CLI versions to major.minor.patch in Prometheus labels", func() {
+		gin.SetMode(gin.TestMode)
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		req := httptest.NewRequest(http.MethodPut, "/apps/app-1/trpc-spec", nil)
+		req.Header.Set("User-Agent", "bkms-cli/1.0.7-alpha.custom+build123 (linux/amd64)")
+		c.Request = req
+
+		const route = "PUT /apps/:appID/trpc-spec-prerelease-test"
+		before := gatherDeprecatedRouteCount(route, http.MethodPut, "cli", "1.0.7")
+
+		obs := ginutils.BeginDeprecatedRoute(c, route, "/apps/:appID/startup-config")
+		obs.Finish()
+
+		Expect(gatherDeprecatedRouteCount(route, http.MethodPut, "cli", "1.0.7")).To(Equal(before + 1))
+		Expect(gatherDeprecatedRouteCount(route, http.MethodPut, "cli", "1.0.7-alpha.custom+build123")).To(BeZero())
+	})
+
 	It("is nil-safe on SetApp and Finish", func() {
 		var obs *ginutils.DeprecatedRouteObserver
 		Expect(func() {

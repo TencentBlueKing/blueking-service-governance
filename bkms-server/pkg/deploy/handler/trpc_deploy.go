@@ -29,23 +29,28 @@ import (
 // 占位声明，用于让 swag 能在本文件解析 swagger 注释中引用的 serializer 类型
 var _ = serializer.EmptyOutput{}
 
+// trpc-deploys 路由作为 bkmsapp-deploys 的历史兼容入口：
+// 同时接受旧 type=trpc 与已迁移的 type=bkmsApp（framework=trpc）应用，并在响应头及日志/指标记录废弃观测。
+
 // ListTrpcDeployRecords 获取 Trpc 应用部署记录列表
 //
-//	@ID			ListTrpcDeployRecords
-//	@Summary	获取 Trpc 应用部署记录列表
-//	@Tags		deploy
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		appID			path		string	true	"应用 ID"
-//	@Param		envName			path		string	true	"部署环境名称"
-//	@Param		trafficLaneName	query		string	false	"部署的泳道名称（空字符串表示不使用泳道）"
-//	@Param		keyword			query		string	false	"搜索关键字"
-//	@Param		page			query		int		true	"分页页码（从 1 开始）"
-//	@Param		pageSize		query		int		true	"分页大小"
-//	@Success	200				{object}	serializer.ListAppModelDeployRecordsOutput
-//	@Failure	400				{object}	bkerrs.GinErrorOutput
-//	@Router		/apps/{appID}/envs/{envName}/trpc-deploys [get]
+//	@ID				ListTrpcDeployRecords
+//	@Summary		获取 Trpc 应用部署记录列表
+//	@Description	已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys
+//	@Deprecated
+//	@Tags			deploy
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			appID			path		string	true	"应用 ID"
+//	@Param			envName			path		string	true	"部署环境名称"
+//	@Param			trafficLaneName	query		string	false	"部署的泳道名称（空字符串表示不使用泳道）"
+//	@Param			keyword			query		string	false	"搜索关键字"
+//	@Param			page			query		int		true	"分页页码（从 1 开始）"
+//	@Param			pageSize		query		int		true	"分页大小"
+//	@Success		200				{object}	serializer.ListAppModelDeployRecordsOutput
+//	@Failure		400				{object}	bkerrs.GinErrorOutput
+//	@Router			/apps/{appID}/envs/{envName}/trpc-deploys [get]
 func (h *Handler) ListTrpcDeployRecords(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
 		c, "GET /apps/:appID/envs/:envName/trpc-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
@@ -56,18 +61,19 @@ func (h *Handler) ListTrpcDeployRecords(c *gin.Context) {
 
 // PreCheckTrpcDeploy checks a Trpc deployment before create.
 //
-//	@ID			PreCheckTrpcDeploy
-//	@Summary	Trpc 部署前检查
-//	@Tags		deploy
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		appID	path		string	true	"应用 ID"
-//	@Param		envName	path		string	true	"部署环境名称"
-//	@Success	200		{object}	serializer.DeployPreCheckOutput
-//	@Failure	400		{object}	bkerrs.GinErrorOutput
-//	@Failure	404		{object}	bkerrs.GinErrorOutput
-//	@Router		/apps/{appID}/envs/{envName}/trpc-deploys/precheck [get]
+//	@ID				PreCheckTrpcDeploy
+//	@Summary		Trpc 部署前检查
+//	@Description	已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/precheck
+//	@Deprecated
+//	@Tags			deploy
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			appID	path		string	true	"应用 ID"
+//	@Param			envName	path		string	true	"部署环境名称"
+//	@Success		200		{object}	serializer.DeployPreCheckOutput
+//	@Failure		400		{object}	bkerrs.GinErrorOutput
+//	@Router			/apps/{appID}/envs/{envName}/trpc-deploys/precheck [get]
 func (h *Handler) PreCheckTrpcDeploy(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
 		c,
@@ -80,19 +86,21 @@ func (h *Handler) PreCheckTrpcDeploy(c *gin.Context) {
 
 // CreateTrpcDeploy 创建 Trpc 应用部署
 //
-//	@ID			CreateTrpcDeploy
-//	@Summary	创建 Trpc 应用部署
-//	@Tags		deploy
-//	@Accept		json
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		appID	path		string								true	"应用 ID"
-//	@Param		envName	path		string								true	"部署环境名称"
-//	@Param		body	body		serializer.CreateAppModelDeployInput	true	"创建 Trpc 部署请求"
-//	@Success	200		{object}	serializer.EmptyOutput
-//	@Failure	400		{object}	bkerrs.GinErrorOutput
-//	@Router		/apps/{appID}/envs/{envName}/trpc-deploys [post]
+//	@ID				CreateTrpcDeploy
+//	@Summary		创建 Trpc 应用部署
+//	@Description	已废弃，请改用 POST /apps/{appID}/envs/{envName}/bkmsapp-deploys
+//	@Deprecated
+//	@Tags			deploy
+//	@Accept			json
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			appID	path		string									true	"应用 ID"
+//	@Param			envName	path		string									true	"部署环境名称"
+//	@Param			body	body		serializer.CreateAppModelDeployInput	true	"创建 Trpc 部署请求"
+//	@Success		200		{object}	serializer.EmptyOutput
+//	@Failure		400		{object}	bkerrs.GinErrorOutput
+//	@Router			/apps/{appID}/envs/{envName}/trpc-deploys [post]
 func (h *Handler) CreateTrpcDeploy(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
 		c, "POST /apps/:appID/envs/:envName/trpc-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
@@ -103,18 +111,20 @@ func (h *Handler) CreateTrpcDeploy(c *gin.Context) {
 
 // DeleteTrpcDeploy 删除 Trpc 应用部署（下架当前环境最新版本）
 //
-//	@ID			DeleteTrpcDeploy
-//	@Summary	删除 Trpc 应用部署（下架当前环境最新版本）
-//	@Tags		deploy
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		appID			path		string	true	"应用 ID"
-//	@Param		envName			path		string	true	"部署环境名称"
-//	@Param		trafficLaneName	query		string	false	"部署的泳道名称（空字符串表示不使用泳道）"
-//	@Success	200				{object}	serializer.EmptyOutput
-//	@Failure	400				{object}	bkerrs.GinErrorOutput
-//	@Router		/apps/{appID}/envs/{envName}/trpc-deploys [delete]
+//	@ID				DeleteTrpcDeploy
+//	@Summary		删除 Trpc 应用部署（下架当前环境最新版本）
+//	@Description	已废弃，请改用 DELETE /apps/{appID}/envs/{envName}/bkmsapp-deploys
+//	@Deprecated
+//	@Tags			deploy
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			appID			path		string	true	"应用 ID"
+//	@Param			envName			path		string	true	"部署环境名称"
+//	@Param			trafficLaneName	query		string	false	"部署的泳道名称（空字符串表示不使用泳道）"
+//	@Success		200				{object}	serializer.EmptyOutput
+//	@Failure		400				{object}	bkerrs.GinErrorOutput
+//	@Router			/apps/{appID}/envs/{envName}/trpc-deploys [delete]
 func (h *Handler) DeleteTrpcDeploy(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
 		c, "DELETE /apps/:appID/envs/:envName/trpc-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
@@ -125,20 +135,22 @@ func (h *Handler) DeleteTrpcDeploy(c *gin.Context) {
 
 // ListTrpcResourceSnapshots 获取 Trpc 应用资源快照列表
 //
-//	@ID			ListTrpcResourceSnapshots
-//	@Summary	获取 Trpc 应用资源快照列表
-//	@Tags		deploy
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		appID		path		string	true	"应用 ID"
-//	@Param		envName		path		string	true	"部署环境名称"
-//	@Param		deployID	path		string	true	"部署记录 ID"
-//	@Param		page		query		int		true	"分页页码（从 1 开始）"
-//	@Param		pageSize	query		int		true	"分页大小"
-//	@Success	200			{object}	serializer.ListAppModelResourceSnapshotsOutput
-//	@Failure	400			{object}	bkerrs.GinErrorOutput
-//	@Router		/apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots [get]
+//	@ID				ListTrpcResourceSnapshots
+//	@Summary		获取 Trpc 应用资源快照列表
+//	@Description	已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots
+//	@Deprecated
+//	@Tags			deploy
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			appID		path		string	true	"应用 ID"
+//	@Param			envName		path		string	true	"部署环境名称"
+//	@Param			deployID	path		string	true	"部署记录 ID"
+//	@Param			page		query		int		true	"分页页码（从 1 开始）"
+//	@Param			pageSize	query		int		true	"分页大小"
+//	@Success		200			{object}	serializer.ListAppModelResourceSnapshotsOutput
+//	@Failure		400			{object}	bkerrs.GinErrorOutput
+//	@Router			/apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots [get]
 func (h *Handler) ListTrpcResourceSnapshots(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
 		c,
@@ -151,19 +163,21 @@ func (h *Handler) ListTrpcResourceSnapshots(c *gin.Context) {
 
 // GetTrpcResourceSnapshot 获取 Trpc 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）
 //
-//	@ID			GetTrpcResourceSnapshot
-//	@Summary	获取 Trpc 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）
-//	@Tags		deploy
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		appID		path		string	true	"应用 ID"
-//	@Param		envName		path		string	true	"部署环境名称"
-//	@Param		deployID	path		string	true	"部署记录 ID"
-//	@Param		snapshotID	path		string	true	"资源清单快照 ID"
-//	@Success	200			{object}	serializer.GetAppModelResourceSnapshotOutput
-//	@Failure	400			{object}	bkerrs.GinErrorOutput
-//	@Router		/apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots/{snapshotID} [get]
+//	@ID				GetTrpcResourceSnapshot
+//	@Summary		获取 Trpc 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）
+//	@Description	已废弃，请改用 bkmsapp-deploys 对应路径的资源快照详情接口
+//	@Deprecated
+//	@Tags			deploy
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			appID		path		string	true	"应用 ID"
+//	@Param			envName		path		string	true	"部署环境名称"
+//	@Param			deployID	path		string	true	"部署记录 ID"
+//	@Param			snapshotID	path		string	true	"资源清单快照 ID"
+//	@Success		200			{object}	serializer.GetAppModelResourceSnapshotOutput
+//	@Failure		400			{object}	bkerrs.GinErrorOutput
+//	@Router			/apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots/{snapshotID} [get]
 func (h *Handler) GetTrpcResourceSnapshot(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
 		c,
@@ -176,18 +190,20 @@ func (h *Handler) GetTrpcResourceSnapshot(c *gin.Context) {
 
 // GetLatestTrpcDeployStatus 获取 Trpc 应用最新一次部署的状态
 //
-//	@ID			GetLatestTrpcDeployStatus
-//	@Summary	获取 Trpc 应用最新一次部署的状态
-//	@Tags		deploy
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		appID			path		string	true	"应用 ID"
-//	@Param		envName			path		string	true	"部署环境名称"
-//	@Param		trafficLaneName	query		string	false	"部署的泳道名称（空字符串表示不使用泳道）"
-//	@Success	200				{object}	serializer.GetLatestAppModelDeployStatusOutput
-//	@Failure	400				{object}	bkerrs.GinErrorOutput
-//	@Router		/apps/{appID}/envs/{envName}/trpc-deploys/latest-status [get]
+//	@ID				GetLatestTrpcDeployStatus
+//	@Summary		获取 Trpc 应用最新一次部署的状态
+//	@Description	已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/latest-status
+//	@Deprecated
+//	@Tags			deploy
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			appID			path		string	true	"应用 ID"
+//	@Param			envName			path		string	true	"部署环境名称"
+//	@Param			trafficLaneName	query		string	false	"部署的泳道名称（空字符串表示不使用泳道）"
+//	@Success		200				{object}	serializer.GetLatestAppModelDeployStatusOutput
+//	@Failure		400				{object}	bkerrs.GinErrorOutput
+//	@Router			/apps/{appID}/envs/{envName}/trpc-deploys/latest-status [get]
 func (h *Handler) GetLatestTrpcDeployStatus(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
 		c,

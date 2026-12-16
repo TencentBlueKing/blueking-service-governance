@@ -394,9 +394,9 @@ func checkLegacyFileContent(rec AppRecord, framework string) (FileContentStatus,
 	var legacyContent string
 	switch framework {
 	case appruntime.FrameworkTRPC:
-		legacyContent = rec.Model.Workload.TrpcConfig.FileContent
+		legacyContent = rec.Model.Workload.TrpcConfig.FileContent //nolint:staticcheck // 迁移器读取旧残留内容
 	case appruntime.FrameworkTAF:
-		legacyContent = rec.Model.Workload.TafConfig.FileContent
+		legacyContent = rec.Model.Workload.TafConfig.FileContent //nolint:staticcheck // 迁移器读取旧残留内容
 	}
 	if legacyContent == "" {
 		return FileContentNone, nil

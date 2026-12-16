@@ -26,6 +26,7 @@ import (
 
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/overview"
 	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators" // register global validators
@@ -155,15 +156,26 @@ type AppDetailOutputObj struct {
 	AppModelSpec *AppModelSpecOutputObj `json:"appModelSpec,omitempty"`
 }
 
+// FrameworkSpecView 为应用详情接口回填旧 trpcSpec / tafSpec 字段的视图。
+// 字段来自应用栈和框架配置 def，不依赖旧 appModel.Workload.TrpcConfig / TafConfig。
+//
+// Deprecated: bkmsApp 迁移兼容，所有客户端改读 framework、language 与框架配置 def 后删除。
+type FrameworkSpecView struct {
+	Framework   string
+	Language    string
+	FileName    string
+	FilePath    string
+	FileContent string
+}
+
 // FromModel fills output fields from app detail models.
-// fileName 和 filePath 来自 framework def。没有唯一的 framework def 时传空字符串。
-// todo 兼容：详情仍在 spec 返回这两个字段。调用方改读 def 后删除这两个参数。
+// frameworkSpec 为旧 trpcSpec / tafSpec 字段的兼容视图，详见 FrameworkSpecView。
 func (o *AppDetailOutputObj) FromModel(
 	app *bkmsapp.Application,
 	buildConfig *build.AppBuildConfig,
 	appModel *appmodel.AppModel,
 	components []ComponentOutputObj,
-	fileName, filePath string,
+	frameworkSpec FrameworkSpecView,
 ) *AppDetailOutputObj {
 	*o = AppDetailOutputObj{
 		ID:              app.ID,
@@ -179,7 +191,7 @@ func (o *AppDetailOutputObj) FromModel(
 		HelmSpec:        new(HelmSpecOutputObj).FromModel(app.HelmSpec),
 	}
 	if appModel != nil {
-		o.AppModelSpec = new(AppModelSpecOutputObj).FromModel(appModel, components, fileName, filePath)
+		o.AppModelSpec = new(AppModelSpecOutputObj).FromModel(appModel, components, frameworkSpec)
 	}
 	return o
 }
@@ -267,12 +279,11 @@ type ComponentOutputObj struct {
 }
 
 // FromModel fills output fields from appmodel data.
-// fileName 和 filePath 来自 framework def，写入 trpcSpec 或 tafSpec。
-// todo 兼容：详情仍在 spec 返回这两个字段。调用方改读 def 后删除这两个参数。
+// frameworkSpec 为旧 trpcSpec / tafSpec 字段的兼容视图，按 framework 回填对应结构，详见 FrameworkSpecView。
 func (o *AppModelSpecOutputObj) FromModel(
 	am *appmodel.AppModel,
 	components []ComponentOutputObj,
-	fileName, filePath string,
+	frameworkSpec FrameworkSpecView,
 ) *AppModelSpecOutputObj {
 	if am == nil {
 		return nil
@@ -296,19 +307,19 @@ func (o *AppModelSpecOutputObj) FromModel(
 			IsSensitive: v.IsSensitive,
 		})
 	}
-	if am.Workload.Type == appmodel.WorkloadTypeTrpc || am.Workload.TrpcConfig.Language != "" {
+	switch frameworkSpec.Framework {
+	case appruntime.FrameworkTRPC:
 		o.TrpcSpec = &TrpcSpecOutputObj{
-			Language:    am.Workload.TrpcConfig.Language,
-			FileName:    fileName,
-			FilePath:    filePath,
-			FileContent: am.Workload.TrpcConfig.FileContent,
+			Language:    frameworkSpec.Language,
+			FileName:    frameworkSpec.FileName,
+			FilePath:    frameworkSpec.FilePath,
+			FileContent: frameworkSpec.FileContent,
 		}
-	}
-	if am.Workload.Type == appmodel.WorkloadTypeTaf {
+	case appruntime.FrameworkTAF:
 		o.TafSpec = &TafSpecOutputObj{
-			FileName:    fileName,
-			FilePath:    filePath,
-			FileContent: am.Workload.TafConfig.FileContent,
+			FileName:    frameworkSpec.FileName,
+			FilePath:    frameworkSpec.FilePath,
+			FileContent: frameworkSpec.FileContent,
 		}
 	}
 	if cfg, ok := am.Workload.GetFrameworkConfig(); ok {

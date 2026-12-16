@@ -22,6 +22,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 
@@ -76,6 +77,23 @@ var _ = Describe("Legacy app API soft transition", func() {
 		return rec
 	}
 
+	type appDetailSummary struct {
+		Type         string          `json:"type"`
+		Framework    string          `json:"framework"`
+		Language     string          `json:"language"`
+		AppModelSpec json.RawMessage `json:"appModelSpec"`
+	}
+
+	getAppDetail := func(appID string) appDetailSummary {
+		rec := doJSON(http.MethodGet, "/apps/"+appID, nil)
+		Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
+		var resp struct {
+			Data appDetailSummary `json:"data"`
+		}
+		Expect(json.Unmarshal(rec.Body.Bytes(), &resp)).To(Succeed())
+		return resp.Data
+	}
+
 	BeforeEach(func() {
 		ctx = testutil.NewDefaultTenantContext()
 		db = testutil.NewDB(GinkgoT())
@@ -116,16 +134,15 @@ var _ = Describe("Legacy app API soft transition", func() {
 			Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
 			Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
 			Expect(rec.Header().Get("Link")).To(Equal(`</workspaces/:workspaceID/bkmsapps>; rel="successor-version"`))
-
-			var resp struct {
-				Data struct {
-					ID   string `json:"id"`
-					Type string `json:"type"`
-				} `json:"data"`
-			}
-			Expect(json.Unmarshal(rec.Body.Bytes(), &resp)).To(Succeed())
-			Expect(resp.Data.ID).To(Equal(appID))
-			Expect(resp.Data.Type).To(Equal(bkmsapp.AppTypeBKMSApp))
+			Expect(rec.Body.String()).To(MatchJSON(fmt.Sprintf(`{
+				"data": {
+					"id": %q,
+					"workspaceID": %q,
+					"name": %q,
+					"type": "bkmsApp",
+					"displayName": %q
+				}
+			}`, appID, ws.ID, appID, appID)))
 
 			savedApp, err := store.Of(db, bkmsapp.AppMeta).Get(ctx, bkmsapp.ByID(appID))
 			Expect(err).NotTo(HaveOccurred())
@@ -149,6 +166,56 @@ var _ = Describe("Legacy app API soft transition", func() {
 			Expect(report.Passed).To(BeTrue())
 			Expect(report.RemainingLegacyApps).To(Equal(0))
 			Expect(report.VerifiedBKMSApps).To(Equal(1))
+
+			// GET /apps/:appID 应兼容回填 appModelSpec.trpcSpec（语言 + 框架 def 文件名/路径/内容）
+			detail := getAppDetail(appID)
+			Expect(detail.Type).To(Equal(bkmsapp.AppTypeBKMSApp))
+			Expect(detail.Framework).To(Equal(appruntime.FrameworkTRPC))
+			Expect(detail.Language).To(Equal(appruntime.LanguageGo))
+			Expect(detail.AppModelSpec).To(MatchJSON(`{
+				"command": ["./server"],
+				"args": ["-conf", "/etc/trpc/trpc_go.yaml"],
+				"shCommand": "",
+				"envVars": [],
+				"components": [],
+				"frameworkConfig": {},
+				"trpcSpec": {
+					"language": "go",
+					"fileName": "trpc_go.yaml",
+					"filePath": "/etc/trpc",
+					"fileContent": "server:\n  port: 8080\n"
+				}
+			}`))
+		})
+
+		It("emits deprecation headers even when legacy trpc creation fails checkAppCreatable", func() {
+			appID := "dup-trpc-app-" + stringx.Random(6)
+			payload := map[string]any{
+				"id":          appID,
+				"name":        appID,
+				"type":        bkmsapp.AppTypeTRPC,
+				"buildConfig": pipelineBuildConfig(),
+				"appModelSpec": map[string]any{
+					"command": []string{"./server"},
+					"trpcSpec": map[string]any{
+						"language":    appruntime.LanguageGo,
+						"fileName":    "trpc_go.yaml",
+						"filePath":    "/etc/trpc",
+						"fileContent": "server:\n  port: 8080\n",
+					},
+				},
+			}
+			firstRec := doJSON(http.MethodPost, "/workspaces/"+ws.ID+"/apps", payload)
+			Expect(firstRec.Code).To(Equal(http.StatusOK), firstRec.Body.String())
+
+			// 重名创建触发 checkAppCreatable 失败时，依然应返回 Deprecation 响应头
+			payload["id"] = appID + "-2"
+			dupRec := doJSON(http.MethodPost, "/workspaces/"+ws.ID+"/apps", payload)
+			Expect(dupRec.Code).To(Equal(http.StatusBadRequest), dupRec.Body.String())
+			Expect(dupRec.Header().Get("Deprecation")).To(Equal("true"))
+			Expect(dupRec.Header().Get("Link")).To(Equal(
+				`</workspaces/:workspaceID/bkmsapps>; rel="successor-version"`,
+			))
 		})
 
 		It("persists legacy taf creation as a clean bkmsApp with deprecation headers", func() {
@@ -191,6 +258,22 @@ var _ = Describe("Legacy app API soft transition", func() {
 			Expect(report.Passed).To(BeTrue())
 			Expect(report.RemainingLegacyApps).To(Equal(0))
 			Expect(report.VerifiedBKMSApps).To(Equal(1))
+
+			// GET /apps/:appID 应兼容回填 appModelSpec.tafSpec（框架 def 文件名/路径/内容）
+			detail := getAppDetail(appID)
+			Expect(detail.AppModelSpec).To(MatchJSON(`{
+				"command": [],
+				"args": [],
+				"shCommand": "./start.sh",
+				"envVars": [],
+				"components": [],
+				"frameworkConfig": {},
+				"tafSpec": {
+					"fileName": "taf.conf",
+					"filePath": "/etc/taf",
+					"fileContent": "<taf></taf>\n"
+				}
+			}`))
 		})
 
 		It("does not emit deprecation headers when creating a helm app", func() {
@@ -394,6 +477,46 @@ var _ = Describe("Legacy app API soft transition", func() {
 			})
 			Expect(rec.Code).To(Equal(http.StatusBadRequest), rec.Body.String())
 			Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
+		})
+
+		It("returns app detail gracefully when framework def has no default file instance", func() {
+			appID := "missing-default-file-" + stringx.Random(6)
+			rec := doJSON(http.MethodPost, "/workspaces/"+ws.ID+"/apps", map[string]any{
+				"id":          appID,
+				"name":        appID,
+				"type":        bkmsapp.AppTypeTRPC,
+				"buildConfig": pipelineBuildConfig(),
+				"appModelSpec": map[string]any{
+					"command": []string{"./server"},
+					"trpcSpec": map[string]any{
+						"language":    appruntime.LanguageGo,
+						"fileName":    "trpc_go.yaml",
+						"filePath":    "/etc/trpc",
+						"fileContent": "server:\n  port: 8080\n",
+					},
+				},
+			})
+			Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
+
+			// 模拟异常存量数据：删掉 __default__ 文件实例，仅保留 framework def
+			_, err := store.Of(db, appcfg.AppConfigFileMeta).DeleteMany(ctx, appcfg.FilesByApp(appID))
+			Expect(err).NotTo(HaveOccurred())
+
+			detail := getAppDetail(appID)
+			Expect(detail.AppModelSpec).To(MatchJSON(`{
+				"command": ["./server"],
+				"args": [],
+				"shCommand": "",
+				"envVars": [],
+				"components": [],
+				"frameworkConfig": {},
+				"trpcSpec": {
+					"language": "go",
+					"fileName": "trpc_go.yaml",
+					"filePath": "/etc/trpc",
+					"fileContent": ""
+				}
+			}`))
 		})
 	})
 })

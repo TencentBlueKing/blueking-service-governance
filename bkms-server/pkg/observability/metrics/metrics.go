@@ -23,10 +23,12 @@
 package metrics
 
 import (
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/samber/lo"
@@ -403,7 +405,9 @@ func ServerRequest(handler, method string, statusCode int, started time.Time) {
 
 // DeprecatedRouteCalled 记录一次已废弃旧路由的调用，标签保持低基数。
 func DeprecatedRouteCalled(route, method, client, cliVersion string) {
-	deprecatedRouteTotal.WithLabelValues(route, method, client, cliVersion).Inc()
+	deprecatedRouteTotal.WithLabelValues(
+		route, method, client, normalizeCLIVersionForMetric(cliVersion),
+	).Inc()
 }
 
 // CreateEnvFailed 记录创建环境失败
@@ -593,6 +597,19 @@ func normalizeWatchEventType(eventType string) string {
 	default:
 		return WatchEventTypeUnknown
 	}
+}
+
+// normalizeCLIVersionForMetric 折叠 semver prerelease/build 后缀，防止异常 UA 导致 Prometheus 标签基数膨胀。
+func normalizeCLIVersionForMetric(version string) string {
+	switch version {
+	case "", "dev", "invalid", "<1.0.3":
+		return version
+	}
+	v, err := semver.StrictNewVersion(version)
+	if err != nil {
+		return "invalid"
+	}
+	return fmt.Sprintf("%d.%d.%d", v.Major(), v.Minor(), v.Patch())
 }
 
 func durationSeconds(startedAt, endedAt time.Time) float64 {

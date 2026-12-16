@@ -19,6 +19,7 @@ tests {
   test("should verify build pipeline config was updated on bkmsApp", () => {
     expect(res.body.data.type).to.equal('bkmsApp');
     expect(res.body.data.framework).to.equal('trpc');
+    expect(res.body.data.appModelSpec.trpcSpec.language).to.equal('go');
     expect(res.body.data.buildConfig.pipelineBuildConfig.pipelineID).to.equal("p-test-pipeline-123");
     expect(res.body.data.buildConfig.pipelineBuildConfig.params.BRANCH).to.equal("dev");
     expect(res.body.data.buildConfig.pipelineBuildConfig.params.REPO_URL).to.equal("https://git.com/bkms-govern-pipeline-dev.git");

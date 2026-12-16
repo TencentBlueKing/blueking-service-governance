@@ -8825,18 +8825,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/bkerrs.GinErrorOutput"
                         }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
                     }
                 }
             }
@@ -10695,6 +10683,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 POST /apps/{appID}/envs/{envName}/build-deploys",
                 "consumes": [
                     "application/json"
                 ],
@@ -10706,6 +10695,7 @@ const docTemplate = `{
                 ],
                 "summary": "触发 TAF 应用构建并自动部署",
                 "operationId": "CreateTafBuildDeploy",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -10743,18 +10733,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/bkerrs.GinErrorOutput"
                         }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
                     }
                 }
             }
@@ -10769,6 +10747,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys",
                 "produces": [
                     "application/json"
                 ],
@@ -10777,6 +10756,7 @@ const docTemplate = `{
                 ],
                 "summary": "获取 TAF 应用部署记录列表",
                 "operationId": "ListTafDeployRecords",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -10843,6 +10823,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 POST /apps/{appID}/envs/{envName}/bkmsapp-deploys",
                 "consumes": [
                     "application/json"
                 ],
@@ -10854,6 +10835,7 @@ const docTemplate = `{
                 ],
                 "summary": "创建 TAF 应用部署",
                 "operationId": "CreateTafDeploy",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -10903,6 +10885,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 DELETE /apps/{appID}/envs/{envName}/bkmsapp-deploys",
                 "produces": [
                     "application/json"
                 ],
@@ -10911,6 +10894,7 @@ const docTemplate = `{
                 ],
                 "summary": "删除 TAF 应用部署（下架当前环境最新版本）",
                 "operationId": "DeleteTafDeploy",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -10959,6 +10943,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/latest-status",
                 "produces": [
                     "application/json"
                 ],
@@ -10967,6 +10952,7 @@ const docTemplate = `{
                 ],
                 "summary": "获取 TAF 应用最新一次部署的状态",
                 "operationId": "GetLatestTafDeployStatus",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11015,6 +11001,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/precheck",
                 "produces": [
                     "application/json"
                 ],
@@ -11023,6 +11010,7 @@ const docTemplate = `{
                 ],
                 "summary": "TAF 部署前检查",
                 "operationId": "PreCheckTafDeploy",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11051,12 +11039,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/bkerrs.GinErrorOutput"
                         }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
                     }
                 }
             }
@@ -11071,6 +11053,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots",
                 "produces": [
                     "application/json"
                 ],
@@ -11079,6 +11062,7 @@ const docTemplate = `{
                 ],
                 "summary": "获取 TAF 应用资源快照列表",
                 "operationId": "ListTafResourceSnapshots",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11142,6 +11126,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 bkmsapp-deploys 对应路径的资源快照详情接口",
                 "produces": [
                     "application/json"
                 ],
@@ -11150,6 +11135,7 @@ const docTemplate = `{
                 ],
                 "summary": "获取 TAF 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）",
                 "operationId": "GetTafResourceSnapshot",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11206,6 +11192,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 POST /apps/{appID}/envs/{envName}/build-deploys",
                 "consumes": [
                     "application/json"
                 ],
@@ -11217,6 +11204,7 @@ const docTemplate = `{
                 ],
                 "summary": "触发 TRPC 应用构建并自动部署",
                 "operationId": "CreateTrpcBuildDeploy",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11254,18 +11242,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/bkerrs.GinErrorOutput"
                         }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
-                    },
-                    "500": {
-                        "description": "Internal Server Error",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
                     }
                 }
             }
@@ -11280,6 +11256,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys",
                 "produces": [
                     "application/json"
                 ],
@@ -11288,6 +11265,7 @@ const docTemplate = `{
                 ],
                 "summary": "获取 Trpc 应用部署记录列表",
                 "operationId": "ListTrpcDeployRecords",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11354,6 +11332,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 POST /apps/{appID}/envs/{envName}/bkmsapp-deploys",
                 "consumes": [
                     "application/json"
                 ],
@@ -11365,6 +11344,7 @@ const docTemplate = `{
                 ],
                 "summary": "创建 Trpc 应用部署",
                 "operationId": "CreateTrpcDeploy",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11414,6 +11394,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 DELETE /apps/{appID}/envs/{envName}/bkmsapp-deploys",
                 "produces": [
                     "application/json"
                 ],
@@ -11422,6 +11403,7 @@ const docTemplate = `{
                 ],
                 "summary": "删除 Trpc 应用部署（下架当前环境最新版本）",
                 "operationId": "DeleteTrpcDeploy",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11470,6 +11452,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/latest-status",
                 "produces": [
                     "application/json"
                 ],
@@ -11478,6 +11461,7 @@ const docTemplate = `{
                 ],
                 "summary": "获取 Trpc 应用最新一次部署的状态",
                 "operationId": "GetLatestTrpcDeployStatus",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11526,6 +11510,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/precheck",
                 "produces": [
                     "application/json"
                 ],
@@ -11534,6 +11519,7 @@ const docTemplate = `{
                 ],
                 "summary": "Trpc 部署前检查",
                 "operationId": "PreCheckTrpcDeploy",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11562,12 +11548,6 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/bkerrs.GinErrorOutput"
                         }
-                    },
-                    "404": {
-                        "description": "Not Found",
-                        "schema": {
-                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
-                        }
                     }
                 }
             }
@@ -11582,6 +11562,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots",
                 "produces": [
                     "application/json"
                 ],
@@ -11590,6 +11571,7 @@ const docTemplate = `{
                 ],
                 "summary": "获取 Trpc 应用资源快照列表",
                 "operationId": "ListTrpcResourceSnapshots",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -11653,6 +11635,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 bkmsapp-deploys 对应路径的资源快照详情接口",
                 "produces": [
                     "application/json"
                 ],
@@ -11661,6 +11644,7 @@ const docTemplate = `{
                 ],
                 "summary": "获取 Trpc 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）",
                 "operationId": "GetTrpcResourceSnapshot",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -12970,6 +12954,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 PUT /apps/{appID}/startup-config 和框架配置文件定义接口",
                 "consumes": [
                     "application/json"
                 ],
@@ -12981,6 +12966,7 @@ const docTemplate = `{
                 ],
                 "summary": "更新应用 Taf 配置",
                 "operationId": "UpdateAppTafSpec",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -13031,6 +13017,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "已废弃，请改用 PUT /apps/{appID}/startup-config 和框架配置文件定义接口",
                 "consumes": [
                     "application/json"
                 ],
@@ -13042,6 +13029,7 @@ const docTemplate = `{
                 ],
                 "summary": "更新应用 Trpc 配置",
                 "operationId": "UpdateAppTrpcSpec",
+                "deprecated": true,
                 "parameters": [
                     {
                         "type": "string",
@@ -17699,6 +17687,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "type 为 trpc/taf 时已废弃，内部兼容创建为 bkmsApp，请改用 POST /workspaces/{workspaceID}/bkmsapps",
                 "consumes": [
                     "application/json"
                 ],
@@ -26672,11 +26661,11 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "mountPath": {
-                    "description": "脚本挂载路径，由应用类型决定，不接受自定义修改",
+                    "description": "脚本挂载路径，由应用能力决定，忽略客户端传入值（保留字段兼容旧 API 入参结构）",
                     "type": "string"
                 },
                 "workPath": {
-                    "description": "开发模式根目录，由应用类型决定，不接受自定义修改",
+                    "description": "开发模式根目录，由应用能力决定，忽略客户端传入值（保留字段兼容旧 API 入参结构）",
                     "type": "string"
                 }
             }
@@ -39127,8 +39116,7 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "go",
-                        "cpp",
-                        "python"
+                        "cpp"
                     ]
                 }
             }

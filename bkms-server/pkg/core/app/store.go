@@ -79,7 +79,7 @@ func ByName(workspaceID, name string) store.Opt {
 // OfAppModelTypes 匹配 AppModel 管理的应用，与 appruntime.IsAppModelType 一致（含旧 trpc / taf 与 bkmsApp）
 func OfAppModelTypes() store.Opt {
 	return store.Where("type", bson.M{"$in": bson.A{
-		appruntime.AppTypeTRPC, appruntime.AppTypeTAF, appruntime.AppTypeBKMSApp,
+		appruntime.AppTypeTRPC, appruntime.AppTypeTAF, appruntime.AppTypeBKMSApp, //nolint:staticcheck // 桥接期查询兼容旧 type
 	}})
 }
 
