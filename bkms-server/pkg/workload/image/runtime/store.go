@@ -115,7 +115,9 @@ func (m *Manager) UpdateDescription(ctx context.Context, imageID, description st
 	}
 
 	// 只写描述，允许显式清空
-	if err := m.images.Update(ctx, bson.M{"description": description}, store.ByID(strings.TrimSpace(imageID))); err != nil {
+	if err := m.images.Update(
+		ctx, bson.M{"description": description}, store.ByID(strings.TrimSpace(imageID)),
+	); err != nil {
 		return errors.Wrapf(err, "update runtime image %s description", imageID)
 	}
 

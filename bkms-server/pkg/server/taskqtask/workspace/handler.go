@@ -30,6 +30,7 @@ import (
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/statechange"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkmonitor"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/database"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
@@ -86,7 +87,7 @@ func initHandler(ctx context.Context, args InitializationArgs) error {
 	syncMembers := func(envName string) {
 		go userGroupService.SyncMembersForEnvWithRetry(context.WithoutCancel(ctx), ws, envName, ws.Creator)
 	}
-	if err = ActivateWorkspace(ctx, workspaceStore, ws, bkmProject, syncMembers); err != nil {
+	if err = ActivateWorkspace(ctx, ws, bkmProject, syncMembers); err != nil {
 		return errors.Wrap(taskq.ErrFixedRetry, err.Error())
 	}
 
@@ -115,7 +116,6 @@ func GetBKMSpace(ctx context.Context, ws *workspace.Workspace) (*bkmonitor.Space
 // 每个环境的 APM 绑定成功后调用 syncMembers，由调用方决定如何把空间成员同步到该环境的告警组
 func ActivateWorkspace(
 	ctx context.Context,
-	workspaceStore *workspace.WorkspaceStore,
 	ws *workspace.Workspace,
 	bkmProject *bkmonitor.Space,
 	syncMembers func(envName string),
@@ -142,12 +142,11 @@ func ActivateWorkspace(
 		return errors.Wrapf(err, "update workspace scope builtin roles %s", ws.ID)
 	}
 
-	// 更新工作空间的监控、日志信息，调整状态为就绪
-	ws.State = workspace.StateReady
-	ws.BkSystems.BkLogProjectID = cast.ToString(bkmProject.ID)
-	ws.BkSystems.BkMonitorProjectID = cast.ToString(bkmProject.ID)
-	if err := workspace.Update(ctx, workspaceStore, ws); err != nil {
-		return err
+	// 持启停锁写回项目 ID。用户在初始化完成前停用的空间保持停用
+	projectID := cast.ToString(bkmProject.ID)
+	err := statechange.NewWorkspaceStateChanger(database.DB(), ws.ID).MarkReady(ctx, projectID, projectID)
+	if err != nil {
+		return errors.Wrapf(err, "activate workspace %s", ws.ID)
 	}
 
 	// 确保空间下的所有环境都有对应 ApmApp, 并添加 APM 相关环境变量

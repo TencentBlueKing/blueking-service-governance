@@ -140,6 +140,29 @@ func (s *WorkspaceStateChanger) Enable(ctx context.Context) (*WorkspaceStateChan
 	return change, nil
 }
 
+// MarkReady 在初始化完成时写入监控和日志项目 ID。
+// 持锁后重新读取：处理中的空间改为就绪，用户已经停用的空间保持停用。
+func (s *WorkspaceStateChanger) MarkReady(ctx context.Context, bkLogProjectID, bkMonitorProjectID string) error {
+	ws, release, err := s.acquire(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
+
+	ws.BkSystems.BkLogProjectID = bkLogProjectID
+	ws.BkSystems.BkMonitorProjectID = bkMonitorProjectID
+	// 初始化任务与停用请求并发时，不能把已停用的空间改回就绪
+	if ws.State != workspace.StateDisabled {
+		ws.State = workspace.StateReady
+	}
+
+	if err = workspace.Update(ctx, store.Of(s.db, workspace.Meta), ws); err != nil {
+		return errors.Wrapf(err, "mark workspace %s ready", ws.ID)
+	}
+
+	return nil
+}
+
 // DisableLinkedSystemRes 停用已停用空间的关联资源（补停），单个资源停用失败不影响其他资源。
 // 当前环境未启用关联资源启停时返回 ErrDisabled
 func (s *WorkspaceStateChanger) DisableLinkedSystemRes(
