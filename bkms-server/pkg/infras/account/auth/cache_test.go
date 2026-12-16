@@ -370,6 +370,11 @@ var _ = Describe("Authentication Redis cache", func() {
 		Expect(bkmsredis.Client().Exists(context.Background(), fullKey).Val()).To(Equal(int64(1)))
 	})
 
+	It("returns ok=false from cacheKeyForCredential when credential is empty", func() {
+		_, ok := cacheKeyForCredential(UserCredential{})
+		Expect(ok).To(BeFalse())
+	})
+
 	It("rejects sub-second cache TTL in NewAuthenticator", func() {
 		_, err := NewAuthenticator(
 			context.Background(),

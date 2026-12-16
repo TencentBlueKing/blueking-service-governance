@@ -283,9 +283,11 @@ func (a *Authenticator) authenticateCredential(
 	cred UserCredential,
 ) (*userprofile.Profile, error) {
 	if a.cache != nil && resolver.Cacheable() {
-		return a.cache.getOrLoad(ctx, cred, func(loadCtx context.Context) (*userprofile.Profile, error) {
-			return a.resolveProfileWith(loadCtx, request, resolver, cred)
-		})
+		if key, ok := cacheKeyForCredential(cred); ok {
+			return a.cache.getOrLoad(ctx, key, func(loadCtx context.Context) (*userprofile.Profile, error) {
+				return a.resolveProfileWith(loadCtx, request, resolver, cred)
+			})
+		}
 	}
 
 	loadCtx, cancel := context.WithTimeout(ctx, authTimeout)

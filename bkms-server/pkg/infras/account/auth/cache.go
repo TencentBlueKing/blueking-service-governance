@@ -129,21 +129,14 @@ func newAuthCache(ttl time.Duration, storeOpts ...rediscache.Option) (*authCache
 	}, nil
 }
 
-// getOrLoad 按凭据查询缓存中的 Profile；未命中时通过 Once 合并并发回源执行 load 并写回缓存。
+// getOrLoad 按缓存键查询 Profile；未命中时通过 Once 合并并发回源执行 load 并写回缓存。
 func (c *authCache) getOrLoad(
 	ctx context.Context,
-	cred UserCredential,
+	key bkmscache.Key,
 	load func(ctx context.Context) (*userprofile.Profile, error),
 ) (*userprofile.Profile, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-
-	key, ok := cacheKeyForCredential(cred)
-	if !ok {
-		loadCtx, cancel := context.WithTimeout(ctx, authTimeout)
-		defer cancel()
-		return load(loadCtx)
 	}
 
 	// 将共享回源（singleflight）的生命周期与当前请求的等待生命周期分离：
