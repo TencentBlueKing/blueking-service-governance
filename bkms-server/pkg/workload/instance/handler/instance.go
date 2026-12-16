@@ -32,6 +32,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
 	appmodelapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel/apierrs"
 	batchreleaseapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease/apierrs"
@@ -47,6 +48,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 	instanceroute "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/instance"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/instance/serializer"
 )
@@ -187,6 +189,21 @@ func (h *Handler) UpdateAppInstances(c *gin.Context) {
 			bkerrs.ErrCodeNoPermission,
 			i18n.Msg("no permission to perform this operation on the environment"),
 		))
+		return
+	}
+
+	// 部署前检查（含生产环境镜像晋级），与重新部署共用同一规则
+	err = deploy.NewPreDeployChecker(h.registry.DB, snapshot.NewService(h.registry.DB)).
+		Do(ctx, &deploy.PreDeployCheckParams{
+			WorkspaceID:     app.WorkspaceID,
+			EnvName:         uriInput.EnvName,
+			TrafficLaneName: input.TrafficLaneName,
+			AppType:         app.Type,
+			AppID:           app.ID,
+			ImageTag:        input.ImageTag,
+		})
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrap(err, "pre deploy check"))
 		return
 	}
 

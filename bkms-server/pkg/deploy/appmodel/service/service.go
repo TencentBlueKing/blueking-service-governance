@@ -185,6 +185,7 @@ func (s *Service) DeployByAppID(ctx context.Context, appID string, params Deploy
 }
 
 // UpdateAllInstances 按更新策略更新环境全部实例的镜像，其余配置沿用当前部署；视为一次部署，返回新部署记录的 ID。
+// 下发前执行与重新部署相同的部署前检查（含生产环境镜像晋级）。
 // 最新部署记录不是已部署状态时返回 deployappmodel.ErrEnvNotDeployed，
 // 主工作负载不支持原地更新时返回 deployappmodel.ErrWorkloadNotSupportInplace
 func (s *Service) UpdateAllInstances(
@@ -192,6 +193,17 @@ func (s *Service) UpdateAllInstances(
 	app *bkmsapp.Application,
 	params InstancesUpdateParams,
 ) (string, error) {
+	env, err := s.envStore.Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, params.EnvName))
+	if err != nil {
+		return "", errors.Wrap(err, "get env")
+	}
+	if err = s.runPreDeployChecks(ctx, app, env, DeployParams{
+		EnvName:         params.EnvName,
+		TrafficLaneName: params.TrafficLaneName,
+		ImageTag:        params.ImageTag,
+	}); err != nil {
+		return "", err
+	}
 	deployID, err := s.newDeployer(app).UpdateInstances(
 		ctx,
 		params.EnvName,

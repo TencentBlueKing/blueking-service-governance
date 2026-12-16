@@ -177,7 +177,7 @@ func (s *Service) redeploy(
 }
 
 // restartInPlace 原地重启：以原地更新的方式更新环境全部实例的镜像，副本数保持不变。
-// 联邦集群不支持；环境需已部署且主工作负载支持原地更新，后两者由部署服务校验
+// 联邦集群不支持；环境需已部署、主工作负载支持原地更新，以及部署前检查（含镜像晋级），后三者由部署服务校验
 func (s *Service) restartInPlace(
 	ctx context.Context,
 	app *bkmsapp.Application,
