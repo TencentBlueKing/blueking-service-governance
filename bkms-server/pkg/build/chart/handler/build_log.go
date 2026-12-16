@@ -102,8 +102,11 @@ func (h *Handler) prepareBuildLogDeps(
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateHelmApp(ctx, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
+		return nil, err
+	}
+	if err = validateHelmApp(app); err != nil {
 		return nil, err
 	}
 

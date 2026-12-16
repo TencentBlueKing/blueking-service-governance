@@ -15296,7 +15296,7 @@ paths:
       - application/json
       description: |-
         逐环境执行与跨环境部署下发前相同的校验，返回各环境能否按指定更新方式部署及原因；只读，不创建部署记录。
-        参数不合法、应用不存在、无应用编辑权限、非 AppModel 应用时整个请求失败；
+        参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；
         单个环境不可部署只记入该环境结果的 error，错误码与跨环境部署一致，HTTP 状态码仍为 200。
         生产环境镜像晋级、集群组件、资源下发等只在下发时校验，预检查通过不代表一定下发成功。
       operationId: CheckCrossEnvDeploy
@@ -15335,7 +15335,7 @@ paths:
       - application/json
       description: |-
         一次对 AppModel 应用的多个环境下发部署，按请求顺序逐环境返回结果。
-        参数不合法、应用不存在、无应用编辑权限、非 AppModel 应用时整个请求失败；
+        参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；
         单个环境校验或下发失败只记入该环境结果的 error，HTTP 状态码仍为 200。
       operationId: CreateCrossEnvDeploy
       parameters:
@@ -16248,6 +16248,13 @@ paths:
         in: path
         name: appID
         required: true
+        type: string
+      - description: 按权限过滤：部署管理可查看或可部署
+        enum:
+        - view
+        - deploy
+        in: query
+        name: perm
         type: string
       produces:
       - application/json
@@ -20006,7 +20013,7 @@ paths:
       - deploy
   /apps/{appID}/feat-envs:
     get:
-      description: 返回管理页展示所需的特性环境、来源环境、部署位置及创建信息。
+      description: 返回管理页展示所需的特性环境、来源环境、部署位置及创建信息；只返回当前用户可在部署管理中查看的特性环境。
       operationId: ListFeatureEnvs
       parameters:
       - description: 应用 ID
@@ -26047,6 +26054,12 @@ paths:
         in: path
         name: workspaceID
         required: true
+        type: string
+      - description: 按权限过滤：可查看的环境
+        enum:
+        - view
+        in: query
+        name: perm
         type: string
       produces:
       - application/json

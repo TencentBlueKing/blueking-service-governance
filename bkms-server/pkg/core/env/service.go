@@ -97,29 +97,14 @@ func (s *EnvService) Update(
 		return errors.Wrap(err, "get environment")
 	}
 
+	if updateData.Type != nil && *updateData.Type != environment.Type && environment.IsFeatureEnv() {
+		return errors.New("cannot update type of feature environment")
+	}
+
 	finalCluster := applyClusterUpdate(environment.Cluster, updateData)
-
-	// 更新集群信息时, 需要检查环境是否有部署应用
 	if updateData.ClusterID != nil || updateData.Namespace != nil {
-		// 共用命名空间的关系在创建时确定，迁移会绕过同一来源环境、同一工作空间的前提，只能重建
-		if environment.SharesNamespace() && namespaceChanged(environment.Cluster, finalCluster) {
-			return errors.Wrapf(
-				model.ErrSharedNamespaceUnsupported,
-				"cannot change cluster or namespace of env %s, recreate it instead", environment.Name,
-			)
-		}
-		appCount := len(environment.AppIDs)
-		if appCount != 0 {
-			return errors.Wrap(&EnvHasAppsError{AppCount: appCount}, "cannot update cluster")
-		}
-
-		if err = s.checkNoNamespaceSharers(ctx, environment, finalCluster); err != nil {
+		if err = s.checkClusterUpdate(ctx, environment, finalCluster); err != nil {
 			return err
-		}
-		if err = findClusterNamespaceOccupant(
-			ctx, s.db, finalCluster, environment.NsSharing.ResPrefix, envID,
-		); err != nil {
-			return errors.Wrap(err, "check environment cluster namespace conflict")
 		}
 	}
 
@@ -130,6 +115,20 @@ func (s *EnvService) Update(
 			)
 		}
 		return errors.Wrap(err, "update environment")
+	}
+
+	// 标准环境类型变更时，同步刷新其名下特性环境继承的 type 冗余展示字段
+	if !environment.IsFeatureEnv() && updateData.Type != nil && *updateData.Type != environment.Type {
+		if _, syncErr := store.Of(s.db, model.EnvMeta).UpdateMany(
+			ctx,
+			bson.M{"type": *updateData.Type},
+			model.InWorkspace(environment.WorkspaceID),
+			store.Where("kind", model.EnvironmentKindFeature),
+			store.Where("sourceEnvID", envID),
+			store.KeepUpdatedAt(),
+		); syncErr != nil {
+			return errors.Wrap(syncErr, "sync feature environment types")
+		}
 	}
 
 	updatedEnv, err := store.Of(s.db, model.EnvMeta).GetByID(ctx, envID)
@@ -150,6 +149,31 @@ func (s *EnvService) Update(
 		}
 	}(*environment, *updatedEnv)
 
+	return nil
+}
+
+// checkClusterUpdate 更新集群信息时，校验环境未共用命名空间、无部署应用且目标命名空间不冲突。
+func (s *EnvService) checkClusterUpdate(
+	ctx context.Context, environment *model.Environment, finalCluster model.BizCluster,
+) error {
+	// 共用命名空间的关系在创建时确定，迁移会绕过同一来源环境、同一工作空间的前提，只能重建
+	if environment.SharesNamespace() && namespaceChanged(environment.Cluster, finalCluster) {
+		return errors.Wrapf(
+			model.ErrSharedNamespaceUnsupported,
+			"cannot change cluster or namespace of env %s, recreate it instead", environment.Name,
+		)
+	}
+	if appCount := len(environment.AppIDs); appCount != 0 {
+		return errors.Wrap(&EnvHasAppsError{AppCount: appCount}, "cannot update cluster")
+	}
+	if err := s.checkNoNamespaceSharers(ctx, environment, finalCluster); err != nil {
+		return err
+	}
+	if err := findClusterNamespaceOccupant(
+		ctx, s.db, finalCluster, environment.NsSharing.ResPrefix, environment.ID,
+	); err != nil {
+		return errors.Wrap(err, "check environment cluster namespace conflict")
+	}
 	return nil
 }
 

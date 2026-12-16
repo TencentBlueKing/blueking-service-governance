@@ -266,6 +266,27 @@ func byResourcePrefix(resourcePrefix string) store.Opt {
 	return store.Where("nsSharing.resPrefix", resourcePrefix)
 }
 
+// ResolveAuthEnv 解析环境在 IAM 鉴权时对应的标准环境：标准环境返回自身，
+// 特性环境返回其来源标准环境；特性环境的来源标准环境已不存在时返回 nil, nil。
+func ResolveAuthEnv(
+	ctx context.Context, db *mongo.Database, env *Environment,
+) (*Environment, error) {
+	if !env.IsFeatureEnv() {
+		return env, nil
+	}
+	if env.SourceEnvID.IsZero() {
+		return nil, nil
+	}
+	sourceEnv, err := store.Of(db, EnvMeta).Get(ctx, store.ByID(env.SourceEnvID))
+	if err != nil {
+		if errors.Is(err, ErrEnvNotFound) {
+			return nil, nil
+		}
+		return nil, errors.Wrapf(err, "get source env %s of feature env %s", env.SourceEnvID.Hex(), env.Name)
+	}
+	return sourceEnv, nil
+}
+
 // GetAppEnvMap 查询应用可用的环境（全部标准环境与该应用的特性环境），返回 envName→Environment 映射。
 // 特性环境的类型继承自其来源环境
 func GetAppEnvMap(ctx context.Context, db *mongo.Database, workspaceID, appID string) (map[string]Environment, error) {

@@ -93,7 +93,7 @@ func (h *Handler) DownloadAppInstanceLogs(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, env, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeView)
+	app, env, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeViewInEnv)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return

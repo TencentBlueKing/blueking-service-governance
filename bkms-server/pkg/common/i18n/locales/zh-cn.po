@@ -2098,3 +2098,7 @@ msgstr "请联系蓝盾项目管理员初始化基础镜像凭证后重试"
 #: pkg/core/app/handler/app_trpc.go
 msgid "changing app language is not supported"
 msgstr "不支持修改应用开发语言"
+
+#: pkg/core/env/handler/env.go
+msgid "cannot update type of feature environment"
+msgstr "不支持修改特性环境的类型"

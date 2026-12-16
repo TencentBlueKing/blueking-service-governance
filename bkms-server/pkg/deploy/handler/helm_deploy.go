@@ -30,7 +30,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
-	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	deploypkg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy"
 	helmdeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/helm"
@@ -76,7 +75,7 @@ func (h *Handler) ListHelmDeployRecords(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
+	app, _, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeViewInEnv)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -141,7 +140,7 @@ func (h *Handler) PreviewHelmDeploy(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, env, err := h.validateHelmDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit)
+	app, env, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -201,7 +200,7 @@ func (h *Handler) CreateHelmDeploy(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, env, err := h.validateHelmDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit)
+	app, env, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -279,14 +278,14 @@ func (h *Handler) PreviewRollbackHelmDeploy(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeEdit)
+	app, _, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
 	// 获取回滚目标部署记录
-	record, err := h.getDeployRecordForRollback(ctx, app.ID, uriInput.DeployID)
+	record, err := h.getDeployRecordForRollback(ctx, app.ID, uriInput.EnvName, uriInput.DeployID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, bkerrs.Wrap(
 			err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid deploy record"),
@@ -336,14 +335,14 @@ func (h *Handler) RollbackHelmDeploy(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeEdit)
+	app, _, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
 	// 获取回滚目标部署记录
-	record, err := h.getDeployRecordForRollback(ctx, app.ID, uriInput.DeployID)
+	record, err := h.getDeployRecordForRollback(ctx, app.ID, uriInput.EnvName, uriInput.DeployID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, bkerrs.Wrap(
 			err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid deploy record"),
@@ -419,7 +418,7 @@ func (h *Handler) DeleteHelmDeploy(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeEdit)
+	app, env, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -479,36 +478,29 @@ func (h *Handler) DeleteHelmDeploy(c *gin.Context) {
 		app.ID,
 	)
 	// 应用已从环境卸载，需同步清理该应用在该环境下关联的告警策略，避免残留无效告警。
-	// 先查询 workspace 与 env 信息（清理时需要其标识）；任一查询失败仅记录日志，不中断卸载主流程。
+	// 先查询 workspace 信息（清理时需要其标识）；查询失败仅记录日志，不中断卸载主流程。
 	ws, wsErr := store.Of(h.registry.DB, workspace.Meta).Get(ctx, workspace.ByWorkspaceID(app.WorkspaceID))
 	if wsErr != nil {
 		log.Errorf(ctx, "get workspace %s for alert cleanup failed: %v", app.WorkspaceID, wsErr)
 	} else {
-		env, envErr := store.Of(h.registry.DB, envmodel.EnvMeta).Get(
-			ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, uriInput.EnvName),
+		// 异步执行清理，避免阻塞卸载接口响应
+		log.Infof(
+			ctx,
+			"schedule alert strategy cleanup after uninstall, workspace=%s app=%s env=%s envID=%s lane=%s operator=%s",
+			ws.ID,
+			app.ID,
+			env.Name,
+			env.ID.Hex(),
+			queryInput.TrafficLaneName,
+			auth.MustGetUser(ctx).ID,
 		)
-		if envErr != nil {
-			log.Errorf(ctx, "get env %s for alert cleanup failed: %v", uriInput.EnvName, envErr)
-		} else {
-			// 异步执行清理，避免阻塞卸载接口响应
-			log.Infof(
-				ctx,
-				"schedule alert strategy cleanup after uninstall, workspace=%s app=%s env=%s envID=%s lane=%s operator=%s",
-				ws.ID,
-				app.ID,
-				env.Name,
-				env.ID.Hex(),
-				queryInput.TrafficLaneName,
-				auth.MustGetUser(ctx).ID,
-			)
-			if enqErr := taskq.Enqueue(ctx, alertstrategysync.CleanupTask.NewTask(alertstrategysync.Args{
-				WorkspaceID:     app.WorkspaceID,
-				AppID:           app.ID,
-				EnvName:         env.Name,
-				TrafficLaneName: queryInput.TrafficLaneName,
-			})); enqErr != nil {
-				log.Errorf(ctx, "enqueue alert strategy cleanup task failed: %v", enqErr)
-			}
+		if enqErr := taskq.Enqueue(ctx, alertstrategysync.CleanupTask.NewTask(alertstrategysync.Args{
+			WorkspaceID:     app.WorkspaceID,
+			AppID:           app.ID,
+			EnvName:         env.Name,
+			TrafficLaneName: queryInput.TrafficLaneName,
+		})); enqErr != nil {
+			log.Errorf(ctx, "enqueue alert strategy cleanup task failed: %v", enqErr)
 		}
 	}
 

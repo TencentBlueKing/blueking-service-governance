@@ -582,6 +582,10 @@ func (h *Handler) ListApps(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 
 	opts := []store.Opt{bkmsapp.InWorkspace(uriInput.WorkspaceID)}
 	if queryInput.AppName != "" {
@@ -628,11 +632,9 @@ func (h *Handler) ListApps(c *gin.Context) {
 		latestOperations = nil
 	}
 
-	// 查询应用在各环境下的部署状态
-	deployStatusService := deploystatus.NewDeployStatusService(h.registry.DB)
-	deployStatusMap, err := deployStatusService.ListForAppsInWorkspace(ctx, uriInput.WorkspaceID, filteredApps)
+	deployStatusMap, err := h.listViewableDeployStatuses(ctx, uriInput.WorkspaceID, filteredApps)
 	if err != nil {
-		bkerrs.AbortInternal(c, errors.Wrap(err, "list apps deploy statuses"))
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -650,6 +652,17 @@ func (h *Handler) ListApps(c *gin.Context) {
 	}
 
 	ginutils.OK(c, serializer.ListAppsOutput{Data: output})
+}
+
+// listViewableDeployStatuses 查询应用在各环境下的部署状态，只保留当前用户可在部署管理中查看的环境
+func (h *Handler) listViewableDeployStatuses(
+	ctx context.Context, workspaceID string, apps []*bkmsapp.Application,
+) (map[string][]deploystatus.AppDeployStatus, error) {
+	statuses, err := deploystatus.NewDeployStatusService(h.registry.DB).ListForAppsInWorkspace(ctx, workspaceID, apps)
+	if err != nil {
+		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "list apps deploy statuses")
+	}
+	return ginperm.FilterAppDeployStatuses(ctx, h.registry, workspaceID, statuses)
 }
 
 // DeleteApp 删除单个应用。
@@ -920,7 +933,7 @@ func validateVisibleEnvs(appID string, names []string, envs []envmodel.Environme
 	return nil
 }
 
-// GetAppDeployStatuses 查询应用在各环境及各泳道上的部署状态。
+// GetAppDeployStatuses 查询应用在各环境及各泳道上的部署状态，只包含当前用户可在部署管理中查看的环境。
 //
 //	@ID			GetAppDeployStatuses
 //	@Summary	查询应用在各环境及各泳道上的部署状态
@@ -946,14 +959,9 @@ func (h *Handler) GetAppDeployStatuses(c *gin.Context) {
 		return
 	}
 
-	deployStatusService := deploystatus.NewDeployStatusService(h.registry.DB)
-	deployStatusMap, err := deployStatusService.ListForAppsInWorkspace(
-		ctx,
-		app.WorkspaceID,
-		[]*bkmsapp.Application{app},
-	)
+	deployStatusMap, err := h.listViewableDeployStatuses(ctx, app.WorkspaceID, []*bkmsapp.Application{app})
 	if err != nil {
-		bkerrs.AbortInternal(c, errors.Wrap(err, "list app deploy statuses"))
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -967,7 +975,7 @@ func (h *Handler) GetAppDeployStatuses(c *gin.Context) {
 	})
 }
 
-// GetAppDeployOverview 查询 trpc/taf 应用在全部已关联环境上的部署总览。
+// GetAppDeployOverview 查询 trpc/taf 应用在已关联环境上的部署总览，只包含当前用户可在部署管理中查看的环境。
 //
 //	@ID			GetAppDeployOverview
 //	@Summary	查询应用在各环境上的部署总览（仅 trpc/taf）
@@ -1003,7 +1011,11 @@ func (h *Handler) GetAppDeployOverview(c *gin.Context) {
 	}
 
 	svc := overview.NewService(h.registry.DB)
-	result, err := svc.GetOverview(ctx, app)
+	result, err := svc.GetOverview(ctx, app,
+		func(ctx context.Context, envs []envmodel.Environment) ([]envmodel.Environment, error) {
+			return ginperm.FilterAppEnvs(ctx, h.registry, app, envs, ginperm.TypeViewInEnv)
+		},
+	)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "build app deploy overview"))
 		return

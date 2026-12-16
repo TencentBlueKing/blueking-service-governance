@@ -53,6 +53,10 @@ func (h *Handler) validateAndGetAppConfigFile(
 	if err != nil {
 		return nil, nil, pkgerrors.Wrap(err, "getting config file")
 	}
+	// 文件必须属于路径中的应用，否则可借 A 应用的权限操作 B 应用的文件
+	if acf.AppID != app.ID {
+		return nil, nil, bkerrs.New(bkerrs.ErrCodeNotFound, i18n.Msg("app config file not found"))
+	}
 	return app, acf, nil
 }
 

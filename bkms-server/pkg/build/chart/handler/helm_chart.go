@@ -88,8 +88,12 @@ func (h *Handler) CreateHelmChartBuild(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateHelmApp(ctx, uriInput.AppID, perm.TypeEdit)
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeEdit)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if err = validateHelmApp(app); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -149,8 +153,12 @@ func (h *Handler) GetHelmChartSemver(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateHelmApp(ctx, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if err = validateHelmApp(app); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -208,8 +216,12 @@ func (h *Handler) ListAppHelmCharts(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateHelmApp(ctx, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if err = validateHelmApp(app); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -280,8 +292,12 @@ func (h *Handler) ListHelmChartBuildRecords(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateHelmApp(ctx, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if err = validateHelmApp(app); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -329,8 +345,12 @@ func (h *Handler) GetHelmChartFiles(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateHelmApp(ctx, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if err = validateHelmApp(app); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -379,8 +399,12 @@ func (h *Handler) ListChartVersions(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateHelmApp(ctx, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if err = validateHelmApp(app); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -426,8 +450,12 @@ func (h *Handler) GetValuesFile(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateHelmApp(ctx, uriInput.AppID, perm.TypeView)
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if err = validateHelmApp(app); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -450,22 +478,14 @@ func (h *Handler) GetValuesFile(c *gin.Context) {
 	ginutils.OK(c, serializer.GetValuesFileOutput{Data: string(content)})
 }
 
-// validateHelmApp 根据 appID 校验应用、检查指定权限，并确保应用类型基于 Helm。
-func (h *Handler) validateHelmApp(
-	ctx context.Context,
-	appID string,
-	permType perm.Type,
-) (*bkmsapp.Application, error) {
-	app, err := perm.ValidateAppByID(ctx, h.registry, appID, permType)
-	if err != nil {
-		return nil, err
-	}
+// validateHelmApp 确保应用类型基于 Helm。
+func validateHelmApp(app *bkmsapp.Application) error {
 	if !appruntime.IsHelmBasedType(app.Type) {
-		return nil, bkerrs.Errorf(
+		return bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidArgument, i18n.Msg("app type %s is not Helm-based"), app.Type,
 		)
 	}
-	return app, nil
+	return nil
 }
 
 // resolveRepoConfig 将应用 Helm source 解析为可访问的 Helm repo 配置。

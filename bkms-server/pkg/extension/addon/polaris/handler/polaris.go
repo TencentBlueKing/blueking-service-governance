@@ -154,6 +154,11 @@ func (h *Handler) CreateAppPolarisConfig(c *gin.Context) {
 	}
 
 	config := jsonInput.ToConfig(app.ID)
+	// 生效范围内的环境都需要部署权限
+	if err = perm.ValidateAppEnvNamesPerm(ctx, h.registry, app, config.ScopeEnvNames, perm.TypeDeploy); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 
 	service := h.polarisConfigService()
 	createErr := service.Create(ctx, app, config, jsonInput.CreateNewService)
@@ -231,16 +236,15 @@ func (h *Handler) PatchAppPolarisConfig(c *gin.Context) {
 		return
 	}
 
-	existingConfig, err := h.polarisConfigs().Get(ctx, polaris.ByName(app.ID, uriInput.ConfigName))
+	existingConfig, err := h.getAppPolarisConfig(ctx, app, uriInput.ConfigName)
 	if err != nil {
-		if errors.Is(err, polaris.ErrConfigNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound,
-				i18n.Msg("polaris config %s not found in app %s"), uriInput.ConfigName, uriInput.AppID,
-			))
-			return
-		}
-		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	// 修改前后涉及的环境都需要部署权限，与改动的字段无关
+	envNames := append(existingConfig.TrackedEnvNames(), jsonInput.ScopeEnvNames...)
+	if err = perm.ValidateAppEnvNamesPerm(ctx, h.registry, app, envNames, perm.TypeDeploy); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -325,17 +329,15 @@ func (h *Handler) DeleteAppPolarisConfig(c *gin.Context) {
 	}
 
 	service := h.polarisConfigService()
-	existingConfig, err := h.polarisConfigs().Get(ctx, polaris.ByName(app.ID, uriInput.ConfigName))
+	existingConfig, err := h.getAppPolarisConfig(ctx, app, uriInput.ConfigName)
 	if err != nil {
-		if errors.Is(err, polaris.ErrConfigNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound,
-				i18n.Msg("polaris config %s not found in app %s"),
-				uriInput.ConfigName, uriInput.AppID,
-			))
-			return
-		}
-		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	// 配置仍在跟踪的环境都需要部署权限
+	envNames := existingConfig.TrackedEnvNames()
+	if err = perm.ValidateAppEnvNamesPerm(ctx, h.registry, app, envNames, perm.TypeDeploy); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -401,17 +403,9 @@ func (h *Handler) ListAppPolarisConfigVars(c *gin.Context) {
 		return
 	}
 
-	config, err := h.polarisConfigs().Get(ctx, polaris.ByName(app.ID, uriInput.ConfigName))
+	config, err := h.getAppPolarisConfig(ctx, app, uriInput.ConfigName)
 	if err != nil {
-		if errors.Is(err, polaris.ErrConfigNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound,
-				i18n.Msg("polaris config %s not found in app %s"),
-				uriInput.ConfigName, uriInput.AppID,
-			))
-			return
-		}
-		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -603,18 +597,15 @@ func (h *Handler) PutEnvWeight(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
+	envNames := []string{uriInput.EnvName}
+	if err = perm.ValidateAppEnvNamesPerm(ctx, h.registry, app, envNames, perm.TypeDeploy); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 
-	config, err := h.polarisConfigs().Get(ctx, polaris.ByName(app.ID, uriInput.ConfigName))
+	config, err := h.getAppPolarisConfig(ctx, app, uriInput.ConfigName)
 	if err != nil {
-		if errors.Is(err, polaris.ErrConfigNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound,
-				i18n.Msg("polaris config %s not found in app %s"),
-				uriInput.ConfigName, uriInput.AppID,
-			))
-			return
-		}
-		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -691,17 +682,9 @@ func (h *Handler) GetEnvInstanceStats(c *gin.Context) {
 		return
 	}
 
-	config, err := h.polarisConfigs().Get(ctx, polaris.ByName(app.ID, uriInput.ConfigName))
+	config, err := h.getAppPolarisConfig(ctx, app, uriInput.ConfigName)
 	if err != nil {
-		if errors.Is(err, polaris.ErrConfigNotFound) {
-			bkerrs.AbortWithErr(c, bkerrs.Errorf(
-				bkerrs.ErrCodeNotFound,
-				i18n.Msg("polaris config %s not found in app %s"),
-				uriInput.ConfigName, uriInput.AppID,
-			))
-			return
-		}
-		bkerrs.AbortInternal(c, errors.Wrap(err, "get polaris config"))
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -747,4 +730,20 @@ func (h *Handler) fillAccessPointNames(
 			out.AccessPointName = names[out.AccessPointID]
 		}
 	}
+}
+
+// getAppPolarisConfig 查询应用下的北极星配置，不存在时返回 NotFound 错误
+func (h *Handler) getAppPolarisConfig(
+	ctx context.Context, app *bkmsapp.Application, configName string,
+) (*polaris.PolarisConfig, error) {
+	config, err := h.polarisConfigs().Get(ctx, polaris.ByName(app.ID, configName))
+	if errors.Is(err, polaris.ErrConfigNotFound) {
+		return nil, bkerrs.Errorf(
+			bkerrs.ErrCodeNotFound, i18n.Msg("polaris config %s not found in app %s"), configName, app.ID,
+		)
+	}
+	if err != nil {
+		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get polaris config")
+	}
+	return config, nil
 }

@@ -163,9 +163,9 @@ var _ = Describe("Service Check", func() {
 
 	It("rejects missing envs and envs the user has no permission to deploy", func() {
 		allowed, denied := newEnv(), newEnv()
-		mockey.Mock((*perm.StubAllowAnyManager).HasDeployEnvPerm).To(
-			func(_ *perm.StubAllowAnyManager, _ context.Context, _, envName string) error {
-				return lo.Ternary(envName == denied.Name, errors.New("iam denied"), nil)
+		mockey.Mock((*perm.StubAllowAnyManager).HasDeployAppToEnvPerm).To(
+			func(_ *perm.StubAllowAnyManager, _ context.Context, _, _, _, envID string) error {
+				return lo.Ternary(envID == denied.ID.Hex(), errors.New("iam denied"), nil)
 			},
 		).Build()
 
@@ -190,9 +190,9 @@ var _ = Describe("Service Check", func() {
 
 	It("recovers a panic in one env without affecting the others", func() {
 		okEnv, panicEnv := newEnv(), newEnv()
-		mockey.Mock((*perm.StubAllowAnyManager).HasDeployEnvPerm).To(
-			func(_ *perm.StubAllowAnyManager, _ context.Context, _, envName string) error {
-				if envName == panicEnv.Name {
+		mockey.Mock((*perm.StubAllowAnyManager).HasDeployAppToEnvPerm).To(
+			func(_ *perm.StubAllowAnyManager, _ context.Context, _, _, _, envID string) error {
+				if envID == panicEnv.ID.Hex() {
 					panic("boom")
 				}
 				return nil
