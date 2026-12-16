@@ -2385,10 +2385,10 @@ definitions:
         description: 是否启用开发模式
         type: boolean
       mountPath:
-        description: 脚本挂载路径，由应用类型决定，不接受自定义修改
+        description: 脚本挂载路径，由应用能力决定，忽略客户端传入值（保留字段兼容旧 API 入参结构）
         type: string
       workPath:
-        description: 开发模式根目录，由应用类型决定，不接受自定义修改
+        description: 开发模式根目录，由应用能力决定，忽略客户端传入值（保留字段兼容旧 API 入参结构）
         type: string
     type: object
   serializer.AppSpecDevModeOutput:
@@ -11276,7 +11276,6 @@ definitions:
         enum:
         - go
         - cpp
-        - python
         type: string
     required:
     - language
@@ -18155,14 +18154,6 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/bkerrs.GinErrorOutput'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
       security:
       - BkUserInfo: []
       - BkUserCredential: []
@@ -19359,6 +19350,8 @@ paths:
     post:
       consumes:
       - application/json
+      deprecated: true
+      description: 已废弃，请改用 POST /apps/{appID}/envs/{envName}/build-deploys
       operationId: CreateTafBuildDeploy
       parameters:
       - description: 应用 ID
@@ -19388,14 +19381,6 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/bkerrs.GinErrorOutput'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
       security:
       - BkUserInfo: []
       - BkUserCredential: []
@@ -19404,6 +19389,8 @@ paths:
       - build-autodeploy
   /apps/{appID}/envs/{envName}/taf-deploys:
     delete:
+      deprecated: true
+      description: 已废弃，请改用 DELETE /apps/{appID}/envs/{envName}/bkmsapp-deploys
       operationId: DeleteTafDeploy
       parameters:
       - description: 应用 ID
@@ -19438,6 +19425,8 @@ paths:
       tags:
       - deploy
     get:
+      deprecated: true
+      description: 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys
       operationId: ListTafDeployRecords
       parameters:
       - description: 应用 ID
@@ -19488,6 +19477,8 @@ paths:
     post:
       consumes:
       - application/json
+      deprecated: true
+      description: 已废弃，请改用 POST /apps/{appID}/envs/{envName}/bkmsapp-deploys
       operationId: CreateTafDeploy
       parameters:
       - description: 应用 ID
@@ -19525,6 +19516,8 @@ paths:
       - deploy
   /apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots:
     get:
+      deprecated: true
+      description: 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots
       operationId: ListTafResourceSnapshots
       parameters:
       - description: 应用 ID
@@ -19571,6 +19564,8 @@ paths:
       - deploy
   /apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots/{snapshotID}:
     get:
+      deprecated: true
+      description: 已废弃，请改用 bkmsapp-deploys 对应路径的资源快照详情接口
       operationId: GetTafResourceSnapshot
       parameters:
       - description: 应用 ID
@@ -19612,6 +19607,8 @@ paths:
       - deploy
   /apps/{appID}/envs/{envName}/taf-deploys/latest-status:
     get:
+      deprecated: true
+      description: 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/latest-status
       operationId: GetLatestTafDeployStatus
       parameters:
       - description: 应用 ID
@@ -19647,6 +19644,8 @@ paths:
       - deploy
   /apps/{appID}/envs/{envName}/taf-deploys/precheck:
     get:
+      deprecated: true
+      description: 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/precheck
       operationId: PreCheckTafDeploy
       parameters:
       - description: 应用 ID
@@ -19670,10 +19669,6 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/bkerrs.GinErrorOutput'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
       security:
       - BkUserInfo: []
       - BkUserCredential: []
@@ -19684,6 +19679,8 @@ paths:
     post:
       consumes:
       - application/json
+      deprecated: true
+      description: 已废弃，请改用 POST /apps/{appID}/envs/{envName}/build-deploys
       operationId: CreateTrpcBuildDeploy
       parameters:
       - description: 应用 ID
@@ -19713,14 +19710,6 @@ paths:
           description: Bad Request
           schema:
             $ref: '#/definitions/bkerrs.GinErrorOutput'
-        "404":
-          description: Not Found
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
-        "500":
-          description: Internal Server Error
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
       security:
       - BkUserInfo: []
       - BkUserCredential: []
@@ -19729,6 +19718,8 @@ paths:
       - build-autodeploy
   /apps/{appID}/envs/{envName}/trpc-deploys:
     delete:
+      deprecated: true
+      description: 已废弃，请改用 DELETE /apps/{appID}/envs/{envName}/bkmsapp-deploys
       operationId: DeleteTrpcDeploy
       parameters:
       - description: 应用 ID
@@ -19763,6 +19754,8 @@ paths:
       tags:
       - deploy
     get:
+      deprecated: true
+      description: 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys
       operationId: ListTrpcDeployRecords
       parameters:
       - description: 应用 ID
@@ -19813,6 +19806,8 @@ paths:
     post:
       consumes:
       - application/json
+      deprecated: true
+      description: 已废弃，请改用 POST /apps/{appID}/envs/{envName}/bkmsapp-deploys
       operationId: CreateTrpcDeploy
       parameters:
       - description: 应用 ID
@@ -19850,6 +19845,8 @@ paths:
       - deploy
   /apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots:
     get:
+      deprecated: true
+      description: 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots
       operationId: ListTrpcResourceSnapshots
       parameters:
       - description: 应用 ID
@@ -19896,6 +19893,8 @@ paths:
       - deploy
   /apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots/{snapshotID}:
     get:
+      deprecated: true
+      description: 已废弃，请改用 bkmsapp-deploys 对应路径的资源快照详情接口
       operationId: GetTrpcResourceSnapshot
       parameters:
       - description: 应用 ID
@@ -19937,6 +19936,8 @@ paths:
       - deploy
   /apps/{appID}/envs/{envName}/trpc-deploys/latest-status:
     get:
+      deprecated: true
+      description: 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/latest-status
       operationId: GetLatestTrpcDeployStatus
       parameters:
       - description: 应用 ID
@@ -19972,6 +19973,8 @@ paths:
       - deploy
   /apps/{appID}/envs/{envName}/trpc-deploys/precheck:
     get:
+      deprecated: true
+      description: 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/precheck
       operationId: PreCheckTrpcDeploy
       parameters:
       - description: 应用 ID
@@ -19993,10 +19996,6 @@ paths:
             $ref: '#/definitions/serializer.DeployPreCheckOutput'
         "400":
           description: Bad Request
-          schema:
-            $ref: '#/definitions/bkerrs.GinErrorOutput'
-        "404":
-          description: Not Found
           schema:
             $ref: '#/definitions/bkerrs.GinErrorOutput'
       security:
@@ -20793,6 +20792,8 @@ paths:
     put:
       consumes:
       - application/json
+      deprecated: true
+      description: 已废弃，请改用 PUT /apps/{appID}/startup-config 和框架配置文件定义接口
       operationId: UpdateAppTafSpec
       parameters:
       - description: 应用 ID
@@ -20831,6 +20832,8 @@ paths:
     put:
       consumes:
       - application/json
+      deprecated: true
+      description: 已废弃，请改用 PUT /apps/{appID}/startup-config 和框架配置文件定义接口
       operationId: UpdateAppTrpcSpec
       parameters:
       - description: 应用 ID
@@ -23935,6 +23938,7 @@ paths:
     post:
       consumes:
       - application/json
+      description: type 为 trpc/taf 时已废弃，内部兼容创建为 bkmsApp，请改用 POST /workspaces/{workspaceID}/bkmsapps
       operationId: CreateApp
       parameters:
       - description: 工作空间 ID

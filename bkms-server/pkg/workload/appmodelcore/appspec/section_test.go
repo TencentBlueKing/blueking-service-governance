@@ -32,6 +32,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 	. "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
+	devmodesection "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec/sections/devmode"
 	lifecyclesection "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec/sections/lifecycle"
 )
 
@@ -485,6 +486,12 @@ var _ = Describe("AppSpec Sections", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(effectiveLifecycle.PostStart).NotTo(BeNil())
 			Expect(*effectiveLifecycle.PostStart.SleepSeconds).To(Equal(int64(10)))
+		})
+
+		It("merges devmode override onto an empty non-nil base without panicking", func() {
+			merged := devmodesection.Merge(&devmodesection.Spec{}, &devmodesection.Spec{Enabled: lo.ToPtr(true)})
+			Expect(merged).NotTo(BeNil())
+			Expect(merged.Enabled).To(HaveValue(BeTrue()))
 		})
 	})
 })

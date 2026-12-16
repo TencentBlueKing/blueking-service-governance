@@ -63,6 +63,9 @@ func Merge(base, override *Spec) *Spec {
 
 	merged := Clone(base)
 	if override.Enabled != nil {
+		if merged == nil {
+			merged = &Spec{}
+		}
 		merged.Enabled = override.Enabled
 	}
 	return Clone(merged)

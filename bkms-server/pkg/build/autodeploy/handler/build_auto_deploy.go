@@ -77,18 +77,18 @@ func (h *Handler) newBuildService() (*build.Service, error) {
 //
 //	@ID				CreateTrpcBuildDeploy
 //	@Summary		触发 TRPC 应用构建并自动部署
+//	@Description	已废弃，请改用 POST /apps/{appID}/envs/{envName}/build-deploys
+//	@Deprecated
 //	@Tags			build-autodeploy
 //	@Accept			json
 //	@Produce		json
 //	@Security		BkUserInfo
 //	@Security		BkUserCredential
-//	@Param			appID	path		string														true	"应用 ID"
-//	@Param			envName	path		string														true	"环境名称"
+//	@Param			appID	path		string										true	"应用 ID"
+//	@Param			envName	path		string										true	"环境名称"
 //	@Param			body	body		serializer.CreateAppModelBuildDeployInput	true	"构建自动部署请求"
 //	@Success		200		{object}	serializer.CreateBuildOutput
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
-//	@Failure		404		{object}	bkerrs.GinErrorOutput
-//	@Failure		500		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/trpc-build-deploys [post]
 func (h *Handler) CreateTrpcBuildDeploy(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
@@ -102,18 +102,18 @@ func (h *Handler) CreateTrpcBuildDeploy(c *gin.Context) {
 //
 //	@ID				CreateTafBuildDeploy
 //	@Summary		触发 TAF 应用构建并自动部署
+//	@Description	已废弃，请改用 POST /apps/{appID}/envs/{envName}/build-deploys
+//	@Deprecated
 //	@Tags			build-autodeploy
 //	@Accept			json
 //	@Produce		json
 //	@Security		BkUserInfo
 //	@Security		BkUserCredential
-//	@Param			appID	path		string														true	"应用 ID"
-//	@Param			envName	path		string														true	"环境名称"
+//	@Param			appID	path		string										true	"应用 ID"
+//	@Param			envName	path		string										true	"环境名称"
 //	@Param			body	body		serializer.CreateAppModelBuildDeployInput	true	"构建自动部署请求"
 //	@Success		200		{object}	serializer.CreateBuildOutput
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
-//	@Failure		404		{object}	bkerrs.GinErrorOutput
-//	@Failure		500		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/taf-build-deploys [post]
 func (h *Handler) CreateTafBuildDeploy(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
@@ -137,8 +137,6 @@ func (h *Handler) CreateTafBuildDeploy(c *gin.Context) {
 //	@Param			body	body		serializer.CreateAppModelBuildDeployInput	true	"构建自动部署请求"
 //	@Success		200		{object}	serializer.CreateBuildOutput
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
-//	@Failure		404		{object}	bkerrs.GinErrorOutput
-//	@Failure		500		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/build-deploys [post]
 func (h *Handler) CreateBuildDeploy(c *gin.Context) {
 	h.createAppModelBuildDeploy(c, "", nil)

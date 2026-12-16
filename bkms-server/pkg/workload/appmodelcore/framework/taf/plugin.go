@@ -44,7 +44,7 @@ func NewPlugin(mountableFileProvider appcfg.MountableFileProvider) *Plugin {
 
 // Type returns the workload type handled by this plugin.
 func (p *Plugin) Type() string {
-	return appmodel.WorkloadTypeTaf
+	return appmodel.WorkloadTypeTaf //nolint:staticcheck // 渲染插件注册键复用历史常量
 }
 
 // Start initializes a plugin session for this build.
@@ -81,11 +81,8 @@ func (p *Plugin) Start(
 		return nil, errors.Wrap(err, "rendering TAF framework config")
 	}
 
-	// 回写渲染后的内容供其他组件使用
-	appModel.Workload.TafConfig.FileContent = frameworkParams[0].FileContent
-
 	return runtimerender.BuildConfig(runtimerender.ConfigParams{
-		WorkloadType:  appmodel.WorkloadTypeTaf,
+		WorkloadType:  appmodel.WorkloadTypeTaf, //nolint:staticcheck // 渲染插件类型键复用历史常量
 		ConfigMapName: appModel.Workload.Name,
 		Files:         frameworkParams,
 	})

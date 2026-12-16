@@ -22,6 +22,7 @@ tests {
   test("should verify build codeRepo config was updated on bkmsApp", () => {
     expect(res.body.data.type).to.equal('bkmsApp');
     expect(res.body.data.framework).to.equal('trpc');
+    expect(res.body.data.appModelSpec.trpcSpec.language).to.equal('go');
     expect(res.body.data.buildConfig.repoBuildConfig.type).to.equal("TGit");
   });
 }

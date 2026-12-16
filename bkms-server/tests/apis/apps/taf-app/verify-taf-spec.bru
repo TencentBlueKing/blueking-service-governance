@@ -31,6 +31,10 @@ tests {
     expect(res.body.data.framework).to.equal('taf');
     expect(res.body.data.language).to.equal('cpp');
     expect(res.body.data.appModelSpec.shCommand).to.equal('./start-taf.sh');
+    // 兼容回填的 tafSpec 视图也应与框架 def 保持一致
+    expect(res.body.data.appModelSpec.tafSpec.fileName).to.equal("updated_taf_config.conf");
+    expect(res.body.data.appModelSpec.tafSpec.filePath).to.equal("/usr/local/taf/updated");
+    expect(res.body.data.appModelSpec.tafSpec.fileContent).to.be.a("string");
 
     const items = JSON.parse(bru.getVar("testTafFrameworkDefsJSON"));
     const framework = items.filter((i) => i.configKind === "framework");

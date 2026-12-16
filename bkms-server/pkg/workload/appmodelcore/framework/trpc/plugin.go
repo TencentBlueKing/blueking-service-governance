@@ -56,7 +56,7 @@ func NewPlugin(
 
 // Type returns the workload type handled by this plugin.
 func (p *Plugin) Type() string {
-	return appmodel.WorkloadTypeTrpc
+	return appmodel.WorkloadTypeTrpc //nolint:staticcheck // 渲染插件注册键复用历史常量
 }
 
 // Start initializes a plugin session for this build.
@@ -93,11 +93,8 @@ func (p *Plugin) Start(
 		return nil, errors.Wrap(err, "rendering tRPC framework config")
 	}
 
-	// 回写渲染后的内容供其他组件使用
-	appModel.Workload.TrpcConfig.FileContent = frameworkParams[0].FileContent
-
 	return runtimerender.BuildConfig(runtimerender.ConfigParams{
-		WorkloadType:  appmodel.WorkloadTypeTrpc,
+		WorkloadType:  appmodel.WorkloadTypeTrpc, //nolint:staticcheck // 渲染插件类型键复用历史常量
 		ConfigMapName: appModel.Workload.Name,
 		Files:         frameworkParams,
 	})
