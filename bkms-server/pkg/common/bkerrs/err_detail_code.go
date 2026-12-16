@@ -89,4 +89,7 @@ const (
 
 	// ErrDetailCodeLinkedSystemResEnableFailed 启用工作空间时关联资源启用失败（通过 module 区分平台）
 	ErrDetailCodeLinkedSystemResEnableFailed ErrDetailCode = "LINKED_SYSTEM_RESOURCE_ENABLE_FAILED"
+
+	// ErrDetailCodeLinkedSystemResStateChangeDisabled 当前环境关闭了工作空间关联资源启停
+	ErrDetailCodeLinkedSystemResStateChangeDisabled ErrDetailCode = "LINKED_SYSTEM_RESOURCE_STATE_CHANGE_DISABLED"
 )

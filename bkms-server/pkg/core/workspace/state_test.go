@@ -78,6 +78,7 @@ var _ = Describe("WorkspaceStateChanger", func() {
 	BeforeEach(func() {
 		originalCfg = config.G
 		config.G = &config.Config{}
+		config.G.FeatureIntegrations.EnableLinkedSystemResStateChange = true
 		config.G.Development.UseStubBkCI = true
 		config.G.Development.UseStubBCS = true
 		config.G.Development.UseStubBkMonitor = true
@@ -136,6 +137,27 @@ var _ = Describe("WorkspaceStateChanger", func() {
 		})
 
 		It("disables only the workspace when no linked resource is requested", func() {
+			change, err := changer.Disable(ctx, nil)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(change.LinkedSystemRes).To(BeEmpty())
+			Expect(stateInDB()).To(Equal(StateDisabled))
+			Expect(resourceState(BkSystemBKCI)).To(Equal(LinkedSystemResReady))
+		})
+
+		It("rejects linked resource disable when the feature is disabled", func() {
+			config.G.FeatureIntegrations.EnableLinkedSystemResStateChange = false
+
+			_, err := changer.Disable(ctx, []BkSystem{BkSystemBKCI})
+
+			Expect(err).To(MatchError(ErrDisabled))
+			Expect(stateInDB()).To(Equal(StateReady))
+			Expect(resourceState(BkSystemBKCI)).To(Equal(LinkedSystemResReady))
+		})
+
+		It("still disables only the workspace when the feature is disabled", func() {
+			config.G.FeatureIntegrations.EnableLinkedSystemResStateChange = false
+
 			change, err := changer.Disable(ctx, nil)
 			Expect(err).NotTo(HaveOccurred())
 
@@ -221,6 +243,18 @@ var _ = Describe("WorkspaceStateChanger", func() {
 				Expect(stateInDB()).To(Equal(StateDisabled))
 			})
 		})
+
+		It("enables only the workspace when the feature is disabled", func() {
+			config.G.FeatureIntegrations.EnableLinkedSystemResStateChange = false
+
+			change, err := changer.Enable(ctx)
+			Expect(err).NotTo(HaveOccurred())
+
+			Expect(change.LinkedSystemRes).To(BeEmpty())
+			Expect(stateInDB()).To(Equal(StateReady))
+			Expect(resourceState(BkSystemBKCI)).To(Equal(LinkedSystemResDisabled))
+			Expect(resourceState(BkSystemBKMonitor)).To(Equal(LinkedSystemResDisabled))
+		})
 	})
 
 	Describe("DisableLinkedSystemRes", func() {
@@ -240,6 +274,14 @@ var _ = Describe("WorkspaceStateChanger", func() {
 
 			Expect(err).To(MatchError(ErrWorkspaceNotDisabled))
 			Expect(resourceState(BkSystemBKCI)).To(Equal(LinkedSystemResReady))
+		})
+
+		It("rejects the request when the feature is disabled", func() {
+			config.G.FeatureIntegrations.EnableLinkedSystemResStateChange = false
+
+			_, err := changer.DisableLinkedSystemRes(ctx, []BkSystem{BkSystemBKCI})
+
+			Expect(err).To(MatchError(ErrDisabled))
 		})
 	})
 })

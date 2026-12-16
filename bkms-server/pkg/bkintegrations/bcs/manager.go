@@ -52,6 +52,11 @@ func AddBCSProjectTenantPrefix(ctx context.Context, code string) string {
 	return prefix + code
 }
 
+// TrimBCSProjectTenantPrefix 去掉项目 Code 的租户前缀，是 AddBCSProjectTenantPrefix 的逆操作
+func TrimBCSProjectTenantPrefix(ctx context.Context, code string) string {
+	return strings.TrimPrefix(code, getBCSProjectTenantPrefix(ctx))
+}
+
 // getBCSProjectTenantPrefix 返回多租户 BCS 项目 Code 的租户前缀（{tenantID}-），非多租户模式或 ctx 无租户时返回空
 func getBCSProjectTenantPrefix(ctx context.Context) string {
 	if config.G == nil || !config.G.Tenant.EnableMultiTenantMode {

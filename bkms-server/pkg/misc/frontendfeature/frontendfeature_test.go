@@ -70,19 +70,21 @@ var _ = Describe("GetFrontendFeatures", func() {
 		features := getFeatures(config.Config{
 			Tenant: config.TenantConfig{EnableMultiTenantMode: true},
 			FeatureIntegrations: config.FeatureIntegrationsConfig{
-				DisableIndependentBkRepo:   true,
-				EnableGoProxyBuildArgsTips: true,
-				EnableBSCP:                 true,
-				EnableKubeInsight:          true,
+				DisableIndependentBkRepo:         true,
+				EnableGoProxyBuildArgsTips:       true,
+				EnableBSCP:                       true,
+				EnableKubeInsight:                true,
+				EnableLinkedSystemResStateChange: true,
 			},
 			BCS: config.BCSConfig{WeTermEnvID: "env-1"},
 		})
 		Expect(features).To(Equal(&slz.FrontendFeaturesOutput{
-			EnableMultiTenantMode:      true,
-			EnableWeTerm:               true,
-			EnableBSCP:                 true,
-			EnableKubeInsight:          true,
-			EnableGoProxyBuildArgsTips: true,
+			EnableMultiTenantMode:            true,
+			EnableWeTerm:                     true,
+			EnableBSCP:                       true,
+			EnableKubeInsight:                true,
+			EnableLinkedSystemResStateChange: true,
+			EnableGoProxyBuildArgsTips:       true,
 		}))
 	})
 })

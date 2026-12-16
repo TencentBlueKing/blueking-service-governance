@@ -942,6 +942,8 @@ func (h *Handler) RemoveWorkspaceUser(c *gin.Context) {
 // 停用空间时可一并停用 linkedSystemResources 指定的关联资源：空间照常停用，单个资源停用失败不影响空间。
 // 从停用恢复启用时，已停用的关联资源会全部一并启用，任一资源启用失败则空间保持停用并返回错误，
 // 错误 details 中每条对应一个启用失败的资源。
+// 以上关联资源联动需 featureIntegrations.enableLinkedSystemResStateChange 为 true；未启用时请求体携带
+// linkedSystemResources 会返回未启用错误，启停只改 BKMS 空间状态。
 //
 //	@ID				SetWorkspaceState
 //	@Summary		设置工作空间状态
@@ -966,6 +968,12 @@ func (h *Handler) SetWorkspaceState(c *gin.Context) {
 	ctx := c.Request.Context()
 	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit); err != nil {
 		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	// 未启用关联资源启停时，请求体不允许携带 linkedSystemResources
+	if len(input.LinkedSystemRes) > 0 && statechange.IsDisabled() {
+		bkerrs.AbortWithErr(c, bkerrs.NewLinkedSystemResStateChangeDisabled())
 		return
 	}
 
@@ -1235,6 +1243,9 @@ var stateChangeRules = bkerrs.Rules(
 		i18n.Msg("the resource is still used by other workspaces and can not be disabled with this workspace")),
 	bkerrs.WhenIs(statechange.ErrLinkedSystemResNotOperable, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("the resource is not linked to the workspace or can not be disabled by BKMS")),
+	bkerrs.WhenIsFunc(statechange.ErrDisabled, func(error) *bkerrs.Error {
+		return bkerrs.NewLinkedSystemResStateChangeDisabled()
+	}),
 	bkerrs.WhenAs(newLinkedSystemResEnableFailedErr),
 )
 

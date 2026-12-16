@@ -83,6 +83,7 @@ func NewWorkspaceStateChanger(db *mongo.Database, workspaceID string) *Workspace
 // Disable 停用空间，再停用 systems 指定的关联资源。
 //
 // 关联资源在空间停用前校验，校验不通过时空间保持原状；空间停用后单个资源停用失败不影响空间。
+// 当前环境未启用关联资源启停时，systems 非空直接返回 ErrDisabled，空间保持原状。
 // 调用方须先确认空间没有活跃部署：部署模块依赖 workspace 包，无法在此检查
 func (s *WorkspaceStateChanger) Disable(ctx context.Context, systems []BkSystem) (*WorkspaceStateChange, error) {
 	ws, release, err := s.acquire(ctx)
@@ -93,6 +94,9 @@ func (s *WorkspaceStateChanger) Disable(ctx context.Context, systems []BkSystem)
 
 	var targets []LinkedSystemRes
 	if len(systems) > 0 {
+		if IsDisabled() {
+			return nil, errors.Wrapf(ErrDisabled, "disable linked resources of workspace %s", ws.ID)
+		}
 		if targets, err = s.selectToDisable(ctx, ws, systems); err != nil {
 			return nil, err
 		}
@@ -108,7 +112,8 @@ func (s *WorkspaceStateChanger) Disable(ctx context.Context, systems []BkSystem)
 // Enable 启用空间。
 //
 // 空间依赖关联资源，从停用恢复时先启用全部已停用的关联资源，
-// 任一资源启用失败则空间保持停用，并返回 *LinkedSystemResEnableError
+// 任一资源启用失败则空间保持停用，并返回 *LinkedSystemResEnableError。
+// 当前环境未启用关联资源启停时，只启用空间本身，不联动启用关联资源
 func (s *WorkspaceStateChanger) Enable(ctx context.Context) (*WorkspaceStateChange, error) {
 	ws, release, err := s.acquire(ctx)
 	if err != nil {
@@ -117,7 +122,7 @@ func (s *WorkspaceStateChanger) Enable(ctx context.Context) (*WorkspaceStateChan
 	defer release()
 
 	change := &WorkspaceStateChange{Before: *ws, After: ws}
-	if ws.State == workspace.StateDisabled {
+	if ws.State == workspace.StateDisabled && !IsDisabled() {
 		var resources []LinkedSystemRes
 		if resources, err = ListLinkedSystemRes(ctx, s.db, ws); err != nil {
 			return nil, errors.Wrapf(err, "list linked resources of workspace %s", ws.ID)
@@ -135,10 +140,14 @@ func (s *WorkspaceStateChanger) Enable(ctx context.Context) (*WorkspaceStateChan
 	return change, nil
 }
 
-// DisableLinkedSystemRes 停用已停用空间的关联资源（补停），单个资源停用失败不影响其他资源
+// DisableLinkedSystemRes 停用已停用空间的关联资源（补停），单个资源停用失败不影响其他资源。
+// 当前环境未启用关联资源启停时返回 ErrDisabled
 func (s *WorkspaceStateChanger) DisableLinkedSystemRes(
 	ctx context.Context, systems []BkSystem,
 ) ([]LinkedSystemResResult, error) {
+	if IsDisabled() {
+		return nil, ErrDisabled
+	}
 	ws, release, err := s.acquire(ctx)
 	if err != nil {
 		return nil, err

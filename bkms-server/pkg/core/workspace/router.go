@@ -18,7 +18,11 @@
 
 package workspace
 
-import "github.com/gin-gonic/gin"
+import (
+	"github.com/gin-gonic/gin"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
+)
 
 // WorkspaceHandler contains views required by workspace Gin routes.
 type WorkspaceHandler interface {
@@ -71,9 +75,10 @@ func Register(rg *gin.RouterGroup, h WorkspaceHandler) {
 	rg.PATCH("/workspaces/:workspaceID/state", h.SetWorkspaceState)
 	rg.DELETE("/workspaces/:workspaceID", h.DeleteWorkspace)
 
-	// 关联资源
-	rg.GET("/workspaces/:workspaceID/linked-system-resources", h.ListWorkspaceLinkedSystemRes)
-	rg.POST("/workspaces/:workspaceID/linked-system-resources/disable", h.DisableWorkspaceLinkedSystemRes)
+	// 关联资源（未启用 enableLinkedSystemResStateChange 时返回未启用错误）
+	linkedRes := rg.Group("", ginutils.RequireLinkedSystemResStateChange())
+	linkedRes.GET("/workspaces/:workspaceID/linked-system-resources", h.ListWorkspaceLinkedSystemRes)
+	linkedRes.POST("/workspaces/:workspaceID/linked-system-resources/disable", h.DisableWorkspaceLinkedSystemRes)
 
 	// 组件管理
 	// 添加工作空间组件

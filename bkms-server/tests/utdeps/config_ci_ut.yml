@@ -160,6 +160,7 @@ featureIntegrations:
   # CI 使用 stub 客户端，保持对接启用
   enableBSCP: true
   enableKubeInsight: true
+  enableLinkedSystemResStateChange: true
 # ------------------------------ 开发环境专用 ------------------------------
 development:
   allowSetUserInHeader: false

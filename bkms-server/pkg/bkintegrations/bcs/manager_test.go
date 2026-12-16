@@ -212,6 +212,25 @@ var _ = Describe("AddBCSProjectTenantPrefix", func() {
 	})
 })
 
+var _ = Describe("TrimBCSProjectTenantPrefix", func() {
+	It("trims the tenant prefix in multi-tenant mode", func() {
+		enableMultiTenantMode()
+		ctx := tenant.WithTenantID(context.Background(), "tenant-a")
+		Expect(TrimBCSProjectTenantPrefix(ctx, "tenant-a-bkms-ws")).To(Equal("bkms-ws"))
+	})
+
+	It("keeps a code with the prefix of another tenant", func() {
+		enableMultiTenantMode()
+		ctx := tenant.WithTenantID(context.Background(), "tenant-a")
+		Expect(TrimBCSProjectTenantPrefix(ctx, "tenant-b-bkms-ws")).To(Equal("tenant-b-bkms-ws"))
+	})
+
+	It("keeps the code when multi-tenant mode is disabled", func() {
+		ctx := tenant.WithTenantID(context.Background(), "tenant-a")
+		Expect(TrimBCSProjectTenantPrefix(ctx, "tenant-a-bkms-ws")).To(Equal("tenant-a-bkms-ws"))
+	})
+})
+
 // enableMultiTenantMode 在当前用例内开启多租户模式，用例结束后恢复全局配置
 func enableMultiTenantMode() {
 	oldConfig := config.G
