@@ -114,6 +114,39 @@ type BkIAMSystemIDsConfig struct {
 	BkCC string
 }
 
+// PlatformAccountItem 单个租户的平台级账号配置。
+type PlatformAccountItem struct {
+	// TenantID 所属租户 ID；单租户模式下为 default
+	TenantID string `validate:"required"`
+	// Username 平台账号的用户名
+	Username string `validate:"required"`
+	// AccessToken 平台账号的 access_token，属于敏感信息
+	AccessToken string `validate:"required"`
+}
+
+// PlatformAccountConfig 平台级账号配置，启用时按当前请求的租户选取对应账号调用外部系统，
+// 未启用或当前租户未配置时则直接使用请求用户身份（可配置为虚拟账号）；
+// 启用前须先用开启了该账号的配置执行 grant_platform_account 命令为存量空间补发权限
+type PlatformAccountConfig struct {
+	// Enabled 是否启用平台账号
+	Enabled bool
+	// Accounts 按租户配置的平台账号列表；开启时至少配置一项且 tenantID 不能重复
+	Accounts []PlatformAccountItem
+}
+
+// AccountForTenant 返回指定租户的平台账号配置；未启用、tenantID 为空或该租户未配置时返回 false。
+func (c PlatformAccountConfig) AccountForTenant(tenantID string) (PlatformAccountItem, bool) {
+	if !c.Enabled || tenantID == "" {
+		return PlatformAccountItem{}, false
+	}
+	for _, acc := range c.Accounts {
+		if acc.TenantID == tenantID {
+			return acc, true
+		}
+	}
+	return PlatformAccountItem{}, false
+}
+
 // --------------------------- 外部依赖服务（蓝鲸 SaaS & 公司系统） ---------------------------
 
 // BCSConfig BCS 配置
@@ -560,6 +593,8 @@ type Config struct {
 	BkApiStages BkApiStagesConfig
 	// BkIAMSystemIDs 接入蓝鲸权限中心（IAM）时使用的各业务系统 ID
 	BkIAMSystemIDs BkIAMSystemIDsConfig
+	// PlatformAccount 平台级虚拟账号配置
+	PlatformAccount PlatformAccountConfig
 
 	// --------------------------- 外部依赖服务（蓝鲸 SaaS & 公司系统） ---------------------------
 	// 蓝鲸容器平台（BCS）配置

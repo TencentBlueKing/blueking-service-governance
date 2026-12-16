@@ -321,6 +321,19 @@ featureIntegrations:
   enableKubeInsight: false
   # 启用工作空间启停时联动启停关联平台资源（蓝盾、监控）
   enableLinkedSystemResStateChange: false
+# 平台级账号，启用时按当前请求的租户选取对应账号调用外部系统，未启用或当前租户未配置时则直接使用请求用户身份。可以配置为虚拟账号。
+# 单租户模式配置 tenantID: default，多租户模式按实际租户 ID 分别配置。
+# 启用前须先用开启了该账号的配置执行 grant_platform_account 命令为存量空间补发权限
+platformAccount:
+  enabled: false
+  # 按租户配置的平台账号列表；启用时至少配置一项且 tenantID 不能重复
+  # 示例：
+  # accounts:
+  #   - tenantID: default
+  #     username: ""
+  #     # 平台账号的 access_token
+  #     accessToken: ""
+  accounts: []
 # ------------------------------ 开发环境专用 ------------------------------
 # 开发环境专用配置
 development:
