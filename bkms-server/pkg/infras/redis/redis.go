@@ -93,7 +93,10 @@ func InitClientForTest() {
 			log.Fatalf("failed to init mini redis: %v", err)
 		}
 
-		rds = redis.NewClient(&redis.Options{Addr: miniRds.Addr()})
+		rds = redis.NewClient(&redis.Options{
+			Addr:                  miniRds.Addr(),
+			ContextTimeoutEnabled: true,
+		})
 	})
 }
 
@@ -108,6 +111,9 @@ func newStandaloneClient(cfg config.RedisConfig) *redis.Client {
 	opt.DialTimeout = time.Duration(dialTimeout) * time.Second
 	opt.ReadTimeout = time.Duration(readTimeout) * time.Second
 	opt.WriteTimeout = time.Duration(writeTimeout) * time.Second
+	// go-redis/v9 默认忽略 ctx.Deadline()（仅按 ReadTimeout/WriteTimeout 限时）；
+	// 显式开启后，调用方在 ctx 上设置的更短超时才会真正作用于底层读写。
+	opt.ContextTimeoutEnabled = true
 	opt.PoolSize = poolSizeMultiple * runtime.NumCPU()
 	opt.MinIdleConns = minIdleConnsMultiple * runtime.NumCPU()
 	opt.ConnMaxIdleTime = time.Duration(connMaxIdleTime) * time.Second
