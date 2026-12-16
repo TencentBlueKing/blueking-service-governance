@@ -24,7 +24,6 @@ import (
 	"fmt"
 
 	"github.com/gin-gonic/gin"
-	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
@@ -32,31 +31,10 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
-
-// validateHelmDeployAppEnv 校验 appID、envName 和应用权限，并返回部署环境信息
-func (h *Handler) validateHelmDeployAppEnv(
-	ctx context.Context,
-	appID string,
-	envName string,
-	permType ginperm.Type,
-) (*bkmsapp.Application, *bkmsenv.Environment, error) {
-	app, err := ginperm.ValidateAppByID(ctx, h.registry, appID, permType)
-	if err != nil {
-		return nil, nil, err
-	}
-	env, err := store.Of(h.registry.DB, bkmsenv.EnvMeta).
-		Get(ctx, bkmsenv.AppEnvByName(app.WorkspaceID, app.ID, envName))
-	if err != nil {
-		return nil, nil, errors.Wrapf(err, "get workspace %s env %s", app.WorkspaceID, envName)
-	}
-	return app, env, nil
-}
 
 // validateAppModelDeployAppEnv 是 AppModel 部署相关 handler 的统一前置校验
 func (h *Handler) validateAppModelDeployAppEnv(
@@ -64,7 +42,6 @@ func (h *Handler) validateAppModelDeployAppEnv(
 	appID string,
 	envName string,
 	permType ginperm.Type,
-	requireDeployEnvPerm bool,
 ) (*bkmsapp.Application, *bkmsenv.Environment, error) {
 	app, env, err := ginperm.ValidateAppEnvByName(ctx, h.registry, appID, envName, permType)
 	if err != nil {
@@ -74,13 +51,6 @@ func (h *Handler) validateAppModelDeployAppEnv(
 		return nil, nil, bkerrs.New(
 			bkerrs.ErrCodeInvalidRequest, i18n.Msg("this operation requires an AppModel app"),
 		)
-	}
-	if requireDeployEnvPerm {
-		if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, envName); err != nil {
-			return nil, nil, bkerrs.WrapIAMNoPermission(
-				err, app.WorkspaceID, i18n.Msg("no permission to perform this operation on the environment"),
-			)
-		}
 	}
 	return app, env, nil
 }

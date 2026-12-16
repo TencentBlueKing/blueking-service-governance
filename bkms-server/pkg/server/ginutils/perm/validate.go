@@ -45,7 +45,7 @@ const (
 	TypeEdit Type = "edit"
 	// TypeDelete checks delete permission.
 	TypeDelete Type = "delete"
-	// TypeDeploy checks deploy permission.
+	// TypeDeploy checks the permission to deploy an app to an env, only used by app-env checks.
 	TypeDeploy Type = "deploy"
 )
 
@@ -114,6 +114,22 @@ func ValidateWorkspaceForAppCreate(
 	return ws, nil
 }
 
+// ValidateWorkspaceForEnvCreate validates the workspace by `workspaceID` and checks create-env permission.
+func ValidateWorkspaceForEnvCreate(
+	ctx context.Context, registry *storereg.Registry, workspaceID string,
+) (*workspace.Workspace, error) {
+	ws, err := getWorkspaceByID(ctx, registry, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	if err = perm.NewManager().HasCreateEnvPerm(ctx, ws.ID); err != nil {
+		return nil, bkerrs.WrapIAMNoPermission(
+			err, ws.ID, i18n.Msg("no permission to perform this operation on the environment"),
+		)
+	}
+	return ws, nil
+}
+
 func getWorkspaceByID(
 	ctx context.Context,
 	registry *storereg.Registry,
@@ -133,82 +149,186 @@ func getWorkspaceByID(
 	return ws, nil
 }
 
-// ValidateEnvByID validates and returns an environment by an `envID` path
-// parameter, then checks the requested permission. It's usually used in APIs
-// with {envID} in path, such as "/envs/{envID}/...".
-//
-// Parameters:
-// - registry: stores and services used by Gin handlers.
-// - envID: the environment ID from path parameters.
-// - permType: the type of permission to check.
-//
-// The error returned from this function is an instance of bkerrs and can be
-// returned directly to the client without any wrapping.
+// ValidateEnvByID validates and returns an environment by `envID`, then checks the requested permission.
 func ValidateEnvByID(
-	ctx context.Context,
-	registry *storereg.Registry,
-	envID string,
-	permType Type,
+	ctx context.Context, registry *storereg.Registry, envID string, permType Type,
 ) (*envmodel.Environment, error) {
-	if envID == "" {
-		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("environment ID is required"))
-	}
-
-	envBsonID, err := bson.ObjectIDFromHex(envID)
+	env, err := getEnvByID(ctx, registry, envID)
 	if err != nil {
-		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid environment ID %s"), envID)
+		return nil, err
 	}
-
-	env, err := store.Of(registry.DB, envmodel.EnvMeta).GetByID(ctx, envBsonID)
-	if err != nil {
-		if errors.Is(err, envmodel.ErrEnvNotFound) {
-			return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, i18n.Msg("environment %s not found"), envID)
-		}
-		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get environment %s", envID)
-	}
-
-	permMgr := perm.NewManager()
-	switch permType {
-	case TypeView:
-		err = permMgr.HasViewEnvPerm(ctx, env.WorkspaceID, env.Name)
-	case TypeEdit:
-		err = permMgr.HasEditEnvPerm(ctx, env.WorkspaceID, env.Name)
-	case TypeDelete:
-		err = permMgr.HasDeleteEnvPerm(ctx, env.WorkspaceID, env.Name)
-	case TypeDeploy:
-		err = permMgr.HasDeployEnvPerm(ctx, env.WorkspaceID, env.Name)
-	default:
-		return nil, bkerrs.Errorf(bkerrs.ErrCodeInternalServerError, "invalid permission type: %v", permType)
-	}
-	if err != nil {
-		return nil, bkerrs.WrapIAMNoPermission(
-			err, env.WorkspaceID, i18n.Msg("no permission to perform this operation on the environment"),
-		)
+	if err = validateEnv(ctx, registry, env, permType); err != nil {
+		return nil, err
 	}
 	return env, nil
 }
 
-// ValidateAppByID validates and returns an app by an `appID` path parameter,
-// then checks the requested permission. It's usually used in APIs with {appID}
-// in path, such as "/apps/{appID}/...".
-//
-// Parameters:
-// - registry: stores and services used by Gin handlers.
-// - appID: the app ID from path parameters.
-// - permType: the type of permission to check.
-//
-// The error returned from this function is an instance of bkerrs and can be
-// returned directly to the client without any wrapping.
+// ValidateEnvByName validates the workspace (existence + view perm) and named env, then checks the requested perm.
+func ValidateEnvByName(
+	ctx context.Context, registry *storereg.Registry, workspaceID, envName string, permType Type,
+) (*envmodel.Environment, error) {
+	ws, err := ValidateWorkspaceByID(ctx, registry, workspaceID, TypeView)
+	if err != nil {
+		return nil, err
+	}
+	env, err := getEnv(ctx, registry, envmodel.ByName(ws.ID, envName), envName)
+	if err != nil {
+		return nil, err
+	}
+	if err = validateEnv(ctx, registry, env, permType); err != nil {
+		return nil, err
+	}
+	return env, nil
+}
+
+// validateEnv checks permType on an already loaded env:
+//   - Standard env: workspace env CRUD (view_env / edit_env / delete_env).
+//   - Feature env: view/edit by OwnerAppID; delete by source env deploy_app_to_env
+//     (orphan falls back to edit_workspace).
+func validateEnv(ctx context.Context, registry *storereg.Registry, env *envmodel.Environment, permType Type) error {
+	if env.IsFeatureEnv() {
+		return validateFeatureEnv(ctx, registry, env, permType)
+	}
+	var err error
+	permMgr, envID := perm.NewManager(), env.ID.Hex()
+	switch permType {
+	case TypeView:
+		err = permMgr.HasViewEnvPerm(ctx, env.WorkspaceID, env.Type, envID)
+	case TypeEdit:
+		err = permMgr.HasEditEnvPerm(ctx, env.WorkspaceID, env.Type, envID)
+	case TypeDelete:
+		err = permMgr.HasDeleteEnvPerm(ctx, env.WorkspaceID, env.Type, envID)
+	default:
+		return bkerrs.Errorf(bkerrs.ErrCodeInternalServerError, "invalid permission type: %v", permType)
+	}
+	if err != nil {
+		return bkerrs.WrapIAMNoPermission(
+			err, env.WorkspaceID, i18n.Msg("no permission to perform this operation on the environment"),
+		)
+	}
+	return nil
+}
+
+func validateFeatureEnv(
+	ctx context.Context, registry *storereg.Registry, env *envmodel.Environment, permType Type,
+) error {
+	switch permType {
+	case TypeView, TypeEdit:
+		return checkAppPerm(ctx, env.WorkspaceID, env.OwnerAppID, permType)
+	case TypeDelete:
+		authEnv, err := envmodel.ResolveAuthEnv(ctx, registry.DB, env)
+		if err != nil {
+			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve auth env")
+		}
+		// 来源标准环境已删除的孤儿特性环境：删除时回退为校验空间编辑权限，避免管理员无法清理
+		if authEnv == nil {
+			if err = perm.NewManager().HasEditWorkspacePerm(ctx, env.WorkspaceID); err != nil {
+				return bkerrs.WrapIAMNoPermission(
+					err, env.WorkspaceID, i18n.Msg("no permission to perform this operation on the workspace"),
+				)
+			}
+			return nil
+		}
+		return checkDeployAppToEnvPerm(ctx, env.WorkspaceID, env.OwnerAppID, authEnv)
+	default:
+		return bkerrs.Errorf(bkerrs.ErrCodeInternalServerError, "invalid permission type: %v", permType)
+	}
+}
+
+// ValidateAppByID validates and returns an app by `appID`, then checks the requested permission.
 func ValidateAppByID(
-	ctx context.Context,
-	registry *storereg.Registry,
-	appID string,
-	permType Type,
+	ctx context.Context, registry *storereg.Registry, appID string, permType Type,
 ) (*bkmsapp.Application, error) {
+	app, err := getAppByID(ctx, registry, appID)
+	if err != nil {
+		return nil, err
+	}
+	if err = checkAppPerm(ctx, app.WorkspaceID, app.ID, permType); err != nil {
+		return nil, err
+	}
+	return app, nil
+}
+
+// ValidateAppEnvByName validates and returns an app and env by `appID` and `envName`.
+// TypeView/TypeEdit check app-level permissions before loading env; TypeDeploy checks deploy_app_to_env.
+func ValidateAppEnvByName(
+	ctx context.Context, registry *storereg.Registry, appID, envName string, permType Type,
+) (*bkmsapp.Application, *envmodel.Environment, error) {
+	app, err := getAppByID(ctx, registry, appID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if permType != TypeDeploy {
+		if err = checkAppPerm(ctx, app.WorkspaceID, app.ID, permType); err != nil {
+			return nil, nil, err
+		}
+	}
+	if envName == "" {
+		return nil, nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("environment name is required"))
+	}
+	env, err := getEnv(ctx, registry, envmodel.AppEnvByName(app.WorkspaceID, app.ID, envName), envName)
+	if err != nil {
+		return nil, nil, err
+	}
+	if permType == TypeDeploy {
+		if err = ValidateAppDeployEnv(ctx, registry, app, env); err != nil {
+			return nil, nil, err
+		}
+	}
+	return app, env, nil
+}
+
+// ValidateAppDeployEnv checks deploy_app_to_env permission of an already loaded app in an already loaded env.
+func ValidateAppDeployEnv(
+	ctx context.Context, registry *storereg.Registry, app *bkmsapp.Application, env *envmodel.Environment,
+) error {
+	authEnv, err := envmodel.ResolveAuthEnv(ctx, registry.DB, env)
+	if err != nil {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "resolve auth env")
+	}
+	if authEnv == nil {
+		return bkerrs.Errorf(
+			bkerrs.ErrCodeInternalServerError,
+			"invalid source env %s of feature env %s", env.SourceEnvID.Hex(), env.Name,
+		)
+	}
+	return checkDeployAppToEnvPerm(ctx, app.WorkspaceID, app.ID, authEnv)
+}
+
+func checkAppPerm(ctx context.Context, workspaceID, appID string, permType Type) error {
+	var err error
+	permMgr := perm.NewManager()
+	switch permType {
+	case TypeView:
+		err = permMgr.HasViewAppPerm(ctx, workspaceID, appID)
+	case TypeEdit:
+		err = permMgr.HasEditAppPerm(ctx, workspaceID, appID)
+	case TypeDelete:
+		err = permMgr.HasDeleteAppPerm(ctx, workspaceID, appID)
+	default:
+		return bkerrs.New(bkerrs.ErrCodeInternalServerError, "invalid permission type")
+	}
+	if err != nil {
+		return bkerrs.WrapIAMNoPermission(
+			err, workspaceID, i18n.Msg("no permission to perform this operation on the app"),
+		)
+	}
+	return nil
+}
+
+func checkDeployAppToEnvPerm(ctx context.Context, workspaceID, appID string, authEnv *envmodel.Environment) error {
+	if err := perm.NewManager().HasDeployAppToEnvPerm(
+		ctx, workspaceID, appID, authEnv.Type, authEnv.ID.Hex(),
+	); err != nil {
+		return bkerrs.WrapIAMNoPermission(err, workspaceID, i18n.Msg("no permission to perform this operation"))
+	}
+	return nil
+}
+
+func getAppByID(ctx context.Context, registry *storereg.Registry, appID string) (*bkmsapp.Application, error) {
 	if appID == "" {
 		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("app ID is required"))
 	}
-
 	app, err := store.Of(registry.DB, bkmsapp.AppMeta).Get(ctx, bkmsapp.ByID(appID))
 	if err != nil {
 		if errors.Is(err, bkmsapp.ErrAppNotFound) {
@@ -216,60 +336,29 @@ func ValidateAppByID(
 		}
 		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get app")
 	}
-
-	permMgr := perm.NewManager()
-	switch permType {
-	case TypeView:
-		err = permMgr.HasViewAppPerm(ctx, app.WorkspaceID, app.ID)
-	case TypeEdit:
-		err = permMgr.HasEditAppPerm(ctx, app.WorkspaceID, app.ID)
-	case TypeDelete:
-		err = permMgr.HasDeleteAppPerm(ctx, app.WorkspaceID, app.ID)
-	default:
-		return nil, bkerrs.New(bkerrs.ErrCodeInternalServerError, "invalid permission type")
-	}
-	if err != nil {
-		return nil, bkerrs.WrapIAMNoPermission(
-			err, app.WorkspaceID, i18n.Msg("no permission to perform this operation on the app"),
-		)
-	}
 	return app, nil
 }
 
-// ValidateAppEnvByName validates and returns an app and env by `appID` and
-// `envName` path or request parameters, then checks the requested app permission.
-// It's usually used in APIs with {appID} and {envName} in path or request.
-//
-// Parameters:
-// - registry: stores and services used by Gin handlers.
-// - appID: the app ID from path parameters.
-// - envName: the environment name from path or request parameters.
-// - permType: the type of app permission to check.
-//
-// The error returned from this function is an instance of bkerrs and can be
-// returned directly to the client without any wrapping.
-func ValidateAppEnvByName(
-	ctx context.Context,
-	registry *storereg.Registry,
-	appID string,
-	envName string,
-	permType Type,
-) (*bkmsapp.Application, *envmodel.Environment, error) {
-	app, err := ValidateAppByID(ctx, registry, appID, permType)
-	if err != nil {
-		return nil, nil, err
-	}
-	if envName == "" {
-		return nil, nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("environment name is required"))
-	}
-
-	env, err := store.Of(registry.DB, envmodel.EnvMeta).
-		Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, envName))
+func getEnv(
+	ctx context.Context, registry *storereg.Registry, opt store.Opt, ref string,
+) (*envmodel.Environment, error) {
+	env, err := store.Of(registry.DB, envmodel.EnvMeta).Get(ctx, opt)
 	if err != nil {
 		if errors.Is(err, envmodel.ErrEnvNotFound) {
-			return nil, nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, i18n.Msg("environment %s not found"), envName)
+			return nil, bkerrs.Errorf(bkerrs.ErrCodeNotFound, i18n.Msg("environment %s not found"), ref)
 		}
-		return nil, nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get env %s by name", envName)
+		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInternalServerError, "get environment %s", ref)
 	}
-	return app, env, nil
+	return env, nil
+}
+
+func getEnvByID(ctx context.Context, registry *storereg.Registry, envID string) (*envmodel.Environment, error) {
+	if envID == "" {
+		return nil, bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("environment ID is required"))
+	}
+	envBsonID, err := bson.ObjectIDFromHex(envID)
+	if err != nil {
+		return nil, bkerrs.Wrapf(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid environment ID %s"), envID)
+	}
+	return getEnv(ctx, registry, store.ByID(envBsonID), envID)
 }

@@ -193,13 +193,24 @@ var _ = Describe("Service Deploy", func() {
 		})
 
 		It("deploys a feature env owned by the app like a normal env", func() {
-			featEnv := dbfactory.FeatEnv(ctx, envSvc, app, newEnv())
+			sourceEnv := newEnv()
+			featEnv := dbfactory.FeatEnv(ctx, envSvc, app, sourceEnv)
+			var checkedAppID, checkedEnvType, checkedEnvID string
+			mockey.Mock((*perm.StubAllowAnyManager).HasDeployAppToEnvPerm).To(
+				func(_ *perm.StubAllowAnyManager, _ context.Context, _, appID, envType, envID string) error {
+					checkedAppID, checkedEnvType, checkedEnvID = appID, envType, envID
+					return nil
+				},
+			).Build()
 
 			results := svc.Deploy(ctx, app, crossenv.UpdateModeFull, "v2", targetsOf(featEnv))
 
 			Expect(results).To(Equal([]crossenv.Result{
 				{EnvName: featEnv.Name, DeployID: "deploy-" + featEnv.Name, ImageTag: "v2"},
 			}))
+			Expect(checkedAppID).To(Equal(app.ID))
+			Expect(checkedEnvType).To(Equal(sourceEnv.Type))
+			Expect(checkedEnvID).To(Equal(sourceEnv.ID.Hex()))
 		})
 
 		It("fails only the env whose batch release is in progress", func() {
@@ -280,9 +291,9 @@ var _ = Describe("Service Deploy", func() {
 
 		It("fails an env the user has no permission to deploy", func() {
 			allowed, denied := newEnv(), newEnv()
-			mockey.Mock((*perm.StubAllowAnyManager).HasDeployEnvPerm).To(
-				func(_ *perm.StubAllowAnyManager, _ context.Context, _, envName string) error {
-					return lo.Ternary(envName == denied.Name, errors.New("iam denied"), nil)
+			mockey.Mock((*perm.StubAllowAnyManager).HasDeployAppToEnvPerm).To(
+				func(_ *perm.StubAllowAnyManager, _ context.Context, _, _, _, envID string) error {
+					return lo.Ternary(envID == denied.ID.Hex(), errors.New("iam denied"), nil)
 				},
 			).Build()
 

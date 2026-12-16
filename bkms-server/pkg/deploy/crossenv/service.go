@@ -81,7 +81,7 @@ func NewService(db *mongo.Database, deployer Deployer) *Service {
 }
 
 // Deploy 按 mode 向各目标环境下发部署，返回与 targets 顺序一致的结果；单个环境失败只记入该环境的结果。
-// 调用方需已校验应用的编辑权限，环境的部署权限在这里逐个校验。
+// 调用方需已校验应用的查看权限，环境的部署权限在这里逐个校验。
 // 各环境不随请求取消而中断，避免客户端断开后只下发了部分环境。
 func (s *Service) Deploy(
 	ctx context.Context,
@@ -217,7 +217,16 @@ func (s *Service) validateEnv(
 		return nil, nil, errors.Wrapf(err, "get workspace %s env %s", app.WorkspaceID, envName)
 	}
 	// 校验权限，多环境部署时，如果某个环境无权限不会影响其他环境部署，单这个环境报错
-	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, envName); err != nil {
+	authEnv, err := envmodel.ResolveAuthEnv(ctx, s.db, env)
+	if err != nil {
+		return nil, nil, err
+	}
+	if authEnv == nil {
+		return nil, nil, errors.Errorf("invalid source env %s of feature env %s", env.SourceEnvID.Hex(), env.Name)
+	}
+	if err = perm.NewManager().HasDeployAppToEnvPerm(
+		ctx, app.WorkspaceID, app.ID, authEnv.Type, authEnv.ID.Hex(),
+	); err != nil {
 		return nil, nil, errors.Wrapf(ErrNoDeployEnvPerm, "env %s: %v", envName, err)
 	}
 	if err = app.CheckVisibleEnv(env); err != nil {

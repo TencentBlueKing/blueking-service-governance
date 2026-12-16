@@ -491,6 +491,10 @@ func (h *Handler) ListApps(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 
 	opts := []store.Opt{bkmsapp.InWorkspace(uriInput.WorkspaceID)}
 	if queryInput.AppName != "" {

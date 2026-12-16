@@ -130,16 +130,9 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	// 参数 & 权限校验
-	ws, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit)
+	ws, err := ginperm.ValidateWorkspaceForEnvCreate(ctx, h.registry, uriInput.WorkspaceID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
-		return
-	}
-
-	if err = perm.NewManager().HasCreateEnvPerm(ctx, ws.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
-			err, ws.ID, i18n.Msg("no permission to perform this operation on the environment"),
-		))
 		return
 	}
 
@@ -263,16 +256,25 @@ func (h *Handler) CreateFeatureEnv(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := ginperm.ValidateAppByID(ctx, h.registry, uriInput.AppID, ginperm.TypeEdit)
+	app, err := ginperm.ValidateAppByID(ctx, h.registry, uriInput.AppID, ginperm.TypeView)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
-	// Require source-env deploy permission; standard-kind / same-workspace checks
-	// happen later in FeatureEnvService.Create.
-	sourceEnv, err := ginperm.ValidateEnvByID(ctx, h.registry, input.SourceEnvID, ginperm.TypeDeploy)
+	// 特性环境会部署该应用，需要来源标准环境的部署权限
+	sourceEnv, err := ginperm.ValidateEnvByID(ctx, h.registry, input.SourceEnvID, ginperm.TypeView)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if sourceEnv.WorkspaceID != app.WorkspaceID || sourceEnv.IsFeatureEnv() {
+		bkerrs.AbortWithErr(
+			c, bkerrs.Errorf(bkerrs.ErrCodeNotFound, i18n.Msg("environment %s not found"), input.SourceEnvID),
+		)
+		return
+	}
+	if err = ginperm.ValidateAppDeployEnv(ctx, h.registry, app, sourceEnv); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -347,10 +349,8 @@ func (h *Handler) ListEnvs(c *gin.Context) {
 
 	ctx := c.Request.Context()
 
-	if err := perm.NewManager().HasViewWorkspacePerm(ctx, uriInput.WorkspaceID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
-			err, uriInput.WorkspaceID, i18n.Msg("no permission to perform this operation on the workspace"),
-		))
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -539,14 +539,9 @@ func (h *Handler) GetEnvByName(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
-		bkerrs.AbortWithErr(c, err)
-		return
-	}
-
-	env, err := h.envs().Get(ctx, envmodel.ByName(uriInput.WorkspaceID, uriInput.EnvName))
+	env, err := ginperm.ValidateEnvByName(ctx, h.registry, uriInput.WorkspaceID, uriInput.EnvName, ginperm.TypeView)
 	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrap(err, "get env by workspace and name"))
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 	polarisAccessPointIDs, err := h.polarisAccessPointIDs(ctx, env.WorkspaceID, *env)
@@ -587,6 +582,21 @@ func (h *Handler) UpdateEnvBasicInfo(c *gin.Context) {
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
+	}
+
+	if input.Type != nil && *input.Type != env.Type {
+		if env.IsFeatureEnv() {
+			bkerrs.AbortInvalidRequest(c, nil, i18n.Msg("cannot update type of feature environment"))
+			return
+		}
+		// 修改环境类型还会改变该环境在 IAM 中的 env_type 归属，要求调用方对目标环境类型同样具备编辑权限，
+		// 防止仅拥有部分环境类型的角色借修改类型越权或将自己锁死。
+		if err = perm.NewManager().HasEditEnvPerm(ctx, env.WorkspaceID, *input.Type, env.ID.Hex()); err != nil {
+			bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
+				err, env.WorkspaceID, i18n.Msg("no permission to perform this operation on the environment"),
+			))
+			return
+		}
 	}
 
 	updateData := &envmodel.EnvironmentUpdateData{}

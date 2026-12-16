@@ -109,22 +109,22 @@ func (m *StubAllowAnyManager) HasCreateEnvPerm(_ context.Context, _ string) erro
 }
 
 // HasEditEnvPerm 总是允许编辑环境
-func (m *StubAllowAnyManager) HasEditEnvPerm(_ context.Context, _, _ string) error {
+func (m *StubAllowAnyManager) HasEditEnvPerm(_ context.Context, _, _, _ string) error {
 	return nil
 }
 
 // HasViewEnvPerm 总是允许查看环境
-func (m *StubAllowAnyManager) HasViewEnvPerm(_ context.Context, _, _ string) error {
+func (m *StubAllowAnyManager) HasViewEnvPerm(_ context.Context, _, _, _ string) error {
 	return nil
 }
 
 // HasDeleteEnvPerm 总是允许删除环境
-func (m *StubAllowAnyManager) HasDeleteEnvPerm(_ context.Context, _, _ string) error {
+func (m *StubAllowAnyManager) HasDeleteEnvPerm(_ context.Context, _, _, _ string) error {
 	return nil
 }
 
-// HasDeployEnvPerm 总是允许部署环境
-func (m *StubAllowAnyManager) HasDeployEnvPerm(_ context.Context, _, _ string) error {
+// HasDeployAppToEnvPerm 总是允许部署应用到环境
+func (m *StubAllowAnyManager) HasDeployAppToEnvPerm(_ context.Context, _, _, _, _ string) error {
 	return nil
 }
 

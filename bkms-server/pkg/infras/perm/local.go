@@ -64,7 +64,10 @@ type iamServicer interface {
 	) (map[string]map[string]bool, error)
 
 	EnvCreateIsAllowed(ctx context.Context, username, workspaceID string) (bool, error)
-	EnvActionIsAllowed(ctx context.Context, username, workspaceID, envID, actionID string) (bool, error)
+	EnvActionIsAllowed(ctx context.Context, username, workspaceID, envType, envID, actionID string) (bool, error)
+	AppEnvActionIsAllowed(
+		ctx context.Context, username, workspaceID, appID, envType, envID, actionID string,
+	) (bool, error)
 }
 
 // 编译期检查：iam.IAMService 满足 iamServicer 接口。
@@ -90,6 +93,7 @@ const (
 	errMsgNoActionAppFmt     = "no permission to %s application %s in workspace %s"
 	errMsgNoActionWsFmt      = "no permission to %s workspace %s"
 	errMsgNoActionEnvFmt     = "no permission to %s env %s in workspace %s"
+	errMsgNoActionAppEnvFmt  = "no permission to %s app %s in env %s of workspace %s"
 	errMsgGetAuthUser        = "get auth user"
 	errMsgCallIAMServiceFmt  = "call iam service: %s"
 	errMsgWorkspaceFilterAct = "filter workspaces by action"
@@ -207,37 +211,48 @@ func (m *LocalManager) HasCreateEnvPerm(ctx context.Context, workspaceID string)
 }
 
 // HasEditEnvPerm 检查用户是否有编辑环境的权限
-func (m *LocalManager) HasEditEnvPerm(ctx context.Context, workspaceID, envName string) error {
-	return m.hasEnvActionPerm(ctx, workspaceID, envName, EnvAction.Edit)
+func (m *LocalManager) HasEditEnvPerm(ctx context.Context, workspaceID, envType, envID string) error {
+	return m.hasEnvActionPerm(ctx, workspaceID, envType, envID, EnvAction.Edit)
 }
 
 // HasViewEnvPerm 检查用户是否有查看环境的权限
-func (m *LocalManager) HasViewEnvPerm(ctx context.Context, workspaceID, envName string) error {
-	return m.hasEnvActionPerm(ctx, workspaceID, envName, EnvAction.View)
+func (m *LocalManager) HasViewEnvPerm(ctx context.Context, workspaceID, envType, envID string) error {
+	return m.hasEnvActionPerm(ctx, workspaceID, envType, envID, EnvAction.View)
 }
 
 // HasDeleteEnvPerm 检查用户是否有删除环境的权限
-func (m *LocalManager) HasDeleteEnvPerm(ctx context.Context, workspaceID, envName string) error {
-	return m.hasEnvActionPerm(ctx, workspaceID, envName, EnvAction.Delete)
-}
-
-// HasDeployEnvPerm 检查用户是否有部署环境的权限
-func (m *LocalManager) HasDeployEnvPerm(ctx context.Context, workspaceID, envName string) error {
-	return m.hasEnvActionPerm(ctx, workspaceID, envName, EnvAction.Deploy)
+func (m *LocalManager) HasDeleteEnvPerm(ctx context.Context, workspaceID, envType, envID string) error {
+	return m.hasEnvActionPerm(ctx, workspaceID, envType, envID, EnvAction.Delete)
 }
 
 // hasEnvActionPerm 检查用户是否有环境某项权限
-func (m *LocalManager) hasEnvActionPerm(ctx context.Context, workspaceID, envName, action string) error {
+func (m *LocalManager) hasEnvActionPerm(ctx context.Context, workspaceID, envType, envID, action string) error {
 	user, err := auth.GetUser(ctx)
 	if err != nil {
 		return errors.Wrap(err, errMsgGetAuthUser)
 	}
-	allowed, err := m.svc.EnvActionIsAllowed(ctx, user.ID, workspaceID, envName, action)
+	allowed, err := m.svc.EnvActionIsAllowed(ctx, user.ID, workspaceID, envType, envID, action)
 	if err != nil {
 		return errors.Wrapf(err, errMsgCallIAMServiceFmt, "EnvActionIsAllowed")
 	}
 	if !allowed {
-		return errors.Errorf(errMsgNoActionEnvFmt, action, envName, workspaceID)
+		return errors.Errorf(errMsgNoActionEnvFmt, action, envID, workspaceID)
+	}
+	return nil
+}
+
+// HasDeployAppToEnvPerm 检查用户是否有部署应用到环境的权限
+func (m *LocalManager) HasDeployAppToEnvPerm(ctx context.Context, workspaceID, appID, envType, envID string) error {
+	user, err := auth.GetUser(ctx)
+	if err != nil {
+		return errors.Wrap(err, errMsgGetAuthUser)
+	}
+	allowed, err := m.svc.AppEnvActionIsAllowed(ctx, user.ID, workspaceID, appID, envType, envID, AppEnvAction.Deploy)
+	if err != nil {
+		return errors.Wrapf(err, errMsgCallIAMServiceFmt, "AppEnvActionIsAllowed")
+	}
+	if !allowed {
+		return errors.Errorf(errMsgNoActionAppEnvFmt, AppEnvAction.Deploy, appID, envID, workspaceID)
 	}
 	return nil
 }
