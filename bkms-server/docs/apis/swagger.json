@@ -35216,6 +35216,27 @@
                 }
             }
         },
+        "serializer.OverlayChangeOutputObj": {
+            "type": "object",
+            "properties": {
+                "endLine": {
+                    "description": "合并结果中的结束行号（1-based）；removed 项通常为空",
+                    "type": "integer"
+                },
+                "op": {
+                    "description": "变更类型：added / changed / removed",
+                    "type": "string"
+                },
+                "path": {
+                    "description": "YAML 路径，例如 image.tag 或 env[0].name",
+                    "type": "string"
+                },
+                "startLine": {
+                    "description": "合并结果中的起始行号（1-based）；removed 项通常为空",
+                    "type": "integer"
+                }
+            }
+        },
         "serializer.PaginatedAppConfigFileVersionOutputObjs": {
             "type": "object",
             "properties": {
@@ -36743,6 +36764,13 @@
         "serializer.PreviewOverlayMergeOutput": {
             "type": "object",
             "properties": {
+                "changes": {
+                    "description": "相对 base 的结构化修改项，供前端在完整 values 视图中高亮；无差异时为空数组",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.OverlayChangeOutputObj"
+                    }
+                },
                 "data": {
                     "description": "合并后的完整配置内容",
                     "type": "string"

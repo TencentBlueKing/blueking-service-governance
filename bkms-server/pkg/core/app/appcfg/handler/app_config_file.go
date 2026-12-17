@@ -653,7 +653,55 @@ func (h *Handler) PreviewOverlayMerge(c *gin.Context) {
 		return
 	}
 
-	ginutils.OK(c, slz.PreviewOverlayMergeOutput{Data: compiledContent})
+	changes := make([]slz.OverlayChangeOutputObj, 0)
+	if baseFile.GetConfigFormat() == appcfg.FileFormatYAML {
+		provider, providerErr := appcfg.NewBaseContentProvider(h.registry.DB, virtualConfig)
+		if providerErr != nil {
+			bkerrs.AbortInternal(c, pkgerrors.Wrap(providerErr, "create base content provider"))
+			return
+		}
+		info, infoErr := provider.GetInfo(ctx)
+		baseContent := ""
+		if infoErr != nil && !pkgerrors.Is(infoErr, appcfg.ErrBaseContentEmpty) {
+			bkerrs.AbortInternal(c, pkgerrors.Wrap(infoErr, "get base content info"))
+			return
+		}
+		if info != nil {
+			baseContent = info.Content
+		}
+		diffs, diffErr := appcfg.DiffYAMLContent(baseContent, compiledContent)
+		if diffErr != nil {
+			bkerrs.AbortInternal(c, pkgerrors.Wrap(diffErr, "diff overlay merge result"))
+			return
+		}
+		changes = toOverlayChangeOutputs(diffs)
+	}
+
+	ginutils.OK(c, slz.PreviewOverlayMergeOutput{
+		Data:    compiledContent,
+		Changes: changes,
+	})
+}
+
+func toOverlayChangeOutputs(diffs []appcfg.OverlayChange) []slz.OverlayChangeOutputObj {
+	out := make([]slz.OverlayChangeOutputObj, 0, len(diffs))
+	for _, diff := range diffs {
+		item := slz.OverlayChangeOutputObj{
+			Path: diff.Path,
+			Op:   string(diff.Op),
+		}
+		if diff.StartLine > 0 {
+			start := diff.StartLine
+			end := diff.EndLine
+			if end < start {
+				end = start
+			}
+			item.StartLine = &start
+			item.EndLine = &end
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 // updateContentOrOverlay validates, compiles, and persists file content changes.
