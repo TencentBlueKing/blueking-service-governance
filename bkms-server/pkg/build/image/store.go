@@ -45,11 +45,8 @@ var (
 // BuildConfigStore 构建配置存储
 type BuildConfigStore = store.GenericStore[BuildConfig]
 
-// BuildConfigMeta 构建配置的存储元数据，镜像凭证密码在库中对称加密存储。
-//
-// 索引（由 golang-migrate 维护）：
-// - 部分唯一：appID + name，只约束 deleted 为 false 的配置
-// - 普通：appID
+// BuildConfigMeta 构建配置存储元数据（镜像密码对称加密）。
+// 索引：appID+name 部分唯一（仅 deleted=false）、appID 普通。
 var BuildConfigMeta = store.Meta[BuildConfig]{
 	Collection:   "build_configs",
 	TenantScoped: true,
@@ -86,21 +83,15 @@ func notDeleted() store.Opt {
 // BuildSourceStore 构建来源存储
 type BuildSourceStore = store.GenericStore[BuildSource]
 
-// BuildSourceMeta 构建来源的存储元数据。缺少来源对调用方而言就是构建配置不存在。
-//
-// 索引（由 golang-migrate 维护）：
-// - 唯一：appID
+// BuildSourceMeta 构建来源存储元数据（缺来源即 ErrConfigNotFound；索引 appID 唯一）。
 var BuildSourceMeta = store.Meta[BuildSource]{
 	Collection:   "build_sources",
 	TenantScoped: true,
 	NotFound:     ErrConfigNotFound,
 }
 
-// GetAppBuildConfig 读取应用当前生效的完整构建配置，即构建来源与默认配置的合成；
-// 来源不存在、应用没有默认配置或默认配置已删除时返回 ErrConfigNotFound。读取 BuildSource 与 BuildConfig
-//
-// TODO: 构建、部署、镜像快照等调用方目前仍隐式取默认配置；子单「构建、制品、部署关联构建配置」
-// 改为按配置 ID 读取后，此处只保留确实需要默认配置的场景
+// GetAppBuildConfig 读取来源与默认配置的合成视图；无默认或已删返回 ErrConfigNotFound。
+// TODO: 调用方改为按配置 ID 读后，这里只保留确实需要默认的场景
 func GetAppBuildConfig(ctx context.Context, db *mongo.Database, appID string) (*AppBuildConfig, error) {
 	src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(appID))
 	if err != nil {
@@ -116,8 +107,7 @@ func GetAppBuildConfig(ctx context.Context, db *mongo.Database, appID string) (*
 	return newAppBuildConfig(src, cfg), nil
 }
 
-// CreateAppBuildConfig 为新应用写入构建来源与名为 DefaultConfigName 的默认配置，并回填 cfg 的配置 ID 与名称。
-// 先写配置再写来源，来源写入失败时删除已写入的配置。写入 BuildSource 与 BuildConfig
+// CreateAppBuildConfig 为新应用写入来源与名为 default 的配置；来源失败则回滚配置
 func CreateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuildConfig, operator string) error {
 	src, buildCfg := cfg.split()
 	buildCfg.Name = DefaultConfigName
@@ -139,24 +129,24 @@ func CreateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuild
 	return nil
 }
 
-// UpdateAppBuildConfig 更新应用的构建来源，以及 cfg.ConfigID 指向的构建配置的全部可变字段，cfg.ConfigID 必填；
-// 配置名称不变；cfg 中为空的可选配置会从库中清除；来源类型改变时按 switchBuildSource 替换全部配置，
-// 并回填新配置的 ID 与名称。来源或配置不存在、配置已删除时返回 ErrConfigNotFound。写入 BuildSource 与 BuildConfig
-//
-// 供整包更新接口 PUT /apps/:appID/build-configs 使用：一次表单同时修改来源与默认配置，
-// 负责切换来源类型，以及流水线、镜像仓库来源的修改；按配置 ID 的管理接口只修改代码仓库来源
+// UpdateAppBuildConfig 整包更新来源 + 指定配置（cfg.ConfigID 必填，名称不变）。
+// 类型变化走 switchBuildSource。供 PUT /apps/:appID/build-configs 使用。
 func UpdateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuildConfig, operator string) error {
 	if cfg.ConfigID.IsZero() {
 		return errors.Errorf("update app %s build config: config ID is required", cfg.AppID)
 	}
-	// 先确认来源存在，避免只更新了配置、来源却缺失
 	sources := store.Of(db, BuildSourceMeta)
 	existing, err := sources.Get(ctx, ByApp(cfg.AppID))
 	if err != nil {
 		return errors.Wrapf(err, "get app %s build source", cfg.AppID)
 	}
 	if existing.SourceType != cfg.SourceType {
-		return switchBuildSource(ctx, db, cfg, operator)
+		result, switchErr := switchBuildSource(ctx, db, switchBuildSourceWriteFromApp(cfg), operator)
+		if switchErr != nil {
+			return switchErr
+		}
+		*cfg = *result
+		return nil
 	}
 	src, buildCfg := cfg.split()
 	buildCfg.Updater = operator
@@ -178,9 +168,7 @@ func UpdateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuild
 	return nil
 }
 
-// DeleteAppBuildConfigs 删除应用的构建来源与全部构建配置，不存在时不报错。删除 BuildSource 与 BuildConfig
-//
-// 先删配置再删来源：中途失败时只会留下没有配置的来源，这是合法状态
+// DeleteAppBuildConfigs 删除来源与全部配置（不存在不报错）。先删配置再删来源，中途失败可留下无配置的来源。
 func DeleteAppBuildConfigs(ctx context.Context, db *mongo.Database, appID string) error {
 	if _, err := store.Of(db, BuildConfigMeta).DeleteMany(ctx, ByApp(appID)); err != nil {
 		return errors.Wrapf(err, "delete app %s build configs", appID)

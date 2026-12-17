@@ -37,7 +37,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 )
 
-// buildConfigRules 把构建配置管理的业务错误映射成接口错误；名称重复由 store 报为 409，无需映射
+// buildConfigRules 构建配置管理错误映射（名称重复由 store 报 409）
 var buildConfigRules = bkerrs.Rules(
 	bkerrs.WhenIs(imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound, i18n.Msg("build configuration not found")),
 	bkerrs.WhenIs(imagebuild.ErrMultipleConfigsUnsupported, bkerrs.ErrCodeInvalidRequest,
@@ -61,8 +61,6 @@ var buildConfigRules = bkerrs.Rules(
 //	@Param			appID	path		string	true	"应用 ID"
 //	@Success		200		{object}	buildserializer.BuildSourceOutput
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
-//	@Failure		404		{object}	bkerrs.GinErrorOutput
-//	@Failure		500		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-source [get]
 func (h *Handler) GetBuildSource(c *gin.Context) {
 	var uriInput buildserializer.AppURIInput
@@ -86,10 +84,7 @@ func (h *Handler) GetBuildSource(c *gin.Context) {
 	ginutils.OK(c, buildserializer.BuildSourceOutput{Data: new(buildserializer.BuildSourceOutputObj).FromModel(src)})
 }
 
-// UpdateBuildSource 修改应用构建来源。
-//
-// 只修改代码仓库来源的代码库，对应用的全部构建配置生效。切换来源类型、修改流水线来源，
-// 以及 Helm / Agones 应用，使用 PUT /apps/{appID}/build-configs
+// UpdateBuildSource 修改代码库（对全部配置生效）。切换类型 / 流水线 / Helm / Agones 用整包 PUT。
 //
 //	@ID				UpdateBuildSource
 //	@Summary		修改应用构建来源
@@ -102,8 +97,6 @@ func (h *Handler) GetBuildSource(c *gin.Context) {
 //	@Param			body	body		buildserializer.UpdateBuildSourceInput	true	"修改构建来源请求"
 //	@Success		200		{object}	buildserializer.BuildSourceOutput
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
-//	@Failure		404		{object}	bkerrs.GinErrorOutput
-//	@Failure		500		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-source [put]
 func (h *Handler) UpdateBuildSource(c *gin.Context) {
 	var uriInput buildserializer.AppURIInput
@@ -124,13 +117,17 @@ func (h *Handler) UpdateBuildSource(c *gin.Context) {
 		bkerrs.AbortInternal(c, err)
 		return
 	}
-	src, err := buildSourceFromInput(app.ID, input)
+	repo, err := input.CodeRepo.ToModel()
 	if err != nil {
-		bkerrs.AbortWithErr(c, err)
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(
+			err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid code repository configuration"),
+		))
 		return
 	}
+	src := &imagebuild.BuildSource{
+		AppID: app.ID, SourceType: imagebuild.SourceTypeCodeRepository, CodeRepo: repo,
+	}
 
-	// 先在蓝盾登记代码库，失败时本次修改整体不生效
 	if err = h.ensureSourceRepositoryRegistered(ctx, app.WorkspaceID, src); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -145,7 +142,7 @@ func (h *Handler) UpdateBuildSource(c *gin.Context) {
 		bkerrs.AbortInternal(c, err)
 		return
 	}
-	// 只改了来源上的代码库，配置内容不变；用已读的 srcAfter 叠到 dataBefore 上构造审计 after
+	// 审计 after：在 dataBefore 上叠更新后的来源
 	var dataAfter *imagebuild.AppBuildConfig
 	if dataBefore != nil {
 		after := *dataBefore
@@ -186,8 +183,6 @@ func (h *Handler) UpdateBuildSource(c *gin.Context) {
 //	@Param			appID	path		string	true	"应用 ID"
 //	@Success		200		{object}	buildserializer.ListBuildConfigsOutput
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
-//	@Failure		404		{object}	bkerrs.GinErrorOutput
-//	@Failure		500		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-configs [get]
 func (h *Handler) ListBuildConfigs(c *gin.Context) {
 	var uriInput buildserializer.AppURIInput
@@ -227,8 +222,6 @@ func (h *Handler) ListBuildConfigs(c *gin.Context) {
 //	@Param			configID	path		string	true	"构建配置 ID"
 //	@Success		200			{object}	buildserializer.BuildConfigOutput
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Failure		404			{object}	bkerrs.GinErrorOutput
-//	@Failure		500			{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-configs/{configID} [get]
 func (h *Handler) GetBuildConfig(c *gin.Context) {
 	var uriInput buildserializer.BuildConfigURIInput
@@ -255,9 +248,7 @@ func (h *Handler) GetBuildConfig(c *gin.Context) {
 	)
 }
 
-// CreateBuildConfig 新增应用构建配置。
-//
-// 只有代码仓库来源支持多份配置。不支持 Helm / Agones 应用
+// CreateBuildConfig 新增构建配置（仅代码仓库来源）。
 //
 //	@ID				CreateBuildConfig
 //	@Summary		新增应用构建配置
@@ -270,9 +261,6 @@ func (h *Handler) GetBuildConfig(c *gin.Context) {
 //	@Param			body	body		buildserializer.SaveBuildConfigInput	true	"新增构建配置请求"
 //	@Success		200		{object}	buildserializer.BuildConfigOutput
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
-//	@Failure		404		{object}	bkerrs.GinErrorOutput
-//	@Failure		409		{object}	bkerrs.GinErrorOutput
-//	@Failure		500		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-configs [post]
 func (h *Handler) CreateBuildConfig(c *gin.Context) {
 	var uriInput buildserializer.AppURIInput
@@ -281,9 +269,9 @@ func (h *Handler) CreateBuildConfig(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-	name := strings.TrimSpace(input.Name)
-	if name == "" {
-		bkerrs.AbortWithErr(c, errBuildConfigNameRequired())
+	name, err := normalizeBuildConfigName(input.Name)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -304,22 +292,23 @@ func (h *Handler) CreateBuildConfig(c *gin.Context) {
 		return
 	}
 
-	if err = imagebuild.CreateBuildConfig(ctx, h.registry.DB, cfg, auth.MustGetUser(ctx).ID); err != nil {
+	created, err := imagebuild.CreateBuildConfig(
+		ctx, h.registry.DB, cfg.ToBuildConfigWrite(), auth.MustGetUser(ctx).ID,
+	)
+	if err != nil {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
 
-	h.schedulePersistCustomImages(ctx, app, cfg)
-	h.recordBuildConfigOperation(ctx, app, audit.OperationTypeCreate, audit.AttributeBuildConfig, nil, cfg)
+	h.schedulePersistCustomImages(ctx, app, created)
+	h.recordBuildConfigOperation(ctx, app, audit.OperationTypeCreate, audit.AttributeBuildConfig, nil, created)
 	ginutils.OK(
 		c,
-		buildserializer.BuildConfigOutput{Data: new(buildserializer.BuildConfigDetailOutputObj).FromModel(cfg)},
+		buildserializer.BuildConfigOutput{Data: new(buildserializer.BuildConfigDetailOutputObj).FromModel(created)},
 	)
 }
 
-// UpdateBuildConfigByID 编辑应用构建配置。
-//
-// 只修改这份配置自己的名称与内容，不修改构建来源。不支持 Helm / Agones 应用
+// UpdateBuildConfigByID 编辑指定配置（不改来源；仅代码仓库来源）。
 //
 //	@ID				UpdateBuildConfigByID
 //	@Summary		编辑应用构建配置
@@ -333,14 +322,16 @@ func (h *Handler) CreateBuildConfig(c *gin.Context) {
 //	@Param			body		body		buildserializer.SaveBuildConfigInput	true	"编辑构建配置请求"
 //	@Success		200			{object}	buildserializer.BuildConfigOutput
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Failure		404			{object}	bkerrs.GinErrorOutput
-//	@Failure		409			{object}	bkerrs.GinErrorOutput
-//	@Failure		500			{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-configs/{configID} [put]
 func (h *Handler) UpdateBuildConfigByID(c *gin.Context) {
 	var uriInput buildserializer.BuildConfigURIInput
 	var input buildserializer.SaveBuildConfigInput
 	if err := ginutils.BindURIJSON(c, &uriInput, &input); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	name, err := normalizeBuildConfigName(input.Name)
+	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -356,11 +347,6 @@ func (h *Handler) UpdateBuildConfigByID(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
-	name := strings.TrimSpace(input.Name)
-	if name == "" {
-		bkerrs.AbortWithErr(c, errBuildConfigNameRequired())
-		return
-	}
 	cfg, err := appBuildConfigFromContent(src, input.BuildConfigContentInput)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -372,23 +358,23 @@ func (h *Handler) UpdateBuildConfigByID(c *gin.Context) {
 		return
 	}
 
-	if err = imagebuild.UpdateBuildConfig(ctx, h.registry.DB, cfg, auth.MustGetUser(ctx).ID); err != nil {
+	updated, err := imagebuild.UpdateBuildConfig(
+		ctx, h.registry.DB, cfg.ToBuildConfigWrite(), auth.MustGetUser(ctx).ID,
+	)
+	if err != nil {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
-	cfg.Creator, cfg.CreatedAt = dataBefore.Creator, dataBefore.CreatedAt
 
-	h.schedulePersistCustomImages(ctx, app, cfg)
-	h.recordBuildConfigOperation(ctx, app, audit.OperationTypeUpdate, audit.AttributeBuildConfig, dataBefore, cfg)
+	h.schedulePersistCustomImages(ctx, app, updated)
+	h.recordBuildConfigOperation(ctx, app, audit.OperationTypeUpdate, audit.AttributeBuildConfig, dataBefore, updated)
 	ginutils.OK(
 		c,
-		buildserializer.BuildConfigOutput{Data: new(buildserializer.BuildConfigDetailOutputObj).FromModel(cfg)},
+		buildserializer.BuildConfigOutput{Data: new(buildserializer.BuildConfigDetailOutputObj).FromModel(updated)},
 	)
 }
 
-// CloneBuildConfig 克隆应用构建配置。
-//
-// 复制名称与默认标记以外的全部内容，新配置不是默认配置。不支持 Helm / Agones 应用
+// CloneBuildConfig 克隆配置（新名称；非默认；仅代码仓库来源）。
 //
 //	@ID				CloneBuildConfig
 //	@Summary		克隆应用构建配置
@@ -402,9 +388,6 @@ func (h *Handler) UpdateBuildConfigByID(c *gin.Context) {
 //	@Param			body		body		buildserializer.CloneBuildConfigInput	true	"克隆构建配置请求"
 //	@Success		200			{object}	buildserializer.BuildConfigOutput
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Failure		404			{object}	bkerrs.GinErrorOutput
-//	@Failure		409			{object}	bkerrs.GinErrorOutput
-//	@Failure		500			{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-configs/{configID}/clone [post]
 func (h *Handler) CloneBuildConfig(c *gin.Context) {
 	var uriInput buildserializer.BuildConfigURIInput
@@ -413,9 +396,9 @@ func (h *Handler) CloneBuildConfig(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-	name := strings.TrimSpace(input.Name)
-	if name == "" {
-		bkerrs.AbortWithErr(c, errBuildConfigNameRequired())
+	name, err := normalizeBuildConfigName(input.Name)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -433,21 +416,22 @@ func (h *Handler) CloneBuildConfig(c *gin.Context) {
 
 	cfg := *origin
 	cfg.ConfigName = name
-	if err = imagebuild.CreateBuildConfig(ctx, h.registry.DB, &cfg, auth.MustGetUser(ctx).ID); err != nil {
+	created, err := imagebuild.CreateBuildConfig(
+		ctx, h.registry.DB, cfg.ToBuildConfigWrite(), auth.MustGetUser(ctx).ID,
+	)
+	if err != nil {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
 
-	h.recordBuildConfigOperation(ctx, app, audit.OperationTypeCreate, audit.AttributeBuildConfig, nil, &cfg)
+	h.recordBuildConfigOperation(ctx, app, audit.OperationTypeCreate, audit.AttributeBuildConfig, nil, created)
 	ginutils.OK(
 		c,
-		buildserializer.BuildConfigOutput{Data: new(buildserializer.BuildConfigDetailOutputObj).FromModel(&cfg)},
+		buildserializer.BuildConfigOutput{Data: new(buildserializer.BuildConfigDetailOutputObj).FromModel(created)},
 	)
 }
 
-// DeleteBuildConfig 删除应用构建配置。
-//
-// 默认配置不能删除。不支持 Helm / Agones 应用
+// DeleteBuildConfig 软删除配置（默认不可删；仅代码仓库来源）。
 //
 //	@ID				DeleteBuildConfig
 //	@Summary		删除应用构建配置
@@ -458,8 +442,6 @@ func (h *Handler) CloneBuildConfig(c *gin.Context) {
 //	@Param			configID	path	string	true	"构建配置 ID"
 //	@Success		204
 //	@Failure		400	{object}	bkerrs.GinErrorOutput
-//	@Failure		404	{object}	bkerrs.GinErrorOutput
-//	@Failure		500	{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-configs/{configID} [delete]
 func (h *Handler) DeleteBuildConfig(c *gin.Context) {
 	var uriInput buildserializer.BuildConfigURIInput
@@ -491,9 +473,7 @@ func (h *Handler) DeleteBuildConfig(c *gin.Context) {
 	ginutils.NoContent(c)
 }
 
-// SetDefaultBuildConfig 设置应用默认构建配置。
-//
-// 已经是默认配置时报错。不支持 Helm / Agones 应用
+// SetDefaultBuildConfig 设为默认（已是默认则报错；仅代码仓库来源）。
 //
 //	@ID				SetDefaultBuildConfig
 //	@Summary		设置应用默认构建配置
@@ -505,8 +485,6 @@ func (h *Handler) DeleteBuildConfig(c *gin.Context) {
 //	@Param			configID	path		string	true	"构建配置 ID"
 //	@Success		200			{object}	buildserializer.BuildConfigOutput
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Failure		404			{object}	bkerrs.GinErrorOutput
-//	@Failure		500			{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-configs/{configID}/set-default [post]
 func (h *Handler) SetDefaultBuildConfig(c *gin.Context) {
 	var uriInput buildserializer.BuildConfigURIInput
@@ -550,8 +528,7 @@ func (h *Handler) SetDefaultBuildConfig(c *gin.Context) {
 	})
 }
 
-// validateAppForConfigWrite 校验应用编辑权限，并返回应用的构建来源。配置管理接口只支持代码仓库来源；
-// Helm / Agones 应用与流水线来源只有一份配置，继续使用整包更新接口修改
+// validateAppForConfigWrite 校验编辑权限并返回来源；非代码仓库来源请走整包更新
 func (h *Handler) validateAppForConfigWrite(
 	ctx context.Context, appID string,
 ) (*bkmsapp.Application, *imagebuild.BuildSource, error) {
@@ -568,12 +545,12 @@ func (h *Handler) validateAppForConfigWrite(
 		return nil, nil, err
 	}
 	if src.SourceType != imagebuild.SourceTypeCodeRepository {
-		return nil, nil, errSourceUnsupported()
+		return nil, nil, imagebuild.ErrMultipleConfigsUnsupported
 	}
 	return app, src, nil
 }
 
-// getDefaultBuildConfig 读取应用当前的默认配置，供操作记录使用；应用没有默认配置时返回 nil
+// getDefaultBuildConfig 读默认配置供审计；无默认返回 nil
 func (h *Handler) getDefaultBuildConfig(ctx context.Context, appID string) (*imagebuild.AppBuildConfig, error) {
 	cfg, err := imagebuild.GetAppBuildConfig(ctx, h.registry.DB, appID)
 	if pkgerrors.Is(err, imagebuild.ErrConfigNotFound) {
@@ -585,7 +562,7 @@ func (h *Handler) getDefaultBuildConfig(ctx context.Context, appID string) (*ima
 	return cfg, nil
 }
 
-// ensureSourceRepositoryRegistered 在蓝盾登记构建来源的代码库，流水线来源不需要登记
+// ensureSourceRepositoryRegistered 登记代码库（无 CodeRepo 则跳过）
 func (h *Handler) ensureSourceRepositoryRegistered(
 	ctx context.Context, workspaceID string, src *imagebuild.BuildSource,
 ) error {
@@ -598,6 +575,10 @@ func (h *Handler) ensureSourceRepositoryRegistered(
 	})
 }
 
-func errBuildConfigNameRequired() error {
-	return bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("build configuration name is required"))
+func normalizeBuildConfigName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("build configuration name is required"))
+	}
+	return name, nil
 }

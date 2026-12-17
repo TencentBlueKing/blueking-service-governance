@@ -56,9 +56,10 @@ var _ = Describe("Build config management store", func() {
 	}
 
 	addConfig := func(name, branch string) *AppBuildConfig {
-		cfg := codeRepoConfig(appID, branch)
-		cfg.ConfigName = name
-		Expect(CreateBuildConfig(ctx, db, cfg, "bob")).To(Succeed())
+		w := codeRepoConfig(appID, branch).ToBuildConfigWrite()
+		w.ConfigName = name
+		cfg, err := CreateBuildConfig(ctx, db, w, "bob")
+		Expect(err).NotTo(HaveOccurred())
 		return cfg
 	}
 
@@ -105,7 +106,7 @@ var _ = Describe("Build config management store", func() {
 
 		It("should reject a duplicated name among undeleted configs", func() {
 			addConfig("release", "release")
-			err := CreateBuildConfig(ctx, db, &AppBuildConfig{
+			_, err := CreateBuildConfig(ctx, db, &BuildConfigWrite{
 				AppID: appID, SourceType: SourceTypeCodeRepository, ConfigName: "release",
 				CodeRepo: &CodeRepoConfig{CodeRepoBuildConfig: CodeRepoBuildConfig{DefaultBranch: "dev"}},
 			}, "bob")
@@ -126,7 +127,7 @@ var _ = Describe("Build config management store", func() {
 				Pipeline: &PipelineConfig{PipelineID: "p-1"},
 			}, "alice")).To(Succeed())
 
-			err := CreateBuildConfig(ctx, db, &AppBuildConfig{
+			_, err := CreateBuildConfig(ctx, db, &BuildConfigWrite{
 				AppID: pipelineAppID, SourceType: SourceTypePipeline, ConfigName: "second",
 				Pipeline: &PipelineConfig{PipelineID: "p-1"},
 			}, "bob")
@@ -134,7 +135,7 @@ var _ = Describe("Build config management store", func() {
 		})
 
 		It("should reject a config whose source type differs from the app", func() {
-			err := CreateBuildConfig(ctx, db, &AppBuildConfig{
+			_, err := CreateBuildConfig(ctx, db, &BuildConfigWrite{
 				AppID: appID, SourceType: SourceTypePipeline, ConfigName: "p",
 				Pipeline: &PipelineConfig{PipelineID: "p-1"},
 			}, "bob")
@@ -167,11 +168,15 @@ var _ = Describe("Build config management store", func() {
 	Context("UpdateBuildConfig", func() {
 		It("should update the name and content without touching the build source", func() {
 			cfg := addConfig("release", "release")
-			cfg.ConfigName = "release-v2"
-			cfg.CodeRepo.DefaultBranch = "release-v2"
-			cfg.CodeRepo.RepoURL = "https://github.com/octocat/ignored"
-			Expect(UpdateBuildConfig(ctx, db, cfg, "carol")).To(Succeed())
-			Expect(cfg.Updater).To(Equal("carol"))
+			w := cfg.ToBuildConfigWrite()
+			w.ConfigName = "release-v2"
+			w.CodeRepo.DefaultBranch = "release-v2"
+			w.CodeRepo.RepoURL = "https://github.com/octocat/ignored"
+			updated, err := UpdateBuildConfig(ctx, db, w, "carol")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(updated.Updater).To(Equal("carol"))
+			Expect(updated.Creator).To(Equal("bob"))
+			Expect(updated.CreatedAt).To(BeTemporally("~", cfg.CreatedAt))
 
 			got, err := GetAppBuildConfigByID(ctx, db, appID, cfg.ConfigID)
 			Expect(err).NotTo(HaveOccurred())
@@ -185,15 +190,16 @@ var _ = Describe("Build config management store", func() {
 		It("should return ErrConfigNotFound for a deleted config", func() {
 			cfg := addConfig("release", "release")
 			Expect(DeleteBuildConfig(ctx, db, appID, cfg.ConfigID, "bob")).To(Succeed())
-			Expect(UpdateBuildConfig(ctx, db, cfg, "carol")).To(MatchError(ErrConfigNotFound))
+			_, err := UpdateBuildConfig(ctx, db, cfg.ToBuildConfigWrite(), "carol")
+			Expect(err).To(MatchError(ErrConfigNotFound))
 		})
 
 		It("should reject a config whose source type differs from the app", func() {
-			cfg := &AppBuildConfig{
+			_, err := UpdateBuildConfig(ctx, db, &BuildConfigWrite{
 				AppID: appID, ConfigID: defaultCfg.ConfigID, SourceType: SourceTypePipeline,
 				Pipeline: &PipelineConfig{PipelineID: "p-1"},
-			}
-			Expect(UpdateBuildConfig(ctx, db, cfg, "carol")).To(MatchError(ErrSourceTypeMismatch))
+			}, "carol")
+			Expect(err).To(MatchError(ErrSourceTypeMismatch))
 		})
 	})
 
@@ -277,11 +283,11 @@ var _ = Describe("Build config management store", func() {
 		It("should delete all configs and create a new default config when switching to pipeline", func() {
 			other := addConfig("release", "release")
 
-			cfg := &AppBuildConfig{
+			cfg, err := switchBuildSource(ctx, db, &SwitchBuildSourceWrite{
 				AppID: appID, SourceType: SourceTypePipeline, TagConfig: TagConfig{Type: VersionTypeCustom},
 				Pipeline: &PipelineConfig{PipelineID: "p-1", Params: map[string]string{"k": "v"}},
-			}
-			Expect(switchBuildSource(ctx, db, cfg, "carol")).To(Succeed())
+			}, "carol")
+			Expect(err).NotTo(HaveOccurred())
 			Expect(cfg.ConfigID).NotTo(Equal(defaultCfg.ConfigID))
 			Expect(cfg.ConfigName).To(Equal(DefaultConfigName))
 
@@ -310,17 +316,23 @@ var _ = Describe("Build config management store", func() {
 		})
 
 		It("should create a new default config when switching back to code repository", func() {
-			pipelineCfg := &AppBuildConfig{
+			pipelineCfg, err := switchBuildSource(ctx, db, &SwitchBuildSourceWrite{
 				AppID: appID, SourceType: SourceTypePipeline, Pipeline: &PipelineConfig{PipelineID: "p-1"},
-			}
-			Expect(switchBuildSource(ctx, db, pipelineCfg, "carol")).To(Succeed())
+			}, "carol")
+			Expect(err).NotTo(HaveOccurred())
 
-			cfg := codeRepoConfig(appID, "develop")
-			Expect(switchBuildSource(ctx, db, cfg, "dave")).To(Succeed())
+			cfg, err := switchBuildSource(
+				ctx,
+				db,
+				switchBuildSourceWriteFromApp(codeRepoConfig(appID, "develop")),
+				"dave",
+			)
+			Expect(err).NotTo(HaveOccurred())
 
 			got, err := GetAppBuildConfig(ctx, db, appID)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.ConfigID).NotTo(BeElementOf(defaultCfg.ConfigID, pipelineCfg.ConfigID))
+			Expect(got.ConfigID).To(Equal(cfg.ConfigID))
 			Expect(got.SourceType).To(Equal(SourceTypeCodeRepository))
 			Expect(got.CodeRepo.DefaultBranch).To(Equal("develop"))
 			Expect(got.Pipeline).To(BeNil())
@@ -334,18 +346,50 @@ var _ = Describe("Build config management store", func() {
 				ctx, &BuildSource{}, store.UpdateSelected("defaultConfigID"), ByApp(appID),
 			)).To(Succeed())
 
-			cfg := &AppBuildConfig{
+			cfg, err := switchBuildSource(ctx, db, &SwitchBuildSourceWrite{
 				AppID: appID, SourceType: SourceTypePipeline, Pipeline: &PipelineConfig{PipelineID: "p-1"},
-			}
-			Expect(switchBuildSource(ctx, db, cfg, "carol")).To(Succeed())
+			}, "carol")
+			Expect(err).NotTo(HaveOccurred())
 			got, err := GetAppBuildConfig(ctx, db, appID)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.ConfigID).To(Equal(cfg.ConfigID))
 		})
 
 		It("should reject an unchanged source type", func() {
-			Expect(switchBuildSource(ctx, db, codeRepoConfig(appID, "main"), "carol")).
-				To(MatchError(ContainSubstring("source type is already")))
+			_, err := switchBuildSource(ctx, db, switchBuildSourceWriteFromApp(codeRepoConfig(appID, "main")), "carol")
+			Expect(err).To(MatchError(ErrSourceTypeMismatch))
+		})
+
+		It("should finish an interrupted switch when the source type already matches", func() {
+			tempID := bson.NewObjectID()
+			Expect(store.Of(db, BuildConfigMeta).Create(ctx, &BuildConfig{
+				ID: tempID, AppID: appID, Name: switchConfigTempName(tempID),
+				CodeRepoBuild: &CodeRepoBuildConfig{DefaultBranch: "switching"},
+				Creator:       "carol", Updater: "carol",
+			})).To(Succeed())
+			Expect(store.Of(db, BuildSourceMeta).Update(
+				ctx,
+				&BuildSource{
+					SourceType: SourceTypePipeline, PipelineID: "p-switch", DefaultConfigID: &tempID,
+				},
+				store.UpdateSelected("sourceType", "codeRepo", "pipelineID", "defaultConfigID"),
+				ByApp(appID),
+			)).To(Succeed())
+
+			cfg, err := switchBuildSource(ctx, db, &SwitchBuildSourceWrite{
+				AppID: appID, SourceType: SourceTypePipeline, Pipeline: &PipelineConfig{PipelineID: "p-ignored"},
+			}, "dave")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.ConfigID).To(Equal(tempID))
+			Expect(cfg.ConfigName).To(Equal(DefaultConfigName))
+			Expect(cfg.SourceType).To(Equal(SourceTypePipeline))
+
+			Expect(rawConfig(defaultCfg.ConfigID).Deleted).To(BeTrue())
+			Expect(rawConfig(tempID).Name).To(Equal(DefaultConfigName))
+			Expect(rawConfig(tempID).Deleted).To(BeFalse())
+			cfgs, err := ListAppBuildConfigs(ctx, db, appID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfgs).To(HaveLen(1))
 		})
 	})
 
@@ -368,11 +412,11 @@ var _ = Describe("Build config management store", func() {
 		})
 
 		It("should change the pipeline and its params together", func() {
-			switched := &AppBuildConfig{
+			switched, err := switchBuildSource(ctx, db, &SwitchBuildSourceWrite{
 				AppID: appID, SourceType: SourceTypePipeline,
 				Pipeline: &PipelineConfig{PipelineID: "p-1", Params: map[string]string{"a": "1"}},
-			}
-			Expect(switchBuildSource(ctx, db, switched, "carol")).To(Succeed())
+			}, "carol")
+			Expect(err).NotTo(HaveOccurred())
 
 			Expect(UpdateAppBuildConfig(ctx, db, &AppBuildConfig{
 				AppID: appID, ConfigID: switched.ConfigID, SourceType: SourceTypePipeline,

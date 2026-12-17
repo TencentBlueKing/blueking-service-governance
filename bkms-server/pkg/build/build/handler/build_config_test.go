@@ -78,33 +78,6 @@ var _ = Describe("appBuildConfigFromContent", func() {
 		})
 		Expect(apiErrCode(err)).To(Equal(bkerrs.ErrCodeInvalidArgument))
 	})
-
-	DescribeTable("rejects sources other than code repository",
-		func(sourceType imagebuild.SourceType) {
-			src := &imagebuild.BuildSource{AppID: "demo-app", SourceType: sourceType, PipelineID: "p-1"}
-			_, err := appBuildConfigFromContent(src, buildserializer.BuildConfigContentInput{})
-			Expect(apiErrCode(err)).To(Equal(bkerrs.ErrCodeInvalidRequest))
-		},
-		Entry("pipeline", imagebuild.SourceTypePipeline),
-		Entry("image registry", imagebuild.SourceTypeImageRegistry),
-	)
-})
-
-var _ = Describe("buildSourceFromInput", func() {
-	It("converts the code repository", func() {
-		src, err := buildSourceFromInput("demo-app", buildserializer.UpdateBuildSourceInput{
-			CodeRepo: &buildserializer.CodeRepoInput{
-				Type:      string(imagebuild.RepositoryTypeTGit),
-				RepoAlias: "demo",
-				RepoURL:   "https://git.example.com/demo",
-			},
-		})
-
-		Expect(err).NotTo(HaveOccurred())
-		Expect(src.AppID).To(Equal("demo-app"))
-		Expect(src.SourceType).To(Equal(imagebuild.SourceTypeCodeRepository))
-		Expect(src.CodeRepo.RepoURL).To(Equal("https://git.example.com/demo"))
-	})
 })
 
 var _ = Describe("buildConfigRules", func() {

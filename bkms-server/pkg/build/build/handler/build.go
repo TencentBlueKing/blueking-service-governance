@@ -77,9 +77,8 @@ func (h *Handler) newBuildService() (*build.Service, error) {
 	)
 }
 
-// UpdateBuildConfig 整包更新应用构建配置：同时修改构建来源与默认配置；
-// 切换来源类型时删除原有配置并新建默认配置。流水线 / 镜像仓库来源与 Helm、Agones
-// 应用只有一份配置，以及 bkms-cli，继续使用本接口；按配置 ID 的管理接口只服务代码仓库来源的多配置编辑。
+// UpdateBuildConfig 整包更新来源与默认配置（含切换来源类型）。
+// 流水线 / 镜像 / Helm / Agones 与 bkms-cli 用本接口；多配置编辑走带 configID 的接口。
 //
 //	@ID				UpdateBuildConfig
 //	@Summary		更新应用构建配置

@@ -46,7 +46,7 @@ func Register(rg *gin.RouterGroup, h Handler) {
 	apps.PUT("/build-source", h.UpdateBuildSource)
 	apps.GET("/build-configs", h.ListBuildConfigs)
 	apps.POST("/build-configs", h.CreateBuildConfig)
-	// 整包更新：同时修改构建来源与默认配置，供 bkms-cli 与 Helm / Agones、流水线来源使用
+	// 整包更新来源 + 默认配置（CLI / 流水线 / Helm / Agones）
 	apps.PUT("/build-configs", h.UpdateBuildConfig)
 	apps.GET("/build-configs/:configID", h.GetBuildConfig)
 	apps.PUT("/build-configs/:configID", h.UpdateBuildConfigByID)

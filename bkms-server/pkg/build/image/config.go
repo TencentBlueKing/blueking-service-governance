@@ -112,12 +112,10 @@ const (
 	ImageBuildModePlatform ImageBuildMode = "platform"
 )
 
-// DefaultConfigName 应用创建时生成的、以及存量迁移而来的那份配置的名称。
-// 名称不随默认配置的切换而变化，是否为默认以 BuildSource.DefaultConfigID 为准
+// DefaultConfigName 创建/迁移时的配置名；是否默认看 DefaultConfigID，不随切换改名
 const DefaultConfigName = "default"
 
-// BuildConfig 应用的一份构建配置，一个应用可以有多份；来源类型、代码库与流水线在 BuildSource 上
-// 落库：build_configs 集合，一份配置一条
+// BuildConfig 一份构建配置（build_configs）；来源字段在 BuildSource
 type BuildConfig struct {
 	// ID 配置 ID
 	ID bson.ObjectID `bson:"_id,omitempty"`
@@ -125,7 +123,7 @@ type BuildConfig struct {
 	AppID string `bson:"appID"`
 	// TenantID 所属租户，由 store 层自动写入
 	TenantID string `json:"-" bson:"tenantID"`
-	// Name 配置名称，未删除的配置之间唯一；应用创建时生成的、以及存量迁移而来的那份配置为 DefaultConfigName
+	// Name 配置名称（未删除间唯一；创建/迁移为 DefaultConfigName）
 	Name string `bson:"name"`
 	// TagConfig 镜像 Tag 配置
 	TagConfig TagConfig `bson:"tagConfig,omitempty"`
@@ -136,8 +134,7 @@ type BuildConfig struct {
 	// PipelineBuild 流水线来源下本配置的构建选项, 目前仅 trpc 类型 app 支持
 	PipelineBuild *PipelineBuildConfig `bson:"pipeline,omitempty"`
 
-	// Deleted 是否已删除。配置只做软删除，构建、制品、部署记录只存配置 ID，删除后仍要能显示名称；
-	// 名称唯一性只约束未删除的配置
+	// Deleted 软删除；记录只存配置 ID，删后仍可按 ID 取名称
 	Deleted bool `bson:"deleted"`
 
 	// Creator 创建人，存量迁移而来的配置为空
@@ -150,8 +147,7 @@ type BuildConfig struct {
 	UpdatedAt time.Time `bson:"updatedAt"`
 }
 
-// BuildSource 应用的构建来源，每个应用一条：来源类型、代码库与流水线对应用的全部构建配置生效
-// 落库：build_sources 集合，一个应用一条
+// BuildSource 应用构建来源（build_sources，每应用一条）；对全部配置生效
 type BuildSource struct {
 	// AppID 应用 ID
 	AppID string `bson:"appID"`
@@ -164,8 +160,7 @@ type BuildSource struct {
 	CodeRepo *CodeRepo `bson:"codeRepo,omitempty"`
 	// PipelineID 蓝盾流水线 ID，仅流水线来源有值
 	PipelineID string `bson:"pipelineID,omitempty"`
-	// DefaultConfigID 默认构建配置的 ID。默认配置不能删除，只在写入中途失败时为空；
-	// 来源可以在没有任何配置时单独存在
+	// DefaultConfigID 默认配置 ID（不可删；写入中途失败时可空；来源可无配置）
 	DefaultConfigID *bson.ObjectID `bson:"defaultConfigID,omitempty"`
 
 	// CreatedAt 创建时间
@@ -174,17 +169,22 @@ type BuildSource struct {
 	UpdatedAt time.Time `bson:"updatedAt"`
 }
 
-// AppBuildConfig 应用的构建来源与其中一份构建配置合成的完整构建配置。
-// 不落库：内存中的合成视图，读取时由 BuildSource 与 BuildConfig 合成，写入时拆回两者。
-// 供整包更新、创建默认配置，以及仍按「来源 + 配置」一体取值的构建、部署调用方使用。
+// IsDefault 判断 id 是否为当前默认配置
+func (s *BuildSource) IsDefault(id bson.ObjectID) bool {
+	return s != nil && s.DefaultConfigID != nil && *s.DefaultConfigID == id
+}
+
+// AppBuildConfig 来源 + 一份配置的合成视图（不落库）。
+// 读模型与整包写入（Create/UpdateAppBuildConfig）用本类型；
+// 多配置管理的创建/更新/切换请用 BuildConfigWrite / SwitchBuildSourceWrite。
 type AppBuildConfig struct {
 	// AppID 应用 ID
 	AppID string
-	// ConfigID 所用构建配置的 ID，尚未写入数据库时为零值
+	// ConfigID 配置 ID（未写入时为零值）
 	ConfigID bson.ObjectID
-	// ConfigName 所用构建配置的名称
+	// ConfigName 配置名称
 	ConfigName string
-	// IsDefault 所用构建配置是否为应用的默认配置，只读，写入时忽略
+	// IsDefault 是否为默认配置（只读）
 	IsDefault bool
 
 	// SourceType 应用来源类型
@@ -198,16 +198,96 @@ type AppBuildConfig struct {
 	// Pipeline 流水线配置, 目前仅 trpc 类型 app 支持
 	Pipeline *PipelineConfig
 
-	// Creator / Updater 所用构建配置的创建人、最近一次修改人，由写入入口按操作人填写
+	// Creator / Updater 配置创建人、最近修改人（只读）
 	Creator string
 	Updater string
-	// CreatedAt / UpdatedAt 所用构建配置的创建、更新时间
+	// CreatedAt / UpdatedAt 配置创建、更新时间（只读）
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
 
-// PipelineType 构建所用蓝盾流水线的类型，由来源推导：代码仓库来源为内置的 Dockerfile 流水线，
-// 流水线来源为流水线 ID，其余来源不经流水线构建，为空
+// BuildConfigWrite Create/UpdateBuildConfig 写入参数（只写 build_configs）。
+// ConfigID 创建忽略、更新必填；SourceType 仅校验；CodeRepo/Pipeline 只落配置侧。
+type BuildConfigWrite struct {
+	AppID      string
+	ConfigID   bson.ObjectID
+	ConfigName string
+	SourceType SourceType
+	TagConfig  TagConfig
+	CodeRepo   *CodeRepoConfig
+	Image      *ImageConfig
+	Pipeline   *PipelineConfig
+}
+
+// SwitchBuildSourceWrite 切换来源类型时的写入参数（新来源 + 新默认配置内容）
+type SwitchBuildSourceWrite struct {
+	AppID      string
+	SourceType SourceType
+	TagConfig  TagConfig
+	CodeRepo   *CodeRepoConfig
+	Image      *ImageConfig
+	Pipeline   *PipelineConfig
+}
+
+// ToBuildConfigWrite 从读模型/整包视图取出多配置管理写入所需字段
+func (c *AppBuildConfig) ToBuildConfigWrite() *BuildConfigWrite {
+	if c == nil {
+		return nil
+	}
+	return &BuildConfigWrite{
+		AppID:      c.AppID,
+		ConfigID:   c.ConfigID,
+		ConfigName: c.ConfigName,
+		SourceType: c.SourceType,
+		TagConfig:  c.TagConfig,
+		CodeRepo:   c.CodeRepo,
+		Image:      c.Image,
+		Pipeline:   c.Pipeline,
+	}
+}
+
+// toBuildConfig 拆出写入 build_configs 的文档（不含审计字段，由调用方填写）
+func (w *BuildConfigWrite) toBuildConfig() *BuildConfig {
+	cfg := &BuildConfig{
+		ID:        w.ConfigID,
+		AppID:     w.AppID,
+		Name:      w.ConfigName,
+		TagConfig: w.TagConfig,
+		Image:     w.Image,
+	}
+	if w.CodeRepo != nil {
+		cfg.CodeRepoBuild = lo.ToPtr(w.CodeRepo.CodeRepoBuildConfig)
+	}
+	if w.Pipeline != nil {
+		cfg.PipelineBuild = &PipelineBuildConfig{Params: w.Pipeline.Params}
+	}
+	return cfg
+}
+
+func switchBuildSourceWriteFromApp(cfg *AppBuildConfig) *SwitchBuildSourceWrite {
+	return &SwitchBuildSourceWrite{
+		AppID:      cfg.AppID,
+		SourceType: cfg.SourceType,
+		TagConfig:  cfg.TagConfig,
+		CodeRepo:   cfg.CodeRepo,
+		Image:      cfg.Image,
+		Pipeline:   cfg.Pipeline,
+	}
+}
+
+// toAppBuildConfig 转成可 split 的合成视图，仅供 switchBuildSource 内部拆源/拆配置
+func (w *SwitchBuildSourceWrite) toAppBuildConfig() *AppBuildConfig {
+	return &AppBuildConfig{
+		AppID:      w.AppID,
+		SourceType: w.SourceType,
+		TagConfig:  w.TagConfig,
+		CodeRepo:   w.CodeRepo,
+		Image:      w.Image,
+		Pipeline:   w.Pipeline,
+	}
+}
+
+// PipelineType 由来源推导：代码仓库→dockerfile，流水线→pipelineID，其余为空
 func (c *AppBuildConfig) PipelineType() string {
 	switch c.SourceType {
 	case SourceTypeCodeRepository:
@@ -220,15 +300,13 @@ func (c *AppBuildConfig) PipelineType() string {
 	return ""
 }
 
-// CodeRepoConfig 代码仓库来源的完整配置：应用的代码库加上单份构建配置的构建选项
-// 不落库：内存中的合成视图，两部分分别作为 build_sources 与 build_configs 文档中 codeRepo 的子文档存储
+// CodeRepoConfig 代码库（来源）+ 构建选项（配置）的合成视图
 type CodeRepoConfig struct {
 	CodeRepo
 	CodeRepoBuildConfig
 }
 
-// CodeRepo 应用的代码库，对应用的全部构建配置生效
-// 不单独落库：作为 build_sources 文档中 codeRepo 的子文档存储；Username、Password 不存储
+// CodeRepo 应用代码库（存 build_sources.codeRepo；Username/Password 不落库）
 type CodeRepo struct {
 	// Type 代码源名称，即配置 sourceProviders 中的 name
 	Type RepositoryType `bson:"type"`
@@ -242,8 +320,7 @@ type CodeRepo struct {
 	Password string `json:"-" bson:"-"`
 }
 
-// CodeRepoBuildConfig 代码仓库来源下，单份构建配置自己的构建选项
-// 不单独落库：作为 build_configs 文档中 codeRepo 的子文档存储
+// CodeRepoBuildConfig 单份配置的代码仓库构建选项（存 build_configs.codeRepo）
 type CodeRepoBuildConfig struct {
 	// DefaultBranch 默认分支，指构建时不手动挑选任何分支时的默认值
 	DefaultBranch string `bson:"defaultBranch"`
@@ -336,8 +413,7 @@ type ImageConfig struct {
 	Password string `bson:"password" audit:"mask"`
 }
 
-// PipelineConfig 流水线来源的完整配置：应用的流水线加上单份构建配置的流水线参数
-// 不落库：内存中的合成视图，流水线 ID 存于 build_sources 的 pipelineID，参数存于 build_configs 的 pipeline 子文档
+// PipelineConfig 流水线 ID（来源）+ 参数（配置）的合成视图
 type PipelineConfig struct {
 	// PipelineID 流水线 ID
 	PipelineID string `bson:"pipelineID"`
@@ -345,8 +421,7 @@ type PipelineConfig struct {
 	Params map[string]string `bson:"params,omitempty"`
 }
 
-// PipelineBuildConfig 流水线来源下，单份构建配置自己的构建选项
-// 不单独落库：作为 build_configs 文档中 pipeline 的子文档存储
+// PipelineBuildConfig 单份配置的流水线参数（存 build_configs.pipeline）
 type PipelineBuildConfig struct {
 	// Params 构建流水线参数
 	Params map[string]string `bson:"params,omitempty"`
@@ -358,7 +433,7 @@ func newAppBuildConfig(src *BuildSource, cfg *BuildConfig) *AppBuildConfig {
 		AppID:      src.AppID,
 		ConfigID:   cfg.ID,
 		ConfigName: cfg.Name,
-		IsDefault:  src.DefaultConfigID != nil && *src.DefaultConfigID == cfg.ID,
+		IsDefault:  src.IsDefault(cfg.ID),
 		SourceType: src.SourceType,
 		TagConfig:  cfg.TagConfig,
 		Image:      cfg.Image,

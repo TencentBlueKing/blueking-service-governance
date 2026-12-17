@@ -26,7 +26,7 @@ import (
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 )
 
-// BuildConfigURIInput is the path input for APIs scoped by one build config.
+// BuildConfigURIInput 按配置 ID 定位的路径参数
 type BuildConfigURIInput struct {
 	// 应用 ID
 	AppID string `uri:"appID" binding:"required,max=63,uri_slug"`
@@ -34,13 +34,13 @@ type BuildConfigURIInput struct {
 	ConfigID string `uri:"configID" binding:"required,mongodb"`
 }
 
-// ObjectID returns the build config ID; ConfigID has been validated by binding.
+// ObjectID 返回已通过 binding 校验的配置 ID
 func (i *BuildConfigURIInput) ObjectID() bson.ObjectID {
 	id, _ := bson.ObjectIDFromHex(i.ConfigID)
 	return id
 }
 
-// BuildConfigContentInput is the JSON representation of the content of one code repository build config.
+// BuildConfigContentInput 单份代码仓库构建配置内容
 type BuildConfigContentInput struct {
 	// 镜像 Tag 配置
 	TagConfig *TagConfigInput `json:"tagConfig,omitempty"`
@@ -48,26 +48,26 @@ type BuildConfigContentInput struct {
 	CodeRepo *RepositoryBuildOptionsInput `json:"codeRepo,omitempty"`
 }
 
-// SaveBuildConfigInput is the JSON body for creating or updating one build config.
+// SaveBuildConfigInput 创建/更新构建配置请求体
 type SaveBuildConfigInput struct {
-	// 配置名称，同一应用下不重复，最长 32 个字符
+	// 配置名称（未删除间唯一，最长 32）
 	Name string `json:"name" binding:"required,max=32"`
 	BuildConfigContentInput
 }
 
-// CloneBuildConfigInput is the JSON body for cloning one build config.
+// CloneBuildConfigInput 克隆构建配置请求体
 type CloneBuildConfigInput struct {
-	// 新配置的名称，同一应用下不重复，最长 32 个字符
+	// 新配置名称（未删除间唯一，最长 32）
 	Name string `json:"name" binding:"required,max=32"`
 }
 
-// UpdateBuildSourceInput is the JSON body for updating the code repository of an application.
+// UpdateBuildSourceInput 修改代码库请求体
 type UpdateBuildSourceInput struct {
 	// 代码库
 	CodeRepo *CodeRepoInput `json:"codeRepo" binding:"required"`
 }
 
-// CodeRepoOutputObj is the JSON representation of the code repository of a build source.
+// CodeRepoOutputObj 构建来源上的代码库
 type CodeRepoOutputObj struct {
 	// 代码源名称
 	Type string `json:"type"`
@@ -77,13 +77,13 @@ type CodeRepoOutputObj struct {
 	RepoURL string `json:"repoURL"`
 }
 
-// PipelineOutputObj is the JSON representation of the pipeline of a build source.
+// PipelineOutputObj 构建来源上的流水线
 type PipelineOutputObj struct {
 	// 蓝盾流水线 ID
 	PipelineID string `json:"pipelineID"`
 }
 
-// BuildSourceOutputObj is the JSON representation of the build source of an application.
+// BuildSourceOutputObj 应用构建来源
 type BuildSourceOutputObj struct {
 	// 应用 ID
 	AppID string `json:"appID"`
@@ -99,7 +99,7 @@ type BuildSourceOutputObj struct {
 	UpdatedAt time.Time `json:"updatedAt"`
 }
 
-// FromModel fills output fields from a build source model.
+// FromModel 从来源模型填充输出
 func (o *BuildSourceOutputObj) FromModel(src *imagebuild.BuildSource) *BuildSourceOutputObj {
 	if src == nil {
 		return nil
@@ -125,28 +125,28 @@ func (o *BuildSourceOutputObj) FromModel(src *imagebuild.BuildSource) *BuildSour
 	return o
 }
 
-// BuildSourceOutput is the JSON response for the build source of an application.
+// BuildSourceOutput 构建来源响应
 type BuildSourceOutput struct {
 	// 构建来源
 	Data *BuildSourceOutputObj `json:"data"`
 }
 
-// BuildConfigDetailOutputObj is the JSON representation of one build config together with the build source.
+// BuildConfigDetailOutputObj 单份配置详情（含来源字段）
 type BuildConfigDetailOutputObj struct {
 	// 构建配置 ID
 	ID string `json:"id"`
-	// 配置名称，应用创建时生成或存量迁移而来的默认配置可能为空
+	// 配置名称
 	Name string `json:"name"`
 	// 是否为默认配置
 	IsDefault bool `json:"isDefault"`
 	BuildConfigOutputObj
-	// 创建人，存量迁移而来的配置为空
+	// 创建人（迁移配置可为空）
 	Creator string `json:"creator"`
-	// 最近一次修改人，存量迁移而来的配置为空
+	// 最近一次修改人（迁移配置可为空）
 	Updater string `json:"updater"`
 }
 
-// FromModel fills output fields from a build config model.
+// FromModel 从合成视图填充输出
 func (o *BuildConfigDetailOutputObj) FromModel(cfg *imagebuild.AppBuildConfig) *BuildConfigDetailOutputObj {
 	if cfg == nil {
 		return nil
@@ -162,14 +162,14 @@ func (o *BuildConfigDetailOutputObj) FromModel(cfg *imagebuild.AppBuildConfig) *
 	return o
 }
 
-// BuildConfigOutput is the JSON response for one build config.
+// BuildConfigOutput 单份配置响应
 type BuildConfigOutput struct {
 	// 构建配置详情
 	Data *BuildConfigDetailOutputObj `json:"data"`
 }
 
-// ListBuildConfigsOutput is the JSON response for listing build configs.
+// ListBuildConfigsOutput 配置列表响应（默认在前）
 type ListBuildConfigsOutput struct {
-	// 构建配置列表，默认配置排在最前，其余按创建时间升序
+	// 构建配置列表
 	Data []*BuildConfigDetailOutputObj `json:"data"`
 }

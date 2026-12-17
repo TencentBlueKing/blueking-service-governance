@@ -27,8 +27,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 )
 
-// buildConfigFromInput converts the request payload into a persisted build
-// config and applies the business validation needed by downstream build flows.
+// buildConfigFromInput 整包更新入参 → AppBuildConfig
 func buildConfigFromInput(
 	appID string,
 	input buildserializer.UpdateBuildConfigInput,
@@ -43,7 +42,7 @@ func buildConfigFromInput(
 		SourceType: imagebuild.SourceType(input.SourceType),
 		TagConfig:  tagCfg,
 	}
-	// 整包更新不带配置 ID，始终作用于读出 dataBefore 的默认配置
+	// 作用于当前默认配置
 	if dataBefore != nil {
 		cfg.ConfigID, cfg.ConfigName = dataBefore.ConfigID, dataBefore.ConfigName
 	}
@@ -91,24 +90,11 @@ func buildConfigFromInput(
 	return cfg, nil
 }
 
-// buildSourceFromInput 转换修改代码库的请求
-func buildSourceFromInput(
-	appID string, input buildserializer.UpdateBuildSourceInput,
-) (*imagebuild.BuildSource, error) {
-	repo, err := input.CodeRepo.ToModel()
-	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid code repository configuration"))
-	}
-	return &imagebuild.BuildSource{AppID: appID, SourceType: imagebuild.SourceTypeCodeRepository, CodeRepo: repo}, nil
-}
-
-// appBuildConfigFromContent 以代码仓库来源 src 与一份配置内容合成完整构建配置，配置 ID 与名称由调用方填写
+// appBuildConfigFromContent 来源 + 配置内容 → AppBuildConfig（ID/名称由调用方填）。
+// 调用方须已确认来源为代码仓库（如 validateAppForConfigWrite）。
 func appBuildConfigFromContent(
 	src *imagebuild.BuildSource, content buildserializer.BuildConfigContentInput,
 ) (*imagebuild.AppBuildConfig, error) {
-	if src.SourceType != imagebuild.SourceTypeCodeRepository {
-		return nil, errSourceUnsupported()
-	}
 	tagCfg, err := tagConfigFromInput(content.TagConfig)
 	if err != nil {
 		return nil, err
@@ -128,14 +114,7 @@ func appBuildConfigFromContent(
 	}, nil
 }
 
-// errSourceUnsupported 配置管理接口只支持修改代码仓库来源；流水线、镜像仓库来源只有一份配置，使用整包更新接口修改
-func errSourceUnsupported() error {
-	return bkerrs.New(
-		bkerrs.ErrCodeInvalidRequest, i18n.Msg("this build source does not support managing build configurations"),
-	)
-}
-
-// tagConfigFromInput 转换镜像 Tag 配置。Tag 配置可选，但填写了自定义选项时必须能拼出可用的 Tag
+// tagConfigFromInput 转换 Tag 配置；自定义选项须能拼出可用 Tag
 func tagConfigFromInput(input *buildserializer.TagConfigInput) (imagebuild.TagConfig, error) {
 	if input == nil {
 		return imagebuild.TagConfig{}, nil

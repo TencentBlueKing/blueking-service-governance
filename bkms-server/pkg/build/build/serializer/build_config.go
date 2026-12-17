@@ -145,7 +145,7 @@ func (r *RepositoryBuildConfigInput) options() *RepositoryBuildOptionsInput {
 	}
 }
 
-// CodeRepoInput is the JSON representation of the code repository of a build source.
+// CodeRepoInput 构建来源上的代码库入参
 type CodeRepoInput struct {
 	// 代码源名称，取值见 code-repositories/source-providers 接口
 	Type string `json:"type" binding:"required,max=32"`
@@ -159,7 +159,7 @@ type CodeRepoInput struct {
 	Password string `json:"password" binding:"omitempty,max=256"`
 }
 
-// ToModel converts CodeRepoInput to imagebuild.CodeRepo.
+// ToModel 转为 CodeRepo
 func (r *CodeRepoInput) ToModel() (*imagebuild.CodeRepo, error) {
 	provider, err := sourcectl.Resolve(r.Type)
 	if err != nil {
@@ -178,7 +178,7 @@ func (r *CodeRepoInput) ToModel() (*imagebuild.CodeRepo, error) {
 	}, nil
 }
 
-// RepositoryBuildOptionsInput is the JSON representation of the build options of one code repository build config.
+// RepositoryBuildOptionsInput 单份配置的代码仓库构建选项
 type RepositoryBuildOptionsInput struct {
 	// 默认构建分支
 	DefaultBranch string `json:"defaultBranch" binding:"required,min=1,max=255"`
@@ -194,7 +194,7 @@ type RepositoryBuildOptionsInput struct {
 	PlatformBuildConfig *PlatformBuildConfigInput `json:"platformBuildConfig"`
 }
 
-// EffectiveImageBuildMode returns the image build mode selected by current input.
+// EffectiveImageBuildMode 当前入参选定的镜像构建方式
 func (r *RepositoryBuildOptionsInput) EffectiveImageBuildMode() imagebuild.ImageBuildMode {
 	if r.ImageBuildMode != "" {
 		return imagebuild.NormalizeImageBuildMode(imagebuild.ImageBuildMode(r.ImageBuildMode))
@@ -205,7 +205,7 @@ func (r *RepositoryBuildOptionsInput) EffectiveImageBuildMode() imagebuild.Image
 	return imagebuild.ImageBuildModeRepositoryDockerfile
 }
 
-// ToModel converts RepositoryBuildOptionsInput to imagebuild.CodeRepoBuildConfig.
+// ToModel 转为 CodeRepoBuildConfig
 func (r *RepositoryBuildOptionsInput) ToModel() (*imagebuild.CodeRepoBuildConfig, error) {
 	if err := ValidateRepositorySourceDir(repoBuildConfigSourceDirField, r.SourceDir); err != nil {
 		return nil, err
@@ -227,7 +227,7 @@ func (r *RepositoryBuildOptionsInput) ToModel() (*imagebuild.CodeRepoBuildConfig
 	return &buildCfg, nil
 }
 
-// ValidatePlatformBuildConfig validates image build mode related input fields.
+// ValidatePlatformBuildConfig 校验镜像构建方式相关字段
 func (r *RepositoryBuildOptionsInput) ValidatePlatformBuildConfig() error {
 	mode := r.EffectiveImageBuildMode()
 	switch mode {
