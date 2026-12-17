@@ -21,14 +21,12 @@ import type { LatestDeployStatus } from '~/@types/v1/deploy';
 import type { EnvOutput } from '~/@types/v1/env';
 
 /**
- * 构建阶段不会新建部署记录，也不会删除上一轮实例；latest-status 在该阶段聚合出的
- * hasDeployRecord 可能为 false 或缺失。构建尚未进入部署、旧实例仍在运行时，实例列表
- * 必须继续按上一轮部署记录查询，因此 build 阶段对实例列表恒视为「有部署记录」，
- * 避免被当作无部署记录而停止实例监听并清空列表。
+ * 首次构建尚无部署记录时，查询实例会返回 NOT_FOUND。
+ * 重新构建时旧实例可能仍在运行，因此构建阶段仅在明确无部署记录时跳过查询。
  */
 export function resolveInstanceListHasDeployRecord(latest: LatestDeployStatus | null | undefined): boolean | undefined {
   if (!latest) return undefined;
-  if (latest.stage === 'build') return true;
+  if (latest.stage === 'build') return latest.hasDeployRecord !== false;
   return latest.hasDeployRecord;
 }
 
