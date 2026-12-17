@@ -23,7 +23,7 @@ package crossenv
 type UpdateMode string
 
 const (
-	// UpdateModeFull 镜像+配置：以指定镜像 Tag 重新部署，与 CLI 的 Full 更新模式一致
+	// UpdateModeFull 镜像+配置：以指定镜像 Tag 重新部署
 	UpdateModeFull UpdateMode = "full"
 	// UpdateModeConfig 仅配置：各环境沿用最新部署记录的镜像 Tag 重新部署
 	UpdateModeConfig UpdateMode = "config"

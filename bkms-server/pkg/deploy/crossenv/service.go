@@ -23,6 +23,7 @@ import (
 	"runtime/debug"
 	"strings"
 
+	tkex "github.com/Tencent/bk-bcs/bcs-scenarios/kourse/pkg/apis/tkex/v1alpha1"
 	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"golang.org/x/sync/errgroup"
@@ -44,12 +45,15 @@ const maxConcurrency = 5
 // Deployer 下发单个环境的部署，由 appmodeldeploysvc.Service 实现
 type Deployer interface {
 	Deploy(ctx context.Context, app *bkmsapp.Application, params appmodeldeploysvc.DeployParams) (string, error)
+	UpdateAllInstances(
+		ctx context.Context, app *bkmsapp.Application, params appmodeldeploysvc.InstancesUpdateParams,
+	) (string, error)
 }
 
 // Target 一个目标环境
 type Target struct {
 	EnvName string
-	// Replicas 副本数，为 nil 时保持当前副本数
+	// Replicas 副本数，为 nil 时保持当前副本数；仅镜像时忽略
 	Replicas *int32
 }
 
@@ -124,20 +128,18 @@ func (s *Service) deployEnv(
 		result.Err = err
 		return result
 	}
-	result.ImageTag, err = resolveImageTag(mode, imageTag, latest)
-	if err != nil {
-		result.Err = errors.Wrapf(err, "env %s", target.EnvName)
-		return result
-	}
 
-	deployID, err := s.deployer.Deploy(ctx, app, appmodeldeploysvc.DeployParams{
-		EnvName:      env.Name,
-		ImageTag:     result.ImageTag,
-		Replicas:     target.Replicas,
-		DeploySource: appmodeldeploy.DeploySourceCrossEnvDeploy,
-	})
+	var deployID string
+	// 仅镜像（即原地重启）
+	if mode == UpdateModeImage {
+		result.ImageTag = imageTag
+		deployID, err = s.restartInPlace(ctx, app, env, latest, imageTag)
+	} else {
+		// 其余模式以滚动更新触发
+		deployID, result.ImageTag, err = s.redeploy(ctx, app, env, latest, mode, imageTag, target.Replicas)
+	}
 	if err != nil {
-		result.Err = &DeployError{Env: env, Err: err}
+		result.Err = err
 		return result
 	}
 	if err = appmodeldeploypoll.Enqueue(ctx, s.db, app, env.Name, "", deployID); err != nil {
@@ -146,6 +148,61 @@ func (s *Service) deployEnv(
 	}
 	result.DeployID = deployID
 	return result
+}
+
+// redeploy 按更新方式确定镜像 Tag 后重新部署环境，返回部署 ID 与使用的镜像 Tag（Tag 未确定时为空）
+func (s *Service) redeploy(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	env *envmodel.Environment,
+	latest *appmodeldeploy.Record,
+	mode UpdateMode,
+	imageTag string,
+	replicas *int32,
+) (deployID, usedTag string, err error) {
+	usedTag, err = resolveImageTag(mode, imageTag, latest)
+	if err != nil {
+		return "", "", errors.Wrapf(err, "env %s", env.Name)
+	}
+	deployID, err = s.deployer.Deploy(ctx, app, appmodeldeploysvc.DeployParams{
+		EnvName:      env.Name,
+		ImageTag:     usedTag,
+		Replicas:     replicas,
+		DeploySource: appmodeldeploy.DeploySourceCrossEnvDeploy,
+	})
+	if err != nil {
+		return "", usedTag, &DeployError{Env: env, Err: err}
+	}
+	return deployID, usedTag, nil
+}
+
+// restartInPlace 原地重启：以原地更新的方式更新环境全部实例的镜像，副本数保持不变。
+// 联邦集群不支持；环境需已部署、主工作负载支持原地更新，以及部署前检查（含镜像晋级），后三者由部署服务校验
+func (s *Service) restartInPlace(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	env *envmodel.Environment,
+	latest *appmodeldeploy.Record,
+	imageTag string,
+) (string, error) {
+	if env.Cluster.IsFederation {
+		return "", errors.Wrapf(
+			ErrInplaceNotSupportedOnFederation, "env %s cluster %s", env.Name, env.Cluster.ClusterID,
+		)
+	}
+	if latest == nil {
+		return "", errors.Wrapf(appmodeldeploy.ErrEnvNotDeployed, "env %s has no deploy record", env.Name)
+	}
+	deployID, err := s.deployer.UpdateAllInstances(ctx, app, appmodeldeploysvc.InstancesUpdateParams{
+		EnvName:        env.Name,
+		ImageTag:       imageTag,
+		UpdateStrategy: string(tkex.InPlaceGameDeploymentUpdateStrategyType),
+		DeploySource:   appmodeldeploy.DeploySourceCrossEnvDeploy,
+	})
+	if err != nil {
+		return "", errors.Wrapf(err, "env %s", env.Name)
+	}
+	return deployID, nil
 }
 
 // validateEnv 校验环境可以发起部署，返回环境与主泳道的最新部署记录（没有记录时为 nil）。
@@ -185,7 +242,7 @@ func (s *Service) validateEnv(
 	return env, latest, nil
 }
 
-// resolveImageTag 按更新方式确定下发的镜像 Tag：镜像+配置使用请求指定的 Tag，仅配置沿用最新部署记录的 Tag。
+// resolveImageTag 按更新方式确定重新部署的镜像 Tag：镜像+配置使用请求指定的 Tag，仅配置沿用最新部署记录的 Tag。
 // 仅配置要求环境已部署：最新记录失败、轮询超时等允许重新下发，没有记录或已卸载时拒绝。
 // 分批发布回滚后实例运行的是旧版本，记录的镜像仍是回滚掉的新版本，且无法可靠确定回滚到的版本，因此拒绝
 func resolveImageTag(mode UpdateMode, imageTag string, latest *appmodeldeploy.Record) (string, error) {
@@ -201,8 +258,7 @@ func resolveImageTag(mode UpdateMode, imageTag string, latest *appmodeldeploy.Re
 		}
 		return tagOf(latest.ImageTag), nil
 	default:
-		// TODO: 接入仅镜像（原地重启）
-		return "", errors.Wrapf(ErrUpdateModeNotImplemented, "update mode %s", mode)
+		return "", errors.Errorf("update mode %s does not redeploy", mode)
 	}
 }
 

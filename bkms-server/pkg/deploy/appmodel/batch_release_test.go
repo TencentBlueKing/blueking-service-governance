@@ -805,7 +805,7 @@ var _ = Describe("UpdateInstances with a leftover rollout", func() {
 		fake.rollouts["demo"] = leftoverRollout()
 		fake.gameDeploys["demo"] = gameDeployWithImage(map[string]any{"rollout": "true", "app": "demo"})
 
-		deployID, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "InplaceUpdate", nil)
+		deployID, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "InplaceUpdate", "", nil)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(deployID).NotTo(BeEmpty())
 
@@ -832,7 +832,7 @@ var _ = Describe("UpdateInstances with a leftover rollout", func() {
 			}
 		}
 
-		deployID, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "", []string{"demo-0"})
+		deployID, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "", "", []string{"demo-0"})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(deployID).To(BeEmpty())
 
@@ -847,7 +847,7 @@ var _ = Describe("UpdateInstances with a leftover rollout", func() {
 		fake.staleWebhook = true
 		fake.gameDeploys["demo"] = gameDeployWithImage(map[string]any{"app": "demo"})
 
-		_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "", nil)
+		_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "", "", nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(mainImage()).To(Equal("repo/demo:v2"))
@@ -859,7 +859,7 @@ var _ = Describe("UpdateInstances with a leftover rollout", func() {
 		fake.gameDeploys["demo"] = gameDeployWithImage(map[string]any{"app": "demo"})
 		gameDeploySpec()["updateStrategy"].(map[string]any)["partition"] = int64(3)
 
-		_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "RollingUpdate", nil)
+		_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "RollingUpdate", "", nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(gameDeploySpec()["updateStrategy"]).To(And(
@@ -869,10 +869,24 @@ var _ = Describe("UpdateInstances with a leftover rollout", func() {
 		Expect(fake.requestsWith(http.MethodPatch)).To(HaveLen(1))
 	})
 
+	It("marks the deploy source on the record of a full update", func() {
+		fake.gameDeploys["demo"] = gameDeployWithImage(map[string]any{"app": "demo"})
+
+		deployID, err := deployer.UpdateInstances(
+			ctx, "prod", "", "v2", "InplaceUpdate", DeploySourceCrossEnvDeploy, nil,
+		)
+		Expect(err).NotTo(HaveOccurred())
+
+		record, err := GetRecord(ctx, deployer.db, deployer.app.ID, deployID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(record.Extras).To(HaveKeyWithValue(ExtraKeyDeploySource, DeploySourceCrossEnvDeploy))
+		Expect(record.UpdateStrategy).To(Equal("InplaceUpdate"))
+	})
+
 	It("only patches the image without a leftover rollout", func() {
 		fake.gameDeploys["demo"] = gameDeployWithImage(map[string]any{"app": "demo"})
 
-		_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "", nil)
+		_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "", "", nil)
 		Expect(err).NotTo(HaveOccurred())
 
 		Expect(mainImage()).To(Equal("repo/demo:v2"))
@@ -885,7 +899,7 @@ var _ = Describe("UpdateInstances with a leftover rollout", func() {
 		fake.rollouts["demo"] = leftoverRollout()
 		fake.gameDeploys["demo"] = gameDeployWithImage(map[string]any{"rollout": "true"})
 
-		_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "", nil)
+		_, err := deployer.UpdateInstances(ctx, "prod", "", "v2", "", "", nil)
 		Expect(err).To(MatchError(ContainSubstring("clean up rollout")))
 		Expect(mainImage()).To(Equal("repo/demo:v1"))
 		Expect(fake.requestsWith(http.MethodPatch)).To(BeEmpty())

@@ -37,11 +37,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 )
 
-// updateModeNotImplemented 尚未接入编排的更新方式（仅镜像）
-var updateModeNotImplemented = bkerrs.WhenIs(
-	crossenv.ErrUpdateModeNotImplemented, bkerrs.ErrCodeNotImplemented, i18n.Msg("not implemented yet"),
-)
-
 // CreateCrossEnvDeploy 跨环境部署
 //
 //	@ID				CreateCrossEnvDeploy
@@ -126,7 +121,7 @@ func toCrossEnvDeployEnvResult(
 	}
 
 	output.Error = bkerrs.RenderError(
-		c, toCrossEnvDeployAPIError(result.Err, app), crossenvapierrs.Rules, updateModeNotImplemented,
+		c, toCrossEnvDeployAPIError(result.Err, app), crossenvapierrs.Rules,
 	)
 	if output.Error.Code == bkerrs.ErrCodeInternalServerError {
 		log.Errorf(
