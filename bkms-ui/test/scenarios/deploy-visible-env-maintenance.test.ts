@@ -56,6 +56,10 @@ vi.mock('vue-router', async () => {
   };
 });
 vi.mock('~/stores/space', () => ({ useSpaceStore: () => ({ currentSpace: 'ws-1' }) }));
+// 本文件只验证环境维护态交互，不验证权限；mock 掉角色权限避免 fail-closed 干扰按钮可用性
+vi.mock('~/composables/use-space-role-permission', () => ({
+  useSpaceRolePermission: () => ({ getPermission: () => ({ allowed: true, message: '' }) }),
+}));
 vi.mock('~/api/modules/v1', () => ({
   GpaService: { getAppEnvGPAConfig: vi.fn().mockResolvedValue(null) },
   EnvService: { listFeatureEnvs: vi.fn().mockResolvedValue([]) },
@@ -116,7 +120,6 @@ vi.mock('~/pages/application/detail/deploy/deploy-history.vue', () => ({ default
 vi.mock('~/pages/application/detail/deploy/deploy-event.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('~/pages/application/components/topo/index.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('~/pages/application/detail/deploy/create-feature-env.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('~/pages/application/detail/deploy/feature-env-sideslider.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('~/pages/application/detail/deploy/remove-deploy.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('~/pages/application/detail/components/view-build-log/index.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('~/pages/application/detail/components/view-build-log/build-log-panel.vue', () => ({

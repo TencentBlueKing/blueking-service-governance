@@ -123,8 +123,11 @@
           #right
         >
           <Button
-            v-bk-tooltips="{ content: fullUpdateDisabledReason, disabled: !fullUpdateDisabledReason }"
-            :disabled="!!fullUpdateDisabledReason"
+            v-bk-tooltips="{
+              content: fullUpdateDisabledReason || curEnvPermission.message,
+              disabled: !fullUpdateDisabledReason && curEnvPermission.allowed,
+            }"
+            :disabled="Boolean(fullUpdateDisabledReason) || !curEnvPermission.allowed"
             :loading="precheckLoading"
             theme="primary"
             @click="handleShowFullUpdateDialog"
@@ -152,6 +155,11 @@
             ></i>
             <template #content>
               <Button
+                v-bk-tooltips="{
+                  content: curEnvPermission.message,
+                  disabled: curEnvPermission.allowed,
+                }"
+                :disabled="!curEnvPermission.allowed"
                 text
                 @click="handleRemoveDeploy()"
               >
@@ -359,9 +367,12 @@
                   </div>
                 </template>
                 <Button
-                  v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+                  v-bk-tooltips="{
+                    content: !curEnv ? '' : currentEnvDeployDisabledReason || curEnvPermission.message,
+                    disabled: !!curEnv && !currentEnvDeployDisabledReason && curEnvPermission.allowed,
+                  }"
                   class="mt-[8px]"
-                  :disabled="!curEnv || !!currentEnvDeployDisabledReason"
+                  :disabled="!curEnv || Boolean(currentEnvDeployDisabledReason) || !curEnvPermission.allowed"
                   :loading="precheckLoading"
                   theme="primary"
                   @click="handleShowQuicklyDeploy"
@@ -440,6 +451,7 @@
   import { AppSpecService, EnvService } from '~/api/modules/v1';
   import { APP_BUILD_STATUS, BUILD_INTERRUPT_STATUSES } from '~/common/enums/build';
   import { APP_DEPLOY_STATUS, DEPLOY_FAILED_STATUSES, DEPLOY_SOURCE, RELEASE_MODE } from '~/common/enums/deploy';
+  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
   import ColorIcon from '~/components/color-icon.vue';
   import FlexRow from '~/components/flex-row.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
@@ -451,6 +463,7 @@
   import { buildEnvSelectionScopeKey } from '~/composables/use-go-deploy-env';
   import useInterval from '~/composables/use-interval';
   import useIsFederationEnv from '~/composables/use-is-federation-env';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
   import ViewBuildLog from '~/pages/application/detail/components/view-build-log/index.vue';
   import { useAppDetail } from '~/stores/app-detail';
@@ -507,6 +520,7 @@
   const currentEnvDeployDisabledReason = computed(() => getEnvDeployDisabledReason(trpcDeployStore.curEnvItem));
   const isFederationEnv = useIsFederationEnv(() => trpcDeployStore.curEnvItem);
   const { getAppDeployStatusInfo } = useDeployStatusMap();
+  const { getPermission } = useSpaceRolePermission();
   const { t, locale } = useI18n();
   const isEnglish = computed(() => locale.value.startsWith('en'));
   // 状态徽标按中文四字留宽，英文整词会和右侧状态图标挤在一起。
@@ -747,6 +761,9 @@
   const isTopBarVisible = computed(
     () => activeTab.value !== 'overview' && !INLINE_ENV_SELECT_TABS.includes(activeTab.value),
   );
+
+  const curEnvPermission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, trpcDeployStore.curEnvItem));
+
   const isEnvSelectInline = ref(false);
 
   // 切 Tab 或离开特性环境页时投放点会随旧页面一起销毁，先把选择器收回顶部栏，等新页面挂载完再投放过去。

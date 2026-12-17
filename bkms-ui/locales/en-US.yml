@@ -577,9 +577,12 @@ yaml 文件路径已更改: YAML File Path Has Been Changed
 回滚应用: Rollback App
 回滚版本: Rollback Version
 移除: Remove
+"移除后，{0} 将失去该角色的所有权限": "After removal, {0} will lose all permissions of this role"
 确认移除部署？: Confirm removal of deployment?
-'成员：{0}': 'Member {0}'
-空间设置: Settings
+"成员：{0}": "Member {0}"
+"角色：{0}": "Role: {0}"
+删除后，该角色下的成员将失去此角色的所有权限: After deletion, members of this role will lose all permissions granted by it
+空间设置: Space Settings
 开发者: Developer
 运营: Operations
 权限模型: Permission Model
@@ -606,7 +609,36 @@ yaml 文件路径已更改: YAML File Path Has Been Changed
 删除环境: Delete Environment
 资源类型: Resource Type
 确定删除该成员？: Are you sure you want to delete this member?
-删除后该用户将失去此空间的所有权限，请谨慎操作: Once deleted, the user will lose all permissions for
+删除后该用户将退出此空间的所有角色，请谨慎操作！: After deletion, this user will leave all roles in this space. Please proceed with caution!
+退出该角色: Leave Role
+暂无权限: No permissions
+克隆自: Cloned from
+"克隆自 {name}，带上了生效范围和权限，但不会带成员。": "Cloned from {name}, with the scope and permissions carried over, but without members."
+应用不能为空，请选择: Please select at least one application
+环境类型不能为空，请选择: Please select at least one environment type
+环境不能为空，请选择: Please select at least one environment
+权限不能为空，请选择: Please select at least one permission
+角色名称不能为空: Role name is required
+"角色名称已存在": "Role name already exists"
+"修改后会同时影响这个角色下的 {0} 位成员。": "This change also applies to the {0} member(s) of this role."
+"查看观测数据": "View Observability Data"
+"观测数据只能按环境隔离，不能按应用隔离：成员能看到生效范围内环境里所有应用的观测数据。": "Observability data can only be isolated by environment, not by application: members can see observability data of all applications in environments within the scope."
+"这个角色指定了应用，但观测数据只能按环境隔离，成员仍能看到这些环境里其他应用的观测数据。": "This role is limited to specific applications, but observability data can only be isolated by environment, so members can still see observability data of other applications in these environments."
+"指定应用时，不能选择编辑空间、删除空间、创建应用": "When applications are specified, editing the space, deleting the space, and creating applications cannot be selected."
+"观测数据只能按环境隔离，指定应用后，成员仍能看到所选环境里其他应用的观测数据。": "Observability data can only be isolated by environment. After selecting specific applications, members can still see observability data of other applications in the selected environments."
+"成员只能在下面设置的应用和环境里使用这个角色的权限。": "Members can only use this role's permissions in the applications and environments set below."
+"自定义角色不能修改多个环境共用的配置（如北极星配置、组件等），也不能查看公共环境变量等跨环境的敏感信息。": "Custom roles cannot change configurations shared by multiple environments (such as Polaris settings and components), and cannot view cross-environment sensitive information such as shared environment variables."
+"你没有查看观测数据的权限": "You do not have permission to view observability data"
+"请联系空间管理员，在角色权限中勾选「查看观测数据」": "Ask a space admin to check \"View Observability Data\" in the role's permissions"
+查看权限: View Permissions
+操作权限: Manage Permissions
+确定让该成员退出这个角色？: Remove this member from the role?
+退出后该成员将失去此角色的所有权限，其他角色不受影响: The member will lose all permissions of this role. Other roles are not affected.
+这是该成员唯一的角色，退出后他在此空间将没有权限: This is the member's last role. After leaving, they will have no permissions in this space.
+退出: Leave
+已退出角色: Left the role
+删除后该用户将失去此空间的所有权限，请谨慎操作:
+  Once deleted, the user will lose all permissions for
   this space. Please be cautious.
 专注于应用开发和部署，可以创建和管理应用，部署环境，但无法管理空间和环境的配置: Focus on application development and
   deployment, can create and manage applications, deploy environments, but
@@ -682,6 +714,10 @@ BSCP 配置内容非合法 YAML 格式，无法保存: The BSCP configuration co
 请选择服务: Please select a service
 请选择配置项: Please select a configuration item
 克隆: Clone
+内置角色不可删除: Built-in roles cannot be deleted
+内置角色不可重命名: Built-in roles cannot be renamed
+内置角色的权限和生效范围都不可修改。如需调整，请克隆成自定义角色: Built-in roles cannot change permissions or effective scope. Clone one into a custom role to adjust them.
+内置角色的生效范围不可修改，可以克隆成自定义角色再改: Built-in roles cannot change their effective scope. Clone one into a custom role to change it.
 引用创建的实例不支持克隆: Instances created by reference do not support cloning
 引用创建的实例不支持编辑: Instances created by reference do not support editing
 自动生成: Automatically generated
@@ -699,6 +735,9 @@ BSCP 配置内容非合法 YAML 格式，无法保存: The BSCP configuration co
   Orchestration" or continue creating the application
 权限内容: Permission Content
 搜索用户名: Search Username
+角色视角: Role view
+成员视角: Member view
+成员权限取所有角色的并集: Member permissions are the union of all their roles.
 Helm 应用部署时需指定 values 文件（默认使用 chart 自带），用户可创建多份 values 文件，以适配不同部署环境的个性化需求。:
   When deploying Helm applications, a values file must be specified (default is
   the one provided by the chart). Users can create multiple values files to meet
@@ -2153,7 +2192,8 @@ CPU Limits 利用率: CPU Limits Utilization
 请输入镜像名称: Please enter an image name
 请输入镜像名称，且不能包含 tag: Please enter an image name without a tag
 快捷填入镜像名称: Quick-fill image name
-'请先将自定义的镜像推送至空间，{0}': 'Please push the custom image to the workspace first, {0}'
+快捷筛选: Quick filter
+"请先将自定义的镜像推送至空间，{0}": "Please push the custom image to the workspace first, {0}"
 请先将自定义的镜像推送至空间: Please push the custom image to the workspace first
 刷新 Tag 列表: Refresh Tag List
 镜像 Tag 刷新成功: Image tags refreshed successfully
@@ -2315,7 +2355,15 @@ HostPort 目前仅对绑定联邦集群的环境生效: HostPort currently only 
 关闭后，各环境单独修改的配置及历史版本将被删除，所有环境使用默认配置。: After disabling, all environment-specific configurations and their version history will be deleted. Every environment will use the default configuration.
 请输入容器内目录，例如 /data/conf: Enter a directory in the container, such as /data/conf
 请输入由数字、字母、下划线(_)、中划线(-)、点(.) 组成的文件名: Enter a file name containing only numbers, letters, underscores (_), hyphens (-), or dots (.)
+全部应用: All applications
 全部环境: All environments
+未选择应用: No application selected
+未选择环境: No environment selected
+未选择环境类型: No environment type selected
+'按环境类型：{names}': 'By environment type: {names}'
+'指定环境：{names}': 'Specific environments: {names}'
+'、': ', '
+'；': '; '
 环境列表加载失败，挂载范围相关操作暂不可用。: Failed to load environments. Mount scope actions are temporarily unavailable.
 确认关闭按环境配置？: Turn off per-environment configuration?
 确认删除该配置文件？: Delete this configuration file?
@@ -3175,3 +3223,31 @@ BSCP: BSCP
 'Tag 名称': 'Tag Name'
 '镜像大小': 'Image Size'
 '默认选中': 'Selected by Default'
+'你没有{action}权限：{env}。你的角色都没有覆盖这个环境，请联系空间管理员。': 'You do not have permission to {action} in {env}. None of your roles cover this environment, please contact the space administrator.'
+该环境: this environment
+仅空间管理员可以修改: Only space administrators can make changes
+新建角色: Create role
+重命名: Rename
+查看内置权限模型: View built-in permission model
+内置权限模型: Built-in permission model
+确定删除该角色？: Delete this role?
+克隆角色: Clone role
+角色名称: Role name
+例如：生产环境发布: e.g. Production release
+权限: Permissions
+' 副本': ' copy'
+编辑权限: Edit permissions
+重命名角色: Rename role
+编辑生效范围: Edit scope
+所有应用都生效，包括新增的应用也会生效: Applies to all applications, including those added later
+指定应用: Specific applications
+选择应用: Select applications
+所有环境都生效，包括新增的环境也会生效: Applies to all environments, including those added later
+针对所选环境类型生效，该类型下新增环境也会生效: Applies to the selected environment types, including environments added later under those types
+内置角色的权限不可修改，可以克隆成自定义角色再改: Built-in role permissions cannot be changed. Clone it as a custom role to make changes
+确认移除该成员？: Remove this member?
+可部署: Can deploy
+不可部署: Cannot deploy
+可部署的人: Deployers
+无人可部署: No one can deploy
+成员信息: Member information

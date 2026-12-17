@@ -118,12 +118,12 @@
             </span>
             <span
               v-bk-tooltips="{
-                content: $t('不可回滚到当前版本'),
-                disabled: !isLatestVersion(rowIndex) || !row.values,
+                content: operateDenied ? permission.message : $t('不可回滚到当前版本'),
+                disabled: !operateDenied && (!isLatestVersion(rowIndex) || !row.values),
               }"
             >
               <Button
-                :disabled="!row.values || isLatestVersion(rowIndex)"
+                :disabled="operateDenied || !row.values || isLatestVersion(rowIndex)"
                 text
                 theme="primary"
                 @click.stop="showPreviewRollback(row)"
@@ -166,16 +166,18 @@
   </PreviewRollback>
 </template>
 <script setup lang="ts">
-  import { onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
+  import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
   import { useDebounce } from '@vueuse/core';
   import { Button, Input, Sideslider } from 'bkui-vue';
   import { HelmDeployRecordOutputObj } from '~/@types/v1/deploy';
+  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
   import { filterTimeFormat } from '~/common/util';
   import Layout from '~/components/skeleton/skeleton-layout';
   import useInterval from '~/composables/use-interval';
   import usePageConf from '~/composables/use-page';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import useTableEmpty from '~/composables/use-table-empty';
   import { useAppDetail } from '~/stores/app-detail';
 
@@ -199,6 +201,9 @@
   }>();
 
   const appDetailStore = useAppDetail();
+  const { getPermission } = useSpaceRolePermission();
+  const permission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, props.envName));
+  const operateDenied = computed(() => Boolean(props.envName) && !permission.value.allowed);
 
   const searchValue = ref('');
   const debouncedSearch = useDebounce(searchValue, 300);

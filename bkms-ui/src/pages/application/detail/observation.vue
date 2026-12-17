@@ -49,16 +49,30 @@
     </FlexRow>
     <div
       ref="iframeContainerRef"
+      v-bkloading="{ loading: rolesLoading }"
       class="min-h-0 flex-1 bkms-bg-card"
     >
+      <BkmsException
+        v-if="!rolesLoading && !apmAllowed"
+        class="large-exception"
+        scene="part"
+        type="403"
+      >
+        <template #description>
+          <div class="bkms-text-title text-[24px]">{{ $t('你没有查看观测数据的权限') }}</div>
+          <div class="bkms-text-body text-[14px] leading-[22px] mt-[16px]">
+            {{ $t('请联系空间管理员，在角色权限中勾选「查看观测数据」') }}
+          </div>
+        </template>
+      </BkmsException>
       <MonitorIframe
-        v-if="isIframeMounted"
+        v-else-if="apmAllowed && isIframeMounted && currentApm && !apmConfigMissing"
         ref="monitorIframeRef"
         :url="iframeUrl"
         @route-change="handleRouteChange"
       />
       <BkmsException
-        v-else-if="apmConfigMissing"
+        v-else-if="apmAllowed && apmConfigMissing"
         class="large-exception"
         scene="part"
         type="empty"
@@ -83,7 +97,7 @@
         </Button>
       </BkmsException>
       <BkmsException
-        v-else
+        v-else-if="apmAllowed"
         class="large-exception"
         scene="part"
         type="empty"
@@ -110,10 +124,12 @@
   import { ApiServerService } from '~/api/modules/bkmsserver';
   import { BkintegrationsBkmonitorService } from '~/api/modules/v1';
   import { type ApmQueryParams, DEFAULT_APM_CONFIG, DOC_LINKS } from '~/common/const';
+  import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
   import FlexRow from '~/components/flex-row.vue';
   import MonitorIframe from '~/components/monitor-iframe.vue';
   import { envDetailLocation } from '~/composables/use-env-manager';
   import { type MonitorIframeSetParamsPayload, useMonitorIframe } from '~/composables/use-monitor-iframe';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
   import { useAppDetail } from '~/stores/app-detail';
   import { useDeployEnvStore } from '~/stores/deploy-env';
@@ -165,6 +181,8 @@
   const iframeTarget = ref<{ filters: MonitorIframeSetParamsPayload; pending?: { appChanged: boolean } }>();
 
   const apmConfigMissing = ref(false);
+  const { getPermission, rolesLoading } = useSpaceRolePermission();
+  const apmAllowed = computed(() => getPermission(OBSERVATION_PERMISSION_KEY, trpcDeployStore.curEnvItem).allowed);
   const isInitializingEnvFromUrl = ref(false);
 
   const currentApm = ref<GetEnvApmOutput | null>(null);
@@ -364,7 +382,7 @@
       const result = await fetchApmData();
       if (!result) return;
       // fetchApmData 仅在「返回瞬间仍为最新」时返回结果，但其后副作用（router.replace / buildIframeUrl）仍含 await，
-      // 期间可能有更新的环境切换插入，故每次 await 恢复后复查 seq，过期即整体丢弃（与 env/detail.vue buildUrlSeq 同思路）
+      // 期间可能有更新的环境切换插入，故每次 await 恢复后复查 seq，过期即整体丢弃（与 env/observability.vue buildUrlSeq 同思路）
       const { filters, seq } = result;
       const isStale = () => seq !== fetchSeq;
       if (isStale()) return;

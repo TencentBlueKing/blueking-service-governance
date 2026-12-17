@@ -56,6 +56,15 @@ vi.mock('~/api/modules/bkmsserver', () => ({
   },
 }));
 vi.mock('~/api/modules/v1', () => ({ BkintegrationsBkmonitorService: { getEnvApm: mocks.getEnvApm } }));
+vi.mock('~/composables/use-space-role-permission', async () => {
+  const { ref } = await import('vue');
+  return {
+    useSpaceRolePermission: () => ({
+      getPermission: () => ({ allowed: true, message: '' }),
+      rolesLoading: ref(false),
+    }),
+  };
+});
 vi.mock('~/composables/use-env-manager', () => ({ envDetailLocation: vi.fn() }));
 vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => ({ appID: 'demo-app' }) }));
 vi.mock('~/stores/deploy-env', () => ({ useDeployEnvStore: () => ({ currentEnv: testEnv.name }) }));
@@ -88,6 +97,7 @@ async function mountObservation() {
   await router.push({ path: '/', query: { env: testEnv.name } });
   const wrapper = mount(Observation, {
     global: {
+      directives: { bkloading: {} },
       mocks: i18nGlobalMocks,
       plugins: [router],
       stubs: { EnvSelectPanel, MonitorIframe },

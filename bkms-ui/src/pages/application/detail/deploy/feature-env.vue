@@ -211,6 +211,16 @@
             <template #default="{ row }: { row: FeatureEnvRow }">
               <div class="flex items-center gap-[16px]">
                 <Button
+                  v-if="row.canDeploy"
+                  v-bk-tooltips="{ content: row.deployDeniedTip, disabled: !row.deployDenied }"
+                  :disabled="row.deployDenied"
+                  text
+                  theme="primary"
+                  @click="emit('deploy', row.env)"
+                >
+                  {{ $t('部署') }}
+                </Button>
+                <Button
                   text
                   theme="primary"
                   @click="handleShowEnvVars(row)"
@@ -409,6 +419,7 @@
   import { FeatureEnvOutput } from '~/@types/v1/env';
   import { EnvService, InstanceService } from '~/api/modules/v1';
   import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
+  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
   import { copyText } from '~/common/util';
   import ColorIcon from '~/components/color-icon.vue';
   import CustomFilter from '~/components/custom-filter.vue';
@@ -418,6 +429,7 @@
   import { useDeployStatusMap } from '~/composables/use-deploy-status';
   import { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import { IInputKey, ISelectKey, useTableSearchInput, useTableSearchSelect } from '~/composables/use-search';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import useTableEmpty from '~/composables/use-table-empty';
   import useTime from '~/composables/use-time';
   import Setting from '~/pages/env/setting.vue';
@@ -436,12 +448,15 @@
   interface FeatureEnvRow {
     canDeploy: boolean;
     createdAtText: string;
+    deployDenied: boolean;
+    deployDeniedTip: string;
     deployStatus: string;
     deployStatusIcon: string;
     deployStatusText: string;
     destroyDisabled: boolean;
     destroyDisabledReason: DestroyDisabledReason;
     displayName: string;
+    env: FeatureEnvOutput;
     envType: string;
     envTypeText: string;
     id: string;
@@ -493,6 +508,7 @@
   const spaceStore = useSpaceStore();
   const { getDeployStatusInfo } = useDeployStatusMap();
   const { formatDateString } = useTime();
+  const { getPermission } = useSpaceRolePermission();
 
   // URL query 参数名：携带该参数时进入对应环境的环境变量配置视图。
   const ENV_VARS_QUERY = 'envVars';
@@ -549,9 +565,15 @@
       const hasDeployRecord = deployStatuses.length > 0;
       // 未配置集群资源的环境无法部署；仅就绪且没有部署记录的环境展示首次部署入口。
       const canDeploy = !!env.name && env.status !== 'NotReady' && deployStatuses.length === 0;
+      const deployTarget = { displayName: env.displayName, name: env.name, type: env.type };
+      const deployPermission = getPermission(DEPLOY_PERMISSION_KEY, deployTarget);
+      const deployDenied = !deployPermission.allowed;
 
       return {
         canDeploy,
+        deployDenied,
+        deployDeniedTip: deployPermission.message,
+        env,
         id: env.id || '',
         name: env.name || '',
         displayName: env.displayName || env.name || '--',

@@ -70,7 +70,13 @@
 - **做法**：不 mock 核心 composable；用代表性子模块 + harness 驱动 expose；默认/环境双写入必测。
 - **示例**：`test/scenarios/app-config-resources.test.ts`
 
-## 12. 验收口径
+## 12. jsdom 受控控件与多根弹层（新模块）
+
+- **问题**：bkui Checkbox/Input 的 `userEvent` 只改 DOM 值不派发业务事件；多根组件 `wrapper.element` 只含第一个根，Sideslider/Dialog 的 Teleport 内容不在树内。
+- **做法**：受控控件显式 `input.checked/value = ...` 后派发原生 `change/input`，再 `flushPromises`；断言取 `wrapper.element.parentElement` 作根，弹层表单不可达时退到组件 `setupState` 真实契约并注释原因。
+- **示例**：`test/scenarios/env-permission-control.test.ts`
+
+## 13. 验收口径
 
 - 以 `vitest run`（或 `pnpm test:ci`）全量为准；`pnpm test:unit` watch 缓存不可作全绿依据。
 - 共享 helpers 用法见 `TEST_GUIDELINE.md` §3 条款 7。

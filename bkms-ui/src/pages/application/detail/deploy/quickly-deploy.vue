@@ -82,7 +82,9 @@
     </div>
     <template #footer>
       <Button
+        v-bk-tooltips="{ content: permission.message, disabled: !operateDenied }"
         class="mr-[10px]"
+        :disabled="operateDenied"
         :loading="confirmLoading"
         theme="primary"
         @click="handleSubmit"
@@ -105,8 +107,10 @@
   import { Button, Form, Message, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { RELEASE_MODE } from '~/common/enums/deploy';
+  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
   import { isFederationEnv } from '~/composables/use-is-federation-env';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
 
@@ -137,6 +141,7 @@
   const { t } = useI18n();
   const trpcDeployStore = useTrpcDeployStore();
   const appDetailStore = useAppDetail();
+  const { getPermission } = useSpaceRolePermission();
 
   const deployFormRef = ref<InstanceType<typeof QuicklyDeployForm>>();
   const targetEnvFormRef = ref();
@@ -159,6 +164,8 @@
   const targetIsProdEnv = computed(() =>
     hasTargetSelector.value ? targetEnv.value?.type === 'production' : props.isProdEnv,
   );
+  const permission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, targetEnv.value));
+  const operateDenied = computed(() => Boolean(targetEnv.value?.name) && !permission.value.allowed);
 
   /** 规范化目标环境的初始副本数，无有效正整数时统一使用 1。 */
   function getInitialReplicas(replicas?: number) {

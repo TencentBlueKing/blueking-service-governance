@@ -127,7 +127,6 @@ vi.mock('~/pages/application/detail/deploy/instance-list/scale-instance.vue', ()
 vi.mock('~/pages/application/detail/deploy/deploy-event.vue', () => markStub('DeployEventStub'));
 vi.mock('~/pages/application/components/topo/index.vue', () => markStub('ResourceTopologyStub'));
 vi.mock('~/pages/application/detail/deploy/create-feature-env.vue', () => markStub('CreateFeatureEnvStub'));
-vi.mock('~/pages/application/detail/deploy/feature-env-sideslider.vue', () => markStub('FeatureEnvSidesliderStub'));
 vi.mock('~/pages/application/detail/deploy/remove-deploy.vue', () => markStub('RemoveDeployStub'));
 vi.mock('~/pages/application/detail/deploy/env-var-precheck-dialog.vue', () => markStub('EnvVarPrecheckDialogStub'));
 vi.mock('~/pages/application/detail/components/view-build-log/index.vue', () => markStub('ViewBuildLogStub'));

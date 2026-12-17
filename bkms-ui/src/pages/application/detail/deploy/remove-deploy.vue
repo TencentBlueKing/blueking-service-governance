@@ -72,8 +72,9 @@
     <template #footer>
       <div class="flex justify-center">
         <Button
+          v-bk-tooltips="{ content: permission.message, disabled: !operateDenied }"
           class="mr-[8px]"
-          :disabled="!currentEnvName || formData.confirmName !== currentEnvName"
+          :disabled="operateDenied || !currentEnvName || formData.confirmName !== currentEnvName"
           :loading="confirmLoading"
           theme="danger"
           @click="handleRemoveDeploy"
@@ -96,7 +97,9 @@
 
   import { Button, Dialog, Form, Input } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
+  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
   import { copyText } from '~/common/util';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
 
@@ -109,6 +112,9 @@
 
   const trpcDeployStore = useTrpcDeployStore();
   const appDetailStore = useAppDetail();
+  const { getPermission } = useSpaceRolePermission();
+  const permission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, trpcDeployStore.curEnvItem));
+  const operateDenied = computed(() => !permission.value.allowed);
   const confirmLoading = ref(false);
   const currentEnvName = computed(() => trpcDeployStore.curEnvItem?.name ?? '');
   const formData = ref({

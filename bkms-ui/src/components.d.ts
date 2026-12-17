@@ -26,6 +26,7 @@ declare module 'vue' {
     ComponentsSelect: typeof import('./components/modules/components-select.vue')['default']
     ComponentsSideSlider: typeof import('./components/modules/components-sideSlider.vue')['default']
     ComponentsVersionSelect: typeof import('./components/modules/components-version-select.vue')['default']
+    ContentSkeleton: typeof import('./components/skeleton/content-skeleton.vue')['default']
     CustomFilter: typeof import('./components/custom-filter.vue')['default']
     CustomNavigation: typeof import('./components/custom-navigation.vue')['default']
     CustomRouterComponent: typeof import('./components/custom-router-component.vue')['default']

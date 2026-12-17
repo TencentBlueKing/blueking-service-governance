@@ -78,7 +78,16 @@
             />
             <template #content>
               <div
-                class="px-[12px] py-[6px] cursor-pointer hover:bg-bkms-neutral-6 hover:bkms-text-brand"
+                v-bk-tooltips="{
+                  content: deployActionDisabledTip,
+                  disabled: !deployActionDisabledTip,
+                }"
+                :class="[
+                  'px-[12px] py-[6px]',
+                  deployActionDisabledTip
+                    ? 'cursor-not-allowed bkms-text-disabled'
+                    : 'cursor-pointer hover:bg-bkms-neutral-6 hover:bkms-text-brand',
+                ]"
                 @click="handleRemoveDeploy"
               >
                 {{ $t('移除部署') }}
@@ -105,9 +114,12 @@
         <ResourceTopology :env-name="curEnv">
           <template #empty-deploy>
             <Button
-              v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+              v-bk-tooltips="{
+                content: !curEnv ? '' : currentEnvDeployDisabledReason || deployActionDisabledTip,
+                disabled: !!curEnv && !currentEnvDeployDisabledReason && !deployActionDisabledTip,
+              }"
               class="mt-[8px]"
-              :disabled="!curEnv || !!currentEnvDeployDisabledReason"
+              :disabled="!curEnv || Boolean(currentEnvDeployDisabledReason || deployActionDisabledTip)"
               theme="primary"
               @click="handleShowDeployDialog('RollingUpdate')"
             >
@@ -134,8 +146,11 @@
             <div class="bkms-text-body text-[14px] leading-[22px]">{{ $t('该环境尚未部署应用') }}</div>
           </template>
           <Button
-            v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
-            :disabled="!curEnv || !!currentEnvDeployDisabledReason"
+            v-bk-tooltips="{
+              content: !curEnv ? '' : currentEnvDeployDisabledReason || deployActionDisabledTip,
+              disabled: !!curEnv && !currentEnvDeployDisabledReason && !deployActionDisabledTip,
+            }"
+            :disabled="!curEnv || Boolean(currentEnvDeployDisabledReason || deployActionDisabledTip)"
             theme="primary"
             @click="handleShowDeployDialog('RollingUpdate')"
             >{{ $t('立即部署') }}</Button
@@ -172,8 +187,10 @@
   import { DeleteHelmDeployRequest } from '~/@types/v1/deploy';
   import { EnvOutput } from '~/@types/v1/env';
   import { DeployService } from '~/api/modules/v1';
+  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
   import { isHelmLikeAppType } from '~/composables/app-type';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
   import { useAppDetail } from '~/stores/app-detail';
 
@@ -187,6 +204,7 @@
   const route = useRoute();
   const router = useRouter();
   const appDetailStore = useAppDetail();
+  const { getPermission } = useSpaceRolePermission();
   // 部署应用
   const {
     laneList,
@@ -246,9 +264,11 @@
   // 泳道
   const curLaneName = ref('');
   const moreOperationsRef = ref<InstanceType<typeof Popover>>();
+  const curEnvPermission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, curEnvItem.value));
+  const deployActionDisabledTip = computed(() => curEnvPermission.value.message);
 
   const isUpdateButtonDisabled = computed(() => {
-    if (currentEnvDeployDisabledReason.value || !curEnv.value) return true;
+    if (currentEnvDeployDisabledReason.value || deployActionDisabledTip.value || !curEnv.value) return true;
     const status = latestDeployStatus.value;
     return ['pending-upgrade', 'pending-install', 'pending-rollback', 'uninstalling'].includes(status);
   });
@@ -256,6 +276,7 @@
   // 禁用提示
   const updateButtonDisabledTip = computed(() => {
     if (currentEnvDeployDisabledReason.value) return currentEnvDeployDisabledReason.value;
+    if (deployActionDisabledTip.value) return deployActionDisabledTip.value;
     const status = latestDeployStatus.value;
     const statusTips: Record<string, string> = {
       'pending-upgrade': t('部署进行中，请勿重复部署'),

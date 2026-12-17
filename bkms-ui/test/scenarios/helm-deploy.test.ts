@@ -92,13 +92,22 @@ vi.mock('~/stores/space', () => ({
   useSpaceStore: () => ({ currentSpace: 'ws-1' }),
 }));
 
+// 本文件只验证 helm 部署流程，不验证权限；mock 掉角色权限避免 fail-closed 把操作按钮置灰
+vi.mock('~/composables/use-space-role-permission', () => ({
+  useSpaceRolePermission: () => ({ getPermission: () => ({ allowed: true, message: '' }) }),
+}));
+
 vi.mock('vue-i18n', async importOriginal => ({
   ...(await importOriginal<object>()),
   // 直译并处理 {0} 形式的插值（如「下一步：{0}」）
   useI18n: () => ({
     t: (s: string, params?: unknown[]) => {
       let out = s;
-      if (Array.isArray(params)) params.forEach((p, i) => (out = out.replace(`{${i}}`, String(p))));
+      if (Array.isArray(params)) {
+        params.forEach((p, i) => {
+          out = out.replace(`{${i}}`, String(p));
+        });
+      }
       return out;
     },
     te: () => true,

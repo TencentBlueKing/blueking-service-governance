@@ -128,10 +128,12 @@ export function usePersistentStorage() {
       defaultCurrent?: number;
       defaultLimit?: number;
       global?: boolean;
+      /** 一页能容纳时隐藏分页器 */
+      hideOnSinglePage?: boolean;
       storageKey?: string;
     } = {},
   ) => {
-    const { defaultCurrent = 1, defaultLimit = 20, global = false, storageKey } = options;
+    const { defaultCurrent = 1, defaultLimit = 20, global = false, hideOnSinglePage = false, storageKey } = options;
 
     // 存储分页状态到 localStorage
     const storedPagination = useStorage<Partial<IPaginationState>>(
@@ -196,12 +198,15 @@ export function usePersistentStorage() {
       updateCurrent(1);
     };
 
-    const tablePagination = computed(() => ({
-      count: pagination.count,
-      current: pagination.current,
-      limit: pagination.limit,
-      showTotalCount: true,
-    }));
+    const tablePagination = computed(() => {
+      if (hideOnSinglePage && pagination.count <= pagination.limit) return undefined;
+      return {
+        count: pagination.count,
+        current: pagination.current,
+        limit: pagination.limit,
+        showTotalCount: true,
+      };
+    });
 
     return {
       /** 响应式分页状态对象 */
