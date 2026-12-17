@@ -25,24 +25,18 @@ import {
 import type { LatestDeployStatus } from '~/@types/v1/deploy';
 import type { EnvOutput } from '~/@types/v1/env';
 
-/**
- * 覆盖部署页实例列表的两条状态规则（源码构建中空表问题修复）：
- *   1. build 阶段实例列表恒视为「有部署记录」——构建不删旧实例，列表不能被清空；
- *   2. 环境选择器 refresh 重抛当前环境时不重置部署状态——只有真正切换环境才重置。
- */
-
 describe('resolveInstanceListHasDeployRecord', () => {
-  it('build 阶段即使 hasDeployRecord 为 false 也视为有部署记录（构建中实例列表不得被清空）', () => {
-    const buildWithoutRecord: LatestDeployStatus = { stage: 'build', status: 'running', hasDeployRecord: false };
-    expect(resolveInstanceListHasDeployRecord(buildWithoutRecord)).toBe(true);
+  it.each(['running', 'failed'])('首次构建（%s）且无部署记录时不查询实例', status => {
+    const buildWithoutRecord: LatestDeployStatus = { stage: 'build', status, hasDeployRecord: false };
+    expect(resolveInstanceListHasDeployRecord(buildWithoutRecord)).toBe(false);
   });
 
-  it('build 阶段 hasDeployRecord 缺失（后端聚合未落库）同样视为有部署记录', () => {
+  it('build 阶段缺少 hasDeployRecord 字段时保留实例查询', () => {
     const buildRecordMissingField: LatestDeployStatus = { stage: 'build', status: 'running' };
     expect(resolveInstanceListHasDeployRecord(buildRecordMissingField)).toBe(true);
   });
 
-  it('build 阶段 hasDeployRecord 为 true 时结果仍为 true', () => {
+  it('重新构建时有部署记录，继续查询已有实例', () => {
     const buildWithRecord: LatestDeployStatus = { stage: 'build', status: 'running', hasDeployRecord: true };
     expect(resolveInstanceListHasDeployRecord(buildWithRecord)).toBe(true);
   });
@@ -73,6 +67,10 @@ describe('resolveInstanceListHasDeployRecord', () => {
 });
 
 describe('shouldContinueDeployStatusPolling', () => {
+  it('首次构建尚无部署记录时继续轮询部署状态', () => {
+    expect(shouldContinueDeployStatusPolling({ stage: 'build', status: 'running', hasDeployRecord: false })).toBe(true);
+  });
+
   it('已卸载（移除部署完成）后停止轮询，避免空态页空转 latest-status 与分批发布补查', () => {
     expect(
       shouldContinueDeployStatusPolling({

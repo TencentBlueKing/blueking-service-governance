@@ -886,10 +886,7 @@
     toCanaryProgress(batchReleaseProgress.value),
   );
 
-  /**
-   * 实例列表的「是否有部署记录」判定：build 阶段恒视为有记录（构建不删旧实例，
-   * 列表必须继续按上一轮部署记录查询），其余阶段透传 latest-status 的聚合结果。
-   */
+  // 首次构建时仍展示部署状态和实例列表，待有部署记录后再查询实例。
   const instanceListHasDeployRecord = computed(() => resolveInstanceListHasDeployRecord(latestDeployStatus.value));
 
   /** 构建状态 Alert 信息 */

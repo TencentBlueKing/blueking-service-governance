@@ -18,18 +18,20 @@
 
 /**
  * 场景级测试：实例列表加载状态。
- * 回归路径：慢首包中隐藏页面 → 恢复后展示骨架屏 → 大列表返回（加载态/成功态，V = 2）。
+ * 回归路径：首次构建无部署记录 → 产生记录后加载实例；慢首包中隐藏页面 → 恢复后展示骨架屏 → 大列表返回。
  * 保留真实 InstanceList、Skeleton 与实例数据源；隔离 API、Store、操作入口及表格展示。
  */
 import { render, screen } from '@testing-library/vue';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { resolveInstanceListHasDeployRecord } from '~/pages/application/detail/deploy/deploy-status-rules';
 import InstanceList from '~/pages/application/detail/deploy/instance-list/instance-list.vue';
 
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
 
 import type { AppInstanceOutputObj } from '~/@types/v1/instance';
 
+const cluster = vi.hoisted(() => ({ isFederation: true }));
 const mocks = vi.hoisted(() => ({
   listAppInstances: vi.fn(),
   watchAppInstances: vi.fn(),
@@ -42,7 +44,7 @@ vi.mock('~/stores/app-detail', () => ({
 }));
 vi.mock('~/stores/trpc-deploy', () => ({
   useTrpcDeployStore: () => ({
-    curEnvItem: { name: 'prod', cluster: { isFederation: true } },
+    curEnvItem: { name: 'prod', cluster },
     getDeploySpec: async () => undefined,
   }),
 }));
@@ -53,7 +55,9 @@ vi.mock('~/components/skeleton/skeleton-layout', () => ({
     table: { template: '<div role="status" aria-label="正在加载实例" />' },
   },
 }));
-vi.mock('~/components/table-exception.vue', () => ({ default: { template: '<p>暂无数据</p>' } }));
+vi.mock('~/components/table-exception.vue', () => ({
+  default: { props: ['type'], template: `<p v-if="type === 'empty'">暂无数据</p>` },
+}));
 vi.mock('~/composables/use-search-filter', async () => {
   const { ref } = await import('vue');
   return { default: () => ({ filterOptions: ref({}), handleFilterChange: vi.fn() }) };
@@ -103,10 +107,35 @@ function deferredList() {
 }
 
 afterEach(() => {
+  cluster.isFederation = true;
   vi.restoreAllMocks();
 });
 
 describe('实例列表：加载状态', () => {
+  it.each([false, true])('首次构建无部署记录时展示空表，产生记录后自动加载实例（联邦集群：%s）', async isFederation => {
+    cluster.isFederation = isFederation;
+    mocks.listAppInstances.mockResolvedValueOnce({ results: [{ id: 'pod-1' }], resourceVersion: 'rv-1' });
+    mocks.watchAppInstances.mockResolvedValueOnce(new Response(new ReadableStream()));
+    const building = { stage: 'build', status: 'running', hasDeployRecord: false };
+    const { rerender } = render(InstanceList, {
+      props: { hasDeployRecord: resolveInstanceListHasDeployRecord(building) },
+      global: { mocks: i18nGlobalMocks },
+    });
+    await flushPromises();
+
+    expect(mocks.listAppInstances).not.toHaveBeenCalled();
+    expect(mocks.watchAppInstances).not.toHaveBeenCalled();
+    expect(screen.getByText('暂无数据')).toBeInTheDocument();
+
+    const deploying = { stage: 'deploy', status: 'deploying', hasDeployRecord: true };
+    await rerender({ hasDeployRecord: resolveInstanceListHasDeployRecord(deploying) });
+    await flushPromises();
+
+    expect(mocks.listAppInstances).toHaveBeenCalledTimes(1);
+    expect(mocks.watchAppInstances).toHaveBeenCalledTimes(isFederation ? 0 : 1);
+    expect(screen.getByRole('cell', { name: 'pod-1' })).toBeInTheDocument();
+  });
+
   it('当用户返回浏览器页签时，应持续展示骨架屏直到大列表首包返回', async () => {
     let visibility: DocumentVisibilityState = 'visible';
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
