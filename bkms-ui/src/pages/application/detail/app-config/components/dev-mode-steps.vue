@@ -110,6 +110,7 @@
   import { useI18n } from 'vue-i18n';
   import { useRouter } from 'vue-router';
   import { copyText } from '~/common/util';
+  import { useGoDeployEnv } from '~/composables/use-go-deploy-env';
   import { useAppDetail } from '~/stores/app-detail';
   import { useSpaceStore } from '~/stores/space';
 
@@ -129,6 +130,7 @@
   const router = useRouter();
   const appDetailStore = useAppDetail();
   const spaceStore = useSpaceStore();
+  const { prepareDeployEnvSelection } = useGoDeployEnv();
 
   // 优先使用当前页面上下文；上下文尚未就绪时保留可识别的参数占位符。
   const currentWorkspace = computed(() => spaceStore.currentSpace || '<workspace-id>');
@@ -166,11 +168,13 @@
   }
 
   function goToDeployment() {
-    // 进入部署管理的实例页，并定位到当前开发环境。
+    // 路由 :name 是应用名。写成 appID 会让侧栏展示带后缀的 ID，并匹配不到应用，环境列表随之清空。
+    const space = prepareDeployEnvSelection(props.envName);
     router.push({
       name: 'detail',
       params: {
-        name: appDetailStore.appID,
+        space,
+        name: appDetailStore.app,
         menuName: 'deployment',
         type: appDetailStore.appType,
       },

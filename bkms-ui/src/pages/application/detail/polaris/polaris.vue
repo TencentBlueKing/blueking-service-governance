@@ -329,7 +329,7 @@
   import { Button, InfoBox, Message, SearchSelect, Tag } from 'bkui-vue';
   import { Plus, Share } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
-  import { useRoute, useRouter } from 'vue-router';
+  import { useRouter } from 'vue-router';
   import { PolarisConfigOutputObj } from '~/@types/v1/polaris-config';
   import { AppService, PolarisConfigService } from '~/api/modules/v1';
   import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
@@ -340,6 +340,7 @@
   import { useElementHeight } from '~/composables/use-element-height';
   import useEnvManager, { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import { useErrorHandler } from '~/composables/use-error-handler';
+  import { useGoDeployEnv } from '~/composables/use-go-deploy-env';
   import usePolarisAccessPoints, {
     buildPolarisServiceURL,
     getConfigAccessPointID,
@@ -348,8 +349,6 @@
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
   import { useAppDetail } from '~/stores/app-detail';
-  import { useDeployEnvStore } from '~/stores/deploy-env';
-  import { useSpaceStore } from '~/stores/space';
 
   import EditPolaris from './edit-polaris.vue';
   import PolarisEnvRedeployMoreTip from './polaris-env-redeploy-more-tip.vue';
@@ -387,12 +386,10 @@
   const POLARIS_DELETE_BLOCKING_STATUSES = ['deployed', 'pendingdelete'];
 
   const { t } = useI18n();
-  const currentRoute = useRoute();
   const router = useRouter();
   const { createPlaceholder } = useSearchPlaceholder();
   const appDetailStore = useAppDetail();
-  const deployEnvStore = useDeployEnvStore();
-  const spaceStore = useSpaceStore();
+  const { prepareDeployEnvSelection } = useGoDeployEnv();
   const { handleError } = useErrorHandler();
 
   const { envList, envNameMapping, getAppEnvList, generateEnvNameMapping } = useEnvManager();
@@ -758,18 +755,7 @@
   }
 
   function handleGoDeploy(envName?: string) {
-    const spaceParam = currentRoute.params.space;
-    const space = (Array.isArray(spaceParam) ? spaceParam[0] : spaceParam) || spaceStore.currentSpace;
-    if (envName) {
-      deployEnvStore.updateCurrentEnv(envName);
-      // 部署页会按 `${space}:${appName}` 恢复环境模式；指定环境跳转时同步写成单环境，
-      // 避免新标签页先读取历史 multi 缓存，再异步切回单环境导致闪烁。
-      const scopeKey = space && appDetailStore.app ? `${space}:${appDetailStore.app}` : '';
-      deployEnvStore.updateAppEnvSelection(scopeKey, {
-        mode: 'single',
-        selectedEnvs: [envName],
-      });
-    }
+    const space = prepareDeployEnvSelection(envName);
     isShowEditPolaris.value = false;
     const route = router.resolve({
       name: 'detail',

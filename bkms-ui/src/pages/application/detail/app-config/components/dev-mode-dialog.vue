@@ -97,8 +97,8 @@
   import { Alert, Button, Dialog } from 'bkui-vue';
   import { Share } from 'bkui-vue/lib/icon';
   import { useRouter } from 'vue-router';
+  import { useGoDeployEnv } from '~/composables/use-go-deploy-env';
   import { useAppDetail } from '~/stores/app-detail';
-  import { useDeployEnvStore } from '~/stores/deploy-env';
 
   interface Emits {
     (e: 'update:modelValue', value: boolean): void;
@@ -116,25 +116,27 @@
   const emit = defineEmits<Emits>();
   const router = useRouter();
   const appDetailStore = useAppDetail();
-  const deployEnvStore = useDeployEnvStore();
+  const { prepareDeployEnvSelection } = useGoDeployEnv();
 
   const isShow = computed({
     get: () => props.modelValue,
     set: value => emit('update:modelValue', value),
   });
 
-  // 跳转到部署管理
+  // 当前页进入部署管理的实例列表，并带上当前应用；有环境时同时定位该环境。
   function goToDeployment() {
-    if (props.envName) {
-      deployEnvStore.updateCurrentEnv(props.envName);
-    }
-
+    const space = prepareDeployEnvSelection(props.envName);
     router.push({
       name: 'detail',
       params: {
-        name: appDetailStore.appID,
+        space,
+        name: appDetailStore.app,
         menuName: 'deployment',
         type: appDetailStore.appType,
+      },
+      query: {
+        activeTab: 'instance',
+        ...(props.envName ? { envName: props.envName } : {}),
       },
     });
   }

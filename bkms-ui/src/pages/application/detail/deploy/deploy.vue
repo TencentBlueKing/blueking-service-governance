@@ -448,6 +448,7 @@
   import { useAlertVisibility } from '~/composables/use-alert-visibility';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
   import { type DeployStatusInfo, useDeployStatusMap } from '~/composables/use-deploy-status';
+  import { buildEnvSelectionScopeKey } from '~/composables/use-go-deploy-env';
   import useInterval from '~/composables/use-interval';
   import useIsFederationEnv from '~/composables/use-is-federation-env';
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
@@ -605,13 +606,8 @@
     return Array.isArray(value) ? value[0] : value || '';
   }
 
-  // 环境缓存 key
-  const envSelectionScopeKey = computed(() => {
-    const space = getRouteParam('space');
-    const appName = getRouteParam('name');
-    if (!space || !appName) return '';
-    return `${space}:${appName}`;
-  });
+  // 环境缓存 key。与「去部署」写入方共用 buildEnvSelectionScopeKey。
+  const envSelectionScopeKey = computed(() => buildEnvSelectionScopeKey(getRouteParam('space'), getRouteParam('name')));
 
   const initialEnvSelection = computed(() =>
     envSelectionScopeKey.value ? envStore.getAppEnvSelection(envSelectionScopeKey.value) : undefined,
