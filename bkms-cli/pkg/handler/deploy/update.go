@@ -239,8 +239,9 @@ func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appI
 
 	case configUpdateMode:
 		opts := client.BKMSAppDeployOptions{
-			ImageTag: latest.ImageTag,
-			Replicas: cast.ToUint64(latest.Replicas),
+			ImageTag:   latest.ImageTag,
+			Replicas:   cast.ToUint64(latest.Replicas),
+			ConfigOnly: true,
 		}
 		return cli.CreateBKMSAppDeploy(ctx, appID, envName, opts)
 
@@ -303,6 +304,7 @@ func (s *bkmsAppUpdateSpec) rollout(
 		Replicas:          cast.ToUint64(latest.Replicas),
 		RolloutStrategyID: rolloutStrategy.ID,
 		TrafficLaneName:   "",
+		ConfigOnly:        s.UpdateMode == configUpdateMode,
 	})
 }
 

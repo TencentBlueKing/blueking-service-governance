@@ -58,6 +58,22 @@ var _ = Describe("bkmsAppUpdateSpec.handler", func() {
 		Expect(err).To(MatchError(errNotDeployed))
 	})
 
+	It("marks a config update so the server can reject a changed image", func() {
+		spec := newSpec()
+		spec.UpdateMode = configUpdateMode
+
+		cli := mocks.NewMockClient(GinkgoT())
+		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "test", "", "").
+			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 2}}, nil).Once()
+		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "test", client.BKMSAppDeployOptions{
+			ImageTag:   "v1",
+			Replicas:   2,
+			ConfigOnly: true,
+		}).Return(nil).Once()
+
+		Expect(spec.handler(ctx, cli, "app-1", "test")).To(Succeed())
+	})
+
 	It("updates env that has been deployed", func() {
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "test", "", "").

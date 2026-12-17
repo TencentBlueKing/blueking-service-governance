@@ -146,6 +146,7 @@ var _ = Describe("bkmsAppUpdateSpec rollout", func() {
 			ImageTag:          "v1",
 			Replicas:          3,
 			RolloutStrategyID: "strategy-id",
+			ConfigOnly:        true,
 		}).Return(nil).Once()
 
 		Expect(spec.handler(ctx, cli, "app-1", "prod")).To(Succeed())
@@ -165,6 +166,7 @@ var _ = Describe("bkmsAppUpdateSpec rollout", func() {
 			ImageTag:          "v1",
 			Replicas:          3,
 			RolloutStrategyID: "strategy-id",
+			ConfigOnly:        true,
 		}).Return(nil).Once()
 
 		Expect(spec.Validate()).To(Succeed())
