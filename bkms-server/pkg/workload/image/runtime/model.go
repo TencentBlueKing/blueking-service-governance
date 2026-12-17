@@ -143,4 +143,3 @@ func (i *Image) validateDescription() error {
 	}
 	return nil
 }
-

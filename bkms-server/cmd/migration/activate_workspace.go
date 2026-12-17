@@ -152,7 +152,7 @@ func activateWorkspace(ctx context.Context, workspaces *workspace.WorkspaceStore
 		userGroupService.SyncMembersForEnvWithRetry(ctx, ws, envName, ws.Creator)
 		envNames = append(envNames, envName)
 	}
-	if err = workspacetask.ActivateWorkspace(ctx, workspaces, ws, space, syncMembers); err != nil {
+	if err = workspacetask.ActivateWorkspace(ctx, ws, space, syncMembers); err != nil {
 		return errors.Wrapf(err, "activate workspace %s", ws.ID)
 	}
 	fmt.Printf("  activated, APM bound for envs: %s\n", strings.Join(envNames, ","))
