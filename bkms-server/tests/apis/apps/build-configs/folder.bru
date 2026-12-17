@@ -1,0 +1,20 @@
+meta {
+  name: build-configs
+  seq: 13
+}
+
+auth {
+  mode: inherit
+}
+
+script:pre-request {
+  const common = require("./common")
+
+  if (!bru.getVar("bcAppID")) {
+    const suffix = bru.getVar("randomSuffix");
+    const ws = await common.createWorkspace({id: `bcfg-ws-${suffix}`})
+    const app = await common.createTrpcApp({id: `bcfg-trpc-${suffix}`, workspaceID: ws.id})
+
+    bru.setVar("bcAppID", app.id);
+  }
+}

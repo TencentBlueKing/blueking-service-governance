@@ -25,48 +25,24 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 )
 
-// buildConfigFromInput converts the request payload into a persisted build
-// config and applies the business validation needed by downstream build flows.
+// buildConfigFromInput 整包更新入参 → AppBuildConfig
 func buildConfigFromInput(
 	appID string,
 	input buildserializer.UpdateBuildConfigInput,
 	dataBefore *imagebuild.AppBuildConfig,
 ) (*imagebuild.AppBuildConfig, error) {
+	tagCfg, err := input.TagConfig.ToModel()
+	if err != nil {
+		return nil, err
+	}
 	cfg := &imagebuild.AppBuildConfig{
 		AppID:      appID,
 		SourceType: imagebuild.SourceType(input.SourceType),
+		TagConfig:  tagCfg,
 	}
-	// TODO: 现有接口不带配置 ID，始终作用于读出 dataBefore 的默认配置；
-	// 配置管理接口改为按配置 ID 修改后（子单「构建配置管理接口」）移除
+	// 作用于当前默认配置
 	if dataBefore != nil {
 		cfg.ConfigID, cfg.ConfigName = dataBefore.ConfigID, dataBefore.ConfigName
-	}
-
-	// TagConfig is optional, but once provided the custom tag options must still
-	// form a usable image tag template.
-	if tagCfg := input.TagConfig; tagCfg != nil {
-		cfg.TagConfig = imagebuild.TagConfig{Type: imagebuild.VersionType(tagCfg.Type)}
-		if tagCfg.Type == string(imagebuild.VersionTypeCustom) && tagCfg.CustomOpts != nil {
-			opts := tagCfg.CustomOpts
-			if len(opts.Prefix) > imagebuild.MaxCustomTagPrefixLength {
-				return nil, bkerrs.Errorf(
-					bkerrs.ErrCodeInvalidArgument,
-					i18n.Msg("custom image tag prefix must be at most %d characters"),
-					imagebuild.MaxCustomTagPrefixLength,
-				)
-			}
-			if !opts.WithRevision && !opts.WithBuildTime && opts.Prefix == "" {
-				return nil, bkerrs.New(
-					bkerrs.ErrCodeInvalidArgument,
-					i18n.Msg("custom image tag must include a prefix, revision, or build time"),
-				)
-			}
-			cfg.TagConfig.CustomOpts = &imagebuild.CustomTagOpts{
-				Prefix:        opts.Prefix,
-				WithRevision:  opts.WithRevision,
-				WithBuildTime: opts.WithBuildTime,
-			}
-		}
 	}
 
 	switch cfg.SourceType {

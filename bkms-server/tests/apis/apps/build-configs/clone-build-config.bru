@@ -1,0 +1,38 @@
+meta {
+  name: clone-build-config
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{serviceURL}}/apps/{{bcAppID}}/build-configs/{{bcReleaseConfigID}}/clone
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "release-copy"
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("should copy everything except the name and the default flag", () => {
+    const cfg = res.body.data;
+    expect(cfg.id).to.not.equal(bru.getVar("bcReleaseConfigID"));
+    expect(cfg.name).to.equal("release-copy");
+    expect(cfg.isDefault).to.equal(false);
+    expect(cfg.codeRepo.defaultBranch).to.equal("release-v2");
+    expect(cfg.codeRepo.sourceDir).to.equal("cmd/server");
+    bru.setVar("bcCloneConfigID", cfg.id);
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

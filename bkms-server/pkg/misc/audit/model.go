@@ -158,6 +158,8 @@ const (
 	AttributeAppComponents Attribute = "appComponents"
 	// AttributeBuildConfig 构建配置
 	AttributeBuildConfig Attribute = "buildConfig"
+	// AttributeBuildSource 构建来源
+	AttributeBuildSource Attribute = "buildSource"
 	// AttributeUserRole 空间下的角色
 	AttributeUserRole Attribute = "userRole"
 	// AttributeWorkspaceComponent 空间组件

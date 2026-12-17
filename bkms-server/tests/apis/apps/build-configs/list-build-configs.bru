@@ -1,0 +1,37 @@
+meta {
+  name: list-build-configs
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{serviceURL}}/apps/{{bcAppID}}/build-configs
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("should list undeleted configs with the default first", () => {
+    const cfgs = res.body.data;
+    expect(cfgs).to.have.lengthOf(2);
+    expect(cfgs[0].id).to.equal(bru.getVar("bcReleaseConfigID"));
+    expect(cfgs[0].isDefault).to.equal(true);
+    expect(cfgs[1].id).to.equal(bru.getVar("bcDefaultConfigID"));
+    expect(cfgs[1].isDefault).to.equal(false);
+  });
+
+  test("should return updater and updatedAt", () => {
+    const cfg = res.body.data[0];
+    expect(cfg.updater).to.be.a("string").and.not.empty;
+    expect(cfg.updatedAt).to.be.a("string").and.not.empty;
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

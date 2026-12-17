@@ -1,0 +1,46 @@
+meta {
+  name: create-build-config
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{serviceURL}}/apps/{{bcAppID}}/build-configs
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "release",
+    "tagConfig": {"type": "semver"},
+    "codeRepo": {
+      "defaultBranch": "release",
+      "sourceDir": "cmd/server",
+      "dockerfile": "Dockerfile"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("should create a non-default config sharing the code repository", () => {
+    const cfg = res.body.data;
+    expect(cfg.id).to.be.a("string").and.not.empty;
+    expect(cfg.name).to.equal("release");
+    expect(cfg.isDefault).to.equal(false);
+    expect(cfg.sourceType).to.equal("codeRepository");
+    expect(cfg.codeRepo.repoURL).to.equal("https://example.com/example.git");
+    expect(cfg.codeRepo.defaultBranch).to.equal("release");
+    expect(cfg.creator).to.be.a("string").and.not.empty;
+    bru.setVar("bcReleaseConfigID", cfg.id);
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

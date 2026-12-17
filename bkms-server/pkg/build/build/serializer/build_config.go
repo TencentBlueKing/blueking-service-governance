@@ -27,6 +27,8 @@ import (
 	"github.com/samber/lo"
 
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators" // register global validators
@@ -67,6 +69,37 @@ type TagConfigInput struct {
 	CustomOpts *CustomTagOptsInput `json:"customOpts,omitempty"`
 }
 
+// ToModel 转为 TagConfig；自定义选项须能拼出可用 Tag
+func (t *TagConfigInput) ToModel() (imagebuild.TagConfig, error) {
+	if t == nil {
+		return imagebuild.TagConfig{}, nil
+	}
+	tagCfg := imagebuild.TagConfig{Type: imagebuild.VersionType(t.Type)}
+	if t.Type != string(imagebuild.VersionTypeCustom) || t.CustomOpts == nil {
+		return tagCfg, nil
+	}
+	opts := t.CustomOpts
+	if len(opts.Prefix) > imagebuild.MaxCustomTagPrefixLength {
+		return tagCfg, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("custom image tag prefix must be at most %d characters"),
+			imagebuild.MaxCustomTagPrefixLength,
+		)
+	}
+	if !opts.WithRevision && !opts.WithBuildTime && opts.Prefix == "" {
+		return tagCfg, bkerrs.New(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("custom image tag must include a prefix, revision, or build time"),
+		)
+	}
+	tagCfg.CustomOpts = &imagebuild.CustomTagOpts{
+		Prefix:        opts.Prefix,
+		WithRevision:  opts.WithRevision,
+		WithBuildTime: opts.WithBuildTime,
+	}
+	return tagCfg, nil
+}
+
 // RepositoryBuildConfigInput is the JSON representation of source repo build config.
 type RepositoryBuildConfigInput struct {
 	// 代码源名称，取值见 code-repositories/source-providers 接口
@@ -103,6 +136,99 @@ func (r *RepositoryBuildConfigInput) EffectiveImageBuildMode() imagebuild.ImageB
 	if r == nil {
 		return imagebuild.ImageBuildModeRepositoryDockerfile
 	}
+	return r.options().EffectiveImageBuildMode()
+}
+
+// ValidatePlatformBuildConfig validates image build mode related input fields.
+func (r *RepositoryBuildConfigInput) ValidatePlatformBuildConfig() error {
+	return r.options().ValidatePlatformBuildConfig()
+}
+
+// ToModel converts RepositoryBuildConfigInput to imagebuild.CodeRepoConfig.
+func (r *RepositoryBuildConfigInput) ToModel() (*imagebuild.CodeRepoConfig, error) {
+	buildCfg, err := r.options().ToModel()
+	if err != nil {
+		return nil, err
+	}
+	repo, err := r.repo().ToModel()
+	if err != nil {
+		return nil, err
+	}
+	return &imagebuild.CodeRepoConfig{CodeRepo: *repo, CodeRepoBuildConfig: *buildCfg}, nil
+}
+
+func (r *RepositoryBuildConfigInput) repo() *CodeRepoInput {
+	return &CodeRepoInput{
+		Type:      r.Type,
+		RepoAlias: r.RepoAlias,
+		RepoURL:   r.RepoURL,
+		Username:  r.Username,
+		Password:  r.Password,
+	}
+}
+
+func (r *RepositoryBuildConfigInput) options() *RepositoryBuildOptionsInput {
+	return &RepositoryBuildOptionsInput{
+		DefaultBranch:       r.DefaultBranch,
+		SourceDir:           r.SourceDir,
+		Dockerfile:          r.Dockerfile,
+		DockerBuildArgs:     r.DockerBuildArgs,
+		ImageBuildMode:      r.ImageBuildMode,
+		PlatformBuildConfig: r.PlatformBuildConfig,
+	}
+}
+
+// CodeRepoInput 构建来源上的代码库入参
+type CodeRepoInput struct {
+	// 代码源名称，取值见 code-repositories/source-providers 接口
+	Type string `json:"type" binding:"required,max=32"`
+	// 代码库别名，仅 bkci_git 代码源使用
+	RepoAlias string `json:"repoAlias" binding:"omitempty,max=256"`
+	// 代码仓库地址
+	RepoURL string `json:"repoURL" binding:"required,min=1,max=512,url"`
+	// 仓库账号，仅 bare_git 代码源使用，公开仓库不填
+	Username string `json:"username" binding:"omitempty,max=128"`
+	// 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
+	Password string `json:"password" binding:"omitempty,max=256"`
+}
+
+// ToModel 转为 CodeRepo
+func (r *CodeRepoInput) ToModel() (*imagebuild.CodeRepo, error) {
+	provider, err := sourcectl.Resolve(r.Type)
+	if err != nil {
+		return nil, errors.Wrapf(err, "resolve source provider of code repository %s", r.RepoURL)
+	}
+	repoAlias, err := coderepo.ResolveAlias(provider, r.RepoURL, r.RepoAlias)
+	if err != nil {
+		return nil, errors.Wrapf(err, "resolve alias of code repository %s", r.RepoURL)
+	}
+	return &imagebuild.CodeRepo{
+		Type:      imagebuild.RepositoryType(provider.Name),
+		RepoAlias: repoAlias,
+		RepoURL:   r.RepoURL,
+		Username:  r.Username,
+		Password:  r.Password,
+	}, nil
+}
+
+// RepositoryBuildOptionsInput 单份配置的代码仓库构建选项
+type RepositoryBuildOptionsInput struct {
+	// 默认构建分支
+	DefaultBranch string `json:"defaultBranch" binding:"required,min=1,max=255"`
+	// 构建目录，空表示仓库根目录；非空时必须是仓库内相对路径，不能以 / 开头，也不能包含 .. 路径段
+	SourceDir string `json:"sourceDir" binding:"omitempty,max=64"`
+	// Dockerfile 路径，空表示默认路径。仅 imageBuildMode=repositoryDockerfile 时有效
+	Dockerfile string `json:"dockerfile" binding:"omitempty,max=64"`
+	// DockerBuildArgs Docker 构建参数
+	DockerBuildArgs map[string]string `json:"dockerBuildArgs"`
+	// ImageBuildMode 镜像构建方式：repositoryDockerfile 表示使用仓库 Dockerfile，platform 表示平台通用构建
+	ImageBuildMode string `json:"imageBuildMode" binding:"omitempty,oneof=platform repositoryDockerfile"`
+	// PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile 是流水线内部中间产物
+	PlatformBuildConfig *PlatformBuildConfigInput `json:"platformBuildConfig"`
+}
+
+// EffectiveImageBuildMode 当前入参选定的镜像构建方式
+func (r *RepositoryBuildOptionsInput) EffectiveImageBuildMode() imagebuild.ImageBuildMode {
 	if r.ImageBuildMode != "" {
 		return imagebuild.NormalizeImageBuildMode(imagebuild.ImageBuildMode(r.ImageBuildMode))
 	}
@@ -112,8 +238,30 @@ func (r *RepositoryBuildConfigInput) EffectiveImageBuildMode() imagebuild.ImageB
 	return imagebuild.ImageBuildModeRepositoryDockerfile
 }
 
-// ValidatePlatformBuildConfig validates image build mode related input fields.
-func (r *RepositoryBuildConfigInput) ValidatePlatformBuildConfig() error {
+// ToModel 转为 CodeRepoBuildConfig
+func (r *RepositoryBuildOptionsInput) ToModel() (*imagebuild.CodeRepoBuildConfig, error) {
+	if err := ValidateRepositorySourceDir(repoBuildConfigSourceDirField, r.SourceDir); err != nil {
+		return nil, err
+	}
+	if err := r.ValidatePlatformBuildConfig(); err != nil {
+		return nil, err
+	}
+	buildCfg := imagebuild.CodeRepoBuildConfig{
+		SourceDir:           r.SourceDir,
+		Dockerfile:          r.Dockerfile,
+		DockerBuildArgs:     r.DockerBuildArgs,
+		DefaultBranch:       r.DefaultBranch,
+		ImageBuildMode:      r.EffectiveImageBuildMode(),
+		PlatformBuildConfig: r.PlatformBuildConfig.ToModel(),
+	}
+	if err := (&imagebuild.CodeRepoConfig{CodeRepoBuildConfig: buildCfg}).ValidateDockerBuildArgs(); err != nil {
+		return nil, errors.Wrap(err, repoBuildConfigBuildArgsField)
+	}
+	return &buildCfg, nil
+}
+
+// ValidatePlatformBuildConfig 校验镜像构建方式相关字段
+func (r *RepositoryBuildOptionsInput) ValidatePlatformBuildConfig() error {
 	mode := r.EffectiveImageBuildMode()
 	switch mode {
 	case imagebuild.ImageBuildModePlatform:
@@ -138,50 +286,6 @@ func (r *RepositoryBuildConfigInput) ValidatePlatformBuildConfig() error {
 	default:
 		return errors.Errorf("unsupported image build mode: %s", mode)
 	}
-}
-
-// ToModel converts RepositoryBuildConfigInput to imagebuild.CodeRepoConfig.
-func (r *RepositoryBuildConfigInput) ToModel() (*imagebuild.CodeRepoConfig, error) {
-	if err := ValidateRepositorySourceDir(repoBuildConfigSourceDirField, r.SourceDir); err != nil {
-		return nil, err
-	}
-	if err := r.ValidatePlatformBuildConfig(); err != nil {
-		return nil, err
-	}
-	provider, err := sourcectl.Resolve(r.Type)
-	if err != nil {
-		return nil, errors.Wrapf(err, "resolve source provider of code repository %s", r.RepoURL)
-	}
-	repoAlias, err := coderepo.ResolveAlias(provider, r.RepoURL, r.RepoAlias)
-	if err != nil {
-		return nil, errors.Wrapf(err, "resolve alias of code repository %s", r.RepoURL)
-	}
-	imageBuildMode := r.EffectiveImageBuildMode()
-	var platformBuildConfig *imagebuild.PlatformBuildConfig
-	if r.PlatformBuildConfig != nil {
-		platformBuildConfig = r.PlatformBuildConfig.ToModel()
-	}
-	cfg := &imagebuild.CodeRepoConfig{
-		CodeRepo: imagebuild.CodeRepo{
-			Type:      imagebuild.RepositoryType(provider.Name),
-			RepoAlias: repoAlias,
-			RepoURL:   r.RepoURL,
-			Username:  r.Username,
-			Password:  r.Password,
-		},
-		CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
-			SourceDir:           r.SourceDir,
-			Dockerfile:          r.Dockerfile,
-			DockerBuildArgs:     r.DockerBuildArgs,
-			DefaultBranch:       r.DefaultBranch,
-			ImageBuildMode:      imageBuildMode,
-			PlatformBuildConfig: platformBuildConfig,
-		},
-	}
-	if err := cfg.ValidateDockerBuildArgs(); err != nil {
-		return nil, errors.Wrap(err, repoBuildConfigBuildArgsField)
-	}
-	return cfg, nil
 }
 
 // ValidateRepositorySourceDir 校验代码仓库构建目录必须位于仓库内部
@@ -516,6 +620,14 @@ type ImageBuildConfigOutputObj struct {
 	Username string `json:"username"`
 }
 
+// PipelineConfigOutputObj is the JSON representation of pipeline build config.
+type PipelineConfigOutputObj struct {
+	// 蓝盾流水线 ID
+	PipelineID string `json:"pipelineID"`
+	// 流水线额外参数
+	Params map[string]string `json:"params,omitempty"`
+}
+
 // BuildConfigOutputObj is the JSON representation of one build config.
 type BuildConfigOutputObj struct {
 	// 应用 ID
@@ -530,6 +642,8 @@ type BuildConfigOutputObj struct {
 	CodeRepo *RepositoryBuildConfigOutputObj `json:"codeRepo,omitempty"`
 	// 镜像仓库配置
 	Image *ImageBuildConfigOutputObj `json:"image,omitempty"`
+	// 蓝盾流水线配置
+	Pipeline *PipelineConfigOutputObj `json:"pipeline,omitempty"`
 	// 创建时间
 	CreatedAt time.Time `json:"createdAt"`
 	// 更新时间
@@ -583,6 +697,12 @@ func (o *BuildConfigOutputObj) FromModel(cfg *imagebuild.AppBuildConfig) *BuildC
 		o.Image = &ImageBuildConfigOutputObj{
 			Name:     cfg.Image.Name,
 			Username: cfg.Image.Username,
+		}
+	}
+	if cfg.Pipeline != nil {
+		o.Pipeline = &PipelineConfigOutputObj{
+			PipelineID: cfg.Pipeline.PipelineID,
+			Params:     cfg.Pipeline.Params,
 		}
 	}
 	return o

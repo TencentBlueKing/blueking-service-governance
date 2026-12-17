@@ -2027,6 +2027,38 @@ msgstr "该环境处于回滚状态，请重新发布"
 msgid "instances %s not found"
 msgstr "实例 %s 不存在"
 
+#: pkg/misc/audit/serializer/display_name.go
+msgid "Build Source"
+msgstr "构建来源"
+
+#: pkg/build/image/store.go
+msgid "build config name already exists"
+msgstr "构建配置名称已存在"
+
+#: pkg/build/build/handler/build_config.go
+msgid "build configuration name is required"
+msgstr "构建配置名称不能为空"
+
+#: pkg/build/build/handler/build_config.go
+msgid "only code repository sources support multiple build configurations"
+msgstr "只有代码仓库来源支持多份构建配置"
+
+#: pkg/build/build/handler/build_config.go
+msgid "the build configuration is already the default"
+msgstr "该构建配置已经是默认配置"
+
+#: pkg/build/build/handler/build_config.go
+msgid "the build source type has changed, please refresh and try again"
+msgstr "构建来源类型已变更，请刷新后重试"
+
+#: pkg/build/build/handler/build_config.go
+msgid "the default build configuration cannot be deleted"
+msgstr "默认构建配置不能删除"
+
+#: pkg/build/build/handler/build_config.go
+msgid "this application type does not support managing build configurations"
+msgstr "该应用类型不支持管理构建配置"
+
 #: pkg/platmgt/runtimeimage/handler/handler.go
 msgid "invalid runtime image parameters"
 msgstr "基础镜像参数不合法"

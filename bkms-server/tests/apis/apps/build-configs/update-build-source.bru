@@ -1,0 +1,38 @@
+meta {
+  name: update-build-source
+  type: http
+  seq: 8
+}
+
+put {
+  url: {{serviceURL}}/apps/{{bcAppID}}/build-source
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "codeRepo": {
+      "type": "TGit",
+      "repoAlias": "test-new",
+      "repoURL": "https://example.com/example-new.git"
+    }
+  }
+}
+
+assert {
+  res.status: eq 200
+}
+
+tests {
+  test("should change the code repository and keep the default config", () => {
+    expect(res.body.data.sourceType).to.equal("codeRepository");
+    expect(res.body.data.codeRepo.repoURL).to.equal("https://example.com/example-new.git");
+    expect(res.body.data.defaultConfigID).to.equal(bru.getVar("bcReleaseConfigID"));
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}
