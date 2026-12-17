@@ -341,7 +341,8 @@ func (d *Deployer) syncBuildAutoDeployStatus(ctx context.Context, record *Record
 
 // UpdateInstances 更新应用实例镜像
 //   - 灰度更新：指定部分 Pod 原地更新，不新建部署记录，返回空 deployID
-//   - 全量更新：未指定 Pod 或指定了全部运行态 Pod，视为一次部署，新建部署记录并返回 deployID
+//   - 全量更新：未指定 Pod 或指定了全部运行态 Pod，视为一次部署，新建部署记录并返回 deployID；
+//     deploySource 写入新部署记录的 Extras，为空时不写入，按直接部署展示
 //
 // 最新部署记录不是已部署状态时返回 ErrEnvNotDeployed，主工作负载不支持原地更新时返回 ErrWorkloadNotSupportInplace
 func (d *Deployer) UpdateInstances(
@@ -349,29 +350,14 @@ func (d *Deployer) UpdateInstances(
 	envName, trafficLaneName, imageTag, updateStrategy, deploySource string,
 	podNames []string,
 ) (deployID string, err error) {
-	// 获取最新的部署记录
 	record, err := GetLatestRecord(ctx, d.db, d.app.ID, envName, trafficLaneName)
 	if err != nil {
 		return "", errors.Wrap(err, "get latest deploy record")
 	}
-	// 分批发布中拒绝更新应用实例
-	if record.IsBatchReleasing() {
-		return "", errors.Wrapf(batchrelease.ErrBatchReleaseInProgress, "deploy record %s", record.ID.Hex())
-	}
-	// 检查是否为可更新的状态
-	if record.Status != StatusDeployed {
-		return "", errors.Wrapf(ErrEnvNotDeployed, "deploy record %s status is %s", record.ID.Hex(), record.Status)
-	}
-	kind, _ := record.MainWorkload()
-	driver, err := k8sworkload.GetMain(kind)
-	if err != nil {
-		return "", errors.Wrap(err, "get main workload driver")
-	}
-	if !driver.Capabilities().InplaceUpdate {
-		return "", errors.Wrapf(ErrWorkloadNotSupportInplace, "deploy record %s workload %s", record.ID.Hex(), kind)
+	if err = d.checkInstancesUpdateEligible(record); err != nil {
+		return "", err
 	}
 
-	// 获取最新的 GameDeployment
 	gameDeploy, err := d.getLatestGameDeployment(ctx, record)
 	if err != nil {
 		return "", errors.Wrap(err, "get latest game deployment")
@@ -386,47 +372,16 @@ func (d *Deployer) UpdateInstances(
 	if err = rollouts.Cleanup(ctx, namespace, gameDeploy.Name); err != nil {
 		return "", errors.Wrap(err, "clean up rollout")
 	}
-	// workloadPods 为工作负载下的全部 Pod，podNames 为请求指定的 Pod
-	var workloadPods []unstructured.Unstructured
-	if len(podNames) > 0 {
-		if workloadPods, err = d.podManager.ListPods(ctx, clusterID, namespace, record.LabelSelector); err != nil {
-			return "", errors.Wrap(err, "list pods for instances update")
-		}
-		// 指定了全部运行态 Pod，按全量更新处理
-		if d.podManager.coversAllRunningPods(workloadPods, podNames) {
-			podNames = nil
-		}
-	}
-	patchBuilder := NewGameDeploymentJSONPatchBuilder(gameDeploy)
-	imagePatch := patchBuilder.BuildMainContainerImagePatch(imageTag)
-	patches := []map[string]any{imagePatch}
-	// wantPartition 本次更新后 partition 应有的值，全量更新为 0
-	var wantPartition int64
-	if len(podNames) > 0 {
-		// 灰度更新：调低待灰度 Pod 的 DeletionCost 使其优先更新，并通过分区保留其余 Pod 为旧版本
-		shouldGrayscalePodNames := d.podManager.FilterShouldGrayscalePodNames(workloadPods, podNames, imageTag)
-		record.DeletionCost--
-		if err = d.podManager.SetPodDeletionCost(
-			ctx, clusterID, namespace, shouldGrayscalePodNames, record.DeletionCost,
-		); err != nil {
-			return "", errors.Wrap(err, "set pod deletion cost")
-		}
 
-		// 分区 = 旧版本 Pod 数 - 本次待灰度 Pod 数（灰度进行中时旧版本数需扣除已更新的 Pod）
-		var partition int
-		if gameDeploy.Status.Canary.Revision != gameDeploy.Status.CurrentRevision {
-			partition = int(*gameDeploy.Spec.Replicas-gameDeploy.Status.UpdatedReplicas) - len(shouldGrayscalePodNames)
-		} else {
-			partition = int(*gameDeploy.Spec.Replicas) - len(shouldGrayscalePodNames)
-		}
-		partition = max(0, partition)
-		wantPartition = int64(partition)
-		patches = append(patches, patchBuilder.BuildInplaceUpdatePatch(partition)...)
-	} else if updateStrategy == string(tkex.InPlaceGameDeploymentUpdateStrategyType) {
-		patches = append(patches, patchBuilder.BuildInplaceUpdatePatch(0)...)
-	} else {
-		updateStrategy = string(tkex.RollingGameDeploymentUpdateStrategyType)
-		patches = append(patches, patchBuilder.BuildRollingUpdatePatch()...)
+	podNames, workloadPods, err := d.resolveInstancesUpdatePods(ctx, record, clusterID, namespace, podNames)
+	if err != nil {
+		return "", err
+	}
+	patches, wantPartition, imagePatch, updateStrategy, err := d.buildInstancesUpdatePatches(
+		ctx, record, gameDeploy, clusterID, namespace, imageTag, updateStrategy, podNames, workloadPods,
+	)
+	if err != nil {
+		return "", err
 	}
 
 	live, err := d.patchWorkload(ctx, clusterID, namespace, gameDeploy.Name, gvr.GameDeploy, patches)
@@ -442,29 +397,122 @@ func (d *Deployer) UpdateInstances(
 	if err = rollouts.RestorePartition(ctx, live, wantPartition); err != nil {
 		return "", errors.Wrapf(err, "game deployment %s/%s already patched", namespace, gameDeploy.Name)
 	}
+	return d.finishInstancesUpdate(
+		ctx, record, gameDeploy, imageTag, updateStrategy, deploySource, imagePatch, podNames,
+	)
+}
+
+// checkInstancesUpdateEligible 校验最新部署记录允许更新实例
+func (d *Deployer) checkInstancesUpdateEligible(record *Record) error {
+	if record.IsBatchReleasing() {
+		return errors.Wrapf(batchrelease.ErrBatchReleaseInProgress, "deploy record %s", record.ID.Hex())
+	}
+	if record.Status != StatusDeployed {
+		return errors.Wrapf(ErrEnvNotDeployed, "deploy record %s status is %s", record.ID.Hex(), record.Status)
+	}
+	kind, _ := record.MainWorkload()
+	driver, err := k8sworkload.GetMain(kind)
+	if err != nil {
+		return errors.Wrap(err, "get main workload driver")
+	}
+	if !driver.Capabilities().InplaceUpdate {
+		return errors.Wrapf(ErrWorkloadNotSupportInplace, "deploy record %s workload %s", record.ID.Hex(), kind)
+	}
+	return nil
+}
+
+// resolveInstancesUpdatePods 解析待更新的 Pod：指定全部运行态 Pod 时按全量更新处理
+func (d *Deployer) resolveInstancesUpdatePods(
+	ctx context.Context,
+	record *Record,
+	clusterID, namespace string,
+	podNames []string,
+) ([]string, []unstructured.Unstructured, error) {
+	if len(podNames) == 0 {
+		return nil, nil, nil
+	}
+	workloadPods, err := d.podManager.ListPods(ctx, clusterID, namespace, record.LabelSelector)
+	if err != nil {
+		return nil, nil, errors.Wrap(err, "list pods for instances update")
+	}
+	if d.podManager.coversAllRunningPods(workloadPods, podNames) {
+		return nil, workloadPods, nil
+	}
+	return podNames, workloadPods, nil
+}
+
+// buildInstancesUpdatePatches 构建镜像与更新策略的 Patch；灰度更新时调低待更新 Pod 的 DeletionCost
+func (d *Deployer) buildInstancesUpdatePatches(
+	ctx context.Context,
+	record *Record,
+	gameDeploy *tkex.GameDeployment,
+	clusterID, namespace, imageTag, updateStrategy string,
+	podNames []string,
+	workloadPods []unstructured.Unstructured,
+) (patches []map[string]any, wantPartition int64, imagePatch map[string]any, strategy string, err error) {
+	patchBuilder := NewGameDeploymentJSONPatchBuilder(gameDeploy)
+	imagePatch = patchBuilder.BuildMainContainerImagePatch(imageTag)
+	patches = []map[string]any{imagePatch}
+	strategy = updateStrategy
 
 	if len(podNames) > 0 {
-		// 灰度只回写 DeletionCost，不改 ImageTag
+		shouldGrayscalePodNames := d.podManager.FilterShouldGrayscalePodNames(workloadPods, podNames, imageTag)
+		record.DeletionCost--
+		if err = d.podManager.SetPodDeletionCost(
+			ctx, clusterID, namespace, shouldGrayscalePodNames, record.DeletionCost,
+		); err != nil {
+			return nil, 0, nil, "", errors.Wrap(err, "set pod deletion cost")
+		}
+		// 分区 = 旧版本 Pod 数 - 本次待灰度 Pod 数（灰度进行中时旧版本数需扣除已更新的 Pod）
+		var partition int
+		if gameDeploy.Status.Canary.Revision != gameDeploy.Status.CurrentRevision {
+			partition = int(*gameDeploy.Spec.Replicas-gameDeploy.Status.UpdatedReplicas) - len(shouldGrayscalePodNames)
+		} else {
+			partition = int(*gameDeploy.Spec.Replicas) - len(shouldGrayscalePodNames)
+		}
+		partition = max(0, partition)
+		wantPartition = int64(partition)
+		patches = append(patches, patchBuilder.BuildInplaceUpdatePatch(partition)...)
+		return patches, wantPartition, imagePatch, strategy, nil
+	}
+	if strategy == string(tkex.InPlaceGameDeploymentUpdateStrategyType) {
+		patches = append(patches, patchBuilder.BuildInplaceUpdatePatch(0)...)
+	} else {
+		strategy = string(tkex.RollingGameDeploymentUpdateStrategyType)
+		patches = append(patches, patchBuilder.BuildRollingUpdatePatch()...)
+	}
+	return patches, 0, imagePatch, strategy, nil
+}
+
+// finishInstancesUpdate 灰度更新回写 DeletionCost；全量更新创建部署记录并异步复制资源快照
+func (d *Deployer) finishInstancesUpdate(
+	ctx context.Context,
+	record *Record,
+	gameDeploy *tkex.GameDeployment,
+	imageTag, updateStrategy, deploySource string,
+	imagePatch map[string]any,
+	podNames []string,
+) (string, error) {
+	if len(podNames) > 0 {
 		record.Updater = auth.MustGetUser(ctx).ID
 		record.UpdatedAt = time.Now()
-		if err = UpdateRecord(ctx, d.db, record); err != nil {
+		if err := UpdateRecord(ctx, d.db, record); err != nil {
 			return "", errors.Wrap(err, "update deploy record")
 		}
 		return "", nil
 	}
 
-	// 全量更新：Patch 成功后再建记录，避免 Patch 失败留下失败记录阻塞后续更新
+	// Patch 成功后再建记录，避免 Patch 失败留下失败记录阻塞后续更新
 	replicas := lo.FromPtrOr(gameDeploy.Spec.Replicas, record.Replicas)
-	deployID, err = d.createInstancesUpdateRecord(ctx, record, imageTag, updateStrategy, replicas, deploySource)
+	deployID, err := d.createInstancesUpdateRecord(ctx, record, imageTag, updateStrategy, replicas, deploySource)
 	if err != nil {
 		// 工作负载已 Patch 但记录未创建，重试同一操作即可恢复
 		return "", errors.Wrapf(
 			err, "game deployment %s/%s already patched with image tag %s (strategy %s), "+
 				"but create instances update deploy record failed",
-			namespace, gameDeploy.Name, imageTag, updateStrategy,
+			record.Namespace, gameDeploy.Name, imageTag, updateStrategy,
 		)
 	}
-	// 资源清单快照沿用上一次部署，并同步主工作负载的镜像与更新策略
 	go copyInstancesUpdateResourceSnapshots(
 		context.WithoutCancel(ctx),
 		d.db,

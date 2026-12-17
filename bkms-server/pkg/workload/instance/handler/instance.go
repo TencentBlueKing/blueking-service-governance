@@ -191,25 +191,12 @@ func (h *Handler) UpdateAppInstances(c *gin.Context) {
 		))
 		return
 	}
-
-	// 部署前检查（含生产环境镜像晋级），与重新部署共用同一规则
-	err = deploy.NewPreDeployChecker(h.registry.DB, snapshot.NewService(h.registry.DB)).
-		Do(ctx, &deploy.PreDeployCheckParams{
-			WorkspaceID:     app.WorkspaceID,
-			EnvName:         uriInput.EnvName,
-			TrafficLaneName: input.TrafficLaneName,
-			AppType:         app.Type,
-			AppID:           app.ID,
-			ImageTag:        input.ImageTag,
-		})
-	if err != nil {
-		bkerrs.AbortInternal(c, errors.Wrap(err, "pre deploy check"))
+	if err = h.checkUpdateAppInstancesPreDeploy(ctx, app, uriInput.EnvName, input); err != nil {
+		bkerrs.AbortInternal(c, err)
 		return
 	}
 
-	// 获取应用部署器，执行灰度 / 全量更新操作
-	deployer := h.newDeployer(app)
-	deployID, err := deployer.UpdateInstances(
+	deployID, err := h.newDeployer(app).UpdateInstances(
 		ctx,
 		uriInput.EnvName,
 		input.TrafficLaneName,
@@ -228,34 +215,7 @@ func (h *Handler) UpdateAppInstances(c *gin.Context) {
 		)
 		return
 	}
-
-	// 全量更新视为一次部署：轮询部署状态 & 更新部署记录
-	// 注：部署成功/失败的操作记录在异步任务中记录
-	if deployID != "" {
-		err = appmodeldeploypoll.Enqueue(
-			ctx, h.registry.DB, app, uriInput.EnvName, input.TrafficLaneName, deployID,
-		)
-		if err != nil {
-			bkerrs.AbortInternal(c, err)
-			return
-		}
-		ginutils.OK(c, serializer.EmptyOutput{})
-		return
-	}
-
-	// 灰度更新操作记录
-	go audit.AddOperationRecordAsync(
-		context.WithoutCancel(ctx),
-		audit.OperationTypeGray,
-		audit.ResourceTypeInstance,
-		strings.Join(input.InstanceIDs, ","),
-		audit.WithAttribute(audit.AttributeInstance),
-		audit.WithWorkspaceID(app.WorkspaceID),
-		audit.WithAppID(app.ID),
-		audit.WithEnvName(uriInput.EnvName),
-		audit.WithDataAfter(map[string]any{"imageTag": input.ImageTag}),
-	)
-	ginutils.OK(c, serializer.EmptyOutput{})
+	h.finishUpdateAppInstances(c, ctx, app, uriInput, input, deployID)
 }
 
 // ScaleAppInstances 扩缩容应用实例数量。
@@ -508,6 +468,64 @@ func (h *Handler) validateEditableAppModel(ctx context.Context, appID string) (*
 		)
 	}
 	return app, nil
+}
+
+// checkUpdateAppInstancesPreDeploy 执行部署前检查（含生产环境镜像晋级），与重新部署共用同一规则
+func (h *Handler) checkUpdateAppInstancesPreDeploy(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	envName string,
+	input serializer.UpdateAppInstancesInput,
+) error {
+	if err := deploy.NewPreDeployChecker(h.registry.DB, snapshot.NewService(h.registry.DB)).
+		Do(ctx, &deploy.PreDeployCheckParams{
+			WorkspaceID:     app.WorkspaceID,
+			EnvName:         envName,
+			TrafficLaneName: input.TrafficLaneName,
+			AppType:         app.Type,
+			AppID:           app.ID,
+			ImageTag:        input.ImageTag,
+		}); err != nil {
+		return errors.Wrap(err, "pre deploy check")
+	}
+	return nil
+}
+
+// finishUpdateAppInstances 全量更新投递轮询任务；灰度更新写入操作记录
+func (h *Handler) finishUpdateAppInstances(
+	c *gin.Context,
+	ctx context.Context,
+	app *bkmsapp.Application,
+	uriInput serializer.AppEnvURIInput,
+	input serializer.UpdateAppInstancesInput,
+	deployID string,
+) {
+	// 全量更新视为一次部署：轮询部署状态 & 更新部署记录
+	// 注：部署成功/失败的操作记录在异步任务中记录
+	if deployID != "" {
+		err := appmodeldeploypoll.Enqueue(
+			ctx, h.registry.DB, app, uriInput.EnvName, input.TrafficLaneName, deployID,
+		)
+		if err != nil {
+			bkerrs.AbortInternal(c, err)
+			return
+		}
+		ginutils.OK(c, serializer.EmptyOutput{})
+		return
+	}
+
+	go audit.AddOperationRecordAsync(
+		context.WithoutCancel(ctx),
+		audit.OperationTypeGray,
+		audit.ResourceTypeInstance,
+		strings.Join(input.InstanceIDs, ","),
+		audit.WithAttribute(audit.AttributeInstance),
+		audit.WithWorkspaceID(app.WorkspaceID),
+		audit.WithAppID(app.ID),
+		audit.WithEnvName(uriInput.EnvName),
+		audit.WithDataAfter(map[string]any{"imageTag": input.ImageTag}),
+	)
+	ginutils.OK(c, serializer.EmptyOutput{})
 }
 
 // newDeployer 创建 AppModel 应用部署器。
