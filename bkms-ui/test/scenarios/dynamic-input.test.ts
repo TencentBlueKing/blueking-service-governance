@@ -27,7 +27,6 @@ import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-
 const harness = vi.hoisted(() => ({
   type: 'STRING' as string,
   value: '' as unknown,
@@ -41,20 +40,19 @@ const DynamicInput = await import('~/components/dynamic-input.vue').then(m => m.
 const Harness = defineComponent({
   setup() {
     const value = ref(harness.value);
-    return () =>
-      h(
-        DynamicInput as never,
-        {
-          modelValue: value.value,
-          'onUpdate:modelValue': (v: unknown) => {
-            value.value = v as never;
-            harness.emitted = v;
-          },
-          type: harness.type,
-          disabled: harness.disabled,
-          placeholder: '请输入值',
-        } as never,
-      );
+    return () => {
+      const props = {
+        modelValue: value.value,
+        'onUpdate:modelValue': (v: unknown) => {
+          value.value = v as never;
+          harness.emitted = v;
+        },
+        type: harness.type,
+        disabled: harness.disabled,
+        placeholder: '请输入值',
+      };
+      return h(DynamicInput as never, props as never);
+    };
   },
 });
 

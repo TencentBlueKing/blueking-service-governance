@@ -22,6 +22,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  type LinkedSystemResource,
   buildLinkedSystemRows,
   getDefaultSelectedLinkedSystems,
   getInUseHint,
@@ -31,7 +32,6 @@ import {
   normalizeLinkedSystemResources,
   preserveSelectedLinkedSystems,
   shouldRefreshLinkedResourcesAfterDisableError,
-  type LinkedSystemResource,
 } from '~/components/workspace-state-dialog/linked-system';
 
 import type { LinkedSystemResOutputObj } from '~/@types/v1/workspace';
@@ -53,7 +53,18 @@ function resource(overrides: Partial<LinkedSystemResource> = {}): LinkedSystemRe
   };
 }
 
-function rowsOf(resources: LinkedSystemResource[], isDisable: boolean, selected: LinkedSystemResource['system'][] = []) {
+/**
+ * 被测函数签名用生成类型 Pick（blocked 不含 null），但领域类型 LinkedSystemResource
+ * 特意兼容 null（接口用 null 表示可启停），实现也用 !blocked 判断。此处收窄一次以对齐。
+ */
+const canStop = (resources: LinkedSystemResource[]) =>
+  hasStoppableLinkedSystemResource(resources as Array<Pick<LinkedSystemResOutputObj, 'blocked' | 'state' | 'system'>>);
+
+function rowsOf(
+  resources: LinkedSystemResource[],
+  isDisable: boolean,
+  selected: LinkedSystemResource['system'][] = [],
+) {
   return buildLinkedSystemRows(resources, {
     isDisable,
     selected,
@@ -263,32 +274,24 @@ describe('关联资源行状态：停用失败后刷新判定', () => {
 describe('已停用空间补停入口', () => {
   it('当存在 Ready 且 blocked 为空的非 bcs 资源时，应展示补停入口', () => {
     expect(
-      hasStoppableLinkedSystemResource([
+      canStop([
         resource({ system: 'bkci', state: 'Ready', blocked: null }),
         resource({ system: 'bcs', state: 'Ready', blocked: { reason: 'unsupported', usedByWorkspaces: [] } }),
       ]),
     ).toBe(true);
-    expect(
-      hasStoppableLinkedSystemResource([resource({ system: 'bkmonitor', state: 'Ready', blocked: undefined })]),
-    ).toBe(true);
+    expect(canStop([resource({ system: 'bkmonitor', state: 'Ready', blocked: undefined })])).toBe(true);
   });
 
   it('当资源仅为 bcs、已停用、unsupported 或 inUse 时，不应展示补停入口', () => {
     expect(
-      hasStoppableLinkedSystemResource([
-        resource({ system: 'bcs', state: 'Ready', blocked: { reason: 'unsupported', usedByWorkspaces: [] } }),
-      ]),
+      canStop([resource({ system: 'bcs', state: 'Ready', blocked: { reason: 'unsupported', usedByWorkspaces: [] } })]),
     ).toBe(false);
-    expect(hasStoppableLinkedSystemResource([resource({ system: 'bkci', state: 'Disabled', blocked: null })])).toBe(
-      false,
-    );
+    expect(canStop([resource({ system: 'bkci', state: 'Disabled', blocked: null })])).toBe(false);
     expect(
-      hasStoppableLinkedSystemResource([
-        resource({ system: 'bkci', state: 'Ready', blocked: { reason: 'unsupported', usedByWorkspaces: [] } }),
-      ]),
+      canStop([resource({ system: 'bkci', state: 'Ready', blocked: { reason: 'unsupported', usedByWorkspaces: [] } })]),
     ).toBe(false);
     expect(
-      hasStoppableLinkedSystemResource([
+      canStop([
         resource({
           system: 'bkci',
           state: 'Ready',

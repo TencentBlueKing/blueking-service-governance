@@ -83,8 +83,8 @@
                           content: t('仅平台管理员可修改所有空间可见组件的使用范围'),
                           disabled: canChangeScope,
                         }"
-                        :label="false"
                         :disabled="!canChangeScope"
+                        :label="false"
                       >
                         <span class="text-[14px]">{{ t('仅本空间可见') }}</span>
                       </Radio>
@@ -93,8 +93,8 @@
                           content: t('仅平台管理员可设置为所有空间可见'),
                           disabled: canSetGlobalComponent,
                         }"
-                        :label="true"
                         :disabled="!canSetGlobalComponent"
+                        :label="true"
                       >
                         <span class="text-[14px]">{{ t('所有空间可见') }}</span>
                       </Radio>
@@ -367,8 +367,7 @@
 
     // 非平台管理员编辑全局组件时强制保持原范围，防止表单状态被意外改写导致全局组件被收窄
     const scopeType = (canChangeScope.value && !formData.value.isPublic ? 'workspace' : 'global') as
-      | 'global'
-      | 'workspace';
+      'global' | 'workspace';
 
     // 公共参数
     const baseParams = {

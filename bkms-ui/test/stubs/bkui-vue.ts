@@ -18,6 +18,7 @@
 import { defineComponent, h, inject, onBeforeUnmount, onMounted, provide, reactive, watch } from 'vue';
 import type { InjectionKey, PropType } from 'vue';
 
+/* eslint-disable vue/one-component-per-file -- stub 文件按 bkui-vue 导出契约集中提供多个轻量组件 */
 const createEmptyStub = () => defineComponent({ name: 'BkuiStub', template: '<span><slot /></span>' });
 const Popover = defineComponent({
   name: 'PopoverStub',

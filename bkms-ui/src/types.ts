@@ -18,4 +18,5 @@
 
 import type { App } from 'vue';
 
-export type UserModule = (ctx: { app: App<any> }) => void;
+// app 由 createApp（CreateAppFunction<Element>）创建，宿主元素为 DOM Element
+export type UserModule = (ctx: { app: App<Element> }) => void;

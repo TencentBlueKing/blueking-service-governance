@@ -16,10 +16,10 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { flushPromises, mount } from '@vue/test-utils';
 import { nextTick, reactive } from 'vue';
-import { describe, expect, it, vi } from 'vitest';
 
+import { flushPromises, mount } from '@vue/test-utils';
+import { describe, expect, it, vi } from 'vitest';
 import { buildBkciNodeListUrl, shouldShowBuildNodeStatusWarning } from '~/composables/use-build-node-status';
 import BuildNodeStatusAlert from '~/pages/application/detail/components/build-node-status-alert.vue';
 

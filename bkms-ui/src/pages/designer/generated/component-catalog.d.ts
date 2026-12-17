@@ -88,4 +88,7 @@ export interface ComponentCatalogEntry {
   }[];
 }
 
+// 声明须与生成脚本产物（scripts/component-preview 输出 `export const componentCatalog`）及
+// 6+ 消费方 import 的标识符保持一致，不能改为 UPPER_CASE；此处按外部契约保留驼峰命名。
+// eslint-disable-next-line @typescript-eslint/naming-convention
 export declare const componentCatalog: ComponentCatalogEntry[];

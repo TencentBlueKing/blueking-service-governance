@@ -23,6 +23,7 @@ import CustomImagePushGuide from '~/pages/application/components/custom-image-pu
 
 import { i18nGlobalMocks } from './helpers/mock-i18n';
 
+/* eslint-disable vue/one-component-per-file -- 场景测试需多个 defineComponent 桩组件分别 stub 重型子件 */
 const { getWorkspaceImageRegistryCredential } = vi.hoisted(() => ({
   getWorkspaceImageRegistryCredential: vi.fn(),
 }));
@@ -69,7 +70,8 @@ vi.mock('~/components/secret-toggle.vue', async () => {
   const { defineComponent, h } = await import('vue');
   return {
     default: defineComponent({
-      props: { beforeShow: Function, value: String },
+      // beforeShow 保持 undefined 默认值，与真实组件的 if (props.beforeShow) 语义一致
+      props: { beforeShow: { type: Function, default: undefined }, value: { type: String, default: '' } },
       emits: ['toggle'],
       setup(props, { emit }) {
         return () =>

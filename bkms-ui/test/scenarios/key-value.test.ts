@@ -45,17 +45,16 @@ const KeyValue = await import('~/components/key-value.vue').then(m => m.default)
 const Harness = defineComponent({
   setup() {
     const value = ref<{ key: string; value: string }[]>([...harness.value]);
-    return () =>
-      h(
-        KeyValue as never,
-        {
-          modelValue: value.value,
-          'onUpdate:modelValue': (v: { key: string; value: string }[]) => (value.value = v),
-          minRows: harness.minRows,
-          disabled: harness.disabled,
-          keyPlaceholder: '键名',
-        } as never,
-      );
+    return () => {
+      const props = {
+        modelValue: value.value,
+        'onUpdate:modelValue': (v: { key: string; value: string }[]) => (value.value = v),
+        minRows: harness.minRows,
+        disabled: harness.disabled,
+        keyPlaceholder: '键名',
+      };
+      return h(KeyValue as never, props as never);
+    };
   },
 });
 
@@ -67,12 +66,14 @@ beforeEach(() => {
 
 describe('键值输入项：增删与约束', () => {
   it('当存在初始键值时应渲染对应的键输入框', () => {
-    render(Harness, { global: { mocks: i18nGlobalMocks } as never });
+    const options = { global: { mocks: i18nGlobalMocks } };
+    render(Harness, options as never);
     expect(screen.getByPlaceholderText('键名')).toHaveValue('A');
   });
 
   it('当用户点击添加时，应新增一对键值输入', async () => {
-    render(Harness, { global: { mocks: i18nGlobalMocks } as never });
+    const options = { global: { mocks: i18nGlobalMocks } };
+    render(Harness, options as never);
     await userEvent.click(screen.getByText('添加'));
     expect(screen.getAllByPlaceholderText('键名')).toHaveLength(2);
   });
@@ -84,7 +85,8 @@ describe('键值输入项：增删与约束', () => {
 
   it('当组件被禁用时，键输入应不可编辑', () => {
     harness.disabled = true;
-    render(Harness, { global: { mocks: i18nGlobalMocks } as never });
+    const options = { global: { mocks: i18nGlobalMocks } };
+    render(Harness, options as never);
     expect(screen.getByPlaceholderText('键名')).toBeDisabled();
   });
 });

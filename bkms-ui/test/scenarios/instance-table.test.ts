@@ -69,7 +69,7 @@ function devModeRef(): Ref<boolean> {
 
 vi.mock('@blueking/table', async () => {
   const { defineComponent, h } = await import('vue');
-  const TableColumn = defineComponent({
+  const tableColumn = defineComponent({
     name: 'TableColumnStub',
     props: {
       className: { type: String, default: '' },
@@ -79,7 +79,7 @@ vi.mock('@blueking/table', async () => {
       return () => h('span');
     },
   });
-  const Table = defineComponent({
+  const table = defineComponent({
     name: 'TableStub',
     props: { data: { type: Array, default: () => [] } },
     setup(props, { expose, slots }) {
@@ -107,7 +107,8 @@ vi.mock('@blueking/table', async () => {
       };
     },
   });
-  return { Table, TableColumn };
+  // mock 导出键名保持 Table/TableColumn 不变（被测组件按此名 import）
+  return { Table: table, TableColumn: tableColumn };
 });
 
 vi.mock('bkui-vue', async () => {
@@ -235,9 +236,9 @@ beforeEach(() => {
 });
 
 async function renderTable(data: AppInstanceOutputObj[]) {
-  const { default: InstanceTable } =
+  const { default: instanceTable } =
     await import('~/pages/application/detail/deploy/instance-list/components/instance-table.vue');
-  return render(InstanceTable, {
+  return render(instanceTable, {
     props: {
       data,
       envName: 'prod',

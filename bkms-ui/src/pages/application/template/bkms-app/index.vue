@@ -101,7 +101,7 @@
       </div>
       <TrpcAppConfig
         v-else-if="step === 3 && form.framework === APP_FRAMEWORKS.TRPC"
-        :key="`${framework}:${language}`"
+        :key="`trpc:${framework}:${language}`"
         ref="trpcRef"
         :content="form.frameworkConfigFile.content"
         :editor-lang="editorLang"
@@ -114,7 +114,7 @@
       />
       <TafAppConfig
         v-else-if="step === 3 && form.framework === APP_FRAMEWORKS.TAF"
-        :key="`${framework}:${language}`"
+        :key="`taf:${framework}:${language}`"
         ref="tafRef"
         :editor-lang="editorLang"
         :language="language"

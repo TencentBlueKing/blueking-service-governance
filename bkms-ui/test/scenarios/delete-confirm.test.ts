@@ -44,18 +44,18 @@ const Harness = defineComponent({
   setup() {
     const isShow = ref(true);
     const loading = ref(harness.loading);
-    return () =>
-      h(
-        DeleteConfirm as never,
-        {
-          isShow: isShow.value,
-          'onUpdate:isShow': (v: boolean) => (isShow.value = v),
-          loading: loading.value,
-          title: '删除应用',
-          onConfirm: mocks.confirm,
-        } as never,
-        { default: () => '删除后不可恢复' },
-      );
+    return () => {
+      const props = {
+        isShow: isShow.value,
+        'onUpdate:isShow': (v: boolean) => (isShow.value = v),
+        loading: loading.value,
+        title: '删除应用',
+        onConfirm: mocks.confirm,
+      };
+      return h(DeleteConfirm as never, props as never, {
+        default: () => '删除后不可恢复',
+      });
+    };
   },
 });
 

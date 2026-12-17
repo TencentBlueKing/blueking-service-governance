@@ -36,6 +36,7 @@ import { installVxeShims } from '../helpers/mock-table';
 
 import type { AppModelSpecInput } from '~/@types/v1/app';
 
+/* eslint-disable vue/one-component-per-file -- 场景测试需多个 defineComponent 桩组件分别 stub 重型子件 */
 const mocks = vi.hoisted(() => ({
   updateTrpc: vi.fn(),
   updateTaf: vi.fn(),

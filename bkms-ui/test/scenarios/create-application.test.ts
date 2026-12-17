@@ -35,6 +35,7 @@ import { i18nGlobalMocks, i18nPlugin } from '../helpers/mock-i18n';
 import type { SourceProviderOutput } from '~/@types/v1/code-repositories';
 import type * as GitRepositoryCredentialsModule from '~/composables/use-git-repository-credentials';
 
+/* eslint-disable vue/one-component-per-file -- 场景测试需多个 defineComponent 桩组件分别 stub 重型子页 */
 const sourceProviders = vi.hoisted<SourceProviderOutput[]>(() => [
   { name: 'TGit', spec: 'bkci_git', displayName: '工蜂' },
 ]);

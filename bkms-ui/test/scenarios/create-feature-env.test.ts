@@ -40,6 +40,7 @@ import { MockedApiError } from '../helpers/mocked-api-error';
 import type { AppDetailOutputObj } from '~/@types/v1/app';
 import type { EnvOutput } from '~/@types/v1/env';
 
+/* eslint-disable vue/one-component-per-file -- 场景测试需多个 defineComponent 桩组件分别 stub 重型子件 */
 const mocks = vi.hoisted(() => ({
   listAppEnvs: vi.fn(),
   createFeatureEnv: vi.fn(),

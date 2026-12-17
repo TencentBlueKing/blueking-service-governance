@@ -220,9 +220,9 @@
               <SecretToggle
                 v-if="curSpace?.imageRegistry"
                 :before-show="handleCredentialReveal"
-                :value="imageRegistryInfo.display"
                 :disabled="!canViewCredential"
                 :disabled-tip="credentialDisabledTip"
+                :value="imageRegistryInfo.display"
               />
               <span
                 v-if="curSpace?.imageRegistry"
@@ -702,6 +702,17 @@
   });
   const credentialCopyTip = computed(() => (canViewCredential.value ? t('复制凭据信息') : credentialDisabledTip));
 
+  async function handleCopyCredential() {
+    if (!canViewCredential.value) return;
+    if (!(await loadCredentialForUser())) return;
+    const { copy } = imageRegistryInfo.value;
+    if (copy) copyText(copy);
+  }
+
+  async function handleCredentialReveal() {
+    return loadCredentialForUser();
+  }
+
   async function loadCredentialForUser() {
     try {
       await loadCredential(spaceStore.currentSpace);
@@ -711,17 +722,6 @@
       Message({ theme: 'error', message: t('获取凭证失败，请稍后重试') });
       return false;
     }
-  }
-
-  async function handleCredentialReveal() {
-    return loadCredentialForUser();
-  }
-
-  async function handleCopyCredential() {
-    if (!canViewCredential.value) return;
-    if (!(await loadCredentialForUser())) return;
-    const { copy } = imageRegistryInfo.value;
-    if (copy) copyText(copy);
   }
 
   const tableData = computed(() =>

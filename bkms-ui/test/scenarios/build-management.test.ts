@@ -1,3 +1,22 @@
+import { defineComponent, h } from 'vue';
+
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *  http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
 /**
  * 场景级测试：构建管理（路径清单见 docs/vitest/guides/TEST_SCENARIOS_ROUTES.md S18）
  *
@@ -10,12 +29,12 @@
 import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/vue';
 import { createPinia } from 'pinia';
-import { defineComponent, h } from 'vue';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
 import { installVxeShims } from '../helpers/mock-table';
 
+/* eslint-disable vue/one-component-per-file -- 场景测试需多个 defineComponent 桩组件分别 stub 重型子件 */
 // 页面含 vxe 构建历史表格，需先装垫片（同 S14/S9）
 vi.mock('@blueking/table', async () => {
   const { tableMockFactory } = await import('../helpers/mock-table');
@@ -63,8 +82,8 @@ beforeEach(() => {
 });
 
 async function renderPage() {
-  const { default: BuildManagement } = await import('~/pages/application/detail/app-build/build-management.vue');
-  return render(BuildManagement as never, {
+  const { default: buildManagement } = await import('~/pages/application/detail/app-build/build-management.vue');
+  const options = {
     global: {
       plugins: [createPinia()],
       mocks: i18nGlobalMocks,
@@ -89,8 +108,9 @@ async function renderPage() {
           },
         }),
       },
-    } as never,
-  });
+    },
+  };
+  return render(buildManagement as never, options as never);
 }
 
 describe('构建管理：构建入口按镜像来源分发', () => {

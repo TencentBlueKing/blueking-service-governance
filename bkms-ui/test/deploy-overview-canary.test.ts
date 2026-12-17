@@ -60,7 +60,9 @@ describe('toCanaryProgress', () => {
   });
 
   it('尚未进入批次（currentBatchIndex=null）时，仅标记进行中不带批次后缀', () => {
-    expect(toCanaryProgress(buildProgress({ currentBatchIndex: null, batchPhase: 'pending' }))).toEqual({
+    // API 生成类型声明为 number|undefined，但后端实际会返回 null（领域类型 CanaryStateProgressInput 含 null）
+    const nullBatchIndex = null as unknown as number;
+    expect(toCanaryProgress(buildProgress({ currentBatchIndex: nullBatchIndex, batchPhase: 'pending' }))).toEqual({
       currentBatch: null,
       totalBatches: 2,
     });

@@ -3,12 +3,11 @@
     "target": "ESNext",
     "jsx": "preserve",
     "jsxImportSource": "vue",
-    "lib": ["DOM", "ESNext"],
-    "baseUrl": ".",
+    "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "paths": {
-      "~/*": ["src/*"],
+      "~/*": ["./src/*"],
       "@root/*": ["./*"]
     },
     "resolveJsonModule": true,
@@ -39,7 +38,6 @@
     "./src/**/*.tsx",
     "./src/**/*.vue",
     "./@types/*",
-    "./test/**/*.ts",
-    "./e2e/**/*.ts"
+    "./test/**/*.ts"
   ],
 }

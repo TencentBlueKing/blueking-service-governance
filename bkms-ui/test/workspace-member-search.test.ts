@@ -33,13 +33,17 @@ const {
   listWorkspaceRoleMemberGroups,
   secretToggleProps,
   copyText,
-} = vi.hoisted(() => ({
-  getWorkspace: vi.fn(),
-  getWorkspaceImageRegistryCredential: vi.fn(),
-  listWorkspaceRoleMemberGroups: vi.fn(),
-  secretToggleProps: { current: {} as Record<string, unknown> },
-  copyText: vi.fn(),
-}));
+} = vi.hoisted(() => {
+  // 用类型标注替代对 {} 的断言，符合 consistent-type-assertions
+  const secretToggleProps: { current: Record<string, unknown> } = { current: {} };
+  return {
+    getWorkspace: vi.fn(),
+    getWorkspaceImageRegistryCredential: vi.fn(),
+    listWorkspaceRoleMemberGroups: vi.fn(),
+    secretToggleProps,
+    copyText: vi.fn(),
+  };
+});
 
 vi.mock('@blueking/table', async () => (await import('./helpers/mock-table')).tableMockFactory());
 vi.mock('vue-i18n', async () => (await import('./helpers/mock-i18n')).i18nMockFactory());
@@ -221,10 +225,10 @@ function renderBasicPage({
   members = [],
   imageRegistry = registryCredentials,
 }: {
-  userId: string;
   imageRegistry?: Record<string, unknown>;
-  members?: { roleCode: string; members: string[] }[];
+  members?: { members: string[]; roleCode: string }[];
   platRoleCode?: 'admin';
+  userId: string;
 }) {
   getWorkspace.mockResolvedValue({ id: 'ws-1', state: 'Ready', imageRegistry });
   listWorkspaceRoleMemberGroups.mockResolvedValue(members);

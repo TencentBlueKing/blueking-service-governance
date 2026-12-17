@@ -144,22 +144,24 @@ beforeAll(async () => {
 }, 60_000);
 
 async function renderPage() {
-  const { default: DeployPage } = await import('~/pages/application/detail/deploy/deploy.vue');
-  return render(DeployPage as never, {
+  const { default: deployPage } = await import('~/pages/application/detail/deploy/deploy.vue');
+  const options = {
     global: {
       plugins: [createPinia()],
       mocks: i18nGlobalMocks,
       // 直译 keypath，保证「应用关联的特性环境」可被断言
       components: { 'i18n-t': I18nTStub },
-    } as never,
-  });
+    },
+  };
+  return render(deployPage as never, options as never);
 }
 
 describe('部署管理：特性环境入口按应用类型分发', () => {
   // 全量并行时首包仍可能偏慢，单条放宽避免级联污染下一条
   it('当应用为模型类（trpc）时，应展示特性环境入口', async () => {
     const { container } = await renderPage();
-    const view = within(container);
+    // @testing-library/vue 把 container 声明为 Element，运行时实为 div（HTMLElement）
+    const view = within(container as HTMLElement);
     await waitFor(() => expect(view.getByText(/应用关联的特性环境/)).toBeInTheDocument(), {
       timeout: 5_000,
     });
@@ -168,7 +170,7 @@ describe('部署管理：特性环境入口按应用类型分发', () => {
   it('当应用非模型类时，不应展示特性环境入口', async () => {
     harness.appType = 'default';
     const { container } = await renderPage();
-    const view = within(container);
+    const view = within(container as HTMLElement);
     // 用 container 缩小查询范围，避免 Teleport/残留 DOM 造成「部署管理」多匹配
     await waitFor(() => expect(view.getByText('部署管理')).toBeInTheDocument(), { timeout: 5_000 });
     expect(view.queryByText(/应用关联的特性环境/)).not.toBeInTheDocument();

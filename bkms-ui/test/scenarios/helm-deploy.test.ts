@@ -50,6 +50,7 @@ import { installVxeShims } from '../helpers/mock-table';
 import type DeployHistory from '~/pages/application/detail/helm-deploy/deploy-history.vue';
 import type PreviewRollback from '~/pages/application/detail/helm-deploy/preview-rollback.vue';
 
+/* eslint-disable vue/one-component-per-file -- 场景测试需多个 defineComponent 桩组件分别 stub 重型子件 */
 beforeAll(() => {
   installVxeShims();
 });
@@ -122,7 +123,7 @@ vi.mock('~/components/monaco-editor/ms-editor.vue', async () => {
   const { defineComponent } = await import('vue');
   return {
     default: defineComponent({
-      props: { title: String, targetTitle: String },
+      props: { title: { type: String, default: '' }, targetTitle: { type: String, default: '' } },
       template: '<div data-testid="ms-editor-stub">{{ title }}|{{ targetTitle }}</div>',
     }),
   };
@@ -169,7 +170,7 @@ vi.mock('~/components/env-select-panel/env-select-panel.vue', async () => {
   const { defineComponent } = await import('vue');
   return {
     default: defineComponent({
-      props: { modelValue: String, type: String },
+      props: { modelValue: { type: String, default: '' }, type: { type: String, default: '' } },
       emits: ['update:modelValue', 'update:item'],
       async mounted() {
         await Promise.resolve();
@@ -185,7 +186,7 @@ vi.mock('~/components/status-icon.vue', async () => {
   const { defineComponent } = await import('vue');
   return {
     default: defineComponent({
-      props: ['status'],
+      props: { status: { type: String, default: '' } },
       template: '<span data-testid="status-icon-stub">{{ status }}</span>',
     }),
   };
@@ -216,13 +217,17 @@ vi.mock('~/pages/application/detail/helm-deploy/deploy-history.vue', async () =>
 // —— vxe 表格 stub（conventions 模板，部署历史列为插槽渲染）——
 vi.mock('@blueking/table', async () => {
   const { defineComponent, h, createCommentVNode } = await import('vue');
-  const TableColumnStub = defineComponent({
-    props: { field: String, label: String, type: String },
+  const tableColumnStub = defineComponent({
+    props: {
+      field: { type: String, default: '' },
+      label: { type: String, default: '' },
+      type: { type: String, default: '' },
+    },
     setup(_p, { slots }) {
       return () => (slots.default ? h('span', slots.default({ row: {}, rowIndex: 0 })) : createCommentVNode());
     },
   });
-  const TableStub = defineComponent({
+  const tableStub = defineComponent({
     props: { data: { type: Array as PropType<Record<string, unknown>[]>, default: () => [] } },
     setup(props, { slots }) {
       return () => {
@@ -248,7 +253,7 @@ vi.mock('@blueking/table', async () => {
       };
     },
   });
-  return { Table: TableStub, TableColumn: TableColumnStub };
+  return { Table: tableStub, TableColumn: tableColumnStub };
 });
 
 import { useHelmDeploy } from '~/pages/application/detail/helm-deploy/use-helm-deploy';

@@ -21,7 +21,9 @@ import { isRef, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import { throttle } from 'lodash-es';
 
-type ElementType = HTMLElement | Ref<any> | string; // 节点
+/** 组件实例只需能取到根 DOM 节点 */
+type ElementLike = HTMLElement | { $el?: HTMLElement };
+type ElementType = HTMLElement | Ref<ElementLike | null | undefined> | string; // 节点
 
 interface IConfig {
   calc?: ElementType | ElementType[]; // 要设置高度的元素
@@ -31,6 +33,8 @@ interface IConfig {
   prop?: 'height' | 'max-height';
 }
 
+type StyleMap = Record<string, string>;
+
 /**
  * 动态计算元素高度
  * eg: useContentHeight({ el: { id: 'id1' }, els: { classes: ['class1', 'class2'], els: testRef } })
@@ -39,7 +43,7 @@ interface IConfig {
  * @returns
  */
 export default function useContentHeight(config: IConfig | IConfig[]) {
-  const style = ref<Record<string, any>>({});
+  const style = ref<Record<string, string | StyleMap>>({});
   // 统一数据结构为数组
   const parseToArr = <T>(data?: T | T[]) => {
     if (!data) return [];
@@ -53,14 +57,14 @@ export default function useContentHeight(config: IConfig | IConfig[]) {
     return data
       .map(el => {
         if (typeof el === 'string') {
-          return document.querySelector(el);
+          return document.querySelector<HTMLElement>(el);
         }
         if (isRef(el)) {
-          return el.value instanceof HTMLElement ? el.value : (el.value as any)?.$el;
+          return el.value instanceof HTMLElement ? el.value : el.value?.$el;
         }
         return el;
       })
-      .filter(el => !!el);
+      .filter((el): el is HTMLElement => !!el);
   };
 
   // 设置内容高度
@@ -89,7 +93,7 @@ export default function useContentHeight(config: IConfig | IConfig[]) {
     const elData = parseDomData(config.el);
     elData.forEach(el => {
       Object.keys(sty).forEach(key => {
-        el.style[key as any] = sty[key];
+        el.style.setProperty(key, sty[key]);
       });
     });
   };

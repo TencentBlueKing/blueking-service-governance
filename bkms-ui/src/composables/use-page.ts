@@ -20,8 +20,8 @@ import type { ComputedRef, Ref } from 'vue';
 import { computed, reactive } from 'vue';
 
 export interface IOptions extends IPageConf {
-  onPageChange?: (current: number) => any;
-  onPageSizeChange?: (limit: number) => any;
+  onPageChange?: (current: number) => void;
+  onPageSizeChange?: (limit: number) => void;
 }
 
 export interface IPageConf {
@@ -31,11 +31,11 @@ export interface IPageConf {
   remote: boolean; // 是否远程分页，触发table刷新
 }
 
-export interface IPageConfResult {
-  curPageData: ComputedRef<any[]>;
-  handleResetPage: Function;
+export interface IPageConfResult<T = unknown> {
+  curPageData: ComputedRef<T[]>;
   pageConf: IPageConf;
   pagination: ComputedRef<IPagination>;
+  handleResetPage: () => void;
   pageChange: (current: number) => void;
   pageSizeChange: (size: number) => void;
 }
@@ -59,7 +59,7 @@ export default function usePageConf<T>(
     remote: false,
   },
   count?: Ref<number>,
-): IPageConfResult {
+): IPageConfResult<T> {
   const pageConf = reactive<IPageConf>({
     current: options.current,
     limit: options.limit,

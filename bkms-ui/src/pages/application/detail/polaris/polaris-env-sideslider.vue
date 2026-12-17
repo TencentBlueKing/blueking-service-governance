@@ -37,9 +37,7 @@
     <div class="px-[24px] py-[20px]">
       <section>
         <div class="mb-[12px] flex items-center">
-          <strong class="text-[14px] bkms-text-title"
-            >{{ $t('已部署环境') }}（{{ deployedRows.length }}）</strong
-          >
+          <strong class="text-[14px] bkms-text-title">{{ $t('已部署环境') }}（{{ deployedRows.length }}）</strong>
           <span class="bkms-text-secondary">
             {{ $t('权重调整后立即同步到该环境全部实例；健康实例数与总权重来自北极星，约有 15 秒延迟') }}
           </span>
@@ -168,9 +166,7 @@
 
       <section class="mt-[24px]">
         <div class="mb-[12px] flex items-center">
-          <strong class="text-[14px] bkms-text-title"
-            >{{ $t('未部署环境') }}（{{ undeployedRows.length }}）</strong
-          >
+          <strong class="text-[14px] bkms-text-title">{{ $t('未部署环境') }}（{{ undeployedRows.length }}）</strong>
           <span class="bkms-text-secondary">{{ $t('权重在该环境首次部署时生效') }}</span>
         </div>
         <Table :data="undeployedRows">

@@ -117,11 +117,7 @@
             />
             <Tag
               v-else
-              :class="
-                row.isSensitive
-                  ? 'text-bkms-success-2 bkms-bg-success'
-                  : 'bkms-text-secondary bg-bkms-neutral-6'
-              "
+              :class="row.isSensitive ? 'text-bkms-success-2 bkms-bg-success' : 'bkms-text-secondary bg-bkms-neutral-6'"
               :theme="row.isSensitive ? 'success' : 'default'"
             >
               {{ row.isSensitive ? $t('是') : $t('否') }}

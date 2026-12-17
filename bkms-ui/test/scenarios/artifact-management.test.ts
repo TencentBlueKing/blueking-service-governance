@@ -1,3 +1,20 @@
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *  http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
 /**
  * 场景级测试：制品管理（路径清单见 docs/vitest/guides/TEST_SCENARIOS_ROUTES.md S11）
  *
@@ -20,6 +37,7 @@ const harness = vi.hoisted(() => ({
 
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
 
+/* eslint-disable vue/one-component-per-file -- 场景测试需多个 defineComponent 桩组件分别 stub 重型子页 */
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
 vi.mock('vue-router', async () => {
   const { createRouterMock } = await import('../helpers/mock-router');
@@ -67,10 +85,11 @@ beforeEach(() => {
 });
 
 async function renderPage() {
-  const { default: ArtifactPage } = await import('~/pages/application/detail/artifact/index.vue');
-  return render(ArtifactPage as never, {
-    global: { mocks: i18nGlobalMocks } as never,
-  });
+  const { default: artifactPage } = await import('~/pages/application/detail/artifact/index.vue');
+  const options = {
+    global: { mocks: i18nGlobalMocks },
+  };
+  return render(artifactPage as never, options as never);
 }
 
 describe('制品管理：按应用类型分发视图', () => {

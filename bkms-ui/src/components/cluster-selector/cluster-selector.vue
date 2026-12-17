@@ -137,13 +137,6 @@
   //   await getClusterList(props.projectID);
   // });
 
-  // 下拉 z-index 高于权限申请弹窗。不先收起，弹窗会被面板挡住。
-  // 收起时鼠标离开不会触发，无权限提示的锁图标要在这里清掉，避免下次点击叠多个。
-  function hideClusterPopover() {
-    selectRef.value?.hidePopover?.();
-    document.querySelectorAll('#directive-ele').forEach(node => node.remove());
-  }
-
   function goCreateCluster() {
     if (!props.projectCode) return;
     hideClusterPopover();
@@ -158,6 +151,13 @@
     if (nextIDs.some(id => props.diabledList?.includes(id) && !currentIDs.includes(id))) return;
 
     selectedValue.value = value;
+  }
+
+  // 下拉 z-index 高于权限申请弹窗。不先收起，弹窗会被面板挡住。
+  // 收起时鼠标离开不会触发，无权限提示的锁图标要在这里清掉，避免下次点击叠多个。
+  function hideClusterPopover() {
+    selectRef.value?.hidePopover?.();
+    document.querySelectorAll('#directive-ele').forEach(node => node.remove());
   }
 
   watch(

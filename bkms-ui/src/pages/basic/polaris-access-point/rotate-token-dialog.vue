@@ -24,7 +24,9 @@
     :width="520"
     @closed="handleClosed"
   >
-    <div class="mb-[16px] rounded-bkms-base bg-bkms-neutral-7 px-[16px] py-[12px] text-[12px] leading-[20px] bkms-text-body">
+    <div
+      class="mb-[16px] rounded-bkms-base bg-bkms-neutral-7 px-[16px] py-[12px] text-[12px] leading-[20px] bkms-text-body"
+    >
       <div>{{ $t('接入点') }}：{{ accessPoint?.name }}</div>
       <div>{{ $t('OpenAPI 地址') }}：{{ openAPIURL }}</div>
     </div>
@@ -80,12 +82,6 @@
     </template>
   </Dialog>
 </template>
-
-<style lang="postcss" scoped>
-  .rotate-token-form :deep(.bk-form-error) {
-    position: static;
-  }
-</style>
 
 <script setup lang="ts">
   import { computed, ref, watch } from 'vue';
@@ -156,3 +152,9 @@
     }
   }
 </script>
+
+<style lang="postcss" scoped>
+  .rotate-token-form :deep(.bk-form-error) {
+    position: static;
+  }
+</style>

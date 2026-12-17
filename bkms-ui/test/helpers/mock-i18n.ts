@@ -17,6 +17,7 @@
  */
 
 import { ref } from 'vue';
+
 import { vi } from 'vitest';
 
 /**

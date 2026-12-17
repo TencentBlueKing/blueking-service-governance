@@ -42,11 +42,11 @@
           class="flex h-[14px] w-[14px] shrink-0 items-center justify-center overflow-hidden"
         >
           <Loading
+            class="scale-[0.4375]"
             :loading="true"
             mode="spin"
-            theme="primary"
             size="small"
-            class="scale-[0.4375]"
+            theme="primary"
           />
         </div>
         <RightTurnLine
@@ -63,14 +63,14 @@
   import { RightTurnLine } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
 
-  interface IProps {
-    /** 不传则不渲染刷新按钮；传入后按布尔值在刷新 icon 与 loading 间切换 */
-    refreshing?: boolean;
-  }
-
   interface IEmits {
     (e: 'click', event: MouseEvent): void;
     (e: 'refresh'): void;
+  }
+
+  interface IProps {
+    /** 不传则不渲染刷新按钮；传入后按布尔值在刷新 icon 与 loading 间切换 */
+    refreshing?: boolean;
   }
 
   // Boolean prop 缺失时 Vue 会补 false，显式 default: undefined 才能让「不传」与「传 false」区分开
