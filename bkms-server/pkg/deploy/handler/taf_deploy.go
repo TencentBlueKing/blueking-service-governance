@@ -52,9 +52,7 @@ var _ = serializer.EmptyOutput{}
 //	@Failure		400				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/taf-deploys [get]
 func (h *Handler) ListTafDeployRecords(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c, "GET /apps/:appID/envs/:envName/taf-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys")
 	defer obs.Finish()
 	h.listAppModelDeployRecords(c, appruntime.FrameworkTAF, obs)
 }
@@ -75,11 +73,7 @@ func (h *Handler) ListTafDeployRecords(c *gin.Context) {
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/taf-deploys/precheck [get]
 func (h *Handler) PreCheckTafDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c,
-		"GET /apps/:appID/envs/:envName/taf-deploys/precheck",
-		"/apps/:appID/envs/:envName/bkmsapp-deploys/precheck",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys/precheck")
 	defer obs.Finish()
 	h.preCheckDeploy(c, appruntime.FrameworkTAF, obs)
 }
@@ -102,9 +96,7 @@ func (h *Handler) PreCheckTafDeploy(c *gin.Context) {
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/taf-deploys [post]
 func (h *Handler) CreateTafDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c, "POST /apps/:appID/envs/:envName/taf-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys")
 	defer obs.Finish()
 	h.createAppModelDeploy(c, appruntime.FrameworkTAF, obs)
 }
@@ -126,9 +118,7 @@ func (h *Handler) CreateTafDeploy(c *gin.Context) {
 //	@Failure		400				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/taf-deploys [delete]
 func (h *Handler) DeleteTafDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c, "DELETE /apps/:appID/envs/:envName/taf-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys")
 	defer obs.Finish()
 	h.deleteAppModelDeploy(c, appruntime.FrameworkTAF, obs)
 }
@@ -153,9 +143,7 @@ func (h *Handler) DeleteTafDeploy(c *gin.Context) {
 //	@Router			/apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots [get]
 func (h *Handler) ListTafResourceSnapshots(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
-		c,
-		"GET /apps/:appID/envs/:envName/taf-deploys/:deployID/resource-snapshots",
-		"/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots",
+		c, "/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots",
 	)
 	defer obs.Finish()
 	h.listAppModelResourceSnapshots(c, appruntime.FrameworkTAF, obs)
@@ -180,9 +168,7 @@ func (h *Handler) ListTafResourceSnapshots(c *gin.Context) {
 //	@Router			/apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots/{snapshotID} [get]
 func (h *Handler) GetTafResourceSnapshot(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
-		c,
-		"GET /apps/:appID/envs/:envName/taf-deploys/:deployID/resource-snapshots/:snapshotID",
-		"/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots/:snapshotID",
+		c, "/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots/:snapshotID",
 	)
 	defer obs.Finish()
 	h.getAppModelResourceSnapshot(c, appruntime.FrameworkTAF, obs)
@@ -205,11 +191,7 @@ func (h *Handler) GetTafResourceSnapshot(c *gin.Context) {
 //	@Failure		400				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/taf-deploys/latest-status [get]
 func (h *Handler) GetLatestTafDeployStatus(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c,
-		"GET /apps/:appID/envs/:envName/taf-deploys/latest-status",
-		"/apps/:appID/envs/:envName/bkmsapp-deploys/latest-status",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys/latest-status")
 	defer obs.Finish()
 	h.getLatestAppModelDeployStatus(c, appruntime.FrameworkTAF, obs)
 }

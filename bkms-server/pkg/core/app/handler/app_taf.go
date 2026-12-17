@@ -50,7 +50,7 @@ import (
 //	@Failure		409		{object}	bkerrs.GinErrorOutput	"文件名和挂载目录已存在，details.code=APP_CONFIG_FILE_MOUNT_IDENTITY_CONFLICT"
 //	@Router			/apps/{appID}/taf-spec [put]
 func (h *Handler) UpdateAppTafSpec(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(c, "PUT /apps/:appID/taf-spec", "/apps/:appID/startup-config")
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/startup-config")
 	defer obs.Finish()
 
 	var uriInput serializer.AppURIInput

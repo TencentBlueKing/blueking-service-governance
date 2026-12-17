@@ -197,9 +197,9 @@ func (h *Handler) createLegacyAppModelAsBKMSApp(
 	workspaceID string,
 	input *serializer.CreateAppInput,
 ) {
-	obs := ginutils.BeginDeprecatedRoute(
+	obs := ginutils.BeginDeprecatedRouteVariant(
 		c,
-		"POST /workspaces/:workspaceID/apps#"+input.Type,
+		input.Type,
 		"/workspaces/:workspaceID/bkmsapps",
 	)
 	obs.SetApp(workspaceID, input.ID)
@@ -532,6 +532,23 @@ func (h *Handler) frameworkSpecView(
 		Framework: stack.Framework,
 		Language:  stack.Language,
 	}
+
+	// 优先直接查询框架可挂载文件（其 Name/MountDir 同样取自 def），避免正常路径重复查询一次 framework def。
+	file, err := appcfg.NewMountableFileProvider(h.registry.DB).GetFrameworkMountableFile(ctx, app.ID, "")
+	if err == nil {
+		view.FileName = file.Name
+		view.FilePath = file.MountDir
+		view.FileContent = file.Content
+		return view, nil
+	}
+	if errors.Is(err, appcfg.ErrMultipleFrameworkConfigFiles) {
+		return view, nil
+	}
+	if !errors.Is(err, appcfg.ErrNoConfigFileFound) {
+		return serializer.FrameworkSpecView{}, errors.Wrapf(err, "load framework config content for app %s", app.ID)
+	}
+
+	// 若存量数据仅有唯一 framework def 而缺少 __default__ 实例，回退读取 def 保留文件名与挂载目录，不让 GetApp 报错。
 	defs, err := appcfg.ListDefsByApp(
 		ctx,
 		store.Of(h.registry.DB, appcfg.AppConfigFileDefMeta),
@@ -546,18 +563,6 @@ func (h *Handler) frameworkSpecView(
 	}
 	view.FileName = defs[0].Name
 	view.FilePath = defs[0].MountDir
-
-	file, err := appcfg.NewMountableFileProvider(h.registry.DB).GetFrameworkMountableFile(ctx, app.ID, "")
-	if err != nil {
-		// 若存量数据仅有 framework def 而缺少 __default__ 实例，保留文件名与挂载目录，不让 GetApp 报错。
-		if errors.Is(err, appcfg.ErrNoConfigFileFound) {
-			return view, nil
-		}
-		return serializer.FrameworkSpecView{}, errors.Wrapf(err, "load framework config content for app %s", app.ID)
-	}
-	view.FileName = file.Name
-	view.FilePath = file.MountDir
-	view.FileContent = file.Content
 	return view, nil
 }
 

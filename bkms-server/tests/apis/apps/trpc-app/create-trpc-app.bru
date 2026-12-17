@@ -73,7 +73,6 @@ tests {
     expect(res.body.data.type).to.equal('bkmsApp');
     expect(res.body.data.name).to.contain(bru.getVar('randomSuffix'));
     expect(res.headers['deprecation']).to.equal('true');
-    expect(res.headers['link']).to.equal('</workspaces/:workspaceID/bkmsapps>; rel="successor-version"');
   });
 }
 

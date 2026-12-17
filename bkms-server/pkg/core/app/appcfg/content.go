@@ -30,6 +30,9 @@ import (
 // ErrNoConfigFileFound is returned when no config file is found for the given criteria.
 var ErrNoConfigFileFound = errors.New("no config file found")
 
+// ErrMultipleFrameworkConfigFiles is returned when more than one framework config file is found for an app.
+var ErrMultipleFrameworkConfigFiles = errors.New("multiple framework config files found")
+
 // MountableFile 可挂载到容器的配置文件，包含文件名、挂载目录和编译后最终内容。
 type MountableFile struct {
 	// Name 配置文件名，对应 AppConfigFileDef.Name。
@@ -79,7 +82,7 @@ func (s *AppCfgFileDefService) GetFrameworkMountableFile(
 	}
 	// framework 类型约束为单条 def，多条时视为数据异常并报错。
 	if len(items) > 1 {
-		return nil, errors.Errorf("multiple framework config files found for app %s env %s", appID, envName)
+		return nil, errors.Wrapf(ErrMultipleFrameworkConfigFiles, "app %s env %s", appID, envName)
 	}
 	return &items[0], nil
 }

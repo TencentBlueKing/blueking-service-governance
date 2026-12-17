@@ -52,9 +52,7 @@ var _ = serializer.EmptyOutput{}
 //	@Failure		400				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/trpc-deploys [get]
 func (h *Handler) ListTrpcDeployRecords(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c, "GET /apps/:appID/envs/:envName/trpc-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys")
 	defer obs.Finish()
 	h.listAppModelDeployRecords(c, appruntime.FrameworkTRPC, obs)
 }
@@ -75,11 +73,7 @@ func (h *Handler) ListTrpcDeployRecords(c *gin.Context) {
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/trpc-deploys/precheck [get]
 func (h *Handler) PreCheckTrpcDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c,
-		"GET /apps/:appID/envs/:envName/trpc-deploys/precheck",
-		"/apps/:appID/envs/:envName/bkmsapp-deploys/precheck",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys/precheck")
 	defer obs.Finish()
 	h.preCheckDeploy(c, appruntime.FrameworkTRPC, obs)
 }
@@ -102,9 +96,7 @@ func (h *Handler) PreCheckTrpcDeploy(c *gin.Context) {
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/trpc-deploys [post]
 func (h *Handler) CreateTrpcDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c, "POST /apps/:appID/envs/:envName/trpc-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys")
 	defer obs.Finish()
 	h.createAppModelDeploy(c, appruntime.FrameworkTRPC, obs)
 }
@@ -126,9 +118,7 @@ func (h *Handler) CreateTrpcDeploy(c *gin.Context) {
 //	@Failure		400				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/trpc-deploys [delete]
 func (h *Handler) DeleteTrpcDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c, "DELETE /apps/:appID/envs/:envName/trpc-deploys", "/apps/:appID/envs/:envName/bkmsapp-deploys",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys")
 	defer obs.Finish()
 	h.deleteAppModelDeploy(c, appruntime.FrameworkTRPC, obs)
 }
@@ -153,9 +143,7 @@ func (h *Handler) DeleteTrpcDeploy(c *gin.Context) {
 //	@Router			/apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots [get]
 func (h *Handler) ListTrpcResourceSnapshots(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
-		c,
-		"GET /apps/:appID/envs/:envName/trpc-deploys/:deployID/resource-snapshots",
-		"/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots",
+		c, "/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots",
 	)
 	defer obs.Finish()
 	h.listAppModelResourceSnapshots(c, appruntime.FrameworkTRPC, obs)
@@ -180,9 +168,7 @@ func (h *Handler) ListTrpcResourceSnapshots(c *gin.Context) {
 //	@Router			/apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots/{snapshotID} [get]
 func (h *Handler) GetTrpcResourceSnapshot(c *gin.Context) {
 	obs := ginutils.BeginDeprecatedRoute(
-		c,
-		"GET /apps/:appID/envs/:envName/trpc-deploys/:deployID/resource-snapshots/:snapshotID",
-		"/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots/:snapshotID",
+		c, "/apps/:appID/envs/:envName/bkmsapp-deploys/:deployID/resource-snapshots/:snapshotID",
 	)
 	defer obs.Finish()
 	h.getAppModelResourceSnapshot(c, appruntime.FrameworkTRPC, obs)
@@ -205,11 +191,7 @@ func (h *Handler) GetTrpcResourceSnapshot(c *gin.Context) {
 //	@Failure		400				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/trpc-deploys/latest-status [get]
 func (h *Handler) GetLatestTrpcDeployStatus(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c,
-		"GET /apps/:appID/envs/:envName/trpc-deploys/latest-status",
-		"/apps/:appID/envs/:envName/bkmsapp-deploys/latest-status",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/bkmsapp-deploys/latest-status")
 	defer obs.Finish()
 	h.getLatestAppModelDeployStatus(c, appruntime.FrameworkTRPC, obs)
 }

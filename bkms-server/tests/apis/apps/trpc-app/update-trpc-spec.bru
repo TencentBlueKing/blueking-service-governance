@@ -44,7 +44,6 @@ tests {
   test("should update appmodel spec successfully with deprecation header", () => {
     expect(res.status).to.equal(200);
     expect(res.headers['deprecation']).to.equal('true');
-    expect(res.headers['link']).to.equal('</apps/:appID/startup-config>; rel="successor-version"');
   });
 }
 

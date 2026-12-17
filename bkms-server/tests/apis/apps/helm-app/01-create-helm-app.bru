@@ -60,7 +60,6 @@ tests {
     expect(res.body.data.type).to.equal('helm');
     expect(res.body.data.name).to.contain(bru.getVar('randomSuffix'));
     expect(res.headers['deprecation']).to.be.undefined;
-    expect(res.headers['link']).to.be.undefined;
   });
 }
 

@@ -252,7 +252,7 @@ var _ = Describe("GetFrameworkMountableFile", func() {
 			createFrameworkFile("values-b.yaml", "b: 2\n")
 
 			_, err := provider.GetFrameworkMountableFile(ctx, app.ID, "prod")
-			Expect(err).To(HaveOccurred())
+			Expect(err).To(MatchError(appcfg.ErrMultipleFrameworkConfigFiles))
 			Expect(err.Error()).To(ContainSubstring("multiple framework config files found"))
 		})
 	})
