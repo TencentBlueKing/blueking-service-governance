@@ -170,14 +170,23 @@
           </div>
         </div>
         <div class="ml-[16px] mt-[24px]">
+          <Button
+            v-if="frontendFeaturesStore.enableLinkedSystemResStateChange"
+            class="w-[88px]"
+            :disabled="curSpace?.state !== spaceStore.spaceState.Ready"
+            @click="isShowStateDialog = true"
+          >
+            {{ $t('停用') }}
+          </Button>
           <PopConfirm
+            v-else
             :content="$t('停用后将无法使用，请谨慎操作！')"
             :disabled="curSpace?.state !== spaceStore.spaceState.Ready"
             placement="top"
             :title="$t('确定停用该空间？')"
             trigger="click"
             width="280"
-            @confirm="handleChangeStatus"
+            @confirm="handleChangeStatusLegacy"
           >
             <Button class="w-[88px]">
               {{ $t('停用') }}
@@ -471,6 +480,12 @@
       >
     </template>
   </Sideslider>
+  <WorkspaceStateDialog
+    v-if="frontendFeaturesStore.enableLinkedSystemResStateChange"
+    v-model:is-show="isShowStateDialog"
+    :workspace="curSpace"
+    @done="handleStateChanged"
+  />
 </template>
 
 <script setup lang="ts">
@@ -493,12 +508,14 @@
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
   import UserSelector from '~/components/user-selector.vue';
+  import WorkspaceStateDialog from '~/components/workspace-state-dialog/workspace-state-dialog.vue';
   import { useCopy } from '~/composables/use-copy';
   import useDebouncedRef from '~/composables/use-debounce';
   import { useImageRegistryCredential } from '~/composables/use-image-registry-credential';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import useTableEmpty from '~/composables/use-table-empty';
   import useToLink from '~/composables/use-to-link';
+  import { useFrontendFeaturesStore } from '~/stores/frontend-features';
   import { useSpaceStore } from '~/stores/space';
   import { useUserStore } from '~/stores/user';
   import { useUserNameStore } from '~/stores/user-name';
@@ -519,6 +536,7 @@
   const spaceStore = useSpaceStore();
   const userStore = useUserStore();
   const userNameStore = useUserNameStore();
+  const frontendFeaturesStore = useFrontendFeaturesStore();
   const { handleToLink } = useToLink();
   const { copyText } = useCopy();
   const i18n = useI18n();
@@ -538,16 +556,16 @@
     }
   }
 
-  // 停用
-  async function handleChangeStatus() {
+  // 停用（新版走关联资源弹窗；旧版 PopConfirm 确认后直接停用空间）
+  const isShowStateDialog = ref(false);
+  async function handleChangeStatusLegacy() {
     await WorkspaceService.setWorkspaceState({
       workspaceID: spaceStore.currentSpace,
       state: 'Disabled',
     });
-    // 返回类型为EmptyResponse，即无返回值，停用直接跳转至首页
+    // 返回类型为 EmptyResponse，停用后直接跳转至首页
     router.replace({ name: 'home' });
   }
-
   // 基本信息修改
   async function handleConfirm() {
     try {
@@ -565,6 +583,11 @@
     } finally {
       isLoading.value = false;
     }
+  }
+
+  function handleStateChanged() {
+    // 停用后空间不可访问，直接回到首页
+    router.replace({ name: 'home' });
   }
 
   const isLoading = ref(false);

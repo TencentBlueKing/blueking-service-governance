@@ -28,6 +28,10 @@ export interface FrontendFeaturesOutput {
    */
   enableKubeInsight?: boolean;
   /**
+   * 是否启用工作空间启停时联动启停关联平台资源（蓝盾、监控），为 false 时前端隐藏关联资源启停入口
+   */
+  enableLinkedSystemResStateChange?: boolean;
+  /**
    * 是否为多租户模式。为 true 时前端需要展示租户信息、按用户所属租户选择和展示用户
    */
   enableMultiTenantMode?: boolean;
