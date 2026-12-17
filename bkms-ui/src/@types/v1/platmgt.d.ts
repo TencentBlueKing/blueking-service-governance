@@ -22,6 +22,58 @@ export interface RevokeRoleRequest {
   username: string;
 }
 
+export interface ListPlatRuntimeImagesRequest {
+  /**
+   * 镜像类型：builder / runner
+   */
+  type: string;
+  /**
+   * 搜索关键字
+   */
+  keyword?: string;
+}
+
+export type CreatePlatRuntimeImageRequest = CreatePlatRuntimeImageInput;
+
+export type UpdatePlatRuntimeImageRequest = UpdatePlatRuntimeImageInput & {
+  /**
+   * 基础镜像 ID
+   */
+  imageID: string;
+};
+
+export interface DeletePlatRuntimeImageRequest {
+  /**
+   * 基础镜像 ID
+   */
+  imageID: string;
+  /**
+   * 确认删除的完整镜像仓库地址，不含 Tag
+   */
+  name: string;
+}
+
+export interface SyncPlatRuntimeImageRequest {
+  /**
+   * 基础镜像 ID
+   */
+  imageID: string;
+}
+
+export interface ListPlatRuntimeImageTagsRequest {
+  /**
+   * 基础镜像 ID
+   */
+  imageID: string;
+}
+
+export interface ListPlatRuntimeImageUsagesRequest {
+  /**
+   * 基础镜像 ID
+   */
+  imageID: string;
+}
+
 export interface ListPlatWorkspacesRequest {
   /**
    * 搜索关键词，匹配空间 ID / 空间名称
@@ -141,6 +193,36 @@ export interface AssignRolesInput {
 
 export interface ListRolesResponse {
   data?: RoleOutput[];
+}
+
+export interface ListPlatRuntimeImagesResponse {
+  data?: PlatRuntimeImageOutput[];
+}
+
+export interface CreatePlatRuntimeImageInput {
+  description?: string;
+  name: string;
+  type: "builder" | "runner";
+}
+
+export interface PlatRuntimeImageResponse {
+  data?: PlatRuntimeImageOutput;
+}
+
+export interface UpdatePlatRuntimeImageInput {
+  description?: string;
+}
+
+export interface RefreshAppImagesOutput {
+  data?: RefreshResultInfoOutputObj;
+}
+
+export interface ListRuntimeImageTagsOutput {
+  data?: PaginatedRuntimeImageTagOutputObjs;
+}
+
+export interface ListPlatRuntimeImageUsagesResponse {
+  data?: ImageUsage[];
 }
 
 export interface ListWorkspacesResponse {
@@ -377,6 +459,103 @@ export interface WorkspaceWithStatsOutput {
    * 更新人
    */
   updater?: string;
+}
+
+export interface ImageUsage {
+  appCreator?: string;
+  appDisplayName?: string;
+  appID?: string;
+  appName?: string;
+  configNames?: string[];
+  workspaceID?: string;
+  workspaceName?: string;
+}
+
+export interface PaginatedRuntimeImageTagOutputObjs {
+  /**
+   * 满足条件的总记录数
+   */
+  count?: string;
+  /**
+   * 当前页的镜像 TAG 列表
+   */
+  results?: RuntimeImageTagOutputObj[];
+  /**
+   * 快照状态信息
+   */
+  snapshotStatus?: SnapshotStatusInfoOutputObj;
+}
+
+export interface RuntimeImageTagOutputObj {
+  /**
+   * 镜像构建时间
+   */
+  builtAt?: string;
+  /**
+   * 摘要
+   */
+  digest?: string;
+  /**
+   * 镜像大小
+   */
+  size?: string;
+  /**
+   * 镜像标签名
+   */
+  tag?: string;
+}
+
+export interface SnapshotStatusInfoOutputObj {
+  /**
+   * 最后成功详情同步时间
+   */
+  lastDetailSyncedAt?: string;
+  /**
+   * 最后失败信息（为空表示无失败）
+   */
+  lastError?: string;
+  /**
+   * 最后成功刷新时间
+   */
+  lastRefreshedAt?: string;
+  /**
+   * 当前刷新状态：idle / refreshing / detail_syncing
+   */
+  refreshStatus?: string;
+  /**
+   * 仓库实例唯一标识，便于排查问题
+   */
+  repoKey?: string;
+}
+
+export interface RefreshResultInfoOutputObj {
+  /**
+   * 本次新增标签数量
+   */
+  addedTagCnt?: string;
+  /**
+   * 提示信息
+   */
+  message?: string;
+  /**
+   * 本次删除标签数量
+   */
+  removedTagCnt?: string;
+  /**
+   * 刷新状态：success / refreshing（已有刷新在进行中）/ failed
+   */
+  status?: string;
+}
+
+export interface PlatRuntimeImageOutput {
+  createdAt?: string;
+  description?: string;
+  id?: string;
+  name?: string;
+  snapshotStatus?: SnapshotStatusInfoOutputObj;
+  tagCount?: number;
+  type?: string;
+  updatedAt?: string;
 }
 
 export interface RoleOutput {

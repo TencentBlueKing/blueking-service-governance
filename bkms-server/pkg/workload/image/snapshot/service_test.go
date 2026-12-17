@@ -705,7 +705,9 @@ var _ = Describe("Service", func() {
 				}, "5s", "50ms").Should(BeEquivalentTo(2))
 
 				// 官方与产物镜像同样陈旧，但未启用 TTL，远端调用数应始终停在自定义镜像那一次
-				_, _, _, err = service.ListRepositorySnapshots(ctx, officialRepo, "", 1, 10)
+				info, err := service.ResolveRepoKeyForRepository(officialRepo)
+				Expect(err).NotTo(HaveOccurred())
+				_, _, err = service.ListRepositoryTags(ctx, info, "")
 				Expect(err).NotTo(HaveOccurred())
 				_, _, _, err = service.ListAppSnapshots(ctx, testAppID1, "", 1, 10)
 				Expect(err).NotTo(HaveOccurred())

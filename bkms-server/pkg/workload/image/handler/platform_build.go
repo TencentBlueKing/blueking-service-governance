@@ -29,7 +29,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	workloadruntime "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/runtime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/serializer"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
 
 // ListPlatformBuildImages 获取平台通用构建镜像列表
@@ -102,35 +101,30 @@ func (h *Handler) ListPlatformBuildImageTags(c *gin.Context) {
 
 	ctx := c.Request.Context()
 	imageID := strings.TrimSpace(uriInput.ImageID)
-	runtimeImage, err := store.Of(h.registry.DB, workloadruntime.Meta).GetByID(ctx, imageID)
-	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrapf(err, "get runtime image %s", uriInput.ImageID))
-		return
-	}
 
-	snapshotService := snapshot.NewService(h.registry.DB)
-	snapshots, total, status, err := snapshotService.ListRepositorySnapshots(
+	// 按与平台管理页一致的自然降序分页，数字段按数值大小比较
+	ordered, err := workloadruntime.NewManager(h.registry.DB).ListOrderedTagPage(
 		ctx,
-		runtimeImage.Name,
+		imageID,
 		queryInput.Keyword,
 		int(queryInput.Page),
 		int(queryInput.PageSize),
 	)
 	if err != nil {
-		bkerrs.AbortInternal(c, errors.Wrapf(err, "list runtime image tags for %s", runtimeImage.Name))
+		bkerrs.AbortWithErr(c, errors.Wrapf(err, "list runtime image tags for %s", uriInput.ImageID))
 		return
 	}
 
-	results := make([]*serializer.RuntimeImageTagOutputObj, 0, len(snapshots))
-	for _, snap := range snapshots {
+	results := make([]*serializer.RuntimeImageTagOutputObj, 0, len(ordered.Items))
+	for _, snap := range ordered.Items {
 		results = append(results, new(serializer.RuntimeImageTagOutputObj).FromModel(snap))
 	}
 
 	ginutils.OK(c, serializer.ListRuntimeImageTagsOutput{
 		Data: &serializer.PaginatedRuntimeImageTagOutputObjs{
-			Count:          total,
+			Count:          ordered.Total,
 			Results:        results,
-			SnapshotStatus: new(serializer.SnapshotStatusInfoOutputObj).FromModel(status),
+			SnapshotStatus: new(serializer.SnapshotStatusInfoOutputObj).FromModel(ordered.SnapshotStatus),
 		},
 	})
 }

@@ -194,6 +194,30 @@ var _ = Describe("WorkspaceStateChanger", func() {
 		})
 	})
 
+	Describe("MarkReady", func() {
+		It("marks a processing workspace ready and leaves a disabled workspace disabled", func() {
+			ws.State = StateProcessing
+			Expect(Update(ctx, workspaces, ws)).To(Succeed())
+
+			Expect(changer.MarkReady(ctx, "log-1", "mon-1")).To(Succeed())
+			Expect(stateInDB()).To(Equal(StateReady))
+			got, err := workspaces.Get(ctx, ByWorkspaceID(ws.ID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.BkSystems.BkLogProjectID).To(Equal("log-1"))
+			Expect(got.BkSystems.BkMonitorProjectID).To(Equal("mon-1"))
+
+			// 初始化完成前用户已停用时，后续激活只能补项目 ID
+			_, err = changer.Disable(ctx, nil)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(changer.MarkReady(ctx, "log-2", "mon-2")).To(Succeed())
+			Expect(stateInDB()).To(Equal(StateDisabled))
+			got, err = workspaces.Get(ctx, ByWorkspaceID(ws.ID))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.BkSystems.BkLogProjectID).To(Equal("log-2"))
+			Expect(got.BkSystems.BkMonitorProjectID).To(Equal("mon-2"))
+		})
+	})
+
 	Describe("Enable", func() {
 		BeforeEach(func() {
 			_, err := changer.Disable(ctx, []BkSystem{BkSystemBKCI, BkSystemBKMonitor})

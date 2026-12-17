@@ -26,40 +26,40 @@ import (
 )
 
 var _ = Describe("Runtime image model", func() {
-	Describe("validateName", func() {
+	Describe("parseRepositoryName", func() {
 		It("accepts registry ports and multi-level paths", func() {
 			image := &Image{Name: "registry.example.com:5000/team/runtime/base"}
-			err := image.validateName()
+			_, err := image.parseRepositoryName()
 			Expect(err).NotTo(HaveOccurred())
 		})
 
 		It("accepts repository paths with repeated separators", func() {
 			image := &Image{Name: "ghcr.io/org/repo--name"}
-			err := image.validateName()
+			_, err := image.parseRepositoryName()
 			Expect(err).NotTo(HaveOccurred())
 		})
 
 		It("accepts Docker Hub official images", func() {
 			image := &Image{Name: "golang"}
-			err := image.validateName()
+			_, err := image.parseRepositoryName()
 			Expect(err).NotTo(HaveOccurred())
 		})
 
 		It("rejects uppercase repository paths", func() {
 			image := &Image{Name: "registry.example.com/team/Runtime"}
-			err := image.validateName()
+			_, err := image.parseRepositoryName()
 			Expect(err).To(HaveOccurred())
 		})
 
 		It("rejects image tags", func() {
 			image := &Image{Name: "registry.example.com/team/runtime:latest"}
-			err := image.validateName()
+			_, err := image.parseRepositoryName()
 			Expect(err).To(HaveOccurred())
 		})
 
 		It("rejects image digests", func() {
 			image := &Image{Name: "registry.example.com/team/runtime@sha256:abc"}
-			err := image.validateName()
+			_, err := image.parseRepositoryName()
 			Expect(err).To(HaveOccurred())
 		})
 	})

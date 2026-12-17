@@ -6,7 +6,7 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { ListRoleBindingsRequest, RoleBindingOutput, AssignRolesRequest, ListRolesRequest, RoleOutput, RevokeRoleRequest, ListPlatWorkspacesRequest, PaginatedWorkspaceOutput, GetPlatWorkspaceStatsRequest, WorkspaceStatsOutput, GetPlatWorkspaceRequest, WorkspaceInfoOutput, GetWorkspaceRoleStatusRequest, RoleStatusOutput, GrantWorkspaceAdminRequest, RevokeWorkspaceAdminRequest, ListPlatCfgSwitchesRequest, PlatCfgSwitchOutput, UpdatePlatCfgSwitchRequest, GetPlatWorkspaceImageRegistryRequest, ImageRegistryOutput, UpdatePlatWorkspaceImageRegistryRequest } from '~/@types/v1/platmgt';
+import type { ListRoleBindingsRequest, RoleBindingOutput, AssignRolesRequest, ListRolesRequest, RoleOutput, RevokeRoleRequest, ListPlatRuntimeImagesRequest, PlatRuntimeImageOutput, CreatePlatRuntimeImageRequest, UpdatePlatRuntimeImageRequest, DeletePlatRuntimeImageRequest, SyncPlatRuntimeImageRequest, RefreshResultInfoOutputObj, ListPlatRuntimeImageTagsRequest, PaginatedRuntimeImageTagOutputObjs, ListPlatRuntimeImageUsagesRequest, ImageUsage, ListPlatWorkspacesRequest, PaginatedWorkspaceOutput, GetPlatWorkspaceStatsRequest, WorkspaceStatsOutput, GetPlatWorkspaceRequest, WorkspaceInfoOutput, GetWorkspaceRoleStatusRequest, RoleStatusOutput, GrantWorkspaceAdminRequest, RevokeWorkspaceAdminRequest, ListPlatCfgSwitchesRequest, PlatCfgSwitchOutput, UpdatePlatCfgSwitchRequest, GetPlatWorkspaceImageRegistryRequest, ImageRegistryOutput, UpdatePlatWorkspaceImageRegistryRequest } from '~/@types/v1/platmgt';
 
 export const PlatmgtService = {
   /**
@@ -71,6 +71,107 @@ export const PlatmgtService = {
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.delete<Request, ResponseData>('/plat-mgt/admins/{username}')(params, config),
+  /**
+   * 查询平台基础镜像列表
+   *
+   * @method GET
+   * @path /plat-mgt/runtime-images
+   * @tag platmgt
+   * @param type query string required 镜像类型：builder / runner
+   * @param keyword query string 搜索关键字
+   * @response 200 ListPlatRuntimeImagesResponse OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  listPlatRuntimeImages: async <Request extends ListPlatRuntimeImagesRequest = ListPlatRuntimeImagesRequest, ResponseData = PlatRuntimeImageOutput[]>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/plat-mgt/runtime-images')(params, config),
+  /**
+   * 添加平台基础镜像
+   *
+   * @method POST
+   * @path /plat-mgt/runtime-images
+   * @tag platmgt
+   * @param body body CreatePlatRuntimeImageInput required 基础镜像参数
+   * @response 200 PlatRuntimeImageResponse OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  createPlatRuntimeImage: async <Request extends CreatePlatRuntimeImageRequest = CreatePlatRuntimeImageRequest, ResponseData = PlatRuntimeImageOutput>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.post<Request, ResponseData>('/plat-mgt/runtime-images')(params, config),
+  /**
+   * 编辑平台基础镜像描述
+   *
+   * @method PUT
+   * @path /plat-mgt/runtime-images/{imageID}
+   * @tag platmgt
+   * @param imageID path string required 基础镜像 ID
+   * @param body body UpdatePlatRuntimeImageInput required 描述信息
+   * @response 204 unknown No Content
+   * @response 400 GinErrorOutput Bad Request
+   */
+  updatePlatRuntimeImage: async <Request extends UpdatePlatRuntimeImageRequest = UpdatePlatRuntimeImageRequest, ResponseData = unknown>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.put<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}')(params, config),
+  /**
+   * 删除未被引用的平台基础镜像
+   *
+   * @method DELETE
+   * @path /plat-mgt/runtime-images/{imageID}
+   * @tag platmgt
+   * @param imageID path string required 基础镜像 ID
+   * @param name query string required 确认删除的完整镜像仓库地址，不含 Tag
+   * @response 204 unknown No Content
+   * @response 400 GinErrorOutput Bad Request
+   */
+  deletePlatRuntimeImage: async <Request extends DeletePlatRuntimeImageRequest = DeletePlatRuntimeImageRequest, ResponseData = unknown>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.delete<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}')(params, config),
+  /**
+   * 同步平台基础镜像 Tag 快照
+   *
+   * @method POST
+   * @path /plat-mgt/runtime-images/{imageID}/sync
+   * @tag platmgt
+   * @param imageID path string required 基础镜像 ID
+   * @response 200 RefreshAppImagesOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  syncPlatRuntimeImage: async <Request extends SyncPlatRuntimeImageRequest = SyncPlatRuntimeImageRequest, ResponseData = RefreshResultInfoOutputObj>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.post<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}/sync')(params, config),
+  /**
+   * 按自然降序查询平台基础镜像全量 Tag 列表
+   *
+   * @method GET
+   * @path /plat-mgt/runtime-images/{imageID}/tags
+   * @tag platmgt
+   * @param imageID path string required 基础镜像 ID
+   * @response 200 ListRuntimeImageTagsOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  listPlatRuntimeImageTags: async <Request extends ListPlatRuntimeImageTagsRequest = ListPlatRuntimeImageTagsRequest, ResponseData = PaginatedRuntimeImageTagOutputObjs>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}/tags')(params, config),
+  /**
+   * 查询平台基础镜像的应用引用
+   *
+   * @method GET
+   * @path /plat-mgt/runtime-images/{imageID}/usages
+   * @tag platmgt
+   * @param imageID path string required 基础镜像 ID
+   * @response 200 ListPlatRuntimeImageUsagesResponse OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  listPlatRuntimeImageUsages: async <Request extends ListPlatRuntimeImageUsagesRequest = ListPlatRuntimeImageUsagesRequest, ResponseData = ImageUsage[]>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/plat-mgt/runtime-images/{imageID}/usages')(params, config),
   /**
    * 查询平台空间列表
    *

@@ -28,11 +28,20 @@ import (
 )
 
 var (
+	// ErrInvalidRuntimeImage 基础镜像参数校验失败
+	ErrInvalidRuntimeImage = errors.New("invalid runtime image")
+
 	// ErrRuntimeImageNotFound 运行时镜像记录不存在
 	ErrRuntimeImageNotFound = errors.New("runtime image not found")
 
 	// ErrRuntimeImageAlreadyExists 运行时镜像记录已存在
 	ErrRuntimeImageAlreadyExists = errors.New("runtime image already exists")
+
+	// ErrRuntimeImageNameMismatch 删除时输入的仓库名与目录记录不一致
+	ErrRuntimeImageNameMismatch = errors.New("runtime image repository name mismatch")
+
+	// ErrRuntimeImageInUse 仍有应用构建配置引用该类型的基础镜像
+	ErrRuntimeImageInUse = errors.New("runtime image is in use")
 )
 
 // ImageType 平台运行时镜像类型
@@ -66,19 +75,34 @@ type Image struct {
 
 // Validate 校验运行时镜像记录
 func (i *Image) Validate() error {
+	// 普通校验不改动原始名称，只有创建目录时才使用归一化结果
+	_, err := i.validateAndParseName()
+
+	return errors.Wrap(err, "validate runtime image")
+}
+
+// validateAndParseName 校验镜像记录并返回解析后的仓库名，供创建时复用
+func (i *Image) validateAndParseName() (reference.Named, error) {
+	// 类型和名称均参与目录查重，必须在访问远端前完成校验
 	if i == nil {
-		return errors.New("runtime image is nil")
+		return nil, errors.New("runtime image is nil")
 	}
+
 	if err := i.validateType(); err != nil {
-		return err
+		return nil, errors.Wrap(err, "validate image type")
 	}
-	if err := i.validateName(); err != nil {
-		return err
+
+	// 保持名称错误优先于描述错误
+	named, err := i.parseRepositoryName()
+	if err != nil {
+		return nil, errors.Wrap(err, "validate image name")
 	}
+
 	if err := i.validateDescription(); err != nil {
-		return err
+		return nil, errors.Wrap(err, "validate image description")
 	}
-	return nil
+
+	return named, nil
 }
 
 // validateType 校验镜像类型
@@ -91,24 +115,25 @@ func (i *Image) validateType() error {
 	}
 }
 
-// validateName 校验镜像仓库名称
-func (i *Image) validateName() error {
+// parseRepositoryName 校验镜像仓库名称
+func (i *Image) parseRepositoryName() (reference.Named, error) {
 	// 先去除首尾空白，避免只配置空白字符的镜像名称通过校验
 	name := strings.TrimSpace(i.Name)
 	if name == "" {
-		return errors.New("image name is required")
+		return nil, errors.New("image name is required")
 	}
 
 	named, err := reference.ParseNormalizedNamed(name)
 	if err != nil {
-		return errors.Wrapf(err, "invalid image name %s", name)
+		return nil, errors.Wrapf(err, "invalid image name %s", name)
 	}
 
 	// 镜像仓库名称只接受 repository，不允许携带 tag 或 digest
 	if !reference.IsNameOnly(named) {
-		return errors.Errorf("image name %s must not contain tag or digest", name)
+		return nil, errors.Errorf("image name %s must not contain tag or digest", name)
 	}
-	return nil
+
+	return named, nil
 }
 
 // validateDescription 校验镜像描述长度

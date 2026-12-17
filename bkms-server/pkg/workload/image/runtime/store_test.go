@@ -110,12 +110,18 @@ var _ = Describe("Runtime image store", func() {
 	})
 
 	Context("UpdateDescription", func() {
-		It("updates the description of the image matching type and name", func() {
+		var mgr *Manager
+
+		BeforeEach(func() {
+			mgr = &Manager{images: images}
+		})
+
+		It("updates the description of the image matching the ID", func() {
 			image := newTestImage(ImageTypeBuilder)
 			Expect(images.Create(ctx, image)).To(Succeed())
 
 			newDescription := "updated description"
-			Expect(UpdateDescription(ctx, images, image.Type, image.Name, newDescription)).To(Succeed())
+			Expect(mgr.UpdateDescription(ctx, image.ID, newDescription)).To(Succeed())
 
 			updated, err := images.GetByID(ctx, image.ID)
 			Expect(err).NotTo(HaveOccurred())
@@ -123,13 +129,7 @@ var _ = Describe("Runtime image store", func() {
 		})
 
 		It("returns not found when the target record does not exist", func() {
-			err := UpdateDescription(
-				ctx,
-				images,
-				ImageTypeBuilder,
-				"registry.example.com/team/missing-image",
-				"anything",
-			)
+			err := mgr.UpdateDescription(ctx, "missing-image", "anything")
 			Expect(err).To(MatchError(ErrRuntimeImageNotFound))
 		})
 
@@ -138,9 +138,8 @@ var _ = Describe("Runtime image store", func() {
 			Expect(images.Create(ctx, image)).To(Succeed())
 
 			tooLong := strings.Repeat("a", maxImageDescriptionLen+1)
-			err := UpdateDescription(ctx, images, image.Type, image.Name, tooLong)
-			Expect(err).To(HaveOccurred())
-			Expect(err).NotTo(MatchError(ErrRuntimeImageNotFound))
+			err := mgr.UpdateDescription(ctx, image.ID, tooLong)
+			Expect(err).To(MatchError(ErrInvalidRuntimeImage))
 		})
 	})
 })
