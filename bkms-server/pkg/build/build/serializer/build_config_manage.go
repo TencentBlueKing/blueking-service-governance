@@ -21,9 +21,12 @@ package serializer
 import (
 	"time"
 
+	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 )
 
 // BuildConfigURIInput 按配置 ID 定位的路径参数
@@ -46,6 +49,28 @@ type BuildConfigContentInput struct {
 	TagConfig *TagConfigInput `json:"tagConfig,omitempty"`
 	// 构建选项
 	CodeRepo *RepositoryBuildOptionsInput `json:"codeRepo,omitempty"`
+}
+
+// ToAppBuildConfig 以来源上的代码库与本内容合成 AppBuildConfig（ID/名称由调用方填）。
+// 调用方须已确认来源为代码仓库。
+func (c BuildConfigContentInput) ToAppBuildConfig(src *imagebuild.BuildSource) (*imagebuild.AppBuildConfig, error) {
+	tagCfg, err := c.TagConfig.ToModel()
+	if err != nil {
+		return nil, err
+	}
+	if c.CodeRepo == nil {
+		return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("code repository configuration is required"))
+	}
+	buildCfg, err := c.CodeRepo.ToModel()
+	if err != nil {
+		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid code repository configuration"))
+	}
+	return &imagebuild.AppBuildConfig{
+		AppID:      src.AppID,
+		SourceType: src.SourceType,
+		TagConfig:  tagCfg,
+		CodeRepo:   &imagebuild.CodeRepoConfig{CodeRepo: lo.FromPtr(src.CodeRepo), CodeRepoBuildConfig: *buildCfg},
+	}, nil
 }
 
 // SaveBuildConfigInput 创建/更新构建配置请求体

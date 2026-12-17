@@ -2059,10 +2059,6 @@ msgstr "默认构建配置不能删除"
 msgid "this application type does not support managing build configurations"
 msgstr "该应用类型不支持管理构建配置"
 
-#: pkg/build/build/handler/config_builder.go
-msgid "this build source does not support managing build configurations"
-msgstr "该构建来源不支持管理构建配置"
-
 #: pkg/platmgt/runtimeimage/handler/handler.go
 msgid "invalid runtime image parameters"
 msgstr "基础镜像参数不合法"

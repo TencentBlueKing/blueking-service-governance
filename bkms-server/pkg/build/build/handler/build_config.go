@@ -281,7 +281,7 @@ func (h *Handler) CreateBuildConfig(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
-	cfg, err := appBuildConfigFromContent(src, input.BuildConfigContentInput)
+	cfg, err := input.ToAppBuildConfig(src)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -308,10 +308,10 @@ func (h *Handler) CreateBuildConfig(c *gin.Context) {
 	)
 }
 
-// UpdateBuildConfigByID 编辑指定配置（不改来源；仅代码仓库来源）。
+// UpdateBuildConfigContent 更新指定配置的名称与内容（不改来源；仅代码仓库来源）。
 //
-//	@ID				UpdateBuildConfigByID
-//	@Summary		编辑应用构建配置
+//	@ID				UpdateBuildConfigContent
+//	@Summary		更新应用构建配置内容
 //	@Tags			builds
 //	@Accept			json
 //	@Produce		json
@@ -319,11 +319,11 @@ func (h *Handler) CreateBuildConfig(c *gin.Context) {
 //	@Security		BkUserCredential
 //	@Param			appID		path		string							true	"应用 ID"
 //	@Param			configID	path		string							true	"构建配置 ID"
-//	@Param			body		body		buildserializer.SaveBuildConfigInput	true	"编辑构建配置请求"
+//	@Param			body		body		buildserializer.SaveBuildConfigInput	true	"更新构建配置请求"
 //	@Success		200			{object}	buildserializer.BuildConfigOutput
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/build-configs/{configID} [put]
-func (h *Handler) UpdateBuildConfigByID(c *gin.Context) {
+func (h *Handler) UpdateBuildConfigContent(c *gin.Context) {
 	var uriInput buildserializer.BuildConfigURIInput
 	var input buildserializer.SaveBuildConfigInput
 	if err := ginutils.BindURIJSON(c, &uriInput, &input); err != nil {
@@ -347,7 +347,7 @@ func (h *Handler) UpdateBuildConfigByID(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
-	cfg, err := appBuildConfigFromContent(src, input.BuildConfigContentInput)
+	cfg, err := input.ToAppBuildConfig(src)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return

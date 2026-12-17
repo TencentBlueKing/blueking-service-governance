@@ -27,6 +27,8 @@ import (
 	"github.com/samber/lo"
 
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/sourcectl"
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators" // register global validators
@@ -65,6 +67,37 @@ type TagConfigInput struct {
 	Type string `json:"type" binding:"required,oneof=semver custom"`
 	// 自定义 Tag 配置，仅当 type=custom 时生效
 	CustomOpts *CustomTagOptsInput `json:"customOpts,omitempty"`
+}
+
+// ToModel 转为 TagConfig；自定义选项须能拼出可用 Tag
+func (t *TagConfigInput) ToModel() (imagebuild.TagConfig, error) {
+	if t == nil {
+		return imagebuild.TagConfig{}, nil
+	}
+	tagCfg := imagebuild.TagConfig{Type: imagebuild.VersionType(t.Type)}
+	if t.Type != string(imagebuild.VersionTypeCustom) || t.CustomOpts == nil {
+		return tagCfg, nil
+	}
+	opts := t.CustomOpts
+	if len(opts.Prefix) > imagebuild.MaxCustomTagPrefixLength {
+		return tagCfg, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("custom image tag prefix must be at most %d characters"),
+			imagebuild.MaxCustomTagPrefixLength,
+		)
+	}
+	if !opts.WithRevision && !opts.WithBuildTime && opts.Prefix == "" {
+		return tagCfg, bkerrs.New(
+			bkerrs.ErrCodeInvalidArgument,
+			i18n.Msg("custom image tag must include a prefix, revision, or build time"),
+		)
+	}
+	tagCfg.CustomOpts = &imagebuild.CustomTagOpts{
+		Prefix:        opts.Prefix,
+		WithRevision:  opts.WithRevision,
+		WithBuildTime: opts.WithBuildTime,
+	}
+	return tagCfg, nil
 }
 
 // RepositoryBuildConfigInput is the JSON representation of source repo build config.

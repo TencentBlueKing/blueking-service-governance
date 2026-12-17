@@ -28,7 +28,7 @@ type Handler interface {
 	GetBuildConfig(c *gin.Context)
 	CreateBuildConfig(c *gin.Context)
 	UpdateBuildConfig(c *gin.Context)
-	UpdateBuildConfigByID(c *gin.Context)
+	UpdateBuildConfigContent(c *gin.Context)
 	CloneBuildConfig(c *gin.Context)
 	DeleteBuildConfig(c *gin.Context)
 	SetDefaultBuildConfig(c *gin.Context)
@@ -49,7 +49,7 @@ func Register(rg *gin.RouterGroup, h Handler) {
 	// 整包更新来源 + 默认配置（CLI / 流水线 / Helm / Agones）
 	apps.PUT("/build-configs", h.UpdateBuildConfig)
 	apps.GET("/build-configs/:configID", h.GetBuildConfig)
-	apps.PUT("/build-configs/:configID", h.UpdateBuildConfigByID)
+	apps.PUT("/build-configs/:configID", h.UpdateBuildConfigContent)
 	apps.DELETE("/build-configs/:configID", h.DeleteBuildConfig)
 	apps.POST("/build-configs/:configID/clone", h.CloneBuildConfig)
 	apps.POST("/build-configs/:configID/set-default", h.SetDefaultBuildConfig)

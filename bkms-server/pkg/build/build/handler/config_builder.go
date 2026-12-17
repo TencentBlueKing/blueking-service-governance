@@ -19,8 +19,6 @@
 package handler
 
 import (
-	"github.com/samber/lo"
-
 	buildserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
@@ -33,7 +31,7 @@ func buildConfigFromInput(
 	input buildserializer.UpdateBuildConfigInput,
 	dataBefore *imagebuild.AppBuildConfig,
 ) (*imagebuild.AppBuildConfig, error) {
-	tagCfg, err := tagConfigFromInput(input.TagConfig)
+	tagCfg, err := input.TagConfig.ToModel()
 	if err != nil {
 		return nil, err
 	}
@@ -88,59 +86,4 @@ func buildConfigFromInput(
 	}
 
 	return cfg, nil
-}
-
-// appBuildConfigFromContent 来源 + 配置内容 → AppBuildConfig（ID/名称由调用方填）。
-// 调用方须已确认来源为代码仓库（如 validateAppForConfigWrite）。
-func appBuildConfigFromContent(
-	src *imagebuild.BuildSource, content buildserializer.BuildConfigContentInput,
-) (*imagebuild.AppBuildConfig, error) {
-	tagCfg, err := tagConfigFromInput(content.TagConfig)
-	if err != nil {
-		return nil, err
-	}
-	if content.CodeRepo == nil {
-		return nil, bkerrs.New(bkerrs.ErrCodeInvalidArgument, i18n.Msg("code repository configuration is required"))
-	}
-	buildCfg, err := content.CodeRepo.ToModel()
-	if err != nil {
-		return nil, bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid code repository configuration"))
-	}
-	return &imagebuild.AppBuildConfig{
-		AppID:      src.AppID,
-		SourceType: src.SourceType,
-		TagConfig:  tagCfg,
-		CodeRepo:   &imagebuild.CodeRepoConfig{CodeRepo: lo.FromPtr(src.CodeRepo), CodeRepoBuildConfig: *buildCfg},
-	}, nil
-}
-
-// tagConfigFromInput 转换 Tag 配置；自定义选项须能拼出可用 Tag
-func tagConfigFromInput(input *buildserializer.TagConfigInput) (imagebuild.TagConfig, error) {
-	if input == nil {
-		return imagebuild.TagConfig{}, nil
-	}
-	tagCfg := imagebuild.TagConfig{Type: imagebuild.VersionType(input.Type)}
-	if input.Type != string(imagebuild.VersionTypeCustom) || input.CustomOpts == nil {
-		return tagCfg, nil
-	}
-	opts := input.CustomOpts
-	if len(opts.Prefix) > imagebuild.MaxCustomTagPrefixLength {
-		return tagCfg, bkerrs.Errorf(
-			bkerrs.ErrCodeInvalidArgument,
-			i18n.Msg("custom image tag prefix must be at most %d characters"),
-			imagebuild.MaxCustomTagPrefixLength,
-		)
-	}
-	if !opts.WithRevision && !opts.WithBuildTime && opts.Prefix == "" {
-		return tagCfg, bkerrs.New(
-			bkerrs.ErrCodeInvalidArgument,
-			i18n.Msg("custom image tag must include a prefix, revision, or build time"),
-		)
-	}
-	tagCfg.CustomOpts = &imagebuild.CustomTagOpts{
-		Prefix:        opts.Prefix,
-		WithRevision:  opts.WithRevision,
-		WithBuildTime: opts.WithBuildTime,
-	}
-	return tagCfg, nil
 }
