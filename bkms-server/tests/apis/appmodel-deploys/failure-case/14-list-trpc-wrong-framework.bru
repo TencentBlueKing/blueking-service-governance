@@ -21,7 +21,6 @@ tests {
     expect(res.body.error.code).to.equal("INVALID_REQUEST");
     expect(res.body.error.message).to.include("does not match expected framework trpc");
     expect(res.headers["deprecation"]).to.equal("true");
-    expect(res.headers["link"]).to.include("/bkmsapp-deploys");
   });
 }
 

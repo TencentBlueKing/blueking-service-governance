@@ -32,6 +32,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/samber/lo"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/boundedset"
 )
 
 const (
@@ -69,7 +71,15 @@ const (
 
 	// WatchEventTypeUnknown 无法识别的 Watch 事件类型，防止标签基数膨胀
 	WatchEventTypeUnknown = "unknown"
+
+	// maxCLIVersionMetricLabels 限制 deprecated_route_total 的 cli_version 动态标签数量，防止异常 UA 造成内存与时序膨胀
+	maxCLIVersionMetricLabels = 1024
+	// cliVersionMetricOverflow 超过动态标签上限的合法版本号统一归入的溢出桶
+	cliVersionMetricOverflow = "other"
 )
+
+// cliVersionMetricLabels 限制 cli_version 动态标签基数的有界集合（固定哨兵值不占槽位）
+var cliVersionMetricLabels = boundedset.New[string](maxCLIVersionMetricLabels)
 
 // 异步任务类耗时指标共用的 Bucket（单位：秒）
 var durationBuckets = []float64{5, 15, 30, 60, 120, 300, 600, 1800}
@@ -599,8 +609,13 @@ func normalizeWatchEventType(eventType string) string {
 	}
 }
 
-// normalizeCLIVersionForMetric 折叠 semver prerelease/build 后缀，防止异常 UA 导致 Prometheus 标签基数膨胀。
+// normalizeCLIVersionForMetric 折叠 semver prerelease/build 后缀，并通过有界集合封顶动态标签数量，
+// 防止异常 UA 导致 Prometheus 内存与时间序列基数无限膨胀。
 func normalizeCLIVersionForMetric(version string) string {
+	return normalizeCLIVersionWithSet(version, cliVersionMetricLabels)
+}
+
+func normalizeCLIVersionWithSet(version string, labels *boundedset.BoundedSet[string]) string {
 	switch version {
 	case "", "dev", "invalid", "<1.0.3":
 		return version
@@ -609,7 +624,11 @@ func normalizeCLIVersionForMetric(version string) string {
 	if err != nil {
 		return "invalid"
 	}
-	return fmt.Sprintf("%d.%d.%d", v.Major(), v.Minor(), v.Patch())
+	normalized := fmt.Sprintf("%d.%d.%d", v.Major(), v.Minor(), v.Patch())
+	if !labels.Allow(normalized) {
+		return cliVersionMetricOverflow
+	}
+	return normalized
 }
 
 func durationSeconds(startedAt, endedAt time.Time) float64 {

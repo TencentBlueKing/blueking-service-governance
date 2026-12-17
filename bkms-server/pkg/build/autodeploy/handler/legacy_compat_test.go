@@ -96,24 +96,17 @@ var _ = Describe("Legacy build-deploy routes deprecation headers and framework c
 		rec := post("/apps/"+tafApp.ID+"/envs/dev/trpc-build-deploys", map[string]any{"branch": "main"})
 		Expect(rec.Code).To(Equal(http.StatusBadRequest), rec.Body.String())
 		Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
-		Expect(rec.Header().Get("Link")).To(
-			Equal(`</apps/:appID/envs/:envName/build-deploys>; rel="successor-version"`),
-		)
 	})
 
 	It("emits deprecation headers and rejects framework mismatch on taf-build-deploys", func() {
 		rec := post("/apps/"+trpcApp.ID+"/envs/dev/taf-build-deploys", map[string]any{"branch": "main"})
 		Expect(rec.Code).To(Equal(http.StatusBadRequest), rec.Body.String())
 		Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
-		Expect(rec.Header().Get("Link")).To(
-			Equal(`</apps/:appID/envs/:envName/build-deploys>; rel="successor-version"`),
-		)
 	})
 
 	It("does not emit deprecation headers on build-deploys", func() {
 		rec := post("/apps/"+helmApp.ID+"/envs/dev/build-deploys", map[string]any{"branch": "main"})
 		Expect(rec.Code).To(Equal(http.StatusBadRequest), rec.Body.String())
 		Expect(rec.Header().Get("Deprecation")).To(BeEmpty())
-		Expect(rec.Header().Get("Link")).To(BeEmpty())
 	})
 })

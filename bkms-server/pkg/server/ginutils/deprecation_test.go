@@ -53,65 +53,118 @@ func gatherDeprecatedRouteCount(route, method, client, cliVersion string) float6
 	return 0
 }
 
+// serveRoute 注册单条 Gin 路由并发起测试请求，确保请求走完 Gin 路由匹配流程（从而填充 c.FullPath()）。
+func serveRoute(
+	method, pattern, reqTarget string,
+	headers map[string]string,
+	handler gin.HandlerFunc,
+) *httptest.ResponseRecorder {
+	r := gin.New()
+	r.Handle(method, pattern, handler)
+
+	w := httptest.NewRecorder()
+	req := httptest.NewRequest(method, reqTarget, nil)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	r.ServeHTTP(w, req)
+	return w
+}
+
 var _ = Describe("DeprecatedRouteObserver", func() {
-	It("sets Deprecation and Link headers and increments Prometheus counter once", func() {
+	BeforeEach(func() {
 		gin.SetMode(gin.TestMode)
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		req := httptest.NewRequest(http.MethodPut, "/apps/app-1/trpc-spec", nil)
-		req.Header.Set("User-Agent", "bkms-cli/1.0.6 (linux/amd64)")
-		c.Request = req
-		c.Params = gin.Params{{Key: "appID", Value: "app-1"}}
-
-		const route = "PUT /apps/:appID/trpc-spec-test"
-		before := gatherDeprecatedRouteCount(route, http.MethodPut, "cli", "1.0.6")
-
-		obs := ginutils.BeginDeprecatedRoute(c, route, "/apps/:appID/startup-config")
-		obs.SetApp("ws-1", "app-1")
-		obs.Finish()
-		// 重复调用 Finish 应为幂等，不再递增指标
-		obs.Finish()
-
-		Expect(w.Header().Get(ginutils.HeaderDeprecation)).To(Equal(ginutils.DeprecationValueTrue))
-		Expect(w.Header().Get("Link")).To(Equal(`</apps/:appID/startup-config>; rel="successor-version"`))
-		Expect(gatherDeprecatedRouteCount(route, http.MethodPut, "cli", "1.0.6")).To(Equal(before + 1))
 	})
 
-	It("handles legacy CLI resty UA and non-CLI clients cleanly", func() {
-		gin.SetMode(gin.TestMode)
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		req := httptest.NewRequest(http.MethodPost, "/workspaces/ws-1/apps", nil)
-		req.Header.Set("User-Agent", "go-resty/2.16.5")
-		req.Header.Set("Authorization", "Bearer dummy-token")
-		c.Request = req
+	It("sets Deprecation header, derives route from FullPath without query string, and counts once", func() {
+		const routePath = "/apps/:appID/trpc-spec-test"
+		before := gatherDeprecatedRouteCount(routePath, http.MethodPut, "cli", "1.0.6")
 
-		const route = "POST /workspaces/:workspaceID/apps#trpc-test"
-		before := gatherDeprecatedRouteCount(route, http.MethodPost, "cli", "<1.0.3")
-
-		obs := ginutils.BeginDeprecatedRoute(c, route, "/workspaces/:workspaceID/bkmsapps")
-		obs.Finish()
+		w := serveRoute(
+			http.MethodPut,
+			routePath,
+			// 刻意携带路径参数值与 GET 查询参数，验证 c.FullPath() 只产出纯路由模板
+			"/apps/app-1/trpc-spec-test?page=1&token=secret",
+			map[string]string{"User-Agent": "bkms-cli/1.0.6 (linux/amd64)"},
+			func(c *gin.Context) {
+				obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/startup-config")
+				obs.SetApp("ws-1", "app-1")
+				obs.Finish()
+				// 重复调用 Finish 应为幂等，不再递增指标
+				obs.Finish()
+				c.Status(http.StatusOK)
+			},
+		)
 
 		Expect(w.Header().Get(ginutils.HeaderDeprecation)).To(Equal(ginutils.DeprecationValueTrue))
-		Expect(gatherDeprecatedRouteCount(route, http.MethodPost, "cli", "<1.0.3")).To(Equal(before + 1))
+		Expect(w.Header().Get("Link")).To(BeEmpty())
+		Expect(gatherDeprecatedRouteCount(routePath, http.MethodPut, "cli", "1.0.6")).To(Equal(before + 1))
+	})
+
+	It("supports route variants and handles legacy CLI resty UA cleanly", func() {
+		const routePath = "/workspaces/:workspaceID/apps-variant-test"
+		const labeledRoute = routePath + "#trpc"
+		before := gatherDeprecatedRouteCount(labeledRoute, http.MethodPost, "cli", "<1.0.3")
+
+		w := serveRoute(
+			http.MethodPost,
+			routePath,
+			"/workspaces/ws-1/apps-variant-test",
+			map[string]string{
+				"User-Agent":    "go-resty/2.16.5",
+				"Authorization": "Bearer dummy-token",
+			},
+			func(c *gin.Context) {
+				obs := ginutils.BeginDeprecatedRouteVariant(c, "trpc", "/workspaces/:workspaceID/bkmsapps")
+				obs.Finish()
+				c.Status(http.StatusOK)
+			},
+		)
+
+		Expect(w.Header().Get(ginutils.HeaderDeprecation)).To(Equal(ginutils.DeprecationValueTrue))
+		Expect(gatherDeprecatedRouteCount(labeledRoute, http.MethodPost, "cli", "<1.0.3")).To(Equal(before + 1))
+	})
+
+	It("falls back to unknown route label when Gin FullPath is empty", func() {
+		// 未设置 User-Agent 时 apitracking.ResolveClient 会将 client 归类为 "other"、cli_version 为 ""。
+		before := gatherDeprecatedRouteCount("unknown", http.MethodPut, "other", "")
+
+		// gin.CreateTestContext 绕过了 Gin 路由树匹配，因此 c.FullPath() 为空字符串；
+		// 即使 Request.URL.Path 含具体业务 ID，指标的 route 标签也必须兜底为 "unknown"，
+		// 不能退回原始 URL 路径，防止 Prometheus 标签基数膨胀。
+		w := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(w)
+		c.Request = httptest.NewRequest(http.MethodPut, "/apps/secret-app-id-123/trpc-spec", nil)
+
+		obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/startup-config")
+		obs.Finish()
+
+		Expect(gatherDeprecatedRouteCount("unknown", http.MethodPut, "other", "")).To(Equal(before + 1))
+		Expect(
+			gatherDeprecatedRouteCount("/apps/secret-app-id-123/trpc-spec", http.MethodPut, "other", ""),
+		).To(BeZero())
 	})
 
 	It("normalizes prerelease CLI versions to major.minor.patch in Prometheus labels", func() {
-		gin.SetMode(gin.TestMode)
-		w := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(w)
-		req := httptest.NewRequest(http.MethodPut, "/apps/app-1/trpc-spec", nil)
-		req.Header.Set("User-Agent", "bkms-cli/1.0.7-alpha.custom+build123 (linux/amd64)")
-		c.Request = req
+		const routePath = "/apps/:appID/trpc-spec-prerelease-test"
+		before := gatherDeprecatedRouteCount(routePath, http.MethodPut, "cli", "1.0.7")
 
-		const route = "PUT /apps/:appID/trpc-spec-prerelease-test"
-		before := gatherDeprecatedRouteCount(route, http.MethodPut, "cli", "1.0.7")
+		serveRoute(
+			http.MethodPut,
+			routePath,
+			"/apps/app-1/trpc-spec-prerelease-test",
+			map[string]string{"User-Agent": "bkms-cli/1.0.7-alpha.custom+build123 (linux/amd64)"},
+			func(c *gin.Context) {
+				obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/startup-config")
+				obs.Finish()
+				c.Status(http.StatusOK)
+			},
+		)
 
-		obs := ginutils.BeginDeprecatedRoute(c, route, "/apps/:appID/startup-config")
-		obs.Finish()
-
-		Expect(gatherDeprecatedRouteCount(route, http.MethodPut, "cli", "1.0.7")).To(Equal(before + 1))
-		Expect(gatherDeprecatedRouteCount(route, http.MethodPut, "cli", "1.0.7-alpha.custom+build123")).To(BeZero())
+		Expect(gatherDeprecatedRouteCount(routePath, http.MethodPut, "cli", "1.0.7")).To(Equal(before + 1))
+		Expect(
+			gatherDeprecatedRouteCount(routePath, http.MethodPut, "cli", "1.0.7-alpha.custom+build123"),
+		).To(BeZero())
 	})
 
 	It("is nil-safe on SetApp and Finish", func() {

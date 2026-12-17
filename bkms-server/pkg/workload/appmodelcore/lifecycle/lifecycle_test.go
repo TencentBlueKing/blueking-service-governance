@@ -340,5 +340,37 @@ var _ = Describe("Lifecycle", func() {
 			})
 			Expect(err).To(MatchError(lifecycle.ErrInvalidParams))
 		})
+
+		It("does not mutate framework def when appModel is missing", func() {
+			app := newApp(appruntime.FrameworkTRPC, appruntime.LanguageGo)
+			Expect(svc.Create(ctx, app, &lifecycle.CreateParams{
+				FrameworkFile: &lifecycle.FrameworkFileParams{
+					Name:     "trpc_go.yaml",
+					MountDir: "/etc/trpc",
+					Content:  "server:\n  port: 8080\n",
+				},
+			})).To(Succeed())
+
+			// 模拟缺失 appModel：UpdateSpecCompat 应在修改 framework def 之前返回错误
+			_, err := store.Of(db, appmodel.AppModelMeta).DeleteMany(ctx, appmodel.ByApp(app.ID))
+			Expect(err).NotTo(HaveOccurred())
+
+			_, _, err = svc.UpdateSpecCompat(ctx, app, &lifecycle.SpecCompatParams{
+				Framework: appruntime.FrameworkTRPC,
+				Command:   []string{"./server-v2"},
+				Language:  appruntime.LanguageGo,
+				FileName:  "trpc_go.yaml",
+				FilePath:  "/opt/trpc/should-not-apply",
+			})
+			Expect(err).To(HaveOccurred())
+
+			defs, listErr := appcfg.ListDefsByApp(
+				ctx, store.Of(db, appcfg.AppConfigFileDefMeta), app.ID,
+				appcfg.DefFilterConfigKind(appcfg.ConfigKindFramework),
+			)
+			Expect(listErr).NotTo(HaveOccurred())
+			Expect(defs).To(HaveLen(1))
+			Expect(defs[0].MountDir).To(Equal("/etc/trpc"))
+		})
 	})
 })

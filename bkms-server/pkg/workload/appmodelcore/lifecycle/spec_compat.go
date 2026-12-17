@@ -54,7 +54,9 @@ type SpecCompatParams struct {
 // 未迁移的存量旧类型应用与 bkmsApp 应用走同一路径，只读写新模型字段、不回写旧 TrpcConfig / TafConfig，
 // 且不允许切换语言。返回修改前后的 AppModel 供调用方审计。
 //
-// 涉及集合：app_config_file_defs、app_models。
+// 涉及集合：app_models、app_config_file_defs。
+// 注意：app_config_file_defs 与 app_models 更新不在同一数据库事务内；本方法先完成 appModel 读取与校验以尽早失败，
+// 若同步 def 后写入 appModel 失败，两项写操作均支持调用方幂等重试。
 //
 // Deprecated: bkmsApp 迁移兼容，仅供旧 trpc-spec / taf-spec 接口使用。
 func (s *Service) UpdateSpecCompat(
@@ -72,14 +74,6 @@ func (s *Service) UpdateSpecCompat(
 			"app %s: changing language from %q to %q is not supported", app.ID, stack.Language, params.Language)
 	}
 
-	if params.FileName != "" || params.FilePath != "" {
-		if err := s.cfgService.SyncFrameworkFileLocation(
-			ctx, app.ID, stack.Framework, params.FileName, params.FilePath,
-		); err != nil {
-			return nil, nil, errors.Wrapf(err, "sync framework file location of app %s", app.ID)
-		}
-	}
-
 	appModel, err := store.Of(s.db, appmodel.AppModelMeta).Get(ctx, appmodel.ByApp(app.ID))
 	if err != nil {
 		return nil, nil, errors.Wrapf(err, "get model of app %s", app.ID)
@@ -88,6 +82,15 @@ func (s *Service) UpdateSpecCompat(
 	if err = copier.CopyWithOption(&oldAppModel, appModel, copier.Option{DeepCopy: true}); err != nil {
 		return nil, nil, errors.Wrapf(err, "copy model of app %s", app.ID)
 	}
+
+	if params.FileName != "" || params.FilePath != "" {
+		if err = s.cfgService.SyncFrameworkFileLocation(
+			ctx, app.ID, stack.Framework, params.FileName, params.FilePath,
+		); err != nil {
+			return nil, nil, errors.Wrapf(err, "sync framework file location of app %s", app.ID)
+		}
+	}
+
 	appModel.Workload.Command = params.Command
 	appModel.Workload.Args = params.Args
 	appModel.Workload.ShCommand = params.ShCommand

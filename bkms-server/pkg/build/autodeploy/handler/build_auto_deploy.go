@@ -91,9 +91,7 @@ func (h *Handler) newBuildService() (*build.Service, error) {
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/trpc-build-deploys [post]
 func (h *Handler) CreateTrpcBuildDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c, "POST /apps/:appID/envs/:envName/trpc-build-deploys", "/apps/:appID/envs/:envName/build-deploys",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/build-deploys")
 	defer obs.Finish()
 	h.createAppModelBuildDeploy(c, appruntime.FrameworkTRPC, obs)
 }
@@ -116,9 +114,7 @@ func (h *Handler) CreateTrpcBuildDeploy(c *gin.Context) {
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/taf-build-deploys [post]
 func (h *Handler) CreateTafBuildDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(
-		c, "POST /apps/:appID/envs/:envName/taf-build-deploys", "/apps/:appID/envs/:envName/build-deploys",
-	)
+	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/build-deploys")
 	defer obs.Finish()
 	h.createAppModelBuildDeploy(c, appruntime.FrameworkTAF, obs)
 }

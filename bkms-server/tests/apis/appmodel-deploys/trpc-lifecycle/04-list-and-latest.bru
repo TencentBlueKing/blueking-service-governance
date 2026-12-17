@@ -30,13 +30,11 @@ script:post-response {
   );
   bru.setVar("trpcLifecycleLatestStatusJSON", JSON.stringify(resp.data?.data || null));
   bru.setVar("trpcLifecycleLatestStatusDeprecation", resp.headers?.deprecation || "");
-  bru.setVar("trpcLifecycleLatestStatusLink", resp.headers?.link || "");
 }
 
 tests {
   test("should list trpc-deploys with the v1 record on top", () => {
     expect(res.headers["deprecation"]).to.equal("true");
-    expect(res.headers["link"]).to.include("/bkmsapp-deploys");
     expect(res.body.data).to.be.an("object");
     expect(res.body.data.results).to.be.an("array").and.not.empty;
 
@@ -51,7 +49,6 @@ tests {
 
   test("should expose the v1 record via latest-status", () => {
     expect(bru.getVar("trpcLifecycleLatestStatusDeprecation")).to.equal("true");
-    expect(bru.getVar("trpcLifecycleLatestStatusLink")).to.include("/bkmsapp-deploys/latest-status");
     const latest = JSON.parse(bru.getVar("trpcLifecycleLatestStatusJSON"));
     expect(latest, "latest-status data").to.be.an("object").and.not.null;
     expect(latest.hasDeployRecord).to.equal(true);

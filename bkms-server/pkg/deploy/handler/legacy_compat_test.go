@@ -116,23 +116,16 @@ var _ = Describe("Legacy deploy routes framework validation and deprecation head
 		rec := doReq(http.MethodGet, "/apps/"+trpcApp.ID+"/envs/"+env.Name+"/trpc-deploys?page=1&pageSize=10", nil)
 		Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
 		Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
-		Expect(rec.Header().Get("Link")).To(
-			Equal(`</apps/:appID/envs/:envName/bkmsapp-deploys>; rel="successor-version"`),
-		)
 
 		rec = doReq(http.MethodGet, "/apps/"+tafApp.ID+"/envs/"+env.Name+"/taf-deploys?page=1&pageSize=10", nil)
 		Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
 		Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
-		Expect(rec.Header().Get("Link")).To(
-			Equal(`</apps/:appID/envs/:envName/bkmsapp-deploys>; rel="successor-version"`),
-		)
 	})
 
 	It("does not emit deprecation headers on bkmsapp-deploys", func() {
 		rec := doReq(http.MethodGet, "/apps/"+trpcApp.ID+"/envs/"+env.Name+"/bkmsapp-deploys?page=1&pageSize=10", nil)
 		Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
 		Expect(rec.Header().Get("Deprecation")).To(BeEmpty())
-		Expect(rec.Header().Get("Link")).To(BeEmpty())
 	})
 
 	It("rejects mismatched frameworks across all 7 trpc-deploys endpoints with deprecation headers", func() {
@@ -168,7 +161,6 @@ var _ = Describe("Legacy deploy routes framework validation and deprecation head
 			rec := doReq(tc.method, tc.path, tc.body)
 			Expect(rec.Code).To(Equal(http.StatusBadRequest), "%s %s: %s", tc.method, tc.path, rec.Body.String())
 			Expect(rec.Header().Get("Deprecation")).To(Equal("true"), "%s %s", tc.method, tc.path)
-			Expect(rec.Header().Get("Link")).To(ContainSubstring("/bkmsapp-deploys"), "%s %s", tc.method, tc.path)
 		}
 	})
 
@@ -205,7 +197,6 @@ var _ = Describe("Legacy deploy routes framework validation and deprecation head
 			rec := doReq(tc.method, tc.path, tc.body)
 			Expect(rec.Code).To(Equal(http.StatusBadRequest), "%s %s: %s", tc.method, tc.path, rec.Body.String())
 			Expect(rec.Header().Get("Deprecation")).To(Equal("true"), "%s %s", tc.method, tc.path)
-			Expect(rec.Header().Get("Link")).To(ContainSubstring("/bkmsapp-deploys"), "%s %s", tc.method, tc.path)
 		}
 	})
 })

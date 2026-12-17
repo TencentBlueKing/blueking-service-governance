@@ -133,7 +133,6 @@ var _ = Describe("Legacy app API soft transition", func() {
 
 			Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
 			Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
-			Expect(rec.Header().Get("Link")).To(Equal(`</workspaces/:workspaceID/bkmsapps>; rel="successor-version"`))
 			Expect(rec.Body.String()).To(MatchJSON(fmt.Sprintf(`{
 				"data": {
 					"id": %q,
@@ -213,9 +212,6 @@ var _ = Describe("Legacy app API soft transition", func() {
 			dupRec := doJSON(http.MethodPost, "/workspaces/"+ws.ID+"/apps", payload)
 			Expect(dupRec.Code).To(Equal(http.StatusBadRequest), dupRec.Body.String())
 			Expect(dupRec.Header().Get("Deprecation")).To(Equal("true"))
-			Expect(dupRec.Header().Get("Link")).To(Equal(
-				`</workspaces/:workspaceID/bkmsapps>; rel="successor-version"`,
-			))
 		})
 
 		It("persists legacy taf creation as a clean bkmsApp with deprecation headers", func() {
@@ -237,7 +233,6 @@ var _ = Describe("Legacy app API soft transition", func() {
 
 			Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
 			Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
-			Expect(rec.Header().Get("Link")).To(Equal(`</workspaces/:workspaceID/bkmsapps>; rel="successor-version"`))
 
 			savedApp, err := store.Of(db, bkmsapp.AppMeta).Get(ctx, bkmsapp.ByID(appID))
 			Expect(err).NotTo(HaveOccurred())
@@ -296,7 +291,6 @@ var _ = Describe("Legacy app API soft transition", func() {
 
 			Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
 			Expect(rec.Header().Get("Deprecation")).To(BeEmpty())
-			Expect(rec.Header().Get("Link")).To(BeEmpty())
 		})
 	})
 
@@ -330,7 +324,6 @@ var _ = Describe("Legacy app API soft transition", func() {
 
 				Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
 				Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
-				Expect(rec.Header().Get("Link")).To(Equal(`</apps/:appID/startup-config>; rel="successor-version"`))
 
 				savedModel, err := store.Of(db, appmodel.AppModelMeta).Get(ctx, appmodel.ByApp(app.ID))
 				Expect(err).NotTo(HaveOccurred())
@@ -446,7 +439,6 @@ var _ = Describe("Legacy app API soft transition", func() {
 			})
 			Expect(rec.Code).To(Equal(http.StatusOK), rec.Body.String())
 			Expect(rec.Header().Get("Deprecation")).To(Equal("true"))
-			Expect(rec.Header().Get("Link")).To(Equal(`</apps/:appID/startup-config>; rel="successor-version"`))
 
 			savedModel, err := store.Of(db, appmodel.AppModelMeta).Get(ctx, appmodel.ByApp(tafApp.ID))
 			Expect(err).NotTo(HaveOccurred())
