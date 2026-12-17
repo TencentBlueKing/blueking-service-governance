@@ -67,3 +67,31 @@ var _ = Describe("UpdateApmServiceConfigReq validation", func() {
 		})).To(HaveOccurred())
 	})
 })
+
+var _ = Describe("APM telemetry requests", func() {
+	It("disables profiling by default when creating an APM app", func() {
+		req := NewDefaultCreateApmAppReq(123, "demo", "staging", "desc", "tester")
+		Expect(req.EnabledMetric).To(BeTrue())
+		Expect(req.EnabledLog).To(BeTrue())
+		Expect(req.EnabledTrace).To(BeTrue())
+		Expect(req.EnabledProfiling).To(BeFalse())
+	})
+
+	It("builds switch request with negated positive bk_biz_id", func() {
+		req := NewSwitchApmApplicationReq(123, "demo", "profiling")
+		Expect(req.BkBizID).To(Equal(int64(-123)))
+		Expect(req.AppName).To(Equal("demo"))
+		Expect(req.Type).To(Equal("profiling"))
+		Expect(Validate(req)).To(Succeed())
+	})
+
+	It("rejects invalid telemetry type in switch request", func() {
+		req := NewSwitchApmApplicationReq(-123, "demo", "unknown")
+		Expect(Validate(req)).To(HaveOccurred())
+	})
+
+	It("rejects missing app_name in switch request", func() {
+		req := NewSwitchApmApplicationReq(-123, "", "metric")
+		Expect(Validate(req)).To(HaveOccurred())
+	})
+})

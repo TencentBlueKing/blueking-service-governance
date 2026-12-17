@@ -2142,3 +2142,7 @@ msgstr "角色不存在"
 #: pkg/platmgt/workspace/admin/handler/handler.go
 msgid "workspace role not found"
 msgstr "工作空间角色不存在"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "BK-Monitor rejected the operation: %s"
+msgstr "蓝鲸监控拒绝了操作：%s"

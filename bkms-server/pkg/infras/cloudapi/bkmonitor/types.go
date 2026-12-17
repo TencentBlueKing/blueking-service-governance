@@ -77,10 +77,38 @@ type ApmApp struct {
 	// ProfilingConfig profiling
 	ProfilingConfig *OTLPConfig `json:"profiling_config" mapstructure:"profiling_config"`
 
+	// IsEnabledMetric 是否开启指标数据上报
+	IsEnabledMetric bool `json:"is_enabled_metric" mapstructure:"is_enabled_metric"`
+	// IsEnabledTrace 是否开启调用链数据上报
+	IsEnabledTrace bool `json:"is_enabled_trace" mapstructure:"is_enabled_trace"`
+	// IsEnabledLog 是否开启日志数据上报
+	IsEnabledLog bool `json:"is_enabled_log" mapstructure:"is_enabled_log"`
+	// IsEnabledProfiling 是否开启性能分析数据上报
+	IsEnabledProfiling bool `json:"is_enabled_profiling" mapstructure:"is_enabled_profiling"`
+
 	// Creator 创建用户
 	Creator string `json:"create_user" mapstructure:"create_user"`
 	// CreatedAt 创建时间
 	CreatedAt string `json:"create_time" mapstructure:"create_time"`
+}
+
+// ApmSwitchRejectedError 蓝鲸监控拒绝 APM 应用数据上报启停操作
+type ApmSwitchRejectedError struct {
+	// Type 数据类型（metric/log/trace/profiling）
+	Type string
+	// Enabled 目标状态
+	Enabled bool
+	// Reason 监控返回的拒绝原因
+	Reason string
+}
+
+// Error 实现 error 接口
+func (e *ApmSwitchRejectedError) Error() string {
+	action := "stop"
+	if e.Enabled {
+		action = "start"
+	}
+	return fmt.Sprintf("bk-monitor rejected to %s apm telemetry %s: %s", action, e.Type, e.Reason)
 }
 
 // Space 空间
@@ -177,6 +205,29 @@ func NewGetApmAppReq(bkBizID, apmAppID int64, appName string) *GetApmAppReq {
 		BkBizID:  bkBizID,
 		ApmAppID: apmAppID,
 		AppName:  appName,
+	}
+}
+
+// SwitchApmApplicationReq 启停 APM 应用数据上报请求
+type SwitchApmApplicationReq struct {
+	// BkBizID 蓝鲸监控下项目的业务 ID
+	BkBizID int64 `json:"bk_biz_id" validate:"lt=0"`
+	// AppName 应用名称
+	AppName string `json:"app_name" validate:"required,max=50"`
+	// Type 数据类型：metric/log/trace/profiling
+	Type string `json:"type" validate:"required,oneof=metric log trace profiling"`
+}
+
+// NewSwitchApmApplicationReq 创建启停 APM 应用数据上报请求
+func NewSwitchApmApplicationReq(bkBizID int64, appName, typ string) *SwitchApmApplicationReq {
+	if bkBizID > 0 {
+		bkBizID = -bkBizID
+	}
+
+	return &SwitchApmApplicationReq{
+		BkBizID: bkBizID,
+		AppName: appName,
+		Type:    typ,
 	}
 }
 

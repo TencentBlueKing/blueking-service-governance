@@ -223,6 +223,10 @@ func (h *Handler) ListApms(c *gin.Context) {
 		if item.ProfilingConfig != nil && item.ProfilingConfig.BkDataID != 0 {
 			data.ProfilingReady = true
 		}
+		data.MetricEnabled = item.IsEnabledMetric
+		data.TraceEnabled = item.IsEnabledTrace
+		data.LogEnabled = item.IsEnabledLog
+		data.ProfilingEnabled = item.IsEnabledProfiling
 		return data
 	})
 
@@ -415,6 +419,172 @@ func (h *Handler) GetEnvApm(c *gin.Context) {
 	}
 
 	ginutils.OK(c, &serializer.GetEnvApmResp{Data: new(serializer.GetEnvApmOutput).FromModel(*apm)})
+}
+
+// GetEnvApmTelemetry 查询环境绑定 APM 的数据上报开关状态
+//
+//	@ID			GetEnvApmTelemetry
+//	@Summary	查询环境绑定 APM 的数据上报开关状态
+//	@Tags		bkintegrations-bkmonitor
+//	@Produce	json
+//	@Security	BkUserInfo
+//	@Security	BkUserCredential
+//	@Param		envID	path		string	true	"环境 ID"
+//	@Success	200		{object}	serializer.GetEnvApmTelemetryResp
+//	@Failure	400		{object}	bkerrs.GinErrorOutput
+//	@Router		/envs/{envID}/bkmonitor/apm/telemetry [get]
+func (h *Handler) GetEnvApmTelemetry(c *gin.Context) {
+	var uriInput serializer.EnvURIInput
+	if err := ginutils.BindURI(c, &uriInput); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	env, err := ginperm.ValidateEnvByID(ctx, h.registry, uriInput.EnvID, ginperm.TypeView)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(env.WorkspaceID))
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
+		return
+	}
+	bkMonitorProjectID, err := ws.ResolveBkMonitorProjectID()
+	if err != nil {
+		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
+			err,
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("bk monitor project is not ready for workspace %s"),
+			ws.ID,
+		))
+		return
+	}
+
+	apmSvc := bkmmodel.NewApmService(h.registry.DB)
+	telemetry, err := apmSvc.GetTelemetry(ctx, env.ID, bkmmodel.ApmTelemetryParams{
+		Username:     auth.MustGetUser(ctx).ID,
+		BkmProjectID: bkMonitorProjectID,
+	})
+	if err != nil {
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "get env apm telemetry"),
+			bkerrs.WhenIs(
+				bkmmodel.ErrApmInstConfigNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("apm not found for environment %s"),
+				uriInput.EnvID,
+			),
+			bkerrs.WhenIs(
+				bkmapi.ErrApmAppNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("apm not found for environment %s"),
+				uriInput.EnvID,
+			),
+		)
+		return
+	}
+
+	ginutils.OK(c, &serializer.GetEnvApmTelemetryResp{
+		Data: new(serializer.ApmTelemetryOutput).FromModel(*telemetry),
+	})
+}
+
+// UpdateEnvApmTelemetry 变更环境绑定 APM 的数据上报开关状态
+//
+//	@ID			UpdateEnvApmTelemetry
+//	@Summary	变更环境绑定 APM 的数据上报开关状态
+//	@Tags		bkintegrations-bkmonitor
+//	@Accept		json
+//	@Produce	json
+//	@Security	BkUserInfo
+//	@Security	BkUserCredential
+//	@Param		envID	path		string								true	"环境 ID"
+//	@Param		body	body		serializer.UpdateEnvApmTelemetryInput	true	"变更参数"
+//	@Success	200		{object}	serializer.UpdateEnvApmTelemetryResp
+//	@Failure	400		{object}	bkerrs.GinErrorOutput
+//	@Router		/envs/{envID}/bkmonitor/apm/telemetry [put]
+func (h *Handler) UpdateEnvApmTelemetry(c *gin.Context) {
+	var uriInput serializer.EnvURIInput
+	var input serializer.UpdateEnvApmTelemetryInput
+	if err := ginutils.BindURIJSON(c, &uriInput, &input); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	env, err := ginperm.ValidateEnvByID(ctx, h.registry, uriInput.EnvID, ginperm.TypeEdit)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(env.WorkspaceID))
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrap(err, "get workspace"))
+		return
+	}
+	bkMonitorProjectID, err := ws.ResolveBkMonitorProjectID()
+	if err != nil {
+		bkerrs.AbortWithErr(c, bkerrs.Wrapf(
+			err,
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("bk monitor project is not ready for workspace %s"),
+			ws.ID,
+		))
+		return
+	}
+
+	apmSvc := bkmmodel.NewApmService(h.registry.DB)
+	telemetry, changed, err := apmSvc.UpdateTelemetry(
+		ctx,
+		env.ID,
+		bkmmodel.ApmTelemetryType(input.Type),
+		*input.Enabled,
+		bkmmodel.ApmTelemetryParams{
+			Username:     auth.MustGetUser(ctx).ID,
+			BkmProjectID: bkMonitorProjectID,
+		},
+	)
+	if err != nil {
+		bkerrs.AbortWithErr(
+			c,
+			errors.Wrap(err, "update env apm telemetry"),
+			bkerrs.WhenIs(
+				bkmmodel.ErrApmInstConfigNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("apm not found for environment %s"),
+				uriInput.EnvID,
+			),
+			bkerrs.WhenIs(
+				bkmapi.ErrApmAppNotFound,
+				bkerrs.ErrCodeNotFound,
+				i18n.Msg("apm not found for environment %s"),
+				uriInput.EnvID,
+			),
+			bkerrs.WhenAs(func(err error, rejected *bkmapi.ApmSwitchRejectedError) *bkerrs.Error {
+				return bkerrs.Wrapf(
+					err,
+					bkerrs.ErrCodeInvalidRequest,
+					i18n.Msg("BK-Monitor rejected the operation: %s"),
+					rejected.Reason,
+				)
+			}),
+		)
+		return
+	}
+
+	ginutils.OK(c, &serializer.UpdateEnvApmTelemetryResp{
+		Data: &serializer.UpdateEnvApmTelemetryOutput{
+			Type:      input.Type,
+			Enabled:   *input.Enabled,
+			Changed:   changed,
+			Telemetry: new(serializer.ApmTelemetryOutput).FromModel(*telemetry),
+		},
+	})
 }
 
 // GetInstanceTimeSeries 查询实例监控指标时序数据

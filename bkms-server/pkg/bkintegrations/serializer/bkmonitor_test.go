@@ -549,4 +549,59 @@ var _ = Describe("BkMonitor Serializer", func() {
 			})
 		})
 	})
+
+	Describe("ApmTelemetry", func() {
+		It("should parse env APM telemetry response JSON", func() {
+			rawJSON := `{
+				"data": {
+					"apmID": "1001",
+					"apmName": "staging",
+					"metricEnabled": true,
+					"logEnabled": false,
+					"traceEnabled": true,
+					"profilingEnabled": false,
+					"associatedEnvs": [{"envID": "env-1", "envName": "staging"}]
+				}
+			}`
+
+			var resp serializer.GetEnvApmTelemetryResp
+			err := json.Unmarshal([]byte(rawJSON), &resp)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(resp.Data).NotTo(BeNil())
+			Expect(resp.Data.ApmID).To(Equal(int64(1001)))
+			Expect(resp.Data.ApmName).To(Equal("staging"))
+			Expect(resp.Data.MetricEnabled).To(BeTrue())
+			Expect(resp.Data.LogEnabled).To(BeFalse())
+			Expect(resp.Data.TraceEnabled).To(BeTrue())
+			Expect(resp.Data.ProfilingEnabled).To(BeFalse())
+			Expect(resp.Data.AssociatedEnvs).To(HaveLen(1))
+		})
+
+		DescribeTable(
+			"should validate update telemetry input",
+			func(input serializer.UpdateEnvApmTelemetryInput, shouldFail bool) {
+				err := binding.Validator.ValidateStruct(&input)
+				if shouldFail {
+					Expect(err).To(HaveOccurred())
+				} else {
+					Expect(err).NotTo(HaveOccurred())
+				}
+			},
+			Entry("valid profiling enable", serializer.UpdateEnvApmTelemetryInput{
+				Type: "profiling", Enabled: lo.ToPtr(true),
+			}, false),
+			Entry("valid metric disable", serializer.UpdateEnvApmTelemetryInput{
+				Type: "metric", Enabled: lo.ToPtr(false),
+			}, false),
+			Entry("missing type", serializer.UpdateEnvApmTelemetryInput{
+				Enabled: lo.ToPtr(true),
+			}, true),
+			Entry("invalid type", serializer.UpdateEnvApmTelemetryInput{
+				Type: "unknown", Enabled: lo.ToPtr(true),
+			}, true),
+			Entry("missing enabled", serializer.UpdateEnvApmTelemetryInput{
+				Type: "metric",
+			}, true),
+		)
+	})
 })
