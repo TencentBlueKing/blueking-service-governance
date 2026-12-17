@@ -76,6 +76,7 @@ func (l *Loader) Load(ctx context.Context, filter ScopeFilter) (*LoadResult, err
 	contentCheckAppIDs := make([]string, 0)
 	for _, app := range apps {
 		if m, ok := modelsByApp[app.ID]; ok {
+			//nolint:staticcheck // 迁移扫描器需检查旧残留 FileContent
 			if m.Workload.TrpcConfig.FileContent != "" || m.Workload.TafConfig.FileContent != "" {
 				contentCheckAppIDs = append(contentCheckAppIDs, app.ID)
 			}

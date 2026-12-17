@@ -1,0 +1,59 @@
+meta {
+  name: reject-trpc-spec-mount-conflict
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{serviceURL}}/apps/{{testTrpcAppID}}/trpc-spec
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "appModelSpec": {
+      "trpcSpec": {
+        "language": "go",
+        "fileName": "trpc_go.yaml",
+        "filePath": "/usr/local/trpc/conflict"
+      }
+    }
+  }
+}
+
+script:pre-request {
+  const axios = require("axios");
+  const {authHeaders} = require("./common");
+  await axios.post(
+    `${bru.getEnvVar("serviceURL")}/apps/${bru.getVar("testTrpcAppID")}/app-config-file-defs`,
+    {
+      name: "trpc_go.yaml",
+      configKind: "plain",
+      mountDir: "/usr/local/trpc/conflict",
+      fileFormat: "yaml",
+      fileType: "normal",
+      contentSourceType: "local",
+      content: "conflict: true\n",
+      description: "plain file occupying target mount path"
+    },
+    {headers: authHeaders()}
+  );
+}
+
+assert {
+  res.status: eq 409
+  res.body: isJson
+}
+
+tests {
+  test("should return 409 when framework file mountDir conflicts with plain file", () => {
+    expect(res.status).to.equal(409);
+    expect(res.headers['deprecation']).to.equal('true');
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

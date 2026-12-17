@@ -18,6 +18,7 @@ assert {
 tests {
   test("should pass the deploy pre-check through the bkmsapp-deploys API", () => {
     expect(res.body.data).to.be.an("object");
+    expect(res.headers["deprecation"]).to.be.undefined;
   });
 }
 

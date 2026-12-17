@@ -27,10 +27,12 @@ script:post-response {
     {headers: authHeaders(), params: {trafficLaneName: ""}}
   );
   bru.setVar("tafLifecycleLatestStatusJSON", JSON.stringify(resp.data?.data || null));
+  bru.setVar("tafLifecycleLatestStatusDeprecation", resp.headers?.deprecation || "");
 }
 
 tests {
   test("should list taf-deploys with the v1 record on top", () => {
+    expect(res.headers["deprecation"]).to.equal("true");
     expect(res.body.data).to.be.an("object");
     expect(res.body.data.results).to.be.an("array").and.not.empty;
 
@@ -44,6 +46,7 @@ tests {
   });
 
   test("should expose the v1 record via latest-status", () => {
+    expect(bru.getVar("tafLifecycleLatestStatusDeprecation")).to.equal("true");
     const latest = JSON.parse(bru.getVar("tafLifecycleLatestStatusJSON"));
     expect(latest, "latest-status data").to.be.an("object").and.not.null;
     expect(latest.hasDeployRecord).to.equal(true);

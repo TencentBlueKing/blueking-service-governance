@@ -13,6 +13,7 @@ put {
 body:json {
   {
     "appModelSpec": {
+      "shCommand": "./start-taf.sh",
       "envVars": [
         {
           "key": "IGNORED_TAF_VAR",
@@ -33,8 +34,9 @@ assert {
 }
 
 tests {
-  test("should update taf spec successfully", () => {
+  test("should update taf spec successfully with deprecation header", () => {
     expect(res.status).to.equal(200);
+    expect(res.headers['deprecation']).to.equal('true');
   });
 }
 

@@ -1,0 +1,30 @@
+meta {
+  name: 14-list-trpc-wrong-framework
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{serviceURL}}/apps/{{appmodelDeployFailTafAppID}}/envs/{{appmodelDeployFailEnvName}}/trpc-deploys?page=1&pageSize=10
+  body: none
+  auth: inherit
+}
+
+assert {
+  res.status: eq 400
+  res.body: isJson
+}
+
+tests {
+  test("should reject taf bkmsApp on trpc-deploys list with deprecation header", () => {
+    expect(res.body.error).to.be.an("object");
+    expect(res.body.error.code).to.equal("INVALID_REQUEST");
+    expect(res.body.error.message).to.include("does not match expected framework trpc");
+    expect(res.headers["deprecation"]).to.equal("true");
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 5000
+}

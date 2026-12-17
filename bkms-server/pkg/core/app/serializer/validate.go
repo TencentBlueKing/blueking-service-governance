@@ -97,7 +97,7 @@ func validateCreateAppInputStruct(sl validator.StructLevel) {
 	input := sl.Current().Interface().(CreateAppInput)
 
 	switch input.Type {
-	case bkmsapp.AppTypeTRPC:
+	case bkmsapp.AppTypeTRPC: //nolint:staticcheck // 旧 POST /apps 创建入参校验兼容
 		if input.AppModelSpec == nil {
 			sl.ReportError(nil, "AppModelSpec", "AppModelSpec", "required", "")
 			return
@@ -110,7 +110,7 @@ func validateCreateAppInputStruct(sl validator.StructLevel) {
 			sl, "AppModelSpec.TrpcSpec", input.AppModelSpec.TrpcSpec.FileName, input.AppModelSpec.TrpcSpec.FilePath,
 		)
 		validateAppModelSpecEnvVarsUnique(sl, input.AppModelSpec)
-	case bkmsapp.AppTypeTAF:
+	case bkmsapp.AppTypeTAF: //nolint:staticcheck // 旧 POST /apps 创建入参校验兼容
 		if input.AppModelSpec == nil {
 			sl.ReportError(nil, "AppModelSpec", "AppModelSpec", "required", "")
 			return

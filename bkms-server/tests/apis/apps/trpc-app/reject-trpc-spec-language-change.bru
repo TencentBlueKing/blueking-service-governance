@@ -1,0 +1,38 @@
+meta {
+  name: reject-trpc-spec-language-change
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{serviceURL}}/apps/{{testTrpcAppID}}/trpc-spec
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "appModelSpec": {
+      "trpcSpec": {
+        "language": "cpp"
+      }
+    }
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body: isJson
+}
+
+tests {
+  test("should reject changing language via trpc-spec with deprecation header", () => {
+    expect(JSON.stringify(res.body)).to.include("changing app language is not supported");
+    expect(res.headers['deprecation']).to.equal('true');
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

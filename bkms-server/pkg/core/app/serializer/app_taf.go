@@ -20,7 +20,9 @@
 package serializer
 
 import (
-	tafapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/framework/taf"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/lifecycle"
 )
 
 // TafSpecInput is the TAF spec input.
@@ -47,37 +49,43 @@ type TafSpecOutputObj struct {
 	FileContent string `json:"fileContent"`
 }
 
-// ToTafCreateParams 将 AppModelSpecInput 转换为 taf 内部创建参数类型
-func (input *AppModelSpecInput) ToTafCreateParams() *tafapp.CreateParams {
-	params := &tafapp.CreateParams{
-		Command:   input.Command,
-		Args:      input.Args,
-		ShCommand: input.ShCommand,
-		EnvVars:   variableInputsToModel(input.EnvVars),
+// ToTafLifecycleCreateParams 将旧 TAF 创建入参翻译为 bkmsApp 的 lifecycle.CreateParams（软过渡）。
+func (input *AppModelSpecInput) ToTafLifecycleCreateParams() *lifecycle.CreateParams {
+	params := &lifecycle.CreateParams{
+		Command:         input.Command,
+		Args:            input.Args,
+		ShCommand:       input.ShCommand,
+		EnvVars:         variableInputsToModel(input.EnvVars),
+		FrameworkConfig: map[string]any{},
 	}
 	if input.TafSpec != nil {
-		params.TafConfig = &tafapp.TafConfigParams{
-			FileName:    input.TafSpec.FileName,
-			FilePath:    input.TafSpec.FilePath,
-			FileContent: input.TafSpec.FileContent,
+		fileName := input.TafSpec.FileName
+		if fileName == "" {
+			fileName = appcfg.DefaultAppConfigFileName
+		}
+		params.FrameworkFile = &lifecycle.FrameworkFileParams{
+			Name:     fileName,
+			MountDir: input.TafSpec.FilePath,
+			Content:  input.TafSpec.FileContent,
 		}
 	}
 	return params
 }
 
-// ToTafUpdateParams 将 AppModelSpecInput 转换为 taf 内部更新参数类型
-func (input *AppModelSpecInput) ToTafUpdateParams() *tafapp.UpdateParams {
+// ToTafSpecCompatParams 将 AppModelSpecInput 转换为旧 taf-spec 兼容更新参数。
+//
+// Deprecated: bkmsApp 迁移兼容，仅供旧 taf-spec 接口使用。
+func (input *AppModelSpecInput) ToTafSpecCompatParams() *lifecycle.SpecCompatParams {
 	// 更新 Spec 时忽略 EnvVars 以兼容旧客户端，应用环境变量应通过独立 CRUD 接口修改。
-	params := &tafapp.UpdateParams{
+	params := &lifecycle.SpecCompatParams{
+		Framework: appruntime.FrameworkTAF,
 		Command:   input.Command,
 		Args:      input.Args,
 		ShCommand: input.ShCommand,
 	}
 	if input.TafSpec != nil {
-		params.TafConfig = &tafapp.TafConfigParams{
-			FileName: input.TafSpec.FileName,
-			FilePath: input.TafSpec.FilePath,
-		}
+		params.FileName = input.TafSpec.FileName
+		params.FilePath = input.TafSpec.FilePath
 	}
 	return params
 }

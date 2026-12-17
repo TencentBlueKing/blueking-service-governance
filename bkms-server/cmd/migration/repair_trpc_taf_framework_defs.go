@@ -258,7 +258,7 @@ func listTrpcTafAppsForRepair(
 		workspaceOpt = bkmsapp.InWorkspace(opts.WorkspaceID)
 	}
 	var apps []*bkmsapp.Application
-	for _, appType := range []string{bkmsapp.AppTypeTRPC, bkmsapp.AppTypeTAF} {
+	for _, appType := range []string{bkmsapp.AppTypeTRPC, bkmsapp.AppTypeTAF} { //nolint:staticcheck // 存量旧类型数据修复命令
 		listed, err := appStore.List(ctx, workspaceOpt, bkmsapp.OfType(appType), store.TenantAll())
 		if err != nil {
 			return nil, errors.Wrapf(err, "list %s apps", appType)
@@ -291,7 +291,7 @@ func buildRepairTrpcTafFrameworkDefsAppPlan(
 		Conflicts: []repairFrameworkDefConflict{},
 		Leftovers: []repairFrameworkDefLeftover{},
 	}
-	if app.Type != bkmsapp.AppTypeTRPC && app.Type != bkmsapp.AppTypeTAF {
+	if app.Type != bkmsapp.AppTypeTRPC && app.Type != bkmsapp.AppTypeTAF { //nolint:staticcheck // 存量旧类型数据修复命令
 		plan.Skipped = true
 		plan.SkipReason = skipReasonNotTrpcOrTaf
 		return plan, nil

@@ -13,6 +13,13 @@ put {
 body:json {
   {
     "appModelSpec": {
+      "command": [
+        "./server"
+      ],
+      "args": [
+        "-conf",
+        "/usr/local/trpc/updated/trpc_go.yaml"
+      ],
       "envVars": [
         {
           "key": "IGNORED_TRPC_VAR",
@@ -34,8 +41,9 @@ assert {
 }
 
 tests {
-  test("should update appmodel spec successfully", () => {
+  test("should update appmodel spec successfully with deprecation header", () => {
     expect(res.status).to.equal(200);
+    expect(res.headers['deprecation']).to.equal('true');
   });
 }
 

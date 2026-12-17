@@ -34,25 +34,20 @@ type AppSpecDevModeOutput struct {
 	MountPath string `json:"mountPath"`
 }
 
-// FromModel fills output fields from an AppSpec devMode section.
+// FromModel fills output fields from an AppSpec devMode section and capability paths.
 func (o *AppSpecDevModeOutput) FromModel(
 	spec *appspec.DevModeSpec, workPath, mountPath string,
 ) *AppSpecDevModeOutput {
 	if spec == nil {
 		return nil
 	}
-	// 非标准行为：devMode 的路径字段不是用户配置项，而是由能力声明给出，响应前统一补齐。
-	spec.SetPaths(workPath, mountPath)
 
-	*o = AppSpecDevModeOutput{}
+	*o = AppSpecDevModeOutput{
+		WorkPath:  workPath,
+		MountPath: mountPath,
+	}
 	if spec.Enabled != nil {
 		o.Enabled = *spec.Enabled
-	}
-	if spec.WorkPath != nil {
-		o.WorkPath = *spec.WorkPath
-	}
-	if spec.MountPath != nil {
-		o.MountPath = *spec.MountPath
 	}
 	return o
 }
@@ -61,23 +56,20 @@ func (o *AppSpecDevModeOutput) FromModel(
 type AppSpecDevModeInput struct {
 	// 是否启用开发模式
 	Enabled bool `json:"enabled"`
-	// 开发模式根目录，由应用类型决定，不接受自定义修改
+	// 开发模式根目录，由应用能力决定，忽略客户端传入值（保留字段兼容旧 API 入参结构）
 	WorkPath *string `json:"workPath"`
-	// 脚本挂载路径，由应用类型决定，不接受自定义修改
+	// 脚本挂载路径，由应用能力决定，忽略客户端传入值（保留字段兼容旧 API 入参结构）
 	MountPath *string `json:"mountPath"`
 }
 
 // ToModel converts input to an AppSpec devMode section.
-func (i *AppSpecDevModeInput) ToModel(workPath, mountPath string) *appspec.DevModeSpec {
+func (i *AppSpecDevModeInput) ToModel() *appspec.DevModeSpec {
 	if i == nil {
 		return nil
 	}
-	spec := &appspec.DevModeSpec{
+	return &appspec.DevModeSpec{
 		Enabled: lo.ToPtr(i.Enabled),
 	}
-	// 非标准行为：兼容旧 API 的入参结构，但不允许客户端自定义 workPath/mountPath。
-	spec.SetPaths(workPath, mountPath)
-	return spec
 }
 
 // SetEnvAppSpecDevModeInput is the JSON body for setting env devMode.

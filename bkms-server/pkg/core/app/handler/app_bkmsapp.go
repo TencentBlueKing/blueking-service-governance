@@ -77,14 +77,25 @@ func (h *Handler) CreateBKMSApp(c *gin.Context) {
 		Creator:     auth.MustGetUser(ctx).ID,
 		CreatedAt:   time.Now(),
 	}
-	params := input.ToCreateParams()
+	h.createBKMSApp(c, app, input.ToCreateParams(), input.BuildConfig)
+}
+
+// createBKMSApp 执行 bkmsApp 参数校验、构建配置创建、应用模型落库与后续异步收尾；
+// 供 CreateBKMSApp 与旧 POST /apps（type=trpc/taf）兼容入口共用。
+func (h *Handler) createBKMSApp(
+	c *gin.Context,
+	app *bkmsapp.Application,
+	params *lifecycle.CreateParams,
+	buildConfigInput *serializer.BuildConfigInput,
+) {
+	ctx := c.Request.Context()
 	// 写入构建配置前先校验，参数不合法时不留下任何数据
 	if err := lifecycle.ValidateCreate(app, params); err != nil {
 		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("invalid bkmsApp configuration"))
 		return
 	}
 
-	buildConfig, err := h.createBuildConfig(ctx, app, input.BuildConfig)
+	buildConfig, err := h.createBuildConfig(ctx, app, buildConfigInput)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -109,8 +120,10 @@ func (h *Handler) CreateBKMSApp(c *gin.Context) {
 
 	h.onAppCreated(ctx, app, buildConfig)
 
+	output := new(serializer.AppOutputObj).FromModel(app)
+	output.Type = compatAppTypeForRequest(c.Request, app)
 	ginutils.OK(c, serializer.CreateAppOutput{
-		Data: new(serializer.AppOutputObj).FromModel(app),
+		Data: output,
 	})
 }
 

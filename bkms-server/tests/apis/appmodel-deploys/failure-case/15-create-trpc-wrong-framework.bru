@@ -1,0 +1,37 @@
+meta {
+  name: 15-create-trpc-wrong-framework
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{serviceURL}}/apps/{{appmodelDeployFailTafAppID}}/envs/{{appmodelDeployFailEnvName}}/trpc-deploys
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "imageTag": "v1",
+    "replicas": 1
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body: isJson
+}
+
+tests {
+  test("should reject taf bkmsApp on trpc-deploys create with deprecation header", () => {
+    expect(res.body.error).to.be.an("object");
+    expect(res.body.error.code).to.equal("INVALID_REQUEST");
+    expect(res.body.error.message).to.include("does not match expected framework trpc");
+    expect(res.headers["deprecation"]).to.equal("true");
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 5000
+}

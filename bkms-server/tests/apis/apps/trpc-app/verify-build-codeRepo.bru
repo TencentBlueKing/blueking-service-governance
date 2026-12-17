@@ -1,7 +1,7 @@
 meta {
   name: verify-build-codeRepo
   type: http
-  seq: 9
+  seq: 14
 }
 
 get {
@@ -19,10 +19,11 @@ assert {
 tests {
   console.log(res.body)
   console.log(res.body.data.buildConfig)
-  test("should verify appmodel spec was updated", () => {
-    expect(res.body.data.appModelSpec.trpcSpec.fileName).to.equal('trpc_go.yaml');
-    expect(res.body.data.appModelSpec.trpcSpec.filePath).to.equal('/usr/local/trpc/bin');
-    expect(res.body.data.buildConfig.repoBuildConfig.type).to.equal("TGit")
+  test("should verify build codeRepo config was updated on bkmsApp", () => {
+    expect(res.body.data.type).to.equal('bkmsApp');
+    expect(res.body.data.framework).to.equal('trpc');
+    expect(res.body.data.appModelSpec.trpcSpec.language).to.equal('go');
+    expect(res.body.data.buildConfig.repoBuildConfig.type).to.equal("TGit");
   });
 }
 

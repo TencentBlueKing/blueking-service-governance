@@ -1,0 +1,36 @@
+meta {
+  name: reject-taf-spec-on-trpc-app
+  type: http
+  seq: 7
+}
+
+put {
+  url: {{serviceURL}}/apps/{{testTrpcAppID}}/taf-spec
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "appModelSpec": {
+      "tafSpec": {}
+    }
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body: isJson
+}
+
+tests {
+  test("should reject taf-spec update on trpc bkmsApp with deprecation header", () => {
+    expect(JSON.stringify(res.body)).to.include("only TAF apps support TAF configuration");
+    expect(res.headers['deprecation']).to.equal('true');
+  });
+}
+
+settings {
+  encodeUrl: true
+  timeout: 10000
+}

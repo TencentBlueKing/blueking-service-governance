@@ -57,10 +57,15 @@ script:pre-request {
     const trpcAppID = `apdf-trpc-${suffix}`;
     await common.createTrpcApp({id: trpcAppID, workspaceID: ws.id});
 
+    // TAF app used for cross-framework rejection checks on trpc-deploys routes.
+    const tafAppID = `apdf-taf-${suffix}`;
+    await common.createTafApp({id: tafAppID, workspaceID: ws.id});
+
     bru.setVar("appmodelDeployFailWorkspaceID", ws.id);
     bru.setVar("appmodelDeployFailEnvName", envName);
     bru.setVar("appmodelDeployFailHelmAppID", helmAppID);
     bru.setVar("appmodelDeployFailTrpcAppID", trpcAppID);
+    bru.setVar("appmodelDeployFailTafAppID", tafAppID);
     bru.setVar("appmodelDeployFailReady", true);
   }
 }

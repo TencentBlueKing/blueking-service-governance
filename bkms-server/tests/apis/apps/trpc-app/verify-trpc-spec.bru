@@ -15,10 +15,35 @@ assert {
   res.body: isJson
 }
 
+script:post-response {
+  const axios = require("axios");
+  const {authHeaders} = require("./common");
+  const resp = await axios.get(
+    `${bru.getEnvVar("serviceURL")}/apps/${bru.getVar("testTrpcAppID")}/app-config-file-defs/defaults`,
+    {headers: authHeaders()}
+  );
+  bru.setVar("testTrpcFrameworkDefsJSON", JSON.stringify(resp.data.items || []));
+}
+
 tests {
-  test("should verify appmodel spec was updated", () => {
-    expect(res.body.data.appModelSpec.trpcSpec.fileName).to.equal('trpc_go.yaml');
-    expect(res.body.data.appModelSpec.trpcSpec.filePath).to.equal('/usr/local/trpc/updated');
+  test("should verify startup config and framework file mountDir were updated on bkmsApp", () => {
+    expect(res.body.data.type).to.equal('bkmsApp');
+    expect(res.body.data.framework).to.equal('trpc');
+    expect(res.body.data.language).to.equal('go');
+    expect(res.body.data.appModelSpec.command).to.deep.equal(["./server"]);
+    expect(res.body.data.appModelSpec.args).to.deep.equal(["-conf", "/usr/local/trpc/updated/trpc_go.yaml"]);
+    // 兼容回填的 trpcSpec 视图也应与框架 def 保持一致
+    expect(res.body.data.appModelSpec.trpcSpec.language).to.equal("go");
+    expect(res.body.data.appModelSpec.trpcSpec.fileName).to.equal("trpc_go.yaml");
+    expect(res.body.data.appModelSpec.trpcSpec.filePath).to.equal("/usr/local/trpc/updated");
+    expect(res.body.data.appModelSpec.trpcSpec.fileContent).to.be.a("string");
+
+    const items = JSON.parse(bru.getVar("testTrpcFrameworkDefsJSON"));
+    const framework = items.filter((i) => i.configKind === "framework");
+    expect(framework, JSON.stringify(items)).to.have.lengthOf(1);
+    expect(framework[0].name).to.equal("trpc_go.yaml");
+    expect(framework[0].mountDir).to.equal("/usr/local/trpc/updated");
+
     const envVar = res.body.data.appModelSpec.envVars.find(({ key }) => key === "PRESERVED_TRPC_VAR");
     expect(envVar).to.not.be.undefined;
     expect(envVar).to.include({

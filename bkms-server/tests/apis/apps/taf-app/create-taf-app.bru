@@ -68,9 +68,10 @@ script:post-response {
 }
 
 tests {
-  test("should create taf app successfully", () => {
-    expect(res.body.data.type).to.equal('taf');
+  test("should create taf app as bkmsApp with deprecation header", () => {
+    expect(res.body.data.type).to.equal('bkmsApp');
     expect(res.body.data.name).to.contain(bru.getVar('randomSuffix'));
+    expect(res.headers['deprecation']).to.equal('true');
   });
 }
 
