@@ -99,7 +99,7 @@ func (s *Service) ResolveRepoKeyForApp(
 	return s.ResolveRepoKeyFromConfig(ctx, cfg, app)
 }
 
-// ResolveRepoKeyFromConfig 用调用方选定的配置计算快照键，避免部署或比较新旧配置时重读默认配置
+// ResolveRepoKeyFromConfig 根据指定的构建配置计算快照键，用于比较变更前后的镜像仓库
 func (s *Service) ResolveRepoKeyFromConfig(
 	ctx context.Context, cfg *build.AppBuildConfig, app *bkmsapp.Application,
 ) (*RepoKeyInfo, error) {

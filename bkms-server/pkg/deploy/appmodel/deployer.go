@@ -60,7 +60,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload/defaults"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
 
 // AnnotationKeyDeployID 部署 ID 的 Annotation Key，用于在主工作负载及其 PodTemplate、分批发布的 Rollout 中标记当前部署 ID
@@ -748,14 +747,12 @@ func injectDeployIDAnno(meta *metav1.ObjectMeta, deployID string) {
 	meta.Annotations[AnnotationKeyDeployID] = deployID
 }
 
-// DeployImage 同一次部署的晋级检查、主容器镜像和拉取凭证共用一份来源配置
+// DeployImage 主容器镜像和拉取凭证使用同一份构建配置
 type DeployImage struct {
-	// RepoKey 仅用于镜像快照与晋级检查
-	RepoKey string
-	config  *build.AppBuildConfig
-	repo    string
-	tag     string
-	// pullCfgHash 用于核对拉取配置是否变化，不参与镜像快照和晋级查询
+	config *build.AppBuildConfig
+	repo   string
+	tag    string
+	// pullCfgHash 用于实例更新时判断镜像拉取配置是否变化
 	pullCfgHash string
 	configOnly  bool
 }
@@ -769,13 +766,12 @@ func (d *Deployer) ResolveImage(
 		return DeployImage{}, errors.Wrapf(err, "get build config for app %s", d.app.ID)
 	}
 
-	info, err := snapshot.NewService(d.db).ResolveRepoKeyFromConfig(ctx, cfg, d.app)
+	info, err := build.ResolveImageRepoInfo(ctx, d.db, cfg, d.app.WorkspaceID, d.app.Name)
 	if err != nil {
 		return DeployImage{}, errors.Wrapf(err, "prepare image %s for app %s", tag, d.app.ID)
 	}
 
 	image := DeployImage{
-		RepoKey:     info.RepoKey,
 		config:      cfg,
 		repo:        info.RepoName,
 		tag:         tag,
