@@ -265,15 +265,10 @@ func (d *Deployer) applyResources(
 	buildResult *workload.BuildResult,
 	rollout *workloadRollout,
 ) error {
-	syncer := secret.NewImagePullSecretSyncer(d.db, env, d.app.ID, image.config)
-	// 应用自定义镜像已携带本次的凭证，只有空间仓库需要核对再次查询的结果
-	if image.config.Image == nil {
-		syncer.ExpectWorkspaceImage(image.repo, image.pullKey)
-	}
-
-	if err := syncer.Sync(ctx); err != nil {
+	if err := secret.NewImagePullSecretSyncer(d.db, env, d.app.ID, image.config).Sync(ctx); err != nil {
 		return errors.Wrapf(err, "sync image pull secret for app %s", d.app.ID)
 	}
+
 	clusterID, namespace := env.Cluster.ClusterID, env.Cluster.Namespace
 	// 额外资源须先于主工作负载下发
 	if err := d.upsertExtraObjects(ctx, clusterID, namespace, buildResult.ExtraObjects); err != nil {
@@ -756,12 +751,13 @@ func injectDeployIDAnno(meta *metav1.ObjectMeta, deployID string) {
 // DeployImage 同一次部署的晋级检查、主容器镜像和拉取凭证共用一份来源配置
 type DeployImage struct {
 	// RepoKey 仅用于镜像快照与晋级检查
-	RepoKey    string
-	config     *build.AppBuildConfig
-	repo       string
-	tag        string
-	pullKey    string
-	configOnly bool
+	RepoKey string
+	config  *build.AppBuildConfig
+	repo    string
+	tag     string
+	// pullCfgHash 用于核对拉取配置是否变化，不参与镜像快照和晋级查询
+	pullCfgHash string
+	configOnly  bool
 }
 
 // ResolveImage 按应用构建配置解析目标镜像，自动部署还需核对构建记录中的产物
@@ -779,12 +775,12 @@ func (d *Deployer) ResolveImage(
 	}
 
 	image := DeployImage{
-		RepoKey:    info.RepoKey,
-		config:     cfg,
-		repo:       info.RepoName,
-		tag:        tag,
-		pullKey:    secret.GeneratePullKey(info.RepoName, info.Username, info.Password),
-		configOnly: configOnly,
+		RepoKey:     info.RepoKey,
+		config:      cfg,
+		repo:        info.RepoName,
+		tag:         tag,
+		pullCfgHash: secret.GeneratePullCfgHash(info.RepoName, info.Username, info.Password),
+		configOnly:  configOnly,
 	}
 
 	// 构建期间允许编辑来源，但自动部署只能使用该构建记录对应的产物
@@ -812,11 +808,11 @@ func (i DeployImage) matchesWorkload(live *k8sworkload.View) bool {
 }
 
 func (i DeployImage) canUpdateInstances(record *Record) bool {
-	if record.ImagePullKey != "" {
-		return record.ImagePullKey == i.pullKey
+	if record.ImagePullCfgHash != "" {
+		return record.ImagePullCfgHash == i.pullCfgHash
 	}
 
-	// 旧记录没有凭证指纹，应用级私有仓库需先完整部署一次；其他来源仍由 Patch 校验实际仓库
+	// 旧记录没有拉取配置哈希，应用级私有仓库需先完整部署一次；其他来源仍由 Patch 校验实际仓库
 	return i.config.Image == nil || i.config.Image.Username == ""
 }
 
@@ -1114,31 +1110,31 @@ func (d *Deployer) createDeployRecord(
 		}
 	}
 	record := Record{
-		WorkspaceID:     d.app.WorkspaceID,
-		AppID:           d.app.ID,
-		EnvName:         env.Name,
-		TrafficLaneName: trafficLaneName,
-		ClusterID:       env.Cluster.ClusterID,
-		Namespace:       env.Cluster.Namespace,
-		ImageTag:        image.tag,
-		ImagePullKey:    image.pullKey,
-		UpdateStrategy:  updateStrategy,
-		Replicas:        replicas,
-		DeletionCost:    defaults.PodDeletionCost,
-		LabelSelector:   buildResult.Selector(),
-		WorkloadKind:    buildResult.WorkloadKind,
-		ResourceKeys:    resourceKeys,
-		ReleaseMode:     releaseMode,
-		ReleaseStrategy: strategySnapshot,
-		BatchProgress:   progress,
-		Message:         "",
-		Status:          StatusDeploying,
-		Extras:          extras,
-		Creator:         operator,
-		Updater:         operator,
-		StartedAt:       timeNow,
-		CreatedAt:       timeNow,
-		UpdatedAt:       timeNow,
+		WorkspaceID:      d.app.WorkspaceID,
+		AppID:            d.app.ID,
+		EnvName:          env.Name,
+		TrafficLaneName:  trafficLaneName,
+		ClusterID:        env.Cluster.ClusterID,
+		Namespace:        env.Cluster.Namespace,
+		ImageTag:         image.tag,
+		ImagePullCfgHash: image.pullCfgHash,
+		UpdateStrategy:   updateStrategy,
+		Replicas:         replicas,
+		DeletionCost:     defaults.PodDeletionCost,
+		LabelSelector:    buildResult.Selector(),
+		WorkloadKind:     buildResult.WorkloadKind,
+		ResourceKeys:     resourceKeys,
+		ReleaseMode:      releaseMode,
+		ReleaseStrategy:  strategySnapshot,
+		BatchProgress:    progress,
+		Message:          "",
+		Status:           StatusDeploying,
+		Extras:           extras,
+		Creator:          operator,
+		Updater:          operator,
+		StartedAt:        timeNow,
+		CreatedAt:        timeNow,
+		UpdatedAt:        timeNow,
 	}
 	// 创建部署记录
 	if err := store.Of(d.db, RecordMeta).Create(ctx, &record); err != nil {
@@ -1173,28 +1169,28 @@ func (d *Deployer) createInstancesUpdateRecord(
 	timeNow := time.Now()
 	operator := auth.MustGetUser(ctx).ID
 	record := Record{
-		WorkspaceID:     base.WorkspaceID,
-		AppID:           base.AppID,
-		EnvName:         base.EnvName,
-		TrafficLaneName: base.TrafficLaneName,
-		ClusterID:       base.ClusterID,
-		Namespace:       base.Namespace,
-		ImageTag:        imageTag,
-		ImagePullKey:    base.ImagePullKey,
-		UpdateStrategy:  updateStrategy,
-		Replicas:        replicas,
-		DeletionCost:    base.DeletionCost,
-		LabelSelector:   base.LabelSelector,
-		WorkloadKind:    base.WorkloadKind,
-		ResourceKeys:    base.ResourceKeys,
-		Extras:          NewDeployExtras(deploySource, nil),
-		Message:         "",
-		Status:          StatusDeploying,
-		Creator:         operator,
-		Updater:         operator,
-		StartedAt:       timeNow,
-		CreatedAt:       timeNow,
-		UpdatedAt:       timeNow,
+		WorkspaceID:      base.WorkspaceID,
+		AppID:            base.AppID,
+		EnvName:          base.EnvName,
+		TrafficLaneName:  base.TrafficLaneName,
+		ClusterID:        base.ClusterID,
+		Namespace:        base.Namespace,
+		ImageTag:         imageTag,
+		ImagePullCfgHash: base.ImagePullCfgHash,
+		UpdateStrategy:   updateStrategy,
+		Replicas:         replicas,
+		DeletionCost:     base.DeletionCost,
+		LabelSelector:    base.LabelSelector,
+		WorkloadKind:     base.WorkloadKind,
+		ResourceKeys:     base.ResourceKeys,
+		Extras:           NewDeployExtras(deploySource, nil),
+		Message:          "",
+		Status:           StatusDeploying,
+		Creator:          operator,
+		Updater:          operator,
+		StartedAt:        timeNow,
+		CreatedAt:        timeNow,
+		UpdatedAt:        timeNow,
 	}
 	if err := store.Of(d.db, RecordMeta).Create(ctx, &record); err != nil {
 		return "", errors.Wrapf(err, "create deploy record based on %s", base.ID.Hex())

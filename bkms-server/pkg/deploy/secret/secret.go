@@ -25,7 +25,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"path"
 
 	"github.com/distribution/reference"
 	"github.com/pkg/errors"
@@ -44,6 +43,13 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
 )
 
+// GeneratePullCfgHash 生成哈希值，用于判断镜像仓库地址、用户名或密码是否发生变化
+func GeneratePullCfgHash(repo, username, password string) string {
+	// 分别加引号并转义，避免字段边界不同的配置拼出相同的字符串
+	data := fmt.Sprintf("%q:%q:%q", repo, username, password)
+	return fmt.Sprintf("v1:%x", sha256.Sum256([]byte(data)))
+}
+
 // ImagePullSecretSyncer 是镜像仓库拉取凭证的 Secret 同步器，用于管理集群内的 ImagePullSecret 资源
 type ImagePullSecretSyncer struct {
 	db          *mongo.Database
@@ -52,20 +58,6 @@ type ImagePullSecretSyncer struct {
 	namespace   string
 	appID       string
 	buildCfg    *build.AppBuildConfig
-
-	workspaceRepo    string
-	workspacePullKey string
-}
-
-// GeneratePullKey 部署记录独立使用带字段边界的指纹，不改变历史快照和晋级记录的仓库键
-func GeneratePullKey(repo, username, password string) string {
-	data := fmt.Sprintf("%q:%q:%q", repo, username, password)
-	return fmt.Sprintf("v1:%x", sha256.Sum256([]byte(data)))
-}
-
-// ExpectWorkspaceImage 使用空间仓库部署时，下发前核对本次解析的镜像及凭证
-func (m *ImagePullSecretSyncer) ExpectWorkspaceImage(repo, pullKey string) {
-	m.workspaceRepo, m.workspacePullKey = repo, pullKey
 }
 
 // NewImagePullSecretSyncer 创建 ImagePullSecretSyncer 实例
@@ -158,34 +150,20 @@ func (m *ImagePullSecretSyncer) validateNamespace(ctx context.Context) error {
 	return nil
 }
 
-// genAuthsData 生成镜像仓库的凭证信息
+// genAuthsData 合并工作空间和应用构建配置中的镜像仓库凭证
 func (m *ImagePullSecretSyncer) genAuthsData(ctx context.Context) (map[string]any, error) {
 	imageRegistries, err := store.Of(m.db, registry.ImageRegistryMeta).List(ctx, registry.ByWorkspace(m.workspaceID))
 	if err != nil {
 		return nil, errors.Wrapf(err, "list image registry for workspace: %s", m.workspaceID)
 	}
 
-	return m.buildAuths(imageRegistries)
-}
-
-// buildAuths 空间 Secret 由多个应用共用，凭证已轮换时终止部署，不用旧值覆盖新值
-func (m *ImagePullSecretSyncer) buildAuths(imageRegistries []registry.ImageRegistry) (map[string]any, error) {
-	matched := m.workspacePullKey == ""
+	// 先保留工作空间的所有仓库凭证，同一路径优先使用应用配置的凭证
 	auths := map[string]any{}
-	// 空间镜像路径为 <registry>/<应用名>，只核对目标仓库最终写入 Secret 的凭证
 	for _, reg := range imageRegistries {
-		if m.workspaceRepo != "" && reg.Registry == path.Dir(m.workspaceRepo) {
-			matched = GeneratePullKey(m.workspaceRepo, reg.Username, reg.Password) == m.workspacePullKey
-		}
-
 		auths[reg.Registry] = map[string]any{
 			"username": reg.Username,
 			"password": reg.Password,
 		}
-	}
-
-	if !matched {
-		return nil, errors.Errorf("workspace %s image registry changed during deployment", m.workspaceID)
 	}
 
 	addImageConfigAuth(auths, m.buildCfg)

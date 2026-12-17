@@ -267,8 +267,10 @@ type Record struct {
 	Namespace string `bson:"namespace"`
 	// ImageTag 当前 pod 使用的镜像标签
 	ImageTag string `bson:"imageTag"`
-	// ImagePullKey 完整部署时的仓库与拉取凭证指纹，存量记录为空
-	ImagePullKey string `json:"-" bson:"imagePullKey,omitempty"`
+	// ImagePullCfgHash 完整部署时根据镜像仓库地址、用户名和密码计算的 SHA-256 哈希值，不包含 Tag
+	// 实例更新只替换 Tag，不同步拉取凭证，因此沿用上次完整部署的哈希值；与当前配置不一致时须先完整部署
+	// 旧版部署记录没有此字段，空值表示无法通过哈希判断拉取配置是否变化
+	ImagePullCfgHash string `json:"-" bson:"imagePullCfgHash,omitempty"`
 	// UpdateStrategy 更新策略
 	UpdateStrategy string `bson:"updateStrategy"`
 	// Replicas app model app 实例数量（pod 数量）

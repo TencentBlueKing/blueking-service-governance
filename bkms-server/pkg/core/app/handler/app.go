@@ -242,10 +242,10 @@ func (h *Handler) createBuildConfig(
 
 // onAppCreated 应用创建成功后异步初始化镜像、默认告警策略与操作审计
 func (h *Handler) onAppCreated(ctx context.Context, app *bkmsapp.Application, buildConfig *imagebuild.AppBuildConfig) {
-	// 应用落库后再更新镜像数据，远端仓库不可用时仍允许创建成功，用户可在制品管理重试
+	// 创建成功后再拉镜像数据。仓库暂时不可用不回滚应用，用户可稍后在制品管理同步
 	go func() {
 		rCtx := context.WithoutCancel(ctx)
-		// 部署页只读快照，直接拉取成品镜像的应用没有构建完成事件来填充首次部署的 Tag
+		// 选择镜像仓库时没有构建完成事件，这里刷新一次 Tag，部署页才能选到已有镜像
 		if appruntime.IsAppModelType(app.Type) && buildConfig.SourceType == imagebuild.SourceTypeImageRegistry {
 			if _, err := snapshot.NewService(h.registry.DB).RefreshAppSnapshots(rCtx, app.ID); err != nil {
 				log.Errorf(rCtx, "refresh initial image snapshots for app %s failed: %v", app.ID, err)
