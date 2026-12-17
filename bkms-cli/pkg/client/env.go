@@ -101,3 +101,57 @@ type UpdateEnvBasicInfoBody struct {
 	// Type 环境类型，可选值：development | test | staging | production
 	Type string `json:"type,omitempty" yaml:"type,omitempty"`
 }
+
+// EnvApmTelemetry 环境绑定 APM 的数据上报开关状态
+type EnvApmTelemetry struct {
+	// ApmID APM ID
+	ApmID string `json:"apmID" yaml:"apmID"`
+	// ApmName APM 名称
+	ApmName string `json:"apmName" yaml:"apmName"`
+	// MetricEnabled 是否开启指标上报
+	MetricEnabled bool `json:"metricEnabled" yaml:"metricEnabled"`
+	// LogEnabled 是否开启日志上报
+	LogEnabled bool `json:"logEnabled" yaml:"logEnabled"`
+	// TraceEnabled 是否开启调用链上报
+	TraceEnabled bool `json:"traceEnabled" yaml:"traceEnabled"`
+	// ProfilingEnabled 是否开启性能分析上报
+	ProfilingEnabled bool `json:"profilingEnabled" yaml:"profilingEnabled"`
+	// AssociatedEnvs APM 关联的环境列表
+	AssociatedEnvs []ApmEnvInfo `json:"associatedEnvs" yaml:"associatedEnvs"`
+}
+
+// ApmEnvInfo APM 关联环境信息
+type ApmEnvInfo struct {
+	EnvID   string `json:"envID" yaml:"envID"`
+	EnvName string `json:"envName" yaml:"envName"`
+}
+
+// GetEnvApmTelemetryRespData 查询环境 APM 数据上报状态返回数据
+type GetEnvApmTelemetryRespData struct {
+	Data EnvApmTelemetry `json:"data"`
+}
+
+// UpdateEnvApmTelemetryBody 变更环境 APM 数据上报开关请求体
+type UpdateEnvApmTelemetryBody struct {
+	// Type 数据类型：metric | log | trace | profiling
+	Type string `json:"type"`
+	// Enabled 目标状态
+	Enabled bool `json:"enabled"`
+}
+
+// UpdateEnvApmTelemetryResult 变更环境 APM 数据上报开关结果
+type UpdateEnvApmTelemetryResult struct {
+	// Type 变更的数据类型
+	Type string `json:"type"`
+	// Enabled 目标状态
+	Enabled bool `json:"enabled"`
+	// Changed 是否实际发生了状态变更
+	Changed bool `json:"changed"`
+	// Telemetry 最新数据上报开关状态
+	Telemetry *EnvApmTelemetry `json:"telemetry"`
+}
+
+// UpdateEnvApmTelemetryRespData 变更环境 APM 数据上报开关返回数据
+type UpdateEnvApmTelemetryRespData struct {
+	Data UpdateEnvApmTelemetryResult `json:"data"`
+}

@@ -20,6 +20,7 @@
 package bkmonitor
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -194,7 +195,12 @@ func (c *MonitorGatewayClient) GetApmApp(
 		},
 	).SetQueryParams(params))
 	if err != nil {
-		return nil, errors.Wrapf(ErrApmAppNotFound, "get apm app failed: %v", err)
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.IsNotFound() {
+			return nil, errors.Wrapf(ErrApmAppNotFound, "get apm app failed: %v", err)
+		}
+		return nil, errors.Wrapf(err, "get apm app failed, bk_biz_id: %d, app_name: %s, application_id: %d",
+			req.BkBizID, req.AppName, req.ApmAppID)
 	}
 
 	result := new(ApmApp)
@@ -203,6 +209,81 @@ func (c *MonitorGatewayClient) GetApmApp(
 	}
 
 	return result, nil
+}
+
+// StartApmApplication 开启 APM 应用指定类型的数据上报。
+func (c *MonitorGatewayClient) StartApmApplication(
+	ctx context.Context,
+	req *SwitchApmApplicationReq,
+) error {
+	return c.switchApmApplication(ctx, req, true)
+}
+
+// StopApmApplication 关闭 APM 应用指定类型的数据上报。
+func (c *MonitorGatewayClient) StopApmApplication(
+	ctx context.Context,
+	req *SwitchApmApplicationReq,
+) error {
+	return c.switchApmApplication(ctx, req, false)
+}
+
+// switchApmApplication 调用监控接口启停 APM 应用数据上报。
+func (c *MonitorGatewayClient) switchApmApplication(
+	ctx context.Context,
+	req *SwitchApmApplicationReq,
+	enabled bool,
+) error {
+	if err := Validate(req); err != nil {
+		return err
+	}
+
+	opName, path := "apm_stop_application", "/app/apm/stop_application/"
+	if enabled {
+		opName, path = "apm_start_application", "/app/apm/start_application/"
+	}
+	params := map[string]string{
+		"bk_biz_id": cast.ToString(req.BkBizID),
+		"app_name":  req.AppName,
+		"type":      req.Type,
+	}
+
+	resp, err := c.handleOperation(ctx, c.NewOperation(
+		bkapi.OperationConfig{
+			Name:   opName,
+			Method: http.MethodGet,
+			Path:   path,
+		},
+	).SetQueryParams(params))
+	if err != nil {
+		var apiErr *APIError
+		if errors.As(err, &apiErr) && apiErr.HTTPStatus >= http.StatusOK &&
+			apiErr.HTTPStatus < http.StatusMultipleChoices {
+			reason := cmp.Or(apiErr.Message, "operation rejected by BK-Monitor")
+			return &ApmSwitchRejectedError{Type: req.Type, Enabled: enabled, Reason: reason}
+		}
+		return errors.Wrapf(
+			err,
+			"switch apm application failed, bk_biz_id: %d, app_name: %s, type: %s, enabled: %v",
+			req.BkBizID,
+			req.AppName,
+			req.Type,
+			enabled,
+		)
+	}
+
+	if !mapx.GetBool(resp, "data.success") {
+		reason := mapx.GetStr(resp, "data.message")
+		if reason == "" {
+			if msg := mapx.GetStr(resp, "message"); msg != "" && !strings.EqualFold(msg, "OK") {
+				reason = msg
+			}
+		}
+		if reason == "" {
+			reason = "operation rejected by BK-Monitor"
+		}
+		return &ApmSwitchRejectedError{Type: req.Type, Enabled: enabled, Reason: reason}
+	}
+	return nil
 }
 
 // GetOrCreate 创建或获取 APM 应用。

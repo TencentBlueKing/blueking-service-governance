@@ -19,7 +19,11 @@
 // Package env provide env command
 package env
 
-import "github.com/spf13/cobra"
+import (
+	"github.com/spf13/cobra"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/cmd/env/apm"
+)
 
 // NewCmd create env command
 func NewCmd() *cobra.Command {
@@ -42,6 +46,8 @@ Use this command to list and manage envs in your BKMS workspaces.`,
 	cmd.AddCommand(NewUpdateCmd())
 	// 删除环境
 	cmd.AddCommand(NewDeleteCmd())
+	// 环境 APM 数据上报管理
+	cmd.AddCommand(apm.NewCmd())
 
 	return cmd
 }

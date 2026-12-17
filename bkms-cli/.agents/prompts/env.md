@@ -171,3 +171,47 @@ bkms-cli app deploy list --app myapp --env staging
 |------|------|------|
 | `--workspace` | 是 | 工作空间 ID |
 | `--env` | 是 | 环境名称 |
+
+## apm
+
+查看和变更环境绑定的 APM 数据上报开关。环境未绑定 APM 时相关命令会报错，需先为该环境创建或绑定 APM。
+
+数据上报类型：`metric`（指标）、`log`（日志）、`trace`（调用链）、`profiling`（性能分析）。
+变更后需要重新部署运行中的服务才会按新状态上报；同一 APM 被多个环境共用时，变更会作用于所有关联环境。
+
+### apm get
+
+查看环境绑定 APM 的四项数据上报状态。
+
+```bash
+bkms-cli env apm get --workspace ws-demo --env staging
+bkms-cli env apm get --workspace ws-demo --env staging -o json
+```
+
+### apm telemetry enable / disable
+
+启用或停用指定的数据上报类型。
+
+```bash
+# 普通变更：提示确认
+bkms-cli env apm telemetry enable --workspace ws-demo --env staging --type metric
+bkms-cli env apm telemetry disable --workspace ws-demo --env staging --type log
+
+# 跳过确认
+bkms-cli env apm telemetry enable --workspace ws-demo --env staging --type trace --yes
+
+# 开启性能分析：展示资源与语言风险说明，需输入环境名称确认（--yes 可跳过确认）
+bkms-cli env apm telemetry enable --workspace ws-demo --env staging --type profiling
+```
+
+已处于目标状态时不会重复调用监控平台，直接提示当前状态。
+
+### 参数说明
+
+| 参数 | 必填 | 说明 |
+|------|------|------|
+| `--workspace` | 是 | 工作空间 ID |
+| `--env` | 是 | 环境名称 |
+| `--type` | 是 | 数据类型：metric / log / trace / profiling（telemetry 命令） |
+| `--yes, -y` | 否 | 跳过确认提示（telemetry 命令） |
+| `-o, --output` | 否 | 输出格式：json / yaml / table / jq=\<expr\>（get 命令） |

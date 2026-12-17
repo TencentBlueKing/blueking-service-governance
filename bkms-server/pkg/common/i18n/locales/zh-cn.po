@@ -2026,3 +2026,7 @@ msgstr "该环境处于回滚状态，请重新发布"
 #: pkg/workload/instance/handler/event.go
 msgid "instances %s not found"
 msgstr "实例 %s 不存在"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "BK-Monitor rejected the operation: %s"
+msgstr "蓝鲸监控拒绝了操作：%s"

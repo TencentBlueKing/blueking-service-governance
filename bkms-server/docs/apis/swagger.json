@@ -14825,6 +14825,102 @@
                 }
             }
         },
+        "/envs/{envID}/bkmonitor/apm/telemetry": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "bkintegrations-bkmonitor"
+                ],
+                "summary": "查询环境绑定 APM 的数据上报开关状态",
+                "operationId": "GetEnvApmTelemetry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "环境 ID",
+                        "name": "envID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.GetEnvApmTelemetryResp"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "bkintegrations-bkmonitor"
+                ],
+                "summary": "变更环境绑定 APM 的数据上报开关状态",
+                "operationId": "UpdateEnvApmTelemetry",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "环境 ID",
+                        "name": "envID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "变更参数",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.UpdateEnvApmTelemetryInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.UpdateEnvApmTelemetryResp"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/envs/{envID}/bkmonitor/apms": {
             "get": {
                 "security": [
@@ -25721,6 +25817,43 @@
                 }
             }
         },
+        "serializer.ApmTelemetryOutput": {
+            "type": "object",
+            "properties": {
+                "apmID": {
+                    "description": "ApmID APM ID",
+                    "type": "string",
+                    "example": "0"
+                },
+                "apmName": {
+                    "description": "ApmName APM 名称",
+                    "type": "string"
+                },
+                "associatedEnvs": {
+                    "description": "AssociatedEnvs APM 关联的环境列表",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.ApmEnvInfoOutput"
+                    }
+                },
+                "logEnabled": {
+                    "description": "LogEnabled 是否开启日志上报",
+                    "type": "boolean"
+                },
+                "metricEnabled": {
+                    "description": "MetricEnabled 是否开启指标上报",
+                    "type": "boolean"
+                },
+                "profilingEnabled": {
+                    "description": "ProfilingEnabled 是否开启性能分析上报",
+                    "type": "boolean"
+                },
+                "traceEnabled": {
+                    "description": "TraceEnabled 是否开启调用链上报",
+                    "type": "boolean"
+                }
+            }
+        },
         "serializer.AppComponentNameOutputObj": {
             "type": "object",
             "properties": {
@@ -32079,6 +32212,14 @@
             "properties": {
                 "data": {
                     "$ref": "#/definitions/serializer.GetEnvApmOutput"
+                }
+            }
+        },
+        "serializer.GetEnvApmTelemetryResp": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.ApmTelemetryOutput"
                 }
             }
         },
@@ -39566,6 +39707,62 @@
                             "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.BuildConfigOutputObj"
                         }
                     ]
+                }
+            }
+        },
+        "serializer.UpdateEnvApmTelemetryInput": {
+            "type": "object",
+            "required": [
+                "enabled",
+                "type"
+            ],
+            "properties": {
+                "enabled": {
+                    "description": "Enabled 目标状态：true 开启，false 停用",
+                    "type": "boolean"
+                },
+                "type": {
+                    "description": "Type 数据类型：metric | log | trace | profiling",
+                    "type": "string",
+                    "enum": [
+                        "metric",
+                        "log",
+                        "trace",
+                        "profiling"
+                    ]
+                }
+            }
+        },
+        "serializer.UpdateEnvApmTelemetryOutput": {
+            "type": "object",
+            "properties": {
+                "changed": {
+                    "description": "Changed 是否实际调用了监控接口变更状态；已处于目标状态时为 false",
+                    "type": "boolean"
+                },
+                "enabled": {
+                    "description": "Enabled 目标状态",
+                    "type": "boolean"
+                },
+                "telemetry": {
+                    "description": "Telemetry 变更后（或当前）的数据上报开关状态",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.ApmTelemetryOutput"
+                        }
+                    ]
+                },
+                "type": {
+                    "description": "Type 变更的数据类型",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.UpdateEnvApmTelemetryResp": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.UpdateEnvApmTelemetryOutput"
                 }
             }
         },

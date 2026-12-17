@@ -464,6 +464,40 @@ func (c *SvcBasedClient) DeleteEnv(ctx context.Context, envID string) error {
 	return nil
 }
 
+// GetEnvApmTelemetry 查询环境绑定 APM 的数据上报开关状态
+func (c *SvcBasedClient) GetEnvApmTelemetry(ctx context.Context, envID string) (*EnvApmTelemetry, error) {
+	var respData GetEnvApmTelemetryRespData
+	path := fmt.Sprintf("/bkms/v1/bkms-server/envs/%s/bkmonitor/apm/telemetry", url.PathEscape(envID))
+
+	resp, err := c.cli.R().SetContext(ctx).SetResult(&respData).Get(path)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() != http.StatusOK {
+		return nil, formatAPIError(resp, "get env apm telemetry")
+	}
+
+	return &respData.Data, nil
+}
+
+// UpdateEnvApmTelemetry 变更环境绑定 APM 的数据上报开关状态
+func (c *SvcBasedClient) UpdateEnvApmTelemetry(
+	ctx context.Context, envID string, body UpdateEnvApmTelemetryBody,
+) (*UpdateEnvApmTelemetryResult, error) {
+	var respData UpdateEnvApmTelemetryRespData
+	path := fmt.Sprintf("/bkms/v1/bkms-server/envs/%s/bkmonitor/apm/telemetry", url.PathEscape(envID))
+
+	resp, err := c.cli.R().SetContext(ctx).SetBody(body).SetResult(&respData).Put(path)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode() != http.StatusOK {
+		return nil, formatAPIError(resp, "update env apm telemetry")
+	}
+
+	return &respData.Data, nil
+}
+
 // CreateFeatureEnv 创建特性环境，返回服务端生成的环境名称和独立命名空间。
 func (c *SvcBasedClient) CreateFeatureEnv(ctx context.Context, appID string, body CreateFeatureEnvBody) (*Env, error) {
 	url := fmt.Sprintf("/bkms/v1/bkms-server/apps/%s/feat-envs", appID)
