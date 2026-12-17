@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
@@ -127,6 +128,8 @@ type ResourceSnapshotURIInput struct {
 type ListAppModelDeployRecordsInput struct {
 	// 部署的泳道名称（空字符串表示不使用泳道）
 	TrafficLaneName string `form:"trafficLaneName"`
+	// 构建配置 ID，空字符串表示不筛选
+	BuildConfigID string `form:"buildConfigID"`
 	// 搜索关键字
 	Keyword string `form:"keyword"`
 	// 分页页码
@@ -185,6 +188,10 @@ type AppModelDeployRecordOutputObj struct {
 	ClusterID string `json:"clusterID"`
 	Namespace string `json:"namespace"`
 	ImageTag  string `json:"imageTag"`
+	// BuildConfigID 关联的构建配置 ID，未关联时为空字符串
+	BuildConfigID string `json:"buildConfigID"`
+	// BuildConfigName 关联配置的当前名称（含已软删除配置），文档不存在或未关联时为空字符串
+	BuildConfigName string `json:"buildConfigName"`
 	// 兼容字段：供前端迁移期使用，待前端全部改用 deploySource 后删除。
 	IsBuildAutoDeploy bool `json:"isBuildAutoDeploy"`
 	// 部署来源：directDeploy 直接部署 / buildAutoDeploy 构建+部署 / crossEnvDeploy 跨环境部署
@@ -220,6 +227,7 @@ func (o *AppModelDeployRecordOutputObj) FromModel(
 	o.ClusterID = record.ClusterID
 	o.Namespace = record.Namespace
 	o.ImageTag = record.ImageTag
+	o.BuildConfigID = buildConfigIDString(record.BuildConfigID)
 	o.IsBuildAutoDeploy = false
 	// 对于未显式写入 deploySource 的历史/直接部署记录，默认按 directDeploy 返回；
 	// 当 Extras 中标记为 buildAutoDeploy 时，再补充修订和 commitID。
@@ -253,6 +261,13 @@ func (o *AppModelDeployRecordOutputObj) FromModel(
 	o.CreatedAt = record.CreatedAt
 	o.UpdatedAt = record.UpdatedAt
 	return o
+}
+
+func buildConfigIDString(id *bson.ObjectID) string {
+	if id == nil {
+		return ""
+	}
+	return id.Hex()
 }
 
 // GetLatestAppModelDeployStatusOutput is the response body for latest deploy status.

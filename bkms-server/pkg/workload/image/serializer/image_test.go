@@ -26,6 +26,7 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelineparam"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelinevar"
@@ -102,6 +103,33 @@ var _ = Describe("Image serializers", func() {
 		Expect(string(body)).To(ContainSubstring(`"size":"1024"`))
 	})
 
+	It("fills app image build config metadata from the snapshot", func() {
+		buildConfigID := bson.NewObjectID()
+
+		output := new(serializer.AppImageOutputObj).FromModel(
+			snapshot.Image{Tag: "v1", BuildConfigID: &buildConfigID},
+			"repo/test",
+			nil,
+			nil,
+			nil,
+			nil,
+			"triton",
+		)
+		Expect(output.BuildConfigID).To(Equal(buildConfigID.Hex()))
+		Expect(output.BuildConfigName).To(Equal("triton"))
+	})
+
+	It("fills deployable image tag build config metadata from the snapshot", func() {
+		buildConfigID := bson.NewObjectID()
+
+		output := new(serializer.DeployableImageTagOutputObj).FromModel(
+			snapshot.Image{Tag: "v1", BuildConfigID: &buildConfigID},
+			"triton",
+		)
+		Expect(output.BuildConfigID).To(Equal(buildConfigID.Hex()))
+		Expect(output.BuildConfigName).To(Equal("triton"))
+	})
+
 	Describe("NewImageSourceMaterial", func() {
 		newRecord := func(checkoutBy, revision string) *imgbuild.Record {
 			return &imgbuild.Record{
@@ -161,7 +189,7 @@ var _ = Describe("Image serializers", func() {
 
 		It("marshals null source material for images without build record", func() {
 			body, err := json.Marshal(new(serializer.AppImageOutputObj).FromModel(
-				snapshot.Image{Tag: "synced"}, "repo/test", nil, nil, nil, nil,
+				snapshot.Image{Tag: "synced"}, "repo/test", nil, nil, nil, nil, "",
 			))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(body)).To(ContainSubstring(`"sourceMaterial":null`))
@@ -183,7 +211,7 @@ var _ = Describe("Image serializers", func() {
 		}
 
 		output := new(serializer.AppImageOutputObj).FromModel(
-			snapshot.Image{Tag: "v1"}, "repo/test", nil, deployed, envMap, nil,
+			snapshot.Image{Tag: "v1"}, "repo/test", nil, deployed, envMap, nil, "",
 		)
 		Expect(output.DeployedEnvs).To(Equal([]*serializer.DeployedEnvInfoOutputObj{
 			{EnvName: "dev", EnvDisplayName: "开发", EnvType: "development", EnvKind: "standard"},
@@ -226,13 +254,38 @@ var _ = Describe("Image serializers", func() {
 
 	It("validates deployable image tag pagination input", func() {
 		input := serializer.ListDeployableImageTagsQueryInput{
-			Keyword:  "v1",
-			Page:     1,
-			PageSize: 20,
+			Keyword:       "v1",
+			BuildConfigID: bson.NewObjectID().Hex(),
+			Unassociated:  true,
+			Page:          1,
+			PageSize:      20,
 		}
 
 		err := binding.Validator.ValidateStruct(input)
 		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("validates app image list build config filters", func() {
+		input := serializer.ListAppImagesQueryInput{
+			Keyword:       "v1",
+			BuildConfigID: bson.NewObjectID().Hex(),
+			Unassociated:  true,
+			Page:          1,
+			PageSize:      20,
+		}
+
+		err := binding.Validator.ValidateStruct(input)
+		Expect(err).NotTo(HaveOccurred())
+	})
+
+	It("rejects combining buildConfigID with unassociated", func() {
+		err := serializer.ValidateBuildConfigFilter(bson.NewObjectID().Hex(), true)
+		Expect(err).To(HaveOccurred())
+	})
+
+	It("allows filtering only by buildConfigID or only by unassociated", func() {
+		Expect(serializer.ValidateBuildConfigFilter(bson.NewObjectID().Hex(), false)).To(Succeed())
+		Expect(serializer.ValidateBuildConfigFilter("", true)).To(Succeed())
 	})
 
 	It("rejects invalid deployable image tag page size", func() {

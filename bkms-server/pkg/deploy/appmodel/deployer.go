@@ -30,6 +30,7 @@ import (
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 	"github.com/spf13/cast"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -131,6 +132,7 @@ func (d *Deployer) Deploy(
 	trafficLaneName, imageTag, updateStrategy string,
 	requestedReplicas *int32,
 	recordExtras map[string]string,
+	buildConfigID *bson.ObjectID,
 	strategy *releasestrategy.ReleaseStrategy,
 ) (deployID string, retErr error) {
 	replicas, err := d.resolveReplicas(ctx, env, trafficLaneName, requestedReplicas)
@@ -174,7 +176,7 @@ func (d *Deployer) Deploy(
 	}
 	deployID, err = d.createDeployRecord(
 		ctx, env, trafficLaneName, imageTag, updateStrategy,
-		replicas, recordExtras, buildResult, resourceKeys, strategy,
+		replicas, recordExtras, buildConfigID, buildResult, resourceKeys, strategy,
 	)
 	if err != nil {
 		return "", errors.Wrap(err, "create deploy record")
@@ -957,6 +959,7 @@ func (d *Deployer) createDeployRecord(
 	trafficLaneName, imageTag, updateStrategy string,
 	replicas int32,
 	extras map[string]string,
+	buildConfigID *bson.ObjectID,
 	buildResult *workload.BuildResult,
 	resourceKeys ResourceKeys,
 	strategy *releasestrategy.ReleaseStrategy,
@@ -992,6 +995,7 @@ func (d *Deployer) createDeployRecord(
 		ClusterID:       env.Cluster.ClusterID,
 		Namespace:       env.Cluster.Namespace,
 		ImageTag:        imageTag,
+		BuildConfigID:   buildConfigID,
 		UpdateStrategy:  updateStrategy,
 		Replicas:        replicas,
 		DeletionCost:    defaults.PodDeletionCost,

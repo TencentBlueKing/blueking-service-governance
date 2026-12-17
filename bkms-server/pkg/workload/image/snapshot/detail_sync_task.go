@@ -88,7 +88,7 @@ func (m *DetailSyncManager) Handle(ctx context.Context, args ImageDetailSyncArgs
 		Username: username,
 		Password: password,
 	}
-	if err = NewDetailSyncer(m.db).SyncDetails(ctx, info, args.SuppressedTags); err != nil {
+	if err = NewDetailSyncer(m.db).SyncDetails(ctx, info, args.AppID, args.SuppressedTags); err != nil {
 		return errors.Wrapf(err, "detail sync for %s failed", args.RepoKey)
 	}
 

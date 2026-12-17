@@ -252,7 +252,9 @@ var _ = Describe("Deploy tracks app in env", func() {
 	})
 
 	deploy := func() error {
-		_, err := deployer.Deploy(ctx, &appmodel.AppModel{}, env, nil, "", "v1", "", lo.ToPtr(int32(1)), nil, nil)
+		_, err := deployer.Deploy(
+			ctx, &appmodel.AppModel{}, env, nil, "", "v1", "", lo.ToPtr(int32(1)), nil, nil, nil,
+		)
 		return err
 	}
 	trackedAppIDs := func() []string {

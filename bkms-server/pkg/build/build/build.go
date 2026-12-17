@@ -43,16 +43,17 @@ type StartOptions struct {
 	DB *mongo.Database
 }
 
-// StartAndScheduleBuild 同步触发蓝盾构建后，投递镜像构建状态轮询任务
+// StartAndScheduleBuild 同步触发蓝盾构建后，投递镜像构建状态轮询任务。
+// buildConfigID 为空时使用默认构建配置
 func StartAndScheduleBuild(
 	ctx context.Context,
 	buildService *Service,
 	app *bkmsapp.Application,
 	rev revision.CodeRevision,
-	imageTag string,
+	imageTag, buildConfigID string,
 	opts StartOptions,
 ) (*imagebuild.Record, error) {
-	result, err := buildService.Build(ctx, app, rev, imageTag)
+	result, err := buildService.Build(ctx, app, rev, imageTag, buildConfigID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "start build for %s", app.ID)
 	}

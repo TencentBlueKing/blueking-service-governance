@@ -25,6 +25,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
@@ -207,6 +208,67 @@ var _ = Describe("Snapshot store", func() {
 			Expect(img.Size).To(Equal(int64(52428800)))
 			Expect(img.BuiltAt).NotTo(BeNil())
 			Expect(*img.BuiltAt).To(BeTemporally("~", builtAt, time.Millisecond))
+		})
+
+		It("updates buildConfigID together with digest for app snapshots", func() {
+			buildConfigID := bson.NewObjectID()
+
+			Expect(UpdateDetail(
+				ctx,
+				db,
+				repoKey,
+				"v1.0.0",
+				&registry.ImageDetail{Digest: "sha256:abc123def456"},
+				BuildConfigIDUpdate{Set: true, Value: &buildConfigID},
+			)).To(Succeed())
+
+			img := getImage("v1.0.0")
+			Expect(img.Digest).To(Equal("sha256:abc123def456"))
+			Expect(img.BuildConfigID).NotTo(BeNil())
+			Expect(*img.BuildConfigID).To(Equal(buildConfigID))
+		})
+
+		It("clears buildConfigID when app detail sync does not find a matching build record", func() {
+			staleBuildConfigID := bson.NewObjectID()
+			Expect(store.Of(db, ImageMeta).Update(
+				ctx,
+				&Image{BuildConfigID: &staleBuildConfigID},
+				store.UpdateSelected("buildConfigID"),
+				ByRepoTag(repoKey, "v1.0.0"),
+			)).To(Succeed())
+
+			Expect(UpdateDetail(
+				ctx,
+				db,
+				repoKey,
+				"v1.0.0",
+				&registry.ImageDetail{Digest: "sha256:abc123def456"},
+				BuildConfigIDUpdate{Set: true},
+			)).To(Succeed())
+
+			Expect(getImage("v1.0.0").BuildConfigID).To(BeNil())
+		})
+
+		It("keeps buildConfigID unchanged when detail sync does not carry app build metadata", func() {
+			existingBuildConfigID := bson.NewObjectID()
+			Expect(store.Of(db, ImageMeta).Update(
+				ctx,
+				&Image{BuildConfigID: &existingBuildConfigID},
+				store.UpdateSelected("buildConfigID"),
+				ByRepoTag(repoKey, "v1.0.0"),
+			)).To(Succeed())
+
+			Expect(UpdateDetail(
+				ctx,
+				db,
+				repoKey,
+				"v1.0.0",
+				&registry.ImageDetail{Digest: "sha256:runtime"},
+			)).To(Succeed())
+
+			img := getImage("v1.0.0")
+			Expect(img.BuildConfigID).NotTo(BeNil())
+			Expect(*img.BuildConfigID).To(Equal(existingBuildConfigID))
 		})
 
 		It("ignores updating the detail of a missing tag", func() {

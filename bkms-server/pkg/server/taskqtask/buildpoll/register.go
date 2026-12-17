@@ -54,7 +54,7 @@ var Task *taskq.TaskType[Args]
 // ImageDigestTask 构建成功后记录产物镜像 digest 的任务
 var ImageDigestTask = taskq.NewTaskType[ImageDigestArgs](
 	imageDigestName, handleRecordImageDigest, asynq.MaxRetry(imageDigestMaxRetry),
-)
+).OnExhausted(onImageDigestExhausted)
 
 func init() {
 	Task = taskq.NewTaskType[Args](name, handle, asynq.MaxRetry(tickMaxRetry)).OnExhausted(onExhausted)

@@ -32,6 +32,18 @@ func TestHandler(t *testing.T) {
 	RunSpecs(t, "Build Handler Suite")
 }
 
+var _ = BeforeSuite(func() {
+	if err := testutil.SetUpGlobalDatabase(); err != nil {
+		panic("failed to set up global database: " + err.Error())
+	}
+})
+
+var _ = AfterSuite(func() {
+	if err := testutil.TeardownGlobalDatabase(); err != nil {
+		panic("failed to teardown global database: " + err.Error())
+	}
+})
+
 // 构建配置转换依赖代码源配置
 var _ = BeforeEach(func() {
 	testutil.UseSourceProviders(GinkgoT(), testutil.BkCIGitSourceProvider())

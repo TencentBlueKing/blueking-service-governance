@@ -18,7 +18,11 @@
 
 package snapshot
 
-import "time"
+import (
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+)
 
 // Image 镜像快照记录
 type Image struct {
@@ -32,6 +36,8 @@ type Image struct {
 	Size int64 `bson:"size,omitempty"`
 	// BuiltAt 镜像构建时间（可为空，由 detail syncer 补全）
 	BuiltAt *time.Time `bson:"builtAt,omitempty"`
+	// BuildConfigID 产出该镜像的构建配置 ID，由应用制品详情补全写入；工作空间自定义镜像与运行时镜像不写该字段
+	BuildConfigID *bson.ObjectID `bson:"buildConfigID,omitempty"`
 	// DetailSyncPending 标记该标签的详情需要重新拉取（如标签被同名构建覆盖），
 	// 详情同步成功后由 UpdateDetail 清除
 	//

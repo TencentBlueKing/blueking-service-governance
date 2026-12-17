@@ -107,6 +107,68 @@ func GetAppBuildConfig(ctx context.Context, db *mongo.Database, appID string) (*
 	return newAppBuildConfig(src, cfg), nil
 }
 
+// GetAppBuildConfigForBuild 读取本次构建要使用的完整配置。
+// buildConfigID 为空或全空白时走默认配置。非空标识按 appID + _id + deleted:false 读取并与构建来源合成。
+// 非法 hex 返回 ErrInvalidBuildConfigID；不存在、已软删除、属于其他应用或没有默认配置时返回 ErrConfigNotFound。
+func GetAppBuildConfigForBuild(
+	ctx context.Context, db *mongo.Database, appID, buildConfigID string,
+) (*AppBuildConfig, error) {
+	oid, err := ParseOptionalBuildConfigID(buildConfigID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "parse build config id for app %s", appID)
+	}
+	if oid == nil {
+		cfg, getErr := GetAppBuildConfig(ctx, db, appID)
+		if getErr != nil {
+			return nil, errors.Wrapf(getErr, "get default build config for app %s", appID)
+		}
+		return cfg, nil
+	}
+
+	src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(appID))
+	if err != nil {
+		return nil, errors.Wrapf(err, "get app %s build source", appID)
+	}
+	cfg, err := store.Of(db, BuildConfigMeta).Get(ctx, ByApp(appID), store.ByID(*oid), notDeleted())
+	if err != nil {
+		return nil, errors.Wrapf(err, "get app %s build config %s", appID, oid.Hex())
+	}
+	return newAppBuildConfig(src, cfg), nil
+}
+
+// ListBuildConfigNames 按应用读取构建配置名称（含已软删除）。
+// ids 为空时返回空 map；非空时只查询这些 ID，返回 ID → name。
+func ListBuildConfigNames(
+	ctx context.Context, db *mongo.Database, appID string, ids []bson.ObjectID,
+) (map[bson.ObjectID]string, error) {
+	if len(ids) == 0 {
+		return map[bson.ObjectID]string{}, nil
+	}
+	configs, err := store.Of(db, BuildConfigMeta).List(
+		ctx,
+		ByApp(appID),
+		store.Where("_id", bson.M{"$in": lo.Uniq(ids)}),
+		store.SelectFields("_id", "name"),
+	)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list build configs of app %s", appID)
+	}
+	return lo.SliceToMap(configs, func(cfg BuildConfig) (bson.ObjectID, string) {
+		return cfg.ID, cfg.Name
+	}), nil
+}
+
+// ListAppBuildConfigNameMap 读取应用全部构建配置的名称（含已软删除），键为配置 ID 的 hex。
+func ListAppBuildConfigNameMap(ctx context.Context, db *mongo.Database, appID string) (map[string]string, error) {
+	configs, err := store.Of(db, BuildConfigMeta).List(ctx, ByApp(appID), store.SelectFields("_id", "name"))
+	if err != nil {
+		return nil, errors.Wrapf(err, "list build configs for app %s", appID)
+	}
+	return lo.SliceToMap(configs, func(cfg BuildConfig) (string, string) {
+		return cfg.ID.Hex(), cfg.Name
+	}), nil
+}
+
 // CreateAppBuildConfig 为新应用写入来源与名为 default 的配置；来源失败则回滚配置
 func CreateAppBuildConfig(ctx context.Context, db *mongo.Database, cfg *AppBuildConfig, operator string) error {
 	src, buildCfg := cfg.split()
@@ -186,6 +248,7 @@ type RecordStore = store.GenericStore[Record]
 //
 // 索引（由 golang-migrate 维护）：
 // - 唯一：appID + buildID
+// - 普通、非唯一、非稀疏：appID_1_buildConfigID_1（由迁移 000036 创建）
 var RecordMeta = store.Meta[Record]{
 	Collection:   "build_records",
 	TenantScoped: true,
@@ -218,7 +281,8 @@ func CreateRecord(ctx context.Context, db *mongo.Database, record *Record) error
 	return nil
 }
 
-// UpdateRecord 更新已存在的应用构建记录的序号、状态、额外信息与结束时间，记录不存在时返回 ErrRecordNotFound
+// UpdateRecord 更新已存在的应用构建记录的序号、状态、额外信息与结束时间，记录不存在时返回 ErrRecordNotFound。
+// UpdateSelected 只含 num、status、extras、endedAt，不包含 buildConfigID 与 buildConfigName
 func UpdateRecord(ctx context.Context, records *RecordStore, record *Record) error {
 	if err := records.Update(
 		ctx, record, store.UpdateSelected("num", "status", "extras", "endedAt"), ByBuild(record.AppID, record.BuildID),
@@ -229,6 +293,7 @@ func UpdateRecord(ctx context.Context, records *RecordStore, record *Record) err
 }
 
 // UpdateRecordImageDigest 回写构建产物的镜像 digest，仅在尚未记录时写入，先写入的生效。
+// UpdateSelected 只含 imageDigest，不包含 buildConfigID 与 buildConfigName。
 // 记录不存在或已记录过 digest 时返回 ErrRecordNotFound
 func UpdateRecordImageDigest(ctx context.Context, records *RecordStore, appID, buildID, digest string) error {
 	if err := records.Update(

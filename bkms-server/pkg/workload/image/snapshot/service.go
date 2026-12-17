@@ -63,6 +63,7 @@ func NewService(db *mongo.Database) *Service {
 type RepoKeyInfo struct {
 	RepoKey  string
 	RepoName string
+	AppID    string
 	Username string
 	Password string
 }
@@ -104,6 +105,7 @@ func (s *Service) ResolveRepoKeyForApp(
 	return &RepoKeyInfo{
 		RepoKey:  GenerateRepoKey(info.RepoName, info.Username, info.Password),
 		RepoName: info.RepoName,
+		AppID:    app.ID,
 		Username: info.Username,
 		Password: info.Password,
 	}, nil
@@ -200,6 +202,7 @@ func (s *Service) ListAppSnapshots(
 	ctx context.Context,
 	appID, keyword string,
 	page, pageSize int,
+	conds ...store.Opt,
 ) ([]Image, int64, *RepoSnapshotStatus, error) {
 	info, err := s.ResolveRepoKeyForApp(ctx, appID)
 	if err != nil {
@@ -207,7 +210,7 @@ func (s *Service) ListAppSnapshots(
 	}
 
 	// 应用产物镜像已有构建成功等 4 个事件驱动的刷新触发点，不需要 TTL 懒刷新
-	return s.listSnapshotsByRepoInfo(ctx, info, keyword, page, pageSize, staleTTLDisabled)
+	return s.listSnapshotsByRepoInfo(ctx, info, keyword, page, pageSize, staleTTLDisabled, conds...)
 }
 
 // ListWorkspaceSnapshots 从本地快照查询工作空间自定义镜像的标签列表。
@@ -248,9 +251,10 @@ func (s *Service) listSnapshotsByRepoInfo(
 	keyword string,
 	page, pageSize int,
 	staleTTL time.Duration,
+	conds ...store.Opt,
 ) ([]Image, int64, *RepoSnapshotStatus, error) {
 	// 查询快照
-	snapshots, err := ListImagePage(ctx, s.db, info.RepoKey, keyword, page, pageSize)
+	snapshots, err := ListImagePage(ctx, s.db, info.RepoKey, keyword, page, pageSize, conds...)
 	if err != nil {
 		return nil, 0, nil, errors.Wrapf(err, "list snapshot page for %s", info.RepoName)
 	}
@@ -505,6 +509,7 @@ func (s *Service) finishRefresh(persistCtx context.Context, info *RepoKeyInfo, r
 	}
 
 	// 详情任务入队失败必须对调用方可见
+	detailSyncArgs.AppID = info.AppID
 	detailSyncArgs.SuppressedTags = recheckTags
 	if err := taskq.Enqueue(persistCtx, DetailSyncTask.NewTask(*detailSyncArgs)); err != nil {
 		return "", errors.Wrapf(err, "enqueue image detail sync task for %s", info.RepoKey)

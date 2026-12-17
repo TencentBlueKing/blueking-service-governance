@@ -21,6 +21,8 @@ package serializer
 import (
 	"time"
 
+	"go.mongodb.org/mongo-driver/v2/bson"
+
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelineparam"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelinevar"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
@@ -31,6 +33,8 @@ import (
 type ListBuildRecordsQueryInput struct {
 	// 搜索关键字
 	Keyword string `form:"keyword"`
+	// 构建配置 ID。空字符串表示不按配置筛选
+	BuildConfigID string `form:"buildConfigID"`
 	// 页码，从 1 开始
 	Page int64 `form:"page" binding:"required,gte=1"`
 	// 每页数量，支持 5/10/20/50/100
@@ -47,6 +51,8 @@ type CreateBuildInput struct {
 	Branch string `json:"branch"`
 	// 本次构建使用的镜像 Tag
 	ImageTag string `json:"imageTag"`
+	// 构建配置 ID。省略或空字符串表示使用默认配置
+	BuildConfigID string `json:"buildConfigID"`
 }
 
 // BuildRecordOutputObj is the JSON representation of one build record.
@@ -83,6 +89,10 @@ type BuildRecordOutputObj struct {
 	StartedAt time.Time `json:"startedAt"`
 	// 结束时间
 	EndedAt time.Time `json:"endedAt"`
+	// 构建配置 ID，未关联时为空字符串
+	BuildConfigID string `json:"buildConfigID"`
+	// 创建构建时的配置名称，未关联时为空字符串
+	BuildConfigName string `json:"buildConfigName"`
 }
 
 // FromModel fills output fields from a build record model.
@@ -104,8 +114,18 @@ func (o *BuildRecordOutputObj) FromModel(r imagebuild.Record) *BuildRecordOutput
 		TriggerPolicyID: r.TriggerPolicyID,
 		StartedAt:       r.StartedAt,
 		EndedAt:         r.EndedAt,
+		BuildConfigID:   buildConfigIDString(r.BuildConfigID),
+		BuildConfigName: r.BuildConfigName,
 	}
 	return o
+}
+
+// buildConfigIDString 把记录上的配置标识转成响应字符串，未关联时为空字符串
+func buildConfigIDString(id *bson.ObjectID) string {
+	if id == nil || id.IsZero() {
+		return ""
+	}
+	return id.Hex()
 }
 
 // PaginatedBuildRecordOutputObjs is the paginated build record payload.

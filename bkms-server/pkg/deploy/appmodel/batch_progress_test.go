@@ -339,9 +339,9 @@ var _ = Describe("createDeployRecord for batch release", func() {
 		},
 	}
 
-	createRecord := func(strategy *releasestrategy.ReleaseStrategy) *Record {
+	createRecord := func(strategy *releasestrategy.ReleaseStrategy, buildConfigID *bson.ObjectID) *Record {
 		deployID, err := deployer.createDeployRecord(
-			ctx, env, "", "v3", "", 4, nil, &workload.BuildResult{WorkloadKind: k8skind.GameDeploy},
+			ctx, env, "", "v3", "", 4, nil, buildConfigID, &workload.BuildResult{WorkloadKind: k8skind.GameDeploy},
 			ResourceKeys{{Kind: k8skind.GameDeploy, Name: "demo"}}, strategy,
 		)
 		Expect(err).NotTo(HaveOccurred())
@@ -370,7 +370,7 @@ var _ = Describe("createDeployRecord for batch release", func() {
 			AppID: appID, EnvName: "prod", ImageTag: "v2", Status: StatusRolledBack, CreatedAt: time.Now(),
 		})).To(Succeed())
 
-		record := createRecord(strategy)
+		record := createRecord(strategy, nil)
 		Expect(record.ReleaseMode).To(Equal(ReleaseModeCanary))
 		Expect(record.BatchProgress).To(Equal(&BatchProgress{
 			BatchPhase: batchrelease.BatchPhasePending, Replicas: 4, OldImageTag: "v1", NewImageTag: "v3",
@@ -378,8 +378,16 @@ var _ = Describe("createDeployRecord for batch release", func() {
 	})
 
 	It("leaves the old image empty on the first deploy", func() {
-		record := createRecord(strategy)
+		record := createRecord(strategy, nil)
 		Expect(record.BatchProgress.OldImageTag).To(BeEmpty())
 		Expect(record.BatchProgress.NewImageTag).To(Equal("v3"))
+	})
+
+	It("writes the provided build config ID to the deploy record", func() {
+		buildConfigID := bson.NewObjectID()
+
+		record := createRecord(nil, &buildConfigID)
+		Expect(record.BuildConfigID).NotTo(BeNil())
+		Expect(*record.BuildConfigID).To(Equal(buildConfigID))
 	})
 })

@@ -94,6 +94,20 @@ func (h *Handler) ListAppImages(c *gin.Context) {
 		return
 	}
 
+	if err := serializer.ValidateBuildConfigFilter(queryInput.BuildConfigID, queryInput.Unassociated); err != nil {
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("buildConfigID cannot be used together with unassociated"))
+		return
+	}
+	conds, err := buildConfigFilterOpts(queryInput.BuildConfigID, queryInput.Unassociated)
+	if err != nil {
+		if errors.Is(err, imgbuild.ErrInvalidBuildConfigID) {
+			bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid buildConfigID query parameter"))
+			return
+		}
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build config image filters"))
+		return
+	}
+
 	ctx := c.Request.Context()
 	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
@@ -108,6 +122,7 @@ func (h *Handler) ListAppImages(c *gin.Context) {
 		queryInput.Keyword,
 		int(queryInput.Page),
 		int(queryInput.PageSize),
+		conds...,
 	)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrapf(err, "list app %s images", uriInput.AppID))
@@ -133,6 +148,12 @@ func (h *Handler) ListAppImages(c *gin.Context) {
 		return
 	}
 
+	buildConfigNames, err := imgbuild.ListAppBuildConfigNameMap(ctx, h.registry.DB, uriInput.AppID)
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "list build configs for app %s", uriInput.AppID))
+		return
+	}
+
 	sourceRecords := h.buildSourceRecordMap(ctx, uriInput.AppID, snapshots)
 	repository := lo.FromPtr(status).RepoName
 	results := make([]*serializer.AppImageOutputObj, 0, len(snapshots))
@@ -144,6 +165,7 @@ func (h *Handler) ListAppImages(c *gin.Context) {
 			deployedEnvsMap[snap.Tag],
 			envMap,
 			sourceRecords[snap.Tag],
+			snapshotBuildConfigName(snap, buildConfigNames),
 		))
 	}
 
@@ -526,6 +548,20 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 		return
 	}
 
+	if err := serializer.ValidateBuildConfigFilter(queryInput.BuildConfigID, queryInput.Unassociated); err != nil {
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("buildConfigID cannot be used together with unassociated"))
+		return
+	}
+	conds, err := buildConfigFilterOpts(queryInput.BuildConfigID, queryInput.Unassociated)
+	if err != nil {
+		if errors.Is(err, imgbuild.ErrInvalidBuildConfigID) {
+			bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid buildConfigID query parameter"))
+			return
+		}
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build config image filters"))
+		return
+	}
+
 	ctx := c.Request.Context()
 	app, env, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeView)
 	if err != nil {
@@ -541,7 +577,6 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 	}
 
 	// 生产环境只能部署已晋级的 tag
-	var conds []store.Opt
 	if bkmsenv.IsProductionType(bkmsenv.Type(env.Type)) {
 		promotedTags, listErr := promotion.ListPromotedTags(
 			ctx, h.promotions(), app.ID, repoInfo.RepoKey,
@@ -571,9 +606,18 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 		return
 	}
 
+	buildConfigNames, err := imgbuild.ListAppBuildConfigNameMap(ctx, h.registry.DB, app.ID)
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "list build configs for app %s", app.ID))
+		return
+	}
+
 	results := make([]*serializer.DeployableImageTagOutputObj, 0, len(snapshotPage.Items))
 	for _, snap := range snapshotPage.Items {
-		results = append(results, new(serializer.DeployableImageTagOutputObj).FromModel(snap))
+		results = append(results, new(serializer.DeployableImageTagOutputObj).FromModel(
+			snap,
+			snapshotBuildConfigName(snap, buildConfigNames),
+		))
 	}
 
 	ginutils.OK(c, serializer.ListDeployableImageTagsOutput{
@@ -582,6 +626,28 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 			Results: results,
 		},
 	})
+}
+
+func buildConfigFilterOpts(buildConfigID string, unassociated bool) ([]store.Opt, error) {
+	opts := make([]store.Opt, 0, 1)
+	oid, err := imgbuild.ParseOptionalBuildConfigID(buildConfigID)
+	if err != nil {
+		return nil, err
+	}
+	if oid != nil {
+		opts = append(opts, snapshot.ByBuildConfigID(*oid))
+	}
+	if unassociated {
+		opts = append(opts, snapshot.WithoutBuildConfig())
+	}
+	return opts, nil
+}
+
+func snapshotBuildConfigName(snap snapshot.Image, names map[string]string) string {
+	if snap.BuildConfigID == nil {
+		return ""
+	}
+	return names[snap.BuildConfigID.Hex()]
 }
 
 // buildPromotionMap loads promotion records for the current snapshot repo and

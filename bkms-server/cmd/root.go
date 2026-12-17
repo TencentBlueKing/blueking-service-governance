@@ -53,6 +53,7 @@ func init() {
 	rootCmd.AddCommand(migration.NewListBscpProjectsCmd())
 	rootCmd.AddCommand(migration.NewScanAppRuntimeModelCmd())
 	rootCmd.AddCommand(migration.NewCheckBuildSourcesCmd())
+	rootCmd.AddCommand(migration.NewBackfillImageSnapshotBuildConfigsCmd())
 }
 
 // Execute ...

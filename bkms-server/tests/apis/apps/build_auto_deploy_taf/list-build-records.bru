@@ -39,6 +39,15 @@ tests {
     expect(foundRecord.params).to.be.an('object');
     expect(foundRecord.params.BKMS_IMAGE_TAG).to.equal('v1.0.0-build-deploy-taf');
   });
+
+  test("should return associated build config fields on listed records", () => {
+    const testBuildID = bru.getVar('testBuildDeployTafBuildID');
+    const foundRecord = res.body.data.results.find(record => record.buildID === testBuildID);
+    expect(foundRecord.buildConfigID).to.be.a('string').that.is.not.empty;
+    expect(foundRecord.buildConfigName).to.be.a('string').that.is.not.empty;
+    expect(foundRecord.buildConfigID).to.not.equal('--');
+    expect(foundRecord.buildConfigName).to.not.equal('--');
+  });
 }
 
 settings {

@@ -26,6 +26,8 @@ type GetRecommendedImageTagQueryInput struct {
 	Revision string `form:"revision"`
 	// 兼容字段：按分支检出，仅在 revision 为空且 revisionType 为空或 branch 时生效
 	Branch string `form:"branch"`
+	// 构建配置 ID。省略或空字符串表示使用默认配置
+	BuildConfigID string `form:"buildConfigID"`
 }
 
 // GetRecommendedImageTagOutput is the JSON response for getting recommended image tag.

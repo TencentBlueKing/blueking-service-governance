@@ -30,10 +30,15 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelineparam"
+	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
 var _ = Describe("DetailSyncer", func() {
@@ -90,7 +95,7 @@ var _ = Describe("DetailSyncer", func() {
 				}).
 				Build()
 
-			err = syncer.SyncDetails(ctx, info, nil)
+			err = syncer.SyncDetails(ctx, info, "", nil)
 			Expect(err).NotTo(HaveOccurred())
 
 			snapshots, total, listErr := listSnapshots(ctx, db, info.RepoKey)
@@ -118,6 +123,99 @@ var _ = Describe("DetailSyncer", func() {
 			Expect(status.LastError).To(BeEmpty())
 		})
 
+		It("should set buildConfigID from the latest succeeded build record with the same tag and digest", func() {
+			appID := "app-" + stringx.Random(8)
+			olderBuildConfigID := bson.NewObjectID()
+			latestBuildConfigID := bson.NewObjectID()
+			Expect(UpsertTags(ctx, db, info.RepoKey, []string{"v1.0.0"})).To(Succeed())
+
+			records := store.Of(db, build.RecordMeta)
+			Expect(records.Create(ctx, &build.Record{
+				AppID:         appID,
+				BuildID:       "build-old-" + stringx.Random(8),
+				Status:        build.StatusSuccess,
+				Params:        map[string]string{pipelineparam.ImageTag: "v1.0.0"},
+				ImageDigest:   "sha256:matched",
+				BuildConfigID: &olderBuildConfigID,
+				EndedAt:       time.Now().Add(-2 * time.Minute),
+			})).To(Succeed())
+			Expect(records.Create(ctx, &build.Record{
+				AppID:         appID,
+				BuildID:       "build-new-" + stringx.Random(8),
+				Status:        build.StatusSuccess,
+				Params:        map[string]string{pipelineparam.ImageTag: "v1.0.0"},
+				ImageDigest:   "sha256:matched",
+				BuildConfigID: &latestBuildConfigID,
+				EndedAt:       time.Now().Add(-time.Minute),
+			})).To(Succeed())
+			Expect(records.Create(ctx, &build.Record{
+				AppID:         appID,
+				BuildID:       "build-miss-" + stringx.Random(8),
+				Status:        build.StatusSuccess,
+				Params:        map[string]string{pipelineparam.ImageTag: "v1.0.0"},
+				ImageDigest:   "sha256:other",
+				BuildConfigID: lo.ToPtr(bson.NewObjectID()),
+				EndedAt:       time.Now(),
+			})).To(Succeed())
+
+			mockey.Mock((*registry.Client).GetTagDetail).
+				To(func(_ *registry.Client, _ context.Context, _, tag string) (registry.ImageDetail, error) {
+					Expect(tag).To(Equal("v1.0.0"))
+					return registry.ImageDetail{
+						Tag:     tag,
+						Digest:  "sha256:matched",
+						BuiltAt: time.Now(),
+					}, nil
+				}).
+				Build()
+
+			Expect(syncer.SyncDetails(ctx, info, appID, nil)).To(Succeed())
+
+			snapshot, err := store.Of(db, ImageMeta).Get(ctx, ByRepoTag(info.RepoKey, "v1.0.0"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(snapshot.BuildConfigID).NotTo(BeNil())
+			Expect(*snapshot.BuildConfigID).To(Equal(latestBuildConfigID))
+		})
+
+		It("should clear buildConfigID when no succeeded build record matches the app image digest", func() {
+			appID := "app-" + stringx.Random(8)
+			staleBuildConfigID := bson.NewObjectID()
+			Expect(UpsertTags(ctx, db, info.RepoKey, []string{"v1.0.0"})).To(Succeed())
+			Expect(store.Of(db, ImageMeta).Update(
+				ctx,
+				&Image{BuildConfigID: &staleBuildConfigID},
+				store.UpdateSelected("buildConfigID"),
+				ByRepoTag(info.RepoKey, "v1.0.0"),
+			)).To(Succeed())
+
+			Expect(store.Of(db, build.RecordMeta).Create(ctx, &build.Record{
+				AppID:         appID,
+				BuildID:       "build-miss-" + stringx.Random(8),
+				Status:        build.StatusSuccess,
+				Params:        map[string]string{pipelineparam.ImageTag: "v1.0.0"},
+				ImageDigest:   "sha256:other",
+				BuildConfigID: lo.ToPtr(bson.NewObjectID()),
+				EndedAt:       time.Now(),
+			})).To(Succeed())
+
+			mockey.Mock((*registry.Client).GetTagDetail).
+				To(func(_ *registry.Client, _ context.Context, _, tag string) (registry.ImageDetail, error) {
+					Expect(tag).To(Equal("v1.0.0"))
+					return registry.ImageDetail{
+						Tag:     tag,
+						Digest:  "sha256:no-match",
+						BuiltAt: time.Now(),
+					}, nil
+				}).
+				Build()
+
+			Expect(syncer.SyncDetails(ctx, info, appID, nil)).To(Succeed())
+
+			snapshot, err := store.Of(db, ImageMeta).Get(ctx, ByRepoTag(info.RepoKey, "v1.0.0"))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(snapshot.BuildConfigID).To(BeNil())
+		})
+
 		It("should restore suppressed tags whose manifest exists again", func() {
 			Expect(UpsertTagSuppression(ctx, db, info.RepoKey, info.RepoName, "v1.0.0")).To(Succeed())
 
@@ -134,7 +232,7 @@ var _ = Describe("DetailSyncer", func() {
 				}).
 				Build()
 
-			err := syncer.SyncDetails(ctx, info, []string{"v1.0.0"})
+			err := syncer.SyncDetails(ctx, info, "", []string{"v1.0.0"})
 			Expect(err).NotTo(HaveOccurred())
 
 			suppressions, err := ListSuppressedTags(ctx, db, info.RepoKey)
@@ -167,7 +265,7 @@ var _ = Describe("DetailSyncer", func() {
 				},
 			).Build()
 
-			Expect(syncer.SyncDetails(ctx, info, []string{"v1.0.0"})).To(Succeed())
+			Expect(syncer.SyncDetails(ctx, info, "", []string{"v1.0.0"})).To(Succeed())
 
 			Expect(ListAllTags(ctx, db, info.RepoKey)).To(BeEmpty())
 			Expect(ListSuppressedTags(ctx, db, info.RepoKey)).To(Equal([]string{"v1.0.0"}))
@@ -188,7 +286,7 @@ var _ = Describe("DetailSyncer", func() {
 				Tag: "v1.0.0", Digest: "sha256:v1.0.0", BuiltAt: time.Now(),
 			}, nil).Build()
 
-			err := syncer.SyncDetails(ctx, info, []string{"v1.0.0"})
+			err := syncer.SyncDetails(ctx, info, "", []string{"v1.0.0"})
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("restore suppressed tags"))
 
@@ -200,7 +298,7 @@ var _ = Describe("DetailSyncer", func() {
 
 			// asynq 重试时 registry 已恢复，tag 应被恢复
 			headErr = nil
-			Expect(syncer.SyncDetails(ctx, info, []string{"v1.0.0"})).To(Succeed())
+			Expect(syncer.SyncDetails(ctx, info, "", []string{"v1.0.0"})).To(Succeed())
 			Expect(ListSuppressedTags(ctx, db, info.RepoKey)).To(BeEmpty())
 			Expect(ListAllTags(ctx, db, info.RepoKey)).To(Equal([]string{"v1.0.0"}))
 		})
@@ -227,7 +325,7 @@ var _ = Describe("DetailSyncer", func() {
 				}).
 				Build()
 
-			err = syncer.SyncDetails(ctx, info, nil)
+			err = syncer.SyncDetails(ctx, info, "", nil)
 			Expect(err).NotTo(HaveOccurred())
 
 			snapshots, total, listErr := listSnapshots(ctx, db, info.RepoKey)
@@ -279,7 +377,7 @@ var _ = Describe("DetailSyncer", func() {
 				},
 			).Build()
 
-			err = syncer.SyncDetails(ctx, info, nil)
+			err = syncer.SyncDetails(ctx, info, "", nil)
 			Expect(err).NotTo(HaveOccurred())
 
 			snapshots, total, listErr := listSnapshots(ctx, db, info.RepoKey)
@@ -313,7 +411,7 @@ var _ = Describe("DetailSyncer", func() {
 				Build()
 			mockey.Mock((*registry.Client).HeadManifest).Return(nil).Build()
 
-			err = syncer.SyncDetails(ctx, info, nil)
+			err = syncer.SyncDetails(ctx, info, "", nil)
 			Expect(err).NotTo(HaveOccurred())
 
 			snapshots, total, listErr := listSnapshots(ctx, db, info.RepoKey)
@@ -354,7 +452,7 @@ var _ = Describe("DetailSyncer", func() {
 				}).
 				Build()
 
-			err = syncer.SyncDetails(ctx, info, nil)
+			err = syncer.SyncDetails(ctx, info, "", nil)
 			Expect(err).NotTo(HaveOccurred())
 
 			status, getErr := GetRepoStatus(ctx, db, info.RepoKey)
@@ -405,7 +503,7 @@ var _ = Describe("DetailSyncer", func() {
 				}).
 				Build()
 
-			err = syncer.SyncDetails(ctx, info, nil)
+			err = syncer.SyncDetails(ctx, info, "", nil)
 			Expect(err).NotTo(HaveOccurred())
 
 			snapshots, _, listErr := listSnapshots(ctx, db, info.RepoKey)
@@ -446,7 +544,7 @@ var _ = Describe("DetailSyncer", func() {
 				}).
 				Build()
 
-			err = syncer.SyncDetails(ctx, info, nil)
+			err = syncer.SyncDetails(ctx, info, "", nil)
 			Expect(err).NotTo(HaveOccurred())
 
 			// 状态不应被修改，仍为 refreshing
@@ -471,7 +569,7 @@ var _ = Describe("DetailSyncer", func() {
 				}).
 				Build()
 
-			err = syncer.SyncDetails(ctx, info, nil)
+			err = syncer.SyncDetails(ctx, info, "", nil)
 			Expect(err).NotTo(HaveOccurred())
 
 			// 状态不应被修改，仍为 detail_syncing
@@ -488,7 +586,7 @@ var _ = Describe("DetailSyncer", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			err = syncer.SyncDetails(ctx, info, []string{"v1.0.0"})
+			err = syncer.SyncDetails(ctx, info, "", []string{"v1.0.0"})
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("retry later to recheck suppressed tags"))
 		})

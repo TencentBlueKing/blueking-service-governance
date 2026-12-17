@@ -3924,6 +3924,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "构建配置 ID，空字符串表示不筛选",
+                        "name": "buildConfigID",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "分页参数：页码，从 1 开始",
                         "name": "page",
@@ -8825,6 +8831,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "构建配置 ID，空字符串表示不筛选",
+                        "name": "buildConfigID",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "搜索关键字",
                         "name": "keyword",
                         "in": "query"
@@ -11254,6 +11266,12 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
+                        "description": "构建配置 ID，空字符串表示不筛选",
+                        "name": "buildConfigID",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
                         "description": "搜索关键字",
                         "name": "keyword",
                         "in": "query"
@@ -11761,6 +11779,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "部署的泳道名称（空字符串表示不使用泳道）",
                         "name": "trafficLaneName",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "构建配置 ID，空字符串表示不筛选",
+                        "name": "buildConfigID",
                         "in": "query"
                     },
                     {
@@ -13055,6 +13079,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "兼容字段：按分支检出，revision 为空时生效",
                         "name": "branch",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "构建配置 ID，省略或空字符串表示使用默认配置",
+                        "name": "buildConfigID",
                         "in": "query"
                     }
                 ],
@@ -25190,6 +25220,14 @@ const docTemplate = `{
                     "description": "产物地址",
                     "type": "string"
                 },
+                "buildConfigID": {
+                    "description": "构建配置 ID，未关联时为空字符串",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "创建构建时的配置名称，未关联时为空字符串",
+                    "type": "string"
+                },
                 "buildID": {
                     "description": "蓝盾构建 ID",
                     "type": "string"
@@ -25386,6 +25424,14 @@ const docTemplate = `{
             "properties": {
                 "artifact": {
                     "description": "产物地址",
+                    "type": "string"
+                },
+                "buildConfigID": {
+                    "description": "构建配置 ID，未关联时为空字符串",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "创建构建时的配置名称，未关联时为空字符串",
                     "type": "string"
                 },
                 "buildID": {
@@ -26938,6 +26984,14 @@ const docTemplate = `{
         "serializer.AppImageOutputObj": {
             "type": "object",
             "properties": {
+                "buildConfigID": {
+                    "description": "构建配置 ID，未关联时为空字符串",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "构建配置当前名称，未关联或配置文档缺失时为空字符串",
+                    "type": "string"
+                },
                 "builtAt": {
                     "description": "镜像构建时间",
                     "type": "string"
@@ -27175,6 +27229,14 @@ const docTemplate = `{
             "properties": {
                 "branch": {
                     "description": "兼容字段：仅 revisionType 为 branch 时返回",
+                    "type": "string"
+                },
+                "buildConfigID": {
+                    "description": "BuildConfigID 关联的构建配置 ID，未关联时为空字符串",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "BuildConfigName 关联配置的当前名称（含已软删除配置），文档不存在或未关联时为空字符串",
                     "type": "string"
                 },
                 "clusterID": {
@@ -30113,6 +30175,10 @@ const docTemplate = `{
                     "description": "兼容字段：按分支检出，仅在 revision 为空且 revisionType 为空或 branch 时生效",
                     "type": "string"
                 },
+                "buildConfigID": {
+                    "description": "构建配置 ID。省略或空字符串表示使用默认配置",
+                    "type": "string"
+                },
                 "imageTag": {
                     "description": "本次构建使用的镜像 Tag",
                     "type": "string",
@@ -30401,6 +30467,10 @@ const docTemplate = `{
             "properties": {
                 "branch": {
                     "description": "兼容字段：按分支检出，仅在 revision 为空且 revisionType 为空或 branch 时生效",
+                    "type": "string"
+                },
+                "buildConfigID": {
+                    "description": "构建配置 ID。省略或空字符串表示使用默认配置",
                     "type": "string"
                 },
                 "imageTag": {
@@ -31530,6 +31600,14 @@ const docTemplate = `{
         "serializer.DeployableImageTagOutputObj": {
             "type": "object",
             "properties": {
+                "buildConfigID": {
+                    "description": "构建配置 ID，未关联时为空字符串",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "构建配置当前名称，未关联或配置文档缺失时为空字符串",
+                    "type": "string"
+                },
                 "builtAt": {
                     "description": "镜像构建时间",
                     "type": "string"

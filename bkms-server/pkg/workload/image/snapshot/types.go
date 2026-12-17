@@ -80,6 +80,7 @@ type RefreshResult struct {
 type ImageDetailSyncArgs struct {
 	RepoKey           string `json:"repoKey"`
 	RepoName          string `json:"repoName"`
+	AppID             string `json:"appID,omitempty"`
 	EncryptedUsername string `json:"encryptedUsername"`
 	EncryptedPassword string `json:"encryptedPassword"`
 	// SuppressedTags 是本次 refresh 命中的被删除 tag，异步任务仅复核这一小批。

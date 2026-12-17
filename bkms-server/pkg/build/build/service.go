@@ -178,13 +178,15 @@ func (s *Service) usesCustomBuildImage(ctx context.Context, workspaceID string, 
 	return false, nil
 }
 
-// Build 执行构建并落库，返回构建结果
+// Build 执行构建并落库，返回构建结果。
+// buildConfigID 为空或全空白时使用应用当前的默认构建配置，非空时按该标识解析。
+// GetAppBuildConfigForBuild 发生在 CreateRecord 之前；成功时写下该配置的标识和当时名称。
 func (s *Service) Build(
-	ctx context.Context, app *bkmsapp.Application, rev revision.CodeRevision, imageTag string,
+	ctx context.Context, app *bkmsapp.Application, rev revision.CodeRevision, imageTag, buildConfigID string,
 ) (*BuildResult, error) {
-	cfg, err := imgbuild.GetAppBuildConfig(ctx, s.db, app.ID)
+	cfg, err := imgbuild.GetAppBuildConfigForBuild(ctx, s.db, app.ID, buildConfigID)
 	if err != nil {
-		return nil, errors.Wrapf(err, "get app %s build config", app.ID)
+		return nil, errors.Wrapf(err, "resolve app %s build config", app.ID)
 	}
 
 	// 代码仓库构建必须知道检出哪份代码；自定义流水线由用户流水线自行决定，维持允许为空
@@ -205,11 +207,13 @@ func (s *Service) Build(
 	timeNow := time.Now()
 	startTimestamp := cast.ToInt64(buildState.Variables[pipelinevar.BuildStartTime])
 	buildRecord := &imgbuild.Record{
-		WorkspaceID: app.WorkspaceID,
-		AppID:       app.ID,
-		PipelineID:  buildState.PipelineID,
-		BuildID:     buildState.BuildID,
-		Params:      params,
+		WorkspaceID:     app.WorkspaceID,
+		AppID:           app.ID,
+		BuildConfigID:   lo.ToPtr(cfg.ConfigID),
+		BuildConfigName: cfg.ConfigName,
+		PipelineID:      buildState.PipelineID,
+		BuildID:         buildState.BuildID,
+		Params:          params,
 		Artifact: fmt.Sprintf(
 			"%s/%s:%s",
 			params[pipelineparam.ImageRegistry],

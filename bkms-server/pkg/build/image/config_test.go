@@ -21,6 +21,7 @@ package build
 import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 var _ = Describe("TagConfig.IsAutoGenerateEnabled", func() {
@@ -121,4 +122,28 @@ var _ = Describe("CodeRepoConfig.ValidateDockerBuildArgs", func() {
 		),
 		Entry("value with carriage return", map[string]string{"A": "1\r"}, "value of A must not contain line breaks"),
 	)
+})
+
+var _ = Describe("ParseOptionalBuildConfigID", func() {
+	It("returns nil for empty or blank input", func() {
+		for _, raw := range []string{"", " ", "\t"} {
+			oid, err := ParseOptionalBuildConfigID(raw)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(oid).To(BeNil())
+		}
+	})
+
+	It("parses a valid hex id", func() {
+		want := bson.NewObjectID()
+		oid, err := ParseOptionalBuildConfigID(want.Hex())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(oid).NotTo(BeNil())
+		Expect(*oid).To(Equal(want))
+	})
+
+	It("returns ErrInvalidBuildConfigID for illegal hex", func() {
+		oid, err := ParseOptionalBuildConfigID("not-a-hex")
+		Expect(oid).To(BeNil())
+		Expect(err).To(MatchError(ErrInvalidBuildConfigID))
+	})
 })

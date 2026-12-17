@@ -640,3 +640,175 @@ var _ = Describe("CreateRecord Auto-increment Num", func() {
 		Expect(recordA4.Num).To(Equal(int64(4)))
 	})
 })
+
+var _ = Describe("ListBuildConfigNames", func() {
+	It("returns names for the requested ids including soft-deleted configs", func() {
+		db := testutil.NewDB(GinkgoT())
+		ctx := testutil.NewDefaultTenantContext()
+		appID := "name-map-app-" + stringx.Random(8)
+
+		Expect(CreateAppBuildConfig(ctx, db, &AppBuildConfig{
+			AppID: appID, SourceType: SourceTypePipeline,
+			Pipeline: &PipelineConfig{PipelineID: "p-1"},
+		}, "tester")).To(Succeed())
+		def, err := GetAppBuildConfig(ctx, db, appID)
+		Expect(err).NotTo(HaveOccurred())
+
+		triton := &BuildConfig{AppID: appID, Name: "triton"}
+		Expect(store.Of(db, BuildConfigMeta).Create(ctx, triton)).To(Succeed())
+		Expect(store.Of(db, BuildConfigMeta).Update(
+			ctx, &BuildConfig{Deleted: true}, store.UpdateSelected("deleted"),
+			ByApp(appID), store.ByID(triton.ID),
+		)).To(Succeed())
+
+		names, err := ListBuildConfigNames(ctx, db, appID, []bson.ObjectID{def.ConfigID, triton.ID})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(names[def.ConfigID]).NotTo(BeEmpty())
+		Expect(names[triton.ID]).To(Equal("triton"))
+
+		empty, err := ListBuildConfigNames(ctx, db, appID, nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(empty).To(BeEmpty())
+	})
+})
+
+var _ = Describe("GetAppBuildConfigForBuild", func() {
+	var (
+		ctx    context.Context
+		db     *mongo.Database
+		appID  string
+		defCfg *AppBuildConfig
+		triton *BuildConfig
+	)
+
+	BeforeEach(func() {
+		db = testutil.NewDB(GinkgoT())
+		ctx = testutil.NewDefaultTenantContext()
+		appID = "resolve-app-" + stringx.Random(8)
+
+		Expect(CreateAppBuildConfig(ctx, db, &AppBuildConfig{
+			AppID:      appID,
+			SourceType: SourceTypePipeline,
+			Pipeline:   &PipelineConfig{PipelineID: "p-shared"},
+			TagConfig: TagConfig{
+				Type:       VersionTypeCustom,
+				CustomOpts: &CustomTagOpts{Prefix: "def"},
+			},
+		}, "tester")).To(Succeed())
+		Expect(store.Of(db, BuildConfigMeta).Update(
+			ctx,
+			&BuildConfig{Name: "build"},
+			store.UpdateSelected("name"),
+			ByApp(appID),
+		)).To(Succeed())
+
+		var err error
+		defCfg, err = GetAppBuildConfig(ctx, db, appID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(defCfg.ConfigName).To(Equal("build"))
+
+		triton = &BuildConfig{
+			AppID: appID,
+			Name:  "triton",
+			TagConfig: TagConfig{
+				Type:       VersionTypeCustom,
+				CustomOpts: &CustomTagOpts{Prefix: "tri"},
+			},
+		}
+		Expect(store.Of(db, BuildConfigMeta).Create(ctx, triton)).To(Succeed())
+		Expect(triton.ID.IsZero()).To(BeFalse())
+	})
+
+	It("treats an empty string the same as omitting the id and returns the default config", func() {
+		cfg, err := GetAppBuildConfigForBuild(ctx, db, appID, "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg.ConfigID).To(Equal(defCfg.ConfigID))
+		Expect(cfg.ConfigName).To(Equal("build"))
+		Expect(cfg.Pipeline.PipelineID).To(Equal("p-shared"))
+	})
+
+	DescribeTable("treats blank strings the same as omitting the id",
+		func(raw string) {
+			cfg, err := GetAppBuildConfigForBuild(ctx, db, appID, raw)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cfg.ConfigID).To(Equal(defCfg.ConfigID))
+			Expect(cfg.ConfigName).To(Equal(defCfg.ConfigName))
+		},
+		Entry("spaces", "   "),
+		Entry("tabs and newline", " \t\n "),
+	)
+
+	It("returns the selected config composed with the app build source", func() {
+		cfg, err := GetAppBuildConfigForBuild(ctx, db, appID, triton.ID.Hex())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg.ConfigID).To(Equal(triton.ID))
+		Expect(cfg.ConfigName).To(Equal("triton"))
+		Expect(cfg.AppID).To(Equal(appID))
+		Expect(cfg.TagConfig.CustomOpts.Prefix).To(Equal("tri"))
+		Expect(cfg.Pipeline.PipelineID).To(Equal("p-shared"))
+	})
+
+	DescribeTable("returns a parameter error for an illegal hex id",
+		func(raw string) {
+			cfg, err := GetAppBuildConfigForBuild(ctx, db, appID, raw)
+			Expect(cfg).To(BeNil())
+			Expect(err).To(MatchError(ErrInvalidBuildConfigID))
+			Expect(err).NotTo(MatchError(ErrConfigNotFound))
+		},
+		Entry("not hex", "not-a-hex"),
+		Entry("too short", "abc123"),
+	)
+
+	It("returns ErrConfigNotFound when the id does not exist", func() {
+		cfg, err := GetAppBuildConfigForBuild(ctx, db, appID, bson.NewObjectID().Hex())
+		Expect(cfg).To(BeNil())
+		Expect(err).To(MatchError(ErrConfigNotFound))
+	})
+
+	It("returns ErrConfigNotFound when the config is soft deleted", func() {
+		Expect(store.Of(db, BuildConfigMeta).Update(
+			ctx, &BuildConfig{Deleted: true}, store.UpdateSelected("deleted"), ByApp(appID), store.ByID(triton.ID),
+		)).To(Succeed())
+
+		cfg, err := GetAppBuildConfigForBuild(ctx, db, appID, triton.ID.Hex())
+		Expect(cfg).To(BeNil())
+		Expect(err).To(MatchError(ErrConfigNotFound))
+	})
+
+	It("returns ErrConfigNotFound when the config belongs to another app", func() {
+		otherAppID := "resolve-other-" + stringx.Random(8)
+		Expect(CreateAppBuildConfig(ctx, db, &AppBuildConfig{
+			AppID:      otherAppID,
+			SourceType: SourceTypePipeline,
+			Pipeline:   &PipelineConfig{PipelineID: "p-other"},
+		}, "tester")).To(Succeed())
+		other, err := GetAppBuildConfig(ctx, db, otherAppID)
+		Expect(err).NotTo(HaveOccurred())
+
+		cfg, err := GetAppBuildConfigForBuild(ctx, db, appID, other.ConfigID.Hex())
+		Expect(cfg).To(BeNil())
+		Expect(err).To(MatchError(ErrConfigNotFound))
+	})
+
+	It("returns ErrConfigNotFound when the id is omitted and the app has no default config", func() {
+		_, err := store.Of(db, BuildSourceMeta).Collection().UpdateOne(
+			ctx, bson.M{"appID": appID}, bson.M{"$unset": bson.M{"defaultConfigID": ""}},
+		)
+		Expect(err).NotTo(HaveOccurred())
+
+		cfg, err := GetAppBuildConfigForBuild(ctx, db, appID, "")
+		Expect(cfg).To(BeNil())
+		Expect(err).To(MatchError(ErrConfigNotFound))
+	})
+
+	It("returns ErrConfigNotFound when the id is omitted and the default config is soft deleted", func() {
+		Expect(store.Of(db, BuildConfigMeta).Update(
+			ctx, &BuildConfig{Deleted: true}, store.UpdateSelected("deleted"),
+			ByApp(appID), store.ByID(defCfg.ConfigID),
+		)).To(Succeed())
+
+		cfg, err := GetAppBuildConfigForBuild(ctx, db, appID, "  ")
+		Expect(cfg).To(BeNil())
+		Expect(err).To(MatchError(ErrConfigNotFound))
+	})
+})

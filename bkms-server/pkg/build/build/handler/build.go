@@ -253,6 +253,7 @@ func (h *Handler) recordBuildConfigOperation(
 //	@Security		BkUserCredential
 //	@Param			appID		path		string	true	"应用 ID"
 //	@Param			keyword		query		string	false	"搜索关键字"
+//	@Param			buildConfigID	query		string	false	"构建配置 ID，空字符串表示不筛选"
 //	@Param			page		query		int		true	"分页参数：页码，从 1 开始"
 //	@Param			pageSize	query		int		true	"分页参数：每页数量，支持 5/10/20/50/100"
 //	@Success		200			{object}	buildserializer.ListBuildRecordsOutput
@@ -275,9 +276,22 @@ func (h *Handler) ListBuildRecords(c *gin.Context) {
 		return
 	}
 
+	opts := []store.Opt{
+		imagebuild.ByApp(app.ID),
+		imagebuild.RecordKeywordMatches(queryInput.Keyword),
+	}
+	oid, parseErr := imagebuild.ParseOptionalBuildConfigID(queryInput.BuildConfigID)
+	if parseErr != nil {
+		bkerrs.AbortInvalidArg(c, parseErr, i18n.Msg("invalid build configuration"))
+		return
+	}
+	if oid != nil {
+		opts = append(opts, store.Where("buildConfigID", *oid))
+	}
+	opts = append(opts, store.Desc("createdAt"))
+
 	page, err := store.Of(h.registry.DB, imagebuild.RecordMeta).ListPage(
-		ctx, queryInput.Page, queryInput.PageSize,
-		imagebuild.ByApp(app.ID), imagebuild.RecordKeywordMatches(queryInput.Keyword), store.Desc("createdAt"),
+		ctx, queryInput.Page, queryInput.PageSize, opts...,
 	)
 	if err != nil {
 		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "list app %s build records", app.ID))
@@ -339,12 +353,14 @@ func (h *Handler) CreateBuild(c *gin.Context) {
 		return
 	}
 
+	// 省略、空字符串或全空白都原样传下去，由 GetAppBuildConfigForBuild 当成默认配置。
 	buildRecord, err := build.StartAndScheduleBuild(
 		ctx,
 		buildService,
 		app,
 		rev,
 		input.ImageTag,
+		input.BuildConfigID,
 		build.StartOptions{},
 	)
 	if err != nil {
@@ -371,6 +387,9 @@ var createBuildRules = bkerrs.Rules(
 	bkerrs.WhenIs(build.ErrWorkspaceImageCredentialMissing, bkerrs.ErrCodeInvalidArgument,
 		i18n.Msg("invalid build image configuration")),
 	bkerrs.WhenIs(revision.ErrRequired, bkerrs.ErrCodeInvalidRequest, i18n.Msg("code revision is required")),
+	bkerrs.WhenIs(imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound, i18n.Msg("build configuration not found")),
+	bkerrs.WhenIs(imagebuild.ErrInvalidBuildConfigID, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("invalid build configuration")),
 	coderepoapierrs.RepositoryCredentialRequired,
 )
 
@@ -386,6 +405,7 @@ var createBuildRules = bkerrs.Rules(
 //	@Param			revisionType	query		string	false	"代码来源类型 branch / tag / commit（仅 custom 类型使用）"
 //	@Param			revision		query		string	false	"分支名 / Tag 名 / CommitID（仅 custom 类型使用）"
 //	@Param			branch			query		string	false	"兼容字段：按分支检出，revision 为空时生效"
+//	@Param			buildConfigID	query		string	false	"构建配置 ID，省略或空字符串表示使用默认配置"
 //	@Success		200		{object}	buildserializer.GetRecommendedImageTagOutput
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Failure		404		{object}	bkerrs.GinErrorOutput
@@ -406,11 +426,14 @@ func (h *Handler) GetRecommendedImageTag(c *gin.Context) {
 		return
 	}
 
-	cfg, err := imagebuild.GetAppBuildConfig(ctx, h.registry.DB, app.ID)
+	cfg, err := imagebuild.GetAppBuildConfigForBuild(ctx, h.registry.DB, app.ID, queryInput.BuildConfigID)
 	if err != nil {
-		bkerrs.AbortWithErr(c, pkgerrors.Wrapf(err, "get build config of app %s", app.ID), bkerrs.WhenIs(
-			imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound, i18n.Msg("build configuration not found"),
-		))
+		bkerrs.AbortWithErr(c, pkgerrors.Wrapf(err, "resolve build config of app %s", app.ID),
+			bkerrs.WhenIs(imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound,
+				i18n.Msg("build configuration not found")),
+			bkerrs.WhenIs(imagebuild.ErrInvalidBuildConfigID, bkerrs.ErrCodeInvalidArgument,
+				i18n.Msg("invalid build configuration")),
+		)
 		return
 	}
 

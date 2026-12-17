@@ -41,6 +41,7 @@ var _ = serializer.EmptyOutput{}
 //	@Param		appID			path		string	true	"应用 ID"
 //	@Param		envName			path		string	true	"部署环境名称"
 //	@Param		trafficLaneName	query		string	false	"部署的泳道名称（空字符串表示不使用泳道）"
+//	@Param		buildConfigID	query		string	false	"构建配置 ID，空字符串表示不筛选"
 //	@Param		keyword			query		string	false	"搜索关键字"
 //	@Param		page			query		int		true	"分页页码（从 1 开始）"
 //	@Param		pageSize		query		int		true	"分页大小"

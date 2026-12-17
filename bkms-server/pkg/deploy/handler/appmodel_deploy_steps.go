@@ -27,8 +27,10 @@ import (
 	"github.com/gin-gonic/gin"
 	pkgerrors "github.com/pkg/errors"
 	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
+	buildimage "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
@@ -77,12 +79,23 @@ func (h *Handler) listAppModelDeployRecords(c *gin.Context) {
 		return
 	}
 
-	// 获取 AppModel 应用部署记录
-	recordPage, err := store.Of(h.registry.DB, appmodeldeploy.RecordMeta).ListPage(
-		ctx, input.Page, input.PageSize,
+	opts := []store.Opt{
 		deploytypes.ByAppEnvLane(app.ID, uriInput.EnvName, input.TrafficLaneName),
 		appmodeldeploy.KeywordMatches(input.Keyword),
 		deploytypes.NewestFirst(),
+	}
+	oid, parseErr := buildimage.ParseOptionalBuildConfigID(input.BuildConfigID)
+	if parseErr != nil {
+		bkerrs.AbortInvalidArg(c, parseErr, i18n.Msg("invalid build configuration"))
+		return
+	}
+	if oid != nil {
+		opts = append(opts, store.Where("buildConfigID", *oid))
+	}
+
+	// 获取 AppModel 应用部署记录
+	recordPage, err := store.Of(h.registry.DB, appmodeldeploy.RecordMeta).ListPage(
+		ctx, input.Page, input.PageSize, opts...,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, pkgerrors.Wrapf(
@@ -92,10 +105,30 @@ func (h *Handler) listAppModelDeployRecords(c *gin.Context) {
 		return
 	}
 
+	buildConfigNames, err := buildimage.ListBuildConfigNames(
+		ctx,
+		h.registry.DB,
+		app.ID,
+		lo.FilterMap(recordPage.Items, func(record appmodeldeploy.Record, _ int) (bson.ObjectID, bool) {
+			if record.BuildConfigID == nil {
+				return bson.ObjectID{}, false
+			}
+			return *record.BuildConfigID, true
+		}),
+	)
+	if err != nil {
+		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "list build configs"))
+		return
+	}
+
 	// 转换成输出格式；构建+部署触发的补充字段直接从部署记录 Extras 中读取
 	outputRecords := make([]*serializer.AppModelDeployRecordOutputObj, 0, len(recordPage.Items))
 	for _, record := range recordPage.Items {
-		outputRecords = append(outputRecords, new(serializer.AppModelDeployRecordOutputObj).FromModel(ctx, record))
+		output := new(serializer.AppModelDeployRecordOutputObj).FromModel(ctx, record)
+		if record.BuildConfigID != nil {
+			output.BuildConfigName = buildConfigNames[*record.BuildConfigID]
+		}
+		outputRecords = append(outputRecords, output)
 	}
 	ginutils.OK(c, serializer.ListAppModelDeployRecordsOutput{
 		Data: serializer.PaginatedAppModelDeployRecordsOutputObjs{Count: recordPage.Total, Results: outputRecords},

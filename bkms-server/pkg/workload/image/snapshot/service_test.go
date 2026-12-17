@@ -32,6 +32,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
@@ -638,6 +639,91 @@ var _ = Describe("Service", func() {
 			int64(0), &RepoSnapshotStatus{RefreshStatus: RefreshStatusRefreshing},
 			"", customImageStaleTTL, false),
 	)
+
+	Describe("ListAppSnapshots", func() {
+		var repoKey string
+
+		seedSnapshot := func(tag, digest string, builtAt time.Time, buildConfigID *bson.ObjectID) {
+			Expect(UpsertTags(ctx, db, repoKey, []string{tag})).To(Succeed())
+			Expect(UpdateDetail(ctx, db, repoKey, tag, &registry.ImageDetail{
+				Tag:     tag,
+				Digest:  digest,
+				BuiltAt: builtAt,
+			}, BuildConfigIDUpdate{Set: true, Value: buildConfigID})).To(Succeed())
+		}
+
+		BeforeEach(func() {
+			repoKey = GenerateRepoKey("library/busybox", "alice", "secret")
+		})
+
+		It("applies extra store opts when listing app snapshots", func() {
+			cfgA := bson.NewObjectID()
+			cfgB := bson.NewObjectID()
+			now := time.Now()
+			seedSnapshot("v1.0.0", "sha256:a", now, &cfgA)
+			seedSnapshot("v1.1.0", "sha256:b", now.Add(-time.Minute), &cfgA)
+			seedSnapshot("v2.0.0", "sha256:c", now.Add(-2*time.Minute), &cfgB)
+
+			snapshots, total, _, err := service.ListAppSnapshots(
+				ctx,
+				testAppID1,
+				"",
+				1,
+				10,
+				store.Where("buildConfigID", cfgA),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(total).To(BeEquivalentTo(2))
+			Expect(lo.Map(snapshots, func(item Image, _ int) string { return item.Tag })).
+				To(ConsistOf("v1.0.0", "v1.1.0"))
+		})
+
+		It("supports combining promoted-tag and build config filters", func() {
+			cfgA := bson.NewObjectID()
+			cfgB := bson.NewObjectID()
+			now := time.Now()
+			seedSnapshot("v1.0.0", "sha256:a", now, &cfgA)
+			seedSnapshot("v1.1.0", "sha256:b", now.Add(-time.Minute), &cfgA)
+			seedSnapshot("v2.0.0", "sha256:c", now.Add(-2*time.Minute), &cfgB)
+
+			snapshots, total, _, err := service.ListAppSnapshots(
+				ctx,
+				testAppID1,
+				"",
+				1,
+				10,
+				TagIn([]string{"v1.0.0", "v2.0.0"}),
+				store.Where("buildConfigID", cfgA),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(total).To(BeEquivalentTo(1))
+			Expect(lo.Map(snapshots, func(item Image, _ int) string { return item.Tag })).
+				To(Equal([]string{"v1.0.0"}))
+		})
+
+		It("supports filtering unassociated snapshots", func() {
+			cfgA := bson.NewObjectID()
+			now := time.Now()
+			seedSnapshot("v1.0.0", "sha256:a", now, &cfgA)
+			seedSnapshot("v1.1.0", "sha256:b", now.Add(-time.Minute), nil)
+
+			snapshots, total, _, err := service.ListAppSnapshots(
+				ctx,
+				testAppID1,
+				"",
+				1,
+				10,
+				store.Filter(bson.M{"$or": []bson.M{
+					{"buildConfigID": nil},
+					{"buildConfigID": bson.M{"$exists": false}},
+				}}),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(total).To(BeEquivalentTo(1))
+			Expect(lo.Map(snapshots, func(item Image, _ int) string { return item.Tag })).
+				To(Equal([]string{"v1.1.0"}))
+		})
+	})
 
 	Describe("ListWorkspaceSnapshots", func() {
 		const imageName = "docker.bkrepo.example.com/demo/repo/my-golang"

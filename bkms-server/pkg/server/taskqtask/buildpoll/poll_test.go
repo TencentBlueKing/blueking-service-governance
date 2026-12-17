@@ -41,6 +41,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
+	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
 )
@@ -245,9 +246,47 @@ var _ = Describe("Poller RunTick", func() {
 		Expect(deployCalled).To(BeTrue())
 	})
 
-	It("keeps build success when snapshot refresh fails", func() {
+	It(
+		"triggers auto deploy before enqueueing digest and waits for digest terminal outcome to refresh snapshots",
+		func() {
+			rec.Status = build.StatusSuccess
+			rec.EndedAt = time.Now()
+			rec.Params[pipelineparam.ImageTag] = "v1.0.0"
+			args.AutoDeploy = &AutoDeployArgs{EnvName: "prod"}
+
+			steps := make(chan string, 3)
+			refreshed := make(chan struct{}, 1)
+			deployHook = func() error {
+				steps <- "deploy"
+				return nil
+			}
+			digestHook = func(appID, buildID string) error {
+				Expect(appID).To(Equal(rec.AppID))
+				Expect(buildID).To(Equal(rec.BuildID))
+				steps <- "enqueue"
+				return nil
+			}
+			snapshotHook = func(_ context.Context, appID, imageTag string) error {
+				Expect(appID).To(Equal(rec.AppID))
+				Expect(imageTag).To(Equal("v1.0.0"))
+				steps <- "refresh"
+				refreshed <- struct{}{}
+				return nil
+			}
+
+			Expect(plr.onTerminated(ctx, rec, args)).To(Succeed())
+			Eventually(steps).Should(Receive(Equal("deploy")))
+			Eventually(steps).Should(Receive(Equal("enqueue")))
+			Consistently(refreshed, 150*time.Millisecond).ShouldNot(Receive())
+		},
+	)
+
+	It("keeps build success when snapshot refresh fails after digest task enqueue fails", func() {
 		createRecord()
 		stubFetch(build.StatusSuccess)
+		digestHook = func(_, _ string) error {
+			return errors.New("redis unavailable")
+		}
 		done := make(chan struct{})
 		snapshotHook = func(_ context.Context, appID, _ string) error {
 			defer close(done)
@@ -298,14 +337,15 @@ var _ = Describe("recordImageDigest", func() {
 	const repoName = "mirrors.example.com/bkms/demo"
 
 	var (
-		ctx        context.Context
-		db         *mongo.Database
-		records    *build.RecordStore
-		rec        *build.Record
-		args       ImageDigestArgs
-		fetchedAt  []string
-		detailErr  error
-		resolveErr error
+		ctx         context.Context
+		db          *mongo.Database
+		records     *build.RecordStore
+		rec         *build.Record
+		args        ImageDigestArgs
+		fetchedAt   []string
+		detailErr   error
+		resolveErr  error
+		refreshHook func(context.Context, string, string) error
 		// onFetch 在读取镜像仓库时执行，用于模拟读取期间的并发写入
 		onFetch func()
 	)
@@ -327,6 +367,7 @@ var _ = Describe("recordImageDigest", func() {
 		fetchedAt = nil
 		detailErr = nil
 		resolveErr = nil
+		refreshHook = nil
 		onFetch = nil
 
 		rec = newRunningRecord("ws-"+stringx.Random(8), "app-"+stringx.Random(8), "b-"+stringx.Random(8))
@@ -356,11 +397,23 @@ var _ = Describe("recordImageDigest", func() {
 				return registry.ImageDetail{Tag: tag, Digest: "sha256:abc"}, nil
 			},
 		).Build()
+		mockey.Mock(refreshSnapshots).To(func(ctx context.Context, appID, imageTag string) error {
+			if refreshHook != nil {
+				return refreshHook(ctx, appID, imageTag)
+			}
+			return nil
+		}).Build()
 	})
 
 	AfterEach(func() {
 		mockey.UnPatchAll()
 	})
+
+	prepareGlobalRegistry := func() {
+		storereg.Reset()
+		storereg.GlobalRegistry = &storereg.Registry{DB: db}
+		DeferCleanup(storereg.Reset)
+	}
 
 	It("records digest of the artifact in app image repo", func() {
 		createRecord()
@@ -446,5 +499,69 @@ var _ = Describe("recordImageDigest", func() {
 		Expect(err).To(MatchError(ContainSubstring("boom")))
 		Expect(errors.Is(err, taskq.ErrStopRetry)).To(BeFalse())
 		Expect(reload().ImageDigest).To(BeEmpty())
+	})
+
+	It("refreshes snapshots after digest recording succeeds", func() {
+		prepareGlobalRegistry()
+		createRecord()
+
+		refreshed := make(chan string, 1)
+		refreshHook = func(_ context.Context, appID, imageTag string) error {
+			Expect(appID).To(Equal(rec.AppID))
+			refreshed <- imageTag
+			return nil
+		}
+
+		Expect(handleRecordImageDigest(ctx, args)).To(Succeed())
+		Eventually(refreshed).Should(Receive(Equal("v1.0.0")))
+	})
+
+	It("refreshes snapshots after digest recording stops retrying", func() {
+		prepareGlobalRegistry()
+		args.EnqueuedAt = time.Now().Add(-imageDigestRecordWindow - time.Minute)
+		createRecord()
+
+		refreshed := make(chan string, 1)
+		refreshHook = func(_ context.Context, appID, imageTag string) error {
+			Expect(appID).To(Equal(rec.AppID))
+			refreshed <- imageTag
+			return nil
+		}
+
+		err := handleRecordImageDigest(ctx, args)
+		Expect(errors.Is(err, taskq.ErrStopRetry)).To(BeTrue())
+		Eventually(refreshed).Should(Receive(Equal("v1.0.0")))
+	})
+
+	It("does not refresh snapshots before a retryable digest error is exhausted", func() {
+		prepareGlobalRegistry()
+		createRecord()
+		detailErr = errors.New("boom")
+
+		refreshed := make(chan struct{}, 1)
+		refreshHook = func(context.Context, string, string) error {
+			refreshed <- struct{}{}
+			return nil
+		}
+
+		err := handleRecordImageDigest(ctx, args)
+		Expect(err).To(MatchError(ContainSubstring("boom")))
+		Expect(errors.Is(err, taskq.ErrStopRetry)).To(BeFalse())
+		Consistently(refreshed, 150*time.Millisecond).ShouldNot(Receive())
+	})
+
+	It("refreshes snapshots when digest retries are exhausted", func() {
+		prepareGlobalRegistry()
+		createRecord()
+
+		refreshed := make(chan string, 1)
+		refreshHook = func(_ context.Context, appID, imageTag string) error {
+			Expect(appID).To(Equal(rec.AppID))
+			refreshed <- imageTag
+			return nil
+		}
+
+		onImageDigestExhausted(ctx, args, errors.New("registry unavailable"))
+		Eventually(refreshed).Should(Receive(Equal("v1.0.0")))
 	})
 })

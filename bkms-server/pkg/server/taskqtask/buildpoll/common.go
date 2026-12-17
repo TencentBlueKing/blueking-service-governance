@@ -180,11 +180,13 @@ func startDeployAfterBuild(ctx context.Context, record *build.Record, args Args)
 	}
 
 	deployID, err := deployService.DeployByAppID(ctx, args.AppID, appmodeldeploysvc.DeployParams{
-		EnvName:         args.AutoDeploy.EnvName,
-		TrafficLaneName: args.AutoDeploy.TrafficLaneName,
-		ImageTag:        record.Params[pipelineparam.ImageTag],
-		UpdateStrategy:  string(tkex.RollingGameDeploymentUpdateStrategyType),
-		Replicas:        args.AutoDeploy.Replicas,
+		EnvName:                       args.AutoDeploy.EnvName,
+		TrafficLaneName:               args.AutoDeploy.TrafficLaneName,
+		ImageTag:                      record.Params[pipelineparam.ImageTag],
+		BuildConfigID:                 record.BuildConfigID,
+		UpdateStrategy:                string(tkex.RollingGameDeploymentUpdateStrategyType),
+		Replicas:                      args.AutoDeploy.Replicas,
+		SkipSnapshotBuildConfigLookup: true,
 		BuildAutoDeployInfo: &appmodeldeploy.BuildAutoDeployInfo{
 			Branch:       rev.LegacyBranch(),
 			RevisionType: string(rev.Type),
@@ -225,7 +227,18 @@ func handleRecordImageDigest(ctx context.Context, args ImageDigestArgs) error {
 	if reg == nil || reg.DB == nil {
 		return errors.Wrapf(taskq.ErrStopRetry, "record image digest of build %s: stores not initialized", args)
 	}
-	return recordImageDigest(ctx, reg.DB, args)
+	err := recordImageDigest(ctx, reg.DB, args)
+	if err == nil || errors.Is(err, taskq.ErrStopRetry) {
+		if refreshErr := refreshSnapshotsAfterDigestTerminal(context.WithoutCancel(ctx), reg.DB, args); refreshErr != nil {
+			log.Errorf(
+				ctx,
+				"refresh snapshots after image digest terminal state for build %s failed: %v",
+				args,
+				refreshErr,
+			)
+		}
+	}
+	return err
 }
 
 // recordImageDigest 构建成功后从镜像仓库读取产物 digest 并回写构建记录，供制品列表按 tag + digest 精确关联构建记录。
@@ -287,6 +300,27 @@ func recordImageDigest(ctx context.Context, db *mongo.Database, args ImageDigest
 		return nil
 	}
 	return err
+}
+
+func onImageDigestExhausted(ctx context.Context, args ImageDigestArgs, lastErr error) {
+	log.Errorf(ctx, "image digest task for build %s exhausted, refresh snapshots anyway: %v", args, lastErr)
+
+	reg := storereg.G()
+	if reg == nil || reg.DB == nil {
+		log.Errorf(ctx, "build poll stores not initialized, skip snapshot refresh after digest exhausted: %s", args)
+		return
+	}
+	if err := refreshSnapshotsAfterDigestTerminal(context.WithoutCancel(ctx), reg.DB, args); err != nil {
+		log.Errorf(ctx, "refresh snapshots after image digest exhausted for build %s failed: %v", args, err)
+	}
+}
+
+func refreshSnapshotsAfterDigestTerminal(ctx context.Context, db *mongo.Database, args ImageDigestArgs) error {
+	record, err := store.Of(db, build.RecordMeta).Get(ctx, build.ByBuild(args.AppID, args.BuildID))
+	if err != nil {
+		return errors.Wrapf(err, "get build record %s for snapshot refresh", args)
+	}
+	return refreshSnapshots(ctx, args.AppID, record.Params[pipelineparam.ImageTag])
 }
 
 // refreshSnapshots 构建成功后刷新镜像快照。
