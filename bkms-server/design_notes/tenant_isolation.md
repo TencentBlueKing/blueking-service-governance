@@ -31,7 +31,7 @@
 |---|---|
 | `runtime_images`、`cluster_addon_defs`、`depservice_services`、`bkci_pipeline_templates` | 平台目录，启动、命令行或平台管理写入，租户只读 |
 | `image_snapshots`、`image_tag_suppressions`、`repo_snapshot_statuses` | 远端镜像仓库的缓存，以 `repoKey = SHA256(仓库名 + 账号 + 密码)` 为 key，没有凭据算不出 key，读不到其他租户的快照 |
-| `plat_admin_role_bindings` | 平台角色，按用户名全局唯一 |
+| `plat_admin_role_bindings` | 平台角色，按 username 全局唯一；另存业务字段 `tenantID` 供列表按当前租户展示，鉴权仍跨租户 |
 
 ### 2.2 每个租户集合都冗余 `tenantID`
 

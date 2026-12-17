@@ -21,9 +21,14 @@ package admin
 import "time"
 
 // RoleBinding defines a platform administrator role binding record.
+//
+// 集合保持全局（非 TenantScoped）：鉴权按 username 跨租户命中。
+// tenantID 是业务字段，记录添加时所在租户，仅用于列表按当前租户展示。
 type RoleBinding struct {
-	// Username is the unique BlueKing username of the platform administrator.
+	// Username is the unique BlueKing username (bk_username) of the platform administrator.
 	Username string `bson:"username" json:"username"`
+	// TenantID is the tenant where this binding was created; used only for list filtering.
+	TenantID string `bson:"tenantID" json:"tenantID"`
 	// RoleCode is the platform role assigned to the user.
 	RoleCode RoleCode `bson:"roleCode" json:"roleCode"`
 	// CreatedAt is when the administrator entry was created.

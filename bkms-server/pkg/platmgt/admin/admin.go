@@ -26,6 +26,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -39,10 +40,19 @@ func NewService(db *mongo.Database) *Service {
 	return &Service{roleBindings: store.Of(db, RoleBindingMeta)}
 }
 
-// List lists platform administrator role bindings sorted by username, keyword fuzzy matches
-// usernames case-insensitively and is ignored when empty.
+// List lists platform administrator role bindings of the current tenant, sorted by username.
+// Keyword fuzzy matches usernames case-insensitively and is ignored when empty.
+//
+// 鉴权仍按 username 全局查询；列表只返回添加时所在租户与当前请求租户一致的绑定，
+// 避免多租户下展示其他租户无法解析的 bk_username。
 func (a *Service) List(ctx context.Context, keyword string) ([]RoleBinding, error) {
-	roleBindings, err := a.roleBindings.List(ctx, UsernameContains(keyword), store.Asc("username"))
+	tenantID, ok := tenant.GetTenantID(ctx)
+	if !ok {
+		return nil, errors.Wrap(tenant.ErrTenantIDRequired, "list platform administrator role bindings")
+	}
+	roleBindings, err := a.roleBindings.List(
+		ctx, ByTenant(tenantID), UsernameContains(keyword), store.Asc("username"),
+	)
 	if err != nil {
 		return nil, errors.Wrap(err, "list platform administrator role bindings")
 	}
@@ -72,6 +82,7 @@ func (a *Service) IsAdmin(ctx context.Context, username string) (bool, error) {
 
 // AssignRoles adds platform administrator roles for multiple users.
 // Existing role bindings are skipped silently to keep the operation idempotent.
+// New bindings record the current request tenant for list filtering.
 func (a *Service) AssignRoles(
 	ctx context.Context,
 	usernames []string,
@@ -81,10 +92,15 @@ func (a *Service) AssignRoles(
 	if !isValidRoleCode(roleCode) {
 		return ErrInvalidRoleCode
 	}
+	tenantID, ok := tenant.GetTenantID(ctx)
+	if !ok {
+		return errors.Wrap(tenant.ErrTenantIDRequired, "assign platform administrator roles")
+	}
 
 	roleBindings := lo.Map(lo.Uniq(usernames), func(username string, _ int) *RoleBinding {
 		return &RoleBinding{
 			Username: username,
+			TenantID: tenantID,
 			RoleCode: roleCode,
 			Creator:  operator,
 			Updater:  operator,
