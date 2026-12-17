@@ -37,7 +37,7 @@
         >
       </DividerHeader>
     </template>
-    <div class="px-[24px] pt-[18px]">
+    <div class="px-[24px] pt-[18px] pb-[32px]">
       <Alert
         v-if="source"
         class="mb-[16px]"
@@ -63,15 +63,17 @@
             :placeholder="$t('例如：生产环境发布')"
           />
         </Form.FormItem>
+
         <ScopeForm
           ref="scopeRef"
           v-model="draft"
           :app-list="appList"
           :env-list="envList"
         />
+
         <Form.FormItem
           class="label-error-item"
-          :label="$t('权限')"
+          :label="$t('权限配置')"
           required
         >
           <template #labelAppend>
@@ -83,9 +85,10 @@
           </template>
           <PermissionPicker
             v-model="draft.permissions"
-            :app-limited="draft.appMode === 'apps'"
+            :scope="permissionScope"
           />
         </Form.FormItem>
+
         <Form.FormItem
           class="mb-0"
           :label="$t('成员')"
@@ -120,13 +123,14 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue';
+  import { computed, ref, watch } from 'vue';
 
   import { Alert, Button, Form, Input, Message, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { BASE_PERMISSION_KEYS } from '~/common/permissions';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
+  import { filterAllowedPermissions } from '~/pages/basic/member/core/scope-rules';
   import { useSpaceStore } from '~/stores/space';
   import { useSpaceRolesStore } from '~/stores/space-roles';
   import { useUserStore } from '~/stores/user';
@@ -156,11 +160,16 @@
   const spaceRolesStore = useSpaceRolesStore();
   const userStore = useUserStore();
 
+  /** 创建提交中状态，防止重复提交 */
   const saving = ref(false);
+  /** 角色名称表单引用 */
   const formRef = ref<InstanceType<typeof Form>>();
+  /** 生效范围表单引用 */
   const scopeRef = ref<InstanceType<typeof ScopeForm>>();
+  /** 是否已触发过权限校验，用于展示权限错误提示 */
   const permissionChecked = ref(false);
-  const draft = reactive({
+  /** 新建/克隆角色表单草稿 */
+  const draft = ref({
     appIDs: [] as string[],
     appMode: 'all' as 'all' | 'apps',
     envMode: 'all' as 'all' | 'envs' | 'types',
@@ -172,15 +181,27 @@
   });
   const { confirmBox, forceCleanDirtyTag, withPausedWatch } = useLeaveConfirm(draft);
 
+  /** 当前登录用户名 */
   const currentUsername = computed(() => userStore.currentUsername);
+  /** 传给权限选择器的范围上下文 */
+  const permissionScope = computed(() => ({
+    appIds: draft.value.appIDs,
+    appMode: draft.value.appMode,
+    envList: props.envList,
+    envMode: draft.value.envMode,
+    envNames: draft.value.envNames,
+    envTypes: draft.value.envTypes,
+  }));
+  /** 权限为空且已提交校验时的错误提示文案 */
   const permissionError = computed(() =>
-    permissionChecked.value && draft.permissions.length === 0 ? t('权限不能为空，请选择') : '',
+    permissionChecked.value && draft.value.permissions.length === 0 ? t('权限不能为空，请选择') : '',
   );
   const nameRules = [
     { required: true, message: t('角色名称不能为空'), trigger: 'blur' },
     { validator: (value: string) => !nameTaken(value), message: t('角色名称已存在'), trigger: 'blur' },
   ];
 
+  /** 关闭前触发离开确认，返回是否允许关闭 */
   function handleBeforeClose() {
     return confirmBox();
   }
@@ -192,22 +213,25 @@
   async function handleSubmit() {
     const nameValid = await formRef.value?.validate('name').catch(() => false);
     const scopeValid = scopeRef.value?.validate() ?? true;
+    const allowed = filterAllowedPermissions(draft.value.permissions, draft.value.appMode, draft.value.envMode);
     permissionChecked.value = true;
-    if (!nameValid || !scopeValid || draft.permissions.length === 0) return;
+    if (!nameValid || !scopeValid || allowed.length === 0) return;
 
     saving.value = true;
     try {
-      const envIDs = props.envList.filter(env => draft.envNames.includes(env.name || '')).map(env => env.id!);
+      const appScope = toAppScopeInput(draft.value.appMode, draft.value.appIDs);
+      const envIDs = props.envList.filter(env => draft.value.envNames.includes(env.name || '')).map(env => env.id!);
+      const envScope = toEnvScopeInput(draft.value.envMode, envIDs, draft.value.envTypes);
       await SpaceRoleService.createSpaceRole({
-        appScope: toAppScopeInput(draft.appMode, draft.appIDs),
-        envScope: toEnvScopeInput(draft.envMode, envIDs, draft.envTypes),
-        members: draft.members,
-        name: draft.name,
-        permissions: draft.permissions,
+        appScope,
+        envScope,
+        members: draft.value.members,
+        name: draft.value.name,
+        permissions: allowed,
         workspaceID: spaceStore.currentSpace,
       });
       await spaceRolesStore.fetchRolesList(spaceStore.currentSpace, true);
-      const created = spaceRolesStore.roles.find(role => role.name === draft.name);
+      const created = spaceRolesStore.roles.find(role => role.name === draft.value.name);
       emits('created', created?.roleCode || '');
       forceCleanDirtyTag();
       emits('update:isShow', false);
@@ -217,23 +241,30 @@
     }
   }
 
+  /** 判断角色名称是否已被当前空间已有角色占用 */
   function nameTaken(value: string) {
     const name = String(value || '').trim();
     return spaceRolesStore.roles.some(role => role.name.trim() === name);
   }
+
+  /** 按新建或克隆来源重置表单与校验状态 */
   function reset() {
     const source = props.source;
+    const nextAppMode = source?.appScope.mode || 'all';
+    const nextEnvMode = source?.envScope.mode || 'all';
     withPausedWatch(() => {
-      Object.assign(draft, {
+      Object.assign(draft.value, {
         name: source ? `${source.name}${t(' 副本')}` : '',
-        appMode: source?.appScope.mode || 'all',
+        appMode: nextAppMode,
         appIDs: source?.appScope.apps.map(app => app.id) || [],
-        envMode: source?.envScope.mode || 'all',
+        envMode: nextEnvMode,
         envTypes: [...(source?.envScope.envTypes || [])],
         envNames: (source?.envScope.envs || []).map(
           env => props.envList.find(item => item.id === env.id)?.name || env.name,
         ),
-        permissions: [...new Set([...BASE_PERMISSION_KEYS, ...(source?.permissions || [])])],
+        permissions: source
+          ? filterAllowedPermissions(source.permissions, nextAppMode, nextEnvMode)
+          : [...BASE_PERMISSION_KEYS],
         members: [],
       });
     });

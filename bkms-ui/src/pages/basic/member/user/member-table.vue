@@ -17,7 +17,7 @@
 -->
 
 <template>
-  <ContentSkeleton :loading="loading">
+  <ContentSkeleton :loading="loading || menuLoading">
     <template #loading>
       <div class="px-[24px] py-[14px]">
         <Layout.shape
@@ -93,16 +93,10 @@
         <TableColumn
           :label="$t('角色')"
           min-width="240"
+          :show-overflow="false"
         >
           <template #default="{ row }: { row: Row }">
-            <span
-              v-for="role in row.roles"
-              :key="role.roleCode"
-              class="inline-block mr-[4px] px-[8px] h-[20px] leading-[20px] text-[10px]"
-              :class="roleTagClass(role)"
-            >
-              {{ role.name }}
-            </span>
+            <RoleTagOverflow :roles="row.roles" />
           </template>
         </TableColumn>
         <TableColumn
@@ -159,6 +153,7 @@
   import { useI18n } from 'vue-i18n';
   import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
   import useDebouncedRef from '~/composables/use-debounce';
@@ -170,6 +165,7 @@
   import { useUserNameStore } from '~/stores/user-name';
 
   import { useRoleScopeDisplay } from '../composables/use-role-scope-display';
+  import RoleTagOverflow from './role-tag-overflow.vue';
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
@@ -181,6 +177,7 @@
     WorkspaceUserRoleRef,
   } from '~/api/modules-temp/v1/space-roles.d';
 
+  /** 成员表格行数据（角色成员聚合后的展示结构） */
   interface Row {
     appScope: SpaceRoleAppScope;
     deployableText: string;
@@ -189,12 +186,16 @@
     username: string;
   }
 
-  const props = defineProps<{
-    appList: AppInfoOutputObj[];
-    canManage: boolean;
-    envList: EnvOutput[];
-    roleFilter?: string;
-  }>();
+  const props = withDefaults(
+    defineProps<{
+      appList: AppInfoOutputObj[];
+      canManage: boolean;
+      envList: EnvOutput[];
+      menuLoading?: boolean;
+      roleFilter?: string;
+    }>(),
+    { menuLoading: false },
+  );
   const emits = defineEmits<{
     'add-member': [];
   }>();
@@ -215,16 +216,21 @@
     '.member-table-toolbar',
   ]);
 
+  /** 空间成员用户列表 */
   const workspaceUsers = ref<WorkspaceUserOutputObj[]>([]);
+  /** 成员列表加载状态 */
   const loading = ref(false);
   const searchValue = useDebouncedRef('', 300) as Ref<string>;
   const { curExceptionType } = useTableEmpty({ filters: searchValue });
 
+  /** 空间角色列表 */
   const roles = computed(() => spaceRolesStore.roles);
+  /** 当前表格标题（角色筛选名或全部成员） */
   const heading = computed(() => {
     if (!props.roleFilter || props.roleFilter === 'all') return t('全部');
     return roles.value.find(role => role.roleCode === props.roleFilter)?.name || t('全部');
   });
+  /** 当前用户是否为空间管理员 */
   const canManage = computed(() => props.canManage);
 
   /** 成员视角直接取后端成员列表；可部署范围按角色权限从角色数据交叉得出 */
@@ -235,13 +241,15 @@
         .filter((role): role is SpaceRoleOutputObj => Boolean(role));
       const deployableRoles = userRoles.filter(role => role.permissions.includes(DEPLOY_PERMISSION_KEY));
       return {
-        // 成员接口返回 all/apps、all/envs/envTypes 形态，这里转成范围摘要使用的 mode 形态
+        /** 成员接口返回 all/apps、all/envs/envTypes 形态，这里转成范围摘要使用的 mode 形态 */
         appScope: { apps: user.appScope.apps || [], mode: user.appScope.all ? 'all' : 'apps' },
         deployableText: deployableRoles.length ? memberScopeText(deployableRoles).envs : t('不可部署'),
+        /** 成员可能同时有 envTypes 和 envs，非 all 统一标为 envs 即可； */
+        /** scopeText 会根据两个数组的实际内容同时展示「按环境类型」与「指定环境」 */
         envScope: {
           envs: user.envScope.envs || [],
           envTypes: user.envScope.envTypes || [],
-          mode: user.envScope.all ? 'all' : user.envScope.envTypes?.length ? 'types' : 'envs',
+          mode: user.envScope.all ? 'all' : 'envs',
         },
         roles: user.roles,
         username: user.username,
@@ -249,6 +257,7 @@
     }),
   );
 
+  /** 表格展示数据：把角色聚合出的成员转换为行数据 */
   const tableData = computed(() =>
     allMembers.value.filter(row => {
       const matchRole =
@@ -269,13 +278,6 @@
     hideOnSinglePage: true,
   });
 
-  const BUILTIN_TAG_CLASS: Record<string, string> = {
-    admin: 'bg-bkms-success-6 text-bkms-success-1',
-    developer: 'bkms-bg-warning text-bkms-warning-1',
-    sre: 'bkms-bg-brand-soft bkms-text-brand',
-    operator: 'bg-bkms-cyan-5 text-bkms-cyan-1',
-  };
-
   async function fetchMembers() {
     if (!spaceStore.currentSpace) {
       workspaceUsers.value = [];
@@ -293,6 +295,7 @@
     }
   }
 
+  /** 确认并移除空间成员 */
   function handleDeleteMember(row: Row) {
     if (!canManage.value) return;
     InfoBox({
@@ -320,6 +323,7 @@
     });
   }
 
+  /** 打开新增成员抽屉 */
   function openAdd() {
     if (!canManage.value) return;
     emits('add-member');
@@ -329,11 +333,6 @@
     await spaceRolesStore.fetchRolesList(spaceStore.currentSpace, true);
     spaceRolesStore.notifyRolesChanged();
     await fetchMembers();
-  }
-
-  function roleTagClass(role: WorkspaceUserRoleRef) {
-    if (role.builtin) return BUILTIN_TAG_CLASS[role.roleCode] || 'bg-bkms-neutral-6 bkms-text-body';
-    return 'bg-bkms-purple-7 text-bkms-purple-2';
   }
 
   watch(searchValue, () => {

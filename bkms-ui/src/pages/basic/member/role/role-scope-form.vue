@@ -17,9 +17,10 @@
 -->
 
 <template>
+  <!-- 顶部范围配置：应用范围（全部应用 / 指定应用） + 生效环境（纵向 3 行：全部环境 / 按环境类型 / 指定环境） -->
   <Form.FormItem
     class="label-error-item"
-    :label="$t('应用')"
+    :label="$t('应用范围')"
     required
   >
     <template #labelAppend>
@@ -29,7 +30,8 @@
         >{{ appError }}</span
       >
     </template>
-    <div class="scope-radios">
+
+    <div class="scope-radios w-full">
       <Radio.Group
         :model-value="model.appMode"
         @change="handleAppModeChange"
@@ -62,9 +64,10 @@
       </Radio.Group>
     </div>
   </Form.FormItem>
+
   <Form.FormItem
     class="label-error-item"
-    :label="$t('环境')"
+    :label="$t('生效环境')"
     required
   >
     <template #labelAppend>
@@ -74,7 +77,8 @@
         >{{ envError }}</span
       >
     </template>
-    <div class="scope-radios">
+
+    <div class="scope-radios w-full">
       <Radio.Group
         :model-value="model.envMode"
         @change="handleEnvModeChange"
@@ -135,39 +139,57 @@
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
+  import type { AppScopeMode, EnvScopeMode } from '~/pages/basic/member/core/scope-rules';
 
   const { t } = useI18n();
 
+  /** 生效范围表单草稿结构 */
   interface ScopeDraft {
     appIDs: string[];
-    appMode: 'all' | 'apps';
-    envMode: 'all' | 'envs' | 'types';
+    appMode: AppScopeMode;
+    envMode: EnvScopeMode;
     envNames: string[];
     envTypes: string[];
   }
 
+  /** 生效范围表单双向绑定值 */
   const model = defineModel<ScopeDraft>({ required: true });
-  const props = defineProps<{
-    appList: AppInfoOutputObj[];
-    envList: EnvOutput[];
-  }>();
+  const props = withDefaults(
+    defineProps<{
+      appList: AppInfoOutputObj[];
+      envList?: EnvOutput[];
+    }>(),
+    {
+      envList: () => [],
+    },
+  );
 
+  /** 同步已选应用 id 列表 */
   function handleAppIDsChange(value: unknown) {
     model.value.appIDs = toStringList(value);
   }
 
+  /** 切换应用范围模式，并在切换时清理对应无效选择 */
   function handleAppModeChange(value: unknown) {
-    model.value.appMode = value === 'apps' ? 'apps' : 'all';
+    if (value === 'apps') {
+      model.value.appMode = 'apps';
+    } else {
+      model.value.appMode = 'all';
+      model.value.appIDs = [];
+    }
   }
 
+  /** 切换环境范围模式，并在切换时清理对应无效选择 */
   function handleEnvModeChange(value: unknown) {
     model.value.envMode = value === 'types' || value === 'envs' ? value : 'all';
   }
 
+  /** 同步已选指定环境 */
   function handleEnvNamesChange(value: unknown) {
     model.value.envNames = toStringList(value);
   }
 
+  /** 同步已选环境类型 */
   function handleEnvTypesChange(value: unknown) {
     model.value.envTypes = toStringList(value);
   }
@@ -179,10 +201,12 @@
       : [...model.value.envTypes, value];
   }
 
+  /** 把组件返回值统一转成字符串数组 */
   function toStringList(value: unknown) {
     return Array.isArray(value) ? value.map(String) : [];
   }
 
+  /** 环境类型单选项列表 */
   const envTypeOptions = computed(() =>
     Object.entries(envTypeMap).map(([value, config]) => ({ label: config.name, value })),
   );
@@ -193,23 +217,29 @@
   /** 点过一次提交才显示校验，之后随选择实时消失 */
   const showErrors = ref(false);
 
+  /** 应用范围校验不通过：指定应用时至少选择一个应用 */
   const appInvalid = computed(() => model.value.appMode === 'apps' && model.value.appIDs.length === 0);
+  /** 环境范围校验不通过：按类型/指定环境时至少选择一项 */
   const envInvalid = computed(
     () =>
       (model.value.envMode === 'types' && model.value.envTypes.length === 0) ||
       (model.value.envMode === 'envs' && model.value.envNames.length === 0),
   );
 
+  /** 应用范围校验错误提示 */
   const appError = computed(() => (showErrors.value && appInvalid.value ? t('应用不能为空，请选择') : ''));
+  /** 环境范围校验错误提示 */
   const envError = computed(() => {
     if (!showErrors.value || !envInvalid.value) return '';
     return model.value.envMode === 'types' ? t('环境类型不能为空，请选择') : t('环境不能为空，请选择');
   });
 
+  /** 清空应用与环境范围的校验状态 */
   function clearValidate() {
     showErrors.value = false;
   }
 
+  /** 校验生效范围是否完整 */
   function validate() {
     showErrors.value = true;
     return !appInvalid.value && !envInvalid.value;
@@ -219,17 +249,18 @@
 </script>
 
 <style lang="postcss" scoped>
-  /* 竖排。单选默认行高 32px，再加行距后选项之间会空出一大截 */
+  /* 竖排。行高 22px，选项间距 8px */
   .scope-radios :deep(.bk-radio-group) {
     display: flex;
     flex-direction: column;
-    row-gap: 4px;
+    row-gap: 8px;
     align-items: stretch;
     width: 100%;
   }
 
   .scope-radios :deep(.bk-radio) {
     align-self: flex-start;
+    height: 22px;
     line-height: 22px;
   }
 

@@ -19,51 +19,56 @@
 import { Message } from 'bkui-vue';
 import { useI18n } from 'vue-i18n';
 import {
+  /** 创建/更新角色提交用的应用范围入参 */
   type SpaceRoleAppScopeInput,
+  /** 创建/更新角色提交用的环境范围入参 */
   type SpaceRoleEnvScopeInput,
+  /** 更新空间角色基础配置的请求体 */
   type UpdateSpaceRoleInput,
+  /** 更新空间角色接口请求体（含 workspaceID 与角色输入） */
   type UpdateSpaceRoleRequest,
   SpaceRoleService,
 } from '~/api/modules-temp/space-roles';
-import { stripAppScopeForbiddenPermissions } from '~/common/permissions';
 import { useSpaceStore } from '~/stores/space';
 import { useSpaceRolesStore } from '~/stores/space-roles';
 
 import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
 
+/** 让成员退出指定角色的操作参数 */
 export interface RemoveMemberParams {
   role: SpaceRoleOutputObj;
   username: string;
 }
 
+/** 重命名角色的操作参数 */
 export interface RenameRoleParams {
   name: string;
   role: SpaceRoleOutputObj;
 }
 
+/** 更新角色成员列表的操作参数 */
 export interface UpdateMembersParams {
   members: string[];
   role: SpaceRoleOutputObj;
 }
 
-export interface UpdatePermissionsParams {
-  permissions: string[];
-  role: SpaceRoleOutputObj;
-}
-
-export interface UpdateScopeParams {
+/** 更新角色名称/生效范围/权限等配置的操作参数 */
+export interface UpdateRoleConfigParams {
   appScope: SpaceRoleAppScopeInput;
   envScope: SpaceRoleEnvScopeInput;
+  permissions: string[];
   role: SpaceRoleOutputObj;
 }
 
 /** 可覆盖的角色字段；接口要求整份入参，未列出的字段从原角色补齐 */
 type RolePatch = Partial<Pick<UpdateSpaceRoleInput, 'appScope' | 'envScope' | 'name' | 'permissions'>>;
 
+/** 把表单应用范围转换为后端接口入参 */
 export function toAppScopeInput(mode: SpaceRoleAppScopeInput['mode'], appIDs: string[]): SpaceRoleAppScopeInput {
   return mode === 'apps' ? { appIDs, mode } : { mode };
 }
 
+/** 把表单环境范围转换为后端接口入参（环境 name 会映射为 id） */
 export function toEnvScopeInput(
   mode: SpaceRoleEnvScopeInput['mode'],
   envIDs: string[],
@@ -75,7 +80,7 @@ export function toEnvScopeInput(
 }
 
 /**
- * 角色更新接口只有 PUT 整份角色入参一种形态，但业务上每次只改一个语义字段。
+ * 角色更新接口只有 PUT 整份角色入参一种形态。
  * 这里按语义暴露方法，统一补齐公共字段、刷新角色列表并给出对应成功反馈。
  */
 export function useSpaceRoleUpdate() {
@@ -101,25 +106,15 @@ export function useSpaceRoleUpdate() {
     spaceRolesStore.notifyRolesChanged();
   }
 
-  /** 改生效范围；应用与环境要在同一次提交里更新，重名校验仍由调用方负责 */
-  async function updateScope({ role, appScope, envScope }: UpdateScopeParams) {
-    await updateRole(role, {
-      appScope,
-      envScope,
-      permissions: appScope.mode === 'apps' ? stripAppScopeForbiddenPermissions(role.permissions) : role.permissions,
-    });
+  /** 合并编辑抽屉：在同一次提交里同时更新生效范围与权限 */
+  async function updateRoleConfig({ role, appScope, envScope, permissions }: UpdateRoleConfigParams) {
+    await updateRole(role, { appScope, envScope, permissions });
     Message({ theme: 'success', message: t('修改成功') });
   }
 
   /** 重命名；空间内重名校验留在弹窗里，这里只负责提交 */
   async function renameRole({ role, name }: RenameRoleParams) {
     await updateRole(role, { name });
-    Message({ theme: 'success', message: t('修改成功') });
-  }
-
-  /** 整体替换角色权限列表 */
-  async function updatePermissions({ role, permissions }: UpdatePermissionsParams) {
-    await updateRole(role, { permissions });
     Message({ theme: 'success', message: t('修改成功') });
   }
 
@@ -159,9 +154,10 @@ export function useSpaceRoleUpdate() {
     Message({ theme: 'success', message: t('删除成功') });
   }
 
-  return { updateScope, renameRole, updatePermissions, updateMembers, removeRoleMember };
+  return { updateRoleConfig, renameRole, updateMembers, removeRoleMember };
 }
 
+/** 把角色详情结构转换为更新接口所需的精简角色配置 */
 function toRoleInput(role: SpaceRoleOutputObj): UpdateSpaceRoleInput {
   return {
     appScope: toAppScopeInput(

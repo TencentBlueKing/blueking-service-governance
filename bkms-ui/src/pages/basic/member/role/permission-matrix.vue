@@ -137,22 +137,28 @@
   import { Done, Error } from 'bkui-vue/lib/icon';
   import { PERMISSION_LIST } from '~/common/permissions';
 
+  /** 权限矩阵表格列定义 */
   interface IColumn {
     field: string;
   }
+  /** 权限矩阵对外事件定义 */
   interface IEmits {
     (e: 'change', val: IRole): void;
   }
+  /** 权限矩阵入参：角色、权限数据与是否只读 */
   type IProps = {
     active?: IRole;
   };
+  /** 权限矩阵中的角色列信息 */
   type IRole = 'admin' | 'developer' | 'operator' | 'sre';
+  /** 表格合并单元格配置 */
   interface MergeCells {
     col: number;
     colspan: number;
     row: number;
     rowspan: number;
   }
+  /** 权限矩阵行数据结构 */
   interface Row {
     admin: boolean;
     developer: boolean;
@@ -169,7 +175,7 @@
   /** 内置权限模型是系统固定说明，与空间实际授权无关，始终全量展示 */
   const tableData: Row[] = PERMISSION_LIST;
 
-  // 「资源类型」列按连续相同的资源合并，跟着权限清单走，增删权限项不用改这里
+  /** 「资源类型」列按连续相同的资源合并，跟着权限清单走，增删权限项不用改这里 */
   const mergeCellsConfig = tableData.reduce<MergeCells[]>((cells, item, index) => {
     const last = cells[cells.length - 1];
     if (last && tableData[last.row].resource === item.resource) last.rowspan += 1;
@@ -177,8 +183,10 @@
     return cells;
   }, []);
 
-  // 列是否可高亮配置
+  /** 列是否可高亮配置 */
+  /** 当前要高亮显示的权限列 key */
   const curColumn = ref<IRole | undefined>(props.active || 'developer');
+  /** 只读模式下禁止勾选/取消勾选 */
   function handleBeforeSelect({ column }: { column: IColumn }) {
     if (column.field === 'operation' || column.field === 'resource') return;
     curColumn.value = column.field as IRole;

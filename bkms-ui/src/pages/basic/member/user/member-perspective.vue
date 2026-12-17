@@ -85,62 +85,94 @@
     </template>
     <div
       v-if="member"
-      class="px-[24px] py-[14px]"
+      class="h-full min-h-0 flex flex-col"
     >
-      <div class="flex items-center mb-[12px]">
-        <EntityAvatar
-          active
-          :size="24"
-          type="user"
-        />
-        <h3 class="ml-[8px] text-[16px] font-bold bkms-text-title">
-          <UserDisplay :value="member.username" /> ( {{ member.roles.length }} )
-        </h3>
-      </div>
-      <Alert
-        class="mb-[16px]"
-        theme="info"
-      >
-        {{ $t('成员权限取所有角色的并集') }}
-      </Alert>
-      <ToggleCard
-        v-for="role in member.roles"
-        :key="role.roleCode"
-        class="mb-[24px] last:mb-0"
-        content-class="!mt-[16px] !pt-0"
-        type="normal"
-      >
-        <template #title>
-          <span class="ml-[8px] font-bold text-[14px] select-none">{{ $t('角色') }}：{{ role.name }}</span>
-          <Tag
-            v-if="role.builtin"
-            class="ml-[8px] pointer-events-none"
-            size="small"
-          >
-            {{ $t('内置') }}
-          </Tag>
-        </template>
-        <template
-          v-if="canManage"
-          #header-right
+      <!-- 成员名、并集提示和视角 Tab 固定在详情顶部，不随下方权限内容滚动 -->
+      <div class="member-perspective-header shrink-0 px-[24px] pt-[14px] bkms-bg-card">
+        <div class="flex items-center mb-[16px]">
+          <EntityAvatar
+            active
+            :size="24"
+            type="user"
+          />
+          <h3 class="ml-[8px] text-[16px] font-bold bkms-text-title">
+            <UserDisplay :value="member.username" /> ( {{ member.roles.length }} )
+          </h3>
+        </div>
+        <Alert
+          v-if="member.roles.length > 1"
+          class="mb-[16px]"
+          theme="info"
         >
-          <Button
-            size="small"
-            text
-            theme="primary"
-            @click="handleQuitRole(role)"
-          >
-            {{ $t('退出该角色') }}
-          </Button>
-        </template>
-        <h5 class="mb-[8px] text-[12px] font-bold bkms-text-title">{{ $t('生效范围') }}</h5>
-        <RoleScopeView
-          :apps="roleScopeText(role).apps"
-          :envs="roleScopeText(role).envs"
+          {{ $t('成员权限取所有角色的并集') }}
+        </Alert>
+        <Radio.Group
+          v-if="member.roles.length > 1"
+          v-model="viewMode"
+          class="member-view-switch mb-[16px]"
+          type="capsule"
+          @change="resetBodyScroll"
+        >
+          <Radio.Button label="role">{{ $t('角色视角') }}</Radio.Button>
+          <Radio.Button label="aggregate">{{ $t('聚合视角') }}</Radio.Button>
+        </Radio.Group>
+      </div>
+      <div
+        ref="bodyRef"
+        class="member-perspective-body flex-1 min-h-0 overflow-auto px-[24px] pb-[14px]"
+      >
+        <MemberEffectivePermissionsPanel
+          v-if="member.roles.length > 1 && viewMode === 'aggregate'"
+          :app-list="appList"
+          :env-list="envList"
+          :member="member"
         />
-        <h5 class="mt-[16px] mb-[8px] text-[12px] font-bold bkms-text-title">{{ $t('权限') }}</h5>
-        <RolePermissionView :permissions="role.permissions" />
-      </ToggleCard>
+        <template v-if="member.roles.length <= 1 || viewMode === 'role'">
+          <ToggleCard
+            v-for="role in member.roles"
+            :key="role.roleCode"
+            class="mb-[24px] last:mb-0"
+            content-class="!mt-[16px] !pt-0"
+            type="normal"
+          >
+            <template #title>
+              <span class="ml-[8px] font-bold text-[14px] select-none">{{ $t('角色') }}：{{ role.name }}</span>
+              <Tag
+                v-if="role.builtin"
+                class="ml-[8px] pointer-events-none"
+                size="small"
+              >
+                {{ $t('内置') }}
+              </Tag>
+            </template>
+            <template
+              v-if="canManage"
+              #header-right
+            >
+              <Button
+                size="small"
+                text
+                theme="primary"
+                @click="handleQuitRole(role)"
+              >
+                {{ $t('退出该角色') }}
+              </Button>
+            </template>
+            <h5 class="mb-[8px] text-[12px] font-bold bkms-text-title">{{ $t('生效范围') }}</h5>
+            <RoleScopeView
+              :apps="roleScopeText(role).apps"
+              :envs="roleScopeText(role).envs"
+            />
+            <h5 class="mt-[16px] mb-[8px] text-[12px] font-bold bkms-text-title">{{ $t('权限') }}</h5>
+            <RolePermissionView
+              :env-list="envList"
+              :env-scope="role.envScope"
+              :is-admin="role.builtin && role.roleCode === 'admin'"
+              :permissions="role.permissions"
+            />
+          </ToggleCard>
+        </template>
+      </div>
     </div>
     <div
       v-else
@@ -152,10 +184,11 @@
 </template>
 
 <script setup lang="ts">
-  import { h } from 'vue';
+  import { h, ref, watch } from 'vue';
 
-  import { Alert, Button, InfoBox, Tag } from 'bkui-vue';
+  import { Alert, Button, InfoBox, Radio, Tag } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
+  import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
 
@@ -164,6 +197,7 @@
   import { type RemoveMemberParams, useSpaceRoleUpdate } from '../composables/use-space-role-update';
   import RolePermissionView from '../role/role-permission-view.vue';
   import RoleScopeView from '../role/role-scope-view.vue';
+  import MemberEffectivePermissionsPanel from './member-effective-permissions-panel.vue';
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
@@ -186,7 +220,12 @@
     () => props.appList,
     () => props.envList,
   );
+  /** 成员详情展示视角：角色视角或聚合视角 */
+  const viewMode = ref<'aggregate' | 'role'>('role');
+  /** 详情滚动容器引用，用于切换时重置滚动位置 */
+  const bodyRef = ref<HTMLElement | null>(null);
 
+  /** 让成员退出指定角色（唯一角色时提示将失去全部权限） */
   function handleQuitRole(role: SpaceRoleOutputObj) {
     const member = props.member;
     if (!member) return;
@@ -218,4 +257,17 @@
       },
     });
   }
+
+  /** 将详情内容区滚动位置重置到顶部 */
+  function resetBodyScroll() {
+    if (bodyRef.value) bodyRef.value.scrollTop = 0;
+  }
+
+  watch(
+    () => props.member?.username,
+    () => {
+      viewMode.value = 'role';
+      resetBodyScroll();
+    },
+  );
 </script>

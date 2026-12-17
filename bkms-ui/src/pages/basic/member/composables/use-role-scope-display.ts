@@ -23,7 +23,9 @@ import type { AppInfoOutputObj } from '~/@types/v1/app';
 import type { EnvOutput } from '~/@types/v1/env';
 import type { SpaceRoleAppRef, SpaceRoleEnvRef } from '~/api/modules-temp/space-roles';
 import type { SpaceRoleAppScope, SpaceRoleEnvScope, SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+import type { MergedAppScope, MergedEnvScope } from '~/pages/basic/member/core/member-effective';
 
+/** 应用/环境/环境类型的展示名解析函数集合 */
 type ScopeLabels = {
   appName: (appID: string) => string;
   envName: (env: SpaceRoleEnvRef) => string;
@@ -46,11 +48,13 @@ export function useRoleScopeDisplay(appList: () => AppInfoOutputObj[], envList: 
 
   const joined = (names: string[]) => names.join(t('、'));
 
+  /** 将应用列表格式化为「应用 A、应用 B」形式的展示文本 */
   function appsText(apps: SpaceRoleAppRef[], emptyText: string) {
     const names = apps.map(app => labels.appName(app.id));
     return names.length ? joined(names) : emptyText;
   }
 
+  /** 将环境类型与指定环境格式化为范围摘要文本 */
   function envsText(envTypes: string[], envs: SpaceRoleEnvRef[], emptyText: string) {
     const parts = [
       envTypes.length ? t('按环境类型：{names}', { names: joined(envTypes.map(labels.envType)) }) : '',
@@ -96,18 +100,37 @@ export function useRoleScopeDisplay(appList: () => AppInfoOutputObj[], envList: 
   /** 直接对一份 appScope/envScope 做摘要（成员视角接口返回的合并结构可直接用） */
   function scopeText(appScope: SpaceRoleAppScope, envScope: SpaceRoleEnvScope, emptyText = '--') {
     const apps = appScope.mode === 'all' ? t('全部应用') : appsText(appScope.apps, emptyText);
-    const envs =
-      envScope.mode === 'all'
-        ? t('全部环境')
-        : envScope.mode === 'types'
-          ? envsText(envScope.envTypes, [], emptyText)
-          : envsText([], envScope.envs, emptyText);
+    /** 成员并集可能同时带环境类型和指定环境，两段都要展示 */
+    const envs = envScope.mode === 'all' ? t('全部环境') : envsText(envScope.envTypes, envScope.envs, emptyText);
     return { apps, envs };
   }
 
-  return { memberScopeText, roleScopeText, scopeText };
+  /** 聚合视角：合并范围内的应用展示名列表 */
+  function mergedAppScopeNames(appScope: MergedAppScope) {
+    return appScope.apps.map(app => labels.appName(app.id));
+  }
+
+  /** 聚合视角：按环境类型生效的类型名列表 */
+  function mergedEnvTypeNames(envScope: MergedEnvScope) {
+    return envScope.envTypes.map(labels.envType);
+  }
+
+  /** 聚合视角：指定环境展示名列表（优先按环境 id 反查真实名称） */
+  function mergedEnvNames(envScope: MergedEnvScope) {
+    return envScope.envs.map(env => labels.envName(env));
+  }
+
+  return {
+    memberScopeText,
+    mergedAppScopeNames,
+    mergedEnvNames,
+    mergedEnvTypeNames,
+    roleScopeText,
+    scopeText,
+  };
 }
 
+/** 按 key 提取函数去重并保持首次出现顺序 */
 function uniqueBy<T>(list: T[], getKey: (item: T) => string) {
   return [...new Map(list.map(item => [getKey(item), item])).values()];
 }

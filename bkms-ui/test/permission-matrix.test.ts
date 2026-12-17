@@ -75,6 +75,8 @@ describe('builtin permission matrix', () => {
     const rows = rowsOf(renderMatrix());
     expect(rows).toHaveLength(PERMISSION_LIST.length);
     expect(rows.map(row => row.text()).join('')).toContain('删除空间');
+    expect(rows.map(row => row.text()).join('')).toContain('成员与角色管理');
+    expect(rows.map(row => row.text()).join('')).not.toContain('创建空间');
   });
 
   it('renders the four builtin roles for every item', () => {
@@ -82,5 +84,29 @@ describe('builtin permission matrix', () => {
     for (const row of rows) {
       expect(row.findAll('i[data-testid="done-icon"], i[data-testid="error-icon"]')).toHaveLength(4);
     }
+  });
+
+  it('orders operations consistently with the role drawer reading order', () => {
+    const rows = rowsOf(renderMatrix()).map((row: { text: () => string }) => row.text());
+    const ops = [
+      '查看空间',
+      '编辑空间',
+      '删除空间',
+      '成员与角色管理',
+      '查看应用',
+      '创建应用',
+      '编辑应用',
+      '删除应用',
+      '查看环境',
+      '查看观测数据',
+      '部署到环境',
+      '创建环境',
+      '编辑环境',
+      '删除环境',
+    ];
+    expect(rows).toHaveLength(ops.length);
+    ops.forEach((op, index) => {
+      expect(rows[index]).toContain(op);
+    });
   });
 });

@@ -21,7 +21,7 @@
     v-if="visible"
     theme="warning"
   >
-    {{ $t('这个角色指定了应用，但观测数据只能按环境隔离，成员仍能看到这些环境里其他应用的观测数据。') }}
+    {{ $t('观测数据按环境隔离。指定应用后，仍能看到这些环境里其他应用的观测数据。') }}
   </Alert>
 </template>
 
@@ -39,5 +39,6 @@
     { builtin: false },
   );
 
+  /** 仅在非内置角色、指定应用且拥有观测权限时展示告警 */
   const visible = computed(() => !props.builtin && props.appLimited && props.hasObservationPermission);
 </script>

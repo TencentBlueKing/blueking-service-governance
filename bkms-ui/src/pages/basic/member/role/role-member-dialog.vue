@@ -88,12 +88,17 @@
   const { updateMembers } = useSpaceRoleUpdate();
   const userStore = useUserStore();
 
+  /** 成员更新提交中状态 */
   const saving = ref(false);
+  /** 成员选择器引用，用于打开时聚焦输入框 */
   const selectorRef = ref<{ focus: () => void }>();
+  /** 成员管理弹窗表单草稿（仅成员列表） */
   const draft = reactive({ members: [] as string[] });
 
+  /** 当前登录用户名 */
   const currentUsername = computed(() => userStore.currentUsername);
 
+  /** 抽屉打开后将焦点移到成员选择器 */
   function focusInput() {
     selectorRef.value?.focus();
   }

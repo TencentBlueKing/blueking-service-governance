@@ -1,0 +1,126 @@
+/*
+ * TencentBlueKing is pleased to support the open source community by making
+ * 蓝鲸智云 - 服务治理 (BlueKing Service Governance) available.
+ * Copyright (C) Tencent. All rights reserved.
+ * Licensed under the MIT License (the "License"); you may not use this file except
+ * in compliance with the License. You may obtain a copy of the License at
+ *
+ *  http://opensource.org/licenses/MIT
+ *
+ * Unless required by applicable law or agreed to in writing, software distributed under
+ * the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * either express or implied. See the License for the specific language governing permissions and
+ * limitations under the License.
+ *
+ * We undertake not to change the open source license (MIT license) applicable
+ * to the current version of the project delivered to anyone in the future.
+ */
+
+import {
+  ADMIN_ONLY_MEMBER_ROLE_KEY,
+  BASE_PERMISSION_KEYS,
+  DEPLOY_PERMISSION_KEY,
+  EDIT_APP_PERMISSION_KEY,
+  OBSERVATION_PERMISSION_KEY,
+} from '~/common/permissions';
+
+import { PERMISSION_META_MAP } from './permission-meta';
+
+/** 应用生效范围模式：全部应用或指定应用 */
+export type AppScopeMode = 'all' | 'apps';
+/** 环境生效范围模式：全部环境 / 指定环境 / 按环境类型 */
+export type EnvScopeMode = 'all' | 'envs' | 'types';
+
+/** 常用预设按钮配置：id、展示名与包含的权限 key */
+export interface PermissionPreset {
+  id: string;
+  keys: string[];
+  label: string;
+}
+
+/**
+ * 前端已知权限 key 分组；后端新增权限必须先在前端权限定义中登记，
+ * 未登记的权限不会进入选择、查看与聚合展示（不做未知权限兜底）
+ */
+/** 卡片 1 上半区：应用管理（不区分环境，仅按应用范围生效） */
+export const APP_ENTITY_PERMISSION_KEYS = ['app.view', 'app.create', EDIT_APP_PERMISSION_KEY, 'app.delete'] as const;
+
+/** 卡片 1 下半区：部署与观测（按所选生效环境生效） */
+export const APP_ENV_PERMISSION_KEYS = ['env.view', OBSERVATION_PERMISSION_KEY, DEPLOY_PERMISSION_KEY] as const;
+
+/** 卡片 2：环境管理（按所选生效环境生效：支持全部环境 / 按环境类型 / 指定环境） */
+export const ENV_MANAGE_PERMISSION_KEYS = ['env.create', 'env.edit', 'env.delete'] as const;
+
+/** 卡片 3：空间管理（不区分环境；含独立只读「成员与角色管理」） */
+export const SPACE_MANAGE_PERMISSION_KEYS = [
+  'space.view',
+  'space.edit',
+  'space.delete',
+  ADMIN_ONLY_MEMBER_ROLE_KEY,
+] as const;
+
+/** 3 个快捷预设：仅查看 / 部署与观测 / 环境管理 */
+export const PERMISSION_PRESETS: PermissionPreset[] = [
+  {
+    id: 'view-only',
+    label: '仅查看',
+    keys: [],
+  },
+  {
+    id: 'env-deploy-ops',
+    label: '部署与观测',
+    keys: [DEPLOY_PERMISSION_KEY, OBSERVATION_PERMISSION_KEY],
+  },
+  {
+    id: 'env-admin',
+    label: '环境管理',
+    keys: [DEPLOY_PERMISSION_KEY, OBSERVATION_PERMISSION_KEY, 'env.create', 'env.edit', 'env.delete'],
+  },
+];
+
+/** 按当前应用范围与生效环境过滤掉不可用的权限，并补齐基础查看权限 */
+export function filterAllowedPermissions(
+  permissions: string[],
+  appMode: AppScopeMode,
+  envMode: EnvScopeMode,
+): string[] {
+  const normalized = normalizeSubmittedPermissions(permissions);
+  const allowed = normalized.filter(
+    key => BASE_PERMISSION_KEYS.includes(key) || !getPermissionDisabledReason(key, appMode, envMode),
+  );
+  return [...new Set([...BASE_PERMISSION_KEYS, ...allowed])];
+}
+
+/**
+ * 范围联动禁用规则：
+ * - 应用管理（查看/创建/编辑/删除应用）：不区分环境，切换生效环境绝不禁用；其中「创建应用」新建的是空间级新应用，限定指定应用时需选择「全部应用」
+ * - 部署与观测（查看环境/查看观测数据/部署到环境）：按所选生效环境生效，任意应用/环境范围均可选
+ * - 环境管理（编辑/删除环境）：按所选生效环境（全部环境 / 按环境类型 / 指定环境）生效，任意应用/环境范围均可选
+ * - 创建环境：指定环境是封闭名单，新建环境不会自动进入该名单，仅全部环境或按环境类型可选
+ * - 空间管理（编辑/删除空间）：不区分环境，仅限定指定应用时需选择「全部应用」
+ */
+export function getPermissionDisabledReason(key: string, appMode: AppScopeMode, envMode: EnvScopeMode): string {
+  if (key === ADMIN_ONLY_MEMBER_ROLE_KEY || PERMISSION_META_MAP[key]?.isAdminOnly) {
+    return '管理空间成员与自定义角色，仅内置「管理员」角色可用，自定义角色不支持授予';
+  }
+  if (BASE_PERMISSION_KEYS.includes(key)) {
+    return '';
+  }
+
+  /** 创建应用与空间管理作用于整个空间（不区分环境），仅在限定指定应用时不可选 */
+  if (key === 'app.create' || key === 'space.edit' || key === 'space.delete') {
+    return appMode === 'apps' ? '需选择「全部应用」' : '';
+  }
+
+  if (key === 'env.create' && envMode === 'envs') {
+    return '指定环境不包含之后新建的环境，请改为「全部环境」或「按环境类型」';
+  }
+
+  return '';
+}
+
+/** 规范化提交给后端的权限数组：补齐 3 项必选查看、剔除纯展示只读项 */
+export function normalizeSubmittedPermissions(permissions: string[]): string[] {
+  const real = permissions.filter(key => key !== ADMIN_ONLY_MEMBER_ROLE_KEY && !PERMISSION_META_MAP[key]?.isAdminOnly);
+  return [...new Set([...BASE_PERMISSION_KEYS, ...real])];
+}

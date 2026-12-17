@@ -17,197 +17,379 @@
 -->
 
 <template>
-  <div>
-    <div class="flex items-center gap-[8px] mb-[16px]">
-      <span class="text-[12px] leading-[20px] bkms-text-body">{{ $t('快捷筛选') }}：</span>
-      <Button
-        :class="[
-          'h-[32px] px-[16px] leading-[32px] cursor-pointer text-[12px]',
-          viewChecked
-            ? 'bkms-text-brand bkms-bg-brand-soft border-bkms-brand-4'
-            : 'bg-bkms-neutral-6 border-transparent hover:bkms-text-body hover:bkms-bg-brand-soft',
-        ]"
-        :selected="viewChecked"
-        @click="handleViewShortcut(!viewChecked)"
+  <div class="w-full leading-[20px]">
+    <PermissionPresetBar
+      :presets="presets"
+      @apply="applyPreset"
+    />
+
+    <!-- 3 张独立圆角卡片：应用权限 / 环境管理 / 空间管理，底色统一灰白；范围差异只靠徽标区分 -->
+    <div class="flex flex-col gap-[10px]">
+      <!-- 卡片 1：应用权限（应用管理不区分环境；部署与观测按生效环境；头栏可展开收起） -->
+      <SectionCard
+        v-model:expanded="expandedMap['app-perm']"
+        collapsible
+        :title="$t('应用权限')"
       >
-        {{ $t('查看权限') }}
-      </Button>
-      <Button
-        :class="[
-          'h-[32px] px-[16px] leading-[32px] cursor-pointer text-[12px]',
-          operateChecked
-            ? 'bkms-text-brand bkms-bg-brand-soft border-bkms-brand-4'
-            : 'bg-bkms-neutral-6 border-transparent hover:bkms-text-body hover:bkms-bg-brand-soft',
-        ]"
-        :selected="operateChecked"
-        @click="handleOperateShortcut(!operateChecked)"
-      >
-        {{ $t('操作权限') }}
-      </Button>
-      <span
-        v-if="error"
-        class="text-[12px] leading-[20px] text-bkms-danger-2"
-        >{{ error }}</span
-      >
-    </div>
-    <div class="border bkms-line-default">
-      <div
-        v-for="group in groups"
-        :key="group.resource"
-        class="flex items-center border-b bkms-line-default last:border-b-0"
-      >
-        <div
-          class="w-[100px] shrink-0 self-stretch flex items-center px-[16px] py-[8px] bg-bkms-neutral-8 bkms-text-body"
-        >
-          {{ $t(group.resource) }}
-        </div>
-        <div class="flex-1 px-[16px] py-[8px]">
-          <Checkbox.Group
-            class="perm-checks grid items-center gap-x-[16px] gap-y-[8px]"
-            :model-value="effectiveValue"
-            :style="{ gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))` }"
-            @change="(value: (number | string)[]) => handleChange(group.items, value)"
-          >
-            <Checkbox
-              v-for="item in group.items"
-              :key="item.key"
-              v-bk-tooltips="getTooltip(item)"
-              :disabled="isDisabled(item.key)"
-              :label="item.key"
+        <template #right>
+          <div class="flex items-center gap-[8px] text-[12px]">
+            <Tag
+              class="scope-badge-app shrink-0"
+              size="small"
             >
-              {{ $t(item.operation) }}
-            </Checkbox>
-          </Checkbox.Group>
+              {{ appSubjectLabel }}
+            </Tag>
+            <span class="bkms-text-secondary">
+              {{ $t('已选 {0}/{1}', [appCardStats.checked, appCardStats.total]) }}
+            </span>
+          </div>
+        </template>
+
+        <!-- 上半区：应用管理（中性白底 · 不区分环境） -->
+        <div class="neutral-scoped-zone py-[12px]">
+          <div class="flex flex-wrap items-center gap-[6px] px-[16px] mb-[6px] text-[12px]">
+            <span class="font-medium bkms-text-title">{{ $t('应用管理') }}</span>
+            <Tag
+              class="scope-badge-neutral shrink-0"
+              size="small"
+            >
+              {{ $t('所有环境生效') }}
+            </Tag>
+          </div>
+          <PermissionItemList
+            container-class="px-[16px] py-[2px]"
+            :items="appEntityItems"
+            :selected-keys="effectiveValue"
+            @toggle="handleToggle"
+          />
         </div>
-      </div>
+
+        <!-- 下半区：部署与观测（按生效环境；底色与应用管理一致，不再铺浅蓝） -->
+        <div class="env-scoped-zone py-[12px]">
+          <div class="flex flex-wrap items-center gap-[6px] px-[16px] mb-[6px] text-[12px]">
+            <span class="font-medium bkms-text-title">{{ $t('部署与观测') }}</span>
+            <Tag
+              class="scope-badge-env shrink-0"
+              size="small"
+              theme="info"
+            >
+              {{ $t('按环境生效')
+              }}<span
+                class="scope-badge-env-suffix"
+                :class="{ 'is-empty': envScopeBadgeEmpty }"
+                >{{ envScopeBadgeSuffix }}</span
+              >
+            </Tag>
+          </div>
+          <PermissionItemList
+            container-class="px-[16px] pt-[2px]"
+            :items="appEnvItems"
+            :selected-keys="effectiveValue"
+            @toggle="handleToggle"
+          />
+          <ObservationScopeAlert
+            v-if="showObservationAlert"
+            :app-limited="scopeOptions.appMode === 'apps'"
+            class="mx-[16px] mt-[8px] leading-[18px]"
+            :has-observation-permission="hasObservationPermission"
+          />
+        </div>
+      </SectionCard>
+
+      <!-- 卡片 2：环境管理（按生效环境；卡片灰白底，与空间管理一致） -->
+      <SectionCard
+        v-model:expanded="expandedMap['env-manage']"
+        class="env-scoped-card"
+        collapsible
+        :title="$t('环境管理')"
+      >
+        <template #title-extra>
+          <Tag
+            class="scope-badge-env shrink-0"
+            size="small"
+            theme="info"
+          >
+            {{ $t('按环境生效')
+            }}<span
+              class="scope-badge-env-suffix"
+              :class="{ 'is-empty': envScopeBadgeEmpty }"
+              >{{ envScopeBadgeSuffix }}</span
+            >
+          </Tag>
+        </template>
+        <template #right>
+          <span class="text-[12px] bkms-text-secondary">
+            {{ $t('已选 {0}/{1}', [envManageStats.checked, envManageStats.total]) }}
+          </span>
+        </template>
+        <PermissionItemList
+          :items="envManageItems"
+          :selected-keys="effectiveValue"
+          @toggle="handleToggle"
+        />
+      </SectionCard>
+
+      <!-- 卡片 3：空间管理（中性灰白视觉语言 · 所有环境生效；指定应用时仍保持展开） -->
+      <SectionCard
+        v-model:expanded="expandedMap['space-manage']"
+        collapsible
+        :title="$t('空间管理')"
+      >
+        <template #title-extra>
+          <Tag
+            class="scope-badge-neutral shrink-0"
+            size="small"
+          >
+            {{ $t('所有环境生效') }}
+          </Tag>
+        </template>
+        <template #right>
+          <span class="text-[12px] bkms-text-secondary">
+            {{ $t('已选 {0}/{1}', [spaceManageStats.checked, spaceManageStats.total]) }}
+          </span>
+        </template>
+        <PermissionItemList
+          :items="spaceManageItems"
+          :selected-keys="effectiveValue"
+          @toggle="handleToggle"
+        />
+      </SectionCard>
     </div>
-    <!-- 新建角色时选择器在 FormItem 里，会继承表单内容区 32px 的行高，提示条要用回组件默认的 18px -->
-    <Alert
-      v-if="appLimited"
-      class="bkms-alert-icon-top mt-[12px] leading-[18px]"
-      theme="warning"
-    >
-      <div>{{ $t('指定应用时，不能选择编辑空间、删除空间、创建应用') }}</div>
-      <div v-if="modelValue.includes(OBSERVATION_PERMISSION_KEY)">
-        {{ $t('这个角色指定了应用，但观测数据只能按环境隔离，成员仍能看到这些环境里其他应用的观测数据。') }}
-      </div>
-    </Alert>
   </div>
 </template>
 
 <script setup lang="ts">
-  import { computed, watch } from 'vue';
+  import { computed, ref, watch } from 'vue';
 
-  import { Alert, Button, Checkbox } from 'bkui-vue';
+  import { Tag } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
+  import { ADMIN_ONLY_MEMBER_ROLE_KEY, BASE_PERMISSION_KEYS, OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_META_MAP } from '~/pages/basic/member/core/permission-meta';
   import {
-    APP_SCOPE_FORBIDDEN_KEYS,
-    availablePermissions,
-    BASE_PERMISSION_KEYS,
-    OBSERVATION_PERMISSION_KEY,
-    permissionGroups,
-    stripAppScopeForbiddenPermissions,
-  } from '~/common/permissions';
+    APP_ENTITY_PERMISSION_KEYS,
+    APP_ENV_PERMISSION_KEYS,
+    ENV_MANAGE_PERMISSION_KEYS,
+    filterAllowedPermissions,
+    getPermissionDisabledReason,
+    normalizeSubmittedPermissions,
+    PERMISSION_PRESETS,
+    SPACE_MANAGE_PERMISSION_KEYS,
+  } from '~/pages/basic/member/core/scope-rules';
   import { useSpaceRolesStore } from '~/stores/space-roles';
 
-  const props = defineProps<{
-    /** 角色指定了应用时，观测数据会越出应用范围 */
-    appLimited: boolean;
-    error?: string;
-    modelValue: string[];
-  }>();
+  import { useEnvScopeBadge } from '../composables/use-env-scope-badge';
+  import { usePermissionGroup } from '../composables/use-permission-group';
+  import ObservationScopeAlert from './observation-scope-alert.vue';
+  import PermissionItemList from './role-permission-item-list.vue';
+  import PermissionPresetBar from './role-permission-preset-bar.vue';
+
+  import type { EnvOutput } from '~/@types/v1/env';
+  import type { AppScopeMode, EnvScopeMode, PermissionPreset } from '~/pages/basic/member/core/scope-rules';
+
+  /** 权限选择器依赖的应用 / 环境范围上下文 */
+  export interface PermissionPickerScope {
+    /** 已选应用 id 列表，仅指定应用模式使用 */
+    appIds?: string[];
+    /** 应用生效范围 */
+    appMode?: AppScopeMode;
+    /** 环境列表，用于展示环境范围徽标 */
+    envList?: EnvOutput[];
+    /** 环境生效范围 */
+    envMode?: EnvScopeMode;
+    /** 指定环境名称列表 */
+    envNames?: string[];
+    /** 按环境类型生效时的环境类型列表 */
+    envTypes?: string[];
+  }
+
+  const props = withDefaults(
+    defineProps<{
+      modelValue: string[];
+      scope?: PermissionPickerScope;
+    }>(),
+    { scope: () => ({}) },
+  );
+
   const emits = defineEmits<{
     'update:modelValue': [value: string[]];
   }>();
 
   const { t } = useI18n();
   const spaceRolesStore = useSpaceRolesStore();
-  const effectiveValue = computed(() => [...new Set([...BASE_PERMISSION_KEYS, ...props.modelValue])]);
-  const items = computed(() => availablePermissions(spaceRolesStore.permissions));
-  const groups = computed(() => permissionGroups(spaceRolesStore.permissions));
-  /** 列数取操作最多的那一组，各行同一列才能左对齐 */
-  const columnCount = computed(() => Math.max(...groups.value.map(group => group.items.length)));
-  const viewKeys = computed(() =>
-    items.value.filter(item => item.key.endsWith('.view') && !isDisabled(item.key)).map(item => item.key),
-  );
-  const operateKeys = computed(() =>
-    items.value.filter(item => !item.key.endsWith('.view') && !isDisabled(item.key)).map(item => item.key),
+
+  /** 补齐调用方未传入的范围字段默认值，避免模板四处判空 */
+  const scopeOptions = computed(() => ({
+    appIds: [] as string[],
+    appMode: 'all' as AppScopeMode,
+    envList: [] as EnvOutput[],
+    envMode: 'all' as EnvScopeMode,
+    envNames: [] as string[],
+    envTypes: [] as string[],
+    ...props.scope,
+  }));
+
+  /** 三张权限卡片的展开状态，默认全部展开 */
+  const expandedMap = ref<Record<string, boolean>>({
+    'app-perm': true,
+    'env-manage': true,
+    'space-manage': true,
+  });
+
+  /** 当前范围内真正有效的权限（自动补齐基础查看权限并过滤不可用项） */
+  const effectiveValue = computed(() =>
+    filterAllowedPermissions(props.modelValue, scopeOptions.value.appMode, scopeOptions.value.envMode),
   );
 
-  const viewChecked = computed(
-    () => viewKeys.value.length > 0 && viewKeys.value.every(key => props.modelValue.includes(key)),
-  );
-  const operateChecked = computed(
-    () => operateKeys.value.length > 0 && operateKeys.value.every(key => props.modelValue.includes(key)),
-  );
+  /** 各权限分组共用的上下文，具体权限 key 由下方各组调用时传入 */
+  const groupOptions = {
+    appMode: () => scopeOptions.value.appMode,
+    availablePermissionKeys: () => spaceRolesStore.permissions,
+    effectiveValue: () => effectiveValue.value,
+    envMode: () => scopeOptions.value.envMode,
+  };
 
-  /** 查看勾上全部查看项，操作勾上其余项；再点一次取消这一组 */
-  function applyShortcut(keys: string[], checked: boolean) {
-    const optional = keys.filter(key => !BASE_PERMISSION_KEYS.includes(key));
-    const keySet = new Set(optional);
-    const rest = props.modelValue.filter(key => !keySet.has(key));
-    emits('update:modelValue', checked ? [...rest, ...optional] : rest);
+  const { items: appEntityItems, stats: appEntityStats } = usePermissionGroup({
+    ...groupOptions,
+    keys: APP_ENTITY_PERMISSION_KEYS,
+  });
+  const { items: appEnvItems, stats: appEnvStats } = usePermissionGroup({
+    ...groupOptions,
+    keys: APP_ENV_PERMISSION_KEYS,
+  });
+  const { items: envManageItems, stats: envManageStats } = usePermissionGroup({
+    ...groupOptions,
+    keys: ENV_MANAGE_PERMISSION_KEYS,
+  });
+  const { items: spaceManageItems, stats: spaceManageStats } = usePermissionGroup({
+    ...groupOptions,
+    keys: SPACE_MANAGE_PERMISSION_KEYS,
+  });
+
+  /** 应用权限卡片包含「应用管理」与「部署与观测」两组，统计合并展示 */
+  const appCardStats = computed(() => ({
+    checked: appEntityStats.value.checked + appEnvStats.value.checked,
+    total: appEntityStats.value.total + appEnvStats.value.total,
+  }));
+
+  /** 后端下发的可用权限集合；为空时按本地权限表全量处理 */
+  const availablePresetKeySet = computed(() => new Set(spaceRolesStore.permissions));
+
+  /** 当前有效权限中是否包含查看观测数据 */
+  const hasObservationPermission = computed(() => effectiveValue.value.includes(OBSERVATION_PERMISSION_KEY));
+
+  /** 指定应用且勾选观测数据时，提示观测数据只能按环境隔离 */
+  const showObservationAlert = computed(() => scopeOptions.value.appMode === 'apps' && hasObservationPermission.value);
+
+  /** 应用权限头栏的作用范围徽标 */
+  const appSubjectLabel = computed(() => {
+    if (scopeOptions.value.appMode === 'all') return t('作用于：全部应用');
+    return t('作用于：已选 {0} 个应用', [scopeOptions.value.appIds.length]);
+  });
+
+  /** 环境范围徽标：根据环境列表与当前范围摘要出「按环境类型/指定环境」 */
+  const { empty: envScopeBadgeEmpty, suffix: envScopeBadgeSuffix } = useEnvScopeBadge(() => ({
+    envList: scopeOptions.value.envList,
+    envMode: scopeOptions.value.envMode,
+    envNames: scopeOptions.value.envNames,
+    envTypes: scopeOptions.value.envTypes,
+  }));
+
+  /** 顶部常用预设按钮的完整展示状态 */
+  const presets = computed(() => PERMISSION_PRESETS.map(resolvePreset));
+
+  /** 已命中的预设再点一次时清掉可选权限，回到仅查看 */
+  function applyPreset(optionalKeys: string[]) {
+    const nextKeys = isPresetActive(optionalKeys)
+      ? [...BASE_PERMISSION_KEYS]
+      : [...BASE_PERMISSION_KEYS, ...optionalKeys];
+    emits(
+      'update:modelValue',
+      filterAllowedPermissions(nextKeys, scopeOptions.value.appMode, scopeOptions.value.envMode),
+    );
   }
 
-  function getTooltip(item: { key: string }) {
-    if (props.appLimited && APP_SCOPE_FORBIDDEN_KEYS.includes(item.key)) {
-      return {
-        content: t('指定应用时，不能选择编辑空间、删除空间、创建应用'),
-        disabled: false,
-      };
+  /** 应用或环境范围变化时，过滤预设中不再可用的权限并记录禁用原因 */
+  function filterPresetKeys(keys: string[]) {
+    const allowedKeys: string[] = [];
+    let blockedReason = '';
+    for (const key of keys) {
+      const reason = getPermissionDisabledReason(key, scopeOptions.value.appMode, scopeOptions.value.envMode);
+      if (reason) {
+        blockedReason ||= reason;
+      } else {
+        allowedKeys.push(key);
+      }
     }
-    return {
-      content: t('观测数据只能按环境隔离，不能按应用隔离：成员能看到生效范围内环境里所有应用的观测数据。'),
-      disabled: item.key !== OBSERVATION_PERMISSION_KEY,
-    };
+    return { allowedKeys, blockedReason };
   }
 
-  /** 每一行是一个独立的 Checkbox.Group，change 只回传这一行勾选的项，要和其他行合并 */
-  function handleChange(rowItems: { key: string }[], value: (number | string)[]) {
-    const rowKeys = new Set(rowItems.map(item => item.key));
-    const selected = value.map(item => String(item));
-    const next = [
-      ...props.modelValue.filter(key => !rowKeys.has(key) || BASE_PERMISSION_KEYS.includes(key)),
-      ...selected,
-    ];
+  /** 勾选/取消权限：基础权限、管理员专属权限和当前规则禁用的权限不允许直接修改 */
+  function handleToggle(key: string, checked: boolean) {
+    if (
+      BASE_PERMISSION_KEYS.includes(key) ||
+      key === ADMIN_ONLY_MEMBER_ROLE_KEY ||
+      PERMISSION_META_MAP[key]?.isAdminOnly ||
+      Boolean(getPermissionDisabledReason(key, scopeOptions.value.appMode, scopeOptions.value.envMode))
+    ) {
+      return;
+    }
+    const next = checked
+      ? [...effectiveValue.value, key]
+      : effectiveValue.value.filter(item => item !== key || BASE_PERMISSION_KEYS.includes(item));
     emits('update:modelValue', [...new Set([...BASE_PERMISSION_KEYS, ...next])]);
   }
 
-  function handleOperateShortcut(checked: boolean) {
-    applyShortcut(operateKeys.value, checked);
+  /** 当前可选权限是否恰好命中某个预设的可选权限集合 */
+  function isPresetActive(optionalKeys: string[]) {
+    const currentOptional = effectiveValue.value.filter(key => !BASE_PERMISSION_KEYS.includes(key));
+    return currentOptional.length === optionalKeys.length && optionalKeys.every(key => currentOptional.includes(key));
   }
 
-  function handleViewShortcut(checked: boolean) {
-    applyShortcut(viewKeys.value, checked);
+  /** 补全预设配置为按钮展示所需的状态 */
+  function resolvePreset(preset: PermissionPreset) {
+    const availableKeys = preset.keys.filter(
+      key => availablePresetKeySet.value.size === 0 || availablePresetKeySet.value.has(key),
+    );
+    const { allowedKeys, blockedReason } = filterPresetKeys(availableKeys);
+    const disabled = availableKeys.length > 0 && allowedKeys.length === 0;
+    return {
+      ...preset,
+      active: !disabled && isPresetActive(allowedKeys),
+      disabled,
+      disabledTip: blockedReason ? t(blockedReason) : '',
+      effectiveKeys: allowedKeys,
+    };
   }
 
-  function isDisabled(key: string) {
-    return BASE_PERMISSION_KEYS.includes(key) || (props.appLimited && APP_SCOPE_FORBIDDEN_KEYS.includes(key));
-  }
-
-  /** 指定应用时取消勾选编辑空间、删除空间、创建应用；抽屉复用导致 appLimited 一直为 true 但重新传入 modelValue 时也要清一次 */
-  watch(
-    [() => props.appLimited, () => props.modelValue],
-    ([limited, permissions]) => {
-      if (!limited) return;
-      const next = stripAppScopeForbiddenPermissions(permissions);
-      if (next.length !== permissions.length) {
-        emits('update:modelValue', next);
-      }
-    },
-    { immediate: true },
-  );
+  /** 应用范围或生效环境变化时，清理已变为不可用的权限 */
+  watch([() => scopeOptions.value.appMode, () => scopeOptions.value.envMode], ([nextAppMode, nextEnvMode]) => {
+    const currentNormalized = normalizeSubmittedPermissions(props.modelValue);
+    const allowed = filterAllowedPermissions(currentNormalized, nextAppMode, nextEnvMode);
+    const changed =
+      allowed.length !== currentNormalized.length || allowed.some(key => !currentNormalized.includes(key));
+    if (changed) emits('update:modelValue', allowed);
+  });
 </script>
 
 <style lang="postcss" scoped>
-  .perm-checks :deep(.bk-checkbox) {
-    justify-self: start;
-    margin-left: 0;
+  /* 未选环境时，后缀提示弱于「按环境生效」，避免和已选范围抢视觉 */
+  .scope-badge-env-suffix.is-empty {
+    opacity: 0.62;
   }
 
-  .perm-checks :deep(.bk-checkbox-label) {
-    font-size: 12px;
-    line-height: 20px;
-    white-space: nowrap;
+  /* 卡片 1 上半区：中性白底（不区分环境） */
+  .neutral-scoped-zone {
+    background-color: var(--bkms-bg-card);
+  }
+
+  /* 卡片 1 下半区：部署与观测，白底，仅用顶部分割线与应用管理分开 */
+  .env-scoped-zone {
+    background-color: var(--bkms-bg-card);
+    border-top: 1px solid var(--bkms-line-default);
+  }
+
+  /* 卡片 2：环境管理，灰白卡片，与空间管理同一套底色 */
+  .env-scoped-card {
+    background-color: var(--bkms-bg-card);
   }
 </style>

@@ -95,58 +95,54 @@
       v-if="activeRole"
       class="px-[24px] py-[14px]"
     >
-      <div class="flex items-center mb-[12px]">
-        <EntityAvatar
-          active
-          :size="24"
-          type="role"
-        />
-        <h3 class="ml-[8px] text-[16px] font-bold bkms-text-title">
-          {{ activeRole.name }} ( {{ memberUsernames.length }} )
-        </h3>
-        <Tag
-          v-if="activeRole.builtin"
-          class="ml-[8px]"
-          size="small"
-        >
-          {{ $t('内置') }}
-        </Tag>
-      </div>
-      <Alert
-        class="bkms-alert-icon-top mb-[12px]"
-        theme="info"
-      >
-        <template v-if="activeRole.builtin">
-          {{ $t('内置角色的权限和生效范围都不可修改。如需调整，请克隆成自定义角色') }}
-        </template>
-        <template v-else>
-          <div>{{ $t('成员只能在下面设置的应用和环境里使用这个角色的权限。') }}</div>
-          <div>
-            {{
-              $t(
-                '自定义角色不能修改多个环境共用的配置（如北极星配置、组件等），也不能查看公共环境变量等跨环境的敏感信息。',
-              )
-            }}
-          </div>
-        </template>
-      </Alert>
-
-      <div class="mb-[12px] flex items-center justify-between">
-        <h3 class="text-[14px] font-bold bkms-text-title">{{ $t('生效范围') }}</h3>
+      <div class="flex items-center justify-between mb-[16px]">
+        <div class="flex items-center">
+          <EntityAvatar
+            active
+            :size="24"
+            type="role"
+          />
+          <h3 class="ml-[8px] text-[16px] font-bold bkms-text-title">
+            {{ activeRole.name }} ( {{ memberUsernames.length }} )
+          </h3>
+          <Tag
+            v-if="activeRole.builtin"
+            class="ml-[8px]"
+            size="small"
+          >
+            {{ $t('内置') }}
+          </Tag>
+        </div>
         <Button
           v-bk-tooltips="{
             content: activeRole.builtin
-              ? $t('内置角色的生效范围不可修改，可以克隆成自定义角色再改')
+              ? $t('内置角色的生效范围和权限不可修改，可以克隆成自定义角色再改')
               : $t('仅空间管理员可以修改'),
             disabled: canManage && !activeRole.builtin,
           }"
           :disabled="!canManage || activeRole.builtin"
-          text
+          outline
           theme="primary"
-          @click="emits('editScope', activeRole)"
+          @click="emits('editRole', activeRole)"
         >
-          {{ $t('编辑') }}
+          <EditLine
+            class="mr-[4px]"
+            :height="14"
+            :width="14"
+          />
+          {{ $t('编辑角色') }}
         </Button>
+      </div>
+      <Alert
+        v-if="activeRole.builtin"
+        class="bkms-alert-icon-top mb-[16px]"
+        theme="info"
+      >
+        {{ $t('内置角色的权限和生效范围都不可修改。如需调整，请克隆成自定义角色') }}
+      </Alert>
+
+      <div class="mb-[12px] flex items-center justify-between">
+        <h3 class="text-[14px] font-bold bkms-text-title">{{ $t('生效范围') }}</h3>
       </div>
       <RoleScopeView
         :apps="roleScopeText(activeRole).apps"
@@ -155,20 +151,6 @@
 
       <div class="mt-[24px] mb-[12px] flex items-center justify-between">
         <h3 class="text-[14px] font-bold bkms-text-title">{{ $t('权限') }}</h3>
-        <Button
-          v-bk-tooltips="{
-            content: activeRole.builtin
-              ? $t('内置角色的权限不可修改，可以克隆成自定义角色再改')
-              : $t('仅空间管理员可以修改'),
-            disabled: canManage && !activeRole.builtin,
-          }"
-          :disabled="!canManage || activeRole.builtin"
-          text
-          theme="primary"
-          @click="emits('editPermission', activeRole)"
-        >
-          {{ $t('编辑') }}
-        </Button>
       </div>
       <ObservationScopeAlert
         :app-limited="activeRole.appScope.mode === 'apps'"
@@ -176,7 +158,12 @@
         class="mb-[12px]"
         :has-observation-permission="activeRole.permissions.includes(OBSERVATION_PERMISSION_KEY)"
       />
-      <RolePermissionView :permissions="activeRole.permissions" />
+      <RolePermissionView
+        :env-list="envList"
+        :env-scope="activeRole.envScope"
+        :is-admin="activeRole.builtin && activeRole.roleCode === 'admin'"
+        :permissions="activeRole.permissions"
+      />
 
       <div class="mt-[24px] mb-[12px]">
         <h3 class="text-[14px] font-bold bkms-text-title">{{ $t('成员信息') }}</h3>
@@ -252,9 +239,10 @@
 
   import { Table, TableColumn } from '@blueking/table';
   import { Alert, Button, PopConfirm, Tag } from 'bkui-vue';
-  import { Plus } from 'bkui-vue/lib/icon';
+  import { EditLine, Plus } from 'bkui-vue/lib/icon';
   import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
+  import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
   import usePersistentStorage from '~/composables/use-persistent-storage';
@@ -282,8 +270,7 @@
 
   const emits = defineEmits<{
     (e: 'addMember', role: SpaceRoleOutputObj): void;
-    (e: 'editPermission', role: SpaceRoleOutputObj): void;
-    (e: 'editScope', role: SpaceRoleOutputObj): void;
+    (e: 'editRole', role: SpaceRoleOutputObj): void;
     (e: 'removeMember', payload: { role: SpaceRoleOutputObj; username: string }): void;
   }>();
 
@@ -295,10 +282,14 @@
   const spaceRolesStore = useSpaceRolesStore();
   const userNameStore = useUserNameStore();
 
+  /** 当前选中的角色 id（与父级双向绑定） */
   const activeId = defineModel<string>('activeId', { default: '' });
 
+  /** 当前角色下的成员用户名列表 */
   const memberUsernames = ref<string[]>([]);
+  /** 当前角色成员行数据（含角色信息用于详情展示） */
   const memberRows = computed(() => memberUsernames.value.map(username => ({ username })));
+  /** 角色成员详情加载状态 */
   const memberLoading = ref(false);
 
   const { usePagination } = usePersistentStorage();
@@ -312,10 +303,14 @@
     storageKey: 'role-member-table',
   });
 
+  /** 当前空间角色列表 */
   const roles = computed(() => spaceRolesStore.roles);
+  /** 当前选中的角色 */
   const activeRole = computed(() => roles.value.find(role => role.roleCode === activeId.value));
+  /** 当前用户是否为空间管理员，可管理角色 */
   const canManage = computed(() => props.canManage);
 
+  /** 把用户名转换为展示名 */
   function displayName(username: string) {
     return userNameStore.getDisplayName(username) || username;
   }

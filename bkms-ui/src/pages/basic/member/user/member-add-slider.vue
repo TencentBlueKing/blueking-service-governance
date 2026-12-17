@@ -81,7 +81,12 @@
           :envs="memberScopeText([selectedRole]).envs"
         />
         <p class="mt-[20px] mb-[8px] text-[12px] bkms-text-title font-bold">{{ $t('权限') }}</p>
-        <RolePermissionView :permissions="selectedRole.permissions" />
+        <RolePermissionView
+          :env-list="envList"
+          :env-scope="selectedRole.envScope"
+          :is-admin="selectedRole.builtin && selectedRole.roleCode === 'admin'"
+          :permissions="selectedRole.permissions"
+        />
       </template>
     </div>
     <template #footer>
@@ -127,10 +132,12 @@
     envList: EnvOutput[];
   }>();
 
+  /** 组件对外事件定义 */
   const emit = defineEmits<{
     (e: 'added', usernames: string[]): void;
   }>();
 
+  /** 新增成员抽屉显隐状态（双向绑定） */
   const isShow = defineModel<boolean>('isShow', { default: false });
 
   const { t } = useI18n();
@@ -142,14 +149,20 @@
   const spaceStore = useSpaceStore();
   const spaceRolesStore = useSpaceRolesStore();
 
+  /** 添加成员提交中状态 */
   const saving = ref(false);
+  /** 表单引用 */
   const formRef = ref<InstanceType<typeof Form>>();
+  /** 新增成员表单模型（成员与角色） */
   const formModel = ref<{ roleID: string; username: string[] }>({ username: [], roleID: '' });
   const { confirmBox, forceCleanDirtyTag, withPausedWatch } = useLeaveConfirm(formModel);
 
+  /** 可分配的空间角色列表 */
   const roles = computed(() => spaceRolesStore.roles);
+  /** 当前选中的角色，用于只读展示该角色的范围与权限 */
   const selectedRole = computed(() => roles.value.find(role => role.roleCode === formModel.value.roleID));
 
+  /** 关闭前触发离开确认，返回是否允许关闭 */
   function handleBeforeClose() {
     return confirmBox();
   }

@@ -622,16 +622,10 @@ yaml 文件路径已更改: YAML File Path Has Been Changed
 "角色名称已存在": "Role name already exists"
 "修改后会同时影响这个角色下的 {0} 位成员。": "This change also applies to the {0} member(s) of this role."
 "查看观测数据": "View Observability Data"
-"观测数据只能按环境隔离，不能按应用隔离：成员能看到生效范围内环境里所有应用的观测数据。": "Observability data can only be isolated by environment, not by application: members can see observability data of all applications in environments within the scope."
-"这个角色指定了应用，但观测数据只能按环境隔离，成员仍能看到这些环境里其他应用的观测数据。": "This role is limited to specific applications, but observability data can only be isolated by environment, so members can still see observability data of other applications in these environments."
-"指定应用时，不能选择编辑空间、删除空间、创建应用": "When applications are specified, editing the space, deleting the space, and creating applications cannot be selected."
-"观测数据只能按环境隔离，指定应用后，成员仍能看到所选环境里其他应用的观测数据。": "Observability data can only be isolated by environment. After selecting specific applications, members can still see observability data of other applications in the selected environments."
-"成员只能在下面设置的应用和环境里使用这个角色的权限。": "Members can only use this role's permissions in the applications and environments set below."
-"自定义角色不能修改多个环境共用的配置（如北极星配置、组件等），也不能查看公共环境变量等跨环境的敏感信息。": "Custom roles cannot change configurations shared by multiple environments (such as Polaris settings and components), and cannot view cross-environment sensitive information such as shared environment variables."
 "你没有查看观测数据的权限": "You do not have permission to view observability data"
 "请联系空间管理员，在角色权限中勾选「查看观测数据」": "Ask a space admin to check \"View Observability Data\" in the role's permissions"
 查看权限: View Permissions
-操作权限: Manage Permissions
+操作权限: Permissions
 确定让该成员退出这个角色？: Remove this member from the role?
 退出后该成员将失去此角色的所有权限，其他角色不受影响: The member will lose all permissions of this role. Other roles are not affected.
 这是该成员唯一的角色，退出后他在此空间将没有权限: This is the member's last role. After leaving, they will have no permissions in this space.
@@ -717,7 +711,6 @@ BSCP 配置内容非合法 YAML 格式，无法保存: The BSCP configuration co
 内置角色不可删除: Built-in roles cannot be deleted
 内置角色不可重命名: Built-in roles cannot be renamed
 内置角色的权限和生效范围都不可修改。如需调整，请克隆成自定义角色: Built-in roles cannot change permissions or effective scope. Clone one into a custom role to adjust them.
-内置角色的生效范围不可修改，可以克隆成自定义角色再改: Built-in roles cannot change their effective scope. Clone one into a custom role to change it.
 引用创建的实例不支持克隆: Instances created by reference do not support cloning
 引用创建的实例不支持编辑: Instances created by reference do not support editing
 自动生成: Automatically generated
@@ -737,6 +730,7 @@ BSCP 配置内容非合法 YAML 格式，无法保存: The BSCP configuration co
 搜索用户名: Search Username
 角色视角: Role view
 成员视角: Member view
+聚合视角: Aggregated view
 成员权限取所有角色的并集: Member permissions are the union of all their roles.
 Helm 应用部署时需指定 values 文件（默认使用 chart 自带），用户可创建多份 values 文件，以适配不同部署环境的个性化需求。:
   When deploying Helm applications, a values file must be specified (default is
@@ -3244,10 +3238,100 @@ BSCP: BSCP
 选择应用: Select applications
 所有环境都生效，包括新增的环境也会生效: Applies to all environments, including those added later
 针对所选环境类型生效，该类型下新增环境也会生效: Applies to the selected environment types, including environments added later under those types
-内置角色的权限不可修改，可以克隆成自定义角色再改: Built-in role permissions cannot be changed. Clone it as a custom role to make changes
 确认移除该成员？: Remove this member?
 可部署: Can deploy
 不可部署: Cannot deploy
 可部署的人: Deployers
 无人可部署: No one can deploy
 成员信息: Member information
+生效应用: Effective applications
+编辑角色: Edit role
+'在所选环境执行部署、回滚、移除部署、扩缩容、灰度、调整权重、编辑北极星、删除实例及创建特性环境等操作': 'Deploy, rollback, undeploy, scale, canary release, adjust weights, edit Polaris, delete instances, and create feature environments in selected environments'
+'查看应用与环境「观测数据」页中的监控指标、调用链、日志等可观测数据': 'View metrics, traces, logs, and other observability data on the Observability pages of apps and environments'
+'修改所选环境的基本信息、环境配置（环境变量）及集群组件配置': 'Edit basic info, environment configuration (env vars), and cluster component settings of selected environments'
+'在所选生效环境范围内新建标准环境（特性环境只需对应环境的「部署到环境」权限即可创建）': 'Create standard environments within the selected effective environments (feature environments only require Deploy to Environment permission on the source environment)'
+'查看所选范围内的环境列表、基本信息及部署状态': 'View environment list, basic info, and deployment status within the selected scope'
+'查看所选范围内的应用列表、实例运行状态、日志、配置、北极星及操作记录': 'View application list, instance status, logs, configurations, Polaris, and operation records within the selected scope'
+'查看空间基本信息、成员管理、空间配置及操作记录': 'View space basic info, member management, space settings, and operation records'
+'查看{0}': 'View {0}'
+'查看所选范围内的{0}': 'View {0} in the selected scope'
+空间基本信息: space basic info
+空间配置: space settings
+实例运行状态: instance status
+权限说明: Permission details
+仅管理员: Admin only
+成员与角色管理: Member & role management
+'管理空间成员与自定义角色，仅内置「管理员」角色可用，自定义角色不支持授予': 'Manage space members and custom roles; only available to built-in Admin and cannot be granted to custom roles'
+'修改应用配置（部署配置、配置文件、环境变量）、构建配置、网络访问、组件配置及仪表盘等应用设置': 'Edit app settings including App Config (deploy config, config files, env vars), build config, network access, component config, and dashboards'
+在当前空间下新建应用: Create new applications in this space
+'修改空间基本信息、集群管理、发布策略、应用默认配置、私有构建机、框架配置模板、北极星接入点及公共环境变量等空间设置': 'Edit space basic info, cluster management, release strategies, default app configs, private build agents, framework templates, Polaris endpoints, and public env vars'
+'修改{0}': 'Edit {0}'
+'修改所选环境的{0}': 'Edit {0} of selected environments'
+'仪表盘等应用设置': 'dashboards and other app settings'
+'环境配置（环境变量）': 'environment configuration (env vars)'
+集群组件配置: cluster component settings
+'公共环境变量等空间设置': 'public env vars and other space settings'
+在所选环境执行部署: Deploy in selected environments
+在所选环境执行回滚: Roll back in selected environments
+在所选环境移除部署: Undeploy from selected environments
+在所选环境扩缩容: Scale instances in selected environments
+在所选环境灰度发布: Run canary releases in selected environments
+在所选环境调整权重: Adjust weights in selected environments
+在所选环境编辑北极星: Edit Polaris in selected environments
+在所选环境删除实例: Delete instances in selected environments
+在所选环境创建特性环境: Create feature environments in selected environments
+'查看应用与环境「观测数据」页中的监控指标': 'View metrics on the Observability pages of apps and environments'
+'查看应用与环境「观测数据」页中的调用链': 'View traces on the Observability pages of apps and environments'
+'查看应用与环境「观测数据」页中的日志': 'View logs on the Observability pages of apps and environments'
+'查看应用与环境「观测数据」页中的其他可观测数据': 'View other observability data on the Observability pages of apps and environments'
+'修改应用配置（部署配置、配置文件、环境变量）': 'Edit app config (deploy config, config files, env vars)'
+在所选生效环境范围内新建标准环境: Create standard environments within the selected effective environments
+'特性环境只需对应环境的「部署到环境」权限即可创建': 'Feature environments only require Deploy to Environment permission on the source environment'
+管理空间成员与自定义角色: Manage space members and custom roles
+'仅内置「管理员」角色可用，自定义角色不支持授予': 'Only available to built-in Admin and cannot be granted to custom roles'
+权限配置: Permissions
+应用权限: Application permissions
+'作用于：全部应用': 'Scope: All applications'
+'作用于：已选 {0} 个应用': 'Scope: {0} selected application(s)'
+作用于下方蓝色标注区域: Applies to blue-highlighted sections below
+部署与观测: Deployment & Observability
+不区分环境: Not env-scoped
+所有环境生效: Effective in all environments
+按生效环境: By effective env
+按环境生效: Env-scoped
+'：{names}': ': {names}'
+'：{names}等 {count} 个环境': ': {names} ({count} total)'
+请先选择环境类型: Please select env type first
+请先选择环境: Please select env first
+'指定环境不包含之后新建的环境，请改为「全部环境」或「按环境类型」': 'Specified environments do not include environments created later. Switch to all environments or environment types.'
+'观测数据按环境隔离。指定应用后，仍能看到这些环境里其他应用的观测数据。': 'Observability data is isolated by environment. After limiting applications, members can still see observability data of other applications in these environments.'
+'需选择「全部应用」': 'Requires "All applications"'
+'{description}。{disabledTip}。': '{description}. {disabledTip}.'
+常用预设: Presets
+仅查看: View only
+'已选 {0}/{1}': 'Selected {0}/{1}'
+其他权限: Other permissions
+应用范围: Application scope
+'内置角色的生效范围和权限不可修改，可以克隆成自定义角色再改': 'Built-in role scope and permissions cannot be modified. Clone it into a custom role to adjust.'
+'空间管理与应用管理权限不区分环境，作用于全部应用；部署与观测、环境管理按下方所选生效环境生效。': 'Space and application management permissions are not environment-scoped and apply to all applications; deployment, observability, and environment management follow the effective environments below.'
+'可按下方勾选的权限执行操作；成员与角色管理仅限内置「管理员」角色操作。': 'Can perform operations per checked permissions below; member & role management is restricted to built-in Admin.'
+'环境管理与部署、观测权限按下方所选生效环境生效；应用管理权限不区分环境，按应用范围生效。': 'Environment management, deployment, and observability follow the effective environments below; application management is not environment-scoped and follows the application scope.'
+'可在所选生效环境内管理标准环境（新建、编辑、删除）并按勾选情况执行部署与观测。': 'Can create, edit, and delete standard environments within the selected effective environments, plus perform checked deploy & observability actions.'
+'应用管理权限不区分环境，仅按应用范围生效；部署与观测权限按下方所选生效环境生效。': 'Application management is not environment-scoped and follows the application scope; deployment and observability follow the effective environments below.'
+'当前角色仅包含下方勾选范围内的操作权限。': 'This role only grants the checked permissions within the selected scope below.'
+查看生效权限: View effective permissions
+生效权限: Effective permissions
+'该成员拥有内置「管理员」角色，因此拥有当前空间的全部权限，包括成员与角色管理。': 'This member has the built-in Admin role, so they have all permissions in this space, including member and role management.'
+'已合并角色（{0}）': 'Merged roles ({0})'
+'共 {0} 项生效权限': '{0} effective permission(s)'
+'已生效 {0} 项': '{0} effective'
+按环境隔离: Scoped by environment
+'来源：': 'From: '
+来源角色: Source roles
+'已包含较窄范围角色：{names}': 'Also covers narrower role(s): {names}'
+'+{0} 已合并': '+{0} merged'
+未授予此类权限: No permissions granted in this group
+'指定应用：{names}': 'Specific apps: {names}'
+'指定应用：': 'Specific apps: '
+'指定环境：': 'Specific environments: '
+'按环境类型：': 'By environment type: '

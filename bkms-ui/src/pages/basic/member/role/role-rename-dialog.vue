@@ -91,9 +91,13 @@
   const { t } = useI18n();
   const { renameRole } = useSpaceRoleUpdate();
 
+  /** 重命名提交中状态 */
   const saving = ref(false);
+  /** 名称表单引用 */
   const formRef = ref<InstanceType<typeof Form>>();
+  /** 名称输入框引用，用于打开弹窗时聚焦 */
   const inputRef = ref<{ focus: () => void }>();
+  /** 重命名弹窗表单草稿 */
   const draft = reactive({ name: '' });
 
   const nameRules = [
@@ -101,6 +105,7 @@
     { validator: (value: string) => !nameTaken(value), message: t('角色名称已存在'), trigger: 'blur' },
   ];
 
+  /** 弹窗打开后聚焦名称输入框 */
   function focusInput() {
     void nextTick(() => inputRef.value?.focus());
   }
@@ -124,6 +129,7 @@
     }
   }
 
+  /** 判断新名称是否与已有角色重名（排除当前角色自身） */
   function nameTaken(value: string) {
     const name = String(value || '').trim();
     return spaceRolesStore.roles.some(role => role.roleCode !== props.role?.roleCode && role.name.trim() === name);

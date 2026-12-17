@@ -285,7 +285,10 @@
           </div>
         </template>
         <template #main>
-          <div class="flex-1 min-w-0 min-h-0 h-full overflow-auto bkms-bg-card">
+          <div
+            class="flex-1 min-w-0 min-h-0 h-full bkms-bg-card"
+            :class="perspective === 'member' && !memberListLoading ? 'overflow-hidden' : 'overflow-auto'"
+          >
             <!-- 视图一：角色视角选中某个具体角色时的详情，默认视图 -->
             <SpaceRoles
               v-if="perspective === 'role' && activeId !== 'all'"
@@ -295,8 +298,7 @@
               :env-list="envList"
               :removing-username="removingUsername"
               @add-member="openRoleMember"
-              @edit-permission="openRolePermission"
-              @edit-scope="openRoleScope"
+              @edit-role="openRoleEdit"
               @remove-member="removeRoleMember"
             />
             <!-- 视图二：角色视角的全部成员 / 某角色的成员表 -->
@@ -305,6 +307,7 @@
               :app-list="appList"
               :can-manage="canManage"
               :env-list="envList"
+              :menu-loading="rolesLoading"
               :role-filter="activeId"
               @add-member="isAddMemberShow = true"
             />
@@ -348,18 +351,13 @@
     @created="handleRoleCreated"
   />
 
-  <!-- 角色详情「编辑生效范围」：应用 + 环境，改动会同时影响该角色成员 -->
-  <RoleScopeDrawer
-    v-model:is-show="isRoleScopeShow"
+  <!-- 角色详情「编辑角色」：合并生效范围与权限配置，保持与新建/克隆一致的联动体验 -->
+  <RoleEditDrawer
+    v-model:is-show="isRoleEditShow"
     :app-list="appList"
     :env-list="envList"
     :role="actionRole"
-  />
-
-  <!-- 角色详情「编辑权限」：勾选角色能做的操作 -->
-  <RolePermissionDrawer
-    v-model:is-show="isRolePermissionShow"
-    :role="actionRole"
+    @saved="syncActiveRole"
   />
 
   <!-- 角色详情「新增成员」：只往当前角色加人，和上面的空间新增成员不同 -->
@@ -385,6 +383,7 @@
   import { useI18n } from 'vue-i18n';
   import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { AppService, EnvService, WorkspaceService } from '~/api/modules/v1';
+  import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
@@ -397,10 +396,9 @@
   import { type RemoveMemberParams, useSpaceRoleUpdate } from './composables/use-space-role-update';
   import PermissionMatrix from './role/permission-matrix.vue';
   import RoleCreateDrawer from './role/role-create-drawer.vue';
+  import RoleEditDrawer from './role/role-edit-drawer.vue';
   import RoleMemberDialog from './role/role-member-dialog.vue';
-  import RolePermissionDrawer from './role/role-permission-drawer.vue';
   import RoleRenameDialog from './role/role-rename-dialog.vue';
-  import RoleScopeDrawer from './role/role-scope-drawer.vue';
   import SpaceRoles from './role/space-roles.vue';
   import MemberAddSlider from './user/member-add-slider.vue';
   import MemberPerspective from './user/member-perspective.vue';
@@ -418,34 +416,48 @@
   const { createPlaceholder } = useSearchPlaceholder();
   const { removeRoleMember: updateRemoveRoleMember } = useSpaceRoleUpdate();
 
+  /** 角色列表搜索关键词 */
   const keyword = ref('');
+  /** 底部详情区当前展示的实体类型（角色或成员） */
   const perspective = ref<'member' | 'role'>('role');
   /** 'all' 是「全部成员」视图的哨兵值，不对应任何真实角色 */
   const activeId = ref('all');
+  /** 页面初始化数据加载状态 */
   const initLoading = ref(true);
+  /** 角色列表加载状态 */
   const rolesLoading = ref(true);
+  /** 角色数据是否已经完成首次引导加载 */
   const rolesBootstrapped = ref(false);
 
-  // 弹层状态
+  /** 弹层状态 */
+  /** 是否展示权限矩阵弹窗 */
   const isMatrixShow = ref(false);
+  /** 是否展示新增成员抽屉 */
   const isAddMemberShow = ref(false);
+  /** 是否展示新建/克隆角色抽屉 */
   const isRoleCreateShow = ref(false);
-  const isRoleScopeShow = ref(false);
-  const isRolePermissionShow = ref(false);
+  /** 是否展示编辑角色抽屉 */
+  const isRoleEditShow = ref(false);
+  /** 是否展示角色成员管理弹窗 */
   const isRoleMemberShow = ref(false);
+  /** 是否展示角色重命名弹窗 */
   const isRoleRenameShow = ref(false);
   /** 非 null 表示克隆，新建角色时为 null */
   const roleCreateSource = ref<null | SpaceRoleOutputObj>(null);
   /** 角色编辑类弹层共用的操作对象，不随视图切换清空 */
   const actionRole = ref<null | SpaceRoleOutputObj>(null);
+  /** 当前空间信息 */
   const workspace = ref<WorkspaceDetailWithAdminOutputObj>();
+  /** 当前空间应用列表，供范围选择使用 */
   const appList = ref<AppInfoOutputObj[]>([]);
+  /** 当前空间环境列表，供范围选择使用 */
   const envList = ref<EnvOutput[]>([]);
   /** 成员视角的选中项与列表；角色编码在这里映射成角色对象，供详情和范围摘要复用 */
   const activeMemberUsername = ref('');
+  /** 空间成员用户列表 */
   const workspaceUsers = ref<WorkspaceMemberOutputObj[]>([]);
+  /** 成员列表加载状态 */
   const memberListLoading = ref(false);
-
   /** 正在移出角色的成员，用于该行等待提示 */
   const removingUsername = ref('');
 
@@ -455,12 +467,15 @@
   const canManage = computed(() => Boolean(workspace.value?.currentUserIsSpaceAdmin));
   /** 成员去重后的总数，与 memberRows 分开算，避免为计数重复构建聚合表 */
   const memberTotal = computed(() => new Set(roles.value.flatMap(role => role.members)).size);
+  /** 当前空间角色列表 */
   const roles = computed(() => spaceRolesStore.roles);
+  /** 按关键词过滤后的角色列表 */
   const filteredRoles = computed(() => {
     const text = keyword.value.trim().toLowerCase();
     if (!text) return roles.value;
     return roles.value.filter(role => role.name.toLowerCase().includes(text));
   });
+  /** 由角色成员聚合出的空间成员列表 */
   const memberList = computed(() =>
     workspaceUsers.value.map(user => ({
       roles: user.roles
@@ -469,6 +484,7 @@
       username: user.username,
     })),
   );
+  /** 按关键词过滤后的成员列表 */
   const filteredMembers = computed(() => {
     const text = keyword.value.trim().toLowerCase();
     if (!text) return memberList.value;
@@ -477,6 +493,7 @@
       return displayName.includes(text) || item.username.toLowerCase().includes(text);
     });
   });
+  /** 当前选中的成员详情，用于成员视角展示 */
   const activeMember = computed(
     () => memberList.value.find(item => item.username === activeMemberUsername.value) || null,
   );
@@ -501,6 +518,7 @@
     ]);
   }
 
+  /** 新建或克隆成功后选中新角色，让用户立刻看到结果 */
   function handleRoleCreated(id: string) {
     if (id) activeId.value = id;
   }
@@ -568,15 +586,17 @@
     isRoleCreateShow.value = true;
   }
 
+  /** 编辑角色：合并生效范围与权限，在同一个抽屉里联动调整 */
+  function openRoleEdit(role: SpaceRoleOutputObj) {
+    if (!canManage.value || role.builtin) return;
+    actionRole.value = role;
+    isRoleEditShow.value = true;
+  }
+
   /** 角色编辑类弹层共用 actionRole，避免为每个弹层维护一份当前角色 */
   function openRoleMember(role: SpaceRoleOutputObj) {
     actionRole.value = role;
     isRoleMemberShow.value = true;
-  }
-
-  function openRolePermission(role: SpaceRoleOutputObj) {
-    actionRole.value = role;
-    isRolePermissionShow.value = true;
   }
 
   /** 重名校验在弹层里做，这里只做权限兜底 */
@@ -584,12 +604,6 @@
     if (!canManage.value) return;
     actionRole.value = role;
     isRoleRenameShow.value = true;
-  }
-
-  /** 生效范围改动会同时影响角色成员，影响说明在弹层里展示 */
-  function openRoleScope(role: SpaceRoleOutputObj) {
-    actionRole.value = role;
-    isRoleScopeShow.value = true;
   }
 
   /**
@@ -665,6 +679,7 @@
     });
   }
 
+  /** 列表点击只切换详情，不打开任何编辑弹层 */
   function selectRole(roleID: string) {
     activeId.value = roleID;
   }

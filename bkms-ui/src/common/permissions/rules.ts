@@ -16,12 +16,40 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { OBSERVATION_PERMISSION_KEY } from './index';
+import { type IRole, OBSERVATION_PERMISSION_KEY, PERMISSION_LIST } from './catalog';
 
 import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
 
+/** 权限判定目标：应用 id、环境名或环境类型（按环境范围规则匹配） */
 export type RoleTarget = { appID?: string; envName?: string; envType?: string };
 
+/** 按后端返回的 key 和顺序展示权限项；本地表只提供展示元数据 */
+export function availablePermissions(keys: string[]) {
+  const metadata = new Map(PERMISSION_LIST.map(item => [item.key, item]));
+  return keys
+    .map(key => {
+      const item = metadata.get(key);
+      /** 后端新增权限项时降级为原始 key，避免整块权限面板因契约不一致渲染失败 */
+      if (!item) {
+        console.error(`未登记的权限项：${key}`);
+        return { key, operation: key, resource: key };
+      }
+      if (item.displayOnly) return null;
+      return { key, operation: item.operation, resource: item.resource };
+    })
+    .filter((item): item is { key: string; operation: string; resource: string } => Boolean(item));
+}
+
+/** 内置角色的权限项，和上面的权限模型保持一致 */
+export function builtinRolePermissions(role: IRole, keys: string[]) {
+  const metadata = new Map(PERMISSION_LIST.map(item => [item.key, item]));
+  return keys.filter(key => {
+    const item = metadata.get(key);
+    return Boolean(item && !item.displayOnly && item[role]);
+  });
+}
+
+/** 判断成员在指定目标上是否拥有某权限（取多角色并集） */
 export function canUseRolePermission(
   roles: SpaceRoleOutputObj[],
   username: string,
