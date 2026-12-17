@@ -141,8 +141,8 @@ type CreateAppModelDeployInput struct {
 	TrafficLaneName string `json:"trafficLaneName"`
 	// 部署的镜像版本
 	ImageTag string `json:"imageTag" binding:"required"`
-	// 仅更新配置时为 true，目标镜像必须与当前工作负载一致
-	KeepCurrentImage bool `json:"keepCurrentImage,omitempty"`
+	// 是否仅更新配置。为 true 时，镜像仓库和 Tag 必须与当前工作负载一致
+	ConfigOnly bool `json:"configOnly,omitempty"`
 	// 副本数量；不传时保持当前副本数：工作负载已存在时沿用集群中的副本数，否则使用环境生效规格中的副本数。
 	// 环境启用自动扩缩容（GPA）时，副本数由 GPA 管理，传入的值可能被忽略
 	Replicas *int32 `json:"replicas" binding:"omitempty,gte=1"`

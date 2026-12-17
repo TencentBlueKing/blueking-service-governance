@@ -285,7 +285,7 @@ var _ = Describe("setupAppModel", func() {
 		ctx := testutil.NewDefaultTenantContext()
 		d := &Deployer{app: &bkmsapp.Application{ID: "demo"}}
 		env := &bkmsenv.Environment{Name: "prod"}
-		image := DeployImage{repo: "repo/new", tag: "v1", keepCurrent: true}
+		image := DeployImage{repo: "repo/new", tag: "v1", configOnly: true}
 		mock := mockey.Mock((*Deployer).getLiveWorkload).Return(nil, nil).Build()
 		DeferCleanup(mock.UnPatch)
 		_, err := d.Deploy(ctx, image, nil, env, "", "", nil, nil, nil)
@@ -295,8 +295,13 @@ var _ = Describe("setupAppModel", func() {
 		mock.Return(live, nil)
 		_, err = d.Deploy(ctx, image, nil, env, "", "", nil, nil, nil)
 		Expect(err).To(MatchError(ErrCurrentImageChanged))
+
+		// 仓库未变，但表单打开后目标环境发布了新版本，也不能用旧 Tag 覆盖
+		live.Containers[0].Image = "repo/new:v2"
+		Expect(d.checkCurrentImage(ctx, image, env, "")).To(MatchError(ErrCurrentImageChanged))
+
 		live.Containers[0].Image = "repo/new:v1"
-		Expect(image.matchesWorkload(live)).To(BeTrue())
+		Expect(d.checkCurrentImage(ctx, image, env, "")).To(Succeed())
 	})
 })
 

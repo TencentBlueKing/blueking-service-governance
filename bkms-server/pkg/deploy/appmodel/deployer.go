@@ -205,7 +205,7 @@ func (d *Deployer) Deploy(
 func (d *Deployer) checkCurrentImage(
 	ctx context.Context, image DeployImage, env *bkmsenv.Environment, trafficLaneName string,
 ) error {
-	if !image.keepCurrent {
+	if !image.configOnly {
 		return nil
 	}
 
@@ -756,17 +756,17 @@ func injectDeployIDAnno(meta *metav1.ObjectMeta, deployID string) {
 // DeployImage 同一次部署的晋级检查、主容器镜像和拉取凭证共用一份来源配置
 type DeployImage struct {
 	// RepoKey 仅用于镜像快照与晋级检查
-	RepoKey     string
-	config      *build.AppBuildConfig
-	repo        string
-	tag         string
-	pullKey     string
-	keepCurrent bool
+	RepoKey    string
+	config     *build.AppBuildConfig
+	repo       string
+	tag        string
+	pullKey    string
+	configOnly bool
 }
 
 // ResolveImage 按应用构建配置解析目标镜像，自动部署还需核对构建记录中的产物
 func (d *Deployer) ResolveImage(
-	ctx context.Context, tag string, keepCurrent bool, buildInfo *BuildAutoDeployInfo,
+	ctx context.Context, tag string, configOnly bool, buildInfo *BuildAutoDeployInfo,
 ) (DeployImage, error) {
 	cfg, err := build.GetAppBuildConfig(ctx, d.db, d.app.ID)
 	if err != nil {
@@ -779,12 +779,12 @@ func (d *Deployer) ResolveImage(
 	}
 
 	image := DeployImage{
-		RepoKey:     info.RepoKey,
-		config:      cfg,
-		repo:        info.RepoName,
-		tag:         tag,
-		pullKey:     secret.GeneratePullKey(info.RepoName, info.Username, info.Password),
-		keepCurrent: keepCurrent,
+		RepoKey:    info.RepoKey,
+		config:     cfg,
+		repo:       info.RepoName,
+		tag:        tag,
+		pullKey:    secret.GeneratePullKey(info.RepoName, info.Username, info.Password),
+		configOnly: configOnly,
 	}
 
 	// 构建期间允许编辑来源，但自动部署只能使用该构建记录对应的产物

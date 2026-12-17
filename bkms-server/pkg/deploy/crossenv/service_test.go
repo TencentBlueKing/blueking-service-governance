@@ -246,7 +246,7 @@ var _ = Describe("Service Deploy", func() {
 			Expect(lo.EveryBy(results, func(r crossenv.Result) bool { return r.Err == nil })).To(BeTrue())
 			params, _ := deployer.callOf(env2.Name)
 			Expect(params.ImageTag).To(Equal("v2"))
-			Expect(params.KeepCurrentImage).To(BeTrue())
+			Expect(params.ConfigOnly).To(BeTrue())
 		})
 
 		It("fails envs that have not been deployed", func() {

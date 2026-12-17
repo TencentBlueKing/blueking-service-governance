@@ -569,7 +569,7 @@
           params.releaseStrategyID = formModel.releaseStrategyID;
         }
         await deployAPIs.createDeployDirectly!(
-          formModel.updateContent === 'config' ? { ...params, keepCurrentImage: true } : params,
+          formModel.updateContent === 'config' ? { ...params, configOnly: true } : params,
         );
       }
       return true;

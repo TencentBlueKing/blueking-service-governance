@@ -115,14 +115,14 @@ func (d *Deployer) isGPAEnabled(ctx context.Context, envName, trafficLaneName st
 func (d *Deployer) getLiveReplicas(
 	ctx context.Context, env *bkmsenv.Environment, trafficLaneName string,
 ) (*int32, error) {
-	view, err := d.getLiveWorkload(ctx, env, trafficLaneName)
+	workload, err := d.getLiveWorkload(ctx, env, trafficLaneName)
 	if err != nil {
 		return nil, errors.Wrapf(err, "read workload replicas in env %s", env.Name)
 	}
-	if view == nil {
+	if workload == nil {
 		return nil, nil
 	}
-	return view.Replicas, nil
+	return workload.Replicas, nil
 }
 
 // getLiveWorkload 根据目标环境和泳道的最新部署记录读取主工作负载，不沿用其他环境的应用模型
@@ -157,11 +157,11 @@ func (d *Deployer) getLiveWorkload(
 	if err != nil {
 		return nil, errors.Wrapf(err, "get %s %s/%s", kind, namespace, name)
 	}
-	view, err := driver.View(obj.Object)
+	workload, err := driver.View(obj.Object)
 	if err != nil {
 		return nil, errors.Wrapf(err, "parse %s %s/%s", kind, namespace, name)
 	}
-	return view, nil
+	return workload, nil
 }
 
 // getSpecReplicas 返回环境生效规格中的副本数，未配置时为 1（与 K8s 的默认值一致）

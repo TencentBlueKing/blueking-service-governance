@@ -46,11 +46,11 @@ import (
 
 // DeployParams appmodel 部署动作所需参数
 type DeployParams struct {
-	EnvName          string
-	TrafficLaneName  string
-	ImageTag         string
-	KeepCurrentImage bool
-	UpdateStrategy   string
+	EnvName         string
+	TrafficLaneName string
+	ImageTag        string
+	ConfigOnly      bool
+	UpdateStrategy  string
 	// Replicas 副本数，为 nil 时保持当前副本数
 	Replicas            *int32
 	BuildAutoDeployInfo *deployappmodel.BuildAutoDeployInfo
@@ -137,7 +137,7 @@ func (s *Service) Deploy(ctx context.Context, app *bkmsapp.Application, params D
 		updateStrategy = string(tkex.RollingGameDeploymentUpdateStrategyType)
 	}
 	deployer := s.newDeployer(app)
-	image, err := deployer.ResolveImage(ctx, params.ImageTag, params.KeepCurrentImage, params.BuildAutoDeployInfo)
+	image, err := deployer.ResolveImage(ctx, params.ImageTag, params.ConfigOnly, params.BuildAutoDeployInfo)
 	if err != nil {
 		return "", errors.Wrapf(err, "prepare deployment image for app %s", app.ID)
 	}

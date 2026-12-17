@@ -402,7 +402,7 @@ describe('实例页部署：自动扩缩容其他更新方式', () => {
         appID: 'app-a',
         envName: 'stag',
         imageTag: 'old-tag',
-        keepCurrentImage: true,
+        configOnly: true,
       }),
     );
     expect(mocks.create.mock.calls[0][0]).not.toHaveProperty('replicas');

@@ -193,12 +193,12 @@ func (h *Handler) createAppModelDeploy(c *gin.Context) {
 		return
 	}
 	deployID, err := deployService.Deploy(ctx, app, appmodeldeploysvc.DeployParams{
-		EnvName:          uriInput.EnvName,
-		TrafficLaneName:  input.TrafficLaneName,
-		ImageTag:         input.ImageTag,
-		KeepCurrentImage: input.KeepCurrentImage,
-		Replicas:         input.Replicas,
-		ReleaseStrategy:  strategy,
+		EnvName:         uriInput.EnvName,
+		TrafficLaneName: input.TrafficLaneName,
+		ImageTag:        input.ImageTag,
+		ConfigOnly:      input.ConfigOnly,
+		Replicas:        input.Replicas,
+		ReleaseStrategy: strategy,
 	})
 	if err != nil {
 		bkerrs.AbortWithErr(c, toAppModelDeployAPIError(err, app, environment, input.TrafficLaneName))
@@ -520,7 +520,7 @@ func toAppModelDeployAPIError(
 
 	if errors.Is(err, appmodeldeploy.ErrCurrentImageChanged) {
 		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest,
-			i18n.Msg("the current image has changed; select an image to deploy with the configuration"))
+			i18n.Msg("the image repository or tag has changed; select “Image + Configuration” to redeploy"))
 	}
 
 	var checkErr *clusteraddon.RequiredAddonsNotInstalledError

@@ -2084,8 +2084,8 @@ msgid "the current workload type does not support in-place update"
 msgstr "当前工作负载类型不支持原地更新"
 
 #: pkg/deploy/handler/appmodel_deploy_steps.go
-msgid "the current image has changed; select an image to deploy with the configuration"
-msgstr "当前镜像与部署目标不一致，请选择「镜像+配置」并重新指定镜像"
+msgid "the image repository or tag has changed; select “Image + Configuration” to redeploy"
+msgstr "镜像仓库或镜像版本已发生变化，无法仅更新配置，请选择「镜像 + 配置」重新发布。"
 
 #: pkg/deploy/appmodel/apierrs/apierrs.go
 msgid "app or workspace registry settings changed; redeploy before updating instances"
