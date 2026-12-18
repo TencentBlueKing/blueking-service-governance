@@ -88,3 +88,34 @@ type CrossEnvDeployEnvResult struct {
 	// 失败原因，成功时为 null；与全局错误结构一致，无权限时 details[0] 带权限中心用户组信息
 	Error *bkerrs.GinError `json:"error"`
 }
+
+// CheckCrossEnvDeployInput contains the request body for a cross-env deploy check.
+type CheckCrossEnvDeployInput struct {
+	// 更新内容，取值与跨环境部署一致
+	UpdateContent crossenv.UpdateMode `json:"updateContent" binding:"required,oneof=full config image" enums:"full,config,image"`
+	// 待检查的环境，至少 1 个，环境名称不能重复；结果按此顺序返回
+	EnvNames []string `json:"envNames" binding:"required,min=1,dive,required,uri_slug"`
+}
+
+// CheckCrossEnvDeployOutput is the response body for a cross-env deploy check.
+type CheckCrossEnvDeployOutput struct {
+	Data CrossEnvDeployCheckOutputObj `json:"data"`
+}
+
+// CrossEnvDeployCheckOutputObj contains the per-env check results.
+type CrossEnvDeployCheckOutputObj struct {
+	// 各环境的检查结果，按请求中 envNames 的顺序
+	Results []*CrossEnvDeployCheckEnvResult `json:"results"`
+}
+
+// CrossEnvDeployCheckEnvResult contains the check result of one env.
+type CrossEnvDeployCheckEnvResult struct {
+	// 环境名称
+	EnvName string `json:"envName"`
+	// 是否可以按该更新方式部署
+	Deployable bool `json:"deployable"`
+	// updateContent 为 config 且可部署时为该环境沿用的镜像 Tag，其余为空
+	ImageTag string `json:"imageTag"`
+	// 不可部署的原因，可部署时为 null；与跨环境部署结果的 error 结构、错误码一致
+	Error *bkerrs.GinError `json:"error"`
+}

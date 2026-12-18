@@ -53,7 +53,7 @@ func (d *Deployer) UpdateInstances(
 	if err != nil {
 		return "", errors.Wrap(err, "get latest deploy record")
 	}
-	if err = d.checkInstancesUpdateEligible(record); err != nil {
+	if err = CheckInplaceUpdatable(record); err != nil {
 		return "", err
 	}
 
@@ -117,8 +117,10 @@ func (d *Deployer) UpdateInstances(
 	)
 }
 
-// checkInstancesUpdateEligible 校验最新部署记录允许更新实例
-func (d *Deployer) checkInstancesUpdateEligible(record *Record) error {
+// CheckInplaceUpdatable 按最新部署记录校验能否原地更新实例，只读记录、不访问集群：
+// 分批发布中返回 batchrelease.ErrBatchReleaseInProgress，不是已部署状态时返回 ErrEnvNotDeployed，
+// 主工作负载不支持原地更新时返回 ErrWorkloadNotSupportInplace
+func CheckInplaceUpdatable(record *Record) error {
 	if record.IsBatchReleasing() {
 		return errors.Wrapf(batchrelease.ErrBatchReleaseInProgress, "deploy record %s", record.ID.Hex())
 	}
@@ -128,7 +130,7 @@ func (d *Deployer) checkInstancesUpdateEligible(record *Record) error {
 	kind, _ := record.MainWorkload()
 	driver, err := k8sworkload.GetMain(kind)
 	if err != nil {
-		return errors.Wrap(err, "get main workload driver")
+		return errors.Wrapf(err, "get main workload driver of deploy record %s", record.ID.Hex())
 	}
 	if !driver.Capabilities().InplaceUpdate {
 		return errors.Wrapf(ErrWorkloadNotSupportInplace, "deploy record %s workload %s", record.ID.Hex(), kind)

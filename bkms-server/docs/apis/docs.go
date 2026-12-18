@@ -4791,6 +4791,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/apps/{appID}/cross-env-deploy-checks": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "逐环境执行与跨环境部署下发前相同的校验，返回各环境能否按指定更新方式部署及原因；只读，不创建部署记录。\n参数不合法、应用不存在、无应用编辑权限、非 AppModel 应用时整个请求失败；\n单个环境不可部署只记入该环境结果的 error，错误码与跨环境部署一致，HTTP 状态码仍为 200。\n生产环境镜像晋级、集群组件、资源下发等只在下发时校验，预检查通过不代表一定下发成功。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "deploy"
+                ],
+                "summary": "跨环境部署预检查",
+                "operationId": "CheckCrossEnvDeploy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "跨环境部署预检查请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.CheckCrossEnvDeployInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.CheckCrossEnvDeployOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/apps/{appID}/cross-env-deploys": {
             "post": {
                 "security": [
@@ -29061,6 +29117,44 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.CheckCrossEnvDeployInput": {
+            "type": "object",
+            "required": [
+                "envNames",
+                "updateContent"
+            ],
+            "properties": {
+                "envNames": {
+                    "description": "待检查的环境，至少 1 个，环境名称不能重复；结果按此顺序返回",
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "updateContent": {
+                    "description": "更新内容，取值与跨环境部署一致",
+                    "enum": [
+                        "full",
+                        "config",
+                        "image"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/crossenv.UpdateMode"
+                        }
+                    ]
+                }
+            }
+        },
+        "serializer.CheckCrossEnvDeployOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.CrossEnvDeployCheckOutputObj"
+                }
+            }
+        },
         "serializer.CheckItemOutput": {
             "type": "object",
             "properties": {
@@ -31151,6 +31245,43 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/serializer.WorkspaceDetailOutputObj"
+                }
+            }
+        },
+        "serializer.CrossEnvDeployCheckEnvResult": {
+            "type": "object",
+            "properties": {
+                "deployable": {
+                    "description": "是否可以按该更新方式部署",
+                    "type": "boolean"
+                },
+                "envName": {
+                    "description": "环境名称",
+                    "type": "string"
+                },
+                "error": {
+                    "description": "不可部署的原因，可部署时为 null；与跨环境部署结果的 error 结构、错误码一致",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/bkerrs.GinError"
+                        }
+                    ]
+                },
+                "imageTag": {
+                    "description": "updateContent 为 config 且可部署时为该环境沿用的镜像 Tag，其余为空",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.CrossEnvDeployCheckOutputObj": {
+            "type": "object",
+            "properties": {
+                "results": {
+                    "description": "各环境的检查结果，按请求中 envNames 的顺序",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.CrossEnvDeployCheckEnvResult"
+                    }
                 }
             }
         },
