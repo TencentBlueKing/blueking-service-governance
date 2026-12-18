@@ -21,7 +21,7 @@
  * V = 19（判定节点 18 + 基本路径）
  * 路径：① 非管理员新建禁用 ② 角色搜索空态 ③ 内置角色克隆预填副本名/范围/权限且不带成员
  *       ④ 重名校验 ⑤ 勾部署不自动勾编辑应用 ⑥ 权限行独立 ⑦ 指定应用+观测告警
- *       ⑧ 内置角色编辑禁用与悬停提示 ⑨ 自定义角色两行说明 ⑩ 范围选项说明常驻
+ *       ⑧ 内置角色更多菜单只留克隆 ⑨ 自定义角色两行说明 ⑩ 范围选项说明常驻
  *       ⑪ 按环境类型分类 Tag 与查看态 ⑫ 有成员改范围合并提示 ⑬ 移除成员按角色/按空间文案差异
  *       ⑭ 多角色并集放行与范围外拦截 ⑮ 特性环境按来源环境判定 ⑯ 无观测权限不加载 iframe
  *       ⑰ 环境列表可部署的人有/无人 ⑱ 新增成员先选角色只读预览 ⑲ 只有内置角色时不预选角色
@@ -29,6 +29,7 @@
  *            Table/TableColumn 用共享 stub（vxe 在 jsdom 不渲染行）；UserSelector/EnvGroupSelector/
  *            PermissionMatrix/MonitorIframe 为非验证对象契约 stub；
  *            bk-tooltips 指令桩把 binding.content 写成 data-tooltip，因为 jsdom 下 bkui popper 不挂载；
+ *            Dropdown 只渲染插槽，因为 jsdom 下更多菜单弹层不挂载；
  *            bkui 复选框 checked 不会因原生 click 派发 change，输入/勾选改派原生 change/input 事件；
  *            Sideslider/Dialog 的 Teleport 内容在 jsdom 不落地，克隆草稿与重名规则改断言组件 setup 契约；
  *            pinia 在每个用例内 createPinia + setActivePinia；角色 store 逐用例复位。
@@ -127,12 +128,38 @@ vi.mock('bkui-vue', async importOriginal => {
           : null;
     },
   });
+  // Dropdown 弹层在 jsdom 不挂载；就地渲染插槽，菜单项仍按 Dropdown.DropdownMenu / DropdownItem 契约可点
+  const dropdownMenu = define({
+    name: 'DropdownMenuStub',
+    setup:
+      (_, { slots }) =>
+      () =>
+        createElement('div', slots.default?.()),
+  });
+  const dropdownItem = define({
+    name: 'DropdownItemStub',
+    emits: ['click'],
+    setup:
+      (_, { slots, emit }) =>
+      () =>
+        createElement('div', { class: 'bk-dropdown-item', onClick: () => emit('click') }, slots.default?.()),
+  });
+  const dropdown = define({
+    name: 'DropdownStub',
+    setup:
+      (_, { slots }) =>
+      () =>
+        createElement('div', [slots.default?.(), slots.content?.()]),
+  }) as unknown as { DropdownItem: typeof dropdownItem; DropdownMenu: typeof dropdownMenu };
+  dropdown.DropdownMenu = dropdownMenu;
+  dropdown.DropdownItem = dropdownItem;
   return {
     ...((await importOriginal<object>()) as object),
     Message: mocks.message,
     InfoBox: mocks.infoBox,
     Sideslider: layer,
     Dialog: layer,
+    Dropdown: dropdown,
   };
 });
 
@@ -653,7 +680,7 @@ describe('成员管理：角色与权限', () => {
     expect(adminLabel?.className).toContain('border-b');
     expect(adminLabel?.className).toContain('border-dashed');
     expect(adminLabel?.getAttribute('data-tooltip')).toBe(
-      '• 管理空间成员与自定义角色\n• 仅内置「管理员」角色可用，自定义角色不支持授予',
+      '管理空间成员与自定义角色，仅内置「管理员」角色可用，自定义角色不支持授予',
     );
     expect(adminRow?.querySelector('.perm-item-check-wrap')?.getAttribute('data-tooltip')).toBe(
       '仅内置「管理员」角色可用，自定义角色不支持授予',
@@ -703,16 +730,7 @@ describe('成员管理：角色与权限', () => {
     expect(spaceEditRow?.getAttribute('data-tooltip')).toBeNull();
     expect(spaceEditLabel?.className).toContain('border-dashed');
     expect(spaceEditLabel?.getAttribute('data-tooltip')).toBe(
-      [
-        '• 修改空间基本信息',
-        '• 修改集群管理',
-        '• 修改发布策略',
-        '• 修改应用默认配置',
-        '• 修改私有构建机',
-        '• 修改框架配置模板',
-        '• 修改北极星接入点',
-        '• 修改公共环境变量等空间设置',
-      ].join('\n'),
+      '修改空间基本信息、集群管理、发布策略、应用默认配置、私有构建机、框架配置模板、北极星接入点及公共环境变量等空间设置',
     );
     expect(spaceEditLabel?.getAttribute('data-tooltip')).not.toContain('不含成员');
     spaceEditLabel?.click();
@@ -931,54 +949,22 @@ describe('成员管理：角色与权限', () => {
     expect(inputOf('编辑空间')?.disabled).toBe(true);
     expect(inputOf('删除空间')?.disabled).toBe(true);
 
-    expect(helpTooltipOf('查看应用')).toBe(
-      [
-        '• 查看所选范围内的应用列表',
-        '• 查看所选范围内的实例运行状态',
-        '• 查看所选范围内的日志',
-        '• 查看所选范围内的配置',
-        '• 查看所选范围内的北极星',
-        '• 查看所选范围内的操作记录',
-      ].join('\n'),
-    );
+    expect(helpTooltipOf('查看应用')).toBe('查看所选范围内的应用列表、实例运行状态、日志、配置、北极星及操作记录');
+    expect(helpTooltipOf('查看环境')).toBe('查看所选范围内的环境列表、基本信息及部署状态');
+    expect(helpTooltipOf('查看观测数据')).toBe('查看应用与环境「观测数据」页中的监控指标、调用链、日志等可观测数据');
+    expect(helpTooltipOf('编辑环境')).toBe('修改所选环境的基本信息、环境配置（环境变量）及集群组件配置');
     expect(helpTooltipOf('创建应用')).toBe('在当前空间下新建应用。需选择「全部应用」。');
     expect(helpTooltipOf('编辑应用')).toBe(
-      [
-        '• 修改应用配置（部署配置、配置文件、环境变量）',
-        '• 修改构建配置',
-        '• 修改网络访问',
-        '• 修改组件配置',
-        '• 修改仪表盘等应用设置',
-      ].join('\n'),
+      '修改应用配置（部署配置、配置文件、环境变量）、构建配置、网络访问、组件配置及仪表盘等应用设置',
     );
     expect(helpTooltipOf('部署到环境')).toBe(
-      [
-        '• 在所选环境执行部署',
-        '• 在所选环境执行回滚',
-        '• 在所选环境移除部署',
-        '• 在所选环境扩缩容',
-        '• 在所选环境灰度发布',
-        '• 在所选环境调整权重',
-        '• 在所选环境编辑北极星',
-        '• 在所选环境删除实例',
-        '• 在所选环境创建特性环境',
-      ].join('\n'),
+      '在所选环境执行部署、回滚、移除部署、扩缩容、灰度、调整权重、编辑北极星、删除实例及创建特性环境等操作',
     );
     expect(helpTooltipOf('创建环境')).toBe(
-      ['• 在所选生效环境范围内新建标准环境', '• 特性环境只需对应环境的「部署到环境」权限即可创建'].join('\n'),
+      '在所选生效环境范围内新建标准环境（特性环境只需对应环境的「部署到环境」权限即可创建）',
     );
     expect(helpTooltipOf('编辑空间')).toBe(
-      [
-        '• 修改空间基本信息',
-        '• 修改集群管理',
-        '• 修改发布策略',
-        '• 修改应用默认配置',
-        '• 修改私有构建机',
-        '• 修改框架配置模板',
-        '• 修改北极星接入点',
-        '• 修改公共环境变量等空间设置',
-        '• 需选择「全部应用」',
-      ].join('\n'),
+      '修改空间基本信息、集群管理、发布策略、应用默认配置、私有构建机、框架配置模板、北极星接入点及公共环境变量等空间设置。需选择「全部应用」。',
     );
     // 「删除空间」在指定应用被禁用时仅展示禁用原因 tooltip，不附加多余字面解释
     expect(helpTooltipOf('删除空间')).toBe('需选择「全部应用」');
@@ -1333,17 +1319,103 @@ describe('成员管理：角色与权限', () => {
     expect(appScopedPayload.permissions).not.toContain('space.edit');
   });
 
-  it('当用户查看内置角色详情时，应禁用编辑角色并提示先克隆', async () => {
+  it('当用户查看角色详情时，成员信息标题应带上当前成员数量', async () => {
+    const custom = role({ roleCode: 'custom-prod-release', name: '生产环境发布员' });
+    setRoles([custom]);
+    mocks.listRoleUsers.mockResolvedValue(['sre_tom', 'zhaoliu', 'wangwu', 'lisi']);
     const wrapper = mount(SpaceRoles, {
-      props: { activeId: builtinDeveloper.roleCode, appList: [], canManage: true, envList: [] },
+      props: { activeId: custom.roleCode, appList: [], canManage: true, envList: [] },
       global: globalConfig(),
     });
     await flushPromises();
 
-    const edits = buttonsWithText(wrapper, '编辑角色');
-    expect(edits).toHaveLength(1);
-    expect(edits[0].hasAttribute('disabled')).toBe(true);
-    expect(edits[0].getAttribute('data-tooltip')).toBe('内置角色的生效范围和权限不可修改，可以克隆成自定义角色再改');
+    const memberHeading = Array.from(rootOf(wrapper).querySelectorAll('h3')).find(item =>
+      item.textContent?.includes('成员信息'),
+    );
+    expect(memberHeading?.textContent?.replace(/\s+/g, ' ').trim()).toBe('成员信息 ( 4 )');
+  });
+
+  it('当用户查看内置角色详情时，更多菜单应只保留克隆', async () => {
+    const wrapper = mount(SpaceRoles, {
+      props: { activeId: builtinDeveloper.roleCode, appList: [], canManage: true, envList: [] },
+      global: globalConfig(),
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    expect(buttonsWithText(wrapper, '编辑角色')).toHaveLength(0);
+    const more = rootOf(wrapper).querySelector('.role-more-trigger') as HTMLElement | null;
+    expect(more).not.toBeNull();
+    const title = rootOf(wrapper).querySelector('h3');
+    expect(title?.parentElement?.contains(more)).toBe(true);
+    expect(
+      Array.from(rootOf(wrapper).querySelectorAll('.bk-dropdown-item')).map(item => item.textContent?.trim()),
+    ).toEqual(['克隆']);
+    (rootOf(wrapper).querySelector('.bk-dropdown-item') as HTMLElement).dispatchEvent(
+      new MouseEvent('click', { bubbles: true }),
+    );
+    await flushPromises();
+    expect(wrapper.emitted('cloneRole')?.[0]?.[0]).toMatchObject({ roleCode: builtinDeveloper.roleCode });
+    expect(wrapper.emitted('editRole')).toBeUndefined();
+    expect(wrapper.emitted('deleteRole')).toBeUndefined();
+    wrapper.unmount();
+  });
+
+  it('当用户打开自定义角色详情的更多菜单时，应依次提供克隆、编辑、删除', async () => {
+    const wrapper = mount(SpaceRoles, {
+      props: { activeId: customRole.roleCode, appList: [], canManage: true, envList: [] },
+      global: globalConfig(),
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    const items = Array.from(rootOf(wrapper).querySelectorAll('.bk-dropdown-item'));
+    expect(items.map(item => item.textContent?.trim())).toEqual(['克隆', '编辑', '删除']);
+    (items.find(item => item.textContent?.trim() === '编辑') as HTMLElement | undefined)?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true }),
+    );
+    await flushPromises();
+    expect(wrapper.emitted('editRole')?.[0]?.[0]).toMatchObject({ roleCode: customRole.roleCode });
+    wrapper.unmount();
+  });
+
+  it('当用户点击更多菜单的克隆与删除时，应分别抛出 cloneRole 与 deleteRole', async () => {
+    const wrapper = mount(SpaceRoles, {
+      props: { activeId: customRole.roleCode, appList: [], canManage: true, envList: [] },
+      global: globalConfig(),
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    const items = Array.from(rootOf(wrapper).querySelectorAll('.bk-dropdown-item'));
+    for (const [text, event] of [
+      ['克隆', 'cloneRole'],
+      ['删除', 'deleteRole'],
+    ] as const) {
+      (items.find(item => item.textContent?.trim() === text) as HTMLElement).dispatchEvent(
+        new MouseEvent('click', { bubbles: true }),
+      );
+      await flushPromises();
+      expect(wrapper.emitted(event)?.[0]?.[0]).toMatchObject({ roleCode: customRole.roleCode });
+    }
+    wrapper.unmount();
+  });
+
+  it('当非空间管理员点击更多菜单时，应置灰菜单项且不抛出写操作事件', async () => {
+    const wrapper = mount(SpaceRoles, {
+      props: { activeId: customRole.roleCode, appList: [], canManage: false, envList: [] },
+      global: globalConfig(),
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    const items = Array.from(rootOf(wrapper).querySelectorAll('.bk-dropdown-item'));
+    expect(items).toHaveLength(3);
+    expect(items.every(item => item.classList.contains('is-disabled'))).toBe(true);
+    for (const item of items) item.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    for (const event of ['cloneRole', 'editRole', 'deleteRole']) expect(wrapper.emitted(event)).toBeUndefined();
+    wrapper.unmount();
   });
 
   it('当用户查看角色详情时，应移除自定义角色顶部多余范围说明 Alert、按与编辑抽屉一致的分组展示权限与灰/蓝徽标，并为权限项绑定虚线下划线 Tooltip', async () => {
@@ -1465,37 +1537,18 @@ describe('成员管理：角色与权限', () => {
       );
 
     expect(labelOf('查看应用')?.getAttribute('data-tooltip')).toBe(
-      [
-        '• 查看所选范围内的应用列表',
-        '• 查看所选范围内的实例运行状态',
-        '• 查看所选范围内的日志',
-        '• 查看所选范围内的配置',
-        '• 查看所选范围内的北极星',
-        '• 查看所选范围内的操作记录',
-      ].join('\n'),
+      '查看所选范围内的应用列表、实例运行状态、日志、配置、北极星及操作记录',
     );
     expect(labelOf('查看应用')?.className).toContain('border-dashed');
     expect(labelOf('编辑应用')?.getAttribute('data-tooltip')).toBe(
-      [
-        '• 修改应用配置（部署配置、配置文件、环境变量）',
-        '• 修改构建配置',
-        '• 修改网络访问',
-        '• 修改组件配置',
-        '• 修改仪表盘等应用设置',
-      ].join('\n'),
+      '修改应用配置（部署配置、配置文件、环境变量）、构建配置、网络访问、组件配置及仪表盘等应用设置',
     );
     expect(labelOf('部署到环境')?.getAttribute('data-tooltip')).toBe(
-      [
-        '• 在所选环境执行部署',
-        '• 在所选环境执行回滚',
-        '• 在所选环境移除部署',
-        '• 在所选环境扩缩容',
-        '• 在所选环境灰度发布',
-        '• 在所选环境调整权重',
-        '• 在所选环境编辑北极星',
-        '• 在所选环境删除实例',
-        '• 在所选环境创建特性环境',
-      ].join('\n'),
+      '在所选环境执行部署、回滚、移除部署、扩缩容、灰度、调整权重、编辑北极星、删除实例及创建特性环境等操作',
+    );
+    expect(labelOf('查看环境')?.getAttribute('data-tooltip')).toBe('查看所选范围内的环境列表、基本信息及部署状态');
+    expect(labelOf('编辑环境')?.getAttribute('data-tooltip')).toBe(
+      '修改所选环境的基本信息、环境配置（环境变量）及集群组件配置',
     );
     expect(labelOf('删除应用')?.getAttribute('data-tooltip')).toBeNull();
     expect(labelOf('删除应用')?.className).not.toContain('border-dashed');

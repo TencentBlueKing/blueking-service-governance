@@ -33,7 +33,6 @@
         v-if="item.helpTooltip"
         class="perm-view-label leading-[18px] pb-[1px] truncate cursor-help"
         :description="item.helpTooltip"
-        ext-cls="whitespace-pre-line"
       >
         {{ $t(item.title) }}
       </UnderLineTips>

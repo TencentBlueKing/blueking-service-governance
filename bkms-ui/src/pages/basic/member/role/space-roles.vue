@@ -95,43 +95,72 @@
       v-if="activeRole"
       class="px-[24px] py-[14px]"
     >
-      <div class="flex items-center justify-between mb-[16px]">
-        <div class="flex items-center">
-          <EntityAvatar
-            active
-            :size="24"
-            type="role"
-          />
-          <h3 class="ml-[8px] text-[16px] font-bold bkms-text-title">
-            {{ activeRole.name }} ( {{ memberUsernames.length }} )
-          </h3>
-          <Tag
-            v-if="activeRole.builtin"
-            class="ml-[8px]"
-            size="small"
-          >
-            {{ $t('内置') }}
-          </Tag>
-        </div>
-        <Button
-          v-bk-tooltips="{
-            content: activeRole.builtin
-              ? $t('内置角色的生效范围和权限不可修改，可以克隆成自定义角色再改')
-              : $t('仅空间管理员可以修改'),
-            disabled: canManage && !activeRole.builtin,
-          }"
-          :disabled="!canManage || activeRole.builtin"
-          outline
-          theme="primary"
-          @click="emits('editRole', activeRole)"
+      <div class="flex items-center mb-[16px]">
+        <EntityAvatar
+          active
+          :size="24"
+          type="role"
+        />
+        <h3 class="ml-[8px] text-[16px] font-bold bkms-text-title">
+          {{ activeRole.name }} ( {{ memberUsernames.length }} )
+        </h3>
+        <Tag
+          v-if="activeRole.builtin"
+          class="ml-[8px]"
+          size="small"
         >
-          <EditLine
-            class="mr-[4px]"
-            :height="14"
-            :width="14"
-          />
-          {{ $t('编辑角色') }}
-        </Button>
+          {{ $t('内置') }}
+        </Tag>
+        <Dropdown
+          class="ml-[4px]"
+          placement="bottom-start"
+          :popover-options="{ clickContentAutoHide: true }"
+          trigger="click"
+        >
+          <i
+            v-bk-tooltips="$t('更多操作')"
+            class="role-more-trigger bkms-icon bkms-icon-more-fill"
+          ></i>
+          <template #content>
+            <Dropdown.DropdownMenu>
+              <Dropdown.DropdownItem
+                v-bk-tooltips="{
+                  content: $t('仅空间管理员可以修改'),
+                  disabled: canManage,
+                  placement: 'right',
+                }"
+                :class="{ 'is-disabled': !canManage }"
+                @click="handleClone"
+              >
+                {{ $t('克隆') }}
+              </Dropdown.DropdownItem>
+              <Dropdown.DropdownItem
+                v-if="!activeRole.builtin"
+                v-bk-tooltips="{
+                  content: $t('仅空间管理员可以修改'),
+                  disabled: canManage,
+                  placement: 'right',
+                }"
+                :class="{ 'is-disabled': !canManage }"
+                @click="handleEdit"
+              >
+                {{ $t('编辑') }}
+              </Dropdown.DropdownItem>
+              <Dropdown.DropdownItem
+                v-if="!activeRole.builtin"
+                v-bk-tooltips="{
+                  content: $t('仅空间管理员可以修改'),
+                  disabled: canManage,
+                  placement: 'right',
+                }"
+                :class="{ 'is-disabled': !canManage, 'role-more-delete': canManage }"
+                @click="handleDelete"
+              >
+                {{ $t('删除') }}
+              </Dropdown.DropdownItem>
+            </Dropdown.DropdownMenu>
+          </template>
+        </Dropdown>
       </div>
       <Alert
         v-if="activeRole.builtin"
@@ -166,7 +195,7 @@
       />
 
       <div class="mt-[24px] mb-[12px]">
-        <h3 class="text-[14px] font-bold bkms-text-title">{{ $t('成员信息') }}</h3>
+        <h3 class="text-[14px] font-bold bkms-text-title">{{ $t('成员信息') }} ( {{ memberUsernames.length }} )</h3>
       </div>
       <FlexRow class="mb-[12px]">
         <template #left>
@@ -238,8 +267,8 @@
   import { computed, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
-  import { Alert, Button, PopConfirm, Tag } from 'bkui-vue';
-  import { EditLine, Plus } from 'bkui-vue/lib/icon';
+  import { Alert, Button, Dropdown, PopConfirm, Tag } from 'bkui-vue';
+  import { Plus } from 'bkui-vue/lib/icon';
   import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
@@ -270,9 +299,26 @@
 
   const emits = defineEmits<{
     (e: 'addMember', role: SpaceRoleOutputObj): void;
+    (e: 'cloneRole', role: SpaceRoleOutputObj): void;
+    (e: 'deleteRole', role: SpaceRoleOutputObj): void;
     (e: 'editRole', role: SpaceRoleOutputObj): void;
     (e: 'removeMember', payload: { role: SpaceRoleOutputObj; username: string }): void;
   }>();
+
+  function handleClone() {
+    if (!canManage.value || !activeRole.value) return;
+    emits('cloneRole', activeRole.value);
+  }
+
+  function handleDelete() {
+    if (!canManage.value || !activeRole.value || activeRole.value.builtin) return;
+    emits('deleteRole', activeRole.value);
+  }
+
+  function handleEdit() {
+    if (!canManage.value || !activeRole.value || activeRole.value.builtin) return;
+    emits('editRole', activeRole.value);
+  }
 
   const { roleScopeText } = useRoleScopeDisplay(
     () => props.appList,
@@ -365,3 +411,31 @@
     },
   );
 </script>
+
+<style lang="postcss" scoped>
+  .role-more-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    font-size: 16px;
+    color: var(--bkms-neutral-3);
+    cursor: pointer;
+    border-radius: var(--bkms-radius-control);
+
+    &:hover {
+      color: var(--bkms-brand-2);
+      background-color: var(--bkms-bg-active);
+    }
+  }
+
+  :deep(.bk-dropdown-item.is-disabled) {
+    color: var(--bkms-text-disabled);
+    cursor: not-allowed;
+  }
+
+  :deep(.bk-dropdown-item.role-more-delete:hover) {
+    color: var(--bkms-danger-2);
+  }
+</style>

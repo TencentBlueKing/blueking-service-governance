@@ -3253,11 +3253,6 @@ BSCP: BSCP
 '查看所选范围内的环境列表、基本信息及部署状态': 'View environment list, basic info, and deployment status within the selected scope'
 '查看所选范围内的应用列表、实例运行状态、日志、配置、北极星及操作记录': 'View application list, instance status, logs, configurations, Polaris, and operation records within the selected scope'
 '查看空间基本信息、成员管理、空间配置及操作记录': 'View space basic info, member management, space settings, and operation records'
-'查看{0}': 'View {0}'
-'查看所选范围内的{0}': 'View {0} in the selected scope'
-空间基本信息: space basic info
-空间配置: space settings
-实例运行状态: instance status
 权限说明: Permission details
 仅管理员: Admin only
 成员与角色管理: Member & role management
@@ -3265,29 +3260,6 @@ BSCP: BSCP
 '修改应用配置（部署配置、配置文件、环境变量）、构建配置、网络访问、组件配置及仪表盘等应用设置': 'Edit app settings including App Config (deploy config, config files, env vars), build config, network access, component config, and dashboards'
 在当前空间下新建应用: Create new applications in this space
 '修改空间基本信息、集群管理、发布策略、应用默认配置、私有构建机、框架配置模板、北极星接入点及公共环境变量等空间设置': 'Edit space basic info, cluster management, release strategies, default app configs, private build agents, framework templates, Polaris endpoints, and public env vars'
-'修改{0}': 'Edit {0}'
-'修改所选环境的{0}': 'Edit {0} of selected environments'
-'仪表盘等应用设置': 'dashboards and other app settings'
-'环境配置（环境变量）': 'environment configuration (env vars)'
-集群组件配置: cluster component settings
-'公共环境变量等空间设置': 'public env vars and other space settings'
-在所选环境执行部署: Deploy in selected environments
-在所选环境执行回滚: Roll back in selected environments
-在所选环境移除部署: Undeploy from selected environments
-在所选环境扩缩容: Scale instances in selected environments
-在所选环境灰度发布: Run canary releases in selected environments
-在所选环境调整权重: Adjust weights in selected environments
-在所选环境编辑北极星: Edit Polaris in selected environments
-在所选环境删除实例: Delete instances in selected environments
-在所选环境创建特性环境: Create feature environments in selected environments
-'查看应用与环境「观测数据」页中的监控指标': 'View metrics on the Observability pages of apps and environments'
-'查看应用与环境「观测数据」页中的调用链': 'View traces on the Observability pages of apps and environments'
-'查看应用与环境「观测数据」页中的日志': 'View logs on the Observability pages of apps and environments'
-'查看应用与环境「观测数据」页中的其他可观测数据': 'View other observability data on the Observability pages of apps and environments'
-'修改应用配置（部署配置、配置文件、环境变量）': 'Edit app config (deploy config, config files, env vars)'
-在所选生效环境范围内新建标准环境: Create standard environments within the selected effective environments
-'特性环境只需对应环境的「部署到环境」权限即可创建': 'Feature environments only require Deploy to Environment permission on the source environment'
-管理空间成员与自定义角色: Manage space members and custom roles
 '仅内置「管理员」角色可用，自定义角色不支持授予': 'Only available to built-in Admin and cannot be granted to custom roles'
 权限配置: Permissions
 应用权限: Application permissions

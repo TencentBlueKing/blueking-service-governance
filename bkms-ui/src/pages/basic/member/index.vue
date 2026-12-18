@@ -298,6 +298,8 @@
               :env-list="envList"
               :removing-username="removingUsername"
               @add-member="openRoleMember"
+              @clone-role="openRoleCreate"
+              @delete-role="requestDeleteRole"
               @edit-role="openRoleEdit"
               @remove-member="removeRoleMember"
             />
@@ -673,7 +675,7 @@
 
   /** 删除角色要二次确认，影响说明里会提示该角色成员将失去权限 */
   function requestDeleteRole(role: SpaceRoleOutputObj) {
-    if (!canManage.value) return;
+    if (!canManage.value || role.builtin) return;
     InfoBox({
       title: t('确定删除该角色？'),
       contentAlign: 'left',

@@ -47,7 +47,6 @@
         class="perm-item-label text-[12px] leading-[18px] pb-[1px] truncate"
         :class="labelClass(item)"
         :description="item.helpTooltip"
-        ext-cls="whitespace-pre-line"
         @click="handleLabelClick(item)"
       >
         {{ $t(item.title) }}

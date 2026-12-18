@@ -18,7 +18,7 @@
 
 <template>
   <span
-    v-bk-tooltips="{ content: description, extCls, placement }"
+    v-bk-tooltips="{ content: description, placement }"
     class="!border-b-[1px] !border-bkms-neutral-3 !border-dashed"
   >
     <slot></slot>
@@ -30,7 +30,6 @@
 
   interface IProps {
     description: string;
-    extCls?: string;
     placement?: PlacementEnum;
   }
 

@@ -47,7 +47,6 @@
             v-bk-tooltips="{
               content: item.helpTooltip,
               disabled: !item.helpTooltip,
-              extCls: 'whitespace-pre-line',
             }"
             class="text-[12px] font-bold bkms-text-body leading-[20px]"
             :class="{
