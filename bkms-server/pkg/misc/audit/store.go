@@ -75,6 +75,8 @@ type ListOptions struct {
 	ResType ResourceType
 	// Result 操作结果
 	Result Result
+	// VisibleAppIDs 当前用户有权限查看的应用 ID 列表；为 nil 时不限制应用范围
+	VisibleAppIDs []string
 
 	// 分页参数
 	Page, PageSize int64
@@ -110,7 +112,25 @@ func (o *ListOptions) Cond() store.Opt {
 	if o.Result != "" {
 		filter["result"] = o.Result
 	}
-	return store.Combine(store.Filter(filter), store.ContainsIgnoreCase(o.Username, "username"))
+	return store.Combine(
+		store.Filter(filter), store.ContainsIgnoreCase(o.Username, "username"), o.visibleCond(),
+	)
+}
+
+// visibleCond 将可见应用范围转换为查询条件：空间级与环境级记录（group.appID 为空）始终可见，
+// 带应用的记录仅保留 VisibleAppIDs 中的应用。
+func (o *ListOptions) visibleCond() store.Opt {
+	if o.VisibleAppIDs == nil {
+		return nil
+	}
+	if o.AppID != "" {
+		if lo.Contains(o.VisibleAppIDs, o.AppID) {
+			return nil
+		}
+		return store.Where("_id", bson.NilObjectID)
+	}
+	allowed := append(bson.A{nil, ""}, lo.ToAnySlice(o.VisibleAppIDs)...)
+	return store.Where("group.appID", bson.M{"$in": allowed})
 }
 
 // ListRecords 按选项分页获取操作记录，最新的在前

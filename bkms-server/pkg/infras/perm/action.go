@@ -57,3 +57,10 @@ var EnvAction = struct{ View, Edit, Delete, Create, Deploy string }{
 	// 部署环境
 	Deploy: "deploy_env",
 }
+
+// AppEnvAction 应用在环境中的联合操作，同时关联应用和环境两种资源，
+// 避免跨角色拼接应用范围与环境范围。
+var AppEnvAction = struct{ Deploy string }{
+	// 部署应用到环境
+	Deploy: "deploy_app_to_env",
+}

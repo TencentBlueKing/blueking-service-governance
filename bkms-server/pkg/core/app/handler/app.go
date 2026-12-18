@@ -46,6 +46,7 @@ import (
 	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/customrole"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
 	helmdeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/helm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/overview"
@@ -491,6 +492,10 @@ func (h *Handler) ListApps(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
 
 	opts := []store.Opt{bkmsapp.InWorkspace(uriInput.WorkspaceID)}
 	if queryInput.AppName != "" {
@@ -583,32 +588,15 @@ func (h *Handler) DeleteApp(c *gin.Context) {
 	operator := auth.MustGetUser(ctx).ID
 
 	// 检查是否存在活跃的部署
-	if appruntime.IsAppModelType(app.Type) {
-		hasActive, iErr := appmodeldeploy.HasActiveDeployments(ctx, h.registry.DB, app.ID)
-		if iErr != nil {
-			bkerrs.AbortInternal(c, errors.Wrap(iErr, "check active deployments"))
-			return
-		}
-		if hasActive {
-			bkerrs.AbortWithErr(c, bkerrs.New(
-				bkerrs.ErrCodeInvalidRequest,
-				i18n.Msg("app has active deployments, please remove them first"),
-			))
-			return
-		}
-	} else if appruntime.IsHelmBasedType(app.Type) {
-		hasActive, iErr := helmdeploy.HasActiveDeployments(ctx, h.registry.DB, app.ID)
-		if iErr != nil {
-			bkerrs.AbortInternal(c, errors.Wrap(iErr, "check active deployments"))
-			return
-		}
-		if hasActive {
-			bkerrs.AbortWithErr(c, bkerrs.New(
-				bkerrs.ErrCodeInvalidRequest,
-				i18n.Msg("app has active deployments, please remove them first"),
-			))
-			return
-		}
+	if err = h.ensureNoActiveDeployments(ctx, app); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	// 从自定义角色的指定应用中去掉该应用，避免之后新建同 ID 的应用继承旧授权
+	if err = customrole.PruneApp(ctx, h.registry.DB, perm.NewManager(), app.WorkspaceID, app.ID); err != nil {
+		bkerrs.AbortInternal(c, errors.Wrap(err, "prune app from custom roles"))
+		return
 	}
 
 	// 清理应用关联资源
@@ -648,6 +636,30 @@ func (h *Handler) DeleteApp(c *gin.Context) {
 	)
 
 	ginutils.OK(c, serializer.EmptyOutput{})
+}
+
+func (h *Handler) ensureNoActiveDeployments(ctx context.Context, app *bkmsapp.Application) error {
+	var (
+		hasActive bool
+		err       error
+	)
+	switch {
+	case appruntime.IsAppModelType(app.Type):
+		hasActive, err = appmodeldeploy.HasActiveDeployments(ctx, h.registry.DB, app.ID)
+	case appruntime.IsHelmBasedType(app.Type):
+		hasActive, err = helmdeploy.HasActiveDeployments(ctx, h.registry.DB, app.ID)
+	default:
+		return nil
+	}
+	if err != nil {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "check active deployments")
+	}
+	if hasActive {
+		return bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest, i18n.Msg("app has active deployments, please remove them first"),
+		)
+	}
+	return nil
 }
 
 // UpdateAppDisplayName 更新应用显示名称。

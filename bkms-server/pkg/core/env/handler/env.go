@@ -36,7 +36,9 @@ import (
 	envapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/apierrs"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/serializer"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/customrole"
 	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
 	accesspointapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/apierrs"
@@ -130,16 +132,9 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 	ctx := c.Request.Context()
 
 	// 参数 & 权限校验
-	ws, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeEdit)
+	ws, err := ginperm.ValidateWorkspaceForEnvCreate(ctx, h.registry, uriInput.WorkspaceID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
-		return
-	}
-
-	if err = perm.NewManager().HasCreateEnvPerm(ctx, ws.ID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
-			err, ws.ID, i18n.Msg("no permission to perform this operation on the environment"),
-		))
 		return
 	}
 
@@ -177,50 +172,9 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 	// - 在环境创建时，如果对应监控项目已经就绪, 则同步创建 ApmApp 并添加 apm 相关环境变量
 	// - 在工作空间创建时的异步任务中，会定时检查监控项目状态。待其就绪时，会为空间下的所有环境创建 ApmApp 并添加 apm 相关环境变量
 	if ws.BkSystems.BkMonitorProjectID != "" {
-		apmSvc := bkmonitor.NewApmService(h.registry.DB)
-		bkMonitorProjectID := cast.ToInt64(ws.BkSystems.BkMonitorProjectID)
-
-		if input.ApmID == nil || *input.ApmID == 0 {
-			// apmID 为空，按默认逻辑创建同名 APM 并绑定
-			if _, cErr := apmSvc.CreateAndBindToEnv(
-				ctx, envData.ID, input.Name, ws.BkSystems.BkBCSProjectCode,
-				bkmonitor.CreateApmInstParams{
-					WorkspaceID:  ws.ID,
-					Username:     creator,
-					BkmProjectID: bkMonitorProjectID,
-				},
-			); cErr != nil {
-				bkerrs.AbortInternal(c, errors.Wrap(cErr, "create and bind apm to env"))
-				return
-			}
-			// APM 创建成功后，异步将 workspace 下 admin/sre 人员同步到新告警组（内部自带重试与延迟）
-			go bkmonitor.NewUserGroupService(h.registry.DB).SyncMembersForEnvWithRetry(
-				ctx, ws, input.Name, creator,
-			)
-		} else {
-			// apmID 不为空，获取指定 APM 并绑定
-			apm, cErr := apmSvc.Get(ctx, *input.ApmID, bkmonitor.CreateApmInstParams{
-				WorkspaceID:  ws.ID,
-				Username:     creator,
-				BkmProjectID: bkMonitorProjectID,
-			})
-			if cErr != nil {
-				bkerrs.AbortWithErr(
-					c,
-					bkerrs.Wrap(cErr, bkerrs.ErrCodeInternalServerError, "get apm"),
-					bkerrs.WhenIs(
-						bkmapi.ErrApmAppNotFound,
-						bkerrs.ErrCodeInvalidArgument,
-						i18n.Msg("APM app %d not found in BK-Monitor"),
-						*input.ApmID,
-					),
-				)
-				return
-			}
-			if cErr = apmSvc.BindToEnv(ctx, apm, envData.ID, input.Name); cErr != nil {
-				bkerrs.AbortInternal(c, errors.Wrap(cErr, "bind apm to env"))
-				return
-			}
+		if bErr := h.bindNewEnvApm(ctx, ws, envData, input.ApmID, creator); bErr != nil {
+			bkerrs.AbortWithErr(c, bErr)
+			return
 		}
 	}
 
@@ -237,6 +191,59 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 	ginutils.OK(c, serializer.CreateEnvOutput{
 		Data: &serializer.EnvIDOutput{ID: envData.ID.Hex()},
 	})
+}
+
+func (h *Handler) bindNewEnvApm(
+	ctx context.Context,
+	ws *workspace.Workspace,
+	envData *envmodel.Environment,
+	apmID *int64,
+	creator string,
+) error {
+	apmSvc := bkmonitor.NewApmService(h.registry.DB)
+	bkMonitorProjectID := cast.ToInt64(ws.BkSystems.BkMonitorProjectID)
+
+	if apmID == nil || *apmID == 0 {
+		// apmID 为空，按默认逻辑创建同名 APM 并绑定
+		if _, err := apmSvc.CreateAndBindToEnv(
+			ctx, envData.ID, envData.Name, ws.BkSystems.BkBCSProjectCode,
+			bkmonitor.CreateApmInstParams{
+				WorkspaceID:  ws.ID,
+				Username:     creator,
+				BkmProjectID: bkMonitorProjectID,
+			},
+		); err != nil {
+			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create and bind apm to env")
+		}
+		// APM 创建成功后，异步将 workspace 下 admin/sre 人员同步到新告警组（内部自带重试与延迟）
+		go bkmonitor.NewUserGroupService(h.registry.DB).SyncMembersForEnvWithRetry(
+			ctx, ws, envData.Name, creator,
+		)
+	} else {
+		// apmID 不为空，获取指定 APM 并绑定
+		apm, err := apmSvc.Get(ctx, *apmID, bkmonitor.CreateApmInstParams{
+			WorkspaceID:  ws.ID,
+			Username:     creator,
+			BkmProjectID: bkMonitorProjectID,
+		})
+		if err != nil {
+			if errors.Is(err, bkmapi.ErrApmAppNotFound) {
+				return bkerrs.Wrapf(
+					err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("APM app %d not found in BK-Monitor"), *apmID,
+				)
+			}
+			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get apm")
+		}
+		if err = apmSvc.BindToEnv(ctx, apm, envData.ID, envData.Name); err != nil {
+			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "bind apm to env")
+		}
+	}
+	// 按环境类型覆盖新环境的自定义角色，需要补上新环境 APM 应用的查看权限。环境已经创建成功，
+	// 这里失败只记录日志，重新保存这些角色即可补齐
+	if rErr := customrole.ReapplyEnvApm(ctx, h.registry.DB, perm.NewManager(), envData); rErr != nil {
+		log.Errorf(ctx, "reapply custom roles covering new env %s/%s failed: %v", ws.ID, envData.Name, rErr)
+	}
+	return nil
 }
 
 // CreateFeatureEnv 创建应用特性环境。
@@ -263,16 +270,25 @@ func (h *Handler) CreateFeatureEnv(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := ginperm.ValidateAppByID(ctx, h.registry, uriInput.AppID, ginperm.TypeEdit)
+	app, err := ginperm.ValidateAppByID(ctx, h.registry, uriInput.AppID, ginperm.TypeView)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
-	// Require source-env deploy permission; standard-kind / same-workspace checks
-	// happen later in FeatureEnvService.Create.
-	sourceEnv, err := ginperm.ValidateEnvByID(ctx, h.registry, input.SourceEnvID, ginperm.TypeDeploy)
+	// 特性环境会部署该应用，需要来源标准环境的部署权限
+	sourceEnv, err := ginperm.ValidateEnvByID(ctx, h.registry, input.SourceEnvID, ginperm.TypeView)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if sourceEnv.WorkspaceID != app.WorkspaceID || sourceEnv.IsFeatureEnv() {
+		bkerrs.AbortWithErr(
+			c, bkerrs.Errorf(bkerrs.ErrCodeNotFound, i18n.Msg("environment %s not found"), input.SourceEnvID),
+		)
+		return
+	}
+	if err = ginperm.ValidateAppDeployEnv(ctx, h.registry, app, sourceEnv); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
@@ -347,10 +363,8 @@ func (h *Handler) ListEnvs(c *gin.Context) {
 
 	ctx := c.Request.Context()
 
-	if err := perm.NewManager().HasViewWorkspacePerm(ctx, uriInput.WorkspaceID); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
-			err, uriInput.WorkspaceID, i18n.Msg("no permission to perform this operation on the workspace"),
-		))
+	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
@@ -539,14 +553,9 @@ func (h *Handler) GetEnvByName(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	if _, err := ginperm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, ginperm.TypeView); err != nil {
-		bkerrs.AbortWithErr(c, err)
-		return
-	}
-
-	env, err := h.envs().Get(ctx, envmodel.ByName(uriInput.WorkspaceID, uriInput.EnvName))
+	env, err := ginperm.ValidateEnvByName(ctx, h.registry, uriInput.WorkspaceID, uriInput.EnvName, ginperm.TypeView)
 	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrap(err, "get env by workspace and name"))
+		bkerrs.AbortWithErr(c, err)
 		return
 	}
 	polarisAccessPointIDs, err := h.polarisAccessPointIDs(ctx, env.WorkspaceID, *env)
@@ -589,6 +598,22 @@ func (h *Handler) UpdateEnvBasicInfo(c *gin.Context) {
 		return
 	}
 
+	typeChanged := input.Type != nil && *input.Type != env.Type
+	if typeChanged {
+		if env.IsFeatureEnv() {
+			bkerrs.AbortInvalidRequest(c, nil, i18n.Msg("cannot update type of feature environment"))
+			return
+		}
+		// 修改环境类型还会改变该环境在 IAM 中的 env_type 归属，要求调用方对目标环境类型同样具备编辑权限，
+		// 防止仅拥有部分环境类型的角色借修改类型越权或将自己锁死。
+		if err = perm.NewManager().HasEditEnvPerm(ctx, env.WorkspaceID, *input.Type, env.ID.Hex()); err != nil {
+			bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
+				err, env.WorkspaceID, i18n.Msg("no permission to perform this operation on the environment"),
+			))
+			return
+		}
+	}
+
 	updateData := &envmodel.EnvironmentUpdateData{}
 	if input.DisplayName != nil {
 		updateData.DisplayName = input.DisplayName
@@ -601,6 +626,14 @@ func (h *Handler) UpdateEnvBasicInfo(c *gin.Context) {
 	if err = svc.Update(ctx, env.ID, updateData); err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "update env basic info"))
 		return
+	}
+	if typeChanged {
+		after := *env
+		after.Type = *input.Type
+		if rErr := customrole.ReapplyEnv(ctx, h.registry.DB, perm.NewManager(), env, &after); rErr != nil {
+			log.Errorf(ctx, "reapply custom roles after env %s/%s type changed from %s to %s failed: %v",
+				env.WorkspaceID, env.Name, env.Type, *input.Type, rErr)
+		}
 	}
 
 	go audit.AddOperationRecordAsync(

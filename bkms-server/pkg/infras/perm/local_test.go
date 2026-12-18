@@ -30,6 +30,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/ctxkey"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 )
 
 // fakeIAMServicer is an in-memory iamServicer used for LocalManager unit
@@ -44,12 +45,15 @@ type fakeIAMServicer struct {
 	createWSAdminResp    *role.Role
 	createBuiltinResp    []*role.Role
 	returnedErr          error
+	customRoleResp       *role.Role
 
 	// Captured arguments
 	gotUsername          string
 	gotWorkspaceID       string
 	gotAppID             string
 	gotEnvID             string
+	gotEnvType           string
+	gotCustomRoleData    bkiam.CustomRoleData
 	gotActionID          string
 	gotIDsForMulti       []string
 	gotActionIDsForMulti []string
@@ -180,13 +184,46 @@ func (f *fakeIAMServicer) EnvCreateIsAllowed(_ context.Context, username, worksp
 }
 
 func (f *fakeIAMServicer) EnvActionIsAllowed(
-	_ context.Context, username, workspaceID, envID, actionID string,
+	_ context.Context, username, workspaceID, envType, envID, actionID string,
 ) (bool, error) {
 	f.gotUsername = username
 	f.gotWorkspaceID = workspaceID
+	f.gotEnvType = envType
 	f.gotEnvID = envID
 	f.gotActionID = actionID
 	return f.allowed, f.returnedErr
+}
+
+func (f *fakeIAMServicer) AppEnvActionIsAllowed(
+	_ context.Context, username, workspaceID, appID, envType, envID, actionID string,
+) (bool, error) {
+	f.gotUsername = username
+	f.gotWorkspaceID = workspaceID
+	f.gotAppID = appID
+	f.gotEnvType = envType
+	f.gotEnvID = envID
+	f.gotActionID = actionID
+	return f.allowed, f.returnedErr
+}
+
+func (f *fakeIAMServicer) CreateCustomRole(
+	_ context.Context, _, _ string, data bkiam.CustomRoleData, _ []string,
+) (*role.Role, error) {
+	f.gotCustomRoleData = data
+	return f.customRoleResp, f.returnedErr
+}
+
+func (f *fakeIAMServicer) UpdateCustomRole(
+	_ context.Context, roleID, _, _ string, data bkiam.CustomRoleData,
+) (*role.Role, error) {
+	f.gotRoleID = roleID
+	f.gotCustomRoleData = data
+	return f.customRoleResp, f.returnedErr
+}
+
+func (f *fakeIAMServicer) DeleteCustomRole(_ context.Context, roleID string) error {
+	f.gotRoleID = roleID
+	return f.returnedErr
 }
 
 // ctxWithUser returns a context that carries the given username, mimicking
@@ -201,6 +238,7 @@ var _ = Describe("LocalManager", func() {
 		testWS      = "ws-1"
 		testApp     = "app-1"
 		testEnv     = "env-1"
+		testEnvType = "test"
 		bkCIID      = "bkci-proj"
 		bcsID       = "bcs-proj"
 		bkRepoID    = "bkrepo-proj"
@@ -274,12 +312,33 @@ var _ = Describe("LocalManager", func() {
 		})
 	})
 
-	Context("HasDeployEnvPerm", func() {
-		It("forwards workspace, env and the deploy action to IAMService", func() {
+	Context("HasDeployAppToEnvPerm", func() {
+		It("checks the app and the env with the deploy_app_to_env action", func() {
 			fake.allowed = true
-			Expect(mgr.HasDeployEnvPerm(ctx, testWS, testEnv)).To(Succeed())
+			Expect(mgr.HasDeployAppToEnvPerm(ctx, testWS, testApp, testEnvType, testEnv)).To(Succeed())
+			Expect(fake.gotAppID).To(Equal(testApp))
+			Expect(fake.gotEnvType).To(Equal(testEnvType))
 			Expect(fake.gotEnvID).To(Equal(testEnv))
-			Expect(fake.gotActionID).To(Equal(EnvAction.Deploy))
+			Expect(fake.gotActionID).To(Equal(AppEnvAction.Deploy))
+		})
+
+		It("returns a deny error mentioning the app and the env", func() {
+			fake.allowed = false
+			err := mgr.HasDeployAppToEnvPerm(ctx, testWS, testApp, testEnvType, testEnv)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring(testApp))
+			Expect(err.Error()).To(ContainSubstring(testEnv))
+		})
+	})
+
+	Context("custom roles", func() {
+		It("forwards updates to the IAM service", func() {
+			fake.customRoleResp = &role.Role{ID: "r-1", WorkspaceID: testWS}
+			data := bkiam.CustomRoleData{WorkspaceID: testWS}
+			_, err := mgr.UpdateCustomRole(ctx, "r-1", "name", "", data)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(fake.gotRoleID).To(Equal("r-1"))
+			Expect(fake.gotCustomRoleData).To(Equal(data))
 		})
 	})
 
@@ -373,11 +432,20 @@ var _ = Describe("LocalManager", func() {
 			Expect(r.ID).To(Equal("r2"))
 		})
 
-		It("returns 'role not found' when no role matches", func() {
+		It("returns role.ErrRoleNotFound when no role matches", func() {
 			fake.listRolesResp = []*role.Role{{ID: "r1", RoleCode: RoleCodeAdmin}}
 			_, err := mgr.GetRole(ctx, testWS, RoleCodeOperator)
-			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("role not found"))
+			Expect(errors.Is(err, role.ErrRoleNotFound)).To(BeTrue())
+		})
+	})
+
+	Context("IsWorkspaceAdmin", func() {
+		It("returns true only when the current user belongs to the admin role", func() {
+			fake.listRolesResp = []*role.Role{{ID: "admin-role", RoleCode: RoleCodeAdmin}}
+			fake.listMembersResp = []string{"alice", "bob"}
+
+			Expect(mgr.IsWorkspaceAdmin(ctxWithUser("alice"), testWS)).To(BeTrue())
+			Expect(mgr.IsWorkspaceAdmin(ctxWithUser("carol"), testWS)).To(BeFalse())
 		})
 	})
 
@@ -388,6 +456,32 @@ var _ = Describe("LocalManager", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(members).To(Equal([]string{"u1", "u2"}))
 			Expect(fake.gotRoleID).To(Equal("role-x"))
+		})
+
+		It("hides only the current tenant's platform account from the members", func() {
+			originCfg := config.G
+			config.G = &config.Config{PlatformAccount: config.PlatformAccountConfig{
+				Enabled: true,
+				Accounts: []config.PlatformAccountItem{
+					{TenantID: "tenant-a", Username: "bkms-platform-a", AccessToken: "token-a"},
+					{TenantID: "tenant-b", Username: "bkms-platform-b", AccessToken: "token-b"},
+				},
+			}}
+			DeferCleanup(func() { config.G = originCfg })
+
+			fake.listMembersResp = []string{"u1", "bkms-platform-a", "bkms-platform-b", "u2"}
+
+			membersA, err := mgr.ListRoleMembers(tenant.WithTenantID(ctx, "tenant-a"), "role-x")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(membersA).To(Equal([]string{"u1", "bkms-platform-b", "u2"}))
+
+			membersB, err := mgr.ListRoleMembers(tenant.WithTenantID(ctx, "tenant-b"), "role-x")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(membersB).To(Equal([]string{"u1", "bkms-platform-a", "u2"}))
+
+			membersC, err := mgr.ListRoleMembers(tenant.WithTenantID(ctx, "tenant-c"), "role-x")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(membersC).To(Equal([]string{"u1", "bkms-platform-a", "bkms-platform-b", "u2"}))
 		})
 	})
 })
