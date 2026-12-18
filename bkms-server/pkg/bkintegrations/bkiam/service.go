@@ -51,8 +51,13 @@ const (
 	pathAttrKey = "_bk_iam_path_"
 
 	// pathAttrWorkspaceTmpl is the parent-path template used for
-	// resources nested under a workspace, e.g. apps and envs.
+	// resources nested under a workspace, e.g. apps.
 	pathAttrWorkspaceTmpl = "/workspace,%s/"
+
+	// pathAttrEnvTmpl is the parent-path template of envs, which are nested
+	// under workspace -> env_type. IAM matches paths by prefix, so policies
+	// granted on the workspace node still cover every env.
+	pathAttrEnvTmpl = "/workspace,%s/env_type,%s/"
 
 	// adminRoleDescTmpl is the admin role description template.
 	adminRoleDescTmpl = "工作空间(%s)的管理员, 拥有该工作空间下的所有权限"
@@ -512,8 +517,28 @@ func (s *IAMService) EnvCreateIsAllowed(ctx context.Context, username, workspace
 
 // EnvActionIsAllowed checks whether the user is allowed to perform a
 // non-create action on a single env under the given workspace.
+//
+// envID is the env ObjectID hex, envType is the current type of the env.
 func (s *IAMService) EnvActionIsAllowed(
-	ctx context.Context, username, workspaceID, envID, actionID string,
+	ctx context.Context, username, workspaceID, envType, envID, actionID string,
+) (bool, error) {
+	return s.iamClient.IsAllowed(
+		ctx,
+		iamsdk.NewRequest(
+			config.G.BkIAMSystemIDs.Bkms,
+			iamsdk.NewSubject(subjectTypeUser, username),
+			iamsdk.NewAction(actionID),
+			iamsdk.Resources{envResourceNode(workspaceID, envType, envID)},
+		),
+	)
+}
+
+// AppEnvActionIsAllowed checks whether the user is allowed to perform an
+// action that relates to both an app and an env, e.g. deploying the app to
+// the env. Both resources are evaluated against the same policy, so the app
+// scope and env scope granted by different roles cannot be combined.
+func (s *IAMService) AppEnvActionIsAllowed(
+	ctx context.Context, username, workspaceID, appID, envType, envID, actionID string,
 ) (bool, error) {
 	return s.iamClient.IsAllowed(
 		ctx,
@@ -522,43 +547,25 @@ func (s *IAMService) EnvActionIsAllowed(
 			iamsdk.NewSubject(subjectTypeUser, username),
 			iamsdk.NewAction(actionID),
 			iamsdk.Resources{
-				iamsdk.NewResourceNode(
-					config.G.BkIAMSystemIDs.Bkms, resourceTypeEnv, envID,
-					map[string]any{pathAttrKey: fmt.Sprintf(pathAttrWorkspaceTmpl, workspaceID)},
-				),
+				appResourceNode(workspaceID, appID),
+				envResourceNode(workspaceID, envType, envID),
 			},
 		),
 	)
 }
 
-// EnvsMultiActionsAllowed checks multiple actions against multiple envs
-// under the given workspace, in a single batched request.
-func (s *IAMService) EnvsMultiActionsAllowed(
-	ctx context.Context, username, workspaceID string, envIDs, actionIDs []string,
-) (map[string]map[string]bool, error) {
-	acts := make([]iamsdk.Action, 0, len(actionIDs))
-	for _, actionID := range actionIDs {
-		acts = append(acts, iamsdk.NewAction(actionID))
-	}
-	request := iamsdk.MultiActionRequest{
-		System:    config.G.BkIAMSystemIDs.Bkms,
-		Subject:   iamsdk.NewSubject(subjectTypeUser, username),
-		Actions:   acts,
-		Resources: []iamsdk.ResourceNode{},
-	}
-	resources := make([]iamsdk.Resources, 0, len(envIDs))
-	for _, id := range envIDs {
-		resources = append(
-			resources,
-			iamsdk.Resources{
-				iamsdk.NewResourceNode(
-					config.G.BkIAMSystemIDs.Bkms, resourceTypeEnv, id,
-					map[string]any{pathAttrKey: fmt.Sprintf(pathAttrWorkspaceTmpl, workspaceID)},
-				),
-			},
-		)
-	}
-	return s.iamClient.BatchResourceMultiActionsAllowed(ctx, request, resources)
+func appResourceNode(workspaceID, appID string) iamsdk.ResourceNode {
+	return iamsdk.NewResourceNode(
+		config.G.BkIAMSystemIDs.Bkms, resourceTypeApp, appID,
+		map[string]any{pathAttrKey: fmt.Sprintf(pathAttrWorkspaceTmpl, workspaceID)},
+	)
+}
+
+func envResourceNode(workspaceID, envType, envID string) iamsdk.ResourceNode {
+	return iamsdk.NewResourceNode(
+		config.G.BkIAMSystemIDs.Bkms, resourceTypeEnv, envID,
+		map[string]any{pathAttrKey: fmt.Sprintf(pathAttrEnvTmpl, workspaceID, envType)},
+	)
 }
 
 // createRole creates a single role under the given grade manager: it

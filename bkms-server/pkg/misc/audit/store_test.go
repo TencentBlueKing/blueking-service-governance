@@ -102,6 +102,24 @@ var _ = Describe("OperationRecordStore", func() {
 			Expect(usernames(page)).To(Equal([]string{"bob", "alice"}))
 		})
 
+		It("should keep non-app records and filter app records by VisibleAppIDs", func() {
+			mustCreate(5*time.Minute, "dave", WithWorkspaceID("ws-1"), WithEnvName("prod"))
+			mustCreate(6*time.Minute, "erin", WithWorkspaceID("ws-1"))
+			mustCreate(7*time.Minute, "frank", WithWorkspaceID("ws-1"), WithAppID("app-1"), WithEnvName("prod"))
+			// 仅能看 app-1：空间级、环境级记录及 app-1 所有环境（dev + prod）的记录均可见，app-2 记录被过滤
+			Expect(usernames(list(ListOptions{WorkspaceID: "ws-1", VisibleAppIDs: []string{"app-1"}}))).
+				To(Equal([]string{"frank", "erin", "dave", "bob", "alice"}))
+			Expect(usernames(list(ListOptions{WorkspaceID: "ws-1", VisibleAppIDs: []string{"app-2"}}))).
+				To(Equal([]string{"erin", "dave", "alice"}))
+
+			// 指定的应用不在可见列表中时为空
+			Expect(list(ListOptions{WorkspaceID: "ws-1", AppID: "app-1", VisibleAppIDs: []string{"app-2"}}).Total).
+				To(BeZero())
+
+			// VisibleAppIDs 为 nil 时不过滤
+			Expect(list(ListOptions{WorkspaceID: "ws-1"}).Total).To(Equal(int64(6)))
+		})
+
 		It("should filter by operation result", func() {
 			Expect(usernames(list(ListOptions{Result: ResultFailed}))).To(Equal([]string{"alice"}))
 			Expect(list(ListOptions{OpType: OperationTypeDelete}).Total).To(BeZero())

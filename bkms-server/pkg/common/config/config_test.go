@@ -808,6 +808,122 @@ sourceProviders:
 			Entry("multi-tenant missing bkApp section", "", "tenant:\n  enableMultiTenantMode: true", "Code"),
 		)
 
+		Context("with platform account", func() {
+			loadWithPlatformAccount := func(tenantSection, accountSection, platformAccount string) (*config.Config, error) {
+				configContent := `
+bkApp:
+  code: test-app
+  secret: test-secret
+bkPlatUrls:
+  bkApiUrlTmpl: https://{api_name}.example.com
+account:
+  authBaseURL: http://auth.example.com
+  loginURL: http://login.example.com
+` + accountSection + `
+metrics:
+  port: 8081
+httpServer:
+  address: 127.0.0.1
+  port: 32303
+asynq:
+  redis:
+    host: localhost
+    port: 6380
+sourceProviders:
+  - {name: Git, spec: bare_git, label: Git, enabled: true}
+` + tenantSection + `
+platformAccount:
+` + platformAccount
+				Expect(os.WriteFile(configFile, []byte(configContent), 0o644)).To(Succeed())
+				return config.Load(ctx, configFile)
+			}
+
+			It("should allow empty accounts when not enabled", func() {
+				cfg, err := loadWithPlatformAccount("", "", "  enabled: false\n  accounts: []\n")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(cfg.PlatformAccount.Enabled).To(BeFalse())
+			})
+
+			It("should load the default tenant account in single-tenant mode", func() {
+				cfg, err := loadWithPlatformAccount("", "", `  enabled: true
+  accounts:
+    - tenantID: default
+      username: bkms-platform
+      accessToken: token
+`)
+				Expect(err).NotTo(HaveOccurred())
+				acc, ok := cfg.PlatformAccount.AccountForTenant("default")
+				Expect(ok).To(BeTrue())
+				Expect(acc.Username).To(Equal("bkms-platform"))
+				Expect(acc.AccessToken).To(Equal("token"))
+			})
+
+			It("should load per-tenant accounts with case-sensitive tenant IDs in multi-tenant mode", func() {
+				cfg, err := loadWithPlatformAccount(
+					"tenant:\n  enableMultiTenantMode: true\n",
+					"  ssmBaseURL: http://ssm.example.com\n",
+					`  enabled: true
+  accounts:
+    - tenantID: TenantA
+      username: bkms-a
+      accessToken: token-a
+    - tenantID: tenant-b
+      username: bkms-b
+      accessToken: token-b
+`,
+				)
+				Expect(err).NotTo(HaveOccurred())
+				accA, ok := cfg.PlatformAccount.AccountForTenant("TenantA")
+				Expect(ok).To(BeTrue())
+				Expect(accA.Username).To(Equal("bkms-a"))
+				_, ok = cfg.PlatformAccount.AccountForTenant("tenanta")
+				Expect(ok).To(BeFalse())
+				accB, ok := cfg.PlatformAccount.AccountForTenant("tenant-b")
+				Expect(ok).To(BeTrue())
+				Expect(accB.Username).To(Equal("bkms-b"))
+			})
+
+			DescribeTable("should fail when enabled with invalid platformAccount config",
+				func(tenantSection, accountSection, platformAccount, wantErr string) {
+					_, err := loadWithPlatformAccount(tenantSection, accountSection, platformAccount)
+					Expect(err).To(HaveOccurred())
+					Expect(err.Error()).To(ContainSubstring("validate PlatformAccountConfig"))
+					Expect(err.Error()).To(ContainSubstring(wantErr))
+				},
+				Entry("empty accounts", "", "", "  enabled: true\n  accounts: []\n", "at least one platform account"),
+				Entry("missing tenantID", "", "",
+					"  enabled: true\n  accounts:\n    - username: u\n      accessToken: t\n", "TenantID"),
+				Entry("missing username", "", "",
+					"  enabled: true\n  accounts:\n    - tenantID: default\n      accessToken: t\n", "Username"),
+				Entry("missing accessToken", "", "",
+					"  enabled: true\n  accounts:\n    - tenantID: default\n      username: u\n", "AccessToken"),
+				Entry("duplicated tenantID",
+					"tenant:\n  enableMultiTenantMode: true\n",
+					"  ssmBaseURL: http://ssm.example.com\n",
+					`  enabled: true
+  accounts:
+    - tenantID: tenant-a
+      username: u1
+      accessToken: t1
+    - tenantID: tenant-a
+      username: u2
+      accessToken: t2
+`,
+					"duplicated platform account tenantID tenant-a",
+				),
+				Entry("missing default tenant in single-tenant mode",
+					"", "",
+					`  enabled: true
+  accounts:
+    - tenantID: tenant-a
+      username: u
+      accessToken: t
+`,
+					`must include tenantID "default"`,
+				),
+			)
+		})
+
 		It("should fail when http server port is missing", func() {
 			configContent := `
 bkApp:

@@ -64,8 +64,8 @@ func (h *Handler) ListTrpcAdminCmds(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	// 校验 App 编辑权限
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeEdit)
+	// 校验 App 查看权限
+	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -125,8 +125,8 @@ func (h *Handler) ExecuteTrpcAdminCmd(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	// 校验 App 编辑权限
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeEdit)
+	// 校验应用在目标环境的部署权限
+	app, _, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -209,8 +209,8 @@ func (h *Handler) ExecuteTafAdminCmd(c *gin.Context) {
 		return
 	}
 	ctx := c.Request.Context()
-	// 校验 App 编辑权限
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeEdit)
+	// 校验应用在目标环境的部署权限
+	app, _, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
