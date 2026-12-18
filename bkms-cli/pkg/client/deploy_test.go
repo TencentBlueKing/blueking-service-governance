@@ -19,12 +19,41 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 
+	"github.com/go-resty/resty/v2"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
+
+var _ = Describe("CreateBKMSAppDeploy", func() {
+	It("sends configOnly only for a configuration update", func() {
+		var got map[string]any
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			Expect(json.NewDecoder(r.Body).Decode(&got)).To(Succeed())
+			w.WriteHeader(http.StatusOK)
+		}))
+		DeferCleanup(server.Close)
+
+		cli := &SvcBasedClient{noRetryCli: resty.New().SetBaseURL(server.URL)}
+		Expect(cli.CreateBKMSAppDeploy(context.Background(), "app", "prod", BKMSAppDeployOptions{
+			ImageTag: "v1",
+			Replicas: 1,
+		})).To(Succeed())
+		Expect(got).NotTo(HaveKey("configOnly"))
+
+		Expect(cli.CreateBKMSAppDeploy(context.Background(), "app", "prod", BKMSAppDeployOptions{
+			ImageTag:   "v1",
+			Replicas:   1,
+			ConfigOnly: true,
+		})).To(Succeed())
+		Expect(got).To(HaveKeyWithValue("configOnly", true))
+	})
+})
 
 var _ = Describe("DeployPrecheckResult", func() {
 	Describe("Normalize", func() {

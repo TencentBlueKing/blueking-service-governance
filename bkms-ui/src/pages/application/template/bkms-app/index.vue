@@ -230,11 +230,17 @@
   });
   const framework = computed(() => (typeof route.query.framework === 'string' ? route.query.framework : ''));
   const language = computed(() => (typeof route.query.language === 'string' ? route.query.language : ''));
+  function clearBuildPasswords() {
+    if (!form.value) return;
+    delete form.value.buildConfig.repoBuildConfig.password;
+    delete form.value.buildConfig.imageBuildConfig.password;
+  }
+
   // 离开页面后，迟到的校验和创建响应不再推进步骤或写入全局应用上下文。
   let disposed = false;
   onBeforeUnmount(() => {
     disposed = true;
-    if (form.value) delete form.value.buildConfig.repoBuildConfig.password;
+    clearBuildPasswords();
   });
   const runtime = computed(() => findRuntime(definitions.value, framework.value, language.value));
   const hasFrameworkFile = computed(() => isRuntimeModSupported(runtime.value, 'frameworkFile'));
@@ -278,7 +284,8 @@
   watch(
     () => sourceProviders.unavailable,
     unavailable => {
-      if (unavailable && form.value) {
+      // 代码源列表可能晚于用户选择返回，只回退已失效的代码仓库来源
+      if (unavailable && form.value?.buildConfig.sourceType === 'codeRepository') {
         delete form.value.buildConfig.repoBuildConfig.password;
         form.value.buildConfig.sourceType = 'pipeline';
       }
@@ -360,7 +367,11 @@
     submitting.value = true;
     try {
       if (!(await validateCurrentStep()) || !form.value || !runtime.value) return;
-      if (props.step === 3 && !(await gitController.ensureReady())) {
+      if (
+        props.step === 3 &&
+        form.value.buildConfig.sourceType === 'codeRepository' &&
+        !(await gitController.ensureReady())
+      ) {
         if (disposed) return;
         emit('update-step', 2);
         await nextTick();
@@ -404,7 +415,7 @@
       buildConfig.repoBuildConfig = serializeGitRepository(buildConfig.repoBuildConfig, sourceProviders.providers);
     }
     result.value = { status: 'CREATING', name: params.name, msg: '' };
-    if (form.value) delete form.value.buildConfig.repoBuildConfig.password;
+    clearBuildPasswords();
     emit('update-step', 4);
     try {
       const app = await AppService.createBKMSApp(params, { interceptorErr: false });

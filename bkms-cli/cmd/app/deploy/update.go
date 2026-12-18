@@ -95,6 +95,7 @@ rollout with 'bkms-cli app rollout':
   bkms-cli app deploy update --app my-app --env prod -f update-full.yaml
 
   # 2. Config update (update-config.yaml):
+  # The current image tag is reused. The server rejects the update when the image repository or tag changed.
   updateMode: Config
 
   # Execute config update

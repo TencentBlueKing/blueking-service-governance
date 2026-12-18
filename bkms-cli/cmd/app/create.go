@@ -73,9 +73,9 @@ YAML spec file fields:
 
   [buildConfig - sourceType=imageRegistry]
     buildConfig.sourceType:                  imageRegistry
-    buildConfig.imageBuildConfig.name:       Full image name (required)
-    buildConfig.imageBuildConfig.username:   Registry username (optional)
-    buildConfig.imageBuildConfig.password:   Registry password (optional)
+    buildConfig.imageBuildConfig.name:       Image repository without a tag or digest (required)
+    buildConfig.imageBuildConfig.username:   Registry username (optional, provide with password)
+    buildConfig.imageBuildConfig.password:   Registry password (optional, provide with username)
 
   [buildConfig - sourceType=codeRepository]
     buildConfig.sourceType:                       codeRepository

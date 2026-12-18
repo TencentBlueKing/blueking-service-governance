@@ -35,14 +35,19 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
+	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/secret"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	k8skind "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/kind"
+	k8sworkload "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/workload"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
 )
 
 // newGameDeploy 创建用于测试的 GameDeployment，支持预设两个层级的 Annotations
@@ -233,6 +238,73 @@ var _ = Describe("syncBuildAutoDeployStatus", func() {
 	})
 })
 
+var _ = Describe("setupAppModel", func() {
+	It("uses the configured image path and switches back to the workspace repository for builds", func() {
+		ctx := testutil.NewDefaultTenantContext()
+		app := &bkmsapp.Application{ID: "deploy-image-" + stringx.Random(6), Name: "demo"}
+		deployer := &Deployer{db: testutil.NewDB(GinkgoT()), app: app}
+		model := &appmodel.AppModel{UpdateStrategy: &appmodel.UpdateStrategy{}}
+		env := &bkmsenv.Environment{Name: "prod"}
+		cfg := &build.AppBuildConfig{
+			AppID:      app.ID,
+			SourceType: build.SourceTypeImageRegistry,
+			Image:      &build.ImageConfig{Name: "registry.example.com:5000/team/other"},
+		}
+		Expect(build.CreateAppBuildConfig(ctx, deployer.db, cfg, "")).To(Succeed())
+		DeferCleanup(build.DeleteAppBuildConfigs, ctx, deployer.db, app.ID)
+
+		// 成品镜像不依赖空间仓库，且不能用应用名覆盖镜像名
+		image, err := deployer.ResolveImage(ctx, "v1", false, nil)
+		Expect(err).NotTo(HaveOccurred())
+		deployer.setupAppModel(image, model, env, "", "RollingUpdate")
+		Expect(model.Workload.Image).To(Equal("registry.example.com:5000/team/other:v1"))
+		Expect(model.Workload.Name).To(Equal("demo"))
+
+		// 切回流水线后，镜像路径重新跟随空间配置
+		mocker := mockey.Mock(workspace.GetWorkspaceImageRegistry).Return(&registry.ImageRegistry{
+			Registry: "registry.example.com/workspace",
+		}, nil).Build()
+		DeferCleanup(mocker.UnPatch)
+		cfg.SourceType, cfg.Image = build.SourceTypePipeline, nil
+		Expect(build.UpdateAppBuildConfig(ctx, deployer.db, cfg, "")).To(Succeed())
+		_, err = deployer.ResolveImage(ctx, "v2", false, &BuildAutoDeployInfo{Artifact: "repo/old:v2"})
+		Expect(err).To(MatchError(ContainSubstring("automatic deployment stopped")))
+
+		image, err = deployer.ResolveImage(
+			ctx,
+			"v2",
+			false,
+			&BuildAutoDeployInfo{Artifact: "registry.example.com/workspace/demo:v2"},
+		)
+		Expect(err).NotTo(HaveOccurred())
+		deployer.setupAppModel(image, model, env, "", "RollingUpdate")
+		Expect(model.Workload.Image).To(Equal("registry.example.com/workspace/demo:v2"))
+	})
+
+	It("requires a deployed workload with the same full image for config-only deployments", func() {
+		ctx := testutil.NewDefaultTenantContext()
+		d := &Deployer{app: &bkmsapp.Application{ID: "demo"}}
+		env := &bkmsenv.Environment{Name: "prod"}
+		image := DeployImage{repo: "repo/new", tag: "v1", configOnly: true}
+		mock := mockey.Mock((*Deployer).getLiveWorkload).Return(nil, nil).Build()
+		DeferCleanup(mock.UnPatch)
+		_, err := d.Deploy(ctx, image, nil, env, "", "", nil, nil, nil)
+		Expect(err).To(MatchError(ErrEnvNotDeployed))
+
+		live := &k8sworkload.View{Containers: []corev1.Container{{Name: "main", Image: "repo/old:v1"}}}
+		mock.Return(live, nil)
+		_, err = d.Deploy(ctx, image, nil, env, "", "", nil, nil, nil)
+		Expect(err).To(MatchError(ErrCurrentImageChanged))
+
+		// 仓库未变，但表单打开后目标环境发布了新版本，也不能用旧 Tag 覆盖
+		live.Containers[0].Image = "repo/new:v2"
+		Expect(d.checkCurrentImage(ctx, image, env, "")).To(MatchError(ErrCurrentImageChanged))
+
+		live.Containers[0].Image = "repo/new:v1"
+		Expect(d.checkCurrentImage(ctx, image, env, "")).To(Succeed())
+	})
+})
+
 var _ = Describe("Deploy tracks app in env", func() {
 	var (
 		ctx      context.Context
@@ -252,8 +324,18 @@ var _ = Describe("Deploy tracks app in env", func() {
 	})
 
 	deploy := func() error {
-		_, err := deployer.Deploy(ctx, &appmodel.AppModel{}, env, nil, "", "v1", "", lo.ToPtr(int32(1)), nil, nil)
-		return err
+		_, err := deployer.Deploy(
+			ctx,
+			DeployImage{tag: "v1", config: &build.AppBuildConfig{}},
+			&appmodel.AppModel{},
+			env,
+			"",
+			"",
+			lo.ToPtr(int32(1)),
+			nil,
+			nil,
+		)
+		return errors.Wrap(err, "deploy test app")
 	}
 	trackedAppIDs := func() []string {
 		got, err := store.Of(db, bkmsenv.EnvMeta).Get(ctx, store.ByID(env.ID))
@@ -282,7 +364,7 @@ var _ = Describe("Deploy tracks app in env", func() {
 			mockey.Mock((*Deployer).getExpiredResources).Return(nil, nil).Build()
 			mockey.Mock((*Deployer).createDeployRecord).Return(bson.NewObjectID().Hex(), nil).Build()
 			mockey.Mock((*Deployer).markRecordFailed).To(func(*Deployer, context.Context, string, error) {}).Build()
-			mockey.Mock((*Deployer).syncImagePullSecret).Return(errors.New("sync secret failed")).Build()
+			mockey.Mock((*secret.ImagePullSecretSyncer).Sync).Return(errors.New("sync secret failed")).Build()
 
 			Expect(deploy()).To(MatchError(ContainSubstring("sync secret failed")))
 			Expect(trackedAppIDs()).To(ContainElement(deployer.app.ID))

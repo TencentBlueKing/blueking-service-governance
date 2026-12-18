@@ -92,6 +92,9 @@ type BKMSAppDeployOptions struct {
 	// RolloutStrategyID rollout 策略 ID，指定时按该策略分批更新实例（仅 rollout 使用）；请求字段沿用服务端的 releaseStrategyID
 	RolloutStrategyID string `json:"releaseStrategyID" yaml:"releaseStrategyID"`
 
+	// ConfigOnly 仅更新配置。为 true 时服务端要求镜像仓库和 Tag 与当前工作负载一致
+	ConfigOnly bool `json:"configOnly" yaml:"configOnly"`
+
 	// fixme 暂时不支持泳道
 	// TrafficLaneName 部署的泳道名称（空字符串表示不使用泳道）
 	TrafficLaneName string `json:"trafficLaneName" yaml:"trafficLaneName"`

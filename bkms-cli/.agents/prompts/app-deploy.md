@@ -158,7 +158,7 @@ bkms-cli app deploy list --app myapp --env prod -o 'jq=.[0].imageTag'
 | 模式 | YAML 字段 | 说明 |
 |------|-----------|------|
 | `Full` | `imageTag`（必填）, `rollout.strategy`（可选） | 全量更新（镜像 + 配置），重建 Workload 和 Pod；带 `rollout` 时为分批发布（镜像+配置） |
-| `Config` | `rollout.strategy`（可选） | 仅更新配置，重建 Workload 和 Pod；带 `rollout` 时为分批发布（仅配置，复用当前镜像） |
+| `Config` | `rollout.strategy`（可选） | 仅更新配置，重建 Workload 和 Pod；镜像仓库或 Tag 已变化时服务端会拒绝。带 `rollout` 时为分批发布 |
 | `Image` | `imageTag`, `strategy` | 仅更新镜像；strategy: `InplaceUpdate`（原地更新，推荐）或 `RollingUpdate` |
 | `Grayscale` | `imageTag`, `instanceIDs` | 灰度更新指定实例，`instanceIDs` 用分号分隔 |
 
@@ -245,7 +245,7 @@ rollout:
 分批发布仅支持平台托管应用，且环境必须已有部署、实例数大于 0。通过现有更新模式 + `rollout` 块支持两种方式：
 
 - **镜像+配置**：`updateMode: Full` + `imageTag` + `rollout.strategy`，按新镜像和当前配置分批发布。
-- **仅配置**：`updateMode: Config` + `rollout.strategy`，CLI 使用当前部署记录的镜像 Tag，仅配置变更；`imageTag` 会被忽略。
+- **仅配置**：`updateMode: Config` + `rollout.strategy`，CLI 使用当前部署记录的镜像 Tag，并要求服务端确认镜像未变化；`imageTag` 会被忽略。
 
 - `rollout.strategy` 支持策略 ID 或名称，CLI 提交前会解析为策略 ID；可用 `bkms-cli workspace rollout-strategy list` 查询（见 [workspace-rollout-strategy.md](workspace-rollout-strategy.md)）。
 - `rollout` 仅支持 `Full` / `Config`；`Image` / `Grayscale` 带 `rollout` 会在提交前报错。

@@ -302,7 +302,7 @@
       :data="helmBuildConfigData"
       :is-show="showBuilderSideslider"
       @close="showBuilderSideslider = false"
-      @update="handleHelmBuildConfigUpdate"
+      @update="handleBuildConfigUpdate"
     />
     <EditBuilderConfig
       v-else
@@ -310,9 +310,9 @@
       v-model:is-show="showBuilderSideslider"
       :app-name="appDetailStore.appDetail?.name"
       :language="appDetailStore.appDetail?.language"
-      :saving="savingBuilderConfig"
+      :preferred-source="lockedBuilderSource"
       :type="builderType"
-      @confirm="handleUpdateBuildConfig(builderData)"
+      @update="handleBuildConfigUpdate"
     />
     <ViewBuildLog
       v-model:visible="showBuildLog"
@@ -327,10 +327,8 @@
   import { type ISettings, Table, TableColumn } from '@blueking/table';
   import { useDebounce } from '@vueuse/core';
   import { Button, Form, Input, Message, Popover } from 'bkui-vue';
-  import { cloneDeep } from 'lodash-es';
   import { useI18n } from 'vue-i18n';
-  import { type BuildConfigOutputObj } from '~/@types/v1/app';
-  import { type BuildRecordOutputObj, type UpdateBuildConfigRequest } from '~/@types/v1/builds';
+  import { type BuildRecordOutputObj } from '~/@types/v1/builds';
   import { BuildsService } from '~/api/modules/v1';
   import { type RevisionType, revisionRequestFields, sourceMaterialText } from '~/components/code-revision/revision';
   import Layout from '~/components/skeleton/skeleton-layout';
@@ -343,9 +341,9 @@
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import useTableEmpty from '~/composables/use-table-empty';
   import useTableSort from '~/composables/use-table-sort';
-  import { normalizeTagConfig } from '~/composables/use-tag-config';
   import useTime from '~/composables/use-time';
   import HelmBuildConfigSideslider from '~/pages/application/detail/base-info/helm/helm-build-config.vue';
+  import { createBuilderData, getBuilderType } from '~/pages/application/detail/base-info/trpc/build-config';
   import EditBuilderConfig from '~/pages/application/detail/base-info/trpc/edit-builder-config.vue';
   import BuildNodeStatusAlert from '~/pages/application/detail/components/build-node-status-alert.vue';
   import ViewBuildLog from '~/pages/application/detail/components/view-build-log/index.vue';
@@ -623,7 +621,8 @@
 
   async function handleExecuteSource() {
     const validate = await executeFormRef.value?.validate().catch(() => false);
-    if (!validate) return;
+    // 校验期间切到镜像仓库时也不能继续发起构建
+    if (!validate || isImageRegistry.value) return;
     isLoading.value = true;
 
     const result = await BuildsService.createBuild(
@@ -736,7 +735,6 @@
 
   // 应用详情
   const loading = ref(false);
-  // const builderType = ref<'imageRegistry'|'codeRepository'>('codeRepository');
 
   // 判断是否为镜像仓库来源
   const isImageRegistry = computed(() => {
@@ -785,22 +783,8 @@
 
   // 编辑构建配置侧栏
   const showBuilderSideslider = ref(false);
-  const builderData = ref<BuildConfigOutputObj>({} as BuildConfigOutputObj);
-  const builderType = ref<'codeRepository' | 'pipeline'>('codeRepository');
-  const savingBuilderConfig = ref(false);
-
-  /**
-   * 格式化构建配置为 API 请求参数
-   */
-  function formatUpdateBuildConfig(value: BuildConfigOutputObj): UpdateBuildConfigRequest {
-    return {
-      appID: appDetailStore.appID,
-      sourceType: value.sourceType,
-      tagConfig: normalizeTagConfig(value.tagConfig),
-      codeRepo: value.repoBuildConfig || null,
-      pipeline: value.pipelineBuildConfig || null,
-    } as UpdateBuildConfigRequest;
-  }
+  const builderData = ref(createBuilderData());
+  const builderType = computed(() => getBuilderType(appDetailStore.appDetail?.buildConfig));
 
   /**
    * 打开编辑构建配置侧栏
@@ -808,9 +792,7 @@
    */
   function handleBeforeEditBuilder() {
     showPopConfirm.value = false; // 关闭执行构建的 Popover
-    const buildConfig = (appDetailStore.appDetail?.buildConfig || {}) as BuildConfigOutputObj;
-    builderData.value = cloneDeep(buildConfig);
-    builderType.value = (buildConfig.sourceType as typeof builderType.value) || 'codeRepository';
+    if (!isHelmLike.value) builderData.value = createBuilderData(appDetailStore.appDetail?.buildConfig);
     showBuilderSideslider.value = true;
   }
 
@@ -818,14 +800,13 @@
   // 自动打开编辑构建配置侧栏。
   // appDetail 已由 detail.vue 的 detailLoading 保证就绪，挂载时直接打开不会先渲染空面板
   watch(
-    [() => appDetailStore.pendingBuilderSource, isHelmLike],
-    () => {
-      const source = appDetailStore.pendingBuilderSource;
-      if (!source || !isHelmLike.value) return;
-      // 仅当真正要打开时才消费标记（清空），避免 isHelmLike 尚未就绪时提前清空导致丢失
+    [() => appDetailStore.pendingBuilderSource, () => appDetailStore.appDetail],
+    ([source, detail]) => {
+      if (!detail || (source !== 'imageRegistry' && source !== 'codeRepository')) return;
+      // 两类侧栏都要在挂载后使用最新详情初始化，跳转标记只消费一次
       appDetailStore.consumePendingBuilderSource();
-      lockedBuilderSource.value = source as 'codeRepository' | 'imageRegistry';
-      nextTick(() => (showBuilderSideslider.value = true));
+      lockedBuilderSource.value = source;
+      nextTick(handleBeforeEditBuilder);
     },
     { immediate: true },
   );
@@ -835,35 +816,10 @@
     if (!isShow) lockedBuilderSource.value = undefined;
   });
 
-  /** Helm 构建配置更新回调 */
-  async function handleHelmBuildConfigUpdate() {
+  // 两种侧栏保存后都要刷新应用来源和构建记录
+  async function handleBuildConfigUpdate() {
     showBuilderSideslider.value = false;
     await Promise.all([appDetailStore.fetchAppDetail(), fetchBuildList()]);
-  }
-
-  /**
-   * 更新构建配置
-   * @param value 构建配置数据
-   */
-  async function handleUpdateBuildConfig(value: BuildConfigOutputObj) {
-    if (savingBuilderConfig.value) return;
-    savingBuilderConfig.value = true;
-    const params = formatUpdateBuildConfig(value);
-    const result = await BuildsService.updateBuildConfig(params, { validateCode: false })
-      .then(() => true)
-      .catch(() => false);
-    savingBuilderConfig.value = false;
-
-    if (result) {
-      Message({
-        message: t('操作成功'),
-        theme: 'success',
-        delay: 1500,
-      });
-      showBuilderSideslider.value = false;
-      await Promise.all([appDetailStore.fetchAppDetail(), fetchBuildList()]);
-    }
-    return result;
   }
 </script>
 

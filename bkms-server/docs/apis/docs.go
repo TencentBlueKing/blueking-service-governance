@@ -30148,6 +30148,10 @@ const docTemplate = `{
                 "imageTag"
             ],
             "properties": {
+                "configOnly": {
+                    "description": "是否仅更新配置。为 true 时，镜像仓库和 Tag 必须与当前工作负载一致",
+                    "type": "boolean"
+                },
                 "imageTag": {
                     "description": "部署的镜像版本",
                     "type": "string"

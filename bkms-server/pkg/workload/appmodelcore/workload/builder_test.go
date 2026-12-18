@@ -209,17 +209,22 @@ var _ = Describe("Builder", func() {
 			Expect(err).NotTo(HaveOccurred())
 			gd := asGameDeployment(result)
 
-			Expect(gd.Spec.Template.Spec.ImagePullSecrets).To(ContainElement(corev1.LocalObjectReference{
-				Name: secret.ResolveImagePullSecretName(app.WorkspaceID, app.ID, &build.AppBuildConfig{
-					AppID:      app.ID,
-					SourceType: build.SourceTypeImageRegistry,
-					Image: &build.ImageConfig{
-						Name:     "registry.example.com/group/app",
-						Username: "user",
-						Password: "pass",
-					},
-				}),
-			}))
+			cfg, err := build.GetAppBuildConfig(ctx, db, app.ID)
+			Expect(err).NotTo(HaveOccurred())
+			appSecret := secret.ResolveImagePullSecretName(app.WorkspaceID, app.ID, cfg)
+			Expect(
+				gd.Spec.Template.Spec.ImagePullSecrets,
+			).To(ContainElement(corev1.LocalObjectReference{Name: appSecret}))
+
+			// 部署开始后即使库中已经改成匿名拉取，也应沿用解析镜像时的凭证
+			anonymous := *cfg
+			anonymous.Image = &build.ImageConfig{Name: cfg.Image.Name}
+			Expect(build.UpdateAppBuildConfig(ctx, db, &anonymous, "")).To(Succeed())
+			result, err = builder.BuildWithConfig(ctx, cfg, envObj)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(asGameDeployment(result).Spec.Template.Spec.ImagePullSecrets).To(
+				ContainElement(corev1.LocalObjectReference{Name: appSecret}),
+			)
 		})
 
 		It("should keep only system labels when no custom labels/annotations are set", func() {

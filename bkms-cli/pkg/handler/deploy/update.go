@@ -224,6 +224,14 @@ func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appI
 	}
 	latest := records[0]
 
+	// 历史部署记录可能保存完整镜像地址，普通和分批的仅配置更新都只提交 Tag
+	if s.UpdateMode == configUpdateMode {
+		latest.ImageTag = imagex.Tag(latest.ImageTag)
+		if latest.ImageTag == "" {
+			return errors.Errorf("current deployment in env %s has no image tag: deploy the app first", envName)
+		}
+	}
+
 	// rollout 指定时走分批发布：Full=镜像+配置，Config=仅配置；复用当前实例数。
 	if s.isRollout() {
 		return s.rollout(ctx, cli, appID, envName, latest)
@@ -239,8 +247,9 @@ func (s *bkmsAppUpdateSpec) handler(ctx context.Context, cli client.Client, appI
 
 	case configUpdateMode:
 		opts := client.BKMSAppDeployOptions{
-			ImageTag: latest.ImageTag,
-			Replicas: cast.ToUint64(latest.Replicas),
+			ImageTag:   latest.ImageTag,
+			Replicas:   cast.ToUint64(latest.Replicas),
+			ConfigOnly: true,
 		}
 		return cli.CreateBKMSAppDeploy(ctx, appID, envName, opts)
 
@@ -279,14 +288,7 @@ func (s *bkmsAppUpdateSpec) rollout(
 			return errors.Errorf("imageTag is required for rollout with updateMode Full")
 		}
 	case configUpdateMode:
-		if latest.ImageTag == "" {
-			return errors.Errorf(
-				"current deployment in env %s has no image tag: "+
-					"deploy the app before using config-only rollout",
-				envName,
-			)
-		}
-		imageTag = imagex.Tag(latest.ImageTag)
+		imageTag = latest.ImageTag
 	default:
 		return errors.Errorf(
 			"rollout requires updateMode Full or Config with rollout.strategy, got %s", s.UpdateMode,
@@ -303,6 +305,7 @@ func (s *bkmsAppUpdateSpec) rollout(
 		Replicas:          cast.ToUint64(latest.Replicas),
 		RolloutStrategyID: rolloutStrategy.ID,
 		TrafficLaneName:   "",
+		ConfigOnly:        s.UpdateMode == configUpdateMode,
 	})
 }
 

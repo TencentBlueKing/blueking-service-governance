@@ -240,13 +240,20 @@ func (h *Handler) createBuildConfig(
 	return buildConfig, nil
 }
 
-// onAppCreated 应用创建成功后的异步处理：自定义镜像记录、默认告警策略与操作审计。
+// onAppCreated 应用创建成功后异步初始化镜像、默认告警策略与操作审计
 func (h *Handler) onAppCreated(ctx context.Context, app *bkmsapp.Application, buildConfig *imagebuild.AppBuildConfig) {
-	// 应用与构建配置都已落库后再异步 get_or_create 自定义镜像记录，尚无成功快照的镜像会触发一次刷新
-	// 放在应用创建之后，避免创建失败时仍往工作空间写入候选镜像
-	// 失败只打日志，不回滚已保存的数据；WithoutCancel 避免请求结束后 persist 被取消
+	// 创建成功后再拉镜像数据。仓库暂时不可用不回滚应用，用户可稍后在制品管理同步
 	go func() {
 		rCtx := context.WithoutCancel(ctx)
+		// 选择镜像仓库时没有构建完成事件，这里刷新一次 Tag，部署页才能选到已有镜像
+		if appruntime.IsAppModelType(app.Type) && buildConfig.SourceType == imagebuild.SourceTypeImageRegistry {
+			if _, err := snapshot.NewService(h.registry.DB).RefreshAppSnapshots(rCtx, app.ID); err != nil {
+				log.Errorf(rCtx, "refresh initial image snapshots for app %s failed: %v", app.ID, err)
+			}
+			return
+		}
+
+		// 平台构建使用的自定义镜像还需登记为工作空间候选项
 		if persistErr := h.persistMgr.PersistAfterSave(rCtx, app.WorkspaceID, buildConfig); persistErr != nil {
 			log.Errorf(rCtx, "persist custom runtime images for workspace %s failed: %v", app.WorkspaceID, persistErr)
 		}

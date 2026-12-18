@@ -60,32 +60,11 @@
       </div>
     </Form.FormItem>
 
-    <Form.FormItem
-      :label="$t('镜像来源')"
-      required
-    >
-      <Button.ButtonGroup class="flex items-center">
-        <Button
-          class="flex-1"
-          :selected="imageSource === 'image'"
-          @click="handleChangeImageSource('image')"
-        >
-          {{ $t('已构建镜像') }}
-        </Button>
-        <Button
-          v-bk-tooltips="{
-            content: $t('生产类型环境只能部署已经晋级的镜像 Tag'),
-            disabled: !isProdEnv,
-          }"
-          class="flex-1"
-          :disabled="isProdEnv"
-          :selected="imageSource === 'code'"
-          @click="handleChangeImageSource('code')"
-        >
-          {{ $t('从源码构建') }}
-        </Button>
-      </Button.ButtonGroup>
-    </Form.FormItem>
+    <ImageSourceField
+      :is-prod-env="isProdEnv"
+      :model-value="imageSource"
+      @update:model-value="handleChangeImageSource"
+    />
     <template v-if="imageSource === 'code'">
       <CodeRevisionField
         ref="branchSelectRef"
@@ -168,7 +147,7 @@
 <script lang="ts" setup>
   import { computed, reactive, ref } from 'vue';
 
-  import { Button, Form, Input, Message, Select } from 'bkui-vue';
+  import { Form, Input, Message, Select } from 'bkui-vue';
   import { RELEASE_MODE } from '~/common/enums/deploy';
   import { type RevisionType, revisionRequestFields } from '~/components/code-revision/revision';
   import { isAppModelAppType } from '~/composables/app-type';
@@ -183,6 +162,7 @@
 
   import ImageSelect from '../../components/image-select.vue';
   import EnvVarPrecheckDialog from './env-var-precheck-dialog.vue';
+  import ImageSourceField from './image-source-field.vue';
   import ReleasePreviewPanel from './release-preview-panel.vue';
   import ReleaseStrategyField from './release-strategy-field.vue';
   import { type DeployableAppType, type DeployParams, useDeployAPIs } from './use-deploy';

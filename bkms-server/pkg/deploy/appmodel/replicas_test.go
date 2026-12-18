@@ -33,6 +33,7 @@ import (
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/gpa"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	k8skind "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/kind"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
@@ -250,6 +251,29 @@ var _ = Describe("getLiveReplicas", func() {
 		got, err := deployer.getLiveReplicas(ctx, env, "")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(got).To(BeNil())
+	})
+
+	It("uses the app workspace and target cluster when reading the live workload", func() {
+		deployer.app.WorkspaceID = "ws-demo"
+		env.Cluster.ClusterID = "BCS-K8S-00001"
+		Expect(store.Of(db, RecordMeta).Create(ctx, &Record{
+			AppID: appID, EnvName: env.Name, Status: StatusDeployed, WorkloadKind: k8skind.GameDeploy,
+			ResourceKeys: ResourceKeys{{Kind: k8skind.GameDeploy, Name: "demo"}},
+		})).To(Succeed())
+
+		// 在解析工作空间配置时返回错误，确认不会回退到平台配置发起请求
+		configErr := errors.New("workspace cluster unavailable")
+		mock := mockey.Mock(cluster.NewConfigForWorkspace).To(func(
+			_ context.Context, workspaceID, clusterID string,
+		) (*cluster.Config, error) {
+			Expect(workspaceID).To(Equal(deployer.app.WorkspaceID))
+			Expect(clusterID).To(Equal(env.Cluster.ClusterID))
+			return nil, configErr
+		}).Build()
+		DeferCleanup(mock.UnPatch)
+
+		_, err := deployer.getLiveWorkload(ctx, env, "")
+		Expect(err).To(MatchError(configErr))
 	})
 
 	It("returns nil when the latest deployment has been uninstalled", func() {

@@ -16,16 +16,19 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { nextTick, reactive } from 'vue';
+import { h, nextTick, reactive, ref } from 'vue';
 
 import { flushPromises, mount, shallowMount } from '@vue/test-utils';
+import { Form } from 'bkui-vue';
 import { createPinia } from 'pinia';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CardRadio from '~/components/card-radio.vue';
 import BuildOutputHint from '~/pages/application/components/build-output-hint.vue';
 import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
+import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
 import ParamConfig from '~/pages/application/template/bkms-app/param-config.vue';
 import { buildBKMSAppPayload, createBKMSAppForm } from '~/pages/application/template/bkms-app/use-create-app';
+import HelmChartBuildForm from '~/pages/application/template/helm-chart/helm-chart-build-form.vue';
 
 import { i18nGlobalMocks, i18nPlugin, I18nTStub } from './helpers/mock-i18n';
 
@@ -40,6 +43,90 @@ function mountParameters(form: ReturnType<typeof createBKMSAppForm>) {
   });
 }
 beforeEach(() => suffix.mockReset());
+
+describe('镜像仓库来源', () => {
+  it('通用应用校验镜像地址和成对凭证，切换来源时清除密码', async () => {
+    const form = createBKMSAppForm('ws-1', 'blank', 'python');
+    form.name = 'demo';
+    form.id = 'demo-1';
+    form.appModelSpec.command = ['python'];
+    form.buildConfig.repoBuildConfig.password = 'git-password';
+    const wrapper = mount(ParamConfig, {
+      props: { form, platformBuildSupported: false },
+      global: {
+        plugins: [createPinia(), i18nPlugin],
+        mocks: i18nGlobalMocks,
+        stubs: {
+          ToggleCard: { template: '<div><slot /></div>' },
+          GitRepositoryForm: true,
+          CardRadio: true,
+          GoBuildArgs: true,
+        },
+        directives: { 'bk-xss-html': {}, bkloading: {} },
+      },
+    });
+    const getSource = (label: string) => wrapper.findAll('button').find(button => button.text() === label)!;
+    await getSource('镜像仓库').trigger('click');
+    expect(form.buildConfig.repoBuildConfig.password).toBeUndefined();
+    const fields = wrapper.getComponent(ImageRegistryFields);
+    const repository = fields.get('input[placeholder^="请输入镜像仓库"]');
+    const username = fields.get('input[placeholder="请输入账号"]');
+    expect(await wrapper.vm.validate()).toBe(false);
+    await repository.setValue('registry.example.com:5000/app:v1');
+    expect(await wrapper.vm.validate()).toBe(false);
+    await repository.setValue(' registry.example.com:5000/app ');
+    expect(await wrapper.vm.validate()).toBe(true);
+    await username.setValue(' user ');
+    expect(await wrapper.vm.validate()).toBe(false);
+    await fields.get('input[type="password"]').setValue('image-password');
+    await flushPromises();
+    expect(await wrapper.vm.validate()).toBe(true);
+    const payload = buildBKMSAppPayload(wrapper.vm.getValue(), {});
+    expect(payload.appModelSpec.command).toEqual(['python']);
+    expect(payload.buildConfig.imageBuildConfig).toMatchObject({
+      name: 'registry.example.com:5000/app',
+      username: 'user',
+    });
+
+    await username.setValue('');
+    expect(await wrapper.vm.validate()).toBe(false);
+    await getSource('代码仓库').trigger('click');
+    expect(form.buildConfig.imageBuildConfig.password).toBeUndefined();
+    expect(buildBKMSAppPayload(form, {}).buildConfig).not.toHaveProperty('imageBuildConfig');
+    wrapper.unmount();
+  });
+
+  it('Helm 编辑沿用原账号的密码，换账号需要新密码，清除凭证时通知父表单', async () => {
+    const model = reactive({
+      sourceType: 'imageRegistry' as const,
+      imageBuildConfig: { name: 'registry.example.com/app', username: 'user', password: '' },
+    });
+    const form = ref<InstanceType<typeof Form>>();
+    const wrapper = mount(
+      {
+        render: () =>
+          h(Form, { ref: form, model }, () => h(HelmChartBuildForm, { modelValue: model, isEditMode: true })),
+      },
+      { global: { plugins: [createPinia(), i18nPlugin], mocks: i18nGlobalMocks, directives: { 'bk-tooltips': {} } } },
+    );
+    expect(wrapper.text()).toContain('••••••');
+    await expect(form.value!.validate()).resolves.toEqual(model);
+    const username = wrapper.get('input[placeholder="请输入账号"]');
+    await username.setValue('other');
+    await expect(form.value!.validate()).rejects.toBeDefined();
+    await wrapper.get('input[type="password"]').setValue('other-password');
+    await flushPromises();
+    await username.setValue('user');
+    expect(model.imageBuildConfig.password).toBe('');
+    expect(wrapper.text()).toContain('••••••');
+    await wrapper.get('input[placeholder^="请输入镜像仓库"]').setValue('other.example.com/app');
+    await expect(form.value!.validate()).rejects.toBeDefined();
+    await username.setValue('');
+    await expect(form.value!.validate()).resolves.toEqual(model);
+    expect(wrapper.getComponent(HelmChartBuildForm).emitted('update:passwordModified')?.at(-1)).toEqual([true]);
+    wrapper.unmount();
+  });
+});
 
 describe('创建参数页往返', () => {
   it('从配置步骤返回、失败重试重挂载时保留应用ID和流水线参数', async () => {

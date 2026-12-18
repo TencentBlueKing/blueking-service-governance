@@ -80,6 +80,12 @@
                 @click="handleChangeBuilderType('pipeline')"
                 >{{ $t('流水线') }}</Button
               >
+              <Button
+                class="flex-1"
+                :selected="builderType === 'imageRegistry'"
+                @click="handleChangeBuilderType('imageRegistry')"
+                >{{ $t('镜像仓库') }}</Button
+              >
             </Button.ButtonGroup>
           </Form.FormItem>
           <template v-if="builderType === 'codeRepository' && !sourceProviders.unavailable">
@@ -331,6 +337,11 @@
               @validate="val => (isPipelineEnabled = val)"
             />
           </div>
+          <ImageRegistryFields
+            v-else-if="builderType === 'imageRegistry'"
+            v-model="formData.buildConfig.imageBuildConfig"
+            prefix="buildConfig.imageBuildConfig"
+          />
         </div>
       </ToggleCard>
       <ToggleCard
@@ -376,6 +387,7 @@
   import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
   import GoBuildArgs from '~/pages/application/components/go-build-args.vue';
   import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
+  import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
   import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
@@ -419,7 +431,7 @@
   const gitRepositoryRef = ref<InstanceType<typeof GitRepositoryForm> | null>(null);
   async function validate() {
     try {
-      handleArtifactDirBlur();
+      if (builderType.value === 'codeRepository') handleArtifactDirBlur();
       // 校验基本表单
       const formValid = await formRef.value?.validate();
       const startupValid = formData.value.framework !== 'blank' || (await startupCommandRef.value?.validate());
@@ -559,11 +571,13 @@
   });
 
   function getValue() {
-    sanitizePlatformBuildConfig();
+    if (builderType.value === 'codeRepository') sanitizePlatformBuildConfig();
     const data = cloneDeep(formData.value);
     if (data.framework === 'blank') {
       Object.assign(data.appModelSpec, startupCommandRef.value?.getValue());
     }
+    if (data.buildConfig.sourceType !== 'codeRepository') return data;
+
     // platform 模式下强制清空 dockerfile；单阶段模板不提交构建镜像与打包额外文件
     if (data.buildConfig.repoBuildConfig.imageBuildMode === 'platform') {
       data.buildConfig.repoBuildConfig.dockerfile = '';
@@ -616,11 +630,11 @@
   }
 
   // 构建配置
-  const builderType = computed<'codeRepository' | 'pipeline'>(
-    () => formData.value.buildConfig.sourceType as 'codeRepository' | 'pipeline',
-  );
+  const builderType = computed(() => formData.value.buildConfig.sourceType);
   function handleChangeBuilderType(type: typeof builderType.value) {
-    if (type === 'pipeline') delete formData.value.buildConfig.repoBuildConfig.password;
+    // 来源切换可保留普通字段，但不保留已隐藏的仓库密码
+    if (type !== 'codeRepository') delete formData.value.buildConfig.repoBuildConfig.password;
+    if (type !== 'imageRegistry') delete formData.value.buildConfig.imageBuildConfig.password;
     formData.value.buildConfig.sourceType = type;
   }
 

@@ -196,6 +196,7 @@ func (h *Handler) createAppModelDeploy(c *gin.Context) {
 		EnvName:         uriInput.EnvName,
 		TrafficLaneName: input.TrafficLaneName,
 		ImageTag:        input.ImageTag,
+		ConfigOnly:      input.ConfigOnly,
 		Replicas:        input.Replicas,
 		ReleaseStrategy: strategy,
 	})
@@ -512,6 +513,16 @@ func toAppModelDeployAPIError(
 	env *bkmsenv.Environment,
 	trafficLaneName string,
 ) error {
+	if errors.Is(err, appmodeldeploy.ErrEnvNotDeployed) {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("only deployed environments support this update method"))
+	}
+
+	if errors.Is(err, appmodeldeploy.ErrCurrentImageChanged) {
+		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("the image repository or tag has changed; select “Image + Configuration” to redeploy"))
+	}
+
 	var checkErr *clusteraddon.RequiredAddonsNotInstalledError
 	if errors.As(err, &checkErr) {
 		components := lo.Map(checkErr.Missing, func(addon clusteraddon.AddonReference, _ int) string {

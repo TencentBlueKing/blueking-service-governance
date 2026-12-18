@@ -167,6 +167,7 @@ func (s *Service) redeploy(
 	deployID, err = s.deployer.Deploy(ctx, app, appmodeldeploysvc.DeployParams{
 		EnvName:      env.Name,
 		ImageTag:     usedTag,
+		ConfigOnly:   mode == UpdateModeConfig,
 		Replicas:     replicas,
 		DeploySource: appmodeldeploy.DeploySourceCrossEnvDeploy,
 	})

@@ -410,21 +410,29 @@ var _ = Describe("Service", func() {
 			})
 		})
 
-		It("should mark status back to idle when refresh fails", func() {
-			mockey.PatchConvey("test", GinkgoT(), func() {
-				mockey.Mock(registry.New).Return(&registry.Client{}).Build()
-				mockey.Mock((*registry.Client).ListAllTags).Return(nil, errors.New("registry unavailable")).Build()
+		DescribeTable("keeps local tags and resets the refresh status on registry errors", func(
+			cause error, authRequired bool,
+		) {
+			repoKey := GenerateRepoKey("library/busybox", "alice", "secret")
+			Expect(UpsertTags(ctx, db, repoKey, []string{"v1"})).To(Succeed())
 
-				_, err := service.RefreshAppSnapshots(ctx, testAppID1)
-				Expect(err).To(HaveOccurred())
+			mock := mockey.Mock((*registry.Client).ListAllTags).Return(nil, cause).Build()
+			DeferCleanup(mock.UnPatch)
 
-				repoKey := GenerateRepoKey("library/busybox", "alice", "secret")
-				status, getErr := GetRepoStatus(ctx, db, repoKey)
-				Expect(getErr).NotTo(HaveOccurred())
-				Expect(status.RefreshStatus).To(Equal(RefreshStatusIdle))
-				Expect(status.LastError).To(ContainSubstring("list all tags"))
-			})
-		})
+			_, err := service.RefreshAppSnapshots(ctx, testAppID1)
+			Expect(err).To(HaveOccurred())
+			Expect(errors.Is(err, ErrRepoAuthRequired)).To(Equal(authRequired))
+			Expect(ListAllTags(ctx, db, repoKey)).To(Equal([]string{"v1"}))
+
+			status, getErr := GetRepoStatus(ctx, db, repoKey)
+			Expect(getErr).NotTo(HaveOccurred())
+			Expect(status.RefreshStatus).To(Equal(RefreshStatusIdle))
+			Expect(status.LastError).To(ContainSubstring("list all tags"))
+		},
+			Entry("invalid credentials", &transport.Error{StatusCode: http.StatusUnauthorized}, true),
+			Entry("pull denied", &transport.Error{StatusCode: http.StatusForbidden}, true),
+			Entry("registry unavailable", errors.New("registry unavailable"), false),
+		)
 
 		It("should keep suppressions and return ErrRepoNotFound for an unknown repository", func() {
 			mockey.PatchConvey("test", GinkgoT(), func() {

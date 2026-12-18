@@ -39,7 +39,7 @@ type SourceType string
 const (
 	// SourceTypeCodeRepository 由代码仓库构建的镜像
 	SourceTypeCodeRepository SourceType = "codeRepository"
-	// SourceTypeImageRegistry 由镜像仓库拉取的镜像, 仅 helm 使用
+	// SourceTypeImageRegistry 直接使用指定仓库的镜像，无需执行构建
 	SourceTypeImageRegistry SourceType = "imageRegistry"
 	// SourceTypePipeline 由流水线构建的镜像, 仅 trpc 应用使用
 	SourceTypePipeline SourceType = "pipeline"
@@ -129,7 +129,7 @@ type BuildConfig struct {
 	TagConfig TagConfig `bson:"tagConfig,omitempty"`
 	// CodeRepoBuild 代码仓库来源下本配置的构建选项
 	CodeRepoBuild *CodeRepoBuildConfig `bson:"codeRepo,omitempty"`
-	// Image 镜像配置， 目前仅 helm 类型 app 支持
+	// Image 直接拉取成品镜像时使用的仓库与可选认证信息
 	Image *ImageConfig `bson:"image,omitempty"`
 	// PipelineBuild 流水线来源下本配置的构建选项, 目前仅 trpc 类型 app 支持
 	PipelineBuild *PipelineBuildConfig `bson:"pipeline,omitempty"`
@@ -193,7 +193,7 @@ type AppBuildConfig struct {
 	TagConfig TagConfig
 	// CodeRepo 代码库与构建选项，仅代码仓库来源有值
 	CodeRepo *CodeRepoConfig
-	// Image 镜像配置， 目前仅 helm 类型 app 支持
+	// Image 直接拉取成品镜像时使用的仓库与可选认证信息
 	Image *ImageConfig
 	// Pipeline 流水线配置, 目前仅 trpc 类型 app 支持
 	Pipeline *PipelineConfig

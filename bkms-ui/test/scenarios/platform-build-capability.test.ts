@@ -16,50 +16,70 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
+/**
+ * 构建配置：来源切换与平台构建能力（关联 TEST_SCENARIOS_ROUTES.md S18）
+ * V = 7：来源切换、流水线响应乱序、参数加载失败、能力禁用、能力晚到、切换 Dockerfile、单阶段构建。
+ * 使用 VTU 验证侧栏与子组件契约，表单校验、来源选择器及服务端请求打桩。
+ */
 import { reactive } from 'vue';
 
 import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils';
 import { createPinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CardRadio from '~/components/card-radio.vue';
+import PipelineSelector from '~/components/pipeline-selector.vue';
 import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
+import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
+import PipelineParamsForm from '~/pages/application/components/pipeline-params-form.vue';
 import EditBuilderConfig from '~/pages/application/detail/base-info/trpc/edit-builder-config.vue';
+import { useSourceProvidersStore } from '~/stores/source-providers';
 
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
 
-import type { PublicView } from '~/@types/v1/app';
+import type { PublicView, TagConfigOutputObj } from '~/@types/v1/app';
 
 const mocks = vi.hoisted(() => ({
   clearValidate: vi.fn(),
   validate: vi.fn(),
+  getPipelineVariables: vi.fn(),
   getWorkspace: vi.fn(),
   listSourceProviders: vi.fn(),
+  updateBuildConfig: vi.fn(),
 }));
-let state: { runtime: null | PublicView };
+let state: { appID: string; runtime: null | PublicView };
 
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
 vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => state }));
 vi.mock('~/stores/space', () => ({ useSpaceStore: () => ({ currentSpace: 'workspace' }) }));
-vi.mock('~/api/modules/v1', () => ({ BkintegrationsBkciService: { getBkCIPipelineVariables: vi.fn() } }));
+vi.mock('~/api/modules/v1', () => ({
+  BkintegrationsBkciService: { getBkCIPipelineVariables: mocks.getPipelineVariables },
+  BuildsService: { updateBuildConfig: mocks.updateBuildConfig },
+}));
 vi.mock('~/api/modules/v1/workspace', () => ({ WorkspaceService: { getWorkspace: mocks.getWorkspace } }));
 vi.mock('~/api/modules/v1/code-repositories', () => ({
   CodeRepositoriesService: { listSourceProviders: mocks.listSourceProviders },
 }));
 vi.mock('~/composables/use-leave-confirm', () => ({
-  default: () => ({ confirmBox: vi.fn(), forceCleanDirtyTag: (callback?: () => void) => callback?.() }),
+  default: () => ({
+    confirmBox: vi.fn(),
+    forceCleanDirtyTag: (callback?: () => void) => callback?.(),
+    withPausedWatch: (callback: () => void) => callback(),
+  }),
 }));
 
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.resetAllMocks();
-  state = reactive({ runtime: null as null | PublicView });
+  state = reactive({ appID: 'app-a', runtime: null as null | PublicView });
   mocks.validate.mockResolvedValue(true);
+  mocks.getPipelineVariables.mockResolvedValue([]);
+  mocks.updateBuildConfig.mockResolvedValue({});
   mocks.getWorkspace.mockResolvedValue({});
   mocks.listSourceProviders.mockResolvedValue([{ name: 'TGit', spec: 'bkci_git' }]);
 });
 
-async function openEditor() {
-  const builderData = platformConfig();
+async function openEditor(tagConfig?: TagConfigOutputObj) {
+  const builderData = reactive({ ...platformConfig(), tagConfig });
   const wrapper = shallowMount(EditBuilderConfig, {
     props: { type: 'codeRepository', builderData, isShow: false },
     global: {
@@ -78,7 +98,12 @@ async function openEditor() {
         },
         GitRepositoryForm: {
           template: '<div />',
-          setup: () => ({ ensureReady: async () => true }),
+          setup: () => ({ ensureReady: async () => true, invalidate: vi.fn() }),
+        },
+        PipelineParamsForm: {
+          props: ['params'],
+          template: '<div />',
+          setup: () => ({ setData: vi.fn() }),
         },
       },
       directives: { bkloading: {}, 'bk-tooltips': {} },
@@ -86,12 +111,17 @@ async function openEditor() {
   });
   await wrapper.setProps({ isShow: true });
   await flushPromises();
-  return { wrapper, builderData };
+  const getButton = (label: string) => wrapper.findAll('button').find(button => button.text() === label)!;
+  const click = async (label: string) => {
+    await getButton(label).trigger('click');
+    await flushPromises();
+  };
+  return { wrapper, builderData, click, getButton };
 }
 
 function platformConfig() {
   return {
-    sourceType: 'codeRepository',
+    sourceType: 'codeRepository' as const,
     repoBuildConfig: {
       repoURL: 'repository',
       defaultBranch: 'main',
@@ -107,7 +137,76 @@ function platformConfig() {
   };
 }
 
-describe('构建配置的平台通用构建能力', () => {
+describe('构建配置：切换来源', () => {
+  it('当用户切换流水线后旧请求失败时，应保留当前流水线的参数', async () => {
+    const previous = Promise.withResolvers<never>();
+    mocks.getPipelineVariables.mockReturnValueOnce(previous.promise).mockResolvedValueOnce([{ id: 'branch' }]);
+    const { wrapper, click, getButton } = await openEditor();
+    await click('流水线');
+    const selector = wrapper.getComponent(PipelineSelector);
+    selector.vm.$emit('update:modelValue', 'previous');
+    await flushPromises();
+    expect(getButton('保存').attributes('disabled')).toBeDefined();
+    selector.vm.$emit('update:modelValue', 'current');
+    await flushPromises();
+
+    previous.reject(new Error('previous request failed'));
+    await flushPromises();
+    expect(getButton('保存').attributes('disabled')).toBeUndefined();
+    expect(wrapper.getComponent(PipelineParamsForm).props('params')).toEqual([{ id: 'branch' }]);
+  });
+
+  it('当用户选择的流水线参数加载失败时，应阻止保存，改选无参数流水线后可保存', async () => {
+    mocks.getPipelineVariables.mockRejectedValueOnce(new Error('load failed'));
+    const { wrapper, click, getButton } = await openEditor();
+    await click('流水线');
+    const selector = wrapper.getComponent(PipelineSelector);
+    selector.vm.$emit('update:modelValue', 'failed');
+    await flushPromises();
+    expect(getButton('保存').attributes('disabled')).toBeDefined();
+    selector.vm.$emit('update:modelValue', 'empty');
+    await flushPromises();
+    await click('保存');
+    expect(mocks.updateBuildConfig.mock.lastCall?.[0].pipeline).toEqual({ pipelineID: 'empty', params: {} });
+  });
+
+  it('当用户切换构建来源时，应只提交当前配置，切回镜像仓库后不恢复密码', async () => {
+    state.runtime = { mods: { platformBuild: { supported: true } } };
+    const tagConfig = { type: 'semver' };
+    const { wrapper, builderData, click } = await openEditor(tagConfig);
+    // 保存失败时侧栏保持打开，允许切换来源重新提交
+    const save = async () => {
+      mocks.updateBuildConfig.mockRejectedValueOnce(new Error('save failed'));
+      await click('保存');
+      return mocks.updateBuildConfig.mock.lastCall?.[0];
+    };
+
+    const image = { name: 'registry.example.com/team/app', username: 'reader', password: 'new' };
+    await click('镜像仓库');
+    wrapper.getComponent(ImageRegistryFields).vm.$emit('update:modelValue', image);
+    expect(await save()).toEqual({ appID: 'app-a', sourceType: 'imageRegistry', image, tagConfig: null });
+
+    await click('流水线');
+    wrapper.getComponent(PipelineSelector).vm.$emit('update:modelValue', 'pipeline-a');
+    await flushPromises();
+    const pipeline = { pipelineID: 'pipeline-a', params: {} };
+    expect(await save()).toEqual({ appID: 'app-a', sourceType: 'pipeline', pipeline, codeRepo: null, tagConfig: null });
+
+    await click('源码仓库');
+    const codeRepo = builderData.repoBuildConfig;
+    expect(await save()).toEqual({ appID: 'app-a', sourceType: 'codeRepository', codeRepo, pipeline: null, tagConfig });
+    expect(mocks.updateBuildConfig).toHaveBeenCalledTimes(3);
+    expect(wrapper.emitted('update')).toBeUndefined();
+    expect(wrapper.emitted('update:isShow')).toBeUndefined();
+
+    useSourceProvidersStore().loaded = true;
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('源码仓库');
+    expect(wrapper.getComponent(ImageRegistryFields).props('modelValue')).toEqual({ ...image, password: '' });
+  });
+});
+
+describe('构建配置：平台通用构建能力', () => {
   it('不支持时保留禁用选项，打开侧栏不改写已有平台构建配置', async () => {
     state.runtime = { mods: { platformBuild: { supported: false } } };
     const { wrapper, builderData } = await openEditor();
@@ -133,7 +232,7 @@ describe('构建配置的平台通用构建能力', () => {
     expect(save.attributes('disabled')).toBeDefined();
     await save.trigger('click');
     expect(mocks.validate).not.toHaveBeenCalled();
-    expect(wrapper.emitted('confirm')).toBeUndefined();
+    expect(mocks.updateBuildConfig).not.toHaveBeenCalled();
   });
 
   it('用户主动改为仓库 Dockerfile 后可以保存', async () => {
@@ -144,11 +243,14 @@ describe('构建配置的平台通用构建能力', () => {
     builderData.repoBuildConfig.dockerfile = 'Dockerfile';
     const save = wrapper.findAll('button').find(button => button.text() === '保存')!;
     expect(save.attributes('disabled')).toBeUndefined();
-    await save.trigger('click');
+    // 连点保存只发出一次请求，也只通知父页面刷新一次
+    await Promise.all([save.trigger('click'), save.trigger('click')]);
     await flushPromises();
 
     expect(mocks.validate).toHaveBeenCalledOnce();
-    expect(wrapper.emitted('confirm')).toHaveLength(1);
+    expect(mocks.updateBuildConfig).toHaveBeenCalledOnce();
+    expect(wrapper.emitted('update')).toHaveLength(1);
+    expect(wrapper.emitted('update:isShow')).toEqual([[false]]);
     expect(builderData.repoBuildConfig).toMatchObject({
       imageBuildMode: 'repositoryDockerfile',
       dockerfile: 'Dockerfile',
@@ -179,7 +281,7 @@ describe('构建配置的平台通用构建能力', () => {
     await save.trigger('click');
     await flushPromises();
 
-    expect(wrapper.emitted('confirm')).toHaveLength(1);
+    expect(wrapper.emitted('update')).toHaveLength(1);
     expect(builderData.repoBuildConfig.platformBuildConfig).toMatchObject({
       artifactDir: '/custom',
       builderImage: '',

@@ -33,6 +33,8 @@ bkms-cli app create -f app.yaml --workspace ws-demo
 
 ## 完整 YAML 示例
 
+选择 `imageRegistry` 时，`imageBuildConfig.name` 填写镜像仓库路径，不包含 Tag 或摘要。部署时再用 `imageTag` 指定版本。
+
 ### trpc + imageRegistry
 
 ```yaml
@@ -43,11 +45,10 @@ language: go
 buildConfig:
   sourceType: imageRegistry
   imageBuildConfig:
-    name: example.com/my-team/my-trpc-app:latest
-    # 可选，私有仓库用户名；密码写入后加密存储
-    username: myuser
-    # 可选，私有仓库密码（加密存储）
-    # password: secret
+    name: example.com/my-team/my-trpc-app
+    # 私有仓库需同时填写用户名和密码
+    # username: myuser
+    # password: <password>
 
 appModelSpec:
   command: ["/app/bin/server"]
@@ -128,7 +129,7 @@ language: cpp
 buildConfig:
   sourceType: imageRegistry
   imageBuildConfig:
-    name: example.com/my-team/my-taf-app:latest
+    name: example.com/my-team/my-taf-app
 
 appModelSpec:
   command: ["/usr/local/taf/bin/taf_server"]
@@ -173,7 +174,7 @@ type: helm
 buildConfig:
   sourceType: imageRegistry
   imageBuildConfig:
-    name: example.com/my-team/my-helm-app:v1.0.0
+    name: example.com/my-team/my-helm-app
 
 helmSpec:
   helmSource:
@@ -199,7 +200,7 @@ type: helm
 buildConfig:
   sourceType: imageRegistry
   imageBuildConfig:
-    name: example.com/my-team/my-helm-app:v1.0.0
+    name: example.com/my-team/my-helm-app
 
 helmSpec:
   helmSource:
@@ -219,7 +220,7 @@ type: helm
 buildConfig:
   sourceType: imageRegistry
   imageBuildConfig:
-    name: example.com/my-team/my-helm-app:v1.0.0
+    name: example.com/my-team/my-helm-app
 
 helmSpec:
   helmSource:

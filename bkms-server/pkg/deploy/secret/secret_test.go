@@ -41,6 +41,18 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 )
 
+var _ = Describe("image pull credentials", func() {
+	It("normalizes Docker Hub short names without widening credential scope", func() {
+		auths := map[string]any{}
+		addImageConfigAuth(auths, &build.AppBuildConfig{
+			Image: &build.ImageConfig{Name: "team/demo", Username: "reader", Password: "secret"},
+		})
+		Expect(auths).To(Equal(map[string]any{
+			"docker.io/team/demo": map[string]any{"username": "reader", "password": "secret"},
+		}))
+	})
+})
+
 var _ = Describe("imagePullSecretSyncer", func() {
 	var (
 		ctx         context.Context

@@ -21,7 +21,6 @@ package serializer
 
 import (
 	"github.com/pkg/errors"
-	"github.com/samber/lo"
 
 	buildslz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
@@ -61,11 +60,11 @@ func (b *BuildConfigInput) ToModel(appID string) (*build.AppBuildConfig, error) 
 		if b.ImageBuildConfig == nil {
 			return nil, errors.New("buildConfig.imageBuildConfig is required")
 		}
-		cfg.Image = &build.ImageConfig{
-			Name:     b.ImageBuildConfig.Name,
-			Username: lo.FromPtr(b.ImageBuildConfig.Username),
-			Password: lo.FromPtr(b.ImageBuildConfig.Password),
+		image, err := b.ImageBuildConfig.ToModel(nil)
+		if err != nil {
+			return nil, errors.Wrapf(err, "validate image repository for app %s", appID)
 		}
+		cfg.Image = image
 	// 来源为代码仓库时
 	case build.SourceTypeCodeRepository:
 		if b.RepoBuildConfig == nil {

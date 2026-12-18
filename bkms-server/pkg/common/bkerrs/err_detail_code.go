@@ -41,7 +41,7 @@ const (
 	// ErrDetailCodeNotFullyReleased BSCP 服务未全量发布
 	ErrDetailCodeNotFullyReleased ErrDetailCode = "BSCP_NOT_FULLY_RELEASED"
 
-	// ErrDetailCodeImageRepositoryAuthRequired 删除镜像时镜像仓库鉴权缺失或失败
+	// ErrDetailCodeImageRepositoryAuthRequired 同步或删除镜像时仓库认证失败或权限不足
 	ErrDetailCodeImageRepositoryAuthRequired ErrDetailCode = "IMAGE_REPOSITORY_AUTH_REQUIRED"
 
 	// ErrDetailCodeImageRepositoryNotFound 刷新镜像时镜像仓库为空或不存在

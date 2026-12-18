@@ -28,7 +28,6 @@ import (
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/gpa"
 	k8sclient "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/client"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	k8sworkload "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/workload"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
@@ -115,12 +114,26 @@ func (d *Deployer) isGPAEnabled(ctx context.Context, envName, trafficLaneName st
 func (d *Deployer) getLiveReplicas(
 	ctx context.Context, env *bkmsenv.Environment, trafficLaneName string,
 ) (*int32, error) {
+	workload, err := d.getLiveWorkload(ctx, env, trafficLaneName)
+	if err != nil {
+		return nil, errors.Wrapf(err, "read workload replicas in env %s", env.Name)
+	}
+	if workload == nil {
+		return nil, nil
+	}
+	return workload.Replicas, nil
+}
+
+// getLiveWorkload 根据目标环境和泳道的最新部署记录读取主工作负载，不沿用其他环境的应用模型
+func (d *Deployer) getLiveWorkload(
+	ctx context.Context, env *bkmsenv.Environment, trafficLaneName string,
+) (*k8sworkload.View, error) {
 	record, err := GetLatestRecord(ctx, d.db, d.app.ID, env.Name, trafficLaneName)
 	if errors.Is(err, ErrDeployRecordNotFound) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, errors.Wrapf(err, "get latest deployment for app %s in env %s", d.app.ID, env.Name)
 	}
 	if record.Status == StatusUninstalled {
 		return nil, nil
@@ -134,8 +147,14 @@ func (d *Deployer) getLiveReplicas(
 		return nil, errors.Wrap(err, "get workload driver")
 	}
 
+	// 读取工作负载和下发部署使用同一份工作空间集群配置
+	clusterCfg, err := d.clusterConfig(ctx, env.Cluster.ClusterID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "get config for cluster %s in env %s", env.Cluster.ClusterID, env.Name)
+	}
+
 	namespace := env.Cluster.Namespace
-	client := k8sclient.NewWithGVR(cluster.NewConfig(env.Cluster.ClusterID), driver.GVR())
+	client := k8sclient.NewWithGVR(clusterCfg, driver.GVR())
 	obj, err := client.Get(ctx, namespace, name, metav1.GetOptions{})
 	if errors.Is(err, k8sclient.ErrResourceNotFound) {
 		return nil, nil
@@ -143,11 +162,11 @@ func (d *Deployer) getLiveReplicas(
 	if err != nil {
 		return nil, errors.Wrapf(err, "get %s %s/%s", kind, namespace, name)
 	}
-	view, err := driver.View(obj.Object)
+	workload, err := driver.View(obj.Object)
 	if err != nil {
 		return nil, errors.Wrapf(err, "parse %s %s/%s", kind, namespace, name)
 	}
-	return view.Replicas, nil
+	return workload, nil
 }
 
 // getSpecReplicas 返回环境生效规格中的副本数，未配置时为 1（与 K8s 的默认值一致）

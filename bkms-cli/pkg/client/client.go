@@ -1117,6 +1117,10 @@ func (c *SvcBasedClient) CreateBKMSAppDeploy(
 	if opts.RolloutStrategyID != "" {
 		body["releaseStrategyID"] = opts.RolloutStrategyID
 	}
+	// 仅配置更新才声明检查；缺省时旧客户端仍按镜像 Tag 直接发布
+	if opts.ConfigOnly {
+		body["configOnly"] = true
+	}
 
 	// 部署是非幂等写操作，不使用自动重试，避免请求被重复提交
 	resp, err := c.noRetryCli.R().SetContext(ctx).SetBody(body).Post(path)

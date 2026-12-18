@@ -1040,6 +1040,10 @@ msgid "image registry password is required"
 msgstr "镜像仓库密码不能为空"
 
 #: pkg/workload/image/handler/image.go
+msgid "cannot access the image registry, check the registry credentials and pull permissions"
+msgstr "无法访问镜像仓库，请检查仓库账号、密码及镜像拉取权限"
+
+#: pkg/workload/image/handler/image.go
 msgid "image repository is empty or not found"
 msgstr "镜像仓库为空或不存在"
 
@@ -1168,8 +1172,8 @@ msgid "invalid image registry address, expected host/namespace without a protoco
 msgstr "镜像仓库地址不合法，应为不带协议前缀的 host/namespace"
 
 #: pkg/build/build/handler/config_builder.go
-msgid "invalid image registry credentials"
-msgstr "镜像仓库凭证不合法"
+msgid "invalid image repository or credentials"
+msgstr "镜像仓库地址或凭证不合法"
 
 #: pkg/build/build/handler/build.go
 msgid "invalid platform build image configuration"
@@ -2082,3 +2086,11 @@ msgstr "该基础镜像正在被应用构建配置使用，无法删除。请先
 #: pkg/deploy/appmodel/apierrs/apierrs.go
 msgid "the current workload type does not support in-place update"
 msgstr "当前工作负载类型不支持原地更新"
+
+#: pkg/deploy/handler/appmodel_deploy_steps.go
+msgid "the image repository or tag has changed; select “Image + Configuration” to redeploy"
+msgstr "镜像仓库或镜像版本已发生变化，无法仅更新配置，请选择「镜像 + 配置」重新发布。"
+
+#: pkg/deploy/appmodel/apierrs/apierrs.go
+msgid "app or workspace registry settings changed; redeploy before updating instances"
+msgstr "应用或工作空间的镜像仓库配置（含凭证）已变更，请先重新部署应用，再更新实例"

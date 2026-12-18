@@ -33,6 +33,7 @@ export const BKMS_REGEX = {
   nameRegex: /^[a-z]+[-a-z0-9]*[a-z0-9]$/,
   IDRegex: /^[a-z][a-z0-9-]$/,
   appNameRegex: /^[a-z](?:[a-z0-9-]{0,18}[a-z0-9])?$/,
+  imagePathSegmentRegex: /^[a-z0-9._-]+$/,
   envNameRegex: /^[a-z](?:[a-z0-9-]{0,18}[a-z0-9])?$/,
   envDisplayNameRegex: /^.{1,32}$/,
   fileNameRegex: /^[a-zA-Z0-9_-]{1,20}$/,
