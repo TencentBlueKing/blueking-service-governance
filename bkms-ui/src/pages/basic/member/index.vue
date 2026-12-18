@@ -187,13 +187,13 @@
                         :class="actionClass()"
                         @click="openRoleCreate(role)"
                       ></i>
-                      <!-- 内置角色只有克隆；重命名和删除入口只给自定义角色 -->
+                      <!-- 内置角色只有克隆；编辑和删除入口只给自定义角色 -->
                       <template v-if="!role.builtin">
                         <EditLine
-                          v-bk-tooltips="actionTip($t('重命名'))"
+                          v-bk-tooltips="actionTip($t('编辑'))"
                           class="p-[3px] text-[16px]"
                           :class="actionClass()"
-                          @click="openRoleRename(role)"
+                          @click="openRoleEdit(role)"
                         />
                         <Del
                           v-bk-tooltips="actionTip($t('删除'))"
@@ -371,13 +371,6 @@
     :role="actionRole"
     @saved="syncActiveRole"
   />
-
-  <!-- 角色详情「重命名」，校验空间内重名 -->
-  <RoleRenameDialog
-    v-model:is-show="isRoleRenameShow"
-    :role="actionRole"
-    @saved="syncActiveRole"
-  />
 </template>
 
 <script setup lang="ts">
@@ -403,7 +396,6 @@
   import RoleCreateDrawer from './role/role-create-drawer.vue';
   import RoleEditDrawer from './role/role-edit-drawer.vue';
   import RoleMemberDialog from './role/role-member-dialog.vue';
-  import RoleRenameDialog from './role/role-rename-dialog.vue';
   import SpaceRoles from './role/space-roles.vue';
   import MemberAddSlider from './user/member-add-slider.vue';
   import MemberPerspective from './user/member-perspective.vue';
@@ -447,8 +439,6 @@
   const isRoleEditShow = ref(false);
   /** 是否展示角色成员管理弹窗 */
   const isRoleMemberShow = ref(false);
-  /** 是否展示角色重命名弹窗 */
-  const isRoleRenameShow = ref(false);
   /** 非 null 表示克隆，新建角色时为 null */
   const roleCreateSource = ref<null | SpaceRoleOutputObj>(null);
   /** 角色编辑类弹层共用的操作对象，不随视图切换清空 */
@@ -610,13 +600,6 @@
   function openRoleMember(role: SpaceRoleOutputObj) {
     actionRole.value = role;
     isRoleMemberShow.value = true;
-  }
-
-  /** 重名校验在弹层里做，这里只做权限兜底 */
-  function openRoleRename(role: SpaceRoleOutputObj) {
-    if (!canManage.value) return;
-    actionRole.value = role;
-    isRoleRenameShow.value = true;
   }
 
   /**

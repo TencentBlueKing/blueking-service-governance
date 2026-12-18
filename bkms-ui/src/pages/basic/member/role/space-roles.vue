@@ -101,7 +101,19 @@
           :size="24"
           type="role"
         />
-        <h3 class="ml-[8px] text-[16px] font-bold bkms-text-title">
+        <Button
+          v-if="!activeRole.builtin"
+          class="role-name-trigger ml-[8px]"
+          text
+          :title="$t('编辑角色')"
+          @click="handleEdit"
+        >
+          {{ activeRole.name }} ( {{ memberUsernames.length }} )
+        </Button>
+        <h3
+          v-else
+          class="ml-[8px] text-[16px] font-bold bkms-text-title"
+        >
           {{ activeRole.name }} ( {{ memberUsernames.length }} )
         </h3>
         <Tag
@@ -117,10 +129,45 @@
           :popover-options="{ clickContentAutoHide: true }"
           trigger="click"
         >
-          <i
-            v-bk-tooltips="$t('更多操作')"
-            class="role-more-trigger bkms-icon bkms-icon-more-fill"
-          ></i>
+          <PopConfirm
+            :cancel-text="$t('取消')"
+            :confirm-config="{ loading: renaming }"
+            :confirm-text="$t('确定')"
+            placement="bottom-start"
+            :popover-options="{
+              extCls: 'bk-pop-confirm-box role-rename-popconfirm',
+              isShow: renameVisible,
+              trigger: 'manual',
+            }"
+            :title="$t('重命名角色')"
+            width="280"
+            @cancel="closeRename"
+            @confirm="submitRename"
+          >
+            <i
+              v-bk-tooltips="$t('更多操作')"
+              class="role-more-trigger bkms-icon bkms-icon-more-fill"
+            ></i>
+            <template #content>
+              <div class="pb-[16px]">
+                <Input
+                  ref="renameInputRef"
+                  v-model.trim="renameDraft.name"
+                  class="w-full"
+                  clearable
+                  :placeholder="$t('角色名称')"
+                  @input="renameError = ''"
+                  @keydown.enter="submitRename"
+                />
+                <div
+                  v-if="renameError"
+                  class="mt-[4px] text-[12px] text-bkms-danger-2"
+                >
+                  {{ renameError }}
+                </div>
+              </div>
+            </template>
+          </PopConfirm>
           <template #content>
             <Dropdown.DropdownMenu>
               <Dropdown.DropdownItem
@@ -142,9 +189,9 @@
                   placement: 'right',
                 }"
                 :class="{ 'is-disabled': !canManage }"
-                @click="handleEdit"
+                @click="handleRename"
               >
-                {{ $t('编辑') }}
+                {{ $t('重命名') }}
               </Dropdown.DropdownItem>
               <Dropdown.DropdownItem
                 v-if="!activeRole.builtin"
@@ -264,11 +311,12 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, watch } from 'vue';
+  import { computed, nextTick, reactive, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
-  import { Alert, Button, Dropdown, PopConfirm, Tag } from 'bkui-vue';
+  import { Alert, Button, Dropdown, Input, PopConfirm, Tag } from 'bkui-vue';
   import { Plus } from 'bkui-vue/lib/icon';
+  import { useI18n } from 'vue-i18n';
   import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
@@ -281,6 +329,7 @@
 
   import EntityAvatar from '../components/entity-avatar.vue';
   import { useRoleScopeDisplay } from '../composables/use-role-scope-display';
+  import { useSpaceRoleUpdate } from '../composables/use-space-role-update';
   import ObservationScopeAlert from './observation-scope-alert.vue';
   import RolePermissionView from './role-permission-view.vue';
   import RoleScopeView from './role-scope-view.vue';
@@ -305,6 +354,10 @@
     (e: 'removeMember', payload: { role: SpaceRoleOutputObj; username: string }): void;
   }>();
 
+  function closeRename() {
+    renameVisible.value = false;
+  }
+
   function handleClone() {
     if (!canManage.value || !activeRole.value) return;
     emits('cloneRole', activeRole.value);
@@ -320,13 +373,63 @@
     emits('editRole', activeRole.value);
   }
 
+  function handleRename() {
+    if (!canManage.value || !activeRole.value || activeRole.value.builtin) return;
+    renameDraft.name = activeRole.value.name;
+    renameError.value = '';
+    renameVisible.value = true;
+  }
+
+  /** 判断新名称是否与已有角色重名（排除当前角色自身） */
+  function nameTaken(value: string) {
+    const name = String(value || '').trim();
+    return spaceRolesStore.roles.some(
+      role => role.roleCode !== activeRole.value?.roleCode && role.name.trim() === name,
+    );
+  }
+
+  async function submitRename() {
+    const role = activeRole.value;
+    if (!role || role.builtin || renaming.value) return;
+    const name = renameDraft.name.trim();
+    if (!name) {
+      renameError.value = t('角色名称不能为空');
+      return;
+    }
+    if (nameTaken(name)) {
+      renameError.value = t('角色名称已存在');
+      return;
+    }
+    renameError.value = '';
+    renaming.value = true;
+    try {
+      await renameRole({ role, name });
+      renameVisible.value = false;
+    } finally {
+      renaming.value = false;
+    }
+  }
+
   const { roleScopeText } = useRoleScopeDisplay(
     () => props.appList,
     () => props.envList,
   );
+  const { t } = useI18n();
+  const { renameRole } = useSpaceRoleUpdate();
   const spaceStore = useSpaceStore();
   const spaceRolesStore = useSpaceRolesStore();
   const userNameStore = useUserNameStore();
+
+  /** 是否展示角色重命名气泡 */
+  const renameVisible = ref(false);
+  /** 重命名提交中状态 */
+  const renaming = ref(false);
+  /** 名称输入框引用，用于打开气泡时聚焦 */
+  const renameInputRef = ref<{ focus: () => void }>();
+  /** 重命名草稿 */
+  const renameDraft = reactive({ name: '' });
+  /** 重命名校验错误 */
+  const renameError = ref('');
 
   /** 当前选中的角色 id（与父级双向绑定） */
   const activeId = defineModel<string>('activeId', { default: '' });
@@ -389,6 +492,10 @@
     { immediate: true },
   );
 
+  watch(renameVisible, show => {
+    if (show) void nextTick(() => renameInputRef.value?.focus());
+  });
+
   watch(
     () => activeId.value,
     () => {
@@ -413,6 +520,23 @@
 </script>
 
 <style lang="postcss" scoped>
+  :global(.role-rename-popconfirm .bk-pop-confirm-title) {
+    padding-bottom: 12px;
+  }
+
+  .role-name-trigger.bk-button {
+    height: 26px;
+    padding: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--bkms-text-title);
+    border-radius: var(--bkms-radius-control);
+
+    &:hover {
+      color: var(--bkms-brand-2);
+    }
+  }
+
   .role-more-trigger {
     display: inline-flex;
     align-items: center;

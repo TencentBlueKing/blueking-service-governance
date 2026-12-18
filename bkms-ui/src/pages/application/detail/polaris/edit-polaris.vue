@@ -1363,7 +1363,7 @@
       ...(createNewService ? { enableWeightFactor, operator: operator?.join(',') } : { polarisToken }),
       servicePort: normalizeServicePort(),
     } as CreateAppPolarisConfigRequest;
-    await PolarisConfigService.createAppPolarisConfig(requestParams, { interceptorErr: false });
+    await PolarisConfigService.createAppPolarisConfig(requestParams, { interceptorErr: false, needStatus: true });
   }
 
   // 校验失败时优先定位表单错误，其次定位连通或差异提示。
@@ -1433,7 +1433,7 @@
       scopeEnvNames: formModel.value.scopeEnvNames as string[],
       ...(createNewService && operator !== props.editData?.operator ? { operator } : {}),
     };
-    await PolarisConfigService.patchAppPolarisConfig(params, { interceptorErr: false });
+    await PolarisConfigService.patchAppPolarisConfig(params, { interceptorErr: false, needStatus: true });
   }
 
   // 侧栏打开或关闭时清理测试结果和待确认选择，打开时重新初始化表单。
