@@ -58,13 +58,15 @@ var _ = Describe("bkmsAppUpdateSpec.handler", func() {
 		Expect(err).To(MatchError(errNotDeployed))
 	})
 
-	It("marks a config update so the server can reject a changed image", func() {
+	It("sends only the current tag for a config update with a registry port", func() {
 		spec := newSpec()
 		spec.UpdateMode = configUpdateMode
 
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "test", "", "").
-			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 2}}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{{
+				Status: "deployed", ImageTag: "registry.example.com:5000/team/demo:v1", Replicas: 2,
+			}}, nil).Once()
 		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "test", client.BKMSAppDeployOptions{
 			ImageTag:   "v1",
 			Replicas:   2,

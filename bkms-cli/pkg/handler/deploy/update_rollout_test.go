@@ -159,7 +159,9 @@ var _ = Describe("bkmsAppUpdateSpec rollout", func() {
 
 		cli := mocks.NewMockClient(GinkgoT())
 		cli.EXPECT().ListBKMSAppDeployRecords(ctx, "app-1", "prod", "", "").
-			Return([]client.BKMSAppDeployRecord{{Status: "deployed", ImageTag: "v1", Replicas: 3}}, nil).Once()
+			Return([]client.BKMSAppDeployRecord{{
+				Status: "deployed", ImageTag: "registry.example.com:5000/team/demo:v1", Replicas: 3,
+			}}, nil).Once()
 		cli.EXPECT().ListRolloutStrategies(ctx, "ws-1").
 			Return([]client.RolloutStrategy{{ID: "strategy-id", Name: "careful-rollout"}}, nil).Once()
 		cli.EXPECT().CreateBKMSAppDeploy(ctx, "app-1", "prod", client.BKMSAppDeployOptions{

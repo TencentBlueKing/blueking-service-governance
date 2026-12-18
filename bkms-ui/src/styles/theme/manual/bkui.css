@@ -34,6 +34,11 @@
   box-shadow: none;
 }
 
+/* 首尾按钮由主题保留外侧圆角，中间按钮的两侧都要与相邻按钮平接 */
+.bkms-themed .bk-button-group > .bk-button:not(:first-child, :last-child) {
+  border-radius: var(--bkms-radius-none);
+}
+
 /* ══════════ bkui：导航壳层 ══════════ */
 
 /* bk-navigation 主内容区去掉默认内边距，间距由页面级容器自行控制 */

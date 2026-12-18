@@ -49,6 +49,9 @@ const (
 // mirrors 等制品库在仓库内镜像全部删除（或从未推送）时，tags/list 返回 NAME_UNKNOWN 而不是空列表，两种情况无法区分
 var ErrRepoNotFound = errors.New("image repository is empty or not found")
 
+// ErrRepoAuthRequired 镜像仓库拒绝了列出 Tag 的请求，需检查仓库凭证和拉取权限
+var ErrRepoAuthRequired = errors.New("image repository authentication required")
+
 // Service 镜像快照服务
 type Service struct {
 	db *mongo.Database
@@ -404,11 +407,20 @@ func (s *Service) listRemoteTags(ctx context.Context, info *RepoKeyInfo) ([]stri
 	// 获取远程所有标签
 	client := registry.New(info.Username, info.Password, true)
 	remoteTags, err := client.ListAllTags(ctx, info.RepoName)
+	if err == nil {
+		return remoteTags, nil
+	}
+
 	if registry.IsRepoNotFound(err) {
 		return nil, s.clearMissingRepo(ctx, info, err)
 	}
 
-	return remoteTags, errors.Wrapf(err, "list all tags for %s", info.RepoName)
+	// 只在请求镜像仓库时识别鉴权失败，避免把数据库等内部错误当作仓库凭证问题
+	if registry.IsAuthRequired(err) {
+		return nil, errors.Wrapf(ErrRepoAuthRequired, "list all tags for %s: %v", info.RepoName, err)
+	}
+
+	return nil, errors.Wrapf(err, "list all tags for %s", info.RepoName)
 }
 
 // applyRemoteTags 执行标签刷新核心逻辑，按远端全集更新 Image 与 TagSuppression

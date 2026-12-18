@@ -28,7 +28,6 @@ import (
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/gpa"
 	k8sclient "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/client"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
 	k8sworkload "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/workload"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
@@ -148,8 +147,14 @@ func (d *Deployer) getLiveWorkload(
 		return nil, errors.Wrap(err, "get workload driver")
 	}
 
+	// 读取工作负载和下发部署使用同一份工作空间集群配置
+	clusterCfg, err := d.clusterConfig(ctx, env.Cluster.ClusterID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "get config for cluster %s in env %s", env.Cluster.ClusterID, env.Name)
+	}
+
 	namespace := env.Cluster.Namespace
-	client := k8sclient.NewWithGVR(cluster.NewConfig(env.Cluster.ClusterID), driver.GVR())
+	client := k8sclient.NewWithGVR(clusterCfg, driver.GVR())
 	obj, err := client.Get(ctx, namespace, name, metav1.GetOptions{})
 	if errors.Is(err, k8sclient.ErrResourceNotFound) {
 		return nil, nil

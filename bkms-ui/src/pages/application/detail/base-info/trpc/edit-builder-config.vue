@@ -39,22 +39,19 @@
           :label="$t('来源')"
           required
         >
-          <Button.ButtonGroup class="flex items-center w-[420px]">
+          <Button.ButtonGroup class="grid grid-flow-col auto-cols-fr min-w-[420px]">
             <Button
               v-if="!sourceProviders.unavailable"
-              class="flex-1"
               :selected="currentBuilderType === 'codeRepository'"
               @click="toggleBuilderType('codeRepository')"
               >{{ $t('源码仓库') }}</Button
             >
             <Button
-              class="flex-1"
               :selected="currentBuilderType === 'pipeline'"
               @click="toggleBuilderType('pipeline')"
               >{{ $t('流水线') }}</Button
             >
             <Button
-              class="flex-1"
               :selected="currentBuilderType === 'imageRegistry'"
               @click="toggleBuilderType('imageRegistry')"
               >{{ $t('镜像仓库') }}</Button

@@ -1040,6 +1040,10 @@ msgid "image registry password is required"
 msgstr "镜像仓库密码不能为空"
 
 #: pkg/workload/image/handler/image.go
+msgid "cannot access the image registry, check the registry credentials and pull permissions"
+msgstr "无法访问镜像仓库，请检查仓库账号、密码及镜像拉取权限"
+
+#: pkg/workload/image/handler/image.go
 msgid "image repository is empty or not found"
 msgstr "镜像仓库为空或不存在"
 

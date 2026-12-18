@@ -194,7 +194,18 @@ func (h *Handler) RefreshAppImages(c *gin.Context) {
 	result, err := snapshotService.RefreshAppSnapshots(ctx, uriInput.AppID)
 	if err != nil {
 		metricStatus = metrics.StatusErr
-		if errors.Is(err, snapshot.ErrRepoNotFound) {
+		switch {
+		case errors.Is(err, snapshot.ErrRepoAuthRequired):
+			// 仓库凭证与用户登录态无关，重新登录平台无法解决
+			err = bkerrs.Wrap(err, bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("cannot access the image registry, check the registry credentials and pull permissions"),
+			).SetDetails(bkerrs.NewDetail(
+				bkerrs.ErrDetailCodeImageRepositoryAuthRequired,
+				"image repository authentication is required for listing tags",
+				bkerrs.WithSystem(bkerrs.SystemName),
+				bkerrs.WithModule(bkerrs.ModuleName),
+			))
+		case errors.Is(err, snapshot.ErrRepoNotFound):
 			err = bkerrs.Wrap(
 				err,
 				bkerrs.ErrCodeNotFound,
@@ -207,7 +218,7 @@ func (h *Handler) RefreshAppImages(c *gin.Context) {
 					bkerrs.WithModule(bkerrs.ModuleName),
 				),
 			)
-		} else {
+		default:
 			err = errors.Wrapf(err, "refresh images for app %s", uriInput.AppID)
 		}
 		bkerrs.AbortWithErr(c, err)
