@@ -20,11 +20,14 @@ package appcfg
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
+	yamlutil "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/yaml"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -239,6 +242,51 @@ func (e *BSCPAppConfigFileEditor) GetCompiledContent(ctx context.Context) (strin
 }
 
 var _ AppConfigFileEditor = (*BSCPAppConfigFileEditor)(nil)
+
+// OverlayMergeResult holds the merged content and semantic YAML diff relative to base.
+type OverlayMergeResult struct {
+	CompiledContent string
+	Changes         []yamlutil.Change
+}
+
+// MergeOverlayWithDiff reads base once, merges overlayContent into it, and computes YAML
+// diff highlights against the same base snapshot. Non-YAML formats or diff failures fall
+// back to an empty Changes slice so preview remains available.
+func MergeOverlayWithDiff(
+	ctx context.Context,
+	db *mongo.Database,
+	baseFile *AppConfigFile,
+	overlayContent string,
+) (*OverlayMergeResult, error) {
+	baseEditor, err := NewAppConfigFileEditor(db, baseFile)
+	if err != nil {
+		return nil, errors.Wrap(err, "create base file editor")
+	}
+	baseContent, err := baseEditor.GetCompiledContent(ctx)
+	if err != nil {
+		return nil, errors.Wrap(err, "get base content")
+	}
+
+	compiledContent, err := mergeAppContent(ctx, db, baseFile, baseContent, &overlayContent)
+	if err != nil {
+		return nil, errors.Wrap(err, "merge overlay content")
+	}
+
+	changes := []yamlutil.Change{}
+	if baseFile.GetConfigFormat() == FileFormatYAML {
+		diffChanges, diffErr := yamlutil.Diff(baseContent, compiledContent)
+		if diffErr != nil {
+			logging.WarnAttrs(ctx, "failed to diff overlay merge result", slog.Any("error", diffErr))
+		} else {
+			changes = diffChanges
+		}
+	}
+
+	return &OverlayMergeResult{
+		CompiledContent: compiledContent,
+		Changes:         changes,
+	}, nil
+}
 
 // mergeAppContent merges overlay into base with the merge strategy of the app which acf belongs to.
 func mergeAppContent(

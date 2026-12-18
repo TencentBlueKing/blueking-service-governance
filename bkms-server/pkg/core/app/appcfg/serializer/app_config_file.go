@@ -29,6 +29,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	yamlutil "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/yaml"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators" // register global validators
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -300,10 +301,13 @@ type UpdateAppConfigFileContentOutput struct {
 
 // OverlayChangeOutputObj is one modified YAML path after overlay merge.
 type OverlayChangeOutputObj struct {
-	// YAML 路径，例如 image.tag 或 env[0].name
+	// YAML 路径。简单 key 用点号，例如 image.tag；含特殊字符的 key 用引号编码，
+	// 例如 annotations["nginx.ingress.kubernetes.io/rewrite-target"]；数组按索引比较，下标形如 env[0].name
+	// （added/changed 对应合并结果中的下标，removed 对应 base 中被移除的下标）。
 	Path string `json:"path"`
-	// 变更类型：added / changed / removed
-	Op string `json:"op"`
+	// 变更类型
+	// Enums: added, changed, removed
+	Op string `json:"op" enums:"added,changed,removed"`
 	// 合并结果中的起始行号（1-based）；removed 项通常为空
 	StartLine *int `json:"startLine,omitempty"`
 	// 合并结果中的结束行号（1-based）；removed 项通常为空
@@ -314,8 +318,30 @@ type OverlayChangeOutputObj struct {
 type PreviewOverlayMergeOutput struct {
 	// 合并后的完整配置内容
 	Data string `json:"data"`
-	// 相对 base 的结构化修改项，供前端在完整 values 视图中高亮；无差异时为空数组
+	// 相对 base 的结构化修改项，供前端在完整 values 视图中高亮。
+	// 仅 YAML 格式会计算；无差异或其他格式（如 TAF）时为空数组。
 	Changes []OverlayChangeOutputObj `json:"changes"`
+}
+
+// NewPreviewOverlayMergeOutput builds PreviewOverlayMergeOutput from merge result.
+func NewPreviewOverlayMergeOutput(compiledContent string, changes []yamlutil.Change) PreviewOverlayMergeOutput {
+	items := make([]OverlayChangeOutputObj, 0, len(changes))
+	for _, change := range changes {
+		item := OverlayChangeOutputObj{
+			Path: change.Path,
+			Op:   string(change.Op),
+		}
+		if change.StartLine > 0 {
+			start, end := change.StartLine, change.EndLine
+			item.StartLine = &start
+			item.EndLine = &end
+		}
+		items = append(items, item)
+	}
+	return PreviewOverlayMergeOutput{
+		Data:    compiledContent,
+		Changes: items,
+	}
 }
 
 // ToVersionListOpt converts query input into version list filters; unset fields are not filtered.

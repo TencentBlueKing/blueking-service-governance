@@ -2867,6 +2867,47 @@ const docTemplate = `{
             }
         },
         "/apps/{appID}/build-configs": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "获取应用构建配置列表",
+                "operationId": "ListBuildConfigs",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ListBuildConfigsOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
             "put": {
                 "security": [
                     {
@@ -2926,6 +2967,419 @@ const docTemplate = `{
                     },
                     "500": {
                         "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "新增应用构建配置",
+                "operationId": "CreateBuildConfig",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "新增构建配置请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.SaveBuildConfigInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.BuildConfigOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/apps/{appID}/build-configs/{configID}": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "获取应用构建配置详情",
+                "operationId": "GetBuildConfig",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "构建配置 ID",
+                        "name": "configID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.BuildConfigOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "更新应用构建配置内容",
+                "operationId": "UpdateBuildConfigContent",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "构建配置 ID",
+                        "name": "configID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "更新构建配置请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.SaveBuildConfigInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.BuildConfigOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "删除应用构建配置",
+                "operationId": "DeleteBuildConfig",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "构建配置 ID",
+                        "name": "configID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/apps/{appID}/build-configs/{configID}/clone": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "克隆应用构建配置",
+                "operationId": "CloneBuildConfig",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "被克隆的构建配置 ID",
+                        "name": "configID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "克隆构建配置请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.CloneBuildConfigInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.BuildConfigOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/apps/{appID}/build-configs/{configID}/set-default": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "设置应用默认构建配置",
+                "operationId": "SetDefaultBuildConfig",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "构建配置 ID",
+                        "name": "configID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.BuildConfigOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
+        "/apps/{appID}/build-source": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "获取应用构建来源",
+                "operationId": "GetBuildSource",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.BuildSourceOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "修改应用构建来源",
+                "operationId": "UpdateBuildSource",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "修改构建来源请求",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.UpdateBuildSourceInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.BuildSourceOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
                         "schema": {
                             "$ref": "#/definitions/bkerrs.GinErrorOutput"
                         }
@@ -24897,6 +25351,14 @@ const docTemplate = `{
                         }
                     ]
                 },
+                "pipeline": {
+                    "description": "蓝盾流水线配置",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.PipelineConfigOutputObj"
+                        }
+                    ]
+                },
                 "pipelineType": {
                     "description": "实际执行的流水线类型",
                     "type": "string"
@@ -28169,6 +28631,83 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.BuildConfigDetailOutputObj": {
+            "type": "object",
+            "properties": {
+                "appID": {
+                    "description": "应用 ID",
+                    "type": "string"
+                },
+                "codeRepo": {
+                    "description": "代码仓库构建配置",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.RepositoryBuildConfigOutputObj"
+                        }
+                    ]
+                },
+                "createdAt": {
+                    "description": "创建时间",
+                    "type": "string"
+                },
+                "creator": {
+                    "description": "创建人（迁移配置可为空）",
+                    "type": "string"
+                },
+                "id": {
+                    "description": "构建配置 ID",
+                    "type": "string"
+                },
+                "image": {
+                    "description": "镜像仓库配置",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.ImageBuildConfigOutputObj"
+                        }
+                    ]
+                },
+                "isDefault": {
+                    "description": "是否为默认配置",
+                    "type": "boolean"
+                },
+                "name": {
+                    "description": "配置名称",
+                    "type": "string"
+                },
+                "pipeline": {
+                    "description": "蓝盾流水线配置",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.PipelineConfigOutputObj"
+                        }
+                    ]
+                },
+                "pipelineType": {
+                    "description": "实际执行的流水线类型",
+                    "type": "string"
+                },
+                "sourceType": {
+                    "description": "构建来源",
+                    "type": "string"
+                },
+                "tagConfig": {
+                    "description": "镜像 Tag 配置",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.TagConfigOutput"
+                        }
+                    ]
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
+                },
+                "updater": {
+                    "description": "最近一次修改人（迁移配置可为空）",
+                    "type": "string"
+                }
+            }
+        },
         "serializer.BuildConfigInput": {
             "type": "object",
             "required": [
@@ -28206,6 +28745,19 @@ const docTemplate = `{
                         "imageRegistry",
                         "codeRepository",
                         "pipeline"
+                    ]
+                }
+            }
+        },
+        "serializer.BuildConfigOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "构建配置详情",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.BuildConfigDetailOutputObj"
+                        }
                     ]
                 }
             }
@@ -28294,6 +28846,56 @@ const docTemplate = `{
                         "offline",
                         "osUnsupported"
                     ]
+                }
+            }
+        },
+        "serializer.BuildSourceOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "构建来源",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.BuildSourceOutputObj"
+                        }
+                    ]
+                }
+            }
+        },
+        "serializer.BuildSourceOutputObj": {
+            "type": "object",
+            "properties": {
+                "appID": {
+                    "description": "应用 ID",
+                    "type": "string"
+                },
+                "codeRepo": {
+                    "description": "代码库，仅代码仓库来源返回",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.CodeRepoOutputObj"
+                        }
+                    ]
+                },
+                "defaultConfigID": {
+                    "description": "默认构建配置 ID",
+                    "type": "string"
+                },
+                "pipeline": {
+                    "description": "流水线，仅流水线来源返回",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.PipelineOutputObj"
+                        }
+                    ]
+                },
+                "sourceType": {
+                    "description": "构建来源",
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "description": "更新时间",
+                    "type": "string"
                 }
             }
         },
@@ -28500,6 +29102,19 @@ const docTemplate = `{
                 },
                 "timestamp": {
                     "type": "string"
+                }
+            }
+        },
+        "serializer.CloneBuildConfigInput": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "name": {
+                    "description": "新配置名称（未删除间唯一，最长 32）",
+                    "type": "string",
+                    "maxLength": 32
                 }
             }
         },
@@ -28821,6 +29436,58 @@ const docTemplate = `{
             "properties": {
                 "data": {
                     "$ref": "#/definitions/serializer.ClusterTokenOutput"
+                }
+            }
+        },
+        "serializer.CodeRepoInput": {
+            "type": "object",
+            "required": [
+                "repoURL",
+                "type"
+            ],
+            "properties": {
+                "password": {
+                    "description": "仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoAlias": {
+                    "description": "代码库别名，仅 bkci_git 代码源使用",
+                    "type": "string",
+                    "maxLength": 256
+                },
+                "repoURL": {
+                    "description": "代码仓库地址",
+                    "type": "string",
+                    "maxLength": 512,
+                    "minLength": 1
+                },
+                "type": {
+                    "description": "代码源名称，取值见 code-repositories/source-providers 接口",
+                    "type": "string",
+                    "maxLength": 32
+                },
+                "username": {
+                    "description": "仓库账号，仅 bare_git 代码源使用，公开仓库不填",
+                    "type": "string",
+                    "maxLength": 128
+                }
+            }
+        },
+        "serializer.CodeRepoOutputObj": {
+            "type": "object",
+            "properties": {
+                "repoAlias": {
+                    "description": "蓝盾侧仓库别名",
+                    "type": "string"
+                },
+                "repoURL": {
+                    "description": "代码仓库地址",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "代码源名称",
+                    "type": "string"
                 }
             }
         },
@@ -34225,6 +34892,18 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ListBuildConfigsOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "description": "构建配置列表",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.BuildConfigDetailOutputObj"
+                    }
+                }
+            }
+        },
         "serializer.ListBuildNodeCandidatesOutput": {
             "type": "object",
             "properties": {
@@ -35227,11 +35906,16 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "op": {
-                    "description": "变更类型：added / changed / removed",
-                    "type": "string"
+                    "description": "变更类型\nEnums: added, changed, removed",
+                    "type": "string",
+                    "enum": [
+                        "added",
+                        "changed",
+                        "removed"
+                    ]
                 },
                 "path": {
-                    "description": "YAML 路径，例如 image.tag 或 env[0].name",
+                    "description": "YAML 路径。简单 key 用点号，例如 image.tag；含特殊字符的 key 用引号编码，\n例如 annotations[\"nginx.ingress.kubernetes.io/rewrite-target\"]；数组按索引比较，下标形如 env[0].name\n（added/changed 对应合并结果中的下标，removed 对应 base 中被移除的下标）。",
                     "type": "string"
                 },
                 "startLine": {
@@ -35841,6 +36525,31 @@ const docTemplate = `{
                 },
                 "pipelineID": {
                     "description": "流水线 ID",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.PipelineConfigOutputObj": {
+            "type": "object",
+            "properties": {
+                "params": {
+                    "description": "流水线额外参数",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "pipelineID": {
+                    "description": "蓝盾流水线 ID",
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.PipelineOutputObj": {
+            "type": "object",
+            "properties": {
+                "pipelineID": {
+                    "description": "蓝盾流水线 ID",
                     "type": "string"
                 }
             }
@@ -36768,7 +37477,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "changes": {
-                    "description": "相对 base 的结构化修改项，供前端在完整 values 视图中高亮；无差异时为空数组",
+                    "description": "相对 base 的结构化修改项，供前端在完整 values 视图中高亮。\n仅 YAML 格式会计算；无差异或其他格式（如 TAF）时为空数组。",
                     "type": "array",
                     "items": {
                         "$ref": "#/definitions/serializer.OverlayChangeOutputObj"
@@ -37869,6 +38578,53 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.RepositoryBuildOptionsInput": {
+            "type": "object",
+            "required": [
+                "defaultBranch"
+            ],
+            "properties": {
+                "defaultBranch": {
+                    "description": "默认构建分支",
+                    "type": "string",
+                    "maxLength": 255,
+                    "minLength": 1
+                },
+                "dockerBuildArgs": {
+                    "description": "DockerBuildArgs Docker 构建参数",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "dockerfile": {
+                    "description": "Dockerfile 路径，空表示默认路径。仅 imageBuildMode=repositoryDockerfile 时有效",
+                    "type": "string",
+                    "maxLength": 64
+                },
+                "imageBuildMode": {
+                    "description": "ImageBuildMode 镜像构建方式：repositoryDockerfile 表示使用仓库 Dockerfile，platform 表示平台通用构建",
+                    "type": "string",
+                    "enum": [
+                        "platform",
+                        "repositoryDockerfile"
+                    ]
+                },
+                "platformBuildConfig": {
+                    "description": "PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile 是流水线内部中间产物",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.PlatformBuildConfigInput"
+                        }
+                    ]
+                },
+                "sourceDir": {
+                    "description": "构建目录，空表示仓库根目录；非空时必须是仓库内相对路径，不能以 / 开头，也不能包含 .. 路径段",
+                    "type": "string",
+                    "maxLength": 64
+                }
+            }
+        },
         "serializer.ResolveAppOutput": {
             "type": "object",
             "properties": {
@@ -38355,6 +39111,35 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/serializer.RuntimeImageOutputObj"
                     }
+                }
+            }
+        },
+        "serializer.SaveBuildConfigInput": {
+            "type": "object",
+            "required": [
+                "name"
+            ],
+            "properties": {
+                "codeRepo": {
+                    "description": "构建选项",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.RepositoryBuildOptionsInput"
+                        }
+                    ]
+                },
+                "name": {
+                    "description": "配置名称（未删除间唯一，最长 32）",
+                    "type": "string",
+                    "maxLength": 32
+                },
+                "tagConfig": {
+                    "description": "镜像 Tag 配置",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.TagConfigInput"
+                        }
+                    ]
                 }
             }
         },
@@ -40030,6 +40815,22 @@ const docTemplate = `{
                     "allOf": [
                         {
                             "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.BuildConfigOutputObj"
+                        }
+                    ]
+                }
+            }
+        },
+        "serializer.UpdateBuildSourceInput": {
+            "type": "object",
+            "required": [
+                "codeRepo"
+            ],
+            "properties": {
+                "codeRepo": {
+                    "description": "代码库",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.CodeRepoInput"
                         }
                     ]
                 }
