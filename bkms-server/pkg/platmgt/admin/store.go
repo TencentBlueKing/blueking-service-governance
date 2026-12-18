@@ -40,6 +40,9 @@ type Store = store.GenericStore[RoleBinding]
 //
 // 索引（由 golang-migrate 维护）：
 // - 唯一：username
+// - 普通：tenantID（列表按租户筛选）
+//
+// 保持全局集合：鉴权按 username 跨租户查询；tenantID 仅作列表展示用的业务字段。
 var RoleBindingMeta = store.Meta[RoleBinding]{
 	Collection: "plat_admin_role_bindings",
 	NotFound:   ErrRoleBindingNotFound,
@@ -58,6 +61,11 @@ func defaultUpdater(rb *RoleBinding) error {
 // ByUsername matches the role binding of the given username.
 func ByUsername(username string) store.Opt {
 	return store.Where("username", username)
+}
+
+// ByTenant matches role bindings created under the given tenant.
+func ByTenant(tenantID string) store.Opt {
+	return store.Where("tenantID", tenantID)
 }
 
 // UsernameContains fuzzy matches usernames containing keyword case-insensitively,

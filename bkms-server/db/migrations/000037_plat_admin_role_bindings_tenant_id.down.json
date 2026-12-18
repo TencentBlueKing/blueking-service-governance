@@ -1,0 +1,20 @@
+[
+  {
+    "dropIndexes": "plat_admin_role_bindings",
+    "index": "tenantID_1"
+  },
+  {
+    "update": "plat_admin_role_bindings",
+    "updates": [
+      {
+        "q": {
+          "tenantID": { "$exists": true }
+        },
+        "u": {
+          "$unset": { "tenantID": "" }
+        },
+        "multi": true
+      }
+    ]
+  }
+]

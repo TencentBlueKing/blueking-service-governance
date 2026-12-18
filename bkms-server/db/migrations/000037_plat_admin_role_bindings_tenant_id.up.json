@@ -1,0 +1,56 @@
+[
+  {
+    "aggregate": "plat_admin_role_bindings",
+    "pipeline": [
+      {
+        "$match": {
+          "$or": [
+            { "tenantID": { "$exists": false } },
+            { "tenantID": "" }
+          ]
+        }
+      },
+      {
+        "$lookup": {
+          "from": "account_user_profiles",
+          "localField": "username",
+          "foreignField": "username",
+          "as": "profiles"
+        }
+      },
+      {
+        "$match": {
+          "profiles": { "$ne": [] }
+        }
+      },
+      {
+        "$set": {
+          "tenantID": { "$arrayElemAt": ["$profiles.tenantID", 0] }
+        }
+      },
+      {
+        "$unset": "profiles"
+      },
+      {
+        "$merge": {
+          "into": "plat_admin_role_bindings",
+          "on": "_id",
+          "whenMatched": "merge",
+          "whenNotMatched": "discard"
+        }
+      }
+    ],
+    "cursor": {}
+  },
+  {
+    "createIndexes": "plat_admin_role_bindings",
+    "indexes": [
+      {
+        "key": {
+          "tenantID": 1
+        },
+        "name": "tenantID_1"
+      }
+    ]
+  }
+]

@@ -28,6 +28,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -49,12 +50,20 @@ var _ = Describe("Platform administrators", func() {
 		Expect(bindingStore.CreateMany(ctx, []*RoleBinding{
 			{
 				Username: testPrefix + "-b",
+				TenantID: tenant.DefaultTenantID,
 				RoleCode: RoleCodeAdmin,
 				Creator:  "bootstrap-admin",
 				Updater:  "bootstrap-admin",
 			},
 			{
 				Username: testPrefix + "-a",
+				TenantID: tenant.DefaultTenantID,
+				RoleCode: RoleCodeAdmin,
+				Creator:  "bootstrap-admin",
+			},
+			{
+				Username: testPrefix + "-other-tenant",
+				TenantID: "tenant-b",
 				RoleCode: RoleCodeAdmin,
 				Creator:  "bootstrap-admin",
 			},
@@ -68,12 +77,13 @@ var _ = Describe("Platform administrators", func() {
 		Expect(err).NotTo(HaveOccurred())
 	})
 
-	It("should list role bindings sorted by username with keyword filtering", func() {
+	It("should list role bindings of the current tenant sorted by username with keyword filtering", func() {
 		results, err := roleBindings.List(ctx, " "+testPrefix+" ")
 		Expect(err).NotTo(HaveOccurred())
 		Expect(results).To(HaveLen(2))
 		Expect(results[0].Username).To(Equal(testPrefix + "-a"))
 		Expect(results[1].Username).To(Equal(testPrefix + "-b"))
+		Expect(results[0].TenantID).To(Equal(tenant.DefaultTenantID))
 		Expect(results[0].CreatedAt).NotTo(BeZero())
 		Expect(results[0].UpdatedAt).To(Equal(results[0].CreatedAt))
 		// 未指定更新人时以创建人作为更新人
@@ -83,6 +93,13 @@ var _ = Describe("Platform administrators", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(results).To(HaveLen(1))
 		Expect(results[0].Username).To(Equal(testPrefix + "-a"))
+	})
+
+	It("should still recognize platform admins created under another tenant", func() {
+		roleCode, ok, err := roleBindings.GetRole(ctx, testPrefix+"-other-tenant")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(ok).To(BeTrue())
+		Expect(roleCode).To(Equal(RoleCodeAdmin))
 	})
 
 	It("should report platform administrator role", func() {
@@ -114,6 +131,7 @@ var _ = Describe("Platform administrators", func() {
 		created, err := bindingStore.Get(ctx, ByUsername(testPrefix+"-c"))
 		Expect(err).NotTo(HaveOccurred())
 		Expect(created.Creator).To(Equal("admin-a"))
+		Expect(created.TenantID).To(Equal(tenant.DefaultTenantID))
 	})
 
 	It("should reject invalid role codes", func() {
