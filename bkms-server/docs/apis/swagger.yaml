@@ -917,6 +917,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.ImageBuildConfigOutputObj'
         description: 镜像仓库配置
+      pipeline:
+        allOf:
+        - $ref: '#/definitions/serializer.PipelineConfigOutputObj'
+        description: 蓝盾流水线配置
       pipelineType:
         description: 实际执行的流水线类型
         type: string
@@ -3156,6 +3160,55 @@ definitions:
         description: 运营产品名称
         type: string
     type: object
+  serializer.BuildConfigDetailOutputObj:
+    properties:
+      appID:
+        description: 应用 ID
+        type: string
+      codeRepo:
+        allOf:
+        - $ref: '#/definitions/serializer.RepositoryBuildConfigOutputObj'
+        description: 代码仓库构建配置
+      createdAt:
+        description: 创建时间
+        type: string
+      creator:
+        description: 创建人（迁移配置可为空）
+        type: string
+      id:
+        description: 构建配置 ID
+        type: string
+      image:
+        allOf:
+        - $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.ImageBuildConfigOutputObj'
+        description: 镜像仓库配置
+      isDefault:
+        description: 是否为默认配置
+        type: boolean
+      name:
+        description: 配置名称
+        type: string
+      pipeline:
+        allOf:
+        - $ref: '#/definitions/serializer.PipelineConfigOutputObj'
+        description: 蓝盾流水线配置
+      pipelineType:
+        description: 实际执行的流水线类型
+        type: string
+      sourceType:
+        description: 构建来源
+        type: string
+      tagConfig:
+        allOf:
+        - $ref: '#/definitions/serializer.TagConfigOutput'
+        description: 镜像 Tag 配置
+      updatedAt:
+        description: 更新时间
+        type: string
+      updater:
+        description: 最近一次修改人（迁移配置可为空）
+        type: string
+    type: object
   serializer.BuildConfigInput:
     properties:
       imageBuildConfig:
@@ -3179,6 +3232,13 @@ definitions:
         type: string
     required:
     - sourceType
+    type: object
+  serializer.BuildConfigOutput:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/serializer.BuildConfigDetailOutputObj'
+        description: 构建配置详情
     type: object
   serializer.BuildNodeBindingOutput:
     properties:
@@ -3237,6 +3297,36 @@ definitions:
         enum:
         - offline
         - osUnsupported
+        type: string
+    type: object
+  serializer.BuildSourceOutput:
+    properties:
+      data:
+        allOf:
+        - $ref: '#/definitions/serializer.BuildSourceOutputObj'
+        description: 构建来源
+    type: object
+  serializer.BuildSourceOutputObj:
+    properties:
+      appID:
+        description: 应用 ID
+        type: string
+      codeRepo:
+        allOf:
+        - $ref: '#/definitions/serializer.CodeRepoOutputObj'
+        description: 代码库，仅代码仓库来源返回
+      defaultConfigID:
+        description: 默认构建配置 ID
+        type: string
+      pipeline:
+        allOf:
+        - $ref: '#/definitions/serializer.PipelineOutputObj'
+        description: 流水线，仅流水线来源返回
+      sourceType:
+        description: 构建来源
+        type: string
+      updatedAt:
+        description: 更新时间
         type: string
     type: object
   serializer.BuiltinVarOutputObj:
@@ -3378,6 +3468,15 @@ definitions:
         type: string
       timestamp:
         type: string
+    type: object
+  serializer.CloneBuildConfigInput:
+    properties:
+      name:
+        description: 新配置名称（未删除间唯一，最长 32）
+        maxLength: 32
+        type: string
+    required:
+    - name
     type: object
   serializer.ClusterAddonInfoOutput:
     properties:
@@ -3593,6 +3692,45 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/serializer.ClusterTokenOutput'
+    type: object
+  serializer.CodeRepoInput:
+    properties:
+      password:
+        description: 仓库密码，仅 bare_git 代码源使用，账号不变时不传则沿用已保存的
+        maxLength: 256
+        type: string
+      repoAlias:
+        description: 代码库别名，仅 bkci_git 代码源使用
+        maxLength: 256
+        type: string
+      repoURL:
+        description: 代码仓库地址
+        maxLength: 512
+        minLength: 1
+        type: string
+      type:
+        description: 代码源名称，取值见 code-repositories/source-providers 接口
+        maxLength: 32
+        type: string
+      username:
+        description: 仓库账号，仅 bare_git 代码源使用，公开仓库不填
+        maxLength: 128
+        type: string
+    required:
+    - repoURL
+    - type
+    type: object
+  serializer.CodeRepoOutputObj:
+    properties:
+      repoAlias:
+        description: 蓝盾侧仓库别名
+        type: string
+      repoURL:
+        description: 代码仓库地址
+        type: string
+      type:
+        description: 代码源名称
+        type: string
     type: object
   serializer.CodeRepositoryOutput:
     properties:
@@ -7325,6 +7463,14 @@ definitions:
           $ref: '#/definitions/serializer.ZoneOutput'
         type: array
     type: object
+  serializer.ListBuildConfigsOutput:
+    properties:
+      data:
+        description: 构建配置列表
+        items:
+          $ref: '#/definitions/serializer.BuildConfigDetailOutputObj'
+        type: array
+    type: object
   serializer.ListBuildNodeCandidatesOutput:
     properties:
       data:
@@ -7980,10 +8126,18 @@ definitions:
         description: 合并结果中的结束行号（1-based）；removed 项通常为空
         type: integer
       op:
-        description: 变更类型：added / changed / removed
+        description: |-
+          变更类型
+          Enums: added, changed, removed
+        enum:
+        - added
+        - changed
+        - removed
         type: string
       path:
-        description: YAML 路径，例如 image.tag 或 env[0].name
+        description: |-
+          YAML 路径。简单 key 用点号，例如 image.tag；含特殊字符的 key 用引号编码，
+          例如 annotations["nginx.ingress.kubernetes.io/rewrite-target"]；数组下标为 env[0].name。
         type: string
       startLine:
         description: 合并结果中的起始行号（1-based）；removed 项通常为空
@@ -8406,6 +8560,23 @@ definitions:
         type: object
       pipelineID:
         description: 流水线 ID
+        type: string
+    type: object
+  serializer.PipelineConfigOutputObj:
+    properties:
+      params:
+        additionalProperties:
+          type: string
+        description: 流水线额外参数
+        type: object
+      pipelineID:
+        description: 蓝盾流水线 ID
+        type: string
+    type: object
+  serializer.PipelineOutputObj:
+    properties:
+      pipelineID:
+        description: 蓝盾流水线 ID
         type: string
     type: object
   serializer.PlaceholderVarOutputObj:
@@ -9060,7 +9231,9 @@ definitions:
   serializer.PreviewOverlayMergeOutput:
     properties:
       changes:
-        description: 相对 base 的结构化修改项，供前端在完整 values 视图中高亮；无差异时为空数组
+        description: |-
+          相对 base 的结构化修改项，供前端在完整 values 视图中高亮。
+          仅 YAML 格式会计算；无差异或其他格式（如 TAF）时为空数组。
         items:
           $ref: '#/definitions/serializer.OverlayChangeOutputObj'
         type: array
@@ -9847,6 +10020,41 @@ definitions:
         description: 代码仓库类型
         type: string
     type: object
+  serializer.RepositoryBuildOptionsInput:
+    properties:
+      defaultBranch:
+        description: 默认构建分支
+        maxLength: 255
+        minLength: 1
+        type: string
+      dockerBuildArgs:
+        additionalProperties:
+          type: string
+        description: DockerBuildArgs Docker 构建参数
+        type: object
+      dockerfile:
+        description: Dockerfile 路径，空表示默认路径。仅 imageBuildMode=repositoryDockerfile 时有效
+        maxLength: 64
+        type: string
+      imageBuildMode:
+        description: ImageBuildMode 镜像构建方式：repositoryDockerfile 表示使用仓库 Dockerfile，platform
+          表示平台通用构建
+        enum:
+        - platform
+        - repositoryDockerfile
+        type: string
+      platformBuildConfig:
+        allOf:
+        - $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.PlatformBuildConfigInput'
+        description: PlatformBuildConfig 平台通用构建配置，仅 imageBuildMode=platform 时有效；Dockerfile
+          是流水线内部中间产物
+      sourceDir:
+        description: 构建目录，空表示仓库根目录；非空时必须是仓库内相对路径，不能以 / 开头，也不能包含 .. 路径段
+        maxLength: 64
+        type: string
+    required:
+    - defaultBranch
+    type: object
   serializer.ResolveAppOutput:
     properties:
       data:
@@ -10175,6 +10383,23 @@ definitions:
         items:
           $ref: '#/definitions/serializer.RuntimeImageOutputObj'
         type: array
+    type: object
+  serializer.SaveBuildConfigInput:
+    properties:
+      codeRepo:
+        allOf:
+        - $ref: '#/definitions/serializer.RepositoryBuildOptionsInput'
+        description: 构建选项
+      name:
+        description: 配置名称（未删除间唯一，最长 32）
+        maxLength: 32
+        type: string
+      tagConfig:
+        allOf:
+        - $ref: '#/definitions/serializer.TagConfigInput'
+        description: 镜像 Tag 配置
+    required:
+    - name
     type: object
   serializer.SaveUserGroupBody:
     properties:
@@ -11325,6 +11550,15 @@ definitions:
         allOf:
         - $ref: '#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_build_build_serializer.BuildConfigOutputObj'
         description: 构建配置详情
+    type: object
+  serializer.UpdateBuildSourceInput:
+    properties:
+      codeRepo:
+        allOf:
+        - $ref: '#/definitions/serializer.CodeRepoInput'
+        description: 代码库
+    required:
+    - codeRepo
     type: object
   serializer.UpdateEnvBasicInfoInput:
     properties:
@@ -13829,6 +14063,64 @@ paths:
       tags:
       - bscpcfg
   /apps/{appID}/build-configs:
+    get:
+      operationId: ListBuildConfigs
+      parameters:
+      - description: 应用 ID
+        in: path
+        name: appID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.ListBuildConfigsOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 获取应用构建配置列表
+      tags:
+      - builds
+    post:
+      consumes:
+      - application/json
+      operationId: CreateBuildConfig
+      parameters:
+      - description: 应用 ID
+        in: path
+        name: appID
+        required: true
+        type: string
+      - description: 新增构建配置请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/serializer.SaveBuildConfigInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.BuildConfigOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 新增应用构建配置
+      tags:
+      - builds
     put:
       consumes:
       - application/json
@@ -13868,6 +14160,230 @@ paths:
       - BkUserInfo: []
       - BkUserCredential: []
       summary: 更新应用构建配置
+      tags:
+      - builds
+  /apps/{appID}/build-configs/{configID}:
+    delete:
+      operationId: DeleteBuildConfig
+      parameters:
+      - description: 应用 ID
+        in: path
+        name: appID
+        required: true
+        type: string
+      - description: 构建配置 ID
+        in: path
+        name: configID
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 删除应用构建配置
+      tags:
+      - builds
+    get:
+      operationId: GetBuildConfig
+      parameters:
+      - description: 应用 ID
+        in: path
+        name: appID
+        required: true
+        type: string
+      - description: 构建配置 ID
+        in: path
+        name: configID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.BuildConfigOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 获取应用构建配置详情
+      tags:
+      - builds
+    put:
+      consumes:
+      - application/json
+      operationId: UpdateBuildConfigContent
+      parameters:
+      - description: 应用 ID
+        in: path
+        name: appID
+        required: true
+        type: string
+      - description: 构建配置 ID
+        in: path
+        name: configID
+        required: true
+        type: string
+      - description: 更新构建配置请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/serializer.SaveBuildConfigInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.BuildConfigOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 更新应用构建配置内容
+      tags:
+      - builds
+  /apps/{appID}/build-configs/{configID}/clone:
+    post:
+      consumes:
+      - application/json
+      operationId: CloneBuildConfig
+      parameters:
+      - description: 应用 ID
+        in: path
+        name: appID
+        required: true
+        type: string
+      - description: 被克隆的构建配置 ID
+        in: path
+        name: configID
+        required: true
+        type: string
+      - description: 克隆构建配置请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/serializer.CloneBuildConfigInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.BuildConfigOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 克隆应用构建配置
+      tags:
+      - builds
+  /apps/{appID}/build-configs/{configID}/set-default:
+    post:
+      operationId: SetDefaultBuildConfig
+      parameters:
+      - description: 应用 ID
+        in: path
+        name: appID
+        required: true
+        type: string
+      - description: 构建配置 ID
+        in: path
+        name: configID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.BuildConfigOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 设置应用默认构建配置
+      tags:
+      - builds
+  /apps/{appID}/build-source:
+    get:
+      operationId: GetBuildSource
+      parameters:
+      - description: 应用 ID
+        in: path
+        name: appID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.BuildSourceOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 获取应用构建来源
+      tags:
+      - builds
+    put:
+      consumes:
+      - application/json
+      operationId: UpdateBuildSource
+      parameters:
+      - description: 应用 ID
+        in: path
+        name: appID
+        required: true
+        type: string
+      - description: 修改构建来源请求
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/serializer.UpdateBuildSourceInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.BuildSourceOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 修改应用构建来源
       tags:
       - builds
   /apps/{appID}/build-trigger-policies:

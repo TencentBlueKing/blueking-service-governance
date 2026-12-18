@@ -624,62 +624,20 @@ func (h *Handler) PreviewOverlayMerge(c *gin.Context) {
 		return
 	}
 
-	virtualConfig := &appcfg.AppConfigFile{
-		AppID: baseFile.AppID,
-		Type:  appcfg.AppConfigFileTypeOverlay,
-		VersionedContent: appcfg.VersionedContent{
-			ContentSourceType:   appcfg.ContentSourceTypeLocal,
-			BaseAppConfigFileID: &baseID,
-			OverlayContent:      &input.OverlayContent,
-			Format:              baseFile.GetConfigFormat(),
-		},
-	}
 	if validateErr := validateFileContent(input.OverlayContent, baseFile.GetConfigFormat()); validateErr != nil {
 		bkerrs.AbortInvalidArg(c, validateErr, i18n.Msg("overlay content is not valid YAML"))
 		return
 	}
 
-	editor, err := appcfg.NewAppConfigFileEditor(
-		h.registry.DB,
-		virtualConfig,
-	)
+	preview, err := appcfg.PreviewOverlayMerge(ctx, h.registry.DB, baseFile, input.OverlayContent)
 	if err != nil {
-		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "create editor"))
+		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "preview overlay merge"))
 		return
-	}
-	compiledContent, err := editor.GetCompiledContent(ctx)
-	if err != nil {
-		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "compile content"))
-		return
-	}
-
-	changes := make([]slz.OverlayChangeOutputObj, 0)
-	if baseFile.GetConfigFormat() == appcfg.FileFormatYAML {
-		provider, providerErr := appcfg.NewBaseContentProvider(h.registry.DB, virtualConfig)
-		if providerErr != nil {
-			bkerrs.AbortInternal(c, pkgerrors.Wrap(providerErr, "create base content provider"))
-			return
-		}
-		info, infoErr := provider.GetInfo(ctx)
-		baseContent := ""
-		if infoErr != nil && !pkgerrors.Is(infoErr, appcfg.ErrBaseContentEmpty) {
-			bkerrs.AbortInternal(c, pkgerrors.Wrap(infoErr, "get base content info"))
-			return
-		}
-		if info != nil {
-			baseContent = info.Content
-		}
-		diffs, diffErr := appcfg.DiffYAMLContent(baseContent, compiledContent)
-		if diffErr != nil {
-			bkerrs.AbortInternal(c, pkgerrors.Wrap(diffErr, "diff overlay merge result"))
-			return
-		}
-		changes = toOverlayChangeOutputs(diffs)
 	}
 
 	ginutils.OK(c, slz.PreviewOverlayMergeOutput{
-		Data:    compiledContent,
-		Changes: changes,
+		Data:    preview.CompiledContent,
+		Changes: toOverlayChangeOutputs(preview.Changes),
 	})
 }
 
@@ -693,9 +651,6 @@ func toOverlayChangeOutputs(diffs []appcfg.OverlayChange) []slz.OverlayChangeOut
 		if diff.StartLine > 0 {
 			start := diff.StartLine
 			end := diff.EndLine
-			if end < start {
-				end = start
-			}
 			item.StartLine = &start
 			item.EndLine = &end
 		}

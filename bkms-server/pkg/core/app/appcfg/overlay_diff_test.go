@@ -145,9 +145,144 @@ var _ = Describe("DiffYAMLContent", func() {
 		}))
 	})
 
+	It("keeps numeric-looking strings distinct from each other and from numbers", func() {
+		base := heredoc.Doc(`
+			tag: "1.20"
+			version: "1"
+			count: 1
+		`)
+		compiled := heredoc.Doc(`
+			tag: "1.2"
+			version: 1
+			count: 1
+		`)
+
+		changes, err := DiffYAMLContent(base, compiled)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(changes).To(ConsistOf(
+			OverlayChange{Path: "tag", Op: OverlayChangeOpChanged, StartLine: 1, EndLine: 1},
+			OverlayChange{Path: "version", Op: OverlayChangeOpChanged, StartLine: 2, EndLine: 2},
+		))
+	})
+
+	It("treats null value changes as changed with line ranges", func() {
+		base := heredoc.Doc(`
+			x: 1
+			y: keep
+		`)
+		compiled := heredoc.Doc(`
+			x: null
+			y: keep
+		`)
+
+		changes, err := DiffYAMLContent(base, compiled)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(changes).To(Equal([]OverlayChange{
+			{Path: "x", Op: OverlayChangeOpChanged, StartLine: 1, EndLine: 1},
+		}))
+	})
+
+	It("encodes dotted annotation keys and still locates line ranges", func() {
+		base := heredoc.Doc(`
+			annotations:
+			  nginx.ingress.kubernetes.io/rewrite-target: /
+			  app.kubernetes.io/name: demo
+		`)
+		compiled := heredoc.Doc(`
+			annotations:
+			  nginx.ingress.kubernetes.io/rewrite-target: /foo
+			  app.kubernetes.io/name: demo
+		`)
+
+		changes, err := DiffYAMLContent(base, compiled)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(changes).To(HaveLen(1))
+		Expect(changes[0].Path).To(Equal(`annotations["nginx.ingress.kubernetes.io/rewrite-target"]`))
+		Expect(changes[0].Op).To(Equal(OverlayChangeOpChanged))
+		Expect(changes[0].StartLine).To(Equal(2))
+		Expect(changes[0].EndLine).To(Equal(2))
+	})
+
+	It("does not confuse literal dollar key with root placeholder", func() {
+		base := heredoc.Doc(`
+			$: old
+		`)
+		compiled := heredoc.Doc(`
+			$: new
+		`)
+
+		changes, err := DiffYAMLContent(base, compiled)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(changes).To(Equal([]OverlayChange{
+			{Path: `["$"]`, Op: OverlayChangeOpChanged, StartLine: 1, EndLine: 1},
+		}))
+	})
+
+	It("treats map versus scalar type switches as changed", func() {
+		base := heredoc.Doc(`
+			image: nginx
+		`)
+		compiled := heredoc.Doc(`
+			image:
+			  repository: nginx
+			  tag: "1.21"
+		`)
+
+		changes, err := DiffYAMLContent(base, compiled)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(changes).To(HaveLen(1))
+		Expect(changes[0].Path).To(Equal("image"))
+		Expect(changes[0].Op).To(Equal(OverlayChangeOpChanged))
+		Expect(changes[0].StartLine).To(BeNumerically(">", 0))
+		Expect(changes[0].EndLine).To(BeNumerically(">=", changes[0].StartLine))
+	})
+
 	It("returns parse errors for invalid YAML", func() {
 		_, err := DiffYAMLContent("a: 1", ":\n  -")
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("parse compiled YAML"))
+	})
+})
+
+var _ = Describe("parseYAMLPath", func() {
+	It("parses dotted annotation path into three segments", func() {
+		segments, err := parseYAMLPath(`annotations["nginx.ingress.kubernetes.io/rewrite-target"].enabled`)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(segments).To(HaveLen(3))
+		Expect(segments[0].key).To(Equal("annotations"))
+		Expect(segments[1].key).To(Equal("nginx.ingress.kubernetes.io/rewrite-target"))
+		Expect(segments[2].key).To(Equal("enabled"))
+	})
+
+	It("parses indexes after quoted keys", func() {
+		segments, err := parseYAMLPath(`items["a.b"][0].name`)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(segments).To(HaveLen(4))
+		Expect(segments[0].key).To(Equal("items"))
+		Expect(segments[1].key).To(Equal("a.b"))
+		Expect(segments[2].index).NotTo(BeNil())
+		Expect(*segments[2].index).To(Equal(0))
+		Expect(segments[3].key).To(Equal("name"))
+	})
+
+	It("rejects trailing dots and empty segments", func() {
+		_, err := parseYAMLPath("foo.")
+		Expect(err).To(HaveOccurred())
+		_, err = parseYAMLPath(".foo")
+		Expect(err).To(HaveOccurred())
+		_, err = parseYAMLPath(`annotations["unterminated`)
+		Expect(err).To(HaveOccurred())
+	})
+
+	It("round-trips encoded special keys", func() {
+		key := `nginx.ingress.kubernetes.io/rewrite-target`
+		path := joinYAMLPath("annotations", key)
+		Expect(path).To(Equal(`annotations["nginx.ingress.kubernetes.io/rewrite-target"]`))
+		segments, err := parseYAMLPath(path)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(segments).To(Equal([]yamlPathSegment{
+			{key: "annotations"},
+			{key: key},
+		}))
 	})
 })

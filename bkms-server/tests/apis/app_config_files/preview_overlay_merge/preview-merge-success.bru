@@ -41,6 +41,7 @@ tests {
     expect(byPath['global.image'].startLine).to.be.a('number').and.to.be.above(0);
     expect(byPath['global.env']).to.include({ op: 'added' });
     expect(byPath['global.env'].startLine).to.be.a('number').and.to.be.above(0);
+    expect(['added', 'changed', 'removed']).to.include(byPath['global.image'].op);
   });
 }
 
