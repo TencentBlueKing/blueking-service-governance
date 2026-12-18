@@ -127,6 +127,6 @@
 | 迁移 | 内容 |
 |---|---|
 | `000035_build_sources_split`（已实现） | 每条存量配置生成一条 `build_sources`，配置补 `deleted: false`、名称写为 `default` 并删除移走的字段，调整索引 |
-| `000036_build_config_assoc`（已实现） | 存量构建记录回填为默认配置 ID + 当时名称，并建三个普通索引；**不**在迁移里回填快照与部署数据 |
+| `000037_build_config_assoc`（已实现） | 存量构建记录回填为默认配置 ID + 当时名称，并建三个普通索引；**不**在迁移里回填快照与部署数据 |
 
 发布直接删旧字段。旧 Pod 窗口内失败可重试；用 `bkms-server check_build_sources [--fix]` 排查。回滚：新版本 `migrate down 1` 后再 helm 回滚。详见 `db/migrations/000035_build_sources_split.md`。

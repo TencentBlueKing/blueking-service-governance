@@ -90,7 +90,7 @@ var _ = Describe("Deploy build config association", func() {
 		info, err := snapshot.NewService(db).ResolveRepoKeyForApp(ctx, app.ID)
 		Expect(err).NotTo(HaveOccurred())
 		repoKey = info.RepoKey
-		svc = &Service{db: db}
+		svc = &Service{db: db, snapshotService: snapshot.NewService(db)}
 	})
 
 	It("uses the caller-provided build config ID for build auto deploy even when the snapshot has no config", func() {

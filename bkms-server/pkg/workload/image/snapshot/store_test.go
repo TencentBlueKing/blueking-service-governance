@@ -213,13 +213,13 @@ var _ = Describe("Snapshot store", func() {
 		It("updates buildConfigID together with digest for app snapshots", func() {
 			buildConfigID := bson.NewObjectID()
 
-			Expect(UpdateDetail(
+			Expect(UpdateDetailWithBuildConfig(
 				ctx,
 				db,
 				repoKey,
 				"v1.0.0",
 				&registry.ImageDetail{Digest: "sha256:abc123def456"},
-				BuildConfigIDUpdate{Set: true, Value: &buildConfigID},
+				&buildConfigID,
 			)).To(Succeed())
 
 			img := getImage("v1.0.0")
@@ -237,13 +237,13 @@ var _ = Describe("Snapshot store", func() {
 				ByRepoTag(repoKey, "v1.0.0"),
 			)).To(Succeed())
 
-			Expect(UpdateDetail(
+			Expect(UpdateDetailWithBuildConfig(
 				ctx,
 				db,
 				repoKey,
 				"v1.0.0",
 				&registry.ImageDetail{Digest: "sha256:abc123def456"},
-				BuildConfigIDUpdate{Set: true},
+				nil,
 			)).To(Succeed())
 
 			Expect(getImage("v1.0.0").BuildConfigID).To(BeNil())

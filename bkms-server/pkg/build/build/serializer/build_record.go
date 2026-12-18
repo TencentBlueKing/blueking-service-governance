@@ -21,12 +21,11 @@ package serializer
 import (
 	"time"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
-
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelineparam"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelinevar"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/bsonx"
 )
 
 // ListBuildRecordsQueryInput is the query input for listing build records.
@@ -114,18 +113,10 @@ func (o *BuildRecordOutputObj) FromModel(r imagebuild.Record) *BuildRecordOutput
 		TriggerPolicyID: r.TriggerPolicyID,
 		StartedAt:       r.StartedAt,
 		EndedAt:         r.EndedAt,
-		BuildConfigID:   buildConfigIDString(r.BuildConfigID),
+		BuildConfigID:   bsonx.HexPtr(r.BuildConfigID),
 		BuildConfigName: r.BuildConfigName,
 	}
 	return o
-}
-
-// buildConfigIDString 把记录上的配置标识转成响应字符串，未关联时为空字符串
-func buildConfigIDString(id *bson.ObjectID) string {
-	if id == nil || id.IsZero() {
-		return ""
-	}
-	return id.Hex()
 }
 
 // PaginatedBuildRecordOutputObjs is the paginated build record payload.

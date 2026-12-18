@@ -44,6 +44,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	bkmsreg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
 )
@@ -265,6 +266,8 @@ var _ = Describe("Service", func() {
 				Expect(preparedArgs).NotTo(BeNil())
 				Expect(preparedArgs.RepoKey).To(Equal(repoKey))
 				Expect(preparedArgs.RepoName).To(Equal("library/busybox"))
+				Expect(preparedArgs.AppID).To(Equal(testAppID1))
+				Expect(preparedArgs.TenantID).To(Equal(tenant.DefaultTenantID))
 			})
 		})
 
@@ -611,32 +614,35 @@ var _ = Describe("Service", func() {
 	})
 
 	DescribeTable("shouldTriggerRefresh",
-		func(total int64, status *RepoSnapshotStatus, keyword string, staleTTL time.Duration, want bool) {
-			Expect(service.shouldTriggerRefresh(total, status, keyword, staleTTL)).To(Equal(want))
+		func(repoEmpty bool, status *RepoSnapshotStatus, keyword string, staleTTL time.Duration, want bool) {
+			Expect(service.shouldTriggerRefresh(repoEmpty, status, keyword, staleTTL)).To(Equal(want))
 		},
 		Entry("empty snapshot still initializes when TTL is off",
-			int64(0), nil, "", staleTTLDisabled, true),
+			true, nil, "", staleTTLDisabled, true),
 		Entry("missing status is treated as stale",
-			int64(1), nil, "", customImageStaleTTL, true),
+			false, nil, "", customImageStaleTTL, true),
 		Entry("never-refreshed status is treated as stale",
-			int64(1), &RepoSnapshotStatus{}, "", customImageStaleTTL, true),
+			false, &RepoSnapshotStatus{}, "", customImageStaleTTL, true),
 		Entry("stale snapshot triggers refresh",
-			int64(1), &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-6 * time.Minute))},
+			false, &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-6 * time.Minute))},
 			"", customImageStaleTTL, true),
 		Entry("fresh snapshot skips refresh",
-			int64(1), &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-time.Minute))},
+			false, &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-time.Minute))},
 			"", customImageStaleTTL, false),
 		Entry("TTL off skips stale refresh",
-			int64(1), &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-6 * time.Minute))},
+			false, &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-6 * time.Minute))},
 			"", staleTTLDisabled, false),
 		Entry("keyword miss on a fresh snapshot is not an empty snapshot",
-			int64(0), &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-time.Minute))},
+			false, &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-time.Minute))},
 			"no-such-tag", customImageStaleTTL, false),
 		Entry("keyword miss on a stale snapshot still refreshes",
-			int64(0), &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-6 * time.Minute))},
+			false, &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-6 * time.Minute))},
 			"no-such-tag", customImageStaleTTL, true),
+		Entry("filter miss on an initialized repo does not re-initialize",
+			false, &RepoSnapshotStatus{LastRefreshedAt: lo.ToPtr(time.Now().Add(-time.Minute))},
+			"", staleTTLDisabled, false),
 		Entry("refreshing status does not start another goroutine",
-			int64(0), &RepoSnapshotStatus{RefreshStatus: RefreshStatusRefreshing},
+			true, &RepoSnapshotStatus{RefreshStatus: RefreshStatusRefreshing},
 			"", customImageStaleTTL, false),
 	)
 
@@ -645,11 +651,11 @@ var _ = Describe("Service", func() {
 
 		seedSnapshot := func(tag, digest string, builtAt time.Time, buildConfigID *bson.ObjectID) {
 			Expect(UpsertTags(ctx, db, repoKey, []string{tag})).To(Succeed())
-			Expect(UpdateDetail(ctx, db, repoKey, tag, &registry.ImageDetail{
+			Expect(UpdateDetailWithBuildConfig(ctx, db, repoKey, tag, &registry.ImageDetail{
 				Tag:     tag,
 				Digest:  digest,
 				BuiltAt: builtAt,
-			}, BuildConfigIDUpdate{Set: true, Value: buildConfigID})).To(Succeed())
+			}, buildConfigID)).To(Succeed())
 		}
 
 		BeforeEach(func() {
@@ -713,10 +719,7 @@ var _ = Describe("Service", func() {
 				"",
 				1,
 				10,
-				store.Filter(bson.M{"$or": []bson.M{
-					{"buildConfigID": nil},
-					{"buildConfigID": bson.M{"$exists": false}},
-				}}),
+				WithoutBuildConfig(),
 			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(total).To(BeEquivalentTo(1))

@@ -220,15 +220,19 @@ func (s *DetailSyncer) syncDetailBatch(
 	}
 
 	for tag, detail := range detailsByTag {
-		var buildConfigUpdates []BuildConfigIDUpdate
+		var err error
 		if appID != "" {
 			var buildConfigID *bson.ObjectID
 			if record := buildRecordsByTag[tag]; record != nil {
 				buildConfigID = record.BuildConfigID
 			}
-			buildConfigUpdates = []BuildConfigIDUpdate{{Set: true, Value: buildConfigID}}
+			err = UpdateDetailWithBuildConfig(
+				context.WithoutCancel(ctx), s.db, repoKey, tag, &detail, buildConfigID,
+			)
+		} else {
+			err = UpdateDetail(context.WithoutCancel(ctx), s.db, repoKey, tag, &detail)
 		}
-		if err := UpdateDetail(context.WithoutCancel(ctx), s.db, repoKey, tag, &detail, buildConfigUpdates...); err != nil {
+		if err != nil {
 			log.Errorf(ctx, "update detail for %s:%s failed: %v", repoKey, tag, err)
 			if firstErr == nil {
 				firstErr = errors.Wrapf(err, "update detail for %s", tag)

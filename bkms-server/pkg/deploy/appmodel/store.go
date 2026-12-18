@@ -41,7 +41,7 @@ type RecordStore = store.GenericStore[Record]
 // 索引（由 golang-migrate 维护）：
 // - 查询提速：appID + envName + trafficLaneName + createdAt(倒序)
 // - 查询提速：appID + trafficLaneName + createdAt(倒序)
-// - 普通、非唯一、非稀疏：appID_1_buildConfigID_1（由迁移 000036 创建）
+// - 普通、非唯一、非稀疏：appID_1_buildConfigID_1（由迁移 000037 创建）
 var RecordMeta = store.Meta[Record]{
 	Collection:   "app_model_deploy_records",
 	TenantScoped: true,

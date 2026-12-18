@@ -537,6 +537,10 @@ msgstr "告警策略不存在"
 msgid "all=true cannot be used together with page or pageSize"
 msgstr "all=true 不能与 page 或 pageSize 同时使用"
 
+#: pkg/workload/image/handler/image.go
+msgid "buildConfigID cannot be used together with unassociated"
+msgstr "buildConfigID 不能与 unassociated 同时使用"
+
 #: pkg/observability/bkmonitor/alert/handler/alert.go
 msgid "an alert strategy with this display name already exists in the app"
 msgstr "应用中已存在使用该展示名称的告警策略"

@@ -23,10 +23,10 @@ import (
 	"time"
 
 	"github.com/samber/lo"
-	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/bsonx"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
 	deploypkg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
@@ -227,7 +227,7 @@ func (o *AppModelDeployRecordOutputObj) FromModel(
 	o.ClusterID = record.ClusterID
 	o.Namespace = record.Namespace
 	o.ImageTag = record.ImageTag
-	o.BuildConfigID = buildConfigIDString(record.BuildConfigID)
+	o.BuildConfigID = bsonx.HexPtr(record.BuildConfigID)
 	o.IsBuildAutoDeploy = false
 	// 对于未显式写入 deploySource 的历史/直接部署记录，默认按 directDeploy 返回；
 	// 当 Extras 中标记为 buildAutoDeploy 时，再补充修订和 commitID。
@@ -261,13 +261,6 @@ func (o *AppModelDeployRecordOutputObj) FromModel(
 	o.CreatedAt = record.CreatedAt
 	o.UpdatedAt = record.UpdatedAt
 	return o
-}
-
-func buildConfigIDString(id *bson.ObjectID) string {
-	if id == nil {
-		return ""
-	}
-	return id.Hex()
 }
 
 // GetLatestAppModelDeployStatusOutput is the response body for latest deploy status.

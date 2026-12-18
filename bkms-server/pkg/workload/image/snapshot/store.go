@@ -93,19 +93,9 @@ func ByBuildConfigID(id bson.ObjectID) store.Opt {
 	return store.Where("buildConfigID", id)
 }
 
-// WithoutBuildConfig 只匹配未关联构建配置的镜像快照（字段为空或不存在）
+// WithoutBuildConfig 只匹配未关联构建配置的镜像快照（字段缺失或为 null）
 func WithoutBuildConfig() store.Opt {
-	return store.Filter(bson.M{"$or": []bson.M{
-		{"buildConfigID": nil},
-		{"buildConfigID": bson.M{"$exists": false}},
-	}})
-}
-
-// BuildConfigIDUpdate 表示是否在更新详情时同时写入或清空 buildConfigID。
-// Set=false 表示保留现有字段；Set=true 且 Value=nil 表示清空。
-type BuildConfigIDUpdate struct {
-	Set   bool
-	Value *bson.ObjectID
+	return store.Where("buildConfigID", nil)
 }
 
 // UpsertTags 批量写入仓库的标签快照（用于标签刷新同步）；已存在的快照只刷新 updatedAt，详情字段保持不变
@@ -132,17 +122,37 @@ func DeleteTagsNotIn(ctx context.Context, db *mongo.Database, repoKey string, ac
 	return n, errors.Wrapf(err, "delete tags of %s not in active tags", repoKey)
 }
 
-// UpdateDetail 更新单条快照的详情字段（用于详情补全），快照不存在时忽略
+// UpdateDetail 更新单条快照的详情字段（用于详情补全），快照不存在时忽略；保留现有 buildConfigID。
 //
 // 会无条件清除 detailSyncPending；并发同 tag 构建下可能误清较新的 pending 标记，
 // 详见 Image.DetailSyncPending 字段注释中的 TODO。
-// buildConfigUpdates 为空时保留现有 buildConfigID；提供时与 digest 等详情字段同一次更新写入或清空。
 func UpdateDetail(
 	ctx context.Context,
 	db *mongo.Database,
 	repoKey, tag string,
 	detail *registry.ImageDetail,
-	buildConfigUpdates ...BuildConfigIDUpdate,
+) error {
+	return updateDetail(ctx, db, repoKey, tag, detail, false, nil)
+}
+
+// UpdateDetailWithBuildConfig 更新详情并同时写入 buildConfigID；buildConfigID 为 nil 时清空该字段。
+func UpdateDetailWithBuildConfig(
+	ctx context.Context,
+	db *mongo.Database,
+	repoKey, tag string,
+	detail *registry.ImageDetail,
+	buildConfigID *bson.ObjectID,
+) error {
+	return updateDetail(ctx, db, repoKey, tag, detail, true, buildConfigID)
+}
+
+func updateDetail(
+	ctx context.Context,
+	db *mongo.Database,
+	repoKey, tag string,
+	detail *registry.ImageDetail,
+	setBuildConfig bool,
+	buildConfigID *bson.ObjectID,
 ) error {
 	update := map[string]any{
 		"digest":  detail.Digest,
@@ -151,8 +161,8 @@ func UpdateDetail(
 		// 详情已是最新，清除重新拉取标记（无条件清除，见函数注释中的并发限制）
 		"detailSyncPending": false,
 	}
-	if len(buildConfigUpdates) > 0 && buildConfigUpdates[0].Set {
-		update["buildConfigID"] = buildConfigUpdates[0].Value
+	if setBuildConfig {
+		update["buildConfigID"] = buildConfigID
 	}
 	err := store.Of(db, ImageMeta).Update(ctx, update, ByRepoTag(repoKey, tag))
 	return errors.Wrapf(store.IgnoreNotFound(err), "update detail for %s:%s", repoKey, tag)

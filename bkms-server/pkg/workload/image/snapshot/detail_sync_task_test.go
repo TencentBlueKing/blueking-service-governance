@@ -29,6 +29,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 )
 
 var _ = Describe("DetailSyncTask", func() {
@@ -90,5 +91,31 @@ var _ = Describe("DetailSyncManager Handle", func() {
 		Expect(err.Error()).To(ContainSubstring("detail sync for repo-1 failed"))
 		Expect(err.Error()).To(ContainSubstring("store down"))
 		Expect(errors.Is(err, taskq.ErrStopRetry)).To(BeFalse())
+	})
+
+	It("stops retry when app detail sync args omit tenantID", func() {
+		err := mgr.Handle(context.Background(), ImageDetailSyncArgs{
+			RepoKey: "repo-1", RepoName: "example/app", AppID: "app-1",
+		})
+		Expect(errors.Is(err, taskq.ErrStopRetry)).To(BeTrue())
+		Expect(err.Error()).To(ContainSubstring("requires tenantID"))
+	})
+
+	It("restores tenant from args when ctx has no tenant (Global task path)", func() {
+		mockey.Mock((*DetailSyncer).SyncDetails).To(
+			func(_ *DetailSyncer, syncCtx context.Context, _ *RepoKeyInfo, appID string, _ []string) error {
+				tid, ok := tenant.GetTenantID(syncCtx)
+				Expect(ok).To(BeTrue())
+				Expect(tid).To(Equal(tenant.DefaultTenantID))
+				Expect(appID).To(Equal("app-1"))
+				return nil
+			},
+		).Build()
+
+		err := mgr.Handle(context.Background(), ImageDetailSyncArgs{
+			RepoKey: "repo-1", RepoName: "example/app",
+			AppID: "app-1", TenantID: tenant.DefaultTenantID,
+		})
+		Expect(err).NotTo(HaveOccurred())
 	})
 })

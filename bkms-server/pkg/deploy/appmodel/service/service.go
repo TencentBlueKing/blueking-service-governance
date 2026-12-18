@@ -256,27 +256,18 @@ func (s *Service) resolveDeployBuildConfigID(
 	if strings.TrimSpace(params.ImageTag) == "" {
 		return nil, nil
 	}
-	snapshotSvc := s.snapshotService
-	if snapshotSvc == nil {
-		snapshotSvc = snapshot.NewService(s.db)
-	}
-	info, err := snapshotSvc.ResolveRepoKeyForApp(ctx, app.ID)
+	info, err := s.snapshotService.ResolveRepoKeyForApp(ctx, app.ID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "resolve repo key for app %s", app.ID)
 	}
-	var doc struct {
-		BuildConfigID *bson.ObjectID `bson:"buildConfigID,omitempty"`
-	}
-	err = store.Of(s.db, snapshot.ImageMeta).Collection().
-		FindOne(ctx, bson.M{"repoKey": info.RepoKey, "tag": params.ImageTag}).
-		Decode(&doc)
+	img, err := store.Of(s.db, snapshot.ImageMeta).Get(ctx, snapshot.ByRepoTag(info.RepoKey, params.ImageTag))
 	if err != nil {
-		if errors.Is(err, mongo.ErrNoDocuments) {
+		if errors.Is(err, snapshot.ErrImageNotFound) {
 			return nil, nil
 		}
 		return nil, errors.Wrapf(err, "get snapshot build config for app %s tag %s", app.ID, params.ImageTag)
 	}
-	return doc.BuildConfigID, nil
+	return img.BuildConfigID, nil
 }
 
 func (s *Service) runPreDeployChecks(

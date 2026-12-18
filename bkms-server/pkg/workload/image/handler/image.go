@@ -94,17 +94,8 @@ func (h *Handler) ListAppImages(c *gin.Context) {
 		return
 	}
 
-	if err := serializer.ValidateBuildConfigFilter(queryInput.BuildConfigID, queryInput.Unassociated); err != nil {
-		bkerrs.AbortInvalidArg(c, err, i18n.Msg("buildConfigID cannot be used together with unassociated"))
-		return
-	}
-	conds, err := buildConfigFilterOpts(queryInput.BuildConfigID, queryInput.Unassociated)
-	if err != nil {
-		if errors.Is(err, imgbuild.ErrInvalidBuildConfigID) {
-			bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid buildConfigID query parameter"))
-			return
-		}
-		bkerrs.AbortInternal(c, errors.Wrap(err, "build config image filters"))
+	conds, ok := h.parseBuildConfigListFilters(c, queryInput.BuildConfigID, queryInput.Unassociated)
+	if !ok {
 		return
 	}
 
@@ -548,17 +539,8 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 		return
 	}
 
-	if err := serializer.ValidateBuildConfigFilter(queryInput.BuildConfigID, queryInput.Unassociated); err != nil {
-		bkerrs.AbortInvalidArg(c, err, i18n.Msg("buildConfigID cannot be used together with unassociated"))
-		return
-	}
-	conds, err := buildConfigFilterOpts(queryInput.BuildConfigID, queryInput.Unassociated)
-	if err != nil {
-		if errors.Is(err, imgbuild.ErrInvalidBuildConfigID) {
-			bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid buildConfigID query parameter"))
-			return
-		}
-		bkerrs.AbortInternal(c, errors.Wrap(err, "build config image filters"))
+	conds, ok := h.parseBuildConfigListFilters(c, queryInput.BuildConfigID, queryInput.Unassociated)
+	if !ok {
 		return
 	}
 
@@ -626,6 +608,26 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 			Results: results,
 		},
 	})
+}
+
+// parseBuildConfigListFilters 校验并构造镜像列表的构建配置筛选条件；失败时已写入响应，ok=false
+func (h *Handler) parseBuildConfigListFilters(
+	c *gin.Context, buildConfigID string, unassociated bool,
+) (conds []store.Opt, ok bool) {
+	if err := serializer.ValidateBuildConfigFilter(buildConfigID, unassociated); err != nil {
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("buildConfigID cannot be used together with unassociated"))
+		return nil, false
+	}
+	conds, err := buildConfigFilterOpts(buildConfigID, unassociated)
+	if err != nil {
+		if errors.Is(err, imgbuild.ErrInvalidBuildConfigID) {
+			bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid build configuration"))
+			return nil, false
+		}
+		bkerrs.AbortInternal(c, errors.Wrap(err, "build config image filters"))
+		return nil, false
+	}
+	return conds, true
 }
 
 func buildConfigFilterOpts(buildConfigID string, unassociated bool) ([]store.Opt, error) {
