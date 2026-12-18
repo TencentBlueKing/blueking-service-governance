@@ -122,8 +122,9 @@
         <EnvGroupSelector
           v-if="model.envMode === 'envs'"
           :env-list="standardEnvList"
-          :model-value="model.envNames"
-          @update:model-value="handleEnvNamesChange"
+          :model-value="model.envIDs"
+          value-key="id"
+          @update:model-value="handleEnvIDsChange"
         />
       </Radio.Group>
     </div>
@@ -147,9 +148,11 @@
   interface ScopeDraft {
     appIDs: string[];
     appMode: AppScopeMode;
+    envIDs: string[];
     envMode: EnvScopeMode;
-    envNames: string[];
     envTypes: string[];
+    /** 历史角色里既无 id、按 name 也查不到的环境名，需要提示用户重新选择 */
+    unresolvedEnvNames?: string[];
   }
 
   /** 生效范围表单双向绑定值 */
@@ -179,14 +182,15 @@
     }
   }
 
-  /** 切换环境范围模式，并在切换时清理对应无效选择 */
-  function handleEnvModeChange(value: unknown) {
-    model.value.envMode = value === 'types' || value === 'envs' ? value : 'all';
+  /** 同步已选指定环境 id，用户重新选择后清除历史无法识别项 */
+  function handleEnvIDsChange(value: unknown) {
+    model.value.envIDs = toStringList(value);
+    model.value.unresolvedEnvNames = [];
   }
 
-  /** 同步已选指定环境 */
-  function handleEnvNamesChange(value: unknown) {
-    model.value.envNames = toStringList(value);
+  /** 切换环境范围模式 */
+  function handleEnvModeChange(value: unknown) {
+    model.value.envMode = value === 'types' || value === 'envs' ? value : 'all';
   }
 
   /** 同步已选环境类型 */
@@ -219,11 +223,12 @@
 
   /** 应用范围校验不通过：指定应用时至少选择一个应用 */
   const appInvalid = computed(() => model.value.appMode === 'apps' && model.value.appIDs.length === 0);
-  /** 环境范围校验不通过：按类型/指定环境时至少选择一项 */
+  /** 环境范围校验不通过：按类型/指定环境时至少选择一项，且不能存在无法识别的历史环境 */
   const envInvalid = computed(
     () =>
       (model.value.envMode === 'types' && model.value.envTypes.length === 0) ||
-      (model.value.envMode === 'envs' && model.value.envNames.length === 0),
+      (model.value.envMode === 'envs' &&
+        (model.value.envIDs.length === 0 || (model.value.unresolvedEnvNames?.length ?? 0) > 0)),
   );
 
   /** 应用范围校验错误提示 */
@@ -231,7 +236,11 @@
   /** 环境范围校验错误提示 */
   const envError = computed(() => {
     if (!showErrors.value || !envInvalid.value) return '';
-    return model.value.envMode === 'types' ? t('环境类型不能为空，请选择') : t('环境不能为空，请选择');
+    if (model.value.envMode === 'types') return t('环境类型不能为空，请选择');
+    if (model.value.unresolvedEnvNames?.length) {
+      return t('以下环境已不存在或无法识别：{0}，请重新选择', [model.value.unresolvedEnvNames.join(t('、'))]);
+    }
+    return t('环境不能为空，请选择');
   });
 
   /** 清空应用与环境范围的校验状态 */

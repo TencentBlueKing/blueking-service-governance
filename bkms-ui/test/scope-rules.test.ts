@@ -81,9 +81,15 @@ describe('getPermissionDisabledReason', () => {
 });
 
 describe('normalizeSubmittedPermissions', () => {
-  it('adds base permissions, removes admin-only keys and deduplicates', () => {
+  it('adds base permissions, removes admin-only and unknown keys and deduplicates', () => {
     expect(
-      normalizeSubmittedPermissions(['app.edit', 'app.edit', ADMIN_ONLY_MEMBER_ROLE_KEY, ...BASE_PERMISSION_KEYS]),
+      normalizeSubmittedPermissions([
+        'app.edit',
+        'app.edit',
+        ADMIN_ONLY_MEMBER_ROLE_KEY,
+        'unknown.permission',
+        ...BASE_PERMISSION_KEYS,
+      ]),
     ).toEqual([...BASE_PERMISSION_KEYS, 'app.edit']);
   });
 });

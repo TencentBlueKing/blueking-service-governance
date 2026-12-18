@@ -26,10 +26,10 @@ import type { EnvScopeMode } from '~/pages/basic/member/core/scope-rules';
 
 /** 环境范围徽标输入的参数：环境列表、范围模式、已选环境/环境类型 */
 export interface EnvScopeBadgeInput {
+  /** 创建 / 编辑抽屉里选中的环境 id 列表 */
+  envIDs?: string[];
   envList?: EnvLookup[];
   envMode?: EnvScopeMode;
-  /** 创建 / 编辑抽屉里选中的环境 name 或 id */
-  envNames?: string[];
   /** 角色详情返回的指定环境；优先按 id 反查展示名 */
   envRefs?: Array<{ id: string; name: string }>;
   envTypes?: string[];
@@ -44,14 +44,48 @@ export interface EnvScopeBadgeState {
 /** 反查环境展示名所需的最小环境字段 */
 type EnvLookup = Pick<EnvOutput, 'displayName' | 'id' | 'name'>;
 
-/** i18n 翻译函数类型（由 useI18n 提供） */
-type Translate = (key: string, values?: Record<string, unknown>) => string;
-
 /** 部署与观测 / 环境管理旁的范围 Tag 后缀，创建与查看共用同一套「：开发、测试」写法 */
 export function useEnvScopeBadge(input: () => EnvScopeBadgeInput) {
   const { t } = useI18n();
+
+  /** 按环境范围模式生成徽标状态：全部环境 / 按环境类型 / 指定环境 */
+  function buildEnvScopeBadgeState(params: EnvScopeBadgeInput): EnvScopeBadgeState {
+    const envMode = params.envMode ?? 'all';
+    const envTypes = params.envTypes ?? [];
+    const envList = params.envList ?? [];
+    const envTokens = params.envRefs?.length ? params.envRefs : (params.envIDs ?? []);
+
+    if (envMode === 'all') {
+      return { empty: false, suffix: t('：{names}', { names: t('全部环境') }) };
+    }
+
+    if (envMode === 'types') {
+      if (!envTypes.length) {
+        return { empty: true, suffix: t('：{names}', { names: t('请先选择环境类型') }) };
+      }
+      const names = envTypes.map(type => envTypeMap[type]?.name || type).join(t('、'));
+      return { empty: false, suffix: t('：{names}', { names }) };
+    }
+
+    if (!envTokens.length) {
+      return { empty: true, suffix: t('：{names}', { names: t('请先选择环境') }) };
+    }
+
+    const resolved = envTokens.map(token => resolveEnvLabel(token, envList));
+    if (resolved.length > 3) {
+      return {
+        empty: false,
+        suffix: t('：{names}等 {count} 个环境', {
+          count: resolved.length,
+          names: resolved.slice(0, 3).join(t('、')),
+        }),
+      };
+    }
+    return { empty: false, suffix: t('：{names}', { names: resolved.join(t('、')) }) };
+  }
+
   /** 根据范围输入实时计算徽标状态 */
-  const state = computed<EnvScopeBadgeState>(() => buildEnvScopeBadgeState(input(), t));
+  const state = computed<EnvScopeBadgeState>(() => buildEnvScopeBadgeState(input()));
 
   /** 未选择环境类型 / 环境时为 true，用于弱化后缀文案 */
   const empty = computed(() => state.value.empty);
@@ -59,42 +93,6 @@ export function useEnvScopeBadge(input: () => EnvScopeBadgeInput) {
   const suffix = computed(() => state.value.suffix);
 
   return { empty, suffix };
-}
-
-/** 按环境范围模式生成徽标状态：全部环境 / 按环境类型 / 指定环境 */
-function buildEnvScopeBadgeState(input: EnvScopeBadgeInput, t: Translate): EnvScopeBadgeState {
-  const envMode = input.envMode ?? 'all';
-  const envTypes = input.envTypes ?? [];
-  const envList = input.envList ?? [];
-  const envTokens = input.envRefs?.length ? input.envRefs : (input.envNames ?? []);
-
-  if (envMode === 'all') {
-    return { empty: false, suffix: t('：{names}', { names: t('全部环境') }) };
-  }
-
-  if (envMode === 'types') {
-    if (!envTypes.length) {
-      return { empty: true, suffix: t('：{names}', { names: t('请先选择环境类型') }) };
-    }
-    const names = envTypes.map(type => envTypeMap[type]?.name || type).join(t('、'));
-    return { empty: false, suffix: t('：{names}', { names }) };
-  }
-
-  if (!envTokens.length) {
-    return { empty: true, suffix: t('：{names}', { names: t('请先选择环境') }) };
-  }
-
-  const resolved = envTokens.map(token => resolveEnvLabel(token, envList));
-  if (resolved.length > 3) {
-    return {
-      empty: false,
-      suffix: t('：{names}等 {count} 个环境', {
-        count: resolved.length,
-        names: resolved.slice(0, 3).join(t('、')),
-      }),
-    };
-  }
-  return { empty: false, suffix: t('：{names}', { names: resolved.join(t('、')) }) };
 }
 
 /** 把环境 id/name 解析成环境展示名，优先使用 displayName */

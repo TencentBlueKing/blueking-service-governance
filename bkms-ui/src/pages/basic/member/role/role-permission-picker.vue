@@ -59,7 +59,7 @@
           <PermissionItemList
             container-class="px-[16px] py-[2px]"
             :items="appEntityItems"
-            :selected-keys="effectiveValue"
+            :selected-keys="selectedValue"
             @toggle="handleToggle"
           />
         </div>
@@ -84,7 +84,7 @@
           <PermissionItemList
             container-class="px-[16px] pt-[2px]"
             :items="appEnvItems"
-            :selected-keys="effectiveValue"
+            :selected-keys="selectedValue"
             @toggle="handleToggle"
           />
           <ObservationScopeAlert
@@ -124,7 +124,7 @@
         </template>
         <PermissionItemList
           :items="envManageItems"
-          :selected-keys="effectiveValue"
+          :selected-keys="selectedValue"
           @toggle="handleToggle"
         />
       </SectionCard>
@@ -150,7 +150,7 @@
         </template>
         <PermissionItemList
           :items="spaceManageItems"
-          :selected-keys="effectiveValue"
+          :selected-keys="selectedValue"
           @toggle="handleToggle"
         />
       </SectionCard>
@@ -192,22 +192,27 @@
     appIds?: string[];
     /** 应用生效范围 */
     appMode?: AppScopeMode;
+    /** 指定环境 id 列表 */
+    envIDs?: string[];
     /** 环境列表，用于展示环境范围徽标 */
     envList?: EnvOutput[];
     /** 环境生效范围 */
     envMode?: EnvScopeMode;
-    /** 指定环境名称列表 */
-    envNames?: string[];
     /** 按环境类型生效时的环境类型列表 */
     envTypes?: string[];
   }
 
   const props = withDefaults(
     defineProps<{
+      /** 范围切换时是否自动剔除当前范围下不可用的权限；抽屉回填场景关闭以避免误删历史权限 */
+      cleanOnScopeChange?: boolean;
       modelValue: string[];
       scope?: PermissionPickerScope;
     }>(),
-    { scope: () => ({}) },
+    {
+      cleanOnScopeChange: true,
+      scope: () => ({}),
+    },
   );
 
   const emits = defineEmits<{
@@ -223,7 +228,7 @@
     appMode: 'all' as AppScopeMode,
     envList: [] as EnvOutput[],
     envMode: 'all' as EnvScopeMode,
-    envNames: [] as string[],
+    envIDs: [] as string[],
     envTypes: [] as string[],
     ...props.scope,
   }));
@@ -239,6 +244,9 @@
   const effectiveValue = computed(() =>
     filterAllowedPermissions(props.modelValue, scopeOptions.value.appMode, scopeOptions.value.envMode),
   );
+
+  /** 当前勾选的已知权限（保留历史已授予但当前范围下被禁用的项，便于展示与显式取消） */
+  const selectedValue = computed(() => normalizeSubmittedPermissions(props.modelValue));
 
   /** 各权限分组共用的上下文，具体权限 key 由下方各组调用时传入 */
   const groupOptions = {
@@ -290,7 +298,7 @@
   const { empty: envScopeBadgeEmpty, suffix: envScopeBadgeSuffix } = useEnvScopeBadge(() => ({
     envList: scopeOptions.value.envList,
     envMode: scopeOptions.value.envMode,
-    envNames: scopeOptions.value.envNames,
+    envIDs: scopeOptions.value.envIDs,
     envTypes: scopeOptions.value.envTypes,
   }));
 
@@ -323,19 +331,20 @@
     return { allowedKeys, blockedReason };
   }
 
-  /** 勾选/取消权限：基础权限、管理员专属权限和当前规则禁用的权限不允许直接修改 */
+  /** 勾选/取消权限：基础权限、管理员专属权限不响应；当前禁用的项仅允许取消历史已授予项 */
   function handleToggle(key: string, checked: boolean) {
     if (
       BASE_PERMISSION_KEYS.includes(key) ||
       key === ADMIN_ONLY_MEMBER_ROLE_KEY ||
-      PERMISSION_META_MAP[key]?.isAdminOnly ||
-      Boolean(getPermissionDisabledReason(key, scopeOptions.value.appMode, scopeOptions.value.envMode))
+      PERMISSION_META_MAP[key]?.isAdminOnly
     ) {
       return;
     }
+    const disabledReason = getPermissionDisabledReason(key, scopeOptions.value.appMode, scopeOptions.value.envMode);
+    if (disabledReason && (checked || !selectedValue.value.includes(key))) return;
     const next = checked
-      ? [...effectiveValue.value, key]
-      : effectiveValue.value.filter(item => item !== key || BASE_PERMISSION_KEYS.includes(item));
+      ? [...selectedValue.value, key]
+      : selectedValue.value.filter(item => item !== key || BASE_PERMISSION_KEYS.includes(item));
     emits('update:modelValue', [...new Set([...BASE_PERMISSION_KEYS, ...next])]);
   }
 
@@ -361,8 +370,17 @@
     };
   }
 
+  /** 切换到指定应用时展开空间管理卡片，保证「查看空间」必选仍然可见 */
+  watch(
+    () => scopeOptions.value.appMode,
+    appMode => {
+      if (appMode === 'apps') expandedMap.value['space-manage'] = true;
+    },
+  );
+
   /** 应用范围或生效环境变化时，清理已变为不可用的权限 */
   watch([() => scopeOptions.value.appMode, () => scopeOptions.value.envMode], ([nextAppMode, nextEnvMode]) => {
+    if (!props.cleanOnScopeChange) return;
     const currentNormalized = normalizeSubmittedPermissions(props.modelValue);
     const allowed = filterAllowedPermissions(currentNormalized, nextAppMode, nextEnvMode);
     const changed =

@@ -344,7 +344,7 @@ function mountScopeForm(overrides: Partial<{ envMode: 'all' | 'envs' | 'types' }
       appIDs: [],
       appMode: 'all' as const,
       envMode: overrides.envMode ?? ('all' as const),
-      envNames: [],
+      envIDs: [],
       envTypes: [],
     },
   };
@@ -489,7 +489,7 @@ describe('成员管理：角色与权限', () => {
     expect(draft.envTypes).toEqual(['development', 'test']);
   });
 
-  it('当克隆指定环境的角色时，应按环境 id 还原成空间里的环境名', async () => {
+  it('当克隆指定环境的角色时，应保留环境 id 而不是按名称往返', async () => {
     const envList = envsWithMismatchedNames();
     const source = role({
       envScope: {
@@ -510,12 +510,12 @@ describe('成员管理：角色与权限', () => {
     await flushPromises();
 
     const draft = (wrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState.draft as {
+      envIDs: string[];
       envMode: string;
-      envNames: string[];
     };
 
     expect(draft.envMode).toBe('envs');
-    expect(draft.envNames).toEqual(['huiwen1', 'huiwen']);
+    expect(draft.envIDs).toEqual(['env-1', 'env-2']);
   });
 
   it('当克隆角色提交时，应按普通新建提交并带上表单里的范围与权限', async () => {
@@ -847,7 +847,7 @@ describe('成员管理：角色与权限', () => {
         appIds: ['app-a', 'app-b'],
         appMode: 'all',
         envMode: 'envs',
-        envNames: ['prod'],
+        envIDs: ['prod'],
         envTypes: ['development', 'test'],
       },
     });
@@ -855,6 +855,8 @@ describe('成员管理：角色与权限', () => {
     const afterSpecifiedEnvs = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as string[] | undefined;
     expect(afterSpecifiedEnvs).toBeDefined();
     expect(afterSpecifiedEnvs).not.toContain('env.create');
+    await wrapper.setProps({ modelValue: afterSpecifiedEnvs as string[] });
+    await flushPromises();
     expect(inputOf('编辑应用')?.disabled).toBe(false);
     expect(inputOf('删除应用')?.disabled).toBe(false);
     expect(inputOf('创建环境')?.disabled).toBe(true);
@@ -890,6 +892,8 @@ describe('成员管理：角色与权限', () => {
     expect(afterApps).not.toContain('app.create');
     expect(afterApps).not.toContain('space.edit');
     expect(afterApps).not.toContain('space.delete');
+    await wrapper.setProps({ modelValue: afterApps });
+    await flushPromises();
 
     expect(rootOf(wrapper).querySelectorAll('.perm-item-help')).toHaveLength(0);
     expect(inputOf('创建环境')?.disabled).toBe(false);
@@ -973,7 +977,7 @@ describe('成员管理：角色与权限', () => {
         '• 修改框架配置模板',
         '• 修改北极星接入点',
         '• 修改公共环境变量等空间设置',
-        '需选择「全部应用」',
+        '• 需选择「全部应用」',
       ].join('\n'),
     );
     // 「删除空间」在指定应用被禁用时仅展示禁用原因 tooltip，不附加多余字面解释
@@ -1014,7 +1018,7 @@ describe('成员管理：角色与权限', () => {
     const wrapper = mount(PermissionPicker, {
       props: {
         modelValue: [],
-        scope: { envMode: 'envs', envNames: ['prod'] },
+        scope: { envMode: 'envs', envIDs: ['prod'] },
       },
       global: globalConfig(),
     });
@@ -1054,6 +1058,206 @@ describe('成员管理：角色与权限', () => {
       'env.view',
       'env.deploy',
     ]);
+  });
+
+  it('当编辑指定环境角色时，即使环境列表未加载也不应清空原环境范围', async () => {
+    mocks.updateSpaceRoleOutputObj.mockResolvedValue({});
+    const candidate = role({
+      envScope: {
+        envs: [
+          { id: 'env-1', name: 'huiwen1', type: 'development' },
+          { id: 'env-2', name: 'huiwen', type: 'development' },
+        ],
+        envTypes: [],
+        mode: 'envs',
+      },
+      roleCode: 'custom-envs-edit',
+      name: '指定环境角色',
+      permissions: ['space.view', 'app.view', 'env.view', 'env.deploy'],
+    });
+    const wrapper = mount(RoleEditDrawer, {
+      props: { appList: [], envList: [], isShow: false, role: candidate },
+      global: globalConfig(),
+    });
+    await wrapper.setProps({ isShow: true });
+    await flushPromises();
+    const state = (wrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState;
+    await (state.handleSubmit as () => Promise<void>)();
+    await flushPromises();
+
+    const payload = mocks.updateSpaceRoleOutputObj.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(payload.envScope).toEqual({ envIDs: ['env-1', 'env-2'], mode: 'envs' });
+  });
+
+  it('编辑历史角色未改范围时不应静默剔除已被禁用规则命中的历史权限，克隆同样保留', async () => {
+    mocks.updateSpaceRoleOutputObj.mockResolvedValue({});
+    setRoles([]);
+    const candidate = role({
+      envScope: { envs: [{ id: 'env-1', name: 'test-1', type: 'test' }], envTypes: [], mode: 'envs' },
+      roleCode: 'legacy-env-manage',
+      name: '历史环境管理',
+      permissions: ['space.view', 'app.view', 'env.view', 'env.deploy', 'env.create'],
+    });
+    const editWrapper = mount(RoleEditDrawer, {
+      props: {
+        appList: [],
+        envList: [{ id: 'env-1', name: 'test-1', type: 'test' }],
+        isShow: false,
+        role: candidate,
+      },
+      global: globalConfig(),
+    });
+    await editWrapper.setProps({ isShow: true });
+    await flushPromises();
+    const editState = (editWrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState;
+    expect((editState.draft as { permissions: string[] }).permissions).toContain('env.create');
+    await (editState.handleSubmit as () => Promise<void>)();
+    await flushPromises();
+    const editPayload = mocks.updateSpaceRoleOutputObj.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(editPayload.permissions).toContain('env.create');
+
+    const createWrapper = mount(RoleCreateDrawer, {
+      props: { appList: [], envList: [], isShow: false, source: candidate },
+      global: globalConfig(),
+    });
+    await createWrapper.setProps({ isShow: true });
+    await flushPromises();
+    const createState = (createWrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState;
+    await (createState.handleSubmit as () => Promise<void>)();
+    await flushPromises();
+    const createPayload = mocks.createSpaceRoleOutputObj.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(createPayload.permissions).toContain('env.create');
+  });
+
+  it('手动收起空间管理后切换到指定应用，应自动展开空间管理卡片并保留查看空间必选', async () => {
+    const wrapper = mount(PermissionPicker, {
+      props: {
+        modelValue: [],
+        scope: { appMode: 'all', envMode: 'all' },
+      },
+      global: globalConfig(),
+    });
+    await flushPromises();
+    const spaceTitle = Array.from(rootOf(wrapper).querySelectorAll('.bk-card-head span, .font-bold')).find(
+      node => node.textContent?.trim() === '空间管理',
+    ) as HTMLElement | undefined;
+    expect(spaceTitle).toBeTruthy();
+    await userEvent.click(spaceTitle as HTMLElement);
+    await flushPromises();
+
+    const viewSpaceRowVisible = () =>
+      Array.from(rootOf(wrapper).querySelectorAll('.perm-item-row')).some(row => row.textContent?.includes('查看空间'));
+    // jsdom 不做布局，直接检查空间管理内容容器 display
+    const spaceCard = Array.from(rootOf(wrapper).querySelectorAll('div')).find(
+      node => node.textContent?.includes('空间管理') && node.className.includes('bkms-bg-card'),
+    ) as HTMLElement | undefined;
+    const contentHidden = () =>
+      Array.from(rootOf(wrapper).querySelectorAll('div')).some(
+        node => (node as HTMLElement).style.display === 'none' && node.textContent?.includes('查看空间'),
+      );
+    expect(spaceCard).toBeTruthy();
+    expect(contentHidden()).toBe(true);
+
+    await wrapper.setProps({
+      scope: { appMode: 'apps', appIds: ['app-a'], envMode: 'all' },
+    });
+    await flushPromises();
+    expect(contentHidden()).toBe(false);
+    expect(textOf(wrapper)).toContain('查看空间');
+    expect(viewSpaceRowVisible()).toBe(true);
+  });
+
+  it('历史已授予但当前范围禁用的权限应显示已勾选并允许显式取消', async () => {
+    mocks.updateSpaceRoleOutputObj.mockResolvedValue({});
+    const candidate = role({
+      envScope: { envs: [{ id: 'env-1', name: 'test-1', type: 'test' }], envTypes: [], mode: 'envs' },
+      roleCode: 'legacy-visible',
+      name: '历史环境管理',
+      permissions: ['space.view', 'app.view', 'env.view', 'env.deploy', 'env.create'],
+    });
+    const wrapper = mount(RoleEditDrawer, {
+      props: {
+        appList: [],
+        envList: [{ id: 'env-1', name: 'test-1', type: 'test' }],
+        isShow: false,
+        role: candidate,
+      },
+      global: globalConfig(),
+    });
+    await wrapper.setProps({ isShow: true });
+    await flushPromises();
+
+    const row = Array.from(rootOf(wrapper).querySelectorAll('.perm-item-row')).find(item =>
+      item.textContent?.includes('创建环境'),
+    );
+    const input = row?.querySelector('input[type="checkbox"]') as HTMLInputElement | null;
+    expect(input?.checked).toBe(true);
+    expect(input?.disabled).toBe(false);
+    expect(row?.querySelector('.perm-item-check-wrap')?.getAttribute('data-tooltip')).toContain('取消勾选后将移除');
+
+    await setPermission(wrapper, '创建环境', false);
+    const state = (wrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState;
+    expect((state.draft as { permissions: string[] }).permissions).not.toContain('env.create');
+
+    await (state.handleSubmit as () => Promise<void>)();
+    await flushPromises();
+    const payload = mocks.updateSpaceRoleOutputObj.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(payload.permissions).not.toContain('env.create');
+  });
+
+  it('历史指定环境部分无法识别时应提示并阻止提交', async () => {
+    mocks.updateSpaceRoleOutputObj.mockResolvedValue({});
+    const candidate = role({
+      envScope: {
+        envs: [
+          { id: 'env-1', name: 'test-1', type: 'test' },
+          { id: '', name: 'ghost-env', type: 'test' },
+        ],
+        envTypes: [],
+        mode: 'envs',
+      },
+      roleCode: 'legacy-missing-env',
+      name: '含失效环境角色',
+      permissions: ['space.view', 'app.view', 'env.view', 'env.deploy'],
+    });
+    const wrapper = mount(RoleEditDrawer, {
+      props: {
+        appList: [],
+        envList: [{ id: 'env-1', name: 'test-1', type: 'test' }],
+        isShow: false,
+        role: candidate,
+      },
+      global: globalConfig(),
+    });
+    await wrapper.setProps({ isShow: true });
+    await flushPromises();
+    const state = (wrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState;
+    await (state.handleSubmit as () => Promise<void>)();
+    await flushPromises();
+
+    expect(textOf(wrapper)).toContain('以下环境已不存在或无法识别：ghost-env，请重新选择');
+    expect(mocks.updateSpaceRoleOutputObj).not.toHaveBeenCalled();
+  });
+
+  it('预设部分权限被当前范围禁用时仍可执行其余权限，并展示被跳过项的原因', async () => {
+    const wrapper = mount(PermissionPicker, {
+      props: {
+        modelValue: [],
+        scope: { appMode: 'all', envMode: 'envs', envIDs: ['e1'] },
+      },
+      global: globalConfig(),
+    });
+    await flushPromises();
+    const envManageBtn = buttonsWithText(wrapper, '环境管理')[0];
+    expect(envManageBtn.hasAttribute('disabled')).toBe(false);
+    expect(envManageBtn.getAttribute('data-tooltip')).toBe(
+      '指定环境不包含之后新建的环境，请改为「全部环境」或「按环境类型」',
+    );
+    await userEvent.click(envManageBtn);
+    await flushPromises();
+    const next = wrapper.emitted('update:modelValue')?.at(-1)?.[0] as string[];
+    expect(next).toEqual(expect.arrayContaining(['env.deploy', 'app.observation.view', 'env.edit', 'env.delete']));
+    expect(next).not.toContain('env.create');
   });
 
   it('当编辑角色按指定应用或按环境类型提交时，payload 应保留用户范围并按新规则过滤权限', async () => {
@@ -1325,7 +1529,7 @@ describe('成员管理：生效范围', () => {
     const wrapper = mount(PermissionPicker, {
       props: {
         modelValue: [],
-        scope: { appMode: 'all', envList, envMode: 'all', envNames: [], envTypes: [] },
+        scope: { appMode: 'all', envList, envMode: 'all', envIDs: [], envTypes: [] },
       },
       global: globalConfig(),
     });
@@ -1343,18 +1547,18 @@ describe('成员管理：生效范围', () => {
     await flushPromises();
     expect(textOf(wrapper)).toContain('按环境生效：开发、测试');
 
-    await wrapper.setProps({ scope: { appMode: 'all', envList, envMode: 'envs', envNames: [] } });
+    await wrapper.setProps({ scope: { appMode: 'all', envList, envMode: 'envs', envIDs: [] } });
     await flushPromises();
     expect(textOf(wrapper)).toContain('按环境生效：请先选择环境');
 
     await wrapper.setProps({
-      scope: { appMode: 'all', envList, envMode: 'envs', envNames: ['dev-1', 'test-1'] },
+      scope: { appMode: 'all', envList, envMode: 'envs', envIDs: ['e1', 'e2'] },
     });
     await flushPromises();
     expect(textOf(wrapper)).toContain('按环境生效：开发环境、测试环境');
 
     await wrapper.setProps({
-      scope: { appMode: 'all', envList, envMode: 'envs', envNames: ['dev-1', 'test-1', 'stage-1', 'prod-1'] },
+      scope: { appMode: 'all', envList, envMode: 'envs', envIDs: ['e1', 'e2', 'e3', 'e4'] },
     });
     await flushPromises();
     expect(textOf(wrapper)).toContain('按环境生效：开发环境、测试环境、预发布环境等 4 个环境');
@@ -1580,30 +1784,30 @@ describe('成员管理：按成员', () => {
     expect(aggregateText).toContain('来源角色');
     expect(aggregateText).toContain('编辑应用');
     expect(aggregateText).not.toContain('角色：生产环境发布员');
-    const headerRows = [...rootOf(wrapper).querySelectorAll('div')].filter(el => {
+    const headerRows = Array.from(rootOf(wrapper).querySelectorAll('div')).filter(el => {
       const text = el.textContent?.replace(/\s+/g, '') ?? '';
       return text === '操作权限生效范围来源角色';
     });
     expect(headerRows.length).toBeGreaterThanOrEqual(2);
-    const permissionLabel = [...rootOf(wrapper).querySelectorAll('span')].find(
+    const permissionLabel = Array.from(rootOf(wrapper).querySelectorAll('span')).find(
       el => el.textContent?.trim() === '编辑应用',
     );
     expect(permissionLabel?.className).toContain('font-bold');
     expect(permissionLabel?.className).toContain('bkms-text-body');
     expect(permissionLabel?.className).not.toContain('bkms-text-title');
     expect(permissionLabel?.className).not.toContain('font-normal');
-    const allAppsLabel = [...rootOf(wrapper).querySelectorAll('span')].find(
+    const allAppsLabel = Array.from(rootOf(wrapper).querySelectorAll('span')).find(
       el => el.textContent?.trim() === '全部应用',
     );
     expect(allAppsLabel?.className).toContain('bkms-text-body');
     expect(allAppsLabel?.className).toContain('font-bold');
     expect(allAppsLabel?.className).not.toContain('bkms-text-title');
     expect(allAppsLabel?.className).not.toContain('font-medium');
-    const specifiedAppsLabel = [...rootOf(wrapper).querySelectorAll('.scope-name-list')].find(el =>
+    const specifiedAppsLabel = Array.from(rootOf(wrapper).querySelectorAll('.scope-name-list')).find(el =>
       el.textContent?.includes('指定应用：'),
     );
     expect(specifiedAppsLabel?.className).toContain('font-bold');
-    const envScopeLists = [...rootOf(wrapper).querySelectorAll('.scope-name-list')].filter(el => {
+    const envScopeLists = Array.from(rootOf(wrapper).querySelectorAll('.scope-name-list')).filter(el => {
       const text = el.textContent ?? '';
       return text.includes('指定环境：') || text.includes('按环境类型：');
     });

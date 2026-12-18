@@ -160,7 +160,7 @@
                   <span class="inline-flex shrink-0 w-[20px] justify-center">
                     <i
                       :class="[
-                        'bkms-icon bkms-icon-quanbu-xuanzhong text-[14px]',
+                        'bkms-icon bkms-icon-quanbu-xuanzhong text-[20px]',
                         activeId === 'all' ? 'bkms-text-brand' : 'bkms-text-secondary',
                       ]"
                     ></i>
@@ -278,7 +278,7 @@
               <Button
                 text
                 theme="primary"
-                @click="isMatrixShow = true"
+                @click="openPermissionMatrix"
                 >{{ $t('查看内置权限模型') }}</Button
               >
             </div>
@@ -331,7 +331,10 @@
     :title="$t('内置权限模型')"
     :width="960"
   >
-    <PermissionMatrix class="px-[24px] pt-[18px]" />
+    <PermissionMatrix
+      :key="matrixKey"
+      class="px-[24px] pt-[18px]"
+    />
   </Sideslider>
 
   <!-- 成员视角的「新增成员」：把用户加进空间，可同时选角色 -->
@@ -432,6 +435,8 @@
   /** 弹层状态 */
   /** 是否展示权限矩阵弹窗 */
   const isMatrixShow = ref(false);
+  /** 权限矩阵每次打开都重建，避免沿用上次点过的高亮列 */
+  const matrixKey = ref(0);
   /** 是否展示新增成员抽屉 */
   const isAddMemberShow = ref(false);
   /** 是否展示新建/克隆角色抽屉 */
@@ -577,6 +582,12 @@
       rolesLoading.value = false;
       rolesBootstrapped.value = true;
     }
+  }
+
+  /** 打开内置权限模型：重建矩阵以回到默认高亮列 */
+  function openPermissionMatrix() {
+    matrixKey.value += 1;
+    isMatrixShow.value = true;
   }
 
   /** 传 source 表示克隆，会以它预填生效范围和权限；新建时不带成员 */

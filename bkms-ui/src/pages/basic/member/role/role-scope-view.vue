@@ -22,26 +22,30 @@
       <span class="w-[110px] shrink-0 px-[16px] py-[10px] bg-bkms-neutral-8 bkms-text-secondary">{{
         $t('应用范围')
       }}</span>
-      <span
-        v-bk-tooltips="{ content: apps, disabled: !apps }"
-        class="min-w-0 flex-1 truncate px-[16px] py-[10px] bkms-text-body"
-        >{{ apps }}</span
-      >
+      <OverflowTitle
+        class="min-w-0 flex-1 px-[16px] py-[10px] bkms-text-body"
+        :content="apps"
+        resizeable
+        type="tips"
+      />
     </div>
     <div class="flex text-[12px]">
       <span class="w-[110px] shrink-0 px-[16px] py-[10px] bg-bkms-neutral-8 bkms-text-secondary">{{
         $t('生效环境')
       }}</span>
-      <span
-        v-bk-tooltips="{ content: envs, disabled: !envs }"
-        class="min-w-0 flex-1 truncate px-[16px] py-[10px] bkms-text-body"
-        >{{ envs }}</span
-      >
+      <OverflowTitle
+        class="min-w-0 flex-1 px-[16px] py-[10px] bkms-text-body"
+        :content="envs"
+        resizeable
+        type="tips"
+      />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+  import { OverflowTitle } from 'bkui-vue';
+
   defineProps<{
     apps: string;
     envs: string;

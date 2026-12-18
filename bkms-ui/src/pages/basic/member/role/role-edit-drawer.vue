@@ -62,6 +62,7 @@
           </template>
           <PermissionPicker
             v-model="draft.permissions"
+            :clean-on-scope-change="false"
             :scope="permissionScope"
           />
         </Form.FormItem>
@@ -94,7 +95,7 @@
   import { Alert, Button, Form, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
-  import { filterAllowedPermissions } from '~/pages/basic/member/core/scope-rules';
+  import { filterAllowedPermissions, normalizeSubmittedPermissions } from '~/pages/basic/member/core/scope-rules';
 
   import {
     type UpdateRoleConfigParams,
@@ -135,8 +136,9 @@
     appIDs: [] as string[],
     appMode: 'all' as 'all' | 'apps',
     envMode: 'all' as 'all' | 'envs' | 'types',
-    envNames: [] as string[],
+    envIDs: [] as string[],
     envTypes: [] as string[],
+    unresolvedEnvNames: [] as string[],
     permissions: [] as string[],
   });
   const { confirmBox, forceCleanDirtyTag, withPausedWatch } = useLeaveConfirm(draft);
@@ -147,7 +149,7 @@
     appMode: draft.value.appMode,
     envList: props.envList,
     envMode: draft.value.envMode,
-    envNames: draft.value.envNames,
+    envIDs: draft.value.envIDs,
     envTypes: draft.value.envTypes,
   }));
   /** 权限为空且已提交校验时的错误提示文案 */
@@ -168,15 +170,17 @@
     const role = props.role;
     if (!role || role.builtin) return;
     const scopeValid = scopeRef.value?.validate() ?? true;
-    const allowed = filterAllowedPermissions(draft.value.permissions, draft.value.appMode, draft.value.envMode);
+    const scopeChanged = draft.value.appMode !== role.appScope.mode || draft.value.envMode !== role.envScope.mode;
+    const allowed = scopeChanged
+      ? filterAllowedPermissions(draft.value.permissions, draft.value.appMode, draft.value.envMode)
+      : normalizeSubmittedPermissions(draft.value.permissions);
     permissionChecked.value = true;
     if (!scopeValid || allowed.length === 0) return;
 
     saving.value = true;
     try {
       const appScope = toAppScopeInput(draft.value.appMode, draft.value.appIDs);
-      const envIDs = props.envList.filter(env => draft.value.envNames.includes(env.name || '')).map(env => env.id!);
-      const envScope = toEnvScopeInput(draft.value.envMode, envIDs, draft.value.envTypes);
+      const envScope = toEnvScopeInput(draft.value.envMode, [...draft.value.envIDs], draft.value.envTypes);
       const params: UpdateRoleConfigParams = {
         role,
         appScope,
@@ -192,19 +196,36 @@
     }
   }
 
+  /** 解析历史角色的环境引用：优先 id，缺 id 时按 name 查 envList；都失败则记录待提示 */
+  function resolveRoleEnvRefs(envRefs: Array<{ id?: string; name?: string }>) {
+    const envIDs: string[] = [];
+    const unresolvedEnvNames: string[] = [];
+    for (const env of envRefs) {
+      const id = env.id || props.envList.find(item => item.name === env.name)?.id;
+      if (id) {
+        envIDs.push(id);
+      } else {
+        unresolvedEnvNames.push(env.name || t('未知环境'));
+      }
+    }
+    return { envIDs, unresolvedEnvNames };
+  }
+
   watch(
     () => props.isShow,
     show => {
       const role = props.role;
       if (!show || !role) return;
       withPausedWatch(() => {
+        const resolvedEnv = resolveRoleEnvRefs(role.envScope.envs);
         Object.assign(draft.value, {
           appMode: role.appScope.mode,
           appIDs: role.appScope.apps.map(app => app.id),
           envMode: role.envScope.mode,
           envTypes: [...role.envScope.envTypes],
-          envNames: role.envScope.envs.map(env => props.envList.find(item => item.id === env.id)?.name || env.name),
-          permissions: filterAllowedPermissions(role.permissions, role.appScope.mode, role.envScope.mode),
+          envIDs: resolvedEnv.envIDs,
+          unresolvedEnvNames: resolvedEnv.unresolvedEnvNames,
+          permissions: normalizeSubmittedPermissions(role.permissions),
         });
       });
       permissionChecked.value = false;

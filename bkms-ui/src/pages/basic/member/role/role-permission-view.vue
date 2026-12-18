@@ -160,7 +160,6 @@
     envTypes: props.envScope.envTypes,
   }));
 
-  /** 后端新增未知权限时，用权限目录里的操作名兜底展示 */
   /** 后端新增未知权限时，从权限目录操作名构造兜底展示名 */
   const fallbackOperationMap = computed(() => {
     const map = new Map<string, string>();

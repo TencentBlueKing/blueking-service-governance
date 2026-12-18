@@ -3335,3 +3335,7 @@ BSCP: BSCP
 '指定应用：': 'Specific apps: '
 '指定环境：': 'Specific environments: '
 '按环境类型：': 'By environment type: '
+'基础查看权限，默认必选且不可取消': 'Basic view permissions are required by default and cannot be unchecked'
+'{reason}；当前已授予，取消勾选后将移除': '{reason}; currently granted, uncheck to remove it'
+'以下环境已不存在或无法识别：{0}，请重新选择': 'The following environments no longer exist or cannot be recognized: {0}. Please select again.'
+'未知环境': 'Unknown environment'

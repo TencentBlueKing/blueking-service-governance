@@ -33,12 +33,12 @@
           disabled: !cannotSelectTip(item),
         }"
         class="perm-item-check-wrap inline-flex shrink-0"
-        :class="{ 'is-locked': Boolean(cannotSelectTip(item)) }"
+        :class="{ 'is-locked': Boolean(cannotSelectTip(item)) && !isSelectedDisabled(item) }"
       >
         <Checkbox
           class="perm-item-check"
-          :disabled="item.isBase || item.isAdminOnly || Boolean(item.disabledReason)"
-          :model-value="item.isAdminOnly || Boolean(item.disabledReason) ? false : selectedKeys.includes(item.key)"
+          :disabled="item.isBase || item.isAdminOnly || (Boolean(item.disabledReason) && !isSelectedDisabled(item))"
+          :model-value="item.isAdminOnly ? false : selectedKeys.includes(item.key)"
           @change="(checked: boolean) => emits('toggle', item.key, checked)"
         />
       </span>
@@ -118,20 +118,33 @@
     if (item.isBase) {
       return t('基础查看权限，默认必选且不可取消');
     }
-    return item.disabledReason ? t(item.disabledReason) : '';
+    if (!item.disabledReason) return '';
+    if (isSelectedDisabled(item)) {
+      return t('{reason}；当前已授予，取消勾选后将移除', { reason: t(item.disabledReason) });
+    }
+    return t(item.disabledReason);
   }
 
-  /** 点击权限名称时切换勾选状态（禁用或基础/管理员权限不响应） */
+  /** 点击权限名称时切换勾选状态；历史已授予但被禁用的项允许取消 */
   function handleLabelClick(item: PickerItem) {
-    if (item.isBase || item.isAdminOnly || Boolean(item.disabledReason)) return;
-    emits('toggle', item.key, !props.selectedKeys.includes(item.key));
+    if (item.isBase || item.isAdminOnly) return;
+    const selected = props.selectedKeys.includes(item.key);
+    if (item.disabledReason && !selected) return;
+    emits('toggle', item.key, !selected);
+  }
+
+  /** 历史已授予、但当前范围下被禁用的权限：展示为已勾选，允许用户显式取消 */
+  function isSelectedDisabled(item: PickerItem): boolean {
+    return Boolean(item.disabledReason) && props.selectedKeys.includes(item.key);
   }
 
   /** 根据权限状态计算名称文案样式类 */
   function labelClass(item: PickerItem) {
-    return item.isAdminOnly || Boolean(item.disabledReason)
-      ? 'bkms-text-disabled cursor-not-allowed'
-      : ['bkms-text-body', item.isBase ? 'cursor-default' : 'cursor-pointer'];
+    if (item.isAdminOnly) return 'bkms-text-disabled cursor-not-allowed';
+    if (item.disabledReason) {
+      return ['bkms-text-disabled', isSelectedDisabled(item) ? 'cursor-pointer' : 'cursor-not-allowed'];
+    }
+    return ['bkms-text-body', item.isBase ? 'cursor-default' : 'cursor-pointer'];
   }
 </script>
 

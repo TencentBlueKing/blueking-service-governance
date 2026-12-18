@@ -24,7 +24,7 @@
       :key="preset.id"
       v-bk-tooltips="{
         content: preset.disabledTip,
-        disabled: !preset.disabled || !preset.disabledTip,
+        disabled: !preset.disabledTip,
       }"
       class="preset-btn"
       :class="{

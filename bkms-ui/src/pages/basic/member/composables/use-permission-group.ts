@@ -23,7 +23,7 @@ import { availablePermissions, BASE_PERMISSION_KEYS } from '~/common/permissions
 import { PERMISSION_META_MAP } from '~/pages/basic/member/core/permission-meta';
 import { getPermissionDisabledReason } from '~/pages/basic/member/core/scope-rules';
 
-import { usePermissionTooltip } from './use-permission-tooltip';
+import { formatTooltipLines, usePermissionTooltip } from './use-permission-tooltip';
 
 import type { PickerItem } from '../role/role-permission-item-list.vue';
 import type { AppScopeMode, EnvScopeMode } from '~/pages/basic/member/core/scope-rules';
@@ -37,7 +37,7 @@ export function usePermissionGroup(options: {
   keys: readonly string[];
 }) {
   const { t } = useI18n();
-  const { permissionTooltip } = usePermissionTooltip();
+  const { permissionTooltipLines } = usePermissionTooltip();
 
   /** 后端下发的当前可用权限目录，用于过滤与名称兜底 */
   const availableItems = computed(() => availablePermissions(options.availablePermissionKeys()));
@@ -51,6 +51,18 @@ export function usePermissionGroup(options: {
     return text.replace(/[。.]+$/u, '');
   }
 
+  /** 拼接权限说明与禁用原因：多项说明时禁用原因作为独立分点，单句说明时用句号连接 */
+  function buildHelpTooltip(descriptionLines: string[], disabledTooltip: string): string {
+    if (!descriptionLines.length) return disabledTooltip;
+    if (!disabledTooltip) {
+      return descriptionLines.length > 1 ? formatTooltipLines(descriptionLines) : descriptionLines[0];
+    }
+    const lines = descriptionLines.map(trimTrailingPeriod);
+    const reason = trimTrailingPeriod(disabledTooltip);
+    if (lines.length > 1) return formatTooltipLines([...lines, reason]);
+    return t('{description}。{disabledTip}。', { description: lines[0], disabledTip: reason });
+  }
+
   /** 把权限 key 转成选择器项：展示名、是否基础/管理员权限、禁用原因与说明 Tooltip */
   function buildItem(key: string): PickerItem {
     const meta = PERMISSION_META_MAP[key];
@@ -58,17 +70,7 @@ export function usePermissionGroup(options: {
     const isAdminOnly = Boolean(meta?.isAdminOnly);
     const isBase = !isAdminOnly && BASE_PERMISSION_KEYS.includes(key);
     const disabledReason = isAdminOnly ? '' : getPermissionDisabledReason(key, options.appMode(), options.envMode());
-    const disabledTooltip = disabledReason ? t(disabledReason) : '';
-    const tooltip = permissionTooltip(meta);
-    const helpTooltip =
-      tooltip && disabledTooltip
-        ? tooltip.includes('\n')
-          ? `${tooltip}\n${trimTrailingPeriod(disabledTooltip)}`
-          : t('{description}。{disabledTip}。', {
-              description: trimTrailingPeriod(tooltip),
-              disabledTip: trimTrailingPeriod(disabledTooltip),
-            })
-        : tooltip || disabledTooltip;
+    const helpTooltip = buildHelpTooltip(permissionTooltipLines(meta), disabledReason ? t(disabledReason) : '');
     return {
       key,
       isAdminOnly,

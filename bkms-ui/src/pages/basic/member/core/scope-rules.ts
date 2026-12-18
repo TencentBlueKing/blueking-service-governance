@@ -119,8 +119,14 @@ export function getPermissionDisabledReason(key: string, appMode: AppScopeMode, 
   return '';
 }
 
-/** 规范化提交给后端的权限数组：补齐 3 项必选查看、剔除纯展示只读项 */
+/**
+ * 规范化提交给后端的权限数组：补齐 3 项必选查看、剔除纯展示只读项，
+ * 同时剔除前端未登记的未知权限 key（未知权限需走需求补充前端定义，不做兜底）
+ */
 export function normalizeSubmittedPermissions(permissions: string[]): string[] {
-  const real = permissions.filter(key => key !== ADMIN_ONLY_MEMBER_ROLE_KEY && !PERMISSION_META_MAP[key]?.isAdminOnly);
+  const real = permissions.filter(
+    key =>
+      Boolean(PERMISSION_META_MAP[key]) && key !== ADMIN_ONLY_MEMBER_ROLE_KEY && !PERMISSION_META_MAP[key]?.isAdminOnly,
+  );
   return [...new Set([...BASE_PERMISSION_KEYS, ...real])];
 }

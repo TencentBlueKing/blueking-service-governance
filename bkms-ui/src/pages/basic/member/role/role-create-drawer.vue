@@ -85,6 +85,7 @@
           </template>
           <PermissionPicker
             v-model="draft.permissions"
+            :clean-on-scope-change="false"
             :scope="permissionScope"
           />
         </Form.FormItem>
@@ -130,7 +131,7 @@
   import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { BASE_PERMISSION_KEYS } from '~/common/permissions';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
-  import { filterAllowedPermissions } from '~/pages/basic/member/core/scope-rules';
+  import { filterAllowedPermissions, normalizeSubmittedPermissions } from '~/pages/basic/member/core/scope-rules';
   import { useSpaceStore } from '~/stores/space';
   import { useSpaceRolesStore } from '~/stores/space-roles';
   import { useUserStore } from '~/stores/user';
@@ -173,8 +174,9 @@
     appIDs: [] as string[],
     appMode: 'all' as 'all' | 'apps',
     envMode: 'all' as 'all' | 'envs' | 'types',
-    envNames: [] as string[],
+    envIDs: [] as string[],
     envTypes: [] as string[],
+    unresolvedEnvNames: [] as string[],
     members: [] as string[],
     name: '',
     permissions: [] as string[],
@@ -189,7 +191,7 @@
     appMode: draft.value.appMode,
     envList: props.envList,
     envMode: draft.value.envMode,
-    envNames: draft.value.envNames,
+    envIDs: draft.value.envIDs,
     envTypes: draft.value.envTypes,
   }));
   /** 权限为空且已提交校验时的错误提示文案 */
@@ -213,15 +215,20 @@
   async function handleSubmit() {
     const nameValid = await formRef.value?.validate('name').catch(() => false);
     const scopeValid = scopeRef.value?.validate() ?? true;
-    const allowed = filterAllowedPermissions(draft.value.permissions, draft.value.appMode, draft.value.envMode);
+    const source = props.source;
+    const scopeChanged =
+      draft.value.appMode !== (source?.appScope.mode ?? 'all') ||
+      draft.value.envMode !== (source?.envScope.mode ?? 'all');
+    const allowed = scopeChanged
+      ? filterAllowedPermissions(draft.value.permissions, draft.value.appMode, draft.value.envMode)
+      : normalizeSubmittedPermissions(draft.value.permissions);
     permissionChecked.value = true;
     if (!nameValid || !scopeValid || allowed.length === 0) return;
 
     saving.value = true;
     try {
       const appScope = toAppScopeInput(draft.value.appMode, draft.value.appIDs);
-      const envIDs = props.envList.filter(env => draft.value.envNames.includes(env.name || '')).map(env => env.id!);
-      const envScope = toEnvScopeInput(draft.value.envMode, envIDs, draft.value.envTypes);
+      const envScope = toEnvScopeInput(draft.value.envMode, [...draft.value.envIDs], draft.value.envTypes);
       await SpaceRoleService.createSpaceRole({
         appScope,
         envScope,
@@ -253,24 +260,37 @@
     const nextAppMode = source?.appScope.mode || 'all';
     const nextEnvMode = source?.envScope.mode || 'all';
     withPausedWatch(() => {
+      const resolvedEnv = resolveRoleEnvRefs(source?.envScope.envs || []);
       Object.assign(draft.value, {
         name: source ? `${source.name}${t(' 副本')}` : '',
         appMode: nextAppMode,
         appIDs: source?.appScope.apps.map(app => app.id) || [],
         envMode: nextEnvMode,
         envTypes: [...(source?.envScope.envTypes || [])],
-        envNames: (source?.envScope.envs || []).map(
-          env => props.envList.find(item => item.id === env.id)?.name || env.name,
-        ),
-        permissions: source
-          ? filterAllowedPermissions(source.permissions, nextAppMode, nextEnvMode)
-          : [...BASE_PERMISSION_KEYS],
+        envIDs: resolvedEnv.envIDs,
+        unresolvedEnvNames: resolvedEnv.unresolvedEnvNames,
+        permissions: source ? normalizeSubmittedPermissions(source.permissions) : [...BASE_PERMISSION_KEYS],
         members: [],
       });
     });
     permissionChecked.value = false;
     formRef.value?.clearValidate();
     scopeRef.value?.clearValidate();
+  }
+
+  /** 解析历史角色的环境引用：优先 id，缺 id 时按 name 查 envList；都失败则记录待提示 */
+  function resolveRoleEnvRefs(envRefs: Array<{ id?: string; name?: string }>) {
+    const envIDs: string[] = [];
+    const unresolvedEnvNames: string[] = [];
+    for (const env of envRefs) {
+      const id = env.id || props.envList.find(item => item.name === env.name)?.id;
+      if (id) {
+        envIDs.push(id);
+      } else {
+        unresolvedEnvNames.push(env.name || t('未知环境'));
+      }
+    }
+    return { envIDs, unresolvedEnvNames };
   }
 
   watch(

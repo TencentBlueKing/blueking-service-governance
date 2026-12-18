@@ -74,9 +74,9 @@ describe('builtin permission matrix', () => {
     spaceRolesMock.permissions = ['env.deploy'];
     const rows = rowsOf(renderMatrix());
     expect(rows).toHaveLength(PERMISSION_LIST.length);
-    expect(rows.map(row => row.text()).join('')).toContain('删除空间');
-    expect(rows.map(row => row.text()).join('')).toContain('成员与角色管理');
-    expect(rows.map(row => row.text()).join('')).not.toContain('创建空间');
+    expect(rows.map((row: { text: () => string }) => row.text()).join('')).toContain('删除空间');
+    expect(rows.map((row: { text: () => string }) => row.text()).join('')).toContain('成员与角色管理');
+    expect(rows.map((row: { text: () => string }) => row.text()).join('')).not.toContain('创建空间');
   });
 
   it('renders the four builtin roles for every item', () => {
