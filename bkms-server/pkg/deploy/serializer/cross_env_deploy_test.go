@@ -21,11 +21,14 @@ package serializer_test
 import (
 	"encoding/json"
 
+	"github.com/gin-gonic/gin/binding"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/crossenv"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/serializer"
+	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators"
 )
 
 var _ = Describe("Cross env deploy serializers", func() {
@@ -60,5 +63,56 @@ var _ = Describe("Cross env deploy serializers", func() {
 				{"envName": "test", "success": true, "deployID": "deploy-2", "imageTag": "v1", "error": null}
 			]
 		}}`))
+	})
+
+	DescribeTable("validates the cross env deploy check input",
+		func(input serializer.CheckCrossEnvDeployInput, wantErr string) {
+			err := binding.Validator.ValidateStruct(input)
+			if wantErr == "" {
+				Expect(err).NotTo(HaveOccurred())
+				return
+			}
+			Expect(err).To(MatchError(ContainSubstring(wantErr)))
+		},
+		Entry("valid", serializer.CheckCrossEnvDeployInput{
+			UpdateContent: crossenv.UpdateModeImage, EnvNames: []string{"prod", "test"},
+		}, ""),
+		Entry("unknown update content", serializer.CheckCrossEnvDeployInput{
+			UpdateContent: "all", EnvNames: []string{"prod"},
+		}, "oneof"),
+		Entry("no env names", serializer.CheckCrossEnvDeployInput{
+			UpdateContent: crossenv.UpdateModeFull, EnvNames: []string{},
+		}, "min"),
+		Entry("empty env name", serializer.CheckCrossEnvDeployInput{
+			UpdateContent: crossenv.UpdateModeFull, EnvNames: []string{""},
+		}, "required"),
+		Entry("invalid env name", serializer.CheckCrossEnvDeployInput{
+			UpdateContent: crossenv.UpdateModeFull, EnvNames: []string{"prod/1"},
+		}, "uri_slug"),
+	)
+
+	It("renders check results in request order", func() {
+		payload, err := json.Marshal(serializer.CheckCrossEnvDeployOutput{
+			Data: serializer.CrossEnvDeployCheckOutputObj{Results: []*serializer.CrossEnvDeployCheckEnvResult{
+				{EnvName: "prod", Deployable: true, ImageTag: "v1"},
+				{EnvName: "stag", Error: &bkerrs.GinError{
+					Code:    bkerrs.ErrCodeInvalidRequest,
+					Message: "only deployed environments support this update method",
+					System:  bkerrs.SystemName,
+					Module:  bkerrs.ModuleName,
+				}},
+			}},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(payload).To(MatchJSON(`{"data": {"results": [
+			{"envName": "prod", "deployable": true, "imageTag": "v1", "error": null},
+			{"envName": "stag", "deployable": false, "imageTag": "", "error": {
+				"code": "INVALID_REQUEST",
+				"message": "only deployed environments support this update method",
+				"system": "bkms",
+				"module": "bkms-server",
+				"details": null
+			}}
+		]}}`))
 	})
 })

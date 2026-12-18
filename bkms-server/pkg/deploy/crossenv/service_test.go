@@ -44,6 +44,7 @@ import (
 	appmodeldeploysvc "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel/service"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/crossenv"
+	k8skind "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/kind"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -342,10 +343,12 @@ var _ = Describe("Service Deploy", func() {
 	})
 
 	Context("when updating image only", func() {
+		gameDeploy := &dbfactory.AppModelDeployRecordOpts{WorkloadKind: k8skind.GameDeploy}
+
 		It("updates all instances in place and enqueues polling, ignoring replicas", func() {
 			env1, env2 := newEnv(), newEnv()
-			newRecord(env1, nil)
-			newRecord(env2, nil)
+			newRecord(env1, gameDeploy)
+			newRecord(env2, gameDeploy)
 			targets := targetsOf(env1, env2)
 			targets[0].Replicas = lo.ToPtr(int32(3))
 
@@ -376,8 +379,8 @@ var _ = Describe("Service Deploy", func() {
 					ClusterID: "BCS-K8S-FED", Namespace: "ns-" + stringx.Random(6), IsFederation: true,
 				},
 			})
-			newRecord(okEnv, nil)
-			newRecord(fedEnv, nil)
+			newRecord(okEnv, gameDeploy)
+			newRecord(fedEnv, gameDeploy)
 
 			results := svc.Deploy(ctx, app, crossenv.UpdateModeImage, "v2", targetsOf(okEnv, fedEnv))
 
@@ -397,20 +400,32 @@ var _ = Describe("Service Deploy", func() {
 			Expect(deployer.instancesCalls).To(BeEmpty())
 		})
 
-		It("fails the env whose instances can not be updated in place", func() {
+		It("fails the env whose instances can not be updated in place without calling the deploy service", func() {
 			notDeployed, deployment := newEnv(), newEnv()
-			newRecord(notDeployed, &dbfactory.AppModelDeployRecordOpts{Status: appmodeldeploy.StatusFailed})
-			newRecord(deployment, nil)
-			deployer.errs[notDeployed.Name] = errors.Wrap(appmodeldeploy.ErrEnvNotDeployed, "status is failed")
-			deployer.errs[deployment.Name] = errors.Wrap(appmodeldeploy.ErrWorkloadNotSupportInplace, "Deployment")
+			newRecord(notDeployed, &dbfactory.AppModelDeployRecordOpts{
+				Status: appmodeldeploy.StatusFailed, WorkloadKind: k8skind.GameDeploy,
+			})
+			newRecord(deployment, &dbfactory.AppModelDeployRecordOpts{WorkloadKind: k8skind.Deploy})
 
 			results := svc.Deploy(ctx, app, crossenv.UpdateModeImage, "v2", targetsOf(notDeployed, deployment))
 
 			Expect(results[0].Err).To(MatchError(appmodeldeploy.ErrEnvNotDeployed))
 			Expect(results[1].Err).To(MatchError(appmodeldeploy.ErrWorkloadNotSupportInplace))
-			// 部署服务的错误不按重新部署的规则处理
+			Expect(deployer.instancesCalls).To(BeEmpty())
+			Expect(enqueueCount.Load()).To(BeZero())
+		})
+
+		It("returns errors of the deploy service without treating them as redeploy errors", func() {
+			e := newEnv()
+			newRecord(e, gameDeploy)
+			// 校验与下发之间状态变化时，部署服务按下发时的最新记录再次拒绝
+			deployer.errs[e.Name] = errors.Wrap(appmodeldeploy.ErrEnvNotDeployed, "status is deploying")
+
+			results := svc.Deploy(ctx, app, crossenv.UpdateModeImage, "v2", targetsOf(e))
+
+			Expect(results[0].Err).To(MatchError(appmodeldeploy.ErrEnvNotDeployed))
 			var deployErr *crossenv.DeployError
-			Expect(errors.As(results[1].Err, &deployErr)).To(BeFalse())
+			Expect(errors.As(results[0].Err, &deployErr)).To(BeFalse())
 			Expect(enqueueCount.Load()).To(BeZero())
 		})
 	})
