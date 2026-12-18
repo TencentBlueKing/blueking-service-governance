@@ -102,7 +102,8 @@ Builder **永远先造 GameDeployment**，组件 / 北极星 / 环境变量都�
 | 判定 | `pkg/infras/kubernetes/cluster/config.go`、`pkg/core/env/federation.go` |
 | 环境落库 | `pkg/core/env/model/env.go`、`pkg/core/env/handler/env.go` |
 | Workload 转换 | `pkg/workload/appmodelcore/workload/to_deployment.go` |
-| 部署 / 扩缩 / 实例操作 | `pkg/deploy/appmodel/deployer.go` |
+| 部署 / 卸载 | `pkg/deploy/appmodel/deployer.go` |
+| 扩缩容 / 实例操作 | `pkg/deploy/appmodel/instances.go` |
 | 部署状态 | `pkg/deploy/appmodel/state_getter.go`、`pkg/infras/kubernetes/status/workload/deployment/deployment.go` |
 | 拓扑 Deployment 状态 | `pkg/workload/topology/node_status.go`、`builder.go` |
 | K8s Client | `pkg/infras/kubernetes/client/client.go`、`merge_patch.go` |
