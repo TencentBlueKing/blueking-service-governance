@@ -42,6 +42,8 @@ type AppModelDeployRecordOpts struct {
 	ClusterID       string
 	Namespace       string
 	LabelSelector   map[string]string
+	// WorkloadKind 主工作负载类型，为空时不写入
+	WorkloadKind string
 }
 
 // AppModelDeployRecord 创建并持久化一条 AppModel 部署记录，返回部署 ID
@@ -81,6 +83,7 @@ func AppModelDeployRecord(
 		Namespace:       namespace,
 		LabelSelector:   opts.LabelSelector,
 		ImageTag:        imageTag,
+		WorkloadKind:    opts.WorkloadKind,
 	}
 	err := store.Of(db, appmodeldeploy.RecordMeta).Create(ctx, record)
 	gomega.Expect(err).NotTo(gomega.HaveOccurred())

@@ -123,20 +123,24 @@ func (s *Service) deployEnv(
 		}
 	}()
 
-	env, latest, err := s.validateEnv(ctx, app, target.EnvName)
+	env, configTag, err := s.checkEnv(ctx, app, mode, target.EnvName)
 	if err != nil {
 		result.Err = err
 		return result
 	}
 
 	var deployID string
-	// 仅镜像（即原地重启）
-	if mode == UpdateModeImage {
+	switch mode {
+	case UpdateModeImage:
+		// 仅镜像即原地重启
 		result.ImageTag = imageTag
-		deployID, err = s.restartInPlace(ctx, app, env, latest, imageTag)
-	} else {
-		// 其余模式以滚动更新触发
-		deployID, result.ImageTag, err = s.redeploy(ctx, app, env, latest, mode, imageTag, target.Replicas)
+		deployID, err = s.restartInPlace(ctx, app, env, imageTag)
+	case UpdateModeConfig:
+		result.ImageTag = configTag
+		deployID, err = s.redeploy(ctx, app, env, configTag, target.Replicas)
+	default:
+		result.ImageTag = imageTag
+		deployID, err = s.redeploy(ctx, app, env, imageTag, target.Replicas)
 	}
 	if err != nil {
 		result.Err = err
@@ -150,49 +154,112 @@ func (s *Service) deployEnv(
 	return result
 }
 
-// redeploy 按更新方式确定镜像 Tag 后重新部署环境，返回部署 ID 与使用的镜像 Tag（Tag 未确定时为空）
+// CheckResult 一个环境的预检查结果
+type CheckResult struct {
+	EnvName string
+	// ImageTag 仅配置且可部署时为该环境沿用的镜像 Tag，其余为空
+	ImageTag string
+	// Err 不能按该更新方式部署的原因，可部署时为 nil
+	Err error
+}
+
+// Check 按 mode 逐环境执行与 Deploy 下发前相同的校验，返回与 envNames 顺序一致的结果；只读，不下发、不写记录。
+// 调用方需已校验应用的编辑权限，环境的部署权限在这里逐个校验
+func (s *Service) Check(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	mode UpdateMode,
+	envNames []string,
+) []CheckResult {
+	results := make([]CheckResult, len(envNames))
+	var g errgroup.Group
+	g.SetLimit(maxConcurrency)
+	for i, envName := range envNames {
+		g.Go(func() error {
+			results[i] = s.checkEnvResult(ctx, app, mode, envName)
+			return nil
+		})
+	}
+	_ = g.Wait()
+	return results
+}
+
+// checkEnvResult 预检查单个环境，panic 记为该环境失败，不影响其他环境
+func (s *Service) checkEnvResult(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	mode UpdateMode,
+	envName string,
+) (result CheckResult) {
+	result.EnvName = envName
+	defer func() {
+		if r := recover(); r != nil {
+			log.Errorf(ctx, "cross env deploy check app %s env %s panic: %v\n%s", app.ID, envName, r, debug.Stack())
+			result.ImageTag = ""
+			result.Err = errors.Errorf("check app %s env %s panic: %v", app.ID, envName, r)
+		}
+	}()
+	_, result.ImageTag, result.Err = s.checkEnv(ctx, app, mode, envName)
+	return result
+}
+
+// checkEnv 校验环境可以按 mode 发起部署，预检查与下发共用。返回环境与仅配置时沿用的镜像 Tag（其余更新方式为空）：
+//   - 全部更新方式：validateEnv 的公共校验
+//   - 仅配置：环境已部署且未回滚，见 resolveImageTag
+//   - 仅镜像：非联邦集群、已部署且主工作负载支持原地更新
+func (s *Service) checkEnv(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	mode UpdateMode,
+	envName string,
+) (*envmodel.Environment, string, error) {
+	env, latest, err := s.validateEnv(ctx, app, envName)
+	if err != nil {
+		return nil, "", err
+	}
+	switch mode {
+	case UpdateModeConfig:
+		var tag string
+		if tag, err = resolveImageTag(latest); err != nil {
+			return nil, "", errors.Wrapf(err, "env %s", envName)
+		}
+		return env, tag, nil
+	case UpdateModeImage:
+		if err = checkInplaceRestartable(env, latest); err != nil {
+			return nil, "", errors.Wrapf(err, "env %s", envName)
+		}
+	}
+	return env, "", nil
+}
+
+// redeploy 以指定镜像 Tag 重新部署环境，返回部署 ID
 func (s *Service) redeploy(
 	ctx context.Context,
 	app *bkmsapp.Application,
 	env *envmodel.Environment,
-	latest *appmodeldeploy.Record,
-	mode UpdateMode,
 	imageTag string,
 	replicas *int32,
-) (deployID, usedTag string, err error) {
-	usedTag, err = resolveImageTag(mode, imageTag, latest)
-	if err != nil {
-		return "", "", errors.Wrapf(err, "env %s", env.Name)
-	}
-	deployID, err = s.deployer.Deploy(ctx, app, appmodeldeploysvc.DeployParams{
+) (string, error) {
+	deployID, err := s.deployer.Deploy(ctx, app, appmodeldeploysvc.DeployParams{
 		EnvName:      env.Name,
-		ImageTag:     usedTag,
+		ImageTag:     imageTag,
 		Replicas:     replicas,
 		DeploySource: appmodeldeploy.DeploySourceCrossEnvDeploy,
 	})
 	if err != nil {
-		return "", usedTag, &DeployError{Env: env, Err: err}
+		return "", &DeployError{Env: env, Err: err}
 	}
-	return deployID, usedTag, nil
+	return deployID, nil
 }
 
 // restartInPlace 原地重启：以原地更新的方式更新环境全部实例的镜像，副本数保持不变。
-// 联邦集群不支持；环境需已部署、主工作负载支持原地更新，以及部署前检查（含镜像晋级），后三者由部署服务校验
+// 调用前需已通过 checkEnv 的校验；部署服务会按下发时的最新记录再校验，并做部署前检查（含镜像晋级）
 func (s *Service) restartInPlace(
 	ctx context.Context,
 	app *bkmsapp.Application,
 	env *envmodel.Environment,
-	latest *appmodeldeploy.Record,
 	imageTag string,
 ) (string, error) {
-	if env.Cluster.IsFederation {
-		return "", errors.Wrapf(
-			ErrInplaceNotSupportedOnFederation, "env %s cluster %s", env.Name, env.Cluster.ClusterID,
-		)
-	}
-	if latest == nil {
-		return "", errors.Wrapf(appmodeldeploy.ErrEnvNotDeployed, "env %s has no deploy record", env.Name)
-	}
 	deployID, err := s.deployer.UpdateAllInstances(ctx, app, appmodeldeploysvc.InstancesUpdateParams{
 		EnvName:        env.Name,
 		ImageTag:       imageTag,
@@ -242,24 +309,28 @@ func (s *Service) validateEnv(
 	return env, latest, nil
 }
 
-// resolveImageTag 按更新方式确定重新部署的镜像 Tag：镜像+配置使用请求指定的 Tag，仅配置沿用最新部署记录的 Tag。
-// 仅配置要求环境已部署：最新记录失败、轮询超时等允许重新下发，没有记录或已卸载时拒绝。
+// resolveImageTag 确定仅配置重新部署沿用的镜像 Tag，即最新部署记录的 Tag。
+// 要求环境已部署：最新记录失败、轮询超时等允许重新下发，没有记录或已卸载时拒绝。
 // 分批发布回滚后实例运行的是旧版本，记录的镜像仍是回滚掉的新版本，且无法可靠确定回滚到的版本，因此拒绝
-func resolveImageTag(mode UpdateMode, imageTag string, latest *appmodeldeploy.Record) (string, error) {
-	switch mode {
-	case UpdateModeFull:
-		return imageTag, nil
-	case UpdateModeConfig:
-		if latest == nil || latest.Status.IsUninstall() {
-			return "", appmodeldeploy.ErrEnvNotDeployed
-		}
-		if latest.Status == appmodeldeploy.StatusRolledBack {
-			return "", errors.Wrapf(ErrEnvRolledBack, "deploy record %s", latest.ID.Hex())
-		}
-		return tagOf(latest.ImageTag), nil
-	default:
-		return "", errors.Errorf("update mode %s does not redeploy", mode)
+func resolveImageTag(latest *appmodeldeploy.Record) (string, error) {
+	if latest == nil || latest.Status.IsUninstall() {
+		return "", appmodeldeploy.ErrEnvNotDeployed
 	}
+	if latest.Status == appmodeldeploy.StatusRolledBack {
+		return "", errors.Wrapf(ErrEnvRolledBack, "deploy record %s", latest.ID.Hex())
+	}
+	return tagOf(latest.ImageTag), nil
+}
+
+// checkInplaceRestartable 校验环境能否原地重启：联邦集群不支持，环境需已部署且主工作负载支持原地更新
+func checkInplaceRestartable(env *envmodel.Environment, latest *appmodeldeploy.Record) error {
+	if env.Cluster.IsFederation {
+		return errors.Wrapf(ErrInplaceNotSupportedOnFederation, "cluster %s", env.Cluster.ClusterID)
+	}
+	if latest == nil {
+		return errors.Wrap(appmodeldeploy.ErrEnvNotDeployed, "no deploy record")
+	}
+	return appmodeldeploy.CheckInplaceUpdatable(latest)
 }
 
 // tagOf 取镜像引用中的 Tag，与单环境部署页面回填当前 Tag 的规则一致

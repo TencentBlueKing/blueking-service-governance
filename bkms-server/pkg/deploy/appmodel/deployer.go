@@ -339,6 +339,27 @@ func (d *Deployer) syncBuildAutoDeployStatus(ctx context.Context, record *Record
 	return nil
 }
 
+// CheckInplaceUpdatable 按最新部署记录校验能否原地更新实例，只读记录、不访问集群：
+// 分批发布中返回 batchrelease.ErrBatchReleaseInProgress，不是已部署状态时返回 ErrEnvNotDeployed，
+// 主工作负载不支持原地更新时返回 ErrWorkloadNotSupportInplace
+func CheckInplaceUpdatable(record *Record) error {
+	if record.IsBatchReleasing() {
+		return errors.Wrapf(batchrelease.ErrBatchReleaseInProgress, "deploy record %s", record.ID.Hex())
+	}
+	if record.Status != StatusDeployed {
+		return errors.Wrapf(ErrEnvNotDeployed, "deploy record %s status is %s", record.ID.Hex(), record.Status)
+	}
+	kind, _ := record.MainWorkload()
+	driver, err := k8sworkload.GetMain(kind)
+	if err != nil {
+		return errors.Wrapf(err, "get main workload driver of deploy record %s", record.ID.Hex())
+	}
+	if !driver.Capabilities().InplaceUpdate {
+		return errors.Wrapf(ErrWorkloadNotSupportInplace, "deploy record %s workload %s", record.ID.Hex(), kind)
+	}
+	return nil
+}
+
 // UpdateInstances 更新应用实例镜像
 //   - 灰度更新：指定部分 Pod 原地更新，不新建部署记录，返回空 deployID
 //   - 全量更新：未指定 Pod 或指定了全部运行态 Pod，视为一次部署，新建部署记录并返回 deployID；
@@ -354,7 +375,7 @@ func (d *Deployer) UpdateInstances(
 	if err != nil {
 		return "", errors.Wrap(err, "get latest deploy record")
 	}
-	if err = d.checkInstancesUpdateEligible(record); err != nil {
+	if err = CheckInplaceUpdatable(record); err != nil {
 		return "", err
 	}
 
@@ -400,25 +421,6 @@ func (d *Deployer) UpdateInstances(
 	return d.finishInstancesUpdate(
 		ctx, record, gameDeploy, imageTag, updateStrategy, deploySource, imagePatch, podNames,
 	)
-}
-
-// checkInstancesUpdateEligible 校验最新部署记录允许更新实例
-func (d *Deployer) checkInstancesUpdateEligible(record *Record) error {
-	if record.IsBatchReleasing() {
-		return errors.Wrapf(batchrelease.ErrBatchReleaseInProgress, "deploy record %s", record.ID.Hex())
-	}
-	if record.Status != StatusDeployed {
-		return errors.Wrapf(ErrEnvNotDeployed, "deploy record %s status is %s", record.ID.Hex(), record.Status)
-	}
-	kind, _ := record.MainWorkload()
-	driver, err := k8sworkload.GetMain(kind)
-	if err != nil {
-		return errors.Wrap(err, "get main workload driver")
-	}
-	if !driver.Capabilities().InplaceUpdate {
-		return errors.Wrapf(ErrWorkloadNotSupportInplace, "deploy record %s workload %s", record.ID.Hex(), kind)
-	}
-	return nil
 }
 
 // resolveInstancesUpdatePods 解析待更新的 Pod：指定全部运行态 Pod 时按全量更新处理
