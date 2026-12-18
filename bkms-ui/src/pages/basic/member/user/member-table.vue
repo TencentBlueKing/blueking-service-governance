@@ -96,7 +96,10 @@
           :show-overflow="false"
         >
           <template #default="{ row }: { row: Row }">
-            <RoleTagOverflow :roles="row.roles" />
+            <RoleTagOverflow
+              :roles="row.roles"
+              show-builtin
+            />
           </template>
         </TableColumn>
         <TableColumn

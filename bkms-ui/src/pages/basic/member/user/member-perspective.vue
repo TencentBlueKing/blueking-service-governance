@@ -178,7 +178,11 @@
       v-else
       class="h-full flex items-center justify-center"
     >
-      <TableException type="empty" />
+      <BkmsException
+        scene="part"
+        :title="$t('暂无数据')"
+        type="empty"
+      />
     </div>
   </ContentSkeleton>
 </template>
