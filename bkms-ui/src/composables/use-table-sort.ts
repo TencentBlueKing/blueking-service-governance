@@ -24,7 +24,8 @@ export default function useTableSort<T>() {
       order: 'asc' | 'desc';
     }[];
   }
-  type CustomLogic = (itemA: T[keyof T], itemB: T[keyof T]) => any;
+  // 比较函数的返回值参与 sort 比较与正负号翻转，必须是 number
+  type CustomLogic = (itemA: T[keyof T], itemB: T[keyof T]) => number;
 
   function sortMethod({ data, sortList }: SortParams, customLogic?: CustomLogic) {
     const curField = sortList[0].field as keyof T;

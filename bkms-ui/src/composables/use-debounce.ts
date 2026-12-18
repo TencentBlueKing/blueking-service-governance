@@ -18,15 +18,15 @@
 
 import { customRef } from 'vue';
 
-export default function useDebouncedRef<T>(value: string, delay = 200) {
+export default function useDebouncedRef<T>(value: T, delay = 200) {
   let timeout: NodeJS.Timeout;
   let innerValue = value;
   return customRef<T>((track, trigger) => ({
     get() {
       track();
-      return innerValue as T;
+      return innerValue;
     },
-    set(newValue: any) {
+    set(newValue: T) {
       clearTimeout(timeout);
       if (newValue === undefined || newValue === '') {
         innerValue = newValue;

@@ -33,6 +33,7 @@ import { installVxeShims } from '../helpers/mock-table';
 
 import type { ExtendedEnv } from '~/pages/application/detail/app-config/components/types';
 
+/* eslint-disable vue/one-component-per-file -- 场景测试需多个 defineComponent 夹具分别挂载被测组件 */
 const ENV: ExtendedEnv = { name: 'prod', isDefault: false, isModified: false };
 
 const mocks = vi.hoisted(() => ({

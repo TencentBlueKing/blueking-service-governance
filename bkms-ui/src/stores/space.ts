@@ -72,7 +72,7 @@ export const useSpaceStore = defineStore('space', () => {
   }
 
   // 空间状态
-  enum spaceState {
+  enum SpaceState {
     Disabled = 'Disabled',
     Processing = 'Processing',
     Ready = 'Ready',
@@ -187,7 +187,8 @@ export const useSpaceStore = defineStore('space', () => {
     rainbowTConfStatus,
     fetchRainbowTConf,
     statusTab,
-    spaceState,
+    // 对外保持 spaceState 键名不变，避免影响大量既有调用方（spaceStore.spaceState.XXX）
+    spaceState: SpaceState,
     routeViewKey,
     getRepositoryTypeName,
     validateSpace,

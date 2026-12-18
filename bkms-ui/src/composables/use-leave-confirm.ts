@@ -53,7 +53,7 @@ interface ConfirmBoxOptions {
  *   }
  * });
  */
-export default function useLeaveConfirm<T extends Record<string, any> = any>(formModel?: Ref<T> | T) {
+export default function useLeaveConfirm<T extends object = object>(formModel?: Ref<T> | T) {
   const { t } = useI18n();
 
   // 标记表单是否被用户触发过

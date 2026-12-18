@@ -44,16 +44,17 @@ beforeEach(() => {
 });
 
 async function renderDialog(editData: null | Record<string, unknown> = null) {
-  const { default: EnvVarFormDialog } = await import('~/pages/env/public-env-vars/env-var-form-dialog.vue');
-  return render(EnvVarFormDialog as never, {
+  const { default: envVarFormDialog } = await import('~/pages/env/public-env-vars/env-var-form-dialog.vue');
+  const options = {
     props: {
       isShow: true,
       workspaceId: 'ws-1',
       editData: editData as never,
-    } as never,
-    attrs: { 'onUpdate:isShow': () => {}, onSuccess: harness.success } as never,
-    global: { mocks: i18nGlobalMocks } as never,
-  });
+    },
+    attrs: { 'onUpdate:isShow': () => {}, onSuccess: harness.success },
+    global: { mocks: i18nGlobalMocks },
+  };
+  return render(envVarFormDialog as never, options as never);
 }
 
 describe('公共环境变量：新建与编辑表单', () => {

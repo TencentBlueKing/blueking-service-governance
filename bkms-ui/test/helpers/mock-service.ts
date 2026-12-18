@@ -39,7 +39,8 @@ export function createAnyServiceMock(serviceName = 'UnnamedService', defaultRetu
   const calledMethods = new Set<string>();
   /** 按属性名缓存 mock 实例：同名方法稳定可断言调用次数（每次访问新建 spy 则永远断言到 0） */
   const methodMocks = new Map<string, ReturnType<typeof vi.fn>>();
-  return new Proxy({} as Record<string, unknown>, {
+  const target: Record<string, unknown> = {};
+  return new Proxy(target, {
     get: (_target, prop: string | symbol) => {
       // 过滤 Symbol prop（如 Symbol.toPrimitive / then），防止被当作 thenable 误触发
       if (typeof prop !== 'string') return undefined;

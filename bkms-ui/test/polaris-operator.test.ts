@@ -16,7 +16,6 @@
  * to the current version of the project delivered to anyone in the future.
  */
 import { describe, expect, it } from 'vitest';
-
 import {
   comparePolarisValues,
   formatPolarisSDKAddresses,
@@ -156,8 +155,8 @@ describe('mergePolarisOperatorValues', () => {
   });
 
   it('显式空字符串仍覆盖原值', () => {
-    expect(
-      mergePolarisOperatorValues({ env: { TOKEN: 'old', OTHER: 'keep' } }, { env: { TOKEN: '' } }),
-    ).toEqual({ env: { TOKEN: '', OTHER: 'keep' } });
+    expect(mergePolarisOperatorValues({ env: { TOKEN: 'old', OTHER: 'keep' } }, { env: { TOKEN: '' } })).toEqual({
+      env: { TOKEN: '', OTHER: 'keep' },
+    });
   });
 });

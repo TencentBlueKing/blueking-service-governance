@@ -337,7 +337,9 @@ describe('发布策略纯函数：隐去「尚未填写」的批次提示', () =
   });
 
   it('填过又清空同样按「尚未填写」处理', () => {
-    const batches = [batch({ key: 'a', targetValue: '' })];
+    // isTargetEmpty 明确接受空串；表单类型 targetValue?: number 偏窄，此处按真实输入收窄
+    const cleared = '' as unknown as number;
+    const batches = [batch({ key: 'a', targetValue: cleared })];
     expect(omitPendingTargetErrors({ a: emptyError }, batches)).toEqual({});
   });
 

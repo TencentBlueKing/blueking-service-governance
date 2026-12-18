@@ -18,13 +18,14 @@
 
 import { defineComponent } from 'vue';
 
+/* eslint-disable vue/one-component-per-file -- stub 文件按 bkui-vue 导出契约集中提供多个轻量组件 */
 /**
  * 单测用轻量 bkui-vue stub：只覆盖 RepoRefSelect Input 路径所需的 Input / Select / Button。
  * 由测试文件 vi.mock('bkui-vue') 按需引用，不改动 vite.config 全局 alias。
  * stub 契约标记用 data-testid（指南条款 4），禁止依赖 CSS 类名。
  */
 export const Input = defineComponent({
-  name: 'Input',
+  name: 'InputStub',
   props: {
     modelValue: { type: String, default: '' },
   },
@@ -41,4 +42,4 @@ export const Select = Object.assign(Empty, {
   Option: Empty,
 });
 
-export const Button = defineComponent({ name: 'Button', template: '<button />' });
+export const Button = defineComponent({ name: 'ButtonStub', template: '<button />' });

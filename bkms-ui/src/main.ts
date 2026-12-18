@@ -125,14 +125,14 @@ void bootstrap().catch((error: unknown) => {
   }
 });
 
-/* eslint-disable theme/no-hardcoded-color, theme/no-hardcoded-radius -- console %c 样式由 DevTools 渲染，不继承 :root 变量 */
+/* eslint-disable theme/no-hardcoded-radius -- console %c 样式由 DevTools 渲染，不继承 :root 变量 */
 const BANNER_STYLES = [
   'color: #2DCB56',
   'padding: 2px 5px; background: #ea3636; color: #FFF; border-radius: 3px 0 0 3px;',
   'padding: 2px 5px; background: #42c02e; color: #FFF; border-radius: 0 3px 3px 0; font-weight: bold;',
   'background-color: #3A84FF; color: #FFF; padding: 2px 5px; border-radius: 3px; font-weight: bold;margin-left: 16px;',
 ];
-/* eslint-enable theme/no-hardcoded-color, theme/no-hardcoded-radius */
+/* eslint-enable theme/no-hardcoded-radius */
 console.log(
   `%c${BK_BKMS_WELCOME} \n %c版本信息%c${BK_BKMS_VERSION}%c>> ${new Date().toString().slice(0, 16)}<<`,
   ...BANNER_STYLES,

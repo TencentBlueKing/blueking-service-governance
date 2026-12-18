@@ -16,10 +16,9 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { effectScope, nextTick, ref } from 'vue';
+import { type Ref, effectScope, nextTick, ref } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { type RecommendSource, useRecommendTag } from '~/composables/use-recommend-tag';
 
 const getRecommendedImageTag = vi.hoisted(() => vi.fn());
@@ -40,7 +39,8 @@ const commitB = 'b2c3d4e';
 describe('useRecommendTag', () => {
   const activeScopes: ReturnType<typeof effectScope>[] = [];
 
-  function mountTag(source: ReturnType<typeof ref<RecommendSource>>, manualFetchOnly = false) {
+  // 调用方均用带初始值的 ref，value 恒为 RecommendSource，契合 useRecommendTag 的 getter 契约
+  function mountTag(source: Ref<RecommendSource>, manualFetchOnly = false) {
     const tags: string[] = [];
     const scope = effectScope();
     let fetchRecommendTag: () => Promise<string> = async () => '';

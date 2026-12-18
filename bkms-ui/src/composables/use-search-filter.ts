@@ -18,8 +18,6 @@
 
 import { type Ref, computed } from 'vue';
 
-import { mapKeys } from '~/common/util';
-
 import type { ISearchItem, ISearchValue } from 'bkui-vue/lib/search-select/utils';
 
 /**
@@ -49,12 +47,13 @@ export default function useSearchFilter<T extends readonly string[]>(
   filterKeys: T,
 ) {
   /** 筛选选项（自动从 searchSelectData 派生并标记选中状态） */
-  const filterOptions = computed(() => {
-    const result = {} as Record<T[number], IFilters[]>;
+  const filterOptions = computed<Record<T[number], IFilters[]>>(() => {
+    const result: Record<string, IFilters[]> = {};
     filterKeys.forEach(id => {
-      result[id as T[number]] = createFilterOptions(id);
+      result[id] = createFilterOptions(id);
     });
-    return result;
+    // 动态键集合无法推导为 T[number]，在返回处收窄一次
+    return result as Record<T[number], IFilters[]>;
   });
   /** 创建筛选选项（从 searchSelectData 提取并转换为 filter 格式） */
   function createFilterOptions(id: string): IFilters[] {
@@ -69,16 +68,11 @@ export default function useSearchFilter<T extends readonly string[]>(
     }
 
     // 将 children 数据转换为 filter 选项格式，并标记选中状态
-    return mapKeys(data.children, {
-      label: 'name',
-      value: 'id',
-    }).map(item => {
-      const isSelected = curItemSearchData.some(curItem => curItem.id === item.value);
-      return {
-        ...item,
-        checked: isSelected,
-      } as IFilters;
-    });
+    return data.children.map(item => ({
+      label: item.name,
+      value: item.id,
+      checked: curItemSearchData.some(curItem => curItem.id === item.id),
+    }));
   }
 
   /** 处理筛选条件变化（将 filter 变化同步到 searchValue） */
@@ -101,7 +95,7 @@ export default function useSearchFilter<T extends readonly string[]>(
     // 将 values 转换为 ISearchValue 格式
     const valuesList = values.map(value => {
       // 从 children 中找到对应的 name（用于显示）
-      const child = searchItem.children?.find((item: any) => item.id === value);
+      const child = searchItem.children?.find(item => item.id === value);
       return {
         id: value,
         name: child?.name || value,

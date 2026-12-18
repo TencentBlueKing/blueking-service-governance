@@ -46,8 +46,6 @@
   import { Eye, Unvisible } from 'bkui-vue/lib/icon';
 
   interface IProps {
-    /** 展开前执行的异步校验；返回 false 时保持掩码，用于凭据按需获取 */
-    beforeShow?: () => Promise<boolean>;
     disabled?: boolean;
     disabledTip?: string;
     emptyValuePlaceholder?: string;
@@ -55,6 +53,8 @@
     placeholder?: string;
     showValue?: boolean;
     value: string;
+    /** 展开前执行的异步校验；返回 false 时保持掩码，用于凭据按需获取 */
+    beforeShow?: () => Promise<boolean>;
   }
 
   const props = withDefaults(defineProps<IProps>(), {

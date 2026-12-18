@@ -20,4 +20,4 @@
  * 兼容旧 import 路径的 re-export。
  * 实际实现已提升至 test/helpers/mock-table.ts。
  */
-export { installVxeShims, TableColumnStub, TableStub, tableMockFactory } from '../../helpers/mock-table';
+export { installVxeShims, TableColumnStub, tableMockFactory, TableStub } from '../../helpers/mock-table';

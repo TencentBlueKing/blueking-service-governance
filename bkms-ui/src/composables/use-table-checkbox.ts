@@ -30,7 +30,8 @@ import { get } from 'lodash-es';
 export default function useTableCheckbox<T>(data: Ref<Array<T>>, path: string, total?: Ref<number>) {
   const selections: Ref<T[]> = ref([]);
   const isCrossPageSelection = ref(false);
-  const excludedIds = ref<Set<any>>(new Set());
+  /** 跨页全选时排除的行标识（对应 path 字段值，当前均为实例/组件标识字符串） */
+  const excludedIds = ref<Set<string | undefined>>(new Set());
 
   // 计算实际选中的数量
   const selection = computed(() =>

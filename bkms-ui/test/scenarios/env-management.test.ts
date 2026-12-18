@@ -46,6 +46,8 @@ import { i18nGlobalMocks, I18nTStub } from '../helpers/mock-i18n';
 import { installVxeShims } from '../helpers/mock-table';
 import { MockedApiError } from '../helpers/mocked-api-error';
 
+/* eslint-disable vue/one-component-per-file -- 场景测试需多个 defineComponent 桩组件分别 stub 重型子件 */
+// cSpell:ignore Sideslider -- bkui 组件名，非拼写错误
 const mocks = vi.hoisted(() => ({
   listEnvs: vi.fn(),
   deleteEnv: vi.fn(),
@@ -89,7 +91,7 @@ vi.mock('~/pages/env/public-env-vars/public-env-vars-sideslider.vue', async () =
   return {
     default: defineComponent({
       name: 'PublicEnvVarsSidesliderStub',
-      props: { visible: Boolean, space: String },
+      props: { visible: Boolean, space: { type: String, default: '' } },
       template: '<div data-testid="public-env-vars-stub" />',
     }),
   };
@@ -120,19 +122,20 @@ beforeEach(() => {
 });
 
 async function renderPage() {
-  const { default: EnvPage } = await import('~/pages/env/env.vue');
+  const { default: envPage } = await import('~/pages/env/env.vue');
   // 页面内 CreateEnv 等子组件 setup 依赖 pinia store，必须自装 Pinia——
   // 否则依赖其他测试文件残留的全局 activePinia，在 CI 的 worker 调度下会随机失败
   const pinia = createPinia();
   setActivePinia(pinia);
-  return render(EnvPage as never, {
-    props: { space: 'ws-1' } as never,
+  const options = {
+    props: { space: 'ws-1' },
     global: {
       plugins: [pinia],
       mocks: i18nGlobalMocks,
       components: { 'i18n-t': I18nTStub },
-    } as never,
-  });
+    },
+  };
+  return render(envPage as never, options as never);
 }
 
 describe('环境管理：列表状态', () => {

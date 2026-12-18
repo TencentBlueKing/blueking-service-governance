@@ -184,14 +184,14 @@ export function useRepoRefSelect(options: UseRepoRefSelectOptions) {
   }
 
   /** 只请求当前来源对应的列表，空结果不占一个分组 */
-  async function fetchOnlyGroup(groupId: RepoRefGroupId, search: string, id: number): Promise<RepoRefGroup[] | null> {
+  async function fetchOnlyGroup(groupId: RepoRefGroupId, search: string, id: number): Promise<null | RepoRefGroup[]> {
     const children = await fetchGroup(groupId, search);
     if (id !== requestId) return null;
     return children.length ? [{ id: groupId, children }] : [];
   }
 
   /** 并行拉取分支与 Tag，供未指定来源的旧下拉使用 */
-  async function fetchBothGroups(search: string, id: number): Promise<RepoRefGroup[] | null> {
+  async function fetchBothGroups(search: string, id: number): Promise<null | RepoRefGroup[]> {
     const [branches, tags] = await Promise.all([fetchGroup('branch', search), fetchGroup('tag', search)]);
     if (id !== requestId) return null;
     return toGroups(branches, tags);

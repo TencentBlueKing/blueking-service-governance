@@ -87,7 +87,7 @@ const SearchSelectStub = defineComponent({
 });
 
 async function renderPage(stubs = {}) {
-  const { default: Application } = await import('~/pages/application/application.vue');
+  const { default: applicationPage } = await import('~/pages/application/application.vue');
   // useTableSettings 内部使用 ui store（pinia），需激活 pinia 实例；
   // 空态/异常态文案由 <i18n-t> 插值组件渲染，直译为 keypath 供断言
   const options = {
@@ -99,7 +99,7 @@ async function renderPage(stubs = {}) {
       stubs,
     },
   };
-  return render(Application as never, options as never);
+  return render(applicationPage as never, options as never);
 }
 
 describe('应用列表：数据状态与导航', () => {

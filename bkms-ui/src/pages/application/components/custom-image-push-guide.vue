@@ -175,6 +175,15 @@
   const resolvedUsername = computed(() => credential.value?.username || props.username);
   const resolvedPassword = computed(() => credential.value?.password || props.password);
 
+  async function handleCredentialCopy() {
+    if (!(await loadCredentialForUser())) return;
+    if (resolvedPassword.value) copyText(resolvedPassword.value);
+  }
+
+  async function handleCredentialReveal() {
+    return loadCredentialForUser();
+  }
+
   async function loadCredentialForUser() {
     try {
       await loadCredential(spaceStore.currentSpace);
@@ -184,15 +193,6 @@
       Message({ theme: 'error', message: t('获取凭证失败，请稍后重试') });
       return false;
     }
-  }
-
-  async function handleCredentialReveal() {
-    return loadCredentialForUser();
-  }
-
-  async function handleCredentialCopy() {
-    if (!(await loadCredentialForUser())) return;
-    if (resolvedPassword.value) copyText(resolvedPassword.value);
   }
 
   // ========== 密码显隐联动 ==========

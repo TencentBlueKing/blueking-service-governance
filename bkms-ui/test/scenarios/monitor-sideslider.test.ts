@@ -261,7 +261,10 @@ vi.mock('bkui-vue', async () => {
       defineComponent({
         name: 'DropdownStub',
         inheritAttrs: false,
-        setup: (_, { slots }) => () => h('div', slots.default?.()),
+        setup:
+          (_, { slots }) =>
+          () =>
+            h('div', slots.default?.()),
       }),
       { DropdownItem: slot, DropdownMenu: slot },
     ),

@@ -48,7 +48,9 @@
             :clearable="false"
           >
             <template #prefix>
-              <span class="px-[8px] bkms-text-body border-r-bkms-navy-5 border-r text-[12px] bkms-bg-subtle leading-[32px]">
+              <span
+                class="px-[8px] bkms-text-body border-r-bkms-navy-5 border-r text-[12px] bkms-bg-subtle leading-[32px]"
+              >
                 {{ $t('工作负载类型') }}
               </span>
             </template>

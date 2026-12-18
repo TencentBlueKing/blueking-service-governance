@@ -165,8 +165,10 @@
       function toggle(isShow: boolean) {
         if (modalRef.value.style.width === '100%' || modalRef.value.style.width === '0px') {
           show();
+        } else if (isShow) {
+          expand();
         } else {
-          isShow ? expand() : hide();
+          hide();
         }
       }
 

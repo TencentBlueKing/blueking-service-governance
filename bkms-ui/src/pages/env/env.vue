@@ -289,9 +289,7 @@
   const router = useRouter();
   const route = useRoute();
   const spaceStore = useSpaceStore();
-  const { accessPointEnabled, getAccessPointName, isSpaceMode } = usePolarisAccessPoints(
-    () => spaceStore.currentSpace,
-  );
+  const { accessPointEnabled, getAccessPointName, isSpaceMode } = usePolarisAccessPoints(() => spaceStore.currentSpace);
   const { createPlaceholder } = useSearchPlaceholder();
   const envDetailStore = useEnvDetailStore();
 

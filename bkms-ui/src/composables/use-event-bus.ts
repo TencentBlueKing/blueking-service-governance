@@ -18,20 +18,22 @@
 
 import { getCurrentInstance, onUnmounted } from 'vue';
 
-type EventCallback<T = any> = (data: T) => void;
+type EventCallback<T = unknown> = (data: T) => void;
+/** 总线按事件名异构存储，负载类型在此擦除；(data: never) 可接收任意 EventCallback<T> */
+type StoredCallback = EventCallback<never>;
 
 // 全局事件监听器存储
-const listeners = new Map<string, EventCallback[]>();
+const listeners = new Map<string, StoredCallback[]>();
 
 export function useEventBus() {
   // 记录当前组件注册的监听器,用于自动清理
-  const componentListeners: Array<{ callback: EventCallback; event: string }> = [];
+  const componentListeners: Array<{ callback: StoredCallback; event: string }> = [];
   const instance = getCurrentInstance();
 
   /**
    * 注册事件监听
    */
-  const on = <T = any>(event: string, callback: EventCallback<T>) => {
+  const on = <T = unknown>(event: string, callback: EventCallback<T>) => {
     if (!listeners.has(event)) {
       listeners.set(event, []);
     }
@@ -46,14 +48,15 @@ export function useEventBus() {
   /**
    * 触发事件
    */
-  const emit = <T = any>(event: string, data?: T) => {
-    listeners.get(event)?.forEach(callback => callback(data));
+  const emit = <T = unknown>(event: string, data?: T) => {
+    // 负载类型在存储时已擦除，此处按 unknown 恢复以传入数据
+    listeners.get(event)?.forEach(callback => (callback as EventCallback)(data));
   };
 
   /**
    * 移除特定事件的特定回调
    */
-  const off = <T = any>(event: string, callback?: EventCallback<T>) => {
+  const off = <T = unknown>(event: string, callback?: EventCallback<T>) => {
     if (!callback) {
       // 如果没有指定回调,移除该事件的所有监听器
       listeners.delete(event);

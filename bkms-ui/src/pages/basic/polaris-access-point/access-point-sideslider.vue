@@ -824,13 +824,13 @@
             'div',
             {
               class:
-                'rounded-t-[2px] border border-solid border-bkms-line-light border-b-0 bg-bkms-neutral-7 px-[16px] leading-[32px]',
+                'rounded-t-bkms-card border border-solid border-bkms-line-light border-b-0 bg-bkms-neutral-7 px-[16px] leading-[32px]',
             },
             [summaryBefore, h('span', { class: 'font-bold bkms-text-title' }, String(changes.length)), summaryAfter],
           ),
           h(
             'div',
-            { class: 'max-h-[160px] overflow-auto rounded-b-[2px] border border-solid border-bkms-line-light' },
+            { class: 'max-h-[160px] overflow-auto rounded-b-bkms-card border border-solid border-bkms-line-light' },
             changes.map(item => {
               const label = clusterLabel(item.id);
               return h('div', { class: 'flex min-h-[32px] items-center px-[16px] py-[6px]' }, [

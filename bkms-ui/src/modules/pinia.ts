@@ -32,22 +32,23 @@ interface Options {
   storage: Storage;
   version: string;
   assertStorage?: (storage: Storage) => Error | void;
-  getState: (key: string, storage: Storage) => any;
+  // 缓存内容来自 localStorage，反序列化结果的形状在读取时未知，消费方需自行收窄
+  getState: (key: string, storage: Storage) => unknown;
   reducer: (state: Store, paths: string[]) => object;
   setState: (key: string, state: object, storage: Storage) => void;
 }
 // 缓存接口定义
 interface Storage {
   clear: () => void;
-  getItem: (key: string) => any;
+  getItem: (key: string) => null | string;
   removeItem: (key: string) => void;
-  setItem: (key: string, value: any) => void;
+  setItem: (key: string, value: string) => void;
 }
 
 // 校验缓存是否可用
 function assertStorage(storage: Storage = window.localStorage) {
   try {
-    storage.setItem('@@', 1);
+    storage.setItem('@@', '1');
     storage.removeItem('@@');
   } catch (err) {
     console.warn('Storage is not available:', err);
@@ -59,7 +60,9 @@ function getState(key = '_pina_', storage: Storage = window.localStorage) {
 
   try {
     return value ? JSON.parse(value) : value;
-  } catch (err) {}
+  } catch {
+    // 缓存内容不是合法 JSON 时按无缓存处理，与下方 return undefined 等价
+  }
 
   return undefined;
 }
@@ -86,10 +89,11 @@ function installPiniaStorage(opt: Partial<Options> = {}) {
   return ({ store }: PiniaPluginContext) => {
     if (!options.ids?.includes(store.$id)) return;
     // 还原localstorage里面的值
-    if (typeof savedState === 'object' && savedState !== null) {
-      Object.keys(savedState).forEach(key => {
+    if (savedState && typeof savedState === 'object') {
+      const savedRecord = savedState as Record<string, unknown>;
+      Object.keys(savedRecord).forEach(key => {
         if (has(store, key)) {
-          set(store, key, savedState[key]);
+          set(store, key, savedRecord[key]);
         }
       });
     }

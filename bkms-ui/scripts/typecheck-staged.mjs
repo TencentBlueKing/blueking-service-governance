@@ -133,10 +133,14 @@ import vueParser from 'vue-eslint-parser';
 
 // 只声明规则名、不实现：hook 只跑 no-explicit-any，项目里的 theme disable 注释需要能被解析，
 // 未注册规则名会让 ESLint 直接报 "Definition for rule ... was not found"。
+// 规则名须与 eslint.config.mjs 中 theme 插件注册的全部规则保持一致，遗漏任一条都会误报。
 const themeStub = {
   rules: {
     'no-hardcoded-color': { create: () => ({}) },
     'no-foreign-var': { create: () => ({}) },
+    'no-hardcoded-radius': { create: () => ({}) },
+    'prefer-radius-class': { create: () => ({}) },
+    'no-stacked-radius': { create: () => ({}) },
     'no-default-palette': { create: () => ({}) },
     'prefer-uno-class': { create: () => ({}) },
   },

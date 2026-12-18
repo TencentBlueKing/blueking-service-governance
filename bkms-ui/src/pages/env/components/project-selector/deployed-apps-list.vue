@@ -43,12 +43,12 @@
         <div class="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap px-[16px]">
           <div class="flex w-fit items-center">
             <StatusDotIcon
-              :icon="getDeployStatusInfo(app.appType, app.deployStatus).icon"
+              :icon="getDeployStatusInfo(app.appType as AppType, app.deployStatus || '').icon"
               :size="12"
             />
-            <span class="bkms-text-body">{{
-              getDeployStatusInfo(app.appType, app.deployStatus).text || '--'
-            }}</span>
+            <span class="bkms-text-body">
+              {{ getDeployStatusInfo(app.appType as AppType, app.deployStatus || '').text || '--' }}
+            </span>
           </div>
         </div>
       </div>
@@ -61,6 +61,7 @@
   import { useDeployStatusMap } from '~/composables/use-deploy-status';
 
   import type { EnvAppDeployStatusOutput } from '~/@types/v1/env';
+  import type { AppType } from '~/composables/app-type';
 
   defineProps<{
     deployedApps: EnvAppDeployStatusOutput[];

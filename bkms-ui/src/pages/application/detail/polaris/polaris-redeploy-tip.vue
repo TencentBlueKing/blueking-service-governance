@@ -94,16 +94,12 @@
                 >
                   <span>{{ change.label }}：</span>
                   <template v-if="change.oldValue === undefined">
-                    <span class="font-bold bkms-text-title">{{
-                      formatRedeployValue(change.newValue)
-                    }}</span>
+                    <span class="font-bold bkms-text-title">{{ formatRedeployValue(change.newValue) }}</span>
                   </template>
                   <template v-else>
                     <span>{{ formatRedeployValue(change.oldValue) }}</span>
                     <span class="mx-[8px]">→</span>
-                    <span class="font-bold bkms-text-title">{{
-                      formatRedeployValue(change.newValue)
-                    }}</span>
+                    <span class="font-bold bkms-text-title">{{ formatRedeployValue(change.newValue) }}</span>
                   </template>
                 </div>
               </div>
