@@ -45,6 +45,7 @@ type ImageStore = store.GenericStore[Image]
 // 索引（由 golang-migrate 维护）：
 // - 唯一：repoKey + tag
 // - 查询提速：repoKey
+// - 查询提速：repoKey + buildConfigID
 var ImageMeta = store.Meta[Image]{
 	Collection: "image_snapshots",
 	NotFound:   ErrImageNotFound,
@@ -87,6 +88,16 @@ func TagIn(tags []string) store.Opt {
 	return store.Where("tag", bson.M{"$in": lo.Uniq(tags)})
 }
 
+// ByBuildConfigID 按构建配置 ID 筛选镜像快照
+func ByBuildConfigID(id bson.ObjectID) store.Opt {
+	return store.Where("buildConfigID", id)
+}
+
+// WithoutBuildConfig 只匹配未关联构建配置的镜像快照（字段缺失或为 null）
+func WithoutBuildConfig() store.Opt {
+	return store.Where("buildConfigID", nil)
+}
+
 // UpsertTags 批量写入仓库的标签快照（用于标签刷新同步）；已存在的快照只刷新 updatedAt，详情字段保持不变
 func UpsertTags(ctx context.Context, db *mongo.Database, repoKey string, tags []string) error {
 	if len(tags) == 0 {
@@ -111,18 +122,49 @@ func DeleteTagsNotIn(ctx context.Context, db *mongo.Database, repoKey string, ac
 	return n, errors.Wrapf(err, "delete tags of %s not in active tags", repoKey)
 }
 
-// UpdateDetail 更新单条快照的详情字段（用于详情补全），快照不存在时忽略
+// UpdateDetail 更新单条快照的详情字段（用于详情补全），快照不存在时忽略；保留现有 buildConfigID。
 //
 // 会无条件清除 detailSyncPending；并发同 tag 构建下可能误清较新的 pending 标记，
-// 详见 Image.DetailSyncPending 字段注释中的 TODO
-func UpdateDetail(ctx context.Context, db *mongo.Database, repoKey, tag string, detail *registry.ImageDetail) error {
-	err := store.Of(db, ImageMeta).Update(ctx, map[string]any{
+// 详见 Image.DetailSyncPending 字段注释中的 TODO。
+func UpdateDetail(
+	ctx context.Context,
+	db *mongo.Database,
+	repoKey, tag string,
+	detail *registry.ImageDetail,
+) error {
+	return updateDetail(ctx, db, repoKey, tag, detail, false, nil)
+}
+
+// UpdateDetailWithBuildConfig 更新详情并同时写入 buildConfigID；buildConfigID 为 nil 时清空该字段。
+func UpdateDetailWithBuildConfig(
+	ctx context.Context,
+	db *mongo.Database,
+	repoKey, tag string,
+	detail *registry.ImageDetail,
+	buildConfigID *bson.ObjectID,
+) error {
+	return updateDetail(ctx, db, repoKey, tag, detail, true, buildConfigID)
+}
+
+func updateDetail(
+	ctx context.Context,
+	db *mongo.Database,
+	repoKey, tag string,
+	detail *registry.ImageDetail,
+	setBuildConfig bool,
+	buildConfigID *bson.ObjectID,
+) error {
+	update := map[string]any{
 		"digest":  detail.Digest,
 		"size":    detail.Size,
 		"builtAt": lo.ToPtr(detail.BuiltAt),
 		// 详情已是最新，清除重新拉取标记（无条件清除，见函数注释中的并发限制）
 		"detailSyncPending": false,
-	}, ByRepoTag(repoKey, tag))
+	}
+	if setBuildConfig {
+		update["buildConfigID"] = buildConfigID
+	}
+	err := store.Of(db, ImageMeta).Update(ctx, update, ByRepoTag(repoKey, tag))
 	return errors.Wrapf(store.IgnoreNotFound(err), "update detail for %s:%s", repoKey, tag)
 }
 

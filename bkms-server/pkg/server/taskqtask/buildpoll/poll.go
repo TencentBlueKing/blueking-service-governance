@@ -249,24 +249,27 @@ func (p *poller) onTerminated(ctx context.Context, record *build.Record, args Ar
 	opResult := audit.ResultFailed
 	if record.Status == build.StatusSuccess {
 		opResult = audit.ResultSuccess
+		if err := enqueueRecordImageDigest(ctx, args.AppID, args.BuildID); err != nil {
+			log.Errorf(ctx, "enqueue record image digest task of build %s failed: %v", args, err)
+			// 兜底刷新走异步，避免在 poll worker 终态路径同步访问远端镜像仓库
+			appID, imageTag := args.AppID, record.Params[pipelineparam.ImageTag]
+			go func() {
+				refreshCtx := context.WithoutCancel(ctx)
+				if refreshErr := refreshSnapshots(refreshCtx, appID, imageTag); refreshErr != nil {
+					log.Errorf(
+						refreshCtx,
+						"trigger snapshot refresh after digest task enqueue failed for app %s failed: %v",
+						appID,
+						refreshErr,
+					)
+				}
+			}()
+		}
 	}
 	go audit.AddOperationRecordAsync(
 		context.WithoutCancel(ctx), audit.OperationTypeBuild, audit.ResourceTypeApp, args.AppID,
 		audit.WithResult(opResult), audit.WithWorkspaceID(args.WorkspaceID), audit.WithAppID(args.AppID),
 	)
-
-	if record.Status == build.StatusSuccess {
-		if err := enqueueRecordImageDigest(ctx, args.AppID, args.BuildID); err != nil {
-			log.Errorf(ctx, "enqueue record image digest task of build %s failed: %v", args, err)
-		}
-		imageTag := record.Params[pipelineparam.ImageTag]
-		go func() {
-			tCtx := context.WithoutCancel(ctx)
-			if err := refreshSnapshots(tCtx, args.AppID, imageTag); err != nil {
-				log.Errorf(tCtx, "trigger snapshot refresh after build for app %s failed: %v", args.AppID, err)
-			}
-		}()
-	}
 
 	log.Infof(ctx, "build %s status is %s (Terminated), stop polling", args, record.Status)
 	return nil

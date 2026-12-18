@@ -503,3 +503,20 @@ func NormalizeImageBuildMode(mode ImageBuildMode) ImageBuildMode {
 	}
 	return mode
 }
+
+// ErrInvalidBuildConfigID 构建配置标识不是合法的 ObjectID hex
+var ErrInvalidBuildConfigID = errors.New("invalid build config id")
+
+// ParseOptionalBuildConfigID 解析可选的构建配置标识。
+// 空或全空白返回 (nil, nil)，表示未指定；非空非法 hex 返回 ErrInvalidBuildConfigID。
+func ParseOptionalBuildConfigID(raw string) (*bson.ObjectID, error) {
+	id := strings.TrimSpace(raw)
+	if id == "" {
+		return nil, nil
+	}
+	oid, err := bson.ObjectIDFromHex(id)
+	if err != nil {
+		return nil, errors.Wrapf(ErrInvalidBuildConfigID, "parse build config id %q", id)
+	}
+	return &oid, nil
+}

@@ -523,6 +523,59 @@ var _ = Describe("RecordStore", func() {
 			Expect(records[0].ImageTag).To(Equal("v1.0.0"))
 		})
 
+		It("should count only records matching the requested buildConfigID", func() {
+			triton := bson.NewObjectID()
+			other := bson.NewObjectID()
+			recordA.BuildConfigID = &triton
+			recordA.ImageTag = "v1.0.0"
+			Expect(recordStore.Create(ctx, &recordA)).To(Succeed())
+
+			time.Sleep(5 * time.Millisecond)
+
+			recordB.BuildConfigID = &other
+			recordB.ImageTag = "v1.0.1"
+			Expect(recordStore.Create(ctx, &recordB)).To(Succeed())
+
+			time.Sleep(5 * time.Millisecond)
+
+			recordC := recordB
+			recordC.ID = bson.NilObjectID
+			recordC.BuildConfigID = nil
+			recordC.ImageTag = "v1.0.2"
+			Expect(recordStore.Create(ctx, &recordC)).To(Succeed())
+
+			page, err := recordStore.ListPage(
+				ctx,
+				1,
+				10,
+				deploytypes.ByAppEnvLane(appID, envName, trafficLaneName),
+				store.Where("buildConfigID", triton),
+				deploytypes.NewestFirst(),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(page.Total).To(Equal(int64(1)))
+			Expect(page.Items).To(HaveLen(1))
+			Expect(page.Items[0].BuildConfigID).NotTo(BeNil())
+			Expect(*page.Items[0].BuildConfigID).To(Equal(triton))
+		})
+
+		It("should return zero total for a legal buildConfigID that matches nothing", func() {
+			recordA.ImageTag = "v1.0.0"
+			Expect(recordStore.Create(ctx, &recordA)).To(Succeed())
+
+			page, err := recordStore.ListPage(
+				ctx,
+				1,
+				10,
+				deploytypes.ByAppEnvLane(appID, envName, trafficLaneName),
+				store.Where("buildConfigID", bson.NewObjectID()),
+				deploytypes.NewestFirst(),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(page.Total).To(Equal(int64(0)))
+			Expect(page.Items).To(BeEmpty())
+		})
+
 		It("should filter by keyword (imageTag and operator)", func() {
 			// 创建多条记录
 			recordA.ImageTag = "v1.0.0-RELEASE"

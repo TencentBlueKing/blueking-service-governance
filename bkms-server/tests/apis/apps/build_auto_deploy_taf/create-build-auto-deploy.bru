@@ -45,6 +45,13 @@ tests {
     expect(buildData.status).to.be.a('string');
     expect(buildData.params.BKMS_IMAGE_TAG).to.equal('v1.0.0-build-deploy-taf');
   });
+
+  test("should return associated build config fields when omitted", () => {
+    expect(res.body.data.buildConfigID).to.be.a('string').that.is.not.empty;
+    expect(res.body.data.buildConfigName).to.be.a('string').that.is.not.empty;
+    expect(res.body.data.buildConfigID).to.not.equal('--');
+    expect(res.body.data.buildConfigName).to.not.equal('--');
+  });
 }
 
 settings {

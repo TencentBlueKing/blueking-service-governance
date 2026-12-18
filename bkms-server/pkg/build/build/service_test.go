@@ -20,22 +20,29 @@ package build
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/TencentBlueKing/gopkg/stringx"
 	"github.com/bytedance/mockey"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelineparam"
+	buildserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	bkciapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/customruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
@@ -282,7 +289,7 @@ var _ = Describe("Service build revision check", func() {
 			},
 		}, "")).To(Succeed())
 
-		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1")
+		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1", "")
 
 		Expect(errors.Is(err, revision.ErrRequired)).To(BeTrue())
 		Expect(executed).To(BeFalse())
@@ -295,10 +302,233 @@ var _ = Describe("Service build revision check", func() {
 			Pipeline:   &imagebuild.PipelineConfig{PipelineID: "p-1"},
 		}, "")).To(Succeed())
 
-		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1")
+		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1", "")
 
 		Expect(errors.Is(err, revision.ErrRequired)).To(BeFalse())
 		Expect(err).To(MatchError(ContainSubstring("stop at bkci")))
 		Expect(executed).To(BeTrue())
+	})
+})
+
+var _ = Describe("Service.Build", func() {
+	var (
+		ctx          context.Context
+		db           *mongo.Database
+		app          *bkmsapp.Application
+		buildService *Service
+		defaultCfg   *imagebuild.AppBuildConfig
+	)
+
+	BeforeEach(func() {
+		db = testutil.NewDB(GinkgoT())
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("tester"))
+		appStore := testutil.NewStore(GinkgoT(), bkmsapp.AppMeta)
+		app, _ = dbfactory.TrpcApplication(ctx, &dbfactory.TrpcApplicationStores{AppStore: appStore}, nil)
+		buildService = &Service{db: db}
+
+		current, err := imagebuild.GetAppBuildConfig(ctx, db, app.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(store.Of(db, imagebuild.BuildConfigMeta).Update(
+			ctx,
+			&imagebuild.BuildConfig{Name: "build"},
+			store.UpdateSelected("name"),
+			imagebuild.ByApp(app.ID),
+			store.ByID(current.ConfigID),
+		)).To(Succeed())
+		defaultCfg, err = imagebuild.GetAppBuildConfig(ctx, db, app.ID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(defaultCfg.ConfigName).To(Equal("build"))
+		Expect(defaultCfg.ConfigID.IsZero()).To(BeFalse())
+
+		buildSeq := 0
+		mockey.Mock(imagebuild.ExecuteBKCIPipelineBuild).To(func(
+			context.Context, *mongo.Database, *bkmsapp.Application, *imagebuild.AppBuildConfig,
+			revision.CodeRevision, string,
+		) (*bkciapi.PipelineBuildState, map[string]string, error) {
+			buildSeq++
+			return &bkciapi.PipelineBuildState{
+					PipelineID: "p-walking",
+					BuildID:    fmt.Sprintf("b-walking-%d", buildSeq),
+					Status:     "RUNNING",
+				}, map[string]string{
+					pipelineparam.ImageRegistry: "registry.example.com",
+					pipelineparam.ImageName:     "demo/app",
+					pipelineparam.ImageTag:      "v1",
+				}, nil
+		}).Build()
+	})
+
+	AfterEach(func() {
+		mockey.UnPatchAll()
+	})
+
+	It("stores the default build config id and name when no config id is given", func() {
+		result, err := buildService.Build(
+			ctx, app, revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}, "v1", "",
+		)
+		Expect(err).NotTo(HaveOccurred())
+
+		stored, err := store.Of(db, imagebuild.RecordMeta).Get(ctx, imagebuild.ByBuild(app.ID, result.Record.BuildID))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stored.BuildConfigID).NotTo(BeNil())
+		Expect(*stored.BuildConfigID).To(Equal(defaultCfg.ConfigID))
+		Expect(stored.BuildConfigName).To(Equal(defaultCfg.ConfigName))
+
+		output := new(buildserializer.BuildRecordOutputObj).FromModel(*stored)
+		Expect(output.BuildConfigID).To(Equal(defaultCfg.ConfigID.Hex()))
+		Expect(output.BuildConfigName).To(Equal(defaultCfg.ConfigName))
+		Expect(output.BuildConfigID).NotTo(Equal("--"))
+		Expect(output.BuildConfigName).NotTo(Equal("--"))
+	})
+
+	countRecords := func() int64 {
+		n, err := store.Of(db, imagebuild.RecordMeta).Count(ctx, imagebuild.ByApp(app.ID))
+		Expect(err).NotTo(HaveOccurred())
+		return n
+	}
+
+	createTriton := func() *imagebuild.BuildConfig {
+		cfg := &imagebuild.BuildConfig{AppID: app.ID, Name: "triton"}
+		Expect(store.Of(db, imagebuild.BuildConfigMeta).Create(ctx, cfg)).To(Succeed())
+		Expect(cfg.ID.IsZero()).To(BeFalse())
+		return cfg
+	}
+
+	It("stores the default config when the id is blank", func() {
+		result, err := buildService.Build(
+			ctx, app, revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}, "v1", " \t ",
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(result.Record.BuildConfigID).NotTo(BeNil())
+		Expect(*result.Record.BuildConfigID).To(Equal(defaultCfg.ConfigID))
+		Expect(result.Record.BuildConfigName).To(Equal(defaultCfg.ConfigName))
+	})
+
+	It("stores the selected config id and the name at build time", func() {
+		triton := createTriton()
+		result, err := buildService.Build(
+			ctx, app, revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}, "v1", triton.ID.Hex(),
+		)
+		Expect(err).NotTo(HaveOccurred())
+
+		stored, err := store.Of(db, imagebuild.RecordMeta).Get(ctx, imagebuild.ByBuild(app.ID, result.Record.BuildID))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(stored.BuildConfigID).NotTo(BeNil())
+		Expect(*stored.BuildConfigID).To(Equal(triton.ID))
+		Expect(stored.BuildConfigName).To(Equal("triton"))
+	})
+
+	It("assigns the next app-wide build number when builds use different configs", func() {
+		triton := createTriton()
+		first, err := buildService.Build(
+			ctx, app, revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}, "v1", "",
+		)
+		Expect(err).NotTo(HaveOccurred())
+		second, err := buildService.Build(
+			ctx, app, revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}, "v2", triton.ID.Hex(),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(second.Record.Num).To(Equal(first.Record.Num + 1))
+		Expect(second.Record.AppID).To(Equal(app.ID))
+	})
+
+	It("keeps the build-time config name after the config is renamed and soft deleted", func() {
+		triton := createTriton()
+		result, err := buildService.Build(
+			ctx, app, revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}, "v1", triton.ID.Hex(),
+		)
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(store.Of(db, imagebuild.BuildConfigMeta).Update(
+			ctx, &imagebuild.BuildConfig{Name: "triton-v2", Deleted: true},
+			store.UpdateSelected("name", "deleted"),
+			imagebuild.ByApp(app.ID), store.ByID(triton.ID),
+		)).To(Succeed())
+
+		stored, err := store.Of(db, imagebuild.RecordMeta).Get(ctx, imagebuild.ByBuild(app.ID, result.Record.BuildID))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(*stored.BuildConfigID).To(Equal(triton.ID))
+		Expect(stored.BuildConfigName).To(Equal("triton"))
+	})
+
+	rejectBuild := func(configID string, want error) {
+		before := countRecords()
+		_, err := buildService.Build(
+			ctx, app, revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}, "v1", configID,
+		)
+		Expect(err).To(MatchError(want))
+		Expect(countRecords()).To(Equal(before))
+	}
+
+	It("does not create a build record when the config id is not hex", func() {
+		rejectBuild("not-a-hex", imagebuild.ErrInvalidBuildConfigID)
+	})
+
+	It("does not create a build record when the config does not exist", func() {
+		rejectBuild("507f1f77bcf86cd799439011", imagebuild.ErrConfigNotFound)
+	})
+
+	It("does not create a build record when the config is soft deleted", func() {
+		triton := createTriton()
+		Expect(store.Of(db, imagebuild.BuildConfigMeta).Update(
+			ctx, &imagebuild.BuildConfig{Deleted: true}, store.UpdateSelected("deleted"),
+			imagebuild.ByApp(app.ID), store.ByID(triton.ID),
+		)).To(Succeed())
+		rejectBuild(triton.ID.Hex(), imagebuild.ErrConfigNotFound)
+	})
+
+	It("does not create a build record when the config belongs to another app", func() {
+		other := &bkmsapp.Application{
+			ID: app.ID + "-other", Name: "other", WorkspaceID: app.WorkspaceID, Type: app.Type,
+		}
+		Expect(imagebuild.CreateAppBuildConfig(ctx, db, &imagebuild.AppBuildConfig{
+			AppID: other.ID, SourceType: imagebuild.SourceTypePipeline,
+			Pipeline: &imagebuild.PipelineConfig{PipelineID: "p-other"},
+		}, "tester")).To(Succeed())
+		otherCfg, err := imagebuild.GetAppBuildConfig(ctx, db, other.ID)
+		Expect(err).NotTo(HaveOccurred())
+		rejectBuild(otherCfg.ConfigID.Hex(), imagebuild.ErrConfigNotFound)
+	})
+
+	It("does not create a build record when the app has no default config", func() {
+		_, err := store.Of(db, imagebuild.BuildSourceMeta).Collection().UpdateOne(
+			ctx, bson.M{"appID": app.ID}, bson.M{"$unset": bson.M{"defaultConfigID": ""}},
+		)
+		Expect(err).NotTo(HaveOccurred())
+		rejectBuild("", imagebuild.ErrConfigNotFound)
+		rejectBuild("   ", imagebuild.ErrConfigNotFound)
+	})
+
+	It("does not rewrite config fields when the record is updated or its digest is written", func() {
+		result, err := buildService.Build(
+			ctx, app, revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}, "v1", "",
+		)
+		Expect(err).NotTo(HaveOccurred())
+		records := store.Of(db, imagebuild.RecordMeta)
+		stored, err := records.Get(ctx, imagebuild.ByBuild(app.ID, result.Record.BuildID))
+		Expect(err).NotTo(HaveOccurred())
+		originalID := *stored.BuildConfigID
+		originalName := stored.BuildConfigName
+
+		stored.Status = imagebuild.StatusSuccess
+		stored.BuildConfigName = "mutated"
+		stored.BuildConfigID = nil
+		Expect(imagebuild.UpdateRecord(ctx, records, stored)).To(Succeed())
+
+		afterUpdate, err := records.Get(ctx, imagebuild.ByBuild(app.ID, result.Record.BuildID))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(afterUpdate.Status).To(Equal(imagebuild.StatusSuccess))
+		Expect(afterUpdate.BuildConfigID).NotTo(BeNil())
+		Expect(*afterUpdate.BuildConfigID).To(Equal(originalID))
+		Expect(afterUpdate.BuildConfigName).To(Equal(originalName))
+
+		Expect(imagebuild.UpdateRecordImageDigest(
+			ctx, records, app.ID, result.Record.BuildID, "sha256:abc",
+		)).To(Succeed())
+		afterDigest, err := records.Get(ctx, imagebuild.ByBuild(app.ID, result.Record.BuildID))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(afterDigest.ImageDigest).To(Equal("sha256:abc"))
+		Expect(*afterDigest.BuildConfigID).To(Equal(originalID))
+		Expect(afterDigest.BuildConfigName).To(Equal(originalName))
 	})
 })

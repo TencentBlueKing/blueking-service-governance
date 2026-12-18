@@ -20,6 +20,8 @@ package build
 
 import (
 	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // Status 构建状态
@@ -72,6 +74,10 @@ type Record struct {
 	TenantID string `json:"-" bson:"tenantID"`
 	// AppID 应用 ID
 	AppID string `bson:"appID"`
+	// BuildConfigID 创建时写入的构建配置 ID。省略则不落库；之后改名、软删除、切换默认配置都不回写
+	BuildConfigID *bson.ObjectID `json:"buildConfigID,omitempty" bson:"buildConfigID,omitempty"`
+	// BuildConfigName 创建时该配置的名称，只随本记录保存
+	BuildConfigName string `json:"buildConfigName,omitempty" bson:"buildConfigName,omitempty"`
 	// PipelineID 流水线 ID
 	PipelineID string `bson:"pipelineID"`
 	// BuildID 构建 ID

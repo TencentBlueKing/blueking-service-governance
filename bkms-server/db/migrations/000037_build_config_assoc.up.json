@@ -1,0 +1,132 @@
+[
+  {
+    "createIndexes": "build_records",
+    "indexes": [
+      {
+        "key": {
+          "appID": 1,
+          "buildConfigID": 1
+        },
+        "name": "appID_1_buildConfigID_1"
+      }
+    ]
+  },
+  {
+    "createIndexes": "app_model_deploy_records",
+    "indexes": [
+      {
+        "key": {
+          "appID": 1,
+          "buildConfigID": 1
+        },
+        "name": "appID_1_buildConfigID_1"
+      }
+    ]
+  },
+  {
+    "createIndexes": "image_snapshots",
+    "indexes": [
+      {
+        "key": {
+          "repoKey": 1,
+          "buildConfigID": 1
+        },
+        "name": "repoKey_1_buildConfigID_1"
+      }
+    ]
+  },
+  {
+    "aggregate": "build_records",
+    "pipeline": [
+      {
+        "$match": {
+          "buildConfigID": {
+            "$exists": false
+          }
+        }
+      },
+      {
+        "$lookup": {
+          "from": "build_sources",
+          "localField": "appID",
+          "foreignField": "appID",
+          "as": "buildSource"
+        }
+      },
+      {
+        "$set": {
+          "__defaultConfigID": {
+            "$ifNull": [
+              {
+                "$first": "$buildSource.defaultConfigID"
+              },
+              "$$REMOVE"
+            ]
+          }
+        }
+      },
+      {
+        "$lookup": {
+          "from": "build_configs",
+          "localField": "__defaultConfigID",
+          "foreignField": "_id",
+          "as": "buildConfig"
+        }
+      },
+      {
+        "$set": {
+          "buildConfigID": {
+            "$cond": {
+              "if": {
+                "$eq": [
+                  {
+                    "$type": {
+                      "$first": "$buildConfig.name"
+                    }
+                  },
+                  "string"
+                ]
+              },
+              "then": "$__defaultConfigID",
+              "else": "$$REMOVE"
+            }
+          },
+          "buildConfigName": {
+            "$cond": {
+              "if": {
+                "$eq": [
+                  {
+                    "$type": {
+                      "$first": "$buildConfig.name"
+                    }
+                  },
+                  "string"
+                ]
+              },
+              "then": {
+                "$first": "$buildConfig.name"
+              },
+              "else": "$$REMOVE"
+            }
+          }
+        }
+      },
+      {
+        "$unset": [
+          "buildSource",
+          "buildConfig",
+          "__defaultConfigID"
+        ]
+      },
+      {
+        "$merge": {
+          "into": "build_records",
+          "on": "_id",
+          "whenMatched": "replace",
+          "whenNotMatched": "discard"
+        }
+      }
+    ],
+    "cursor": {}
+  }
+]

@@ -78,8 +78,13 @@ type RefreshResult struct {
 // ImageDetailSyncArgs 镜像快照详情同步任务参数
 // 凭据字段在构造时即完成加密，对外仅通过 Username() / Password() 方法按需解密
 type ImageDetailSyncArgs struct {
-	RepoKey           string `json:"repoKey"`
-	RepoName          string `json:"repoName"`
+	RepoKey  string `json:"repoKey"`
+	RepoName string `json:"repoName"`
+	AppID    string `json:"appID,omitempty"`
+	// TenantID 应用产物镜像关联构建记录时所需的租户。任务声明为 Global（快照集合无租户），
+	// envelope 不会恢复租户，因此在匹配 build_records（TenantScoped）前必须由 Handler 写回 ctx。
+	// 运行时镜像 / 工作空间自定义镜像不查构建记录，可为空。
+	TenantID          string `json:"tenantID,omitempty"`
 	EncryptedUsername string `json:"encryptedUsername"`
 	EncryptedPassword string `json:"encryptedPassword"`
 	// SuppressedTags 是本次 refresh 命中的被删除 tag，异步任务仅复核这一小批。

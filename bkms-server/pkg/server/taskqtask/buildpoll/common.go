@@ -180,11 +180,13 @@ func startDeployAfterBuild(ctx context.Context, record *build.Record, args Args)
 	}
 
 	deployID, err := deployService.DeployByAppID(ctx, args.AppID, appmodeldeploysvc.DeployParams{
-		EnvName:         args.AutoDeploy.EnvName,
-		TrafficLaneName: args.AutoDeploy.TrafficLaneName,
-		ImageTag:        record.Params[pipelineparam.ImageTag],
-		UpdateStrategy:  string(tkex.RollingGameDeploymentUpdateStrategyType),
-		Replicas:        args.AutoDeploy.Replicas,
+		EnvName:                       args.AutoDeploy.EnvName,
+		TrafficLaneName:               args.AutoDeploy.TrafficLaneName,
+		ImageTag:                      record.Params[pipelineparam.ImageTag],
+		BuildConfigID:                 record.BuildConfigID,
+		UpdateStrategy:                string(tkex.RollingGameDeploymentUpdateStrategyType),
+		Replicas:                      args.AutoDeploy.Replicas,
+		SkipSnapshotBuildConfigLookup: true,
 		BuildAutoDeployInfo: &appmodeldeploy.BuildAutoDeployInfo{
 			Branch:       rev.LegacyBranch(),
 			RevisionType: string(rev.Type),
@@ -221,11 +223,22 @@ func enqueueRecordImageDigest(ctx context.Context, appID, buildID string) error 
 
 // handleRecordImageDigest asynq 入口：数据库缺失则 ErrStopRetry，否则交给 recordImageDigest
 func handleRecordImageDigest(ctx context.Context, args ImageDigestArgs) error {
-	reg := storereg.G()
-	if reg == nil || reg.DB == nil {
-		return errors.Wrapf(taskq.ErrStopRetry, "record image digest of build %s: stores not initialized", args)
+	reg, err := requireBuildPollRegistry()
+	if err != nil {
+		return errors.Wrapf(taskq.ErrStopRetry, "record image digest of build %s: %v", args, err)
 	}
-	return recordImageDigest(ctx, reg.DB, args)
+	digestErr := recordImageDigest(ctx, reg.DB, args)
+	if digestErr == nil || errors.Is(digestErr, taskq.ErrStopRetry) {
+		if refreshErr := refreshSnapshotsAfterDigestTerminal(context.WithoutCancel(ctx), reg.DB, args); refreshErr != nil {
+			log.Errorf(
+				ctx,
+				"refresh snapshots after image digest terminal state for build %s failed: %v",
+				args,
+				refreshErr,
+			)
+		}
+	}
+	return digestErr
 }
 
 // recordImageDigest 构建成功后从镜像仓库读取产物 digest 并回写构建记录，供制品列表按 tag + digest 精确关联构建记录。
@@ -287,6 +300,36 @@ func recordImageDigest(ctx context.Context, db *mongo.Database, args ImageDigest
 		return nil
 	}
 	return err
+}
+
+func onImageDigestExhausted(ctx context.Context, args ImageDigestArgs, lastErr error) {
+	log.Errorf(ctx, "image digest task for build %s exhausted, refresh snapshots anyway: %v", args, lastErr)
+
+	reg, err := requireBuildPollRegistry()
+	if err != nil {
+		log.Errorf(ctx, "skip snapshot refresh after digest exhausted for %s: %v", args, err)
+		return
+	}
+	if err := refreshSnapshotsAfterDigestTerminal(context.WithoutCancel(ctx), reg.DB, args); err != nil {
+		log.Errorf(ctx, "refresh snapshots after image digest exhausted for build %s failed: %v", args, err)
+	}
+}
+
+// requireBuildPollRegistry 取全局 registry；未初始化时返回错误，供 digest 任务与兜底刷新共用
+func requireBuildPollRegistry() (*storereg.Registry, error) {
+	reg := storereg.G()
+	if reg == nil || reg.DB == nil {
+		return nil, errors.New("build poll stores not initialized")
+	}
+	return reg, nil
+}
+
+func refreshSnapshotsAfterDigestTerminal(ctx context.Context, db *mongo.Database, args ImageDigestArgs) error {
+	record, err := store.Of(db, build.RecordMeta).Get(ctx, build.ByBuild(args.AppID, args.BuildID))
+	if err != nil {
+		return errors.Wrapf(err, "get build record %s for snapshot refresh", args)
+	}
+	return refreshSnapshots(ctx, args.AppID, record.Params[pipelineparam.ImageTag])
 }
 
 // refreshSnapshots 构建成功后刷新镜像快照。

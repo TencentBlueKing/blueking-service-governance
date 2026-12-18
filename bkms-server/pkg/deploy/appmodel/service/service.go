@@ -20,10 +20,12 @@ package appmodeldeploy
 
 import (
 	"context"
+	"strings"
 
 	tkex "github.com/Tencent/bk-bcs/bcs-scenarios/kourse/pkg/apis/tkex/v1alpha1"
 	"github.com/go-playground/validator/v10"
 	"github.com/pkg/errors"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
@@ -51,12 +53,16 @@ type DeployParams struct {
 	EnvName         string
 	TrafficLaneName string
 	ImageTag        string
-	UpdateStrategy  string
+	// BuildConfigID 是调用方已经决定好的构建配置标识；仅 SkipSnapshotBuildConfigLookup 为 true 时直接使用
+	BuildConfigID  *bson.ObjectID
+	UpdateStrategy string
 	// Replicas 副本数，为 nil 时保持当前副本数
 	Replicas            *int32
 	BuildAutoDeployInfo *deployappmodel.BuildAutoDeployInfo
 	// DeploySource 部署来源，写入部署记录 Extras；为空时按直接部署展示，有 BuildAutoDeployInfo 时固定为构建+部署
 	DeploySource string
+	// SkipSnapshotBuildConfigLookup 为 true 时不按 imageTag 读取快照中的 buildConfigID，直接使用 BuildConfigID
+	SkipSnapshotBuildConfigLookup bool
 	// ReleaseStrategy 按该发布策略分批更新；为 nil 时一次更新全部实例
 	ReleaseStrategy *releasestrategy.ReleaseStrategy
 }
@@ -156,6 +162,10 @@ func (s *Service) Deploy(ctx context.Context, app *bkmsapp.Application, params D
 	if updateStrategy == "" {
 		updateStrategy = string(tkex.RollingGameDeploymentUpdateStrategyType)
 	}
+	buildConfigID, err := s.resolveDeployBuildConfigID(ctx, app, params)
+	if err != nil {
+		return "", errors.Wrap(err, "resolve deploy build config ID")
+	}
 	deployID, err := s.newDeployer(app).Deploy(
 		ctx,
 		appModel,
@@ -166,6 +176,7 @@ func (s *Service) Deploy(ctx context.Context, app *bkmsapp.Application, params D
 		updateStrategy,
 		params.Replicas,
 		deployappmodel.NewDeployExtras(params.DeploySource, params.BuildAutoDeployInfo),
+		buildConfigID,
 		params.ReleaseStrategy,
 	)
 	if err != nil {
@@ -232,6 +243,31 @@ func (s *Service) newDeployer(app *bkmsapp.Application) *deployappmodel.Deployer
 		hostport.NewEnvStateManager(s.db),
 		app,
 	)
+}
+
+func (s *Service) resolveDeployBuildConfigID(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	params DeployParams,
+) (*bson.ObjectID, error) {
+	if params.SkipSnapshotBuildConfigLookup {
+		return params.BuildConfigID, nil
+	}
+	if strings.TrimSpace(params.ImageTag) == "" {
+		return nil, nil
+	}
+	info, err := s.snapshotService.ResolveRepoKeyForApp(ctx, app.ID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "resolve repo key for app %s", app.ID)
+	}
+	img, err := store.Of(s.db, snapshot.ImageMeta).Get(ctx, snapshot.ByRepoTag(info.RepoKey, params.ImageTag))
+	if err != nil {
+		if errors.Is(err, snapshot.ErrImageNotFound) {
+			return nil, nil
+		}
+		return nil, errors.Wrapf(err, "get snapshot build config for app %s tag %s", app.ID, params.ImageTag)
+	}
+	return img.BuildConfigID, nil
 }
 
 func (s *Service) runPreDeployChecks(

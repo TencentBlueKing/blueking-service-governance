@@ -25,8 +25,10 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -47,7 +49,12 @@ func NewDetailSyncer(db *mongo.Database) *DetailSyncer {
 // 复核遇到 404 以外的错误时，状态照常回到 idle，但返回错误交给 asynq 重试，否则这批 tag 要等到下一次刷新才有机会恢复；
 // 普通 tag 的详情拉取失败只记入 LastError，本身不触发重试。复核失败引发的重试会整条任务重跑，
 // 上次详情拉取失败、仍未补全的普通 tag 会顺带再拉一次，已补全的不受影响
-func (s *DetailSyncer) SyncDetails(ctx context.Context, info *RepoKeyInfo, suppressedTags []string) error {
+func (s *DetailSyncer) SyncDetails(
+	ctx context.Context,
+	info *RepoKeyInfo,
+	appID string,
+	suppressedTags []string,
+) error {
 	repoKey := info.RepoKey
 	repoName := info.RepoName
 
@@ -91,7 +98,7 @@ func (s *DetailSyncer) SyncDetails(ctx context.Context, info *RepoKeyInfo, suppr
 		end := min(i+DetailSyncBatchSize, len(tags))
 		batch := tags[i:end]
 
-		batchErr := s.syncDetailBatch(ctx, repoKey, repoName, client, batch)
+		batchErr := s.syncDetailBatch(ctx, repoKey, repoName, appID, client, batch)
 		if batchErr != nil {
 			lastError = batchErr.Error()
 			log.Errorf(ctx, "detail sync batch failed for %s: %v", repoKey, batchErr)
@@ -142,6 +149,7 @@ func (s *DetailSyncer) restoreSuppressedTags(
 func (s *DetailSyncer) syncDetailBatch(
 	ctx context.Context,
 	repoKey, repoName string,
+	appID string,
 	client *registry.Client,
 	batch []string,
 ) error {
@@ -149,6 +157,7 @@ func (s *DetailSyncer) syncDetailBatch(
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var firstErr error
+	detailsByTag := make(map[string]registry.ImageDetail, len(batch))
 
 	for _, tag := range batch {
 		// 获取信号量
@@ -184,19 +193,52 @@ func (s *DetailSyncer) syncDetailBatch(
 				return
 			}
 
-			// 更新快照详情
-			if err = UpdateDetail(gCtx, s.db, repoKey, tag, &detail); err != nil {
-				log.Errorf(gCtx, "update detail for %s:%s failed: %v", repoKey, tag, err)
-				mu.Lock()
-				if firstErr == nil {
-					firstErr = errors.Wrapf(err, "update detail for %s", tag)
-				}
-				mu.Unlock()
-			}
+			mu.Lock()
+			detailsByTag[tag] = detail
+			mu.Unlock()
 		})
 	}
 
 	wg.Wait()
+
+	buildRecordsByTag := map[string]*build.Record{}
+	if appID != "" && len(detailsByTag) > 0 {
+		digestByTag := make(map[string]string, len(detailsByTag))
+		for tag, detail := range detailsByTag {
+			digestByTag[tag] = detail.Digest
+		}
+		var err error
+		buildRecordsByTag, err = build.LatestSucceededRecordsByImages(
+			context.WithoutCancel(ctx),
+			store.Of(s.db, build.RecordMeta),
+			appID,
+			digestByTag,
+		)
+		if err != nil {
+			return errors.Wrapf(err, "match build records for app %s in %s", appID, repoKey)
+		}
+	}
+
+	for tag, detail := range detailsByTag {
+		var err error
+		if appID != "" {
+			var buildConfigID *bson.ObjectID
+			if record := buildRecordsByTag[tag]; record != nil {
+				buildConfigID = record.BuildConfigID
+			}
+			err = UpdateDetailWithBuildConfig(
+				context.WithoutCancel(ctx), s.db, repoKey, tag, &detail, buildConfigID,
+			)
+		} else {
+			err = UpdateDetail(context.WithoutCancel(ctx), s.db, repoKey, tag, &detail)
+		}
+		if err != nil {
+			log.Errorf(ctx, "update detail for %s:%s failed: %v", repoKey, tag, err)
+			if firstErr == nil {
+				firstErr = errors.Wrapf(err, "update detail for %s", tag)
+			}
+		}
+	}
 	return firstErr
 }
 

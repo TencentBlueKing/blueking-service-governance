@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelineparam"
@@ -67,6 +68,10 @@ type AppImageTagURIInput struct {
 type ListAppImagesQueryInput struct {
 	// 搜索关键字
 	Keyword string `form:"keyword"`
+	// 构建配置 ID（可选）
+	BuildConfigID string `form:"buildConfigID"`
+	// 只看未关联构建配置的镜像（可选）
+	Unassociated bool `form:"unassociated"`
 	// 分页参数
 	Page int64 `form:"page" binding:"required,gte=1"`
 	// 分页参数
@@ -85,6 +90,10 @@ type ListImageTagDeployRecordsQueryInput struct {
 type ListDeployableImageTagsQueryInput struct {
 	// 搜索关键字（可选，按 TAG 名称模糊搜索）
 	Keyword string `form:"keyword"`
+	// 构建配置 ID（可选）
+	BuildConfigID string `form:"buildConfigID"`
+	// 只看未关联构建配置的镜像（可选）
+	Unassociated bool `form:"unassociated"`
 	// 分页参数
 	Page int64 `form:"page" binding:"required,gte=1"`
 	// 分页参数
@@ -167,6 +176,10 @@ type AppImageOutputObj struct {
 	Repository string `json:"repository"`
 	// 镜像 TAG
 	Tag string `json:"tag"`
+	// 构建配置 ID，未关联时为空字符串
+	BuildConfigID string `json:"buildConfigID"`
+	// 构建配置当前名称，未关联或配置文档缺失时为空字符串
+	BuildConfigName string `json:"buildConfigName"`
 	// 摘要
 	Digest string `json:"digest"`
 	// 镜像大小
@@ -194,15 +207,20 @@ func (o *AppImageOutputObj) FromModel(
 	deployed []deploytypes.ImageTagEnvPair,
 	envMap map[string]envmodel.Environment,
 	source *imgbuild.Record,
+	buildConfigName string,
 ) *AppImageOutputObj {
 	*o = AppImageOutputObj{
-		Repository:     repository,
-		Tag:            snap.Tag,
-		Digest:         snap.Digest,
-		Size:           snap.Size,
-		BuiltAt:        snap.BuiltAt,
-		DeployedEnvs:   deployedEnvOutputs(deployed, envMap),
-		SourceMaterial: NewImageSourceMaterial(source),
+		Repository:      repository,
+		Tag:             snap.Tag,
+		BuildConfigName: buildConfigName,
+		Digest:          snap.Digest,
+		Size:            snap.Size,
+		BuiltAt:         snap.BuiltAt,
+		DeployedEnvs:    deployedEnvOutputs(deployed, envMap),
+		SourceMaterial:  NewImageSourceMaterial(source),
+	}
+	if snap.BuildConfigID != nil {
+		o.BuildConfigID = snap.BuildConfigID.Hex()
 	}
 	if promo != nil {
 		o.IsPromoted = true
@@ -478,17 +496,36 @@ type ListImageTagDeployRecordsOutput struct {
 type DeployableImageTagOutputObj struct {
 	// 镜像标签名
 	Tag string `json:"tag"`
+	// 构建配置 ID，未关联时为空字符串
+	BuildConfigID string `json:"buildConfigID"`
+	// 构建配置当前名称，未关联或配置文档缺失时为空字符串
+	BuildConfigName string `json:"buildConfigName"`
 	// 镜像构建时间
 	BuiltAt *time.Time `json:"builtAt,omitempty"`
 }
 
 // FromModel fills output fields from snapshot model.
-func (o *DeployableImageTagOutputObj) FromModel(snap snapshot.Image) *DeployableImageTagOutputObj {
+func (o *DeployableImageTagOutputObj) FromModel(
+	snap snapshot.Image,
+	buildConfigName string,
+) *DeployableImageTagOutputObj {
 	*o = DeployableImageTagOutputObj{
-		Tag:     snap.Tag,
-		BuiltAt: snap.BuiltAt,
+		Tag:             snap.Tag,
+		BuildConfigName: buildConfigName,
+		BuiltAt:         snap.BuiltAt,
+	}
+	if snap.BuildConfigID != nil {
+		o.BuildConfigID = snap.BuildConfigID.Hex()
 	}
 	return o
+}
+
+// ValidateBuildConfigFilter 校验 buildConfigID 与 unassociated 的组合是否合法。
+func ValidateBuildConfigFilter(buildConfigID string, unassociated bool) error {
+	if strings.TrimSpace(buildConfigID) != "" && unassociated {
+		return errors.New("buildConfigID and unassociated cannot be used together")
+	}
+	return nil
 }
 
 // PaginatedDeployableImageTagOutputObjs is the paginated deployable-tag payload.

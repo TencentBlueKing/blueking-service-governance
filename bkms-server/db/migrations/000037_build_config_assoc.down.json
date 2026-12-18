@@ -1,0 +1,57 @@
+[
+  {
+    "update": "build_records",
+    "updates": [
+      {
+        "q": {},
+        "u": {
+          "$unset": {
+            "buildConfigID": "",
+            "buildConfigName": ""
+          }
+        },
+        "multi": true
+      }
+    ]
+  },
+  {
+    "update": "image_snapshots",
+    "updates": [
+      {
+        "q": {},
+        "u": {
+          "$unset": {
+            "buildConfigID": ""
+          }
+        },
+        "multi": true
+      }
+    ]
+  },
+  {
+    "update": "app_model_deploy_records",
+    "updates": [
+      {
+        "q": {},
+        "u": {
+          "$unset": {
+            "buildConfigID": ""
+          }
+        },
+        "multi": true
+      }
+    ]
+  },
+  {
+    "dropIndexes": "build_records",
+    "index": "appID_1_buildConfigID_1"
+  },
+  {
+    "dropIndexes": "app_model_deploy_records",
+    "index": "appID_1_buildConfigID_1"
+  },
+  {
+    "dropIndexes": "image_snapshots",
+    "index": "repoKey_1_buildConfigID_1"
+  }
+]

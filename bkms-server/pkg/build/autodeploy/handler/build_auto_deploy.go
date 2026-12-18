@@ -26,6 +26,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build"
+	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
@@ -157,13 +158,14 @@ func (h *Handler) createAppModelBuildDeploy(c *gin.Context, expectedFramework st
 		return
 	}
 
-	// 触发构建并登记自动部署；参数类失败由 buildAutoDeployAPIError 映射
+	// 触发构建并登记自动部署；参数类失败由 buildAutoDeployRules 映射。
 	buildRecord, err := build.StartAndScheduleBuild(
 		c.Request.Context(),
 		buildService,
 		app,
 		rev,
 		input.ImageTag,
+		input.BuildConfigID,
 		build.StartOptions{
 			AutoDeploy: &buildpoll.AutoDeployArgs{
 				EnvName:         uriInput.EnvName,
@@ -280,6 +282,9 @@ var buildAutoDeployRules = bkerrs.Rules(
 		i18n.Msg("workspace image registry credential is not configured")),
 	bkerrs.WhenIs(revision.ErrRequired, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("code revision is required")),
+	bkerrs.WhenIs(imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound, i18n.Msg("build configuration not found")),
+	bkerrs.WhenIs(imagebuild.ErrInvalidBuildConfigID, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("invalid build configuration")),
 	coderepoapierrs.RepositoryCredentialRequired,
 )
 

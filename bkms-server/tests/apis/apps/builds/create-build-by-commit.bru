@@ -32,6 +32,13 @@ tests {
     expect(buildRecord.params.BKMS_REPO_CHECKOUT_BY).to.equal('COMMIT_ID');
     expect(buildRecord.params.BKMS_REPO_REVISION).to.equal('a1b2c3d4e5f60718293a4b5c6d7e8f9012345678');
   });
+
+  test("should return associated build config fields when omitted", () => {
+    expect(res.body.data.buildConfigID).to.be.a('string').that.is.not.empty;
+    expect(res.body.data.buildConfigName).to.be.a('string').that.is.not.empty;
+    expect(res.body.data.buildConfigID).to.not.equal('--');
+    expect(res.body.data.buildConfigName).to.not.equal('--');
+  });
 }
 
 settings {

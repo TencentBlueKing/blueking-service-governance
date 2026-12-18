@@ -28,6 +28,7 @@ import (
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/database"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 )
 
 const (
@@ -71,6 +72,16 @@ func (m *DetailSyncManager) Handle(ctx context.Context, args ImageDetailSyncArgs
 		return errors.Wrap(taskq.ErrStopRetry, "snapshot database not initialized")
 	}
 
+	// Global 任务不恢复 envelope 租户；查租户隔离的 build_records 前必须自行写回
+	if args.AppID != "" {
+		if args.TenantID == "" {
+			return errors.Wrapf(
+				taskq.ErrStopRetry, "detail sync for app %s requires tenantID in task args", args.AppID,
+			)
+		}
+		ctx = tenant.WithTenantID(ctx, args.TenantID)
+	}
+
 	log.Infof(ctx, "start image detail sync task %s", args)
 
 	username, err := args.Username()
@@ -88,7 +99,7 @@ func (m *DetailSyncManager) Handle(ctx context.Context, args ImageDetailSyncArgs
 		Username: username,
 		Password: password,
 	}
-	if err = NewDetailSyncer(m.db).SyncDetails(ctx, info, args.SuppressedTags); err != nil {
+	if err = NewDetailSyncer(m.db).SyncDetails(ctx, info, args.AppID, args.SuppressedTags); err != nil {
 		return errors.Wrapf(err, "detail sync for %s failed", args.RepoKey)
 	}
 

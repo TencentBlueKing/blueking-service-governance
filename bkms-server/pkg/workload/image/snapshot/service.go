@@ -34,6 +34,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -63,6 +64,7 @@ func NewService(db *mongo.Database) *Service {
 type RepoKeyInfo struct {
 	RepoKey  string
 	RepoName string
+	AppID    string
 	Username string
 	Password string
 }
@@ -104,6 +106,7 @@ func (s *Service) ResolveRepoKeyForApp(
 	return &RepoKeyInfo{
 		RepoKey:  GenerateRepoKey(info.RepoName, info.Username, info.Password),
 		RepoName: info.RepoName,
+		AppID:    app.ID,
 		Username: info.Username,
 		Password: info.Password,
 	}, nil
@@ -188,7 +191,8 @@ func (s *Service) ListRepositoryTags(
 	}
 
 	// 关键字未命中不能当作仓库尚未初始化
-	if s.shouldTriggerRefresh(int64(len(tags)), status, keyword, staleTTLDisabled) {
+	repoEmpty := len(tags) == 0 && strings.TrimSpace(keyword) == ""
+	if s.shouldTriggerRefresh(repoEmpty, status, keyword, staleTTLDisabled) {
 		s.triggerRefreshAsync(ctx, info)
 	}
 
@@ -200,6 +204,7 @@ func (s *Service) ListAppSnapshots(
 	ctx context.Context,
 	appID, keyword string,
 	page, pageSize int,
+	conds ...store.Opt,
 ) ([]Image, int64, *RepoSnapshotStatus, error) {
 	info, err := s.ResolveRepoKeyForApp(ctx, appID)
 	if err != nil {
@@ -207,7 +212,7 @@ func (s *Service) ListAppSnapshots(
 	}
 
 	// 应用产物镜像已有构建成功等 4 个事件驱动的刷新触发点，不需要 TTL 懒刷新
-	return s.listSnapshotsByRepoInfo(ctx, info, keyword, page, pageSize, staleTTLDisabled)
+	return s.listSnapshotsByRepoInfo(ctx, info, keyword, page, pageSize, staleTTLDisabled, conds...)
 }
 
 // ListWorkspaceSnapshots 从本地快照查询工作空间自定义镜像的标签列表。
@@ -248,9 +253,10 @@ func (s *Service) listSnapshotsByRepoInfo(
 	keyword string,
 	page, pageSize int,
 	staleTTL time.Duration,
+	conds ...store.Opt,
 ) ([]Image, int64, *RepoSnapshotStatus, error) {
 	// 查询快照
-	snapshots, err := ListImagePage(ctx, s.db, info.RepoKey, keyword, page, pageSize)
+	snapshots, err := ListImagePage(ctx, s.db, info.RepoKey, keyword, page, pageSize, conds...)
 	if err != nil {
 		return nil, 0, nil, errors.Wrapf(err, "list snapshot page for %s", info.RepoName)
 	}
@@ -261,8 +267,18 @@ func (s *Service) listSnapshotsByRepoInfo(
 		return nil, 0, nil, errors.Wrapf(err, "get snapshot status for %s", info.RepoName)
 	}
 
+	// 初始化判断必须用「不带业务筛选」的仓库是否为空，避免筛选未命中反复触发全量刷新
+	repoEmpty := snapshots.Total == 0 && strings.TrimSpace(keyword) == "" && len(conds) == 0
+	if !repoEmpty && snapshots.Total == 0 && (strings.TrimSpace(keyword) != "" || len(conds) > 0) {
+		n, countErr := store.Of(s.db, ImageMeta).Count(ctx, InRepo(info.RepoKey))
+		if countErr != nil {
+			return nil, 0, nil, errors.Wrapf(countErr, "count snapshots for %s", info.RepoName)
+		}
+		repoEmpty = n == 0
+	}
+
 	// 刷新只能异步：本次请求必须立即返回当前快照，不被远端镜像仓库请求阻塞
-	if s.shouldTriggerRefresh(snapshots.Total, status, keyword, staleTTL) {
+	if s.shouldTriggerRefresh(repoEmpty, status, keyword, staleTTL) {
 		s.triggerRefreshAsync(ctx, info)
 	}
 
@@ -280,16 +296,17 @@ func (s *Service) triggerRefreshAsync(ctx context.Context, info *RepoKeyInfo) {
 	}()
 }
 
-// shouldTriggerRefresh 判断查询标签列表时是否顺带触发一次异步刷新
+// shouldTriggerRefresh 判断查询标签列表时是否顺带触发一次异步刷新。
+// repoEmpty 必须是「不带业务筛选」的仓库是否为空；keyword 非空或业务筛选未命中时的 0 不能当作未初始化。
 func (s *Service) shouldTriggerRefresh(
-	total int64, status *RepoSnapshotStatus, keyword string, staleTTL time.Duration,
+	repoEmpty bool, status *RepoSnapshotStatus, keyword string, staleTTL time.Duration,
 ) bool {
 	// 已在刷新中再起 goroutine 也只会撞上 TrySetRefreshing，直接跳过
 	if status != nil && status.RefreshStatus == RefreshStatusRefreshing {
 		return false
 	}
-	// 未过滤时 total==0 才是从未初始化；带关键字的 0 只说明当前搜索没命中
-	if total == 0 && strings.TrimSpace(keyword) == "" {
+	// 仓库从未写入任何快照时做一次初始化；带关键字的空结果不算
+	if repoEmpty && strings.TrimSpace(keyword) == "" {
 		return true
 	}
 	// 存量路径传 staleTTLDisabled，不做陈旧判断
@@ -505,7 +522,17 @@ func (s *Service) finishRefresh(persistCtx context.Context, info *RepoKeyInfo, r
 	}
 
 	// 详情任务入队失败必须对调用方可见
+	detailSyncArgs.AppID = info.AppID
 	detailSyncArgs.SuppressedTags = recheckTags
+	if info.AppID != "" {
+		tenantID, ok := tenant.GetTenantID(persistCtx)
+		if !ok {
+			return "", errors.Errorf(
+				"enqueue detail sync for app %s: tenant missing in context", info.AppID,
+			)
+		}
+		detailSyncArgs.TenantID = tenantID
+	}
 	if err := taskq.Enqueue(persistCtx, DetailSyncTask.NewTask(*detailSyncArgs)); err != nil {
 		return "", errors.Wrapf(err, "enqueue image detail sync task for %s", info.RepoKey)
 	}

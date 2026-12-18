@@ -265,6 +265,8 @@ type Record struct {
 	Namespace string `bson:"namespace"`
 	// ImageTag 当前 pod 使用的镜像标签
 	ImageTag string `bson:"imageTag"`
+	// BuildConfigID 本次部署关联的构建配置 ID。构建并部署复制构建记录；选择已有镜像时复制快照；为空则不落库
+	BuildConfigID *bson.ObjectID `bson:"buildConfigID,omitempty"`
 	// UpdateStrategy 更新策略
 	UpdateStrategy string `bson:"updateStrategy"`
 	// Replicas app model app 实例数量（pod 数量）

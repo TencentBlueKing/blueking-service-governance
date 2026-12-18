@@ -65,6 +65,13 @@ tests {
     expect(res.body.data.revisionType).to.equal('branch');
     expect(res.body.data.params.BKMS_REPO_CHECKOUT_BY).to.equal('BRANCH');
   });
+
+  test("should return associated build config fields when omitted", () => {
+    expect(res.body.data.buildConfigID).to.be.a('string').that.is.not.empty;
+    expect(res.body.data.buildConfigName).to.be.a('string').that.is.not.empty;
+    expect(res.body.data.buildConfigID).to.not.equal('--');
+    expect(res.body.data.buildConfigName).to.not.equal('--');
+  });
 }
 
 settings {

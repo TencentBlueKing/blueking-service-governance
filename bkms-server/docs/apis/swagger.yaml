@@ -807,6 +807,12 @@ definitions:
       artifact:
         description: 产物地址
         type: string
+      buildConfigID:
+        description: 构建配置 ID，未关联时为空字符串
+        type: string
+      buildConfigName:
+        description: 创建构建时的配置名称，未关联时为空字符串
+        type: string
       buildID:
         description: 蓝盾构建 ID
         type: string
@@ -939,6 +945,12 @@ definitions:
     properties:
       artifact:
         description: 产物地址
+        type: string
+      buildConfigID:
+        description: 构建配置 ID，未关联时为空字符串
+        type: string
+      buildConfigName:
+        description: 创建构建时的配置名称，未关联时为空字符串
         type: string
       buildID:
         description: 蓝盾构建 ID
@@ -2012,6 +2024,12 @@ definitions:
     type: object
   serializer.AppImageOutputObj:
     properties:
+      buildConfigID:
+        description: 构建配置 ID，未关联时为空字符串
+        type: string
+      buildConfigName:
+        description: 构建配置当前名称，未关联或配置文档缺失时为空字符串
+        type: string
       builtAt:
         description: 镜像构建时间
         type: string
@@ -2175,6 +2193,12 @@ definitions:
     properties:
       branch:
         description: 兼容字段：仅 revisionType 为 branch 时返回
+        type: string
+      buildConfigID:
+        description: BuildConfigID 关联的构建配置 ID，未关联时为空字符串
+        type: string
+      buildConfigName:
+        description: BuildConfigName 关联配置的当前名称（含已软删除配置），文档不存在或未关联时为空字符串
         type: string
       clusterID:
         type: string
@@ -4147,6 +4171,9 @@ definitions:
       branch:
         description: 兼容字段：按分支检出，仅在 revision 为空且 revisionType 为空或 branch 时生效
         type: string
+      buildConfigID:
+        description: 构建配置 ID。省略或空字符串表示使用默认配置
+        type: string
       imageTag:
         description: 本次构建使用的镜像 Tag
         minLength: 1
@@ -4362,6 +4389,9 @@ definitions:
     properties:
       branch:
         description: 兼容字段：按分支检出，仅在 revision 为空且 revisionType 为空或 branch 时生效
+        type: string
+      buildConfigID:
+        description: 构建配置 ID。省略或空字符串表示使用默认配置
         type: string
       imageTag:
         description: 本次构建使用的镜像 Tag
@@ -5169,6 +5199,12 @@ definitions:
     type: object
   serializer.DeployableImageTagOutputObj:
     properties:
+      buildConfigID:
+        description: 构建配置 ID，未关联时为空字符串
+        type: string
+      buildConfigName:
+        description: 构建配置当前名称，未关联或配置文档缺失时为空字符串
+        type: string
       builtAt:
         description: 镜像构建时间
         type: string
@@ -14689,6 +14725,10 @@ paths:
         in: query
         name: keyword
         type: string
+      - description: 构建配置 ID，空字符串表示不筛选
+        in: query
+        name: buildConfigID
+        type: string
       - description: 分页参数：页码，从 1 开始
         in: query
         name: page
@@ -17805,6 +17845,10 @@ paths:
         in: query
         name: trafficLaneName
         type: string
+      - description: 构建配置 ID，空字符串表示不筛选
+        in: query
+        name: buildConfigID
+        type: string
       - description: 搜索关键字
         in: query
         name: keyword
@@ -19363,6 +19407,10 @@ paths:
         in: query
         name: trafficLaneName
         type: string
+      - description: 构建配置 ID，空字符串表示不筛选
+        in: query
+        name: buildConfigID
+        type: string
       - description: 搜索关键字
         in: query
         name: keyword
@@ -19687,6 +19735,10 @@ paths:
       - description: 部署的泳道名称（空字符串表示不使用泳道）
         in: query
         name: trafficLaneName
+        type: string
+      - description: 构建配置 ID，空字符串表示不筛选
+        in: query
+        name: buildConfigID
         type: string
       - description: 搜索关键字
         in: query
@@ -20468,6 +20520,10 @@ paths:
       - description: 兼容字段：按分支检出，revision 为空时生效
         in: query
         name: branch
+        type: string
+      - description: 构建配置 ID，省略或空字符串表示使用默认配置
+        in: query
+        name: buildConfigID
         type: string
       produces:
       - application/json

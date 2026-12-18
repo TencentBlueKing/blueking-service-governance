@@ -78,7 +78,7 @@ var _ = Describe("StartAndScheduleBuild", func() {
 			return nil
 		}).Build()
 
-		record, err := StartAndScheduleBuild(ctx, buildService, app, masterRev, "v1", StartOptions{})
+		record, err := StartAndScheduleBuild(ctx, buildService, app, masterRev, "v1", "", StartOptions{})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(record.BuildID).To(Equal("b-1"))
 		Expect(enqueued).To(BeTrue())
@@ -96,7 +96,7 @@ var _ = Describe("StartAndScheduleBuild", func() {
 		}, nil).Build()
 		mockey.Mock(taskq.Enqueue).Return(errors.New("redis down")).Build()
 
-		_, err := StartAndScheduleBuild(ctx, buildService, app, masterRev, "v1", StartOptions{})
+		_, err := StartAndScheduleBuild(ctx, buildService, app, masterRev, "v1", "", StartOptions{})
 		Expect(err).To(MatchError(ContainSubstring("enqueue polling build status task")))
 	})
 })
