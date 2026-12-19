@@ -8123,6 +8123,29 @@ definitions:
         description: 操作人用户名
         type: string
     type: object
+  serializer.OverlayChangeOutputObj:
+    properties:
+      endLine:
+        description: 合并结果中的结束行号（1-based）；removed 项通常为空
+        type: integer
+      op:
+        description: |-
+          变更类型
+          Enums: added, changed, removed
+        enum:
+        - added
+        - changed
+        - removed
+        type: string
+      path:
+        description: |-
+          YAML 路径。简单 key 用点号，例如 image.tag；含特殊字符的 key 用引号编码，
+          例如 annotations["nginx.ingress.kubernetes.io/rewrite-target"]；数组下标为 env[0].name。
+        type: string
+      startLine:
+        description: 合并结果中的起始行号（1-based）；removed 项通常为空
+        type: integer
+    type: object
   serializer.PaginatedAppConfigFileVersionOutputObjs:
     properties:
       count:
@@ -9210,6 +9233,13 @@ definitions:
     type: object
   serializer.PreviewOverlayMergeOutput:
     properties:
+      changes:
+        description: |-
+          相对 base 的结构化修改项，供前端在完整 values 视图中高亮。
+          仅 YAML 格式会计算；无差异或其他格式（如 TAF）时为空数组。
+        items:
+          $ref: '#/definitions/serializer.OverlayChangeOutputObj'
+        type: array
       data:
         description: 合并后的完整配置内容
         type: string

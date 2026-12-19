@@ -33,6 +33,16 @@ tests {
     expect(compiledContent).to.contain('service:');
     expect(compiledContent).to.contain('port: 8080');
   });
+
+  test("should return structured overlay change highlights", () => {
+    expect(res.body.changes).to.be.an('array');
+    const byPath = Object.fromEntries(res.body.changes.map((item) => [item.path, item]));
+    expect(byPath['global.image']).to.include({ op: 'changed' });
+    expect(byPath['global.image'].startLine).to.be.a('number').and.to.be.above(0);
+    expect(byPath['global.env']).to.include({ op: 'added' });
+    expect(byPath['global.env'].startLine).to.be.a('number').and.to.be.above(0);
+    expect(['added', 'changed', 'removed']).to.include(byPath['global.image'].op);
+  });
 }
 
 settings {

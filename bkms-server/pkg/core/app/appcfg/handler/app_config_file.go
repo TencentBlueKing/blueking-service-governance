@@ -624,36 +624,39 @@ func (h *Handler) PreviewOverlayMerge(c *gin.Context) {
 		return
 	}
 
-	virtualConfig := &appcfg.AppConfigFile{
-		AppID: baseFile.AppID,
-		Type:  appcfg.AppConfigFileTypeOverlay,
-		VersionedContent: appcfg.VersionedContent{
-			ContentSourceType:   appcfg.ContentSourceTypeLocal,
-			BaseAppConfigFileID: &baseID,
-			OverlayContent:      &input.OverlayContent,
-			Format:              baseFile.GetConfigFormat(),
-		},
-	}
 	if validateErr := validateFileContent(input.OverlayContent, baseFile.GetConfigFormat()); validateErr != nil {
 		bkerrs.AbortInvalidArg(c, validateErr, i18n.Msg("overlay content is not valid YAML"))
 		return
 	}
 
-	editor, err := appcfg.NewAppConfigFileEditor(
-		h.registry.DB,
-		virtualConfig,
-	)
+	preview, err := appcfg.PreviewOverlayMerge(ctx, h.registry.DB, baseFile, input.OverlayContent)
 	if err != nil {
-		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "create editor"))
-		return
-	}
-	compiledContent, err := editor.GetCompiledContent(ctx)
-	if err != nil {
-		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "compile content"))
+		bkerrs.AbortInternal(c, pkgerrors.Wrap(err, "preview overlay merge"))
 		return
 	}
 
-	ginutils.OK(c, slz.PreviewOverlayMergeOutput{Data: compiledContent})
+	ginutils.OK(c, slz.PreviewOverlayMergeOutput{
+		Data:    preview.CompiledContent,
+		Changes: toOverlayChangeOutputs(preview.Changes),
+	})
+}
+
+func toOverlayChangeOutputs(diffs []appcfg.OverlayChange) []slz.OverlayChangeOutputObj {
+	out := make([]slz.OverlayChangeOutputObj, 0, len(diffs))
+	for _, diff := range diffs {
+		item := slz.OverlayChangeOutputObj{
+			Path: diff.Path,
+			Op:   string(diff.Op),
+		}
+		if diff.StartLine > 0 {
+			start := diff.StartLine
+			end := diff.EndLine
+			item.StartLine = &start
+			item.EndLine = &end
+		}
+		out = append(out, item)
+	}
+	return out
 }
 
 // updateContentOrOverlay validates, compiles, and persists file content changes.

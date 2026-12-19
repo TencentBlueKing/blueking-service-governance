@@ -298,10 +298,27 @@ type UpdateAppConfigFileContentOutput struct {
 	ArrgData *ValidateArrgValuesYAMLOutputObj `json:"arrgData"`
 }
 
+// OverlayChangeOutputObj is one modified YAML path after overlay merge.
+type OverlayChangeOutputObj struct {
+	// YAML 路径。简单 key 用点号，例如 image.tag；含特殊字符的 key 用引号编码，
+	// 例如 annotations["nginx.ingress.kubernetes.io/rewrite-target"]；数组下标为 env[0].name。
+	Path string `json:"path"`
+	// 变更类型
+	// Enums: added, changed, removed
+	Op string `json:"op" enums:"added,changed,removed"`
+	// 合并结果中的起始行号（1-based）；removed 项通常为空
+	StartLine *int `json:"startLine,omitempty"`
+	// 合并结果中的结束行号（1-based）；removed 项通常为空
+	EndLine *int `json:"endLine,omitempty"`
+}
+
 // PreviewOverlayMergeOutput is the JSON response for preview overlay merge.
 type PreviewOverlayMergeOutput struct {
 	// 合并后的完整配置内容
 	Data string `json:"data"`
+	// 相对 base 的结构化修改项，供前端在完整 values 视图中高亮。
+	// 仅 YAML 格式会计算；无差异或其他格式（如 TAF）时为空数组。
+	Changes []OverlayChangeOutputObj `json:"changes"`
 }
 
 // ToVersionListOpt converts query input into version list filters; unset fields are not filtered.
