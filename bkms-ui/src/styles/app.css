@@ -68,7 +68,8 @@
 
 /* 筛选条底色（design-visual 规范 var(--bkms-neutral-5)），形态留在模板 unocss */
 .bkms-filter-bar {
-  background-color: var(--bkms-neutral-5);
+  background-color: var(--bkms-neutral-10);
+  border-radius: var(--bkms-radius-card);
 }
 
 /* 胶囊 Tab 两个独立类（平铺，各挂各的，互不依赖）：

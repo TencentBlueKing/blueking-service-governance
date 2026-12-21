@@ -95,25 +95,23 @@
       v-if="activeRole"
       class="px-[24px] py-[14px]"
     >
-      <div class="flex items-center mb-[16px]">
+      <div class="flex items-center gap-[8px] mb-[16px]">
         <EntityAvatar
           active
           :size="24"
           type="role"
         />
-        <h3 class="ml-[8px] text-[16px] font-bold bkms-text-title">
-          {{ activeRole.name }} ( {{ memberUsernames.length }} )
-        </h3>
+        <h3 class="text-[16px] font-bold bkms-text-title">{{ activeRole.name }} ( {{ memberUsernames.length }} )</h3>
         <Tag
           v-if="activeRole.builtin"
-          class="ml-[8px]"
           size="small"
         >
           {{ $t('内置') }}
         </Tag>
         <Button
           v-if="!activeRole.builtin"
-          class="ml-[8px]"
+          v-bk-tooltips="manageTooltip"
+          :disabled="!canManage"
           size="small"
           @click="handleEdit"
         >
@@ -124,8 +122,17 @@
           />
           {{ $t('编辑') }}
         </Button>
+        <Button
+          v-bk-tooltips="manageTooltip"
+          :disabled="!canManage"
+          size="small"
+          @click="handleClone"
+        >
+          <i class="bkms-icon bkms-icon-clone mr-[4px]"></i>
+          {{ $t('克隆') }}
+        </Button>
         <Dropdown
-          class="ml-[4px]"
+          v-if="!activeRole.builtin"
           placement="bottom-start"
           :popover-options="{ clickContentAutoHide: true }"
           trigger="click"
@@ -174,35 +181,14 @@
           <template #content>
             <Dropdown.DropdownMenu>
               <Dropdown.DropdownItem
-                v-bk-tooltips="{
-                  content: $t('仅空间管理员可以修改'),
-                  disabled: canManage,
-                  placement: 'right',
-                }"
-                :class="{ 'is-disabled': !canManage }"
-                @click="handleClone"
-              >
-                {{ $t('克隆') }}
-              </Dropdown.DropdownItem>
-              <Dropdown.DropdownItem
-                v-if="!activeRole.builtin"
-                v-bk-tooltips="{
-                  content: $t('仅空间管理员可以修改'),
-                  disabled: canManage,
-                  placement: 'right',
-                }"
+                v-bk-tooltips="manageTooltipRight"
                 :class="{ 'is-disabled': !canManage }"
                 @click="handleRename"
               >
                 {{ $t('重命名') }}
               </Dropdown.DropdownItem>
               <Dropdown.DropdownItem
-                v-if="!activeRole.builtin"
-                v-bk-tooltips="{
-                  content: $t('仅空间管理员可以修改'),
-                  disabled: canManage,
-                  placement: 'right',
-                }"
+                v-bk-tooltips="manageTooltipRight"
                 :class="{ 'is-disabled': !canManage, 'role-more-delete': canManage }"
                 @click="handleDelete"
               >
@@ -251,7 +237,7 @@
         <template #left>
           <div class="flex items-center gap-[8px]">
             <Button
-              v-bk-tooltips="{ content: $t('仅空间管理员可以修改'), disabled: canManage }"
+              v-bk-tooltips="manageTooltip"
               :disabled="!canManage"
               theme="primary"
               @click="emits('addMember', activeRole)"
@@ -297,7 +283,7 @@
               @confirm="emits('removeMember', { role: activeRole, username: row.username })"
             >
               <Button
-                v-bk-tooltips="{ content: $t('仅空间管理员可以修改'), disabled: canManage }"
+                v-bk-tooltips="manageTooltip"
                 :disabled="!canManage || removingUsername === row.username"
                 :loading="removingUsername === row.username"
                 text
@@ -461,6 +447,16 @@
   const activeRole = computed(() => roles.value.find(role => role.roleCode === activeId.value));
   /** 当前用户是否为空间管理员，可管理角色 */
   const canManage = computed(() => props.canManage);
+  /** 非管理员操作统一提示 */
+  const manageTooltip = computed(() => ({
+    content: t('仅空间管理员可以修改'),
+    disabled: canManage.value,
+  }));
+  /** 下拉菜单项右侧展示的管理员操作提示 */
+  const manageTooltipRight = computed(() => ({
+    ...manageTooltip.value,
+    placement: 'right' as const,
+  }));
 
   /** 把用户名转换为展示名 */
   function displayName(username: string) {
