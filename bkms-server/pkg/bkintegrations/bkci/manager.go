@@ -597,7 +597,10 @@ func (m *PipelineManager) updateBuiltinPipeline(
 	if err = pipelineStore.Update(
 		ctx,
 		pipeline,
-		store.UpdateSelected("name", "description", "templateVersion", "appliedBuildAgentHashID", "appliedBaseImageRegistryHost"),
+		store.UpdateSelected(
+			"name", "description", "templateVersion",
+			"appliedBuildAgentHashID", "appliedBaseImageRegistryHost",
+		),
 		ByWorkspaceAndType(m.workspaceID, pipeline.Type),
 	); err != nil {
 		return nil, errors.Wrapf(err, "update builtin pipeline %s of workspace %s", pipeline.Type, m.workspaceID)
