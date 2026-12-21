@@ -561,11 +561,12 @@ var _ = Describe("Service", func() {
 				Expect(result.AddedTagCnt).To(BeEquivalentTo(2))
 				Expect(result.RemovedTagCnt).To(BeEquivalentTo(1))
 
-				snapshots, total, status, err := service.ListRepositorySnapshots(ctx, repoName, "", 1, 10)
+				info, err := service.ResolveRepoKeyForRepository(repoName)
 				Expect(err).NotTo(HaveOccurred())
-				Expect(total).To(BeEquivalentTo(2))
-				Expect(snapshots).To(HaveLen(2))
-				Expect([]string{snapshots[0].Tag, snapshots[1].Tag}).To(ContainElements(TagLatest, "v1.0.0"))
+				tags, status, err := service.ListRepositoryTags(ctx, info, "")
+				Expect(err).NotTo(HaveOccurred())
+				Expect(tags).To(HaveLen(2))
+				Expect(tags).To(ContainElements(TagLatest, "v1.0.0"))
 
 				Expect(status.RepoKey).To(Equal(repoKey))
 				Expect(status.RepoName).To(Equal(repoName))
