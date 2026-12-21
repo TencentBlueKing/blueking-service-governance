@@ -22,11 +22,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/bytedance/mockey"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	bkcierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/errs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
@@ -475,6 +477,68 @@ var _ = Describe("PipelineManager Initialize", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(stored.TemplateVersion).To(Equal("1.1.0"))
 			Expect(stored.AppliedBuildAgentHashID).To(BeEmpty())
+		})
+	})
+
+	It("enrolls the base registry on creation or first upgrade and retries after permission errors", func() {
+		const host = "base.example.com"
+		prevConfig := config.G
+		config.G = &config.Config{}
+		config.G.ImageBuild.BaseImageRegistry = config.BaseImageRegistryConfig{
+			Host: host, Username: "reader", Password: "fixture-only",
+		}
+		DeferCleanup(func() { config.G = prevConfig })
+		Expect(projectStore.Create(ctx, mockProject())).To(Succeed())
+		tmpl := createManagerTestTemplate(ctx, templateStore, PipelineTypeDockerfile, "1.7.0", "DOCKER")
+		setHost := func(value string) {
+			GinkgoHelper()
+			tmpl.BaseImageRegistryHost = value
+			_, err := templateStore.Upsert(ctx, tmpl, ByType(tmpl.Type))
+			Expect(err).NotTo(HaveOccurred())
+		}
+
+		mockey.PatchConvey("base registry lifecycle", GinkgoT(), func() {
+			user := mockUser()
+			mockey.Mock(auth.MustGetUser).Return(user).Build()
+			mockey.Mock(cloudbkci.New).Return(cloudbkci.NewStub(user), nil).Build()
+			var createErr error
+			creates := mockey.Mock((*cloudbkci.StubApiClient).CreateCredential).To(
+				func(_ *cloudbkci.StubApiClient, _ context.Context, project, id, desc, username, password string) error {
+					Expect(project).To(Equal(managerTestProjectCode))
+					Expect(id).To(Equal(BuildBaseImageCredentialID(host)))
+					Expect(desc).To(Equal("bkms base image credential (read-only) for registry " + host))
+					Expect(username).To(Equal("reader"))
+					Expect(password).To(Equal("fixture-only"))
+					return createErr
+				},
+			).
+				Build()
+
+			// 新空间直接登记；重复构建无需普通开发者拥有凭证管理权限
+			setHost(host)
+			p, err := manager.Initialize(ctx, tmpl.Type)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(p.AppliedBaseImageRegistryHost).To(Equal(host))
+			_, err = manager.Initialize(ctx, tmpl.Type)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(creates.Times()).To(Equal(1))
+
+			// 无版本变化也要移除旧引用；重新启用时模拟存量空间首次补齐失败
+			setHost("")
+			p, err = manager.Initialize(ctx, tmpl.Type)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(p.AppliedBaseImageRegistryHost).To(BeEmpty())
+			setHost(host)
+			createErr = &cloudbkci.APIError{HTTPStatus: http.StatusForbidden}
+			_, err = manager.Initialize(ctx, tmpl.Type)
+			Expect(err).To(MatchError(bkcierrs.ErrBaseImageCredentialDenied))
+
+			// 管理员补齐后重试只引用已有凭证，不覆盖账号
+			mockey.Mock((*cloudbkci.StubApiClient).CredentialExists).Return(true, nil).Build()
+			p, err = manager.Initialize(ctx, tmpl.Type)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(p.AppliedBaseImageRegistryHost).To(Equal(host))
+			Expect(creates.Times()).To(Equal(2))
 		})
 	})
 

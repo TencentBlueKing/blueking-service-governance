@@ -191,6 +191,13 @@ func genPipelineBuildParams(
 	if err != nil {
 		return nil, errors.Wrapf(err, "generate pipeline build image params for %s", app.ID)
 	}
+
+	// 内置 Dockerfile 流水线才注入官方源参数，平台生成和仓库自带 Dockerfile 都走这里；自定义流水线不经过本函数
+	if host := config.G.ImageBuild.BaseImageRegistry.Host; host != "" {
+		params[pipelineparam.BaseImageRegistryHost] = host
+		params[pipelineparam.BaseImageCredential] = bkci.BuildBaseImageCredentialID(host)
+	}
+
 	// 代码库相关参数（代码库信息部分）
 	params[pipelineparam.RepoURL] = cfg.CodeRepo.RepoURL
 	params[pipelineparam.RepoAlias] = cfg.CodeRepo.RepoAlias

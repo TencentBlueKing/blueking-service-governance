@@ -44,6 +44,8 @@ type PipelineTemplate struct {
 	Type string `bson:"type"`
 	// Version 模板版本，格式为 semver
 	Version string `bson:"version"`
+	// BaseImageRegistryHost 仅支持官方基础镜像认证的模板声明该主机，空值表示不需要凭证
+	BaseImageRegistryHost string `bson:"baseImageRegistryHost"`
 	// Name 模板名称（会作为初始化出的流水线名称）
 	Name string `bson:"name"`
 	// Description 模板描述（会作为初始化出的流水线描述）
@@ -72,6 +74,8 @@ type Pipeline struct {
 	TemplateVersion string `bson:"templateVersion,omitempty"`
 	// AppliedBuildAgentHashID 已写入蓝盾调度段的构建机 AgentHashID，使用公共构建机时为空
 	AppliedBuildAgentHashID string `bson:"appliedBuildAgentHashID,omitempty"`
+	// AppliedBaseImageRegistryHost 已随模板下发的官方源，配置启停不依赖模板升版
+	AppliedBaseImageRegistryHost string `bson:"appliedBaseImageRegistryHost,omitempty"`
 	// CallbackCredentialID 触发专用流水线关联的蓝盾回调凭证 ID；仅 build-trigger-* 类型有值
 	CallbackCredentialID string `bson:"callbackCredentialID,omitempty"`
 	// Creator 流水线创建人

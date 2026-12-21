@@ -21,6 +21,7 @@ package config
 import (
 	"fmt"
 	"net/url"
+	"strings"
 
 	"github.com/pkg/errors"
 )
@@ -458,10 +459,33 @@ func (c *HelmConfig) GenBuiltinRepoURL(projectID string) (string, error) {
 	return fmt.Sprintf(c.BuiltinRepoURLTmpl, projectID), nil
 }
 
-// ImageBuildConfig 镜像构建工具链配置
+// ImageBuildConfig 镜像构建配置
 type ImageBuildConfig struct {
 	// ToolchainBaseURL 镜像构建工具链下载基础 URL（流水线中使用，需拼接具体工具名称）
 	ToolchainBaseURL string
+	// BaseImageRegistry 官方构建镜像和运行镜像所在仓库的只读账号；三项都空表示仓库公开可读
+	BaseImageRegistry BaseImageRegistryConfig
+}
+
+// BaseImageRegistryConfig 官方基础镜像仓库账号。Host 固定，具体镜像用命名空间/镜像名区分
+type BaseImageRegistryConfig struct {
+	// Host 仓库地址，仅含 host[:port]
+	Host string `validate:"required_with=Username Password"`
+	// Username 拉取官方基础镜像的只读账号
+	Username string `validate:"required_with=Host Password"`
+	// Password 拉取官方基础镜像的只读密码，保留原文
+	Password string `validate:"required_with=Host Username"`
+}
+
+// normalizeAndValidate 规范化 host 和 username，三项需同时配置或同时留空
+func (c *BaseImageRegistryConfig) normalizeAndValidate() error {
+	c.Host = strings.ToLower(strings.TrimSpace(c.Host))
+	c.Username = strings.TrimSpace(c.Username)
+	if err := validate.Struct(c); err != nil {
+		return errors.Wrap(err, "invalid base image registry config")
+	}
+
+	return nil
 }
 
 // PollConfig 轮询配置

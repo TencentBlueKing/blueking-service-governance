@@ -156,6 +156,16 @@ development:
   useStubPerm: true
 ```
 
+#### 官方基础镜像源
+
+官方构建镜像和运行镜像共用同一个仓库 host，具体镜像用 `命名空间/镜像名` 区分。仓库需要登录时，在 `config.yaml` 的 `imageBuild.baseImageRegistry` 下同时配置 `host`（如 `registry.example.com:5000`，不含协议和路径）、`username` 和 `password`。三项都留空表示该仓库公开可读，同步标签时匿名访问。请使用仅能查询标签和拉取官方镜像的账号。
+
+1. 服务与 `upsert-runtime-image` 使用相同配置。启用认证后，重新运行该命令为已登记镜像同步标签；认证快照与原匿名快照分开，避免已有应用保存或构建时找不到标签。用户查询空列表时仍会异步补拉。
+2. 服务启动时加载内置 Dockerfile 流水线模板。新空间初始化时自动在蓝盾项目登记只读凭证，存量空间首次同步内置流水线时补齐。若权限不足，请让具备蓝盾项目凭证管理权限的管理员重试。已有凭证不会被覆盖，修改配置不会自动轮换凭证。
+3. 内置流水线通过 `BKMS_BASE_IMAGE_REGISTRY_HOST` 和 `BKMS_BASE_IMAGE_CREDENTIAL` 接收官方源主机和蓝盾凭证 ID。工作空间原有的 `BKMS_IMAGE_REGISTRY`、`BKMS_IMAGE_REGISTRY_HOST` 和 `BKMS_IMAGE_CREDENTIAL` 保持不变。自定义流水线不注入官方源参数。
+
+平台模板和仓库自带 Dockerfile 使用相同的登录规则。构建前先登录工作空间仓库，只有配置了官方源且 `host[:port]` 不同时才额外登录官方源。Docker 不按命名空间区分登录态，因此同一主机和端口只用工作空间账号，该账号必须同时具备所需基础镜像的拉取权限和产物的推送权限。
+
 #### 为请求设置用户身份
 
 bkms-server 服务的绝大多数接口为用户态接口，需要有效的用户身份才能调用。在线上环境中，用户身份认证由 bkms-server 的用户认证模块完成。
