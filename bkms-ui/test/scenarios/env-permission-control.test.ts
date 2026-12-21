@@ -2132,7 +2132,7 @@ describe('发布入口：部署与观测权限', () => {
 
     expect(api.getPermission(DEPLOY_PERMISSION_KEY, prod).allowed).toBe(false);
     expect(api.getPermission(DEPLOY_PERMISSION_KEY, prod).message).toBe(
-      '你没有部署权限：prod。你的角色都没有覆盖这个环境，请联系空间管理员。',
+      '暂无 prod 环境的部署权限，请联系空间管理员申请。',
     );
   });
 

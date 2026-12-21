@@ -3217,7 +3217,7 @@ BSCP: BSCP
 'Tag 名称': 'Tag Name'
 '镜像大小': 'Image Size'
 '默认选中': 'Selected by Default'
-'你没有{action}权限：{env}。你的角色都没有覆盖这个环境，请联系空间管理员。': 'You do not have permission to {action} in {env}. None of your roles cover this environment, please contact the space administrator.'
+'暂无 {env} 环境的{action}权限，请联系空间管理员申请。': 'You do not have permission to {action} in the {env} environment. Please contact the space administrator to apply.'
 该环境: this environment
 仅空间管理员可以修改: Only space administrators can make changes
 新建角色: Create role

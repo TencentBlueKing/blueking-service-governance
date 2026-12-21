@@ -97,7 +97,7 @@ export function useSpaceRolePermission() {
       PERMISSION_ACTION[permission] || PERMISSION_LIST.find(item => item.key === permission)?.operation || permission;
     return {
       allowed: false,
-      message: t('你没有{action}权限：{env}。你的角色都没有覆盖这个环境，请联系空间管理员。', {
+      message: t('暂无 {env} 环境的{action}权限，请联系空间管理员申请。', {
         action: t(actionKey),
         env: envLabel(env),
       }),
