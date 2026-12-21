@@ -805,6 +805,19 @@ var _ = Describe("Build Functions", func() {
 		Entry("https scheme", "https://mirrors.tencent.com/example", "mirrors.tencent.com"),
 		Entry("host with port", "mirrors.tencent.com:5000/example", "mirrors.tencent.com:5000"),
 	)
+
+	Context("pipelineBuildCaller", func() {
+		It("uses the request user for custom pipelines and the platform account for builtin pipelines", func() {
+			config.G.PlatformAccount = config.PlatformAccountConfig{
+				Enabled: true,
+				Accounts: []config.PlatformAccountItem{
+					{TenantID: "default", Username: "bkms-platform", AccessToken: "token"},
+				},
+			}
+			Expect(pipelineBuildCaller(ctx, SourceTypePipeline).ID).To(Equal("test-user"))
+			Expect(pipelineBuildCaller(ctx, SourceTypeCodeRepository).ID).To(Equal("bkms-platform"))
+		})
+	})
 })
 
 func decodeDockerfileCommandsParam(param string) []string {

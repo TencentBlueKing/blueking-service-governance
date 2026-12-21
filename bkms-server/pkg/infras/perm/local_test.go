@@ -30,6 +30,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/ctxkey"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 )
 
 // fakeIAMServicer is an in-memory iamServicer used for LocalManager unit
@@ -388,6 +389,32 @@ var _ = Describe("LocalManager", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(members).To(Equal([]string{"u1", "u2"}))
 			Expect(fake.gotRoleID).To(Equal("role-x"))
+		})
+
+		It("hides only the current tenant's platform account from the members", func() {
+			originCfg := config.G
+			config.G = &config.Config{PlatformAccount: config.PlatformAccountConfig{
+				Enabled: true,
+				Accounts: []config.PlatformAccountItem{
+					{TenantID: "tenant-a", Username: "bkms-platform-a", AccessToken: "token-a"},
+					{TenantID: "tenant-b", Username: "bkms-platform-b", AccessToken: "token-b"},
+				},
+			}}
+			DeferCleanup(func() { config.G = originCfg })
+
+			fake.listMembersResp = []string{"u1", "bkms-platform-a", "bkms-platform-b", "u2"}
+
+			membersA, err := mgr.ListRoleMembers(tenant.WithTenantID(ctx, "tenant-a"), "role-x")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(membersA).To(Equal([]string{"u1", "bkms-platform-b", "u2"}))
+
+			membersB, err := mgr.ListRoleMembers(tenant.WithTenantID(ctx, "tenant-b"), "role-x")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(membersB).To(Equal([]string{"u1", "bkms-platform-a", "u2"}))
+
+			membersC, err := mgr.ListRoleMembers(tenant.WithTenantID(ctx, "tenant-c"), "role-x")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(membersC).To(Equal([]string{"u1", "bkms-platform-a", "bkms-platform-b", "u2"}))
 		})
 	})
 })
