@@ -20,6 +20,8 @@ package build
 
 import (
 	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
 // Status 构建状态
@@ -72,6 +74,8 @@ type Record struct {
 	TenantID string `json:"-" bson:"tenantID"`
 	// AppID 应用 ID
 	AppID string `bson:"appID"`
+	// BuildConfigID 本次构建使用的构建配置 ID；历史未关联记录为空
+	BuildConfigID *bson.ObjectID `bson:"buildConfigID,omitempty"`
 	// PipelineID 流水线 ID
 	PipelineID string `bson:"pipelineID"`
 	// BuildID 构建 ID

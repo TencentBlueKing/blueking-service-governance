@@ -26,6 +26,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelinevar"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/bsonx"
 	_ "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/validators" // register global validators
 )
 
@@ -39,6 +40,8 @@ type AppEnvURIInput struct {
 
 // CreateAppModelBuildDeployInput is the JSON body for creating a build and auto-deploy.
 type CreateAppModelBuildDeployInput struct {
+	// 本次构建使用的构建配置 ID；留空时使用应用默认构建配置
+	BuildConfigID string `json:"buildConfigID"`
 	// 泳道名称，空字符串表示默认泳道
 	TrafficLaneName string `json:"trafficLaneName"`
 	// 代码来源类型（branch / tag / commit），缺省为 branch
@@ -56,6 +59,10 @@ type CreateAppModelBuildDeployInput struct {
 
 // BuildRecordOutputObj is the JSON representation of one build record.
 type BuildRecordOutputObj struct {
+	// 本次构建使用的构建配置 ID；历史未关联记录为空
+	BuildConfigID string `json:"buildConfigID"`
+	// 本次构建使用的构建配置名称；历史未关联记录为空
+	BuildConfigName string `json:"buildConfigName"`
 	// 蓝盾流水线 ID
 	PipelineID string `json:"pipelineID"`
 	// 蓝盾构建 ID
@@ -87,22 +94,24 @@ type BuildRecordOutputObj struct {
 }
 
 // FromModel fills output fields from a build record model.
-func (o *BuildRecordOutputObj) FromModel(r imagebuild.Record) *BuildRecordOutputObj {
+func (o *BuildRecordOutputObj) FromModel(r imagebuild.Record, configName string) *BuildRecordOutputObj {
 	*o = BuildRecordOutputObj{
-		PipelineID:   r.PipelineID,
-		BuildID:      r.BuildID,
-		Num:          r.Num,
-		Params:       r.Params,
-		Status:       string(r.Status),
-		RepoURL:      r.Params[pipelineparam.RepoURL],
-		RevisionType: string(revision.TypeFromCheckoutBy(r.Params[pipelineparam.RepoCheckoutBy])),
-		Revision:     r.Params[pipelineparam.RepoRevision],
-		CommitID:     r.Extras[pipelinevar.GitRepoHeadCommitID],
-		Artifact:     r.Artifact,
-		Operator:     r.Operator,
-		Extras:       r.Extras,
-		StartedAt:    r.StartedAt,
-		EndedAt:      r.EndedAt,
+		BuildConfigID:   bsonx.ObjectIDHex(r.BuildConfigID),
+		BuildConfigName: configName,
+		PipelineID:      r.PipelineID,
+		BuildID:         r.BuildID,
+		Num:             r.Num,
+		Params:          r.Params,
+		Status:          string(r.Status),
+		RepoURL:         r.Params[pipelineparam.RepoURL],
+		RevisionType:    string(revision.TypeFromCheckoutBy(r.Params[pipelineparam.RepoCheckoutBy])),
+		Revision:        r.Params[pipelineparam.RepoRevision],
+		CommitID:        r.Extras[pipelinevar.GitRepoHeadCommitID],
+		Artifact:        r.Artifact,
+		Operator:        r.Operator,
+		Extras:          r.Extras,
+		StartedAt:       r.StartedAt,
+		EndedAt:         r.EndedAt,
 	}
 	return o
 }

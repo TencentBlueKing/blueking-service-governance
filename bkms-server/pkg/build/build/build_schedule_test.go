@@ -54,17 +54,24 @@ var _ = Describe("StartAndScheduleBuild", func() {
 		mockey.UnPatchAll()
 	})
 
-	It("enqueues polling with the initial interval", func() {
+	It("enqueues polling with the initial interval and forwards buildConfigID", func() {
 		startedAt := time.Now()
-		mockey.Mock((*Service).Build).Return(&BuildResult{
-			PipelineType: "build",
-			Record: &imagebuild.Record{
-				BuildID:   "b-1",
-				Status:    imagebuild.StatusRunning,
-				StartedAt: startedAt,
-				CreatedAt: startedAt,
-			},
-		}, nil).Build()
+		var gotConfigID string
+		mockey.Mock((*Service).Build).To(func(
+			_ *Service, _ context.Context, _ *bkmsapp.Application, _ revision.CodeRevision, _, buildConfigID string,
+		) (*BuildResult, error) {
+			gotConfigID = buildConfigID
+			return &BuildResult{
+				PipelineType:    "build",
+				BuildConfigName: "release",
+				Record: &imagebuild.Record{
+					BuildID:   "b-1",
+					Status:    imagebuild.StatusRunning,
+					StartedAt: startedAt,
+					CreatedAt: startedAt,
+				},
+			}, nil
+		}).Build()
 
 		var enqueued bool
 		var delay time.Duration
@@ -78,9 +85,13 @@ var _ = Describe("StartAndScheduleBuild", func() {
 			return nil
 		}).Build()
 
-		record, err := StartAndScheduleBuild(ctx, buildService, app, masterRev, "v1", StartOptions{})
+		result, err := StartAndScheduleBuild(ctx, buildService, app, masterRev, "v1", StartOptions{
+			BuildConfigID: "cfg-1",
+		})
 		Expect(err).NotTo(HaveOccurred())
-		Expect(record.BuildID).To(Equal("b-1"))
+		Expect(result.Record.BuildID).To(Equal("b-1"))
+		Expect(result.BuildConfigName).To(Equal("release"))
+		Expect(gotConfigID).To(Equal("cfg-1"))
 		Expect(enqueued).To(BeTrue())
 		Expect(delay).To(Equal(10 * time.Second))
 	})

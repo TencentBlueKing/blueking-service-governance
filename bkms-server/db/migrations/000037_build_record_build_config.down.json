@@ -1,0 +1,24 @@
+[
+  {
+    "update": "build_records",
+    "updates": [
+      {
+        "q": {},
+        "u": {
+          "$unset": {
+            "buildConfigID": ""
+          }
+        },
+        "multi": true
+      }
+    ]
+  },
+  {
+    "dropIndexes": "build_records",
+    "index": "appID_1_buildConfigID_1_createdAt_-1"
+  },
+  {
+    "dropIndexes": "build_records",
+    "index": "appID_1_status_1_imageDigest_1_endedAt_-1"
+  }
+]

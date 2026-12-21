@@ -74,21 +74,6 @@ func ListAppBuildConfigs(ctx context.Context, db *mongo.Database, appID string) 
 	return result, nil
 }
 
-// GetAppBuildConfigByID 读取来源与指定配置的合成视图；配置已删除或不存在返回 ErrConfigNotFound
-func GetAppBuildConfigByID(
-	ctx context.Context, db *mongo.Database, appID string, configID bson.ObjectID,
-) (*AppBuildConfig, error) {
-	src, err := GetBuildSource(ctx, db, appID)
-	if err != nil {
-		return nil, err
-	}
-	cfg, err := store.Of(db, BuildConfigMeta).Get(ctx, ByApp(appID), store.ByID(configID), notDeleted())
-	if err != nil {
-		return nil, errors.Wrapf(err, "get app %s build config %s", appID, configID.Hex())
-	}
-	return newAppBuildConfig(src, cfg), nil
-}
-
 // CreateBuildConfig 新增非默认配置（仅代码仓库来源）；成功返回合成读模型
 func CreateBuildConfig(
 	ctx context.Context, db *mongo.Database, w *BuildConfigWrite, operator string,
@@ -136,7 +121,7 @@ func UpdateBuildConfig(
 	); err != nil {
 		return nil, errors.Wrapf(err, "update app %s build config %s", w.AppID, buildCfg.ID.Hex())
 	}
-	return GetAppBuildConfigByID(ctx, db, w.AppID, w.ConfigID)
+	return GetAppBuildConfig(ctx, db, w.AppID, WithConfigID(&w.ConfigID))
 }
 
 // DeleteBuildConfig 软删除配置；默认配置返回 ErrDefaultConfigUndeletable

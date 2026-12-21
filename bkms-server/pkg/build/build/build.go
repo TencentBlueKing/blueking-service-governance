@@ -36,9 +36,11 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
-// StartOptions describes optional build follow-up workflow.
+// StartOptions describes optional build parameters and follow-up workflow.
 type StartOptions struct {
-	AutoDeploy *buildpoll.AutoDeployArgs
+	// BuildConfigID 本次构建使用的构建配置 ID；留空时使用应用默认构建配置
+	BuildConfigID string
+	AutoDeploy    *buildpoll.AutoDeployArgs
 	// DB 用于读写构建自动部署记录，AutoDeploy 非空时必填
 	DB *mongo.Database
 }
@@ -51,8 +53,8 @@ func StartAndScheduleBuild(
 	rev revision.CodeRevision,
 	imageTag string,
 	opts StartOptions,
-) (*imagebuild.Record, error) {
-	result, err := buildService.Build(ctx, app, rev, imageTag)
+) (*BuildResult, error) {
+	result, err := buildService.Build(ctx, app, rev, imageTag, opts.BuildConfigID)
 	if err != nil {
 		return nil, errors.Wrapf(err, "start build for %s", app.ID)
 	}
@@ -110,5 +112,5 @@ func StartAndScheduleBuild(
 		}
 		return nil, errors.Wrap(err, "enqueue polling build status task")
 	}
-	return result.Record, nil
+	return result, nil
 }

@@ -24,6 +24,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	pkgerrors "github.com/pkg/errors"
+	"github.com/samber/lo"
 
 	buildserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
@@ -237,7 +238,12 @@ func (h *Handler) GetBuildConfig(c *gin.Context) {
 		return
 	}
 
-	cfg, err := imagebuild.GetAppBuildConfigByID(ctx, h.registry.DB, app.ID, uriInput.ObjectID())
+	cfg, err := imagebuild.GetAppBuildConfig(
+		ctx,
+		h.registry.DB,
+		app.ID,
+		imagebuild.WithConfigID(lo.ToPtr(uriInput.ObjectID())),
+	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
@@ -342,7 +348,12 @@ func (h *Handler) UpdateBuildConfigContent(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
-	dataBefore, err := imagebuild.GetAppBuildConfigByID(ctx, h.registry.DB, app.ID, uriInput.ObjectID())
+	dataBefore, err := imagebuild.GetAppBuildConfig(
+		ctx,
+		h.registry.DB,
+		app.ID,
+		imagebuild.WithConfigID(lo.ToPtr(uriInput.ObjectID())),
+	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
@@ -408,7 +419,12 @@ func (h *Handler) CloneBuildConfig(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
-	origin, err := imagebuild.GetAppBuildConfigByID(ctx, h.registry.DB, app.ID, uriInput.ObjectID())
+	origin, err := imagebuild.GetAppBuildConfig(
+		ctx,
+		h.registry.DB,
+		app.ID,
+		imagebuild.WithConfigID(lo.ToPtr(uriInput.ObjectID())),
+	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
@@ -456,7 +472,12 @@ func (h *Handler) DeleteBuildConfig(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
-	dataBefore, err := imagebuild.GetAppBuildConfigByID(ctx, h.registry.DB, app.ID, uriInput.ObjectID())
+	dataBefore, err := imagebuild.GetAppBuildConfig(
+		ctx,
+		h.registry.DB,
+		app.ID,
+		imagebuild.WithConfigID(lo.ToPtr(uriInput.ObjectID())),
+	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
@@ -510,7 +531,12 @@ func (h *Handler) SetDefaultBuildConfig(c *gin.Context) {
 		return
 	}
 
-	dataAfter, err := imagebuild.GetAppBuildConfigByID(ctx, h.registry.DB, app.ID, uriInput.ObjectID())
+	dataAfter, err := imagebuild.GetAppBuildConfig(
+		ctx,
+		h.registry.DB,
+		app.ID,
+		imagebuild.WithConfigID(lo.ToPtr(uriInput.ObjectID())),
+	)
 	if err != nil {
 		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "get app %s build config after setting default", app.ID))
 		return

@@ -25,12 +25,15 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelinevar"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/bsonx"
 )
 
 // ListBuildRecordsQueryInput is the query input for listing build records.
 type ListBuildRecordsQueryInput struct {
 	// 搜索关键字
 	Keyword string `form:"keyword"`
+	// 按构建配置 ID 筛选（可选）
+	BuildConfigID string `form:"buildConfigID"`
 	// 页码，从 1 开始
 	Page int64 `form:"page" binding:"required,gte=1"`
 	// 每页数量，支持 5/10/20/50/100
@@ -39,6 +42,8 @@ type ListBuildRecordsQueryInput struct {
 
 // CreateBuildInput is the JSON body for creating a build.
 type CreateBuildInput struct {
+	// 本次构建使用的构建配置 ID；留空时使用应用默认构建配置
+	BuildConfigID string `json:"buildConfigID"`
 	// 代码来源类型（branch / tag / commit），缺省为 branch
 	RevisionType string `json:"revisionType" binding:"omitempty,oneof=branch tag commit"`
 	// 代码修订：分支名、Tag 名或 CommitID（7–40 位十六进制）
@@ -51,6 +56,10 @@ type CreateBuildInput struct {
 
 // BuildRecordOutputObj is the JSON representation of one build record.
 type BuildRecordOutputObj struct {
+	// 本次构建使用的构建配置 ID；历史未关联记录为空
+	BuildConfigID string `json:"buildConfigID"`
+	// 本次构建使用的构建配置名称；历史未关联记录为空
+	BuildConfigName string `json:"buildConfigName"`
 	// 蓝盾流水线 ID
 	PipelineID string `json:"pipelineID"`
 	// 蓝盾构建 ID
@@ -86,8 +95,10 @@ type BuildRecordOutputObj struct {
 }
 
 // FromModel fills output fields from a build record model.
-func (o *BuildRecordOutputObj) FromModel(r imagebuild.Record) *BuildRecordOutputObj {
+func (o *BuildRecordOutputObj) FromModel(r imagebuild.Record, configName string) *BuildRecordOutputObj {
 	*o = BuildRecordOutputObj{
+		BuildConfigID:   bsonx.ObjectIDHex(r.BuildConfigID),
+		BuildConfigName: configName,
 		PipelineID:      r.PipelineID,
 		BuildID:         r.BuildID,
 		Num:             r.Num,

@@ -26,8 +26,10 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
+	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelineparam"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
@@ -35,7 +37,9 @@ import (
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	bkciapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/customruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
@@ -282,7 +286,7 @@ var _ = Describe("Service build revision check", func() {
 			},
 		}, "")).To(Succeed())
 
-		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1")
+		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1", "")
 
 		Expect(errors.Is(err, revision.ErrRequired)).To(BeTrue())
 		Expect(executed).To(BeFalse())
@@ -295,10 +299,138 @@ var _ = Describe("Service build revision check", func() {
 			Pipeline:   &imagebuild.PipelineConfig{PipelineID: "p-1"},
 		}, "")).To(Succeed())
 
-		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1")
+		_, err := buildService.Build(ctx, app, revision.CodeRevision{Type: revision.TypeBranch}, "v1", "")
 
 		Expect(errors.Is(err, revision.ErrRequired)).To(BeFalse())
 		Expect(err).To(MatchError(ContainSubstring("stop at bkci")))
 		Expect(executed).To(BeTrue())
+	})
+})
+
+var _ = Describe("Service build config selection", func() {
+	var (
+		ctx          context.Context
+		db           *mongo.Database
+		app          *bkmsapp.Application
+		otherAppID   string
+		buildService *Service
+		defaultCfg   *imagebuild.AppBuildConfig
+		releaseCfg   *imagebuild.AppBuildConfig
+		deletedCfg   *imagebuild.AppBuildConfig
+		otherAppCfg  *imagebuild.AppBuildConfig
+	)
+
+	BeforeEach(func() {
+		ctx = auth.WithUser(testutil.NewDefaultTenantContext(), auth.NewUserByID("tester"))
+		db = testutil.NewDB(GinkgoT())
+		app = &bkmsapp.Application{
+			ID:          "test-app-" + stringx.Random(6),
+			Name:        "test-app",
+			WorkspaceID: "test-workspace",
+			Type:        bkmsapp.AppTypeTRPC,
+		}
+		otherAppID = "other-app-" + stringx.Random(6)
+		buildService = &Service{db: db}
+
+		Expect(imagebuild.CreateAppBuildConfig(ctx, db, &imagebuild.AppBuildConfig{
+			AppID:      app.ID,
+			SourceType: imagebuild.SourceTypeCodeRepository,
+			CodeRepo: &imagebuild.CodeRepoConfig{
+				CodeRepo: imagebuild.CodeRepo{RepoAlias: "demo/repo"},
+				CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
+					ImageBuildMode: imagebuild.ImageBuildModeRepositoryDockerfile,
+				},
+			},
+		}, "alice")).To(Succeed())
+		var err error
+		defaultCfg, err = imagebuild.GetAppBuildConfig(ctx, db, app.ID)
+		Expect(err).NotTo(HaveOccurred())
+
+		releaseCfg, err = imagebuild.CreateBuildConfig(ctx, db, &imagebuild.BuildConfigWrite{
+			AppID: app.ID, ConfigName: "release", SourceType: imagebuild.SourceTypeCodeRepository,
+			CodeRepo: &imagebuild.CodeRepoConfig{
+				CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
+					ImageBuildMode: imagebuild.ImageBuildModeRepositoryDockerfile,
+				},
+			},
+		}, "alice")
+		Expect(err).NotTo(HaveOccurred())
+
+		deletedCfg, err = imagebuild.CreateBuildConfig(ctx, db, &imagebuild.BuildConfigWrite{
+			AppID: app.ID, ConfigName: "deleted", SourceType: imagebuild.SourceTypeCodeRepository,
+			CodeRepo: &imagebuild.CodeRepoConfig{
+				CodeRepoBuildConfig: imagebuild.CodeRepoBuildConfig{
+					ImageBuildMode: imagebuild.ImageBuildModeRepositoryDockerfile,
+				},
+			},
+		}, "alice")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(imagebuild.DeleteBuildConfig(ctx, db, app.ID, deletedCfg.ConfigID, "alice")).To(Succeed())
+
+		Expect(imagebuild.CreateAppBuildConfig(ctx, db, &imagebuild.AppBuildConfig{
+			AppID:      otherAppID,
+			SourceType: imagebuild.SourceTypePipeline,
+			Pipeline:   &imagebuild.PipelineConfig{PipelineID: "p-other"},
+		}, "alice")).To(Succeed())
+		otherAppCfg, err = imagebuild.GetAppBuildConfig(ctx, db, otherAppID)
+		Expect(err).NotTo(HaveOccurred())
+
+		mockey.Mock(imagebuild.ExecuteBKCIPipelineBuild).To(func(
+			_ context.Context, _ *mongo.Database, _ *bkmsapp.Application, cfg *imagebuild.AppBuildConfig, _ revision.CodeRevision, imageTag string,
+		) (*bkciapi.PipelineBuildState, map[string]string, error) {
+			return &bkciapi.PipelineBuildState{
+					PipelineID: "p-" + cfg.ConfigID.Hex(),
+					BuildID:    "b-" + stringx.Random(6),
+				}, map[string]string{
+					pipelineparam.ImageRegistry: "ccr.ccs.tencentyun.com",
+					pipelineparam.ImageName:     "demo/app",
+					pipelineparam.ImageTag:      imageTag,
+				}, nil
+		}).Build()
+	})
+
+	AfterEach(func() {
+		mockey.UnPatchAll()
+		Expect(imagebuild.DeleteAppBuildConfigs(ctx, db, app.ID)).To(Succeed())
+		Expect(imagebuild.DeleteAppBuildConfigs(ctx, db, otherAppID)).To(Succeed())
+	})
+
+	It("uses default or specified build config and records buildConfigID", func() {
+		rev := revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}
+		records := store.Of(db, imagebuild.RecordMeta)
+
+		resDefault, err := buildService.Build(ctx, app, rev, "v1", "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resDefault.BuildConfigName).To(Equal(defaultCfg.ConfigName))
+		Expect(resDefault.Record.BuildConfigID).To(Equal(&defaultCfg.ConfigID))
+		storedDefault, err := records.Get(ctx, imagebuild.ByBuild(app.ID, resDefault.Record.BuildID))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(storedDefault.BuildConfigID).To(Equal(&defaultCfg.ConfigID))
+
+		resRelease, err := buildService.Build(ctx, app, rev, "v2", releaseCfg.ConfigID.Hex())
+		Expect(err).NotTo(HaveOccurred())
+		Expect(resRelease.BuildConfigName).To(Equal(releaseCfg.ConfigName))
+		Expect(resRelease.Record.BuildConfigID).To(Equal(&releaseCfg.ConfigID))
+		storedRelease, err := records.Get(ctx, imagebuild.ByBuild(app.ID, resRelease.Record.BuildID))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(storedRelease.BuildConfigID).To(Equal(&releaseCfg.ConfigID))
+	})
+
+	It("rejects invalid, missing, deleted, or cross-app buildConfigID", func() {
+		rev := revision.CodeRevision{Type: revision.TypeBranch, Value: "main"}
+
+		cases := []struct {
+			configID string
+			wantErr  error
+		}{
+			{configID: "not-a-hex", wantErr: imagebuild.ErrInvalidBuildConfigID},
+			{configID: bson.NewObjectID().Hex(), wantErr: imagebuild.ErrConfigNotFound},
+			{configID: deletedCfg.ConfigID.Hex(), wantErr: imagebuild.ErrConfigNotFound},
+			{configID: otherAppCfg.ConfigID.Hex(), wantErr: imagebuild.ErrConfigNotFound},
+		}
+		for _, tc := range cases {
+			_, err := buildService.Build(ctx, app, rev, "v1", tc.configID)
+			Expect(errors.Is(err, tc.wantErr)).To(BeTrue(), "configID=%s err=%v", tc.configID, err)
+		}
 	})
 })

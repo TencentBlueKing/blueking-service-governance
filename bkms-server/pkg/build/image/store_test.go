@@ -317,6 +317,15 @@ var _ = Describe("AppBuildConfig store", func() {
 			Expect(cfg).To(BeNil())
 		})
 
+		It("should return ErrConfigNotFound when a non-nil zero configID is provided", func() {
+			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
+
+			zero := bson.NilObjectID
+			cfg, err := GetAppBuildConfig(ctx, db, imageAppID, WithConfigID(&zero))
+			Expect(err).To(MatchError(ErrConfigNotFound))
+			Expect(cfg).To(BeNil())
+		})
+
 		It("should return ErrConfigNotFound when the default build config is missing", func() {
 			Expect(CreateAppBuildConfig(ctx, db, &imageBuildCfg, "alice")).To(Succeed())
 			Expect(store.Of(db, BuildConfigMeta).Delete(ctx, ByApp(imageAppID))).To(Succeed())

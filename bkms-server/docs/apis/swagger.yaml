@@ -807,6 +807,12 @@ definitions:
       artifact:
         description: 产物地址
         type: string
+      buildConfigID:
+        description: 本次构建使用的构建配置 ID；历史未关联记录为空
+        type: string
+      buildConfigName:
+        description: 本次构建使用的构建配置名称；历史未关联记录为空
+        type: string
       buildID:
         description: 蓝盾构建 ID
         type: string
@@ -939,6 +945,12 @@ definitions:
     properties:
       artifact:
         description: 产物地址
+        type: string
+      buildConfigID:
+        description: 本次构建使用的构建配置 ID；历史未关联记录为空
+        type: string
+      buildConfigName:
+        description: 本次构建使用的构建配置名称；历史未关联记录为空
         type: string
       buildID:
         description: 蓝盾构建 ID
@@ -4172,6 +4184,9 @@ definitions:
       branch:
         description: 兼容字段：按分支检出，仅在 revision 为空且 revisionType 为空或 branch 时生效
         type: string
+      buildConfigID:
+        description: 本次构建使用的构建配置 ID；留空时使用应用默认构建配置
+        type: string
       imageTag:
         description: 本次构建使用的镜像 Tag
         minLength: 1
@@ -4390,6 +4405,9 @@ definitions:
     properties:
       branch:
         description: 兼容字段：按分支检出，仅在 revision 为空且 revisionType 为空或 branch 时生效
+        type: string
+      buildConfigID:
+        description: 本次构建使用的构建配置 ID；留空时使用应用默认构建配置
         type: string
       imageTag:
         description: 本次构建使用的镜像 Tag
@@ -14740,6 +14758,10 @@ paths:
         in: query
         name: keyword
         type: string
+      - description: 按构建配置 ID 筛选
+        in: query
+        name: buildConfigID
+        type: string
       - description: 分页参数：页码，从 1 开始
         in: query
         name: page
@@ -20546,6 +20568,10 @@ paths:
         in: path
         name: appID
         required: true
+        type: string
+      - description: 构建配置 ID（留空使用应用默认配置）
+        in: query
+        name: buildConfigID
         type: string
       - description: 代码来源类型 branch / tag / commit（仅 custom 类型使用）
         in: query

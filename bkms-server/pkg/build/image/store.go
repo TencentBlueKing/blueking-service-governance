@@ -75,6 +75,14 @@ func ByApp(appID string) store.Opt {
 	return store.Where("appID", appID)
 }
 
+// ByBuildConfig 按构建配置 ID 匹配构建记录；configID 为 nil 或零值时不过滤
+func ByBuildConfig(configID *bson.ObjectID) store.Opt {
+	if configID == nil || configID.IsZero() {
+		return store.CondOpt{}
+	}
+	return store.Where("buildConfigID", *configID)
+}
+
 // notDeleted 只匹配未删除的构建配置
 func notDeleted() store.Opt {
 	return store.Where("deleted", false)
@@ -90,21 +98,95 @@ var BuildSourceMeta = store.Meta[BuildSource]{
 	NotFound:     ErrConfigNotFound,
 }
 
-// GetAppBuildConfig 读取来源与默认配置的合成视图；无默认或已删返回 ErrConfigNotFound。
-// TODO: 调用方改为按配置 ID 读后，这里只保留确实需要默认的场景
-func GetAppBuildConfig(ctx context.Context, db *mongo.Database, appID string) (*AppBuildConfig, error) {
+type getAppBuildConfigOptions struct {
+	configID *bson.ObjectID
+}
+
+// GetConfigOption 读取应用构建配置的可选参数。
+type GetConfigOption func(*getAppBuildConfigOptions)
+
+// WithConfigID 指定要读取的构建配置 ID；为 nil 时使用默认配置，非 nil 零值返回 ErrConfigNotFound。
+func WithConfigID(id *bson.ObjectID) GetConfigOption {
+	return func(o *getAppBuildConfigOptions) {
+		o.configID = id
+	}
+}
+
+// GetAppBuildConfig 读取来源与构建配置的合成视图。
+// 未指定 WithConfigID 或传入 nil 时读取默认配置；传入非 nil 时按 appID + _id + deleted:false 读取。
+// 来源缺失、配置不存在/已删除或无默认配置时返回 ErrConfigNotFound。
+func GetAppBuildConfig(
+	ctx context.Context, db *mongo.Database, appID string, opts ...GetConfigOption,
+) (*AppBuildConfig, error) {
+	var opt getAppBuildConfigOptions
+	for _, fn := range opts {
+		if fn != nil {
+			fn(&opt)
+		}
+	}
+
 	src, err := store.Of(db, BuildSourceMeta).Get(ctx, ByApp(appID))
 	if err != nil {
 		return nil, errors.Wrapf(err, "get app %s build source", appID)
 	}
-	if src.DefaultConfigID == nil {
-		return nil, errors.Wrapf(ErrConfigNotFound, "app %s has no default build config", appID)
+
+	var targetID bson.ObjectID
+	if opt.configID == nil {
+		if src.DefaultConfigID == nil || src.DefaultConfigID.IsZero() {
+			return nil, errors.Wrapf(ErrConfigNotFound, "app %s has no default build config", appID)
+		}
+		targetID = *src.DefaultConfigID
+	} else {
+		if opt.configID.IsZero() {
+			return nil, errors.Wrapf(ErrConfigNotFound, "app %s build config id is zero", appID)
+		}
+		targetID = *opt.configID
 	}
-	cfg, err := store.Of(db, BuildConfigMeta).Get(ctx, ByApp(appID), store.ByID(*src.DefaultConfigID), notDeleted())
+
+	cfg, err := store.Of(db, BuildConfigMeta).Get(ctx, ByApp(appID), store.ByID(targetID), notDeleted())
 	if err != nil {
-		return nil, errors.Wrapf(err, "get app %s default build config %s", appID, src.DefaultConfigID.Hex())
+		return nil, errors.Wrapf(err, "get app %s build config %s", appID, targetID.Hex())
 	}
 	return newAppBuildConfig(src, cfg), nil
+}
+
+// BuildConfigNames 构建配置 ID 到名称的映射（含已软删除配置）。
+type BuildConfigNames map[bson.ObjectID]string
+
+// NameOf 返回配置 ID 对应的名称；id 为 nil、零值或未命中时返回空字符串。
+func (n BuildConfigNames) NameOf(id *bson.ObjectID) string {
+	if id == nil || id.IsZero() {
+		return ""
+	}
+	return n[*id]
+}
+
+// ListBuildConfigNames 按应用批量读取构建配置名称（含已软删除）。
+// 会自动忽略 nil 与零值 ID 并去重；无有效 ID 时直接返回空映射，不查库。
+func ListBuildConfigNames(
+	ctx context.Context, db *mongo.Database, appID string, ids []*bson.ObjectID,
+) (BuildConfigNames, error) {
+	validIDs := lo.Uniq(lo.FilterMap(ids, func(id *bson.ObjectID, _ int) (bson.ObjectID, bool) {
+		if id == nil || id.IsZero() {
+			return bson.NilObjectID, false
+		}
+		return *id, true
+	}))
+	if len(validIDs) == 0 {
+		return BuildConfigNames{}, nil
+	}
+	configs, err := store.Of(db, BuildConfigMeta).List(
+		ctx,
+		ByApp(appID),
+		store.Where("_id", bson.M{"$in": validIDs}),
+		store.SelectFields("_id", "name"),
+	)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list build configs of app %s", appID)
+	}
+	return BuildConfigNames(lo.SliceToMap(configs, func(cfg BuildConfig) (bson.ObjectID, string) {
+		return cfg.ID, cfg.Name
+	})), nil
 }
 
 // CreateAppBuildConfig 为新应用写入来源与名为 default 的配置；来源失败则回滚配置
@@ -186,6 +268,8 @@ type RecordStore = store.GenericStore[Record]
 //
 // 索引（由 golang-migrate 维护）：
 // - 唯一：appID + buildID
+// - 普通：appID + buildConfigID + createdAt（由迁移 000037 创建）
+// - 复合：appID + status + imageDigest + endedAt（由迁移 000037 创建）
 var RecordMeta = store.Meta[Record]{
 	Collection:   "build_records",
 	TenantScoped: true,

@@ -3924,6 +3924,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "按构建配置 ID 筛选",
+                        "name": "buildConfigID",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "分页参数：页码，从 1 开始",
                         "name": "page",
@@ -13078,6 +13084,12 @@ const docTemplate = `{
                         "name": "appID",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "构建配置 ID（留空使用应用默认配置）",
+                        "name": "buildConfigID",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -25235,6 +25247,14 @@ const docTemplate = `{
                     "description": "产物地址",
                     "type": "string"
                 },
+                "buildConfigID": {
+                    "description": "本次构建使用的构建配置 ID；历史未关联记录为空",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "本次构建使用的构建配置名称；历史未关联记录为空",
+                    "type": "string"
+                },
                 "buildID": {
                     "description": "蓝盾构建 ID",
                     "type": "string"
@@ -25431,6 +25451,14 @@ const docTemplate = `{
             "properties": {
                 "artifact": {
                     "description": "产物地址",
+                    "type": "string"
+                },
+                "buildConfigID": {
+                    "description": "本次构建使用的构建配置 ID；历史未关联记录为空",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "本次构建使用的构建配置名称；历史未关联记录为空",
                     "type": "string"
                 },
                 "buildID": {
@@ -30196,6 +30224,10 @@ const docTemplate = `{
                     "description": "兼容字段：按分支检出，仅在 revision 为空且 revisionType 为空或 branch 时生效",
                     "type": "string"
                 },
+                "buildConfigID": {
+                    "description": "本次构建使用的构建配置 ID；留空时使用应用默认构建配置",
+                    "type": "string"
+                },
                 "imageTag": {
                     "description": "本次构建使用的镜像 Tag",
                     "type": "string",
@@ -30488,6 +30520,10 @@ const docTemplate = `{
             "properties": {
                 "branch": {
                     "description": "兼容字段：按分支检出，仅在 revision 为空且 revisionType 为空或 branch 时生效",
+                    "type": "string"
+                },
+                "buildConfigID": {
+                    "description": "本次构建使用的构建配置 ID；留空时使用应用默认构建配置",
                     "type": "string"
                 },
                 "imageTag": {
