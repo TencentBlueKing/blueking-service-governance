@@ -165,6 +165,7 @@
             class="w-full"
             :columns="2"
             :kinds="['standard']"
+            :perm="ENV_LIST.PERM_VIEW"
             :show-env-prefix="false"
             :show-only-deployed-filter="false"
             :sync-env-store="false"
@@ -370,6 +371,7 @@
   import { EnvOutput, NsType } from '~/@types/v1/env';
   import { AppService, EnvService } from '~/api/modules/v1';
   import { BKMS_REGEX } from '~/common/const';
+  import { ENV_LIST } from '~/common/permissions';
   import DividerHeader from '~/components/divider-header.vue';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
   import { isFederationEnv } from '~/composables/use-is-federation-env';

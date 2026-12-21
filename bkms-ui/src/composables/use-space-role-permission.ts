@@ -16,16 +16,18 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 
 import { useI18n } from 'vue-i18n';
-import { DEPLOY_PERMISSION_KEY, OBSERVATION_PERMISSION_KEY, PERMISSION_LIST } from '~/common/permissions';
+import { EnvService } from '~/api/modules/v1/env';
+import { DEPLOY_PERMISSION_KEY, ENV_LIST, OBSERVATION_PERMISSION_KEY, PERMISSION_LIST } from '~/common/permissions';
 import { canUseRolePermission, canViewApm } from '~/common/permissions/rules';
 import useEnvManager, { buildStandardEnvMap, getFeatureSourceEnv } from '~/composables/use-env-manager';
 import { useAppDetail } from '~/stores/app-detail';
 import { useSpaceRolesStore } from '~/stores/space-roles';
 import { useUserStore } from '~/stores/user';
 
+import type { ListAppEnvsRequestWithPerm } from '~/api/modules-temp/v1/env.d';
 import type { RoleTarget } from '~/common/permissions/rules';
 
 export type EnvOperateTarget = EnvOperateTargetObj | null | string | undefined;
@@ -50,14 +52,26 @@ export function useSpaceRolePermission() {
   const spaceRolesStore = useSpaceRolesStore();
   const userStore = useUserStore();
   const { getAppEnvList, envList } = useEnvManager();
+  const deployableEnvNames = ref<Set<string>>(new Set());
+  const deployableEnvsLoaded = ref(false);
+  let deployableEnvsRequest = 0;
 
-  watch(
-    () => appDetailStore.appID,
-    appID => {
-      if (appID) void getAppEnvList(appID);
-    },
-    { immediate: true },
-  );
+  async function fetchDeployableEnvs(appID: string) {
+    const request = ++deployableEnvsRequest;
+    deployableEnvsLoaded.value = false;
+    try {
+      const list = await EnvService.listAppEnvs<ListAppEnvsRequestWithPerm>({
+        appID,
+        perm: ENV_LIST.PERM_DEPLOY,
+      }).catch(() => []);
+      if (request !== deployableEnvsRequest || appID !== appDetailStore.appID) return;
+      deployableEnvNames.value = new Set(list.map(env => env.name).filter((name): name is string => !!name));
+    } finally {
+      if (request === deployableEnvsRequest && appID === appDetailStore.appID) {
+        deployableEnvsLoaded.value = true;
+      }
+    }
+  }
 
   /** 特性环境换成来源环境的名字和类型再判定 */
   function toTarget(env: EnvOperateTarget): RoleTarget {
@@ -81,28 +95,57 @@ export function useSpaceRolePermission() {
   /** 角色数据是否仍在加载；失败提示由全局拦截器给出，页面上只认「就绪」与「未就绪」 */
   const rolesLoading = computed(() => !spaceRolesStore.loaded);
 
-  /** 判定某个环境上的权限；角色数据未就绪时按不可用处理，失败文案交给全局拦截器 */
-  function getPermission(permission: string, env: EnvOperateTarget) {
-    if (!spaceRolesStore.loaded) return { allowed: false, message: '' };
+  /** 部署权限：按后端 perm=deploy 返回的可部署环境集合判断 */
+  function canDeployEnv(env: EnvOperateTarget) {
+    const target = toTarget(env);
+    const directName = typeof env === 'string' ? env : env?.name || '';
+    return (
+      (!!target.envName && deployableEnvNames.value.has(target.envName)) ||
+      (!!directName && deployableEnvNames.value.has(directName))
+    );
+  }
+
+  /** 角色权限：按当前用户角色并集及 envScope 判断（观测等） */
+  function canUseRolePermissionByEnv(permission: string, env: EnvOperateTarget) {
     const username = userStore.currentUsername;
     const target = toTarget(env);
+    return permission === OBSERVATION_PERMISSION_KEY
+      ? canViewApm(spaceRolesStore.roles, username, target)
+      : canUseRolePermission(spaceRolesStore.roles, username, permission, target);
+  }
 
-    const allowed =
-      permission === OBSERVATION_PERMISSION_KEY
-        ? canViewApm(spaceRolesStore.roles, username, target)
-        : canUseRolePermission(spaceRolesStore.roles, username, permission, target);
+  /** 判定某个环境上的权限：部署走可部署环境集合，其余走角色权限 */
+  function getPermission(permission: string, env: EnvOperateTarget) {
+    const isDeploy = permission === DEPLOY_PERMISSION_KEY;
+    const loaded = isDeploy ? deployableEnvsLoaded.value : spaceRolesStore.loaded;
+    if (!loaded) return { allowed: false, message: '' };
 
-    if (allowed) return { allowed: true, message: '' };
+    const allowed = isDeploy ? canDeployEnv(env) : canUseRolePermissionByEnv(permission, env);
+    return { allowed, message: allowed ? '' : deniedMessage(permission, env) };
+  }
+
+  function deniedMessage(permission: string, env: EnvOperateTarget) {
     const actionKey =
       PERMISSION_ACTION[permission] || PERMISSION_LIST.find(item => item.key === permission)?.operation || permission;
-    return {
-      allowed: false,
-      message: t('暂无 {env} 环境的{action}权限，请联系空间管理员申请。', {
-        action: t(actionKey),
-        env: envLabel(env),
-      }),
-    };
+    return t('暂无 {env} 环境的{action}权限，请联系空间管理员申请。', {
+      action: t(actionKey),
+      env: envLabel(env),
+    });
   }
+
+  watch(
+    () => appDetailStore.appID,
+    appID => {
+      if (!appID) {
+        deployableEnvNames.value = new Set();
+        deployableEnvsLoaded.value = false;
+        return;
+      }
+      void getAppEnvList(appID);
+      void fetchDeployableEnvs(appID);
+    },
+    { immediate: true },
+  );
 
   return { getPermission, rolesLoading };
 }

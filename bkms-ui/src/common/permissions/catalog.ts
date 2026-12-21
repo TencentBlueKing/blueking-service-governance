@@ -24,6 +24,17 @@ export const DEPLOY_PERMISSION_KEY = 'env.deploy';
 /** 编辑应用配置，与部署权限独立，勾选「部署到环境」时不自动连带勾上 */
 export const EDIT_APP_PERMISSION_KEY = 'app.edit';
 
+/**
+ * GET /apps/{appID}/envs 的权限过滤参数，由后端按当前用户角色并集及环境范围（envScope）过滤：
+ * perm=view 返回有查看权限的环境，perm=deploy 进一步要求具备「部署到环境」权限。
+ */
+export const ENV_LIST = {
+  /** 部署总览侧栏里的目标环境选择器：只展示可部署环境，避免选到无部署权限的环境 */
+  PERM_DEPLOY: 'deploy',
+  /** 部署管理页面的环境下拉（总览、实例、拓扑、事件、历史、特性环境创建等）：只展示可查看环境；无部署权限时的操作 disabled 由前端 getPermission 判断 */
+  PERM_VIEW: 'view',
+} as const;
+
 export const OBSERVATION_PERMISSION_KEY = 'app.observation.view';
 
 /** 仅前端静态展示的「成员与角色管理」权限，不对应后端可授权权限 */

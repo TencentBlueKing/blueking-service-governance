@@ -28,6 +28,7 @@
             enable-visible-env-settings
             :filter-visible-envs="activeTab !== TAB_NAMES.history"
             init-first-env-when-empty
+            :perm="ENV_LIST.PERM_VIEW"
             type="helm"
           />
           <!-- 泳道 -->
@@ -187,7 +188,7 @@
   import { DeleteHelmDeployRequest } from '~/@types/v1/deploy';
   import { EnvOutput } from '~/@types/v1/env';
   import { DeployService } from '~/api/modules/v1';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { DEPLOY_PERMISSION_KEY, ENV_LIST } from '~/common/permissions';
   import { isHelmLikeAppType } from '~/composables/app-type';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
   import { useSpaceRolePermission } from '~/composables/use-space-role-permission';

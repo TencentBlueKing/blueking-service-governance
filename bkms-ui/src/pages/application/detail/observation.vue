@@ -29,6 +29,7 @@
             v-model:item="trpcDeployStore.curEnvItem"
             class="mr-[16px]"
             init-first-env-when-empty
+            :perm="ENV_LIST.PERM_VIEW"
           />
         </div>
       </template>
@@ -124,7 +125,7 @@
   import { ApiServerService } from '~/api/modules/bkmsserver';
   import { BkintegrationsBkmonitorService } from '~/api/modules/v1';
   import { type ApmQueryParams, DEFAULT_APM_CONFIG, DOC_LINKS } from '~/common/const';
-  import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
+  import { ENV_LIST, OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
   import FlexRow from '~/components/flex-row.vue';
   import MonitorIframe from '~/components/monitor-iframe.vue';
   import { envDetailLocation } from '~/composables/use-env-manager';

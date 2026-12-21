@@ -353,6 +353,7 @@
 
   import type { AppDeployedEnvOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
+  import type { ListAppEnvsRequestWithPerm } from '~/api/modules-temp/v1/env.d';
 
   interface Emits {
     (e: 'update:modelValue', value: string): void;
@@ -400,6 +401,8 @@
     modelValues?: string[];
     /** 是否允许切换单选/多选模式 */
     multiSelectable?: boolean;
+    /** 权限过滤：view 仅返回部署管理可查看环境，deploy 仅返回可部署环境；不传返回全部可用环境 */
+    perm?: ListAppEnvsRequestWithPerm['perm'];
     /** 下拉面板宽度，默认 4 列为 800、2 列为 560 */
     popoverWidth?: number;
     /** 单选值暂未出现在环境列表时，是否保留外部传入值 */
@@ -727,8 +730,9 @@
       emits('update:envList', []);
       return false;
     }
-    const list = await EnvService.listAppEnvs({
+    const list = await EnvService.listAppEnvs<ListAppEnvsRequestWithPerm>({
       appID,
+      ...(props.perm ? { perm: props.perm } : {}),
     }).catch(() => []);
     if (request !== envListRequest || appID !== appDetailStore.appID) return false;
     envList.value = sortEnvList(list);
@@ -813,6 +817,14 @@
   async function refresh() {
     await Promise.all([getDeployStatuses(), handleGetEnvList()]);
   }
+
+  /** 权限过滤参数变化时重新拉取环境列表 */
+  watch(
+    () => props.perm,
+    () => {
+      if (appDetailStore.appID) void handleGetEnvList();
+    },
+  );
 
   /** 监听 appID 变化，重新拉取该应用在各环境的部署状态 */
   watch(

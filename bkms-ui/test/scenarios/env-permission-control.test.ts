@@ -2148,6 +2148,20 @@ describe('发布入口：部署与观测权限', () => {
       members: ['alice'],
     });
     setRoles([dev, prod]);
+    mocks.listAppEnvs.mockImplementation((params?: { perm?: string }) =>
+      Promise.resolve(
+        params?.perm === 'deploy'
+          ? [
+              { id: 'env-dev', name: 'dev', displayName: 'dev', type: 'development', kind: 'standard' },
+              { id: 'env-prod', name: 'prod', displayName: 'prod', type: 'production', kind: 'standard' },
+            ]
+          : [
+              { id: 'env-dev', name: 'dev', displayName: 'dev', type: 'development', kind: 'standard' },
+              { id: 'env-prod', name: 'prod', displayName: 'prod', type: 'production', kind: 'standard' },
+              { id: 'env-staging', name: 'staging', displayName: 'staging', type: 'staging', kind: 'standard' },
+            ],
+      ),
+    );
     const wrapper = mountPermissionHarness('app-union');
     await flushPromises();
     const api = wrapper.vm as unknown as {
@@ -2157,19 +2171,27 @@ describe('发布入口：部署与观测权限', () => {
     expect(api.getPermission(DEPLOY_PERMISSION_KEY, { name: 'dev', type: 'development' }).allowed).toBe(true);
     expect(api.getPermission(DEPLOY_PERMISSION_KEY, { name: 'prod', type: 'production' }).allowed).toBe(true);
     expect(api.getPermission(DEPLOY_PERMISSION_KEY, { name: 'staging', type: 'staging' }).allowed).toBe(false);
+    expect(mocks.listAppEnvs).toHaveBeenCalledWith(expect.objectContaining({ appID: 'app-union', perm: 'deploy' }));
   });
 
   it('当特性环境来源环境不同时，应按来源环境而不是特性环境名判断部署权限', async () => {
-    mocks.listAppEnvs.mockResolvedValue([
-      { id: 'env-prod', name: 'prod', displayName: '生产', type: 'production', kind: 'standard' },
-      { id: 'env-feature', name: 'feature-1', displayName: '特性环境', kind: 'feature', sourceEnvID: 'env-prod' },
-    ]);
+    const prodEnv = { id: 'env-prod', name: 'prod', displayName: '生产', type: 'production', kind: 'standard' };
+    const featureEnv = {
+      id: 'env-feature',
+      name: 'feature-1',
+      displayName: '特性环境',
+      kind: 'feature',
+      sourceEnvID: 'env-prod',
+    };
     const prodOnly = role({
       envScope: { envs: [envRef('prod', 'production')], envTypes: [], mode: 'envs' },
       roleCode: 'prod',
       members: ['alice'],
     });
     setRoles([prodOnly]);
+    mocks.listAppEnvs.mockImplementation((params?: { perm?: string }) =>
+      Promise.resolve(params?.perm === 'deploy' ? [prodEnv] : [prodEnv, featureEnv]),
+    );
     const wrapper = mountPermissionHarness('app-feature');
     await flushPromises();
     const api = wrapper.vm as unknown as {
@@ -2177,8 +2199,17 @@ describe('发布入口：部署与观测权限', () => {
     };
 
     expect(api.getPermission(DEPLOY_PERMISSION_KEY, 'feature-1').allowed).toBe(true);
-    prodOnly.envScope.envs = [envRef('dev', 'development')];
-    expect(api.getPermission(DEPLOY_PERMISSION_KEY, 'feature-1').allowed).toBe(false);
+    wrapper.unmount();
+
+    mocks.listAppEnvs.mockImplementation((params?: { perm?: string }) =>
+      Promise.resolve(params?.perm === 'deploy' ? [] : [prodEnv, featureEnv]),
+    );
+    const deniedWrapper = mountPermissionHarness('app-feature-denied');
+    await flushPromises();
+    const deniedApi = deniedWrapper.vm as unknown as {
+      getPermission: (permission: string, env: unknown) => { allowed: boolean; message: string };
+    };
+    expect(deniedApi.getPermission(DEPLOY_PERMISSION_KEY, 'feature-1').allowed).toBe(false);
   });
 
   it('当特性环境判定观测权限时，应同样按来源环境而不是特性环境名判断', async () => {

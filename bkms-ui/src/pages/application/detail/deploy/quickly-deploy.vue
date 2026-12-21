@@ -57,6 +57,7 @@
           :columns="2"
           enable-visible-env-settings
           filter-visible-envs
+          :perm="ENV_LIST.PERM_DEPLOY"
           :show-env-prefix="false"
           :show-only-deployed-filter="false"
           :sync-env-store="false"
@@ -107,7 +108,7 @@
   import { Button, Form, Message, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { RELEASE_MODE } from '~/common/enums/deploy';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { DEPLOY_PERMISSION_KEY, ENV_LIST } from '~/common/permissions';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
   import { isFederationEnv } from '~/composables/use-is-federation-env';
   import { useSpaceRolePermission } from '~/composables/use-space-role-permission';

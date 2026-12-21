@@ -83,6 +83,7 @@
                 init-first-env-when-empty
                 :mode="envSelectMode"
                 :multi-selectable="isEnvMultiSelectable"
+                :perm="ENV_LIST.PERM_VIEW"
                 preserve-missing-model-value
                 @update:deploy-status-list="handleDeployStatusListUpdate"
                 @update:env-list="envList = $event"
@@ -451,7 +452,7 @@
   import { AppSpecService, EnvService } from '~/api/modules/v1';
   import { APP_BUILD_STATUS, BUILD_INTERRUPT_STATUSES } from '~/common/enums/build';
   import { APP_DEPLOY_STATUS, DEPLOY_FAILED_STATUSES, DEPLOY_SOURCE, RELEASE_MODE } from '~/common/enums/deploy';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { DEPLOY_PERMISSION_KEY, ENV_LIST } from '~/common/permissions';
   import ColorIcon from '~/components/color-icon.vue';
   import FlexRow from '~/components/flex-row.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
