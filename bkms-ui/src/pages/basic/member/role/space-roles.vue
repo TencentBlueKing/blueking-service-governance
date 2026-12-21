@@ -217,7 +217,7 @@
         class="bkms-alert-icon-top mb-[16px]"
         theme="info"
       >
-        {{ $t('内置角色的权限和生效范围都不可修改。如需调整，请克隆成自定义角色') }}
+        {{ $t('内置角色的权限和生效范围不可修改，可克隆为自定义角色后再调整。') }}
       </Alert>
 
       <div class="mb-[12px] flex items-center justify-between">

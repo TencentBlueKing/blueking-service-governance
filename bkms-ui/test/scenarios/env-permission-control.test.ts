@@ -1473,7 +1473,7 @@ describe('成员管理：角色与权限', () => {
     });
     await flushPromises();
     const adminText = textOf(adminWrapper);
-    expect(adminText).toContain('内置角色的权限和生效范围都不可修改。如需调整，请克隆成自定义角色');
+    expect(adminText).toContain('内置角色的权限和生效范围不可修改，可克隆为自定义角色后再调整。');
     expect(adminText).toContain('应用权限');
     expect(adminText).toContain('应用管理');
     expect(adminText).toContain('部署与观测');

@@ -613,7 +613,7 @@ yaml 文件路径已更改: YAML File Path Has Been Changed
 退出该角色: Leave Role
 暂无权限: No permissions
 克隆自: Cloned from
-"克隆自 {name}，带上了生效范围和权限，但不会带成员。": "Cloned from {name}, with the scope and permissions carried over, but without members."
+"将克隆 {name} 角色的生效范围和权限，不克隆成员。": "Clone the scope and permissions of the {name} role, without members."
 应用不能为空，请选择: Please select at least one application
 环境类型不能为空，请选择: Please select at least one environment type
 环境不能为空，请选择: Please select at least one environment
@@ -710,7 +710,7 @@ BSCP 配置内容非合法 YAML 格式，无法保存: The BSCP configuration co
 克隆: Clone
 内置角色不可删除: Built-in roles cannot be deleted
 内置角色不可重命名: Built-in roles cannot be renamed
-内置角色的权限和生效范围都不可修改。如需调整，请克隆成自定义角色: Built-in roles cannot change permissions or effective scope. Clone one into a custom role to adjust them.
+内置角色的权限和生效范围不可修改，可克隆为自定义角色后再调整。: Built-in role permissions and effective scope cannot be modified. Clone it as a custom role to adjust them.
 引用创建的实例不支持克隆: Instances created by reference do not support cloning
 引用创建的实例不支持编辑: Instances created by reference do not support editing
 自动生成: Automatically generated
@@ -3284,7 +3284,6 @@ BSCP: BSCP
 '已选 {0}/{1}': 'Selected {0}/{1}'
 其他权限: Other permissions
 应用范围: Application scope
-'内置角色的生效范围和权限不可修改，可以克隆成自定义角色再改': 'Built-in role scope and permissions cannot be modified. Clone it into a custom role to adjust.'
 '空间管理与应用管理权限不区分环境，作用于全部应用；部署与观测、环境管理按下方所选生效环境生效。': 'Space and application management permissions are not environment-scoped and apply to all applications; deployment, observability, and environment management follow the effective environments below.'
 '可按下方勾选的权限执行操作；成员与角色管理仅限内置「管理员」角色操作。': 'Can perform operations per checked permissions below; member & role management is restricted to built-in Admin.'
 '环境管理与部署、观测权限按下方所选生效环境生效；应用管理权限不区分环境，按应用范围生效。': 'Environment management, deployment, and observability follow the effective environments below; application management is not environment-scoped and follows the application scope.'

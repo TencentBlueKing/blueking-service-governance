@@ -43,7 +43,7 @@
         class="mb-[16px]"
         theme="info"
       >
-        <i18n-t keypath="克隆自 {name}，带上了生效范围和权限，但不会带成员。">
+        <i18n-t keypath="将克隆 {name} 角色的生效范围和权限，不克隆成员。">
           <template #name>{{ source.name }}</template>
         </i18n-t>
       </Alert>
