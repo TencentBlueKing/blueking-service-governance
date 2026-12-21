@@ -27,6 +27,7 @@ import (
 
 	"github.com/pkg/errors"
 
+	bkcierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/errs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkci"
 )
@@ -36,9 +37,6 @@ const (
 	baseImageHostDigestBytes   = 12
 	baseImageCredentialDescFmt = "bkms base image credential (read-only) for registry %s" // #nosec G101 -- 蓝盾凭证备注
 )
-
-// ErrBaseImageCredentialDenied 当前操作者无权在蓝盾项目中登记官方基础镜像凭证
-var ErrBaseImageCredentialDenied = errors.New("permission denied creating the BKCI base image credential")
 
 // BuildBaseImageCredentialID 项目登记与内置构建参数共用同一 ID，切换主机时不复用原凭证
 func BuildBaseImageCredentialID(host string) string {
@@ -81,9 +79,15 @@ func (m *PipelineManager) ensureBaseImageCredential(
 		return nil
 	}
 
+	// 仅登记凭证时明确返回的 403 能提示用户联系项目管理员
 	var apiErr *bkci.APIError
 	if errors.As(err, &apiErr) && apiErr.HTTPStatus == http.StatusForbidden {
-		return errors.Wrapf(ErrBaseImageCredentialDenied, "project %s, request %s", projectCode, apiErr.RequestID)
+		return errors.Wrapf(
+			bkcierrs.ErrBaseImageCredentialDenied,
+			"project %s, request %s",
+			projectCode,
+			apiErr.RequestID,
+		)
 	}
 
 	// 并发首建或响应丢失时只复查一次，不删除或重写另一请求已创建的凭证

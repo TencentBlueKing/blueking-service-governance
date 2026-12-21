@@ -28,6 +28,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	bkcierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/errs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
@@ -530,7 +531,7 @@ var _ = Describe("PipelineManager Initialize", func() {
 			setHost(host)
 			createErr = &cloudbkci.APIError{HTTPStatus: http.StatusForbidden}
 			_, err = manager.Initialize(ctx, tmpl.Type)
-			Expect(err).To(MatchError(ErrBaseImageCredentialDenied))
+			Expect(err).To(MatchError(bkcierrs.ErrBaseImageCredentialDenied))
 
 			// 管理员补齐后重试只引用已有凭证，不覆盖账号
 			mockey.Mock((*cloudbkci.StubApiClient).CredentialExists).Return(true, nil).Build()

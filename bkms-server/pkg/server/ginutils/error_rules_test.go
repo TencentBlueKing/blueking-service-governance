@@ -28,7 +28,7 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
+	bkcierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/errs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bscp"
@@ -56,9 +56,10 @@ var _ = Describe("GlobalErrorRules", func() {
 
 	It("directs callers to the BKCI administrator when base image enrollment is denied", func() {
 		status, out := request(func(c *gin.Context) {
-			bkerrs.AbortInternal(c, errors.Wrap(bkci.ErrBaseImageCredentialDenied, "initialize pipeline"))
+			bkerrs.AbortInternal(c, errors.Wrap(bkcierrs.ErrBaseImageCredentialDenied, "initialize pipeline"))
 		})
 		Expect(status).To(Equal(http.StatusForbidden))
+		Expect(out.Error.Code).To(Equal(bkerrs.ErrCodeNoPermission))
 		Expect(out.Error.Message).To(ContainSubstring("BKCI project administrator"))
 	})
 

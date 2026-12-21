@@ -419,7 +419,8 @@ svcConf:
   imageBuild:
     # 镜像构建工具链下载基础 URL（流水线中使用，需拼接具体工具名称）
     toolchainBaseURL: ""
-    # 官方基础镜像源认证：三项同时配置，全部留空则匿名访问
+    # 官方构建 / 运行镜像所在仓库。host 固定，具体镜像用 命名空间/镜像名 区分
+    # 仓库需要登录时同时填写 host、username、password；三项都留空表示仓库公开可读，同步标签时匿名访问
     baseImageRegistry:
       # 仅填写 host[:port]，例如 registry.example.com:5000，不含协议或路径
       host: ""

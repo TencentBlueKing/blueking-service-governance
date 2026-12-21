@@ -36,6 +36,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/baseregistry"
 )
 
 // 快照陈旧阈值
@@ -80,13 +81,26 @@ func (s *Service) ResolveRepoKeyForRepository(repoName string) (*RepoKeyInfo, er
 
 	// 仅显式指向官方源的镜像使用平台凭据，未配置或其他源仍按匿名仓库查询
 	info := &RepoKeyInfo{RepoName: repoName}
-	if config.G != nil && config.G.ImageBuild.BaseImageRegistry.Matches(repoName) {
-		cfg := config.G.ImageBuild.BaseImageRegistry
-		info.Username, info.Password = cfg.Username, cfg.Password
+	if official, ok := loadOfficialBaseImageRegistry(); ok && official.ContainsRepo(repoName) {
+		info.Username, info.Password = official.Username, official.Password
 	}
 
 	info.RepoKey = GenerateRepoKey(repoName, info.Username, info.Password)
 	return info, nil
+}
+
+// loadOfficialBaseImageRegistry 从当前进程配置构造官方基础镜像仓库；配置未加载时返回 false
+func loadOfficialBaseImageRegistry() (baseregistry.Registry, bool) {
+	if config.G == nil {
+		return baseregistry.Registry{}, false
+	}
+
+	cfg := config.G.ImageBuild.BaseImageRegistry
+	return baseregistry.Registry{
+		Host:     cfg.Host,
+		Username: cfg.Username,
+		Password: cfg.Password,
+	}, true
 }
 
 // ResolveRepoKeyForApp 解析应用的仓库信息，返回 repoKey、repoName 和认证信息

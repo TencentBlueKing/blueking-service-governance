@@ -321,7 +321,8 @@ func (m *PipelineManager) ensureBuiltinPipeline(
 	return m.updateBuiltinPipeline(ctx, client, pipelineStore, pipeline, tmpl, agentHashID)
 }
 
-// needsBuiltinPipelineSync 模板升级、构建机变更或官方源启停都需要重新下发
+// needsBuiltinPipelineSync 判断共享内置流水线是否需要重新下发
+// 模板版本升高、已应用构建机变化，或官方基础镜像源 host 与已应用值不一致时返回 true
 func (m *PipelineManager) needsBuiltinPipelineSync(
 	ctx context.Context,
 	pipeline *Pipeline,

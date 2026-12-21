@@ -19,9 +19,8 @@
 package ginutils
 
 import (
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
+	bkciapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	clusterapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/apierrs"
 	bscpapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bscp/apierrs"
 )
@@ -37,6 +36,5 @@ import (
 var GlobalErrorRules = []bkerrs.Rule{
 	bscpapierrs.Disabled,
 	clusterapierrs.ClusterAccessRules,
-	bkerrs.WhenIs(bkci.ErrBaseImageCredentialDenied, bkerrs.ErrCodeNoPermission,
-		i18n.Msg("contact the BKCI project administrator to initialize the base image credential and retry")),
+	bkciapierrs.BaseImageCredentialDenied,
 }

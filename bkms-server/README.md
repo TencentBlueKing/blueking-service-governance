@@ -158,7 +158,7 @@ development:
 
 #### 官方基础镜像源
 
-在 `config.yaml` 的 `imageBuild.baseImageRegistry` 下配置 `host`（如 `registry.example.com:5000`，不含协议和路径）、`username` 和 `password`。三项全空时保留匿名访问。只授予官方镜像的标签查询和拉取权限，不要把真实账号密码提交到仓库。
+官方构建镜像和运行镜像共用同一个仓库 host，具体镜像用 `命名空间/镜像名` 区分。仓库需要登录时，在 `config.yaml` 的 `imageBuild.baseImageRegistry` 下同时配置 `host`（如 `registry.example.com:5000`，不含协议和路径）、`username` 和 `password`。三项都留空表示该仓库公开可读，同步标签时匿名访问。请使用仅能查询标签和拉取官方镜像的账号。
 
 1. 服务与 `upsert-runtime-image` 使用相同配置。启用认证后，重新运行该命令为已登记镜像同步标签；认证快照与原匿名快照分开，避免已有应用保存或构建时找不到标签。用户查询空列表时仍会异步补拉。
 2. 服务启动时加载内置 Dockerfile 流水线模板。新空间初始化时自动在蓝盾项目登记只读凭证，存量空间首次同步内置流水线时补齐。若权限不足，请让具备蓝盾项目凭证管理权限的管理员重试。已有凭证不会被覆盖，修改配置不会自动轮换凭证。
