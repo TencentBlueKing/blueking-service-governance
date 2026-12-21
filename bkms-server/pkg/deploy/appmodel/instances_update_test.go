@@ -178,6 +178,27 @@ var _ = Describe("UpdateInstances eligibility", func() {
 	})
 })
 
+var _ = Describe("CheckInplaceUpdatable", func() {
+	DescribeTable("checks the latest deploy record",
+		func(record *Record, wantErr error) {
+			err := CheckInplaceUpdatable(record)
+			if wantErr == nil {
+				Expect(err).NotTo(HaveOccurred())
+				return
+			}
+			Expect(err).To(MatchError(wantErr))
+		},
+		Entry("deployed game deployment", &Record{Status: StatusDeployed, WorkloadKind: k8skind.GameDeploy}, nil),
+		Entry("batch release in progress", &Record{
+			Status: StatusDeploying, ReleaseMode: ReleaseModeCanary, WorkloadKind: k8skind.GameDeploy,
+		}, batchrelease.ErrBatchReleaseInProgress),
+		Entry("not deployed", &Record{Status: StatusFailed, WorkloadKind: k8skind.GameDeploy}, ErrEnvNotDeployed),
+		Entry("deployment", &Record{
+			Status: StatusDeployed, WorkloadKind: k8skind.Deploy,
+		}, ErrWorkloadNotSupportInplace),
+	)
+})
+
 // newPodForTest 创建用于测试的 Pod
 func newPodForTest(name, phase string) unstructured.Unstructured {
 	return unstructured.Unstructured{Object: map[string]any{
