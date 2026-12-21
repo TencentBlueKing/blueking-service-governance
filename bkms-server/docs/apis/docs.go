@@ -25543,6 +25543,10 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 64
                 },
+                "useWorkspaceCredential": {
+                    "description": "复用当前空间仓库凭证，不填时使用自定义凭证或匿名访问",
+                    "type": "boolean"
+                },
                 "username": {
                     "description": "镜像仓库用户名",
                     "type": "string",
@@ -25556,6 +25560,10 @@ const docTemplate = `{
                 "name": {
                     "description": "镜像名称",
                     "type": "string"
+                },
+                "useWorkspaceCredential": {
+                    "description": "是否复用空间仓库凭证",
+                    "type": "boolean"
                 },
                 "username": {
                     "description": "镜像仓库用户名",
@@ -25831,6 +25839,10 @@ const docTemplate = `{
                     "type": "string",
                     "maxLength": 64
                 },
+                "useWorkspaceCredential": {
+                    "description": "复用当前空间仓库凭证，不填时使用自定义凭证或匿名访问",
+                    "type": "boolean"
+                },
                 "username": {
                     "description": "镜像仓库用户名",
                     "type": "string",
@@ -25844,6 +25856,10 @@ const docTemplate = `{
                 "name": {
                     "description": "镜像名称",
                     "type": "string"
+                },
+                "useWorkspaceCredential": {
+                    "description": "是否复用空间仓库凭证",
+                    "type": "boolean"
                 },
                 "username": {
                     "description": "用户名",

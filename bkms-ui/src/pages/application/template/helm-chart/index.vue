@@ -77,6 +77,7 @@
   import { useAgonesFromRoute } from '~/composables/use-agones';
   import { useFocusOnErrorField } from '~/composables/use-focus-on-error-field';
   import { clearGitPasswords } from '~/composables/use-git-repository-credentials';
+  import { createImageBuildConfig } from '~/pages/application/image-build-config';
   import { useAppDetail } from '~/stores/app-detail';
   import { useUserStore } from '~/stores/user';
 
@@ -105,11 +106,7 @@
   // 表单数据
   const appConfig = ref<CreateAppRequest>({
     buildConfig: {
-      imageBuildConfig: {
-        password: '',
-        name: '',
-        username: '',
-      },
+      imageBuildConfig: createImageBuildConfig(),
       sourceType: 'imageRegistry',
     },
     displayName: '',
@@ -125,7 +122,10 @@
   const formRef = ref<InstanceType<typeof ParamConfig> | null>(null);
   let disposed = false;
 
-  function clearGitDrafts() {
+  function clearPasswords() {
+    // 提交后重试会重新挂载表单，只保留镜像地址和凭证选择。
+    if (appConfig.value.buildConfig.imageBuildConfig) delete appConfig.value.buildConfig.imageBuildConfig.password;
+
     clearGitPasswords(
       () => formRef.value?.clearGitDrafts(),
       appConfig.value.buildConfig.repoBuildConfig,
@@ -135,7 +135,7 @@
 
   onBeforeUnmount(() => {
     disposed = true;
-    clearGitDrafts();
+    clearPasswords();
   });
   const router = useRouter();
   // 上一步
@@ -204,7 +204,7 @@
           return false;
         })
         .finally(() => {
-          clearGitDrafts();
+          clearPasswords();
           if (!disposed) emits('update-step', 3);
         });
     } finally {

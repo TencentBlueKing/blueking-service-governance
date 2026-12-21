@@ -42,6 +42,18 @@ import (
 )
 
 var _ = Describe("image pull credentials", func() {
+	It("selects the app secret only for a custom username and password", func() {
+		image := &build.ImageConfig{Name: "registry.example.com/team/demo", UseWorkspaceCredential: true}
+		cfg := &build.AppBuildConfig{Image: image}
+		shared := ResolveImagePullSecretName("demo", "", nil)
+		Expect(ResolveImagePullSecretName("demo", "app", cfg)).To(Equal(shared))
+		image.UseWorkspaceCredential = false
+		Expect(ResolveImagePullSecretName("demo", "app", cfg)).To(Equal(shared))
+
+		image.Username, image.Password = "reader", "example"
+		Expect(ResolveImagePullSecretName("demo", "app", cfg)).To(Equal(shared + "-app"))
+	})
+
 	It("normalizes Docker Hub short names without widening credential scope", func() {
 		auths := map[string]any{}
 		addImageConfigAuth(auths, &build.AppBuildConfig{

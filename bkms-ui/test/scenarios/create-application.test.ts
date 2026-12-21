@@ -300,10 +300,14 @@ describe('创建应用模板', () => {
 
 describe('统一平台托管创建向导', () => {
   it('当用户为 tRPC 选择镜像仓库后代码源返回空列表时，应按镜像来源提交框架配置', async () => {
-    const imageBuildConfig = { name: 'registry.example.com/app', username: 'user', password: 'image-password' };
+    const imageBuildConfig = { name: 'registry.example.com/app', useWorkspaceCredential: true };
     mocks.paramValue.mockImplementationOnce(form => ({
       ...form,
-      buildConfig: { ...form.buildConfig, sourceType: 'imageRegistry', imageBuildConfig: { ...imageBuildConfig } },
+      buildConfig: {
+        ...form.buildConfig,
+        sourceType: 'imageRegistry',
+        imageBuildConfig: { ...imageBuildConfig, username: 'user', password: 'image-password' },
+      },
     }));
     await openCreateStep('trpc');
     useSourceProvidersStore().loaded = true;
@@ -311,7 +315,7 @@ describe('统一平台托管创建向导', () => {
     await waitFor(() => expect(mocks.create).toHaveBeenCalledOnce());
     const payload = mocks.create.mock.calls[0][0];
     expect(mocks.gitEnsureReady).not.toHaveBeenCalled();
-    expect(payload.buildConfig).toEqual({ sourceType: 'imageRegistry', imageBuildConfig });
+    expect(payload.buildConfig).toStrictEqual({ sourceType: 'imageRegistry', imageBuildConfig });
     expect(payload.frameworkConfigFile.content).toBe('server: demo');
     expect(payload.appModelSpec.command).toEqual(['/server']);
   });

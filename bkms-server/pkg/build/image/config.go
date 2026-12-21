@@ -407,6 +407,8 @@ type ImageConfig struct {
 	// Name 镜像名称（不包含镜像 Tag）
 	// e.g. "myapp" or "hub.bktencent.com/blueking/myapp"
 	Name string `bson:"name"`
+	// 仅保存对空间凭证的引用；存量配置未指定时仍使用应用账密或匿名访问。
+	UseWorkspaceCredential bool `bson:"useWorkspaceCredential,omitempty"`
 	// Username 用户名
 	Username string `bson:"username"`
 	// Password 密码

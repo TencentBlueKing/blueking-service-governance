@@ -897,6 +897,14 @@ var _ = Describe("App serializers", func() {
 		Expect(
 			cfg.Image,
 		).To(Equal(&build.ImageConfig{Name: image.Name, Username: "reader", Password: "test-password"}))
+
+		image.UseWorkspaceCredential = true
+		cfg, err = input.ToModel("demo")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg.Image).To(Equal(&build.ImageConfig{Name: image.Name, UseWorkspaceCredential: true}))
+		Expect(
+			new(serializer.BuildConfigOutputObj).FromModel(cfg).ImageBuildConfig.UseWorkspaceCredential,
+		).To(BeTrue())
 	})
 
 	It("converts build config input to model for code repository source", func() {

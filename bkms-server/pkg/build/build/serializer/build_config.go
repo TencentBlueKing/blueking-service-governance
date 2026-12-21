@@ -519,6 +519,8 @@ func ValidatePlatformBuildStart(field, command string) error {
 type ImageBuildConfigInput struct {
 	// 镜像名称，不包含 Tag
 	Name string `json:"name" binding:"required,min=1,max=512"`
+	// 复用当前空间仓库凭证，不填时使用自定义凭证或匿名访问
+	UseWorkspaceCredential bool `json:"useWorkspaceCredential,omitempty"`
 	// 镜像仓库用户名
 	Username *string `json:"username,omitempty" binding:"omitempty,max=64"`
 	// 镜像仓库密码
@@ -533,6 +535,11 @@ func (in *ImageBuildConfigInput) ToModel(previous *imagebuild.ImageConfig) (*ima
 	}
 	if !reference.IsNameOnly(named) {
 		return nil, errors.New("image repository must not include a tag or digest")
+	}
+
+	// 切换为空间模式时不继承应用原有账密，集群继续引用空间级 Secret。
+	if in.UseWorkspaceCredential {
+		return &imagebuild.ImageConfig{Name: in.Name, UseWorkspaceCredential: true}, nil
 	}
 
 	// 仅同一仓库主机和账号可省略密码；切换主机或账号时需重新填写，或显式清空两项
@@ -643,6 +650,8 @@ type BuildCommandsOutputObj struct {
 type ImageBuildConfigOutputObj struct {
 	// 镜像名称
 	Name string `json:"name"`
+	// 是否复用空间仓库凭证
+	UseWorkspaceCredential bool `json:"useWorkspaceCredential"`
 	// 镜像仓库用户名
 	Username string `json:"username"`
 }
@@ -722,8 +731,9 @@ func (o *BuildConfigOutputObj) FromModel(cfg *imagebuild.AppBuildConfig) *BuildC
 	}
 	if cfg.Image != nil {
 		o.Image = &ImageBuildConfigOutputObj{
-			Name:     cfg.Image.Name,
-			Username: cfg.Image.Username,
+			Name:                   cfg.Image.Name,
+			UseWorkspaceCredential: cfg.Image.UseWorkspaceCredential,
+			Username:               cfg.Image.Username,
 		}
 	}
 	if cfg.Pipeline != nil {

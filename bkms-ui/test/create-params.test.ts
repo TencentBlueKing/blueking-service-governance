@@ -25,7 +25,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CardRadio from '~/components/card-radio.vue';
 import BuildOutputHint from '~/pages/application/components/build-output-hint.vue';
 import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
-import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
+import ImageRegistryConfigForm from '~/pages/application/components/image-registry-config-form.vue';
 import ParamConfig from '~/pages/application/template/bkms-app/param-config.vue';
 import { buildBKMSAppPayload, createBKMSAppForm } from '~/pages/application/template/bkms-app/use-create-app';
 import HelmChartBuildForm from '~/pages/application/template/helm-chart/helm-chart-build-form.vue';
@@ -68,14 +68,22 @@ describe('镜像仓库来源', () => {
     const getSource = (label: string) => wrapper.findAll('button').find(button => button.text() === label)!;
     await getSource('镜像仓库').trigger('click');
     expect(form.buildConfig.repoBuildConfig.password).toBeUndefined();
-    const fields = wrapper.getComponent(ImageRegistryFields);
+    const fields = wrapper.getComponent(ImageRegistryConfigForm);
+    expect(fields.props('registryState')).toMatchObject({ data: null, loading: false });
     const repository = fields.get('input[placeholder^="请输入镜像仓库"]');
-    const username = fields.get('input[placeholder="请输入账号"]');
     expect(await wrapper.vm.validate()).toBe(false);
     await repository.setValue('registry.example.com:5000/app:v1');
     expect(await wrapper.vm.validate()).toBe(false);
     await repository.setValue(' registry.example.com:5000/app ');
     expect(await wrapper.vm.validate()).toBe(true);
+    expect(buildBKMSAppPayload(wrapper.vm.getValue(), {}).buildConfig.imageBuildConfig).toStrictEqual({
+      name: 'registry.example.com:5000/app',
+      useWorkspaceCredential: true,
+    });
+
+    await fields.get('input[type="radio"][value="false"]').setValue();
+    await flushPromises();
+    const username = fields.get('input[placeholder="请输入账号"]');
     await username.setValue(' user ');
     expect(await wrapper.vm.validate()).toBe(false);
     await fields.get('input[type="password"]').setValue('image-password');
@@ -83,9 +91,11 @@ describe('镜像仓库来源', () => {
     expect(await wrapper.vm.validate()).toBe(true);
     const payload = buildBKMSAppPayload(wrapper.vm.getValue(), {});
     expect(payload.appModelSpec.command).toEqual(['python']);
-    expect(payload.buildConfig.imageBuildConfig).toMatchObject({
+    expect(payload.buildConfig.imageBuildConfig).toStrictEqual({
       name: 'registry.example.com:5000/app',
+      useWorkspaceCredential: false,
       username: 'user',
+      password: 'image-password',
     });
 
     await username.setValue('');
@@ -96,7 +106,7 @@ describe('镜像仓库来源', () => {
     wrapper.unmount();
   });
 
-  it('Helm 编辑沿用原账号的密码，换账号需要新密码，清除凭证时通知父表单', async () => {
+  it('Helm 旧数据保留自定义凭证，换账号需新密码，清除账号时显式清空密码', async () => {
     const model = reactive({
       sourceType: 'imageRegistry' as const,
       imageBuildConfig: { name: 'registry.example.com/app', username: 'user', password: '' },
@@ -109,8 +119,15 @@ describe('镜像仓库来源', () => {
       },
       { global: { plugins: [createPinia(), i18nPlugin], mocks: i18nGlobalMocks, directives: { 'bk-tooltips': {} } } },
     );
+    const buildForm = wrapper.getComponent(HelmChartBuildForm);
+    expect(buildForm.getComponent(ImageRegistryConfigForm).props('registryState')).toBeUndefined();
     expect(wrapper.text()).toContain('••••••');
     await expect(form.value!.validate()).resolves.toEqual(model);
+    expect(buildForm.vm.getValue().imageBuildConfig).toStrictEqual({
+      name: model.imageBuildConfig.name,
+      useWorkspaceCredential: false,
+      username: 'user',
+    });
     const username = wrapper.get('input[placeholder="请输入账号"]');
     await username.setValue('other');
     await expect(form.value!.validate()).rejects.toBeDefined();
@@ -123,7 +140,19 @@ describe('镜像仓库来源', () => {
     await expect(form.value!.validate()).rejects.toBeDefined();
     await username.setValue('');
     await expect(form.value!.validate()).resolves.toEqual(model);
-    expect(wrapper.getComponent(HelmChartBuildForm).emitted('update:passwordModified')?.at(-1)).toEqual([true]);
+    expect(buildForm.vm.getValue().imageBuildConfig).toStrictEqual({
+      name: 'other.example.com/app',
+      useWorkspaceCredential: false,
+      username: '',
+      password: '',
+    });
+
+    await wrapper.get('input[type="radio"][value="true"]').setValue();
+    await flushPromises();
+    expect(buildForm.vm.getValue().imageBuildConfig).toStrictEqual({
+      name: 'other.example.com/app',
+      useWorkspaceCredential: true,
+    });
     wrapper.unmount();
   });
 });

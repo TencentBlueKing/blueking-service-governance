@@ -145,6 +145,8 @@ type CustomTagOptsOutputObj struct {
 type ImageBuildConfigOutputObj struct {
 	// 镜像名称
 	Name string `json:"name"`
+	// 是否复用空间仓库凭证
+	UseWorkspaceCredential bool `json:"useWorkspaceCredential"`
 	// 用户名
 	Username string `json:"username"`
 }
@@ -225,8 +227,9 @@ func (o *BuildConfigOutputObj) FromModel(cfg *build.AppBuildConfig) *BuildConfig
 	// Image
 	if cfg.Image != nil {
 		o.ImageBuildConfig = &ImageBuildConfigOutputObj{
-			Name:     cfg.Image.Name,
-			Username: cfg.Image.Username,
+			Name:                   cfg.Image.Name,
+			UseWorkspaceCredential: cfg.Image.UseWorkspaceCredential,
+			Username:               cfg.Image.Username,
 		}
 	}
 	// CodeRepo

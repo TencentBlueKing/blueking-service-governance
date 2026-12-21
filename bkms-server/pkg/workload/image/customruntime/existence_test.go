@@ -192,12 +192,13 @@ var _ = Describe("ExistenceChecker", func() {
 	})
 })
 
-var _ = Describe("nameBelongsToRegistry", func() {
+var _ = Describe("ImageRegistry.ContainsImage", func() {
 	const registryAddr = "docker.bkrepo.example.com/demo/repo"
 
 	DescribeTable("path boundary",
 		func(imageName string, expected bool) {
-			Expect(nameBelongsToRegistry(imageName, registryAddr)).To(Equal(expected))
+			reg := bkmsreg.ImageRegistry{Registry: registryAddr}
+			Expect(reg.ContainsImage(imageName)).To(Equal(expected))
 		},
 		Entry("matches a repository under the registry path",
 			"docker.bkrepo.example.com/demo/repo/my-golang", true),
@@ -215,20 +216,12 @@ var _ = Describe("nameBelongsToRegistry", func() {
 			"DOCKER.BKRepo.example.com/demo/repo/my-golang", true),
 	)
 
-	It("trims trailing slash on the registry address before matching", func() {
-		Expect(nameBelongsToRegistry(
-			"docker.bkrepo.example.com/demo/repo/my-golang",
-			registryAddr+"/",
-		)).To(BeTrue())
-	})
-
-	DescribeTable("registry address with a scheme",
+	DescribeTable("normalizes the registry address",
 		func(addr string) {
-			// 镜像源地址由用户填写且未强制格式，带 scheme 时不能把自定义镜像误判成官方镜像
-			Expect(nameBelongsToRegistry(
-				"docker.bkrepo.example.com/demo/repo/my-golang", addr,
-			)).To(BeTrue())
+			reg := bkmsreg.ImageRegistry{Registry: addr}
+			Expect(reg.ContainsImage(registryAddr + "/my-golang")).To(BeTrue())
 		},
+		Entry("trailing slash", registryAddr+"/"),
 		Entry("https", "https://"+registryAddr),
 		Entry("http", "http://"+registryAddr),
 		Entry("mixed case https", "HTTPS://DOCKER.BKRepo.example.com/demo/repo"),

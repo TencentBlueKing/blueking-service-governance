@@ -18,6 +18,7 @@
 
 import { cloneDeep } from 'lodash-es';
 import { normalizeTagConfig } from '~/composables/use-tag-config';
+import { createImageBuildConfig, serializeImageBuildConfig } from '~/pages/application/image-build-config';
 
 import type { BuildConfigOutputObj, TagConfigOutputObj } from '~/@types/v1/app';
 import type { ImageBuildConfigInput, UpdateBuildConfigRequest } from '~/@types/v1/builds';
@@ -37,8 +38,7 @@ export type BuilderType = UpdateBuildConfigRequest['sourceType'];
 export function createBuilderData(config?: BuildConfigOutputObj): BuilderData {
   const sourceType = getBuilderType(config);
   if (sourceType === 'imageRegistry') {
-    const { name = '', username = '' } = config?.imageBuildConfig ?? {};
-    return { sourceType, imageBuildConfig: { name, username, password: '' } };
+    return { sourceType, imageBuildConfig: createImageBuildConfig(config?.imageBuildConfig ?? {}) };
   }
 
   const tagConfig = cloneDeep(config?.tagConfig);
@@ -56,7 +56,7 @@ export function formatUpdateBuildConfig(
   const { sourceType } = data;
   const source =
     sourceType === 'imageRegistry'
-      ? { image: formatImageConfig(data.imageBuildConfig!, originalUsername), tagConfig: null }
+      ? { image: serializeImageBuildConfig(data.imageBuildConfig!, originalUsername), tagConfig: null }
       : {
           codeRepo: sourceType === 'codeRepository' ? data.repoBuildConfig : null,
           pipeline: sourceType === 'pipeline' ? data.pipelineBuildConfig : null,
@@ -71,11 +71,4 @@ export function formatUpdateBuildConfig(
 export function getBuilderType(config?: BuildConfigOutputObj): BuilderType {
   const source = config?.sourceType;
   return source === 'pipeline' || source === 'imageRegistry' ? source : 'codeRepository';
-}
-
-/** 保留账号时省略空密码以沿用原凭证，主动清除账号时同时清除密码 */
-function formatImageConfig({ name, username = '', password }: ImageBuildConfigInput, originalUsername?: string) {
-  const image: ImageBuildConfigInput = { name, username };
-  if (password || (originalUsername && !username)) image.password = password || '';
-  return image;
 }

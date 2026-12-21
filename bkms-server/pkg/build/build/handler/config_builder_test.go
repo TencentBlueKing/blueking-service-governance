@@ -255,6 +255,13 @@ var _ = Describe("buildConfigFromInput", func() {
 		input.Image.Name = "registry.example.com:5001/demo"
 		_, err = buildConfigFromInput("demo-app", input, previous)
 		Expect(err).To(HaveOccurred())
+
+		// 切换为空间凭证应直接丢弃旧账号，不再要求重填原仓库密码。
+		input.Image.UseWorkspaceCredential = true
+		cfg, err = buildConfigFromInput("demo-app", input, previous)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg.Image).To(Equal(&imagebuild.ImageConfig{Name: input.Image.Name, UseWorkspaceCredential: true}))
+		Expect(new(buildserializer.BuildConfigOutputObj).FromModel(cfg).Image.UseWorkspaceCredential).To(BeTrue())
 	})
 
 	It("rejects an unusable custom tag configuration", func() {

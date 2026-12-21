@@ -16,10 +16,12 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
+import { defineComponent, h } from 'vue';
+
 /**
  * 场景级测试：构建管理（路径清单见 docs/vitest/guides/TEST_SCENARIOS_ROUTES.md S18）
  *
- * V = 5：保留凭证、清除凭证、制品页跳转后修正并保存镜像、禁用构建、打开执行配置。
+ * V = 11：tRPC 和 Helm 保留、清除、切换或回填空间凭证，制品页跳转后修正并保存镜像、禁用构建、打开执行配置。
  *
  * 说明：构建历史为列表（vxe），本场景聚焦「构建入口」的判定与弹层；
  * CodeRevisionField 为重型子件，使用与宿主 wiring 对齐的契约 stub；FlexRow 仅保留 left 插槽。
@@ -28,7 +30,6 @@ import userEvent from '@testing-library/user-event';
 import { render, screen, waitFor } from '@testing-library/vue';
 import { createPinia } from 'pinia';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { defineComponent, h } from 'vue';
 
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
 import { installVxeShims } from '../helpers/mock-table';
@@ -126,10 +127,23 @@ async function renderPage() {
 }
 
 describe('构建管理：构建入口按镜像来源分发', () => {
-  it.each(['保留', '清除'])('当用户在基本信息中%s镜像凭证时，应按选择保存并刷新详情', async action => {
-    const { default: trpcInfo } = await import('~/pages/application/detail/base-info/trpc/trpc-info.vue');
-    const image = { name: 'registry.example.com/team/app', username: 'reader' };
-    harness.fetchAppDetail.mockResolvedValue({ buildConfig: { sourceType: 'imageRegistry', imageBuildConfig: image } });
+  it.each(
+    ['tRPC', 'Helm'].flatMap(type => ['保留', '清除', '切换为空间', '回填空间'].map(action => ({ type, action }))),
+  )('当用户在 $type 基本信息中$action镜像凭证时，应按选择保存并刷新详情', async ({ type, action }) => {
+    const isHelm = type === 'Helm';
+    const { default: info } = isHelm
+      ? await import('~/pages/application/detail/base-info/helm/helm-info.vue')
+      : await import('~/pages/application/detail/base-info/trpc/trpc-info.vue');
+    const user = userEvent.setup();
+    const savedWorkspace = action === '回填空间';
+    const image = {
+      name: 'registry.example.com/team/app',
+      username: 'reader',
+      ...(savedWorkspace ? { useWorkspaceCredential: true } : {}),
+    };
+    harness.fetchAppDetail.mockResolvedValue({
+      buildConfig: { sourceType: 'imageRegistry', imageBuildConfig: image },
+    });
     const infoOptions = {
       global: {
         plugins: [createPinia()],
@@ -139,26 +153,40 @@ describe('构建管理：构建入口按镜像来源分发', () => {
             props: ['title'],
             template: '<div><button @click="$emit(\'edit\')">{{ title }}</button><slot /></div>',
           },
-          FieldItem: { props: ['value'], template: '<span>{{ value }}</span>' },
+          FieldItem: { props: ['value'], template: '<span><slot name="value">{{ value }}</slot></span>' },
+          HelmSourceConfigSideslider: true,
           DeleteAppDialog: true,
         },
       },
     };
-    render(trpcInfo as never, infoOptions as never);
+    render(info as never, infoOptions as never);
     expect(await screen.findByText(image.name)).toBeVisible();
-    expect(screen.getByText(image.username)).toBeVisible();
+    expect(screen.getByText(savedWorkspace ? '空间仓库凭证' : '自定义凭证')).toBeVisible();
+    expect(!!screen.queryByText(image.username)).toBe(!savedWorkspace);
     expect(screen.getByText('镜像仓库')).toBeVisible();
-    await userEvent.click(screen.getByRole('button', { name: '构建配置' }));
-    const username = await screen.findByDisplayValue(image.username);
-    if (action === '清除') await userEvent.clear(username);
+    await user.click(screen.getByRole('button', { name: '复制' }));
+    expect(await navigator.clipboard.readText()).toBe(image.name);
+    await user.click(screen.getByRole('button', { name: '构建配置' }));
+    if (action === '清除') await user.clear(await screen.findByDisplayValue(image.username));
 
-    await userEvent.click(await screen.findByRole('button', { name: '保存' }));
+    if (action === '切换为空间') {
+      expect(await screen.findByDisplayValue(image.username)).toBeVisible();
+      await user.click(await screen.findByRole('radio', { name: '使用空间仓库凭证' }));
+      expect(screen.queryByDisplayValue(image.username)).not.toBeInTheDocument();
+    }
+
+    await user.click(await screen.findByRole('button', { name: isHelm ? '确定' : '保存' }));
     await waitFor(() => expect(harness.fetchAppDetail).toHaveBeenCalledTimes(2));
-    const expected = action === '保留' ? image : { name: image.name, username: '', password: '' };
-    expect(harness.updateBuildConfig.mock.calls[0]).toStrictEqual([
-      { appID: 'app-a', sourceType: 'imageRegistry', image: expected, tagConfig: null },
-      { validateCode: false },
-    ]);
+    const expected = {
+      name: image.name,
+      useWorkspaceCredential: savedWorkspace || action === '切换为空间',
+      ...(action === '保留' ? { username: image.username } : {}),
+      ...(action === '清除' ? { username: '', password: '' } : {}),
+    };
+    const request = { appID: 'app-a', sourceType: 'imageRegistry', image: expected, tagConfig: null };
+    expect(harness.updateBuildConfig.mock.calls[0]).toStrictEqual(
+      isHelm ? [request] : [request, { validateCode: false }],
+    );
   });
 
   it('当用户从制品页进入镜像配置并修正路径时，应只提交镜像仓库配置', async () => {
@@ -178,7 +206,7 @@ describe('构建管理：构建入口按镜像来源分发', () => {
     await userEvent.click(await screen.findByRole('button', { name: '保存' }));
     await waitFor(() =>
       expect(harness.updateBuildConfig).toHaveBeenCalledWith(
-        { appID: 'app-a', sourceType: 'imageRegistry', image: { name, username: '' }, tagConfig: null },
+        { appID: 'app-a', sourceType: 'imageRegistry', image: { name, useWorkspaceCredential: true }, tagConfig: null },
         { validateCode: false },
       ),
     );

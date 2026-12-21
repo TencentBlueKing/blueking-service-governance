@@ -204,29 +204,43 @@
               {{ appData?.buildConfig?.sourceType === 'imageRegistry' ? $t('镜像仓库') : $t('代码仓库') }}
             </DetailItem>
             <DetailItem
-              class="!h-[20px]"
-              :label="appData?.buildConfig?.sourceType === 'imageRegistry' ? $t('镜像仓库') : $t('代码仓库')"
+              class="!h-auto min-h-[20px]"
+              :label="appData?.buildConfig?.sourceType === 'imageRegistry' ? $t('镜像仓库地址') : $t('代码仓库')"
               :label-width="100"
             >
               <div
                 v-if="repoURL"
                 class="flex items-center"
               >
-                <span>{{ repoURL }}</span>
+                <span class="min-w-0">{{ repoURL }}</span>
                 <Button
-                  class="ml-[6px]"
+                  :aria-label="$t('复制')"
+                  class="ml-[6px] shrink-0"
                   text
+                  :title="$t('复制')"
                   @click="copyText(repoURL)"
                 >
-                  <Copy
-                    class="hover:bkms-text-brand"
-                    :title="$t('复制')"
-                  />
+                  <Copy class="hover:bkms-text-brand" />
                 </Button>
               </div>
               <span v-else>{{ appData?.buildConfig?.sourceType === 'codeRepository' ? $t('未填写') : '--' }}</span>
             </DetailItem>
-            <template v-if="appData?.buildConfig?.sourceType === 'codeRepository'">
+            <template v-if="appData?.buildConfig?.sourceType === 'imageRegistry'">
+              <DetailItem
+                class="!h-auto min-h-[20px]"
+                :label="$t('镜像凭证')"
+                :label-width="160"
+                :value="imageConfig.credential"
+              />
+              <DetailItem
+                v-if="imageConfig.username"
+                class="!h-auto min-h-[20px]"
+                :label="$t('仓库账号')"
+                :label-width="100"
+                :value="imageConfig.username"
+              />
+            </template>
+            <template v-else-if="appData?.buildConfig?.sourceType === 'codeRepository'">
               <DetailItem
                 class="!h-[20px]"
                 :label="$t('默认分支')"
@@ -330,6 +344,7 @@
   import { getTagConfigDisplayText } from '~/composables/use-tag-config';
   import DeleteAppDialog from '~/pages/application/components/delete-app-dialog.vue';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
+  import { getImageRegistryDisplay } from '~/pages/application/image-build-config';
   import { useAppDetail } from '~/stores/app-detail';
   import { useSourceProvidersStore } from '~/stores/source-providers';
 
@@ -369,9 +384,10 @@
   const isLoading = ref(false);
 
   // 来源信息
+  const imageConfig = computed(() => getImageRegistryDisplay(appData.value?.buildConfig?.imageBuildConfig, t));
   const repoURL = computed(() => {
     if (appData.value?.buildConfig?.sourceType === 'imageRegistry') {
-      return appData.value?.buildConfig?.imageBuildConfig?.name;
+      return imageConfig.value.name;
     }
     if (appData.value?.buildConfig?.sourceType === 'codeRepository') {
       return appData.value?.buildConfig?.repoBuildConfig?.repoURL;
