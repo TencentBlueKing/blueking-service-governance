@@ -29,8 +29,8 @@ bkms-cli 无自动升级，旧版本持续调用旧接口，导致接口无法�
 | `method` / `route` / `path` | `route` 为路由模板 |
 | `query` | 已脱敏 |
 | `status` | 响应状态码 |
-| `deprecated` | 可选，仅命中已废弃路由或废弃分支时输出 `true`（由 `ginutils.MarkDeprecatedRoute*` 写入） |
-| `deprecated_variant` | 可选，同路由下按请求分支废弃时的分支标识（如 `POST /apps` 下的 `trpc` / `taf`），整路由废弃时不输出 |
+| `deprecated` | 可选，仅命中已废弃路由或废弃分支时输出 `true`（由 handler 内 `ginutils.MarkDeprecatedRoute*` 写入；被鉴权/CSRF 等前置中间件拦截的 401/403 请求不统计该标记） |
+| `deprecated_variant` | 可选，与 `deprecated` 成对输出：同路由下按请求分支废弃时为分支标识（如 `POST /apps` 下的 `trpc` / `taf`），整路由废弃时为 `""`（保证按该字段分组聚合时不漏记录） |
 | `time` / `trace_id` / `span_id` | slog 与 OTel 自动注入 |
 
 ### 客户端识别

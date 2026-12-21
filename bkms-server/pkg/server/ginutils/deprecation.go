@@ -32,13 +32,15 @@ const (
 )
 
 // MarkDeprecatedRoute 标记本次请求命中了已废弃旧路由：
-// 立即写入 Deprecation 响应头，并在 apitracking 的 api_call 访问日志中记录 deprecated=true。
+// 立即写入 Deprecation 响应头，并在 apitracking 的 api_call 访问日志中记录 deprecated=true（deprecated_variant=""）。
+// 仅统计进入 handler 的请求；在鉴权/CSRF 等前置中间件被拦截（如 401/403）的请求不写入该标记。
 func MarkDeprecatedRoute(c *gin.Context) {
 	MarkDeprecatedRouteVariant(c, "")
 }
 
 // MarkDeprecatedRouteVariant 标记同一路由下的废弃分支（如按请求体 type 区分的兼容入口）：
 // 立即写入 Deprecation 响应头，并在 apitracking 的 api_call 访问日志中记录 deprecated=true 及 deprecated_variant。
+// 仅统计进入 handler 的请求；在鉴权/CSRF 等前置中间件被拦截（如 401/403）的请求不写入该标记。
 func MarkDeprecatedRouteVariant(c *gin.Context, variant string) {
 	if c == nil {
 		return

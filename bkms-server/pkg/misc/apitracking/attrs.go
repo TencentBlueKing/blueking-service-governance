@@ -50,9 +50,18 @@ type userInfo struct {
 
 // MarkDeprecated 标记本次请求命中了已废弃路由（或同路由下的废弃分支，variant 为空表示整路由废弃），
 // 由 HTTPLogMiddleware 在请求结束时写入 api_call 追踪日志的 deprecated / deprecated_variant 字段。
+// 仅在请求进入 handler 后调用，因此被鉴权/CSRF 等前置中间件拦截（如 401/403）的请求不带该标记。
+// 同一请求重复调用时，空 variant 不会覆盖已记录的非空 variant。
 func MarkDeprecated(c *gin.Context, variant string) {
 	if c == nil {
 		return
+	}
+	if variant == "" {
+		if raw, ok := c.Get(deprecatedMetaContextKey); ok {
+			if existing, ok := raw.(deprecatedMeta); ok && existing.variant != "" {
+				return
+			}
+		}
 	}
 	c.Set(deprecatedMetaContextKey, deprecatedMeta{variant: variant})
 }
@@ -64,7 +73,7 @@ func Attrs(c *gin.Context, names *HandlerNames) []slog.Attr {
 		return nil
 	}
 	req := c.Request
-	client, cli := ResolveClient(req)
+	client, cli := resolveClient(req)
 	user := requestUser(req.Context())
 	attrs := []slog.Attr{
 		slog.String("event", EventName),
@@ -87,10 +96,13 @@ func Attrs(c *gin.Context, names *HandlerNames) []slog.Attr {
 	}
 	if raw, ok := c.Get(deprecatedMetaContextKey); ok {
 		if meta, ok := raw.(deprecatedMeta); ok {
-			attrs = append(attrs, slog.Bool("deprecated", true))
-			if meta.variant != "" {
-				attrs = append(attrs, slog.String("deprecated_variant", meta.variant))
-			}
+			// 命中废弃路径时固定成对输出 deprecated 与 deprecated_variant（整路由废弃为 ""），
+			// 避免日志平台按 deprecated_variant 分组聚合时因字段缺失丢弃整路由废弃记录。
+			attrs = append(
+				attrs,
+				slog.Bool("deprecated", true),
+				slog.String("deprecated_variant", meta.variant),
+			)
 		}
 	}
 	return attrs

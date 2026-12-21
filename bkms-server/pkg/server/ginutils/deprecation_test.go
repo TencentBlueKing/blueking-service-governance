@@ -62,7 +62,7 @@ var _ = Describe("MarkDeprecatedRoute", func() {
 		Expect(w.Header().Get(ginutils.HeaderDeprecation)).To(Equal(ginutils.DeprecationValueTrue))
 		Expect(w.Header().Get("Link")).To(BeEmpty())
 		Expect(captured).To(HaveKeyWithValue("deprecated", true))
-		Expect(captured).NotTo(HaveKey("deprecated_variant"))
+		Expect(captured).To(HaveKeyWithValue("deprecated_variant", ""))
 	})
 
 	It("sets Deprecation header and attaches deprecated_variant for route variants", func() {
@@ -72,6 +72,8 @@ var _ = Describe("MarkDeprecatedRoute", func() {
 		r := gin.New()
 		r.POST("/workspaces/:workspaceID/apps", func(c *gin.Context) {
 			ginutils.MarkDeprecatedRouteVariant(c, "trpc")
+			// 重复调用无 variant 的标记不应清空已有的 variant
+			ginutils.MarkDeprecatedRoute(c)
 			c.Status(http.StatusOK)
 			captured = attrsToMap(apitracking.Attrs(c, names))
 		})
@@ -89,6 +91,7 @@ var _ = Describe("MarkDeprecatedRoute", func() {
 		Expect(func() {
 			ginutils.MarkDeprecatedRoute(nil)
 			ginutils.MarkDeprecatedRouteVariant(nil, "trpc")
+			apitracking.MarkDeprecated(nil, "trpc")
 		}).NotTo(Panic())
 	})
 })

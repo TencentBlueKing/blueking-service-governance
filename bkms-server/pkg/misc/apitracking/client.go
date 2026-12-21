@@ -162,8 +162,8 @@ func hasBearerToken(r *http.Request) bool {
 	return len(parts) == 2 && parts[0] == "Bearer"
 }
 
-// ResolveClient 识别请求客户端类型（cli / web / other）及 bkms-cli 元信息。
-func ResolveClient(r *http.Request) (string, CLI) {
+// resolveClient 识别请求客户端类型（cli / web / other）及 bkms-cli 元信息。
+func resolveClient(r *http.Request) (string, CLI) {
 	if cli, isCLI := IdentifyCLI(r); isCLI {
 		return ClientCLI, cli
 	}

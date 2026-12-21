@@ -50,6 +50,11 @@ func (trackingHandler) LegacyRoute(c *gin.Context) {
 	c.Status(http.StatusOK)
 }
 
+func (trackingHandler) LegacyBadRequestRoute(c *gin.Context) {
+	apitracking.MarkDeprecated(c, "")
+	c.AbortWithStatus(http.StatusBadRequest)
+}
+
 func (trackingHandler) LegacyVariantRoute(c *gin.Context) {
 	apitracking.MarkDeprecated(c, "trpc")
 	c.Status(http.StatusOK)
@@ -105,6 +110,7 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 		v1.Use(authenticator.Required())
 		v1.GET("/apps/:appID", trackingHandler{}.GetApp)
 		v1.GET("/apps/:appID/trpc-spec", trackingHandler{}.LegacyRoute)
+		v1.GET("/apps/:appID/taf-spec", trackingHandler{}.LegacyBadRequestRoute)
 		v1.GET("/workspaces/:workspaceID/apps", trackingHandler{}.LegacyVariantRoute)
 		v1.GET("/closure", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 		names.Load(context.Background(), engine.Routes())
@@ -258,7 +264,7 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 		Expect(records()).To(ConsistOf(Not(HaveKey("event"))))
 	})
 
-	It("logs deprecated=true for deprecated routes without variant", func() {
+	It("logs deprecated=true and empty deprecated_variant for deprecated routes without variant", func() {
 		Expect(serve(request{path: basePath + "/apps/foo/trpc-spec", userAgent: cliUA, authed: true})).
 			To(Equal(http.StatusOK))
 
@@ -269,7 +275,21 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 			HaveKeyWithValue("client", apitracking.ClientCLI),
 			HaveKeyWithValue("cli_version", "1.0.7"),
 			HaveKeyWithValue("deprecated", true),
-			Not(HaveKey("deprecated_variant")),
+			HaveKeyWithValue("deprecated_variant", ""),
+		)))
+	})
+
+	It("logs deprecated fields even when a deprecated route aborts with 4xx", func() {
+		Expect(serve(request{path: basePath + "/apps/foo/taf-spec", userAgent: cliUA, authed: true})).
+			To(Equal(http.StatusBadRequest))
+
+		Expect(records()).To(ConsistOf(SatisfyAll(
+			HaveKeyWithValue("event", apitracking.EventName),
+			HaveKeyWithValue("level", "WARN"),
+			HaveKeyWithValue("handler", "LegacyBadRequestRoute"),
+			HaveKeyWithValue("status", BeNumerically("==", http.StatusBadRequest)),
+			HaveKeyWithValue("deprecated", true),
+			HaveKeyWithValue("deprecated_variant", ""),
 		)))
 	})
 
