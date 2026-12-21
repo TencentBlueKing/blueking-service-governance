@@ -42,32 +42,6 @@ import (
 // maxConcurrency 单次请求同时下发的环境数上限
 const maxConcurrency = 5
 
-// Deployer 下发单个环境的部署，由 appmodeldeploysvc.Service 实现
-type Deployer interface {
-	Deploy(ctx context.Context, app *bkmsapp.Application, params appmodeldeploysvc.DeployParams) (string, error)
-	UpdateAllInstances(
-		ctx context.Context, app *bkmsapp.Application, params appmodeldeploysvc.InstancesUpdateParams,
-	) (string, error)
-}
-
-// Target 一个目标环境
-type Target struct {
-	EnvName string
-	// Replicas 副本数，为 nil 时保持当前副本数；仅镜像时忽略
-	Replicas *int32
-}
-
-// Result 一个目标环境的下发结果
-type Result struct {
-	EnvName string
-	// DeployID 下发成功时的部署记录 ID
-	DeployID string
-	// ImageTag 下发使用的镜像 Tag，仅配置时为该环境沿用的 Tag；尚未确定时为空
-	ImageTag string
-	// Err 校验或下发失败的原因，成功时为 nil
-	Err error
-}
-
 // Service 跨环境部署编排：逐环境校验、并发下发、按请求顺序汇总结果。
 // 只部署主泳道，特性环境与普通环境一样处理
 type Service struct {
@@ -150,15 +124,6 @@ func (s *Service) deployEnv(
 	}
 	result.DeployID = deployID
 	return result
-}
-
-// CheckResult 一个环境的预检查结果
-type CheckResult struct {
-	EnvName string
-	// ImageTag 仅配置且可部署时为该环境沿用的镜像 Tag，其余为空
-	ImageTag string
-	// Err 不能按该更新方式部署的原因，可部署时为 nil
-	Err error
 }
 
 // Check 按 mode 逐环境执行与 Deploy 下发前相同的校验，返回与 envNames 顺序一致的结果；只读，不下发、不写记录。
