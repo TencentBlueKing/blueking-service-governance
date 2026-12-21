@@ -91,9 +91,8 @@ func (h *Handler) newBuildService() (*build.Service, error) {
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/trpc-build-deploys [post]
 func (h *Handler) CreateTrpcBuildDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/build-deploys")
-	defer obs.Finish()
-	h.createAppModelBuildDeploy(c, appruntime.FrameworkTRPC, obs)
+	ginutils.MarkDeprecatedRoute(c)
+	h.createAppModelBuildDeploy(c, appruntime.FrameworkTRPC)
 }
 
 // CreateTafBuildDeploy 触发 TAF 应用构建，并在构建成功后自动部署到指定环境。
@@ -114,9 +113,8 @@ func (h *Handler) CreateTrpcBuildDeploy(c *gin.Context) {
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/taf-build-deploys [post]
 func (h *Handler) CreateTafBuildDeploy(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/envs/:envName/build-deploys")
-	defer obs.Finish()
-	h.createAppModelBuildDeploy(c, appruntime.FrameworkTAF, obs)
+	ginutils.MarkDeprecatedRoute(c)
+	h.createAppModelBuildDeploy(c, appruntime.FrameworkTAF)
 }
 
 // CreateBuildDeploy 触发 bkmsApp 应用构建，并在构建成功后自动部署到指定环境；旧 trpc / taf 应用也可使用。
@@ -135,7 +133,7 @@ func (h *Handler) CreateTafBuildDeploy(c *gin.Context) {
 //	@Failure		400		{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/build-deploys [post]
 func (h *Handler) CreateBuildDeploy(c *gin.Context) {
-	h.createAppModelBuildDeploy(c, "", nil)
+	h.createAppModelBuildDeploy(c, "")
 }
 
 // createAppModelBuildDeploy 触发构建并自动部署。expectedFramework 为旧 trpc / taf 专属接口要求的应用框架，
@@ -143,7 +141,6 @@ func (h *Handler) CreateBuildDeploy(c *gin.Context) {
 func (h *Handler) createAppModelBuildDeploy(
 	c *gin.Context,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) {
 	// 绑定路径和请求体，并合并新旧修订字段；失败已写响应
 	uriInput, input, rev, ok := bindBuildDeployRequest(c)
@@ -152,7 +149,7 @@ func (h *Handler) createAppModelBuildDeploy(
 	}
 
 	// 校验应用类型、环境部署权限，以及非生产且应用可见的环境
-	app, ok := h.prepareBuildAutoDeploy(c, uriInput, expectedFramework, obs)
+	app, ok := h.prepareBuildAutoDeploy(c, uriInput, expectedFramework)
 	if !ok {
 		return
 	}
@@ -217,7 +214,6 @@ func (h *Handler) prepareBuildAutoDeploy(
 	c *gin.Context,
 	uriInput serializer.AppEnvURIInput,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) (*bkmsapp.Application, bool) {
 	ctx := c.Request.Context()
 	app, err := ginperm.ValidateAppByID(ctx, h.registry, uriInput.AppID, ginperm.TypeEdit)
@@ -225,7 +221,6 @@ func (h *Handler) prepareBuildAutoDeploy(
 		bkerrs.AbortWithErr(c, err)
 		return nil, false
 	}
-	obs.SetApp(app.WorkspaceID, app.ID)
 
 	// build-deploys 接口只要求是 AppModel 应用，旧专属接口还要求框架一致
 	if !appruntime.IsAppModelType(app.Type) ||

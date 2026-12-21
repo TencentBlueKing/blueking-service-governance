@@ -64,7 +64,6 @@ import (
 func (h *Handler) listAppModelDeployRecords(
 	c *gin.Context,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) {
 	var uriInput serializer.AppEnvURIInput
 	var input serializer.ListAppModelDeployRecordsInput
@@ -76,7 +75,7 @@ func (h *Handler) listAppModelDeployRecords(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, _, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework, obs,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -113,7 +112,6 @@ func (h *Handler) listAppModelDeployRecords(
 func (h *Handler) preCheckDeploy(
 	c *gin.Context,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) {
 	var uriInput serializer.AppEnvURIInput
 	if err := ginutils.BindURI(c, &uriInput); err != nil {
@@ -123,7 +121,7 @@ func (h *Handler) preCheckDeploy(
 
 	ctx := c.Request.Context()
 	app, environment, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework, obs,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -161,7 +159,6 @@ func (h *Handler) newDeployPreChecker() *deploypkg.DeployPreChecker {
 func (h *Handler) createAppModelDeploy(
 	c *gin.Context,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) {
 	var uriInput serializer.AppEnvURIInput
 	var input serializer.CreateAppModelDeployInput
@@ -173,7 +170,7 @@ func (h *Handler) createAppModelDeploy(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, environment, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework, obs,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -229,7 +226,6 @@ func (h *Handler) createAppModelDeploy(
 func (h *Handler) deleteAppModelDeploy(
 	c *gin.Context,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) {
 	startedAt := time.Now()
 	metricStatus := metrics.StatusOK
@@ -243,7 +239,7 @@ func (h *Handler) deleteAppModelDeploy(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, env, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework, obs,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -334,7 +330,6 @@ func (h *Handler) handleAppModelDeployUninstalled(
 func (h *Handler) listAppModelResourceSnapshots(
 	c *gin.Context,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) {
 	var uriInput serializer.DeployURIInput
 	var input serializer.ListAppModelResourceSnapshotsInput
@@ -346,7 +341,7 @@ func (h *Handler) listAppModelResourceSnapshots(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, _, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework, obs,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -375,7 +370,6 @@ func (h *Handler) listAppModelResourceSnapshots(
 func (h *Handler) getAppModelResourceSnapshot(
 	c *gin.Context,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) {
 	var uriInput serializer.ResourceSnapshotURIInput
 	if err := ginutils.BindURI(c, &uriInput); err != nil {
@@ -386,7 +380,7 @@ func (h *Handler) getAppModelResourceSnapshot(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, _, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework, obs,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -416,7 +410,6 @@ func (h *Handler) getAppModelResourceSnapshot(
 func (h *Handler) getLatestAppModelDeployStatus(
 	c *gin.Context,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) {
 	var uriInput serializer.AppEnvURIInput
 	var input serializer.GetLatestAppModelDeployStatusInput
@@ -431,7 +424,6 @@ func (h *Handler) getLatestAppModelDeployStatus(
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-	obs.SetApp(app.WorkspaceID, app.ID)
 	if !appMatchesFramework(app, expectedFramework) {
 		bkerrs.AbortWithErr(c, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidArgument, i18n.Msg("app type %s is not supported"), app.Type,

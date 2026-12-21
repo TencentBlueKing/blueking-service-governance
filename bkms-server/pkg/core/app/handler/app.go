@@ -197,13 +197,7 @@ func (h *Handler) createLegacyAppModelAsBKMSApp(
 	workspaceID string,
 	input *serializer.CreateAppInput,
 ) {
-	obs := ginutils.BeginDeprecatedRouteVariant(
-		c,
-		input.Type,
-		"/workspaces/:workspaceID/bkmsapps",
-	)
-	obs.SetApp(workspaceID, input.ID)
-	defer obs.Finish()
+	ginutils.MarkDeprecatedRouteVariant(c, input.Type)
 
 	ctx := c.Request.Context()
 	if err := h.checkAppCreatable(ctx, workspaceID, input.Name); err != nil {

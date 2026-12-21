@@ -45,6 +45,16 @@ func (trackingHandler) GetApp(c *gin.Context) { c.Status(http.StatusOK) }
 
 func (trackingHandler) ValidateToken(c *gin.Context) { c.Status(http.StatusOK) }
 
+func (trackingHandler) LegacyRoute(c *gin.Context) {
+	apitracking.MarkDeprecated(c, "")
+	c.Status(http.StatusOK)
+}
+
+func (trackingHandler) LegacyVariantRoute(c *gin.Context) {
+	apitracking.MarkDeprecated(c, "trpc")
+	c.Status(http.StatusOK)
+}
+
 var _ = Describe("HTTPLogMiddleware api tracking", func() {
 	const (
 		basePath  = "/bkms/v1/bkms-server"
@@ -94,6 +104,8 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 		v1 := engine.Group(basePath)
 		v1.Use(authenticator.Required())
 		v1.GET("/apps/:appID", trackingHandler{}.GetApp)
+		v1.GET("/apps/:appID/trpc-spec", trackingHandler{}.LegacyRoute)
+		v1.GET("/workspaces/:workspaceID/apps", trackingHandler{}.LegacyVariantRoute)
 		v1.GET("/closure", func(c *gin.Context) { c.Status(http.StatusNoContent) })
 		names.Load(context.Background(), engine.Routes())
 	})
@@ -144,7 +156,7 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 		Expect(records()).To(ConsistOf(SatisfyAll(
 			HaveKeyWithValue("request", HaveKeyWithValue("method", http.MethodGet)),
 			HaveKeyWithValue("event", apitracking.EventName),
-			HaveKeyWithValue("schema", BeNumerically("==", 1)),
+			HaveKeyWithValue("schema", BeNumerically("==", 2)),
 			HaveKeyWithValue("client", apitracking.ClientCLI),
 			HaveKeyWithValue("cli_version", "1.0.7"),
 			HaveKeyWithValue("os", "linux"),
@@ -160,6 +172,8 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 			HaveKeyWithValue("path", basePath+"/apps/foo"),
 			HaveKeyWithValue("query", "page=1&access_token=***"),
 			HaveKeyWithValue("status", BeNumerically("==", http.StatusOK)),
+			Not(HaveKey("deprecated")),
+			Not(HaveKey("deprecated_variant")),
 		)))
 	})
 
@@ -242,5 +256,33 @@ var _ = Describe("HTTPLogMiddleware api tracking", func() {
 			To(Equal(http.StatusNotFound))
 
 		Expect(records()).To(ConsistOf(Not(HaveKey("event"))))
+	})
+
+	It("logs deprecated=true for deprecated routes without variant", func() {
+		Expect(serve(request{path: basePath + "/apps/foo/trpc-spec", userAgent: cliUA, authed: true})).
+			To(Equal(http.StatusOK))
+
+		Expect(records()).To(ConsistOf(SatisfyAll(
+			HaveKeyWithValue("event", apitracking.EventName),
+			HaveKeyWithValue("handler", "LegacyRoute"),
+			HaveKeyWithValue("route", basePath+"/apps/:appID/trpc-spec"),
+			HaveKeyWithValue("client", apitracking.ClientCLI),
+			HaveKeyWithValue("cli_version", "1.0.7"),
+			HaveKeyWithValue("deprecated", true),
+			Not(HaveKey("deprecated_variant")),
+		)))
+	})
+
+	It("logs deprecated=true and deprecated_variant for deprecated route variants", func() {
+		Expect(serve(request{path: basePath + "/workspaces/ws-1/apps", userAgent: cliUA, authed: true})).
+			To(Equal(http.StatusOK))
+
+		Expect(records()).To(ConsistOf(SatisfyAll(
+			HaveKeyWithValue("event", apitracking.EventName),
+			HaveKeyWithValue("handler", "LegacyVariantRoute"),
+			HaveKeyWithValue("route", basePath+"/workspaces/:workspaceID/apps"),
+			HaveKeyWithValue("deprecated", true),
+			HaveKeyWithValue("deprecated_variant", "trpc"),
+		)))
 	})
 })

@@ -23,17 +23,13 @@
 package metrics
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/Masterminds/semver/v3"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/samber/lo"
-
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/boundedset"
 )
 
 const (
@@ -71,15 +67,7 @@ const (
 
 	// WatchEventTypeUnknown 无法识别的 Watch 事件类型，防止标签基数膨胀
 	WatchEventTypeUnknown = "unknown"
-
-	// maxCLIVersionMetricLabels 限制 deprecated_route_total 的 cli_version 动态标签数量，防止异常 UA 造成内存与时序膨胀
-	maxCLIVersionMetricLabels = 1024
-	// cliVersionMetricOverflow 超过动态标签上限的合法版本号统一归入的溢出桶
-	cliVersionMetricOverflow = "other"
 )
-
-// cliVersionMetricLabels 限制 cli_version 动态标签基数的有界集合（固定哨兵值不占槽位）
-var cliVersionMetricLabels = boundedset.New[string](maxCLIVersionMetricLabels)
 
 // 异步任务类耗时指标共用的 Bucket（单位：秒）
 var durationBuckets = []float64{5, 15, 30, 60, 120, 300, 600, 1800}
@@ -133,17 +121,6 @@ var (
 			Buckets:   []float64{0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0},
 		},
 		[]string{"handler", "method"},
-	)
-
-	// deprecatedRouteTotal 记录已废弃旧路由的调用次数，用于推进旧客户端（如旧版 bkms-cli）退场。
-	deprecatedRouteTotal = promauto.NewCounterVec(
-		prometheus.CounterOpts{
-			Namespace: "bkms",
-			Subsystem: "server",
-			Name:      "deprecated_route_total",
-			Help:      "Total number of calls to deprecated legacy routes.",
-		},
-		[]string{"route", "method", "client", "cli_version"},
 	)
 
 	// createEnvFailure 创建环境失败计数
@@ -413,13 +390,6 @@ func ServerRequest(handler, method string, statusCode int, started time.Time) {
 	serverRequestLatency.WithLabelValues(handler, method).Observe(time.Since(started).Seconds())
 }
 
-// DeprecatedRouteCalled 记录一次已废弃旧路由的调用，标签保持低基数。
-func DeprecatedRouteCalled(route, method, client, cliVersion string) {
-	deprecatedRouteTotal.WithLabelValues(
-		route, method, client, normalizeCLIVersionForMetric(cliVersion),
-	).Inc()
-}
-
 // CreateEnvFailed 记录创建环境失败
 func CreateEnvFailed(workspaceID, envName string) {
 	createEnvFailure.WithLabelValues(workspaceID, envName).Inc()
@@ -607,28 +577,6 @@ func normalizeWatchEventType(eventType string) string {
 	default:
 		return WatchEventTypeUnknown
 	}
-}
-
-// normalizeCLIVersionForMetric 折叠 semver prerelease/build 后缀，并通过有界集合封顶动态标签数量，
-// 防止异常 UA 导致 Prometheus 内存与时间序列基数无限膨胀。
-func normalizeCLIVersionForMetric(version string) string {
-	return normalizeCLIVersionWithSet(version, cliVersionMetricLabels)
-}
-
-func normalizeCLIVersionWithSet(version string, labels *boundedset.BoundedSet[string]) string {
-	switch version {
-	case "", "dev", "invalid", "<1.0.3":
-		return version
-	}
-	v, err := semver.StrictNewVersion(version)
-	if err != nil {
-		return "invalid"
-	}
-	normalized := fmt.Sprintf("%d.%d.%d", v.Major(), v.Minor(), v.Patch())
-	if !labels.Allow(normalized) {
-		return cliVersionMetricOverflow
-	}
-	return normalized
 }
 
 func durationSeconds(startedAt, endedAt time.Time) float64 {

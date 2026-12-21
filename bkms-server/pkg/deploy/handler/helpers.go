@@ -67,13 +67,11 @@ func (h *Handler) validateAppModelDeployAppEnv(
 	permType ginperm.Type,
 	requireDeployEnvPerm bool,
 	expectedFramework string,
-	obs *ginutils.DeprecatedRouteObserver,
 ) (*bkmsapp.Application, *bkmsenv.Environment, error) {
 	app, env, err := ginperm.ValidateAppEnvByName(ctx, h.registry, appID, envName, permType)
 	if err != nil {
 		return nil, nil, err
 	}
-	obs.SetApp(app.WorkspaceID, app.ID)
 	if !appruntime.IsAppModelType(app.Type) {
 		return nil, nil, bkerrs.New(
 			bkerrs.ErrCodeInvalidRequest, i18n.Msg("this operation requires an AppModel app"),

@@ -100,8 +100,8 @@
 > **实施前核查项**：检查旧版本 `bkms-cli`（升级 #327 之前的发布版本）在 `GET /apps/:appID`、`GET /workspaces/:workspaceID/apps` 收到 `type: "bkmsApp"` 时的实际行为（列表展示、deploy、appspec edit、create），确认旧 CLI 哪些子命令能平滑工作、哪些必须提示升级，形成用户升级指引。
 
 ### 2. 旧路由观测与退场推进
-* 为上述 4 组旧路由统一增加结构化日志 / Prometheus 指标（记录路由、调用方 UA / CLI 版本、workspaceID、appID）与 `Deprecation` 响应头。
-* 定期盘点仍有调用的流水线与用户，推动升级到新版 `bkms-cli`。
+* 为上述 4 组旧路由统一写入 `Deprecation: true` 响应头，并将废弃观测收口到 `apitracking`（通过 `ginutils.MarkDeprecatedRoute` / `MarkDeprecatedRouteVariant` 在 `event=api_call` 访问日志中附加 `deprecated=true` 及可选 `deprecated_variant`）。
+* 基于 `apitracking` 的 APM 离线统计定期盘点仍有调用的流水线与用户，推动升级到新版 `bkms-cli`。
 
 ### 3. 服务端无破坏性内部收口
 * **清理集群组件旧登记值**：移除 `pkg/core/env/clusteraddon/assets/addons/*.yaml`（5 个内置 addon）中的 `trpc` / `taf` 旧登记值，仅保留 `bkmsApp`，并同步刷新库内内置组件定义。

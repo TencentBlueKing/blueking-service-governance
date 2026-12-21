@@ -17,7 +17,7 @@ bkms-cli 无自动升级，旧版本持续调用旧接口，导致接口无法�
 | 字段 | 说明 |
 |---|---|
 | `event` | 固定为 `api_call`，用于过滤 |
-| `schema` | 字段版本，当前为 `1` |
+| `schema` | 字段版本，当前为 `2` |
 | `client` | `cli` / `web` / `other`，见下文 |
 | `cli_version` | 仅 CLI，见下文 |
 | `os` / `arch` | 仅 CLI，取自 UA，v1.0.3 起 |
@@ -29,6 +29,8 @@ bkms-cli 无自动升级，旧版本持续调用旧接口，导致接口无法�
 | `method` / `route` / `path` | `route` 为路由模板 |
 | `query` | 已脱敏 |
 | `status` | 响应状态码 |
+| `deprecated` | 可选，仅命中已废弃路由或废弃分支时输出 `true`（由 `ginutils.MarkDeprecatedRoute*` 写入） |
+| `deprecated_variant` | 可选，同路由下按请求分支废弃时的分支标识（如 `POST /apps` 下的 `trpc` / `taf`），整路由废弃时不输出 |
 | `time` / `trace_id` / `span_id` | slog 与 OTel 自动注入 |
 
 ### 客户端识别
@@ -96,6 +98,7 @@ v1.0.1、v1.0.2 未声明 UA，使用 resty 默认 UA。
 - `client=cli`，按 `(cli_version, handler)` 求 `max(time)`、`count(*)`
 - 按 `(handler, client)` 求 `max(time)`，判断接口是否仍被使用
 - 按 `cli_version` 求 `count(distinct device_id)`、`count(distinct username)`
+- `deprecated=true`，按 `(method, route, deprecated_variant, client, cli_version)` 求 `count(*)`、`max(time)`，并结合 `username` / `device_id` / `path` 推进废弃接口退场
 
 ## 后续
 

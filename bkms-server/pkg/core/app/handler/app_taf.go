@@ -50,8 +50,7 @@ import (
 //	@Failure		409		{object}	bkerrs.GinErrorOutput	"文件名和挂载目录已存在，details.code=APP_CONFIG_FILE_MOUNT_IDENTITY_CONFLICT"
 //	@Router			/apps/{appID}/taf-spec [put]
 func (h *Handler) UpdateAppTafSpec(c *gin.Context) {
-	obs := ginutils.BeginDeprecatedRoute(c, "/apps/:appID/startup-config")
-	defer obs.Finish()
+	ginutils.MarkDeprecatedRoute(c)
 
 	var uriInput serializer.AppURIInput
 	var input serializer.UpdateAppModelSpecInput
@@ -66,7 +65,6 @@ func (h *Handler) UpdateAppTafSpec(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-	obs.SetApp(app.WorkspaceID, app.ID)
 
 	// 按框架校验匹配，同时兼容 bkmsApp（framework=taf）与尚未迁移的存量 type=taf 应用
 	if !appruntime.IsAppModelType(app.Type) || mods.Of(app).Stack.Framework != appruntime.FrameworkTAF {

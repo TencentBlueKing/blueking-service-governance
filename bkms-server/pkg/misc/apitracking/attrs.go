@@ -33,12 +33,28 @@ const (
 	// EventName 事件名
 	EventName = "api_call"
 	// schemaVersion 字段版本，字段变更时递增
-	schemaVersion = 1
+	schemaVersion = 2
+
+	// deprecatedMetaContextKey 在 gin.Context 中记录本次请求是否命中已废弃路由及分支标识
+	deprecatedMetaContextKey = "_bkms_apitracking_deprecated"
 )
+
+type deprecatedMeta struct {
+	variant string
+}
 
 type userInfo struct {
 	username string
 	tenantID string
+}
+
+// MarkDeprecated 标记本次请求命中了已废弃路由（或同路由下的废弃分支，variant 为空表示整路由废弃），
+// 由 HTTPLogMiddleware 在请求结束时写入 api_call 追踪日志的 deprecated / deprecated_variant 字段。
+func MarkDeprecated(c *gin.Context, variant string) {
+	if c == nil {
+		return
+	}
+	c.Set(deprecatedMetaContextKey, deprecatedMeta{variant: variant})
 }
 
 // Attrs 返回追踪字段，未匹配路由时为 nil；须在 c.Next() 后调用
@@ -50,7 +66,7 @@ func Attrs(c *gin.Context, names *HandlerNames) []slog.Attr {
 	req := c.Request
 	client, cli := ResolveClient(req)
 	user := requestUser(req.Context())
-	return []slog.Attr{
+	attrs := []slog.Attr{
 		slog.String("event", EventName),
 		slog.Int("schema", schemaVersion),
 		slog.String("client", client),
@@ -69,6 +85,15 @@ func Attrs(c *gin.Context, names *HandlerNames) []slog.Attr {
 		slog.String("query", urlmask.Query(req.URL.RawQuery)),
 		slog.Int("status", c.Writer.Status()),
 	}
+	if raw, ok := c.Get(deprecatedMetaContextKey); ok {
+		if meta, ok := raw.(deprecatedMeta); ok {
+			attrs = append(attrs, slog.Bool("deprecated", true))
+			if meta.variant != "" {
+				attrs = append(attrs, slog.String("deprecated_variant", meta.variant))
+			}
+		}
+	}
+	return attrs
 }
 
 // requestUser 返回用户名与租户，认证失败时为空
