@@ -421,6 +421,7 @@ svcConf:
     toolchainBaseURL: ""
     # 官方构建 / 运行镜像所在仓库。host 固定，具体镜像用 命名空间/镜像名 区分
     # 仓库需要登录时同时填写 host、username、password；三项都留空表示仓库公开可读，同步标签时匿名访问
+    # 这里配置的是只读凭证，账号只需具备官方镜像的标签查询和拉取权限
     baseImageRegistry:
       # 仅填写 host[:port]，例如 registry.example.com:5000，不含协议或路径
       host: ""
