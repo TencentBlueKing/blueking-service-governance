@@ -69,6 +69,7 @@
         >
           <UserSelector
             v-model="formModel.username"
+            :current-user-id="currentUsername"
             :disabled="!selectedRole"
             multiple
           />
@@ -118,6 +119,7 @@
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import { useSpaceStore } from '~/stores/space';
   import { useSpaceRolesStore } from '~/stores/space-roles';
+  import { useUserStore } from '~/stores/user';
 
   import { useRoleScopeDisplay } from '../composables/use-role-scope-display';
   import RolePermissionView from '../role/role-permission-view.vue';
@@ -148,6 +150,10 @@
   );
   const spaceStore = useSpaceStore();
   const spaceRolesStore = useSpaceRolesStore();
+  const userStore = useUserStore();
+
+  /** 当前登录用户名 */
+  const currentUsername = computed(() => userStore.currentUsername);
 
   /** 添加成员提交中状态 */
   const saving = ref(false);

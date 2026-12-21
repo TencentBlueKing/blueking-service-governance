@@ -77,11 +77,11 @@
                   class="font-bold bkms-text-body"
                   >{{ $t('全部应用') }}</span
                 >
-                <ScopeNameList
+                <TextListOverflow
                   v-else
                   class="font-bold bkms-text-body"
                   fit-content=".perm-scope-value"
-                  :names="scope.appNames"
+                  :items="scope.appNames"
                   :prefix="$t('指定应用：')"
                 />
                 <Tag
@@ -98,10 +98,10 @@
                   v-else
                   class="min-w-0 max-w-full flex flex-wrap items-center gap-x-[4px] gap-y-[4px]"
                 >
-                  <ScopeNameList
+                  <TextListOverflow
                     v-if="scope.envTypeNames.length"
                     fit-content=".perm-scope-value"
-                    :names="scope.envTypeNames"
+                    :items="scope.envTypeNames"
                     :prefix="$t('按环境类型：')"
                   />
                   <span
@@ -109,10 +109,10 @@
                     class="shrink-0"
                     >{{ $t('；') }}</span
                   >
-                  <ScopeNameList
+                  <TextListOverflow
                     v-if="scope.envNames.length"
                     fit-content=".perm-scope-value"
-                    :names="scope.envNames"
+                    :items="scope.envNames"
                     :prefix="$t('指定环境：')"
                   />
                   <span v-if="!scope.envTypeNames.length && !scope.envNames.length">{{ $t('未选择环境') }}</span>
@@ -133,11 +133,11 @@
                   class="font-bold bkms-text-body shrink-0"
                   >{{ $t('全部应用') }}</span
                 >
-                <ScopeNameList
+                <TextListOverflow
                   v-else
                   class="font-bold bkms-text-body"
                   fit-content=".perm-scope-value"
-                  :names="scope.appNames"
+                  :items="scope.appNames"
                   :prefix="$t('指定应用：')"
                 />
                 <span class="mx-[6px] bkms-text-disabled shrink-0">·</span>
@@ -150,10 +150,10 @@
                   v-else
                   class="min-w-0 max-w-full flex flex-wrap items-center gap-x-[4px] gap-y-[4px]"
                 >
-                  <ScopeNameList
+                  <TextListOverflow
                     v-if="scope.envTypeNames.length"
                     fit-content=".perm-scope-value"
-                    :names="scope.envTypeNames"
+                    :items="scope.envTypeNames"
                     :prefix="$t('按环境类型：')"
                   />
                   <span
@@ -161,10 +161,10 @@
                     class="shrink-0"
                     >{{ $t('；') }}</span
                   >
-                  <ScopeNameList
+                  <TextListOverflow
                     v-if="scope.envNames.length"
                     fit-content=".perm-scope-value"
-                    :names="scope.envNames"
+                    :items="scope.envNames"
                     :prefix="$t('指定环境：')"
                   />
                 </div>
@@ -199,7 +199,6 @@
   import { usePermissionTooltip } from '../composables/use-permission-tooltip';
   import { useRoleScopeDisplay } from '../composables/use-role-scope-display';
   import RoleTagOverflow, { type RoleTagItem } from './role-tag-overflow.vue';
-  import ScopeNameList from './scope-name-list.vue';
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';

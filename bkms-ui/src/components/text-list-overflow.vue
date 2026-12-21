@@ -16,10 +16,15 @@
  - to the current version of the project delivered to anyone in the future.
 -->
 
+<!--
+  分隔文本溢出列表：把一组名称按分隔符拼成一段文案，放不下时尾部显示「... +N」，弹层展示剩余项。
+  与 MoreTag 的区别：MoreTag 面向一组独立 Tag 的溢出，逐项保留完整项；本组件把各项渲染为以「、」连接的内联文本片段，
+  不保留每个名称的独立 Tag 形态，溢出后追加省略号和 +N 文本，内部复用 MoreTag 的宽度测量与溢出逻辑。
+-->
 <template>
   <MoreTag
-    class="scope-name-list relative inline-flex min-w-0 max-w-full !w-auto !gap-0"
-    :data="names"
+    class="text-list-overflow relative inline-flex min-w-0 max-w-full !w-auto !gap-0"
+    :data="items"
     :fit-content="fitContent"
     :gap="0"
     :more-tag-width="40"
@@ -39,8 +44,8 @@
         </Tag>
       </span>
     </template>
-    <template #more-content="{ items }">
-      <span class="whitespace-nowrap">{{ items.join($t('、')) }}</span>
+    <template #more-content="{ items: remainingItems }">
+      <span class="whitespace-nowrap">{{ remainingItems.join($t('、')) }}</span>
     </template>
   </MoreTag>
 </template>
@@ -51,7 +56,7 @@
 
   defineProps<{
     fitContent?: string;
-    names: string[];
+    items: string[];
     prefix: string;
   }>();
 </script>

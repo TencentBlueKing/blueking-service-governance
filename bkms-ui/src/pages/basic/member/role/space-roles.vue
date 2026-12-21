@@ -101,19 +101,7 @@
           :size="24"
           type="role"
         />
-        <Button
-          v-if="!activeRole.builtin"
-          class="role-name-trigger ml-[8px]"
-          text
-          :title="$t('编辑角色')"
-          @click="handleEdit"
-        >
-          {{ activeRole.name }} ( {{ memberUsernames.length }} )
-        </Button>
-        <h3
-          v-else
-          class="ml-[8px] text-[16px] font-bold bkms-text-title"
-        >
+        <h3 class="ml-[8px] text-[16px] font-bold bkms-text-title">
           {{ activeRole.name }} ( {{ memberUsernames.length }} )
         </h3>
         <Tag
@@ -123,6 +111,19 @@
         >
           {{ $t('内置') }}
         </Tag>
+        <Button
+          v-if="!activeRole.builtin"
+          class="ml-[8px]"
+          size="small"
+          @click="handleEdit"
+        >
+          <EditLine
+            class="mr-[4px]"
+            :height="14"
+            :width="14"
+          />
+          {{ $t('编辑') }}
+        </Button>
         <Dropdown
           class="ml-[4px]"
           placement="bottom-start"
@@ -144,10 +145,12 @@
             @cancel="closeRename"
             @confirm="submitRename"
           >
-            <i
-              v-bk-tooltips="$t('更多操作')"
-              class="role-more-trigger bkms-icon bkms-icon-more-fill"
-            ></i>
+            <Button
+              class="role-more-btn"
+              size="small"
+            >
+              <i class="bkms-icon bkms-icon-more-fill"></i>
+            </Button>
             <template #content>
               <div class="pb-[16px]">
                 <Input
@@ -315,7 +318,7 @@
 
   import { Table, TableColumn } from '@blueking/table';
   import { Alert, Button, Dropdown, Input, PopConfirm, Tag } from 'bkui-vue';
-  import { Plus } from 'bkui-vue/lib/icon';
+  import { EditLine, Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
@@ -524,34 +527,9 @@
     padding-bottom: 12px;
   }
 
-  .role-name-trigger.bk-button {
-    height: 26px;
-    padding: 0;
-    font-size: 16px;
-    font-weight: 700;
-    color: var(--bkms-text-title);
-    border-radius: var(--bkms-radius-control);
-
-    &:hover {
-      color: var(--bkms-brand-2);
-    }
-  }
-
-  .role-more-trigger {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+  .role-more-btn.bk-button {
     width: 26px;
-    height: 26px;
-    font-size: 16px;
-    color: var(--bkms-neutral-3);
-    cursor: pointer;
-    border-radius: var(--bkms-radius-control);
-
-    &:hover {
-      color: var(--bkms-brand-2);
-      background-color: var(--bkms-bg-active);
-    }
+    padding: 0;
   }
 
   :deep(.bk-dropdown-item.is-disabled) {

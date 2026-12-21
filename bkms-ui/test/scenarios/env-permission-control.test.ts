@@ -1856,11 +1856,11 @@ describe('成员管理：按成员', () => {
     expect(allAppsLabel?.className).toContain('font-bold');
     expect(allAppsLabel?.className).not.toContain('bkms-text-title');
     expect(allAppsLabel?.className).not.toContain('font-medium');
-    const specifiedAppsLabel = Array.from(rootOf(wrapper).querySelectorAll('.scope-name-list')).find(el =>
+    const specifiedAppsLabel = Array.from(rootOf(wrapper).querySelectorAll('.text-list-overflow')).find(el =>
       el.textContent?.includes('指定应用：'),
     );
     expect(specifiedAppsLabel?.className).toContain('font-bold');
-    const envScopeLists = Array.from(rootOf(wrapper).querySelectorAll('.scope-name-list')).filter(el => {
+    const envScopeLists = Array.from(rootOf(wrapper).querySelectorAll('.text-list-overflow')).filter(el => {
       const text = el.textContent ?? '';
       return text.includes('指定环境：') || text.includes('按环境类型：');
     });

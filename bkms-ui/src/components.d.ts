@@ -102,6 +102,7 @@ declare module 'vue' {
     TableException: typeof import('./components/table-exception.vue')['default']
     TagConfigForm: typeof import('./components/tag-config-form.vue')['default']
     Terminal: typeof import('./components/terminal.vue')['default']
+    TextListOverflow: typeof import('./components/text-list-overflow.vue')['default']
     ToggleCard: typeof import('./components/toggle-card.vue')['default']
     TypeParamSelect: typeof import('./components/type-param-select.vue')['default']
     UnderLineTips: typeof import('./components/under-line-tips.vue')['default']
