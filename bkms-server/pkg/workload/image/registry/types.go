@@ -59,9 +59,9 @@ func (r *ImageRegistry) ContainsImage(imageName string) bool {
 	addr = strings.TrimPrefix(strings.TrimPrefix(addr, "https://"), "http://")
 	addr = strings.TrimRight(addr, "/")
 
-	// 与仓库客户端一致：不带域名或端口的短名由默认镜像源解析。
+	// 与仓库客户端一致：localhost 视为显式主机，其余不带域名或端口的短名由默认镜像源解析。
 	host, _, _ := strings.Cut(addr, "/")
-	if !strings.ContainsAny(host, ".:") {
+	if host != "localhost" && !strings.ContainsAny(host, ".:") {
 		return false
 	}
 

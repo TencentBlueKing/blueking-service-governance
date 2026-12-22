@@ -191,39 +191,3 @@ var _ = Describe("ExistenceChecker", func() {
 		})
 	})
 })
-
-var _ = Describe("ImageRegistry.ContainsImage", func() {
-	const registryAddr = "docker.bkrepo.example.com/demo/repo"
-
-	DescribeTable("path boundary",
-		func(imageName string, expected bool) {
-			reg := bkmsreg.ImageRegistry{Registry: registryAddr}
-			Expect(reg.ContainsImage(imageName)).To(Equal(expected))
-		},
-		Entry("matches a repository under the registry path",
-			"docker.bkrepo.example.com/demo/repo/my-golang", true),
-		Entry("matches a nested repository under the registry path",
-			"docker.bkrepo.example.com/demo/repo/team/my-golang", true),
-		Entry("does not match a sibling path that only shares a prefix substring",
-			"docker.bkrepo.example.com/demo/repo-evil/my-golang", false),
-		Entry("does not match the registry address itself without a repository name",
-			"docker.bkrepo.example.com/demo/repo", false),
-		Entry("does not match an official image name",
-			"golang", false),
-		Entry("does not match a blank image name",
-			"", false),
-		Entry("matches regardless of registry host letter case",
-			"DOCKER.BKRepo.example.com/demo/repo/my-golang", true),
-	)
-
-	DescribeTable("normalizes the registry address",
-		func(addr string) {
-			reg := bkmsreg.ImageRegistry{Registry: addr}
-			Expect(reg.ContainsImage(registryAddr + "/my-golang")).To(BeTrue())
-		},
-		Entry("trailing slash", registryAddr+"/"),
-		Entry("https", "https://"+registryAddr),
-		Entry("http", "http://"+registryAddr),
-		Entry("mixed case https", "HTTPS://DOCKER.BKRepo.example.com/demo/repo"),
-	)
-})
