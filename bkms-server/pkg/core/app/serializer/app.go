@@ -201,6 +201,8 @@ func (o *AppDetailOutputObj) FromModel(
 // -----------------------------------------------------------------------------
 
 // AppModelSpecInput is the app model spec input (for trpc/taf apps).
+// TODO(bkmsApp-compat): 仅用于旧 POST /apps（type=trpc/taf）与 PUT /apps/:appID/{trpc,taf}-spec；
+// bkmsApp 已改用 BKMSAppModelSpecInput，移除旧路由兼容层时一并删除。
 type AppModelSpecInput struct {
 	// 容器启动命令
 	Command []string `json:"command"`
@@ -454,6 +456,7 @@ type UpdateAppVisibleEnvsInput struct {
 // -----------------------------------------------------------------------------
 
 // UpdateAppModelSpecInput is the JSON body for updating app model spec (trpc/taf).
+// TODO(bkmsApp-compat): 仅用于已废弃的 PUT /apps/:appID/{trpc,taf}-spec，移除旧路由兼容层时一并删除。
 type UpdateAppModelSpecInput struct {
 	// 应用模型规范
 	AppModelSpec *AppModelSpecInput `json:"appModelSpec" binding:"required"`

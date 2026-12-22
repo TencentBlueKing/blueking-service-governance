@@ -27,6 +27,9 @@ import (
 )
 
 // TrpcSpecInput is the tRPC spec input.
+// TODO(bkmsApp-compat): 仅用于旧 POST /apps（type=trpc）与 PUT /apps/:appID/trpc-spec；
+// 移除旧路由兼容层时随本文件一并删除（同时清理 AppModelSpecInput、UpdateAppModelSpecInput；
+// 注意先将本文件内的 variableInputsToModel 移至 app_bkmsapp.go 或 app.go）。
 type TrpcSpecInput struct {
 	// 编程语言
 	Language string `json:"language" binding:"required,oneof=go cpp"`
@@ -41,6 +44,9 @@ type TrpcSpecInput struct {
 }
 
 // TrpcSpecOutputObj is the tRPC spec output.
+// TODO(bkmsApp-compat): 仅用于 GET /apps/:appID 的 appModelSpec.trpcSpec 兼容回填；
+// 待所有客户端（bkms-cli / bkms-ui）改读 framework、language 与框架配置 def 后，
+// 随 FrameworkSpecView 与 AppModelSpecOutputObj.TrpcSpec 一并删除。
 type TrpcSpecOutputObj struct {
 	// 编程语言
 	Language string `json:"language"`

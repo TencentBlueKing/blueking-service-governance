@@ -26,6 +26,8 @@ import (
 )
 
 // TafSpecInput is the TAF spec input.
+// TODO(bkmsApp-compat): 仅用于旧 POST /apps（type=taf）与 PUT /apps/:appID/taf-spec；
+// 移除旧路由兼容层时随本文件一并删除（同时清理 AppModelSpecInput、UpdateAppModelSpecInput）。
 type TafSpecInput struct {
 	// 配置文件名，创建应用时必填，写入 framework def，应用模型不保存。
 	// todo 兼容：更新时可不传；传了仍同步到 def。更新改走 def 接口后，该字段只用于创建。
@@ -38,6 +40,9 @@ type TafSpecInput struct {
 }
 
 // TafSpecOutputObj is the TAF spec output.
+// TODO(bkmsApp-compat): 仅用于 GET /apps/:appID 的 appModelSpec.tafSpec 兼容回填；
+// 待所有客户端（bkms-cli / bkms-ui，含 taf/app-config.vue 中的类型引用）清理后，
+// 随 FrameworkSpecView 与 AppModelSpecOutputObj.TafSpec 一并删除。
 type TafSpecOutputObj struct {
 	// 配置文件名。
 	// todo 兼容：详情仍返回该字段，值从 framework def 填回。调用方改读 def 后删除。
