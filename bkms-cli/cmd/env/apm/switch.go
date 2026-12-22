@@ -26,7 +26,6 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
 	envhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/handler/env"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/clierr"
 	cmdutil "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/cmd"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/console"
 )
@@ -50,7 +49,6 @@ Changes take effect for running services only after they are redeployed.`,
 
 func newTelemetrySwitchCmd(telemetryType string, enabled bool) *cobra.Command {
 	var workspaceID, envName, apmName string
-	var yes bool
 
 	action := "disable"
 	short := "Disable " + telemetryType + " data reporting"
@@ -105,14 +103,6 @@ Specify the target by environment name (--env) or APM name (--name); exactly one
 				return nil
 			}
 
-			printTelemetryChangeInfo(env, telemetry, telemetryType, current, enabled, byName)
-			if telemetryType == envhandler.ApmTelemetryTypeProfiling && enabled {
-				printProfilingRisk(telemetry, sharedEnvNames(telemetry, env.Name, byName))
-			}
-			if err = confirmTelemetryChange(env, apmName, telemetryType, enabled, yes); err != nil {
-				return err
-			}
-
 			result, err := envhandler.UpdateEnvApmTelemetry(
 				cmd.Context(), cli, env.ID, telemetryType, enabled,
 			)
@@ -141,13 +131,6 @@ Specify the target by environment name (--env) or APM name (--name); exactly one
 				)
 			}
 			console.Tips("Note: Redeploy running services for the new reporting status to take effect.")
-			if shared := sharedEnvNames(telemetry, env.Name, byName); len(shared) > 0 {
-				console.Warn(
-					"APM %s is shared by environments: %s; the change applies to all of them.",
-					telemetry.ApmName,
-					strings.Join(shared, ", "),
-				)
-			}
 			return nil
 		},
 	}
@@ -155,7 +138,6 @@ Specify the target by environment name (--env) or APM name (--name); exactly one
 	cmdutil.AddWorkspaceFlag(cmd, &workspaceID)
 	cmd.Flags().StringVar(&envName, "env", "", "environment name (mutually exclusive with --name)")
 	cmd.Flags().StringVar(&apmName, "name", "", "APM name (mutually exclusive with --env)")
-	cmd.Flags().BoolVarP(&yes, "yes", "y", false, "skip confirmation prompt")
 
 	cmd.MarkFlagsOneRequired("env", "name")
 	cmd.MarkFlagsMutuallyExclusive("env", "name")
@@ -185,101 +167,4 @@ func printTelemetryAlreadyInState(
 		enabledLabel(enabled),
 		env.Name,
 	)
-}
-
-func confirmTelemetryChange(env *client.Env, apmName, telemetryType string, enabled, yes bool) error {
-	byName := apmName != ""
-	confirmName, noun := env.Name, "environment"
-	if byName {
-		confirmName, noun = apmName, "APM"
-	}
-
-	if telemetryType == envhandler.ApmTelemetryTypeProfiling && enabled {
-		if yes {
-			return nil
-		}
-		input, err := cmdutil.PromptInput("Type the " + noun + " name '" + confirmName + "' to confirm: ")
-		if err != nil {
-			return errors.Wrap(err, "read confirmation")
-		}
-		if input != confirmName {
-			return errors.Wrap(clierr.ErrCancelled, "input does not match "+noun+" name")
-		}
-		return nil
-	}
-
-	state := "disable"
-	if enabled {
-		state = "enable"
-	}
-	target := "environment " + env.Name
-	if byName {
-		target = "APM " + apmName
-	}
-	confirmed, err := cmdutil.PromptConfirm(
-		"Confirm "+state+" "+telemetryType+" data reporting for "+target+"? (yes/no): ",
-		yes,
-	)
-	if err != nil {
-		return errors.Wrap(err, "read confirmation")
-	}
-	if !confirmed {
-		return clierr.ErrCancelled
-	}
-	return nil
-}
-
-func printTelemetryChangeInfo(
-	env *client.Env,
-	telemetry *client.EnvApmTelemetry,
-	telemetryType string,
-	current, target, byName bool,
-) {
-	if byName {
-		console.Info("  %-20s %s", "APM:", telemetry.ApmName)
-	} else {
-		console.Info("  %-20s %s", "Environment:", env.Name)
-		console.Info("  %-20s %s", "APM:", telemetry.ApmName)
-	}
-	console.Info("  %-20s %s", "Telemetry:", telemetryType)
-	console.Info("  %-20s %s -> %s", "Change:", enabledLabel(current), enabledLabel(target))
-	if shared := sharedEnvNames(telemetry, env.Name, byName); len(shared) > 0 {
-		console.Warn(
-			"  %-20s %s (the change applies to all of them)",
-			"Shared APM:",
-			strings.Join(shared, ", "),
-		)
-	}
-}
-
-func printProfilingRisk(telemetry *client.EnvApmTelemetry, sharedEnvs []string) {
-	console.Warn("WARNING: Enabling profiling has the following risks:")
-	console.Warn("  - Resource usage: profiling continuously collects process data and consumes extra CPU and memory.")
-	console.Warn(
-		"  - Language risk: it has a noticeable impact on Python processes; Go and other languages can enable it as needed.",
-	)
-	console.Warn("  - Production environments: profiling is usually not enabled in production.")
-	console.Warn("  - Effective after redeploy: running services only report with the new status after redeployment.")
-	if len(sharedEnvs) > 0 {
-		console.Warn(
-			"  - Shared APM: APM %s is also used by environments %s; the change applies to all of them.",
-			telemetry.ApmName,
-			strings.Join(sharedEnvs, ", "),
-		)
-	}
-}
-
-// sharedEnvNames 返回需要提示的共享环境名称。按 APM 名称操作时，只要关联环境多于一个就提示全部环境。
-func sharedEnvNames(telemetry *client.EnvApmTelemetry, currentEnvName string, byName bool) []string {
-	if !byName {
-		return envhandler.SharedApmEnvNames(telemetry, currentEnvName)
-	}
-	if len(telemetry.AssociatedEnvs) <= 1 {
-		return nil
-	}
-	names := make([]string, 0, len(telemetry.AssociatedEnvs))
-	for _, env := range telemetry.AssociatedEnvs {
-		names = append(names, env.EnvName)
-	}
-	return names
 }

@@ -30,6 +30,12 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/output"
 )
 
+type apmListTableRow struct {
+	Name           string `json:"name" yaml:"name"`
+	Type           string `json:"type" yaml:"type"`
+	AssociatedEnvs string `json:"associatedEnvs" yaml:"associatedEnvs"`
+}
+
 // NewListCmd returns a Command instance for 'env apm list' sub command.
 func NewListCmd() *cobra.Command {
 	var workspaceID, outputFormat string
@@ -58,7 +64,6 @@ is optional. Otherwise, you must specify it explicitly.`,
 				return errors.Wrap(err, "list workspace apms")
 			}
 
-			// json/yaml/jq 保留服务端完整字段；table（默认）展示绑定关系核心列
 			var data any = apms
 			if isTableFormat(outputFormat) {
 				data = toAPMListTableRows(apms)
@@ -76,12 +81,6 @@ is optional. Otherwise, you must specify it explicitly.`,
 	output.AddFormatFlag(cmd, &outputFormat)
 
 	return cmd
-}
-
-type apmListTableRow struct {
-	Name           string `json:"name" yaml:"name"`
-	Type           string `json:"type" yaml:"type"`
-	AssociatedEnvs string `json:"associatedEnvs" yaml:"associatedEnvs"`
 }
 
 func toAPMListTableRows(apms []client.WorkspaceApm) []apmListTableRow {

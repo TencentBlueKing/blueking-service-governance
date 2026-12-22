@@ -207,17 +207,14 @@ bkms-cli env apm get --workspace ws-demo --name test -o json
 启用或停用 APM 的指定类型数据上报。支持通过环境名称（`--env`）或 APM 名称（`--name`）指定目标，两者二选一。
 
 ```bash
-# 按环境名称：普通变更提示确认
+# 按环境名称
 bkms-cli env apm metric enable --workspace ws-demo --env staging
 bkms-cli env apm log disable --workspace ws-demo --env staging
 
 # 按 APM 名称
 bkms-cli env apm trace enable --workspace ws-demo --name staging
 
-# 跳过确认
-bkms-cli env apm trace enable --workspace ws-demo --env staging --yes
-
-# 开启性能分析：展示资源与语言风险说明，需输入环境名称或 APM 名称确认（--yes 可跳过确认）
+# 开启性能分析
 bkms-cli env apm profiling enable --workspace ws-demo --env staging
 bkms-cli env apm profiling enable --workspace ws-demo --name staging
 ```
@@ -231,5 +228,4 @@ bkms-cli env apm profiling enable --workspace ws-demo --name staging
 | `--workspace` | 是 | 工作空间 ID |
 | `--env` | 否 | 环境名称（get 与 enable/disable 命令，与 `--name` 二选一） |
 | `--name` | 否 | APM 名称（get 与 enable/disable 命令，与 `--env` 二选一） |
-| `--yes, -y` | 否 | 跳过确认提示（enable/disable 命令） |
 | `-o, --output` | 否 | 输出格式：json / yaml / table / jq=\<expr\>（list、get 命令） |
