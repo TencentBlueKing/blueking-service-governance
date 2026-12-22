@@ -56,53 +56,66 @@
       <Radio :label="true">{{ $t('使用空间仓库凭证') }}</Radio>
       <Radio :label="false">{{ $t('自定义凭证') }}</Radio>
     </Radio.Group>
-    <div
-      v-if="useWorkspaceCredential"
-      class="mt-[8px] px-[12px] py-[8px] rounded-bkms-card bkms-bg-subtle bkms-text-body text-[12px] leading-[20px]"
-    >
-      <WorkspaceRegistryStatus
-        v-if="registryState.failed || registryState.loading"
-        :failed="registryState.failed"
-        :loading="registryState.loading"
-        @retry="registryState.retry"
-      />
-      <template v-else-if="registryAddress">
-        <div class="flex flex-wrap gap-x-[24px] break-all">
-          <span>{{ $t('空间镜像仓库：{0}', [registryAddress]) }}</span>
-          <span>{{ $t('账号：{0}', [registryState.data?.username || '--']) }}</span>
-        </div>
-        <div class="bkms-text-secondary">{{ $t('默认复用当前空间的仓库凭证拉取和同步镜像，无需重复填写') }}</div>
-        <div
-          v-if="registryMismatch"
-          class="mt-[4px] flex flex-wrap items-center gap-x-[8px] bkms-text-secondary"
+    <template v-if="useWorkspaceCredential">
+      <div
+        class="mt-[8px] px-[12px] py-[8px] rounded-bkms-card bkms-bg-subtle bkms-text-body text-[12px] leading-[20px]"
+      >
+        <WorkspaceRegistryStatus
+          v-if="registryState.failed || registryState.loading"
+          :failed="registryState.failed"
+          :loading="registryState.loading"
+          @retry="registryState.retry"
+        />
+        <template v-else-if="registryAddress">
+          <div class="flex flex-wrap gap-x-[24px] break-all leading-[20px]">
+            <span>
+              <span class="bkms-text-secondary">{{ $t('空间镜像仓库：') }}</span>
+              <span class="bkms-text-title">{{ registryAddress }}</span>
+            </span>
+            <span>
+              <span class="bkms-text-secondary">{{ $t('账号：') }}</span>
+              <span class="bkms-text-title">{{ registryState.data?.username || '--' }}</span>
+            </span>
+          </div>
+          <div class="bkms-text-secondary leading-[20px]">
+            {{ $t('默认复用当前空间的仓库凭证拉取和同步镜像，无需重复填写') }}
+          </div>
+        </template>
+        <i18n-t
+          v-else
+          keypath="当前空间未配置镜像仓库，请前往{0}配置。公开镜像可直接提交。"
+          tag="span"
         >
-          <span>{{ $t('镜像地址与空间仓库前缀不匹配，私有镜像需使用自定义凭证，公开镜像可忽略此提示。') }}</span>
+          <RouterLink
+            v-if="currentSpace"
+            class="bkms-text-brand"
+            rel="noopener noreferrer"
+            target="_blank"
+            :to="{ name: 'basicItem', params: { space: currentSpace, menuName: 'info' } }"
+          >
+            {{ $t('空间设置') }}
+          </RouterLink>
+          <span v-else>{{ $t('空间设置') }}</span>
+        </i18n-t>
+      </div>
+      <Alert
+        v-if="registryAddress && registryMismatch"
+        class="mt-[8px]"
+        theme="warning"
+      >
+        <template #title>
+          <span>{{ $t('与空间仓库前缀不匹配，空间凭证可能无法拉取（公开镜像可忽略）。') }}</span>
           <Button
+            class="ml-[8px] min-h-[22px]"
             text
             theme="primary"
             @click="useWorkspaceCredential = false"
           >
             {{ $t('切换为自定义凭证') }}
           </Button>
-        </div>
-      </template>
-      <i18n-t
-        v-else
-        keypath="当前空间未配置镜像仓库，请前往{0}配置。公开镜像可直接提交。"
-        tag="span"
-      >
-        <RouterLink
-          v-if="currentSpace"
-          class="bkms-text-brand"
-          rel="noopener noreferrer"
-          target="_blank"
-          :to="{ name: 'basicItem', params: { space: currentSpace, menuName: 'info' } }"
-        >
-          {{ $t('空间设置') }}
-        </RouterLink>
-        <span v-else>{{ $t('空间设置') }}</span>
-      </i18n-t>
-    </div>
+        </template>
+      </Alert>
+    </template>
     <template v-else>
       <div class="flex items-center gap-[8px] mt-[8px]">
         <Input
@@ -129,7 +142,7 @@
 <script lang="ts" setup>
   import { computed, ref } from 'vue';
 
-  import { Button, Form, Input, Radio } from 'bkui-vue';
+  import { Alert, Button, Form, Input, Radio } from 'bkui-vue';
   import { storeToRefs } from 'pinia';
   import { useI18n } from 'vue-i18n';
   import { BKMS_REGEX } from '~/common/const';

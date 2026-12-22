@@ -85,7 +85,8 @@ describe('镜像凭证', () => {
       registry: `https://${registry.registry}/`,
     });
     expect(getWorkspace).not.toHaveBeenCalled();
-    expect(wrapper.text()).toContain('账号：reader');
+    expect(wrapper.text()).toContain('账号：');
+    expect(wrapper.text()).toContain('reader');
     await clickButton('填入空间仓库前缀');
     expect(model.image).toEqual({ name: `${registry.registry}/`, useWorkspaceCredential: true });
     expect(wrapper.text()).not.toContain('填入空间仓库前缀');
