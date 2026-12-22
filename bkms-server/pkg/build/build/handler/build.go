@@ -25,6 +25,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	pkgerrors "github.com/pkg/errors"
+	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build"
 	buildserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
@@ -250,20 +252,27 @@ func (h *Handler) recordBuildConfigOperation(
 //	@Produce		json
 //	@Security		BkUserInfo
 //	@Security		BkUserCredential
-//	@Param			appID		path		string	true	"应用 ID"
-//	@Param			keyword		query		string	false	"搜索关键字"
-//	@Param			page		query		int		true	"分页参数：页码，从 1 开始"
-//	@Param			pageSize	query		int		true	"分页参数：每页数量，支持 5/10/20/50/100"
-//	@Success		200			{object}	buildserializer.ListBuildRecordsOutput
-//	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Failure		404			{object}	bkerrs.GinErrorOutput
-//	@Failure		500			{object}	bkerrs.GinErrorOutput
+//	@Param			appID			path		string	true	"应用 ID"
+//	@Param			keyword			query		string	false	"搜索关键字"
+//	@Param			buildConfigID	query		string	false	"按构建配置 ID 筛选"
+//	@Param			page			query		int		true	"分页参数：页码，从 1 开始"
+//	@Param			pageSize		query		int		true	"分页参数：每页数量，支持 5/10/20/50/100"
+//	@Success		200				{object}	buildserializer.ListBuildRecordsOutput
+//	@Failure		400				{object}	bkerrs.GinErrorOutput
+//	@Failure		404				{object}	bkerrs.GinErrorOutput
+//	@Failure		500				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/builds [get]
 func (h *Handler) ListBuildRecords(c *gin.Context) {
 	var uriInput buildserializer.AppURIInput
 	var queryInput buildserializer.ListBuildRecordsQueryInput
 	if err := ginutils.BindURIQuery(c, &uriInput, &queryInput); err != nil {
 		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	configID, err := imagebuild.ParseOptionalBuildConfigID(queryInput.BuildConfigID)
+	if err != nil {
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid build config ID"))
 		return
 	}
 
@@ -276,17 +285,28 @@ func (h *Handler) ListBuildRecords(c *gin.Context) {
 
 	page, err := store.Of(h.registry.DB, imagebuild.RecordMeta).ListPage(
 		ctx, queryInput.Page, queryInput.PageSize,
-		imagebuild.ByApp(app.ID), imagebuild.RecordKeywordMatches(queryInput.Keyword), store.Desc("createdAt"),
+		imagebuild.ByApp(app.ID),
+		imagebuild.ByBuildConfig(configID),
+		imagebuild.RecordKeywordMatches(queryInput.Keyword),
+		store.Desc("createdAt"),
 	)
 	if err != nil {
 		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "list app %s build records", app.ID))
 		return
 	}
 
-	results := make([]*buildserializer.BuildRecordOutputObj, 0, len(page.Items))
-	for _, record := range page.Items {
-		results = append(results, new(buildserializer.BuildRecordOutputObj).FromModel(record))
+	configIDs := lo.Map(page.Items, func(record imagebuild.Record, _ int) *bson.ObjectID {
+		return record.BuildConfigID
+	})
+	configNames, err := imagebuild.ListBuildConfigNames(ctx, h.registry.DB, app.ID, configIDs)
+	if err != nil {
+		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "list app %s build config names", app.ID))
+		return
 	}
+
+	results := lo.Map(page.Items, func(record imagebuild.Record, _ int) *buildserializer.BuildRecordOutputObj {
+		return new(buildserializer.BuildRecordOutputObj).FromModel(record, configNames.NameOf(record.BuildConfigID))
+	})
 
 	ginutils.OK(c, buildserializer.ListBuildRecordsOutput{
 		Data: &buildserializer.PaginatedBuildRecordOutputObjs{
@@ -338,13 +358,15 @@ func (h *Handler) CreateBuild(c *gin.Context) {
 		return
 	}
 
-	buildRecord, err := build.StartAndScheduleBuild(
+	buildResult, err := build.StartAndScheduleBuild(
 		ctx,
 		buildService,
 		app,
 		rev,
 		input.ImageTag,
-		build.StartOptions{},
+		build.StartOptions{
+			BuildConfigID: input.BuildConfigID,
+		},
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c,
@@ -353,7 +375,7 @@ func (h *Handler) CreateBuild(c *gin.Context) {
 	}
 
 	ginutils.OK(c, buildserializer.CreateBuildOutput{
-		Data: new(buildserializer.BuildRecordOutputObj).FromModel(*buildRecord),
+		Data: new(buildserializer.BuildRecordOutputObj).FromModel(*buildResult.Record, buildResult.BuildConfigName),
 	})
 }
 
@@ -367,6 +389,10 @@ var createBuildRules = bkerrs.Rules(
 		}
 		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid build image configuration"))
 	},
+	bkerrs.WhenIs(imagebuild.ErrInvalidBuildConfigID, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("invalid build config ID")),
+	bkerrs.WhenIs(imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound,
+		i18n.Msg("build configuration not found")),
 	bkerrs.WhenIs(build.ErrWorkspaceImageCredentialMissing, bkerrs.ErrCodeInvalidArgument,
 		i18n.Msg("invalid build image configuration")),
 	bkerrs.WhenIs(revision.ErrRequired, bkerrs.ErrCodeInvalidRequest, i18n.Msg("code revision is required")),
@@ -381,20 +407,27 @@ var createBuildRules = bkerrs.Rules(
 //	@Produce		json
 //	@Security		BkUserInfo
 //	@Security		BkUserCredential
-//	@Param			appID	path		string	true	"应用 ID"
+//	@Param			appID			path		string	true	"应用 ID"
+//	@Param			buildConfigID	query		string	false	"构建配置 ID（留空使用应用默认配置）"
 //	@Param			revisionType	query		string	false	"代码来源类型 branch / tag / commit（仅 custom 类型使用）"
 //	@Param			revision		query		string	false	"分支名 / Tag 名 / CommitID（仅 custom 类型使用）"
 //	@Param			branch			query		string	false	"兼容字段：按分支检出，revision 为空时生效"
-//	@Success		200		{object}	buildserializer.GetRecommendedImageTagOutput
-//	@Failure		400		{object}	bkerrs.GinErrorOutput
-//	@Failure		404		{object}	bkerrs.GinErrorOutput
-//	@Failure		500		{object}	bkerrs.GinErrorOutput
+//	@Success		200				{object}	buildserializer.GetRecommendedImageTagOutput
+//	@Failure		400				{object}	bkerrs.GinErrorOutput
+//	@Failure		404				{object}	bkerrs.GinErrorOutput
+//	@Failure		500				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/recommended-image-tag [get]
 func (h *Handler) GetRecommendedImageTag(c *gin.Context) {
 	var uriInput buildserializer.AppURIInput
 	var queryInput buildserializer.GetRecommendedImageTagQueryInput
 	if err := ginutils.BindURIQuery(c, &uriInput, &queryInput); err != nil {
 		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	configID, err := imagebuild.ParseOptionalBuildConfigID(queryInput.BuildConfigID)
+	if err != nil {
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid build config ID"))
 		return
 	}
 
@@ -405,7 +438,7 @@ func (h *Handler) GetRecommendedImageTag(c *gin.Context) {
 		return
 	}
 
-	cfg, err := imagebuild.GetAppBuildConfig(ctx, h.registry.DB, app.ID)
+	cfg, err := imagebuild.GetAppBuildConfig(ctx, h.registry.DB, app.ID, imagebuild.WithConfigID(configID))
 	if err != nil {
 		bkerrs.AbortWithErr(c, pkgerrors.Wrapf(err, "get build config of app %s", app.ID), bkerrs.WhenIs(
 			imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound, i18n.Msg("build configuration not found"),

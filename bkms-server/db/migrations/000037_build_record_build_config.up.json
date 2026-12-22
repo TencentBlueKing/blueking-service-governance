@@ -1,0 +1,78 @@
+[
+  {
+    "createIndexes": "build_records",
+    "indexes": [
+      {
+        "key": {
+          "appID": 1,
+          "buildConfigID": 1,
+          "createdAt": -1
+        },
+        "name": "appID_1_buildConfigID_1_createdAt_-1"
+      },
+      {
+        "key": {
+          "appID": 1,
+          "status": 1,
+          "imageDigest": 1,
+          "endedAt": -1
+        },
+        "name": "appID_1_status_1_imageDigest_1_endedAt_-1"
+      }
+    ]
+  },
+  {
+    "aggregate": "build_records",
+    "pipeline": [
+      {
+        "$match": {
+          "buildConfigID": {
+            "$exists": false
+          }
+        }
+      },
+      {
+        "$lookup": {
+          "from": "build_sources",
+          "localField": "appID",
+          "foreignField": "appID",
+          "as": "buildSource"
+        }
+      },
+      {
+        "$set": {
+          "buildConfigID": {
+            "$ifNull": [
+              {
+                "$first": "$buildSource.defaultConfigID"
+              },
+              "$$REMOVE"
+            ]
+          }
+        }
+      },
+      {
+        "$match": {
+          "buildConfigID": {
+            "$exists": true
+          }
+        }
+      },
+      {
+        "$project": {
+          "_id": 1,
+          "buildConfigID": 1
+        }
+      },
+      {
+        "$merge": {
+          "into": "build_records",
+          "on": "_id",
+          "whenMatched": "merge",
+          "whenNotMatched": "discard"
+        }
+      }
+    ],
+    "cursor": {}
+  }
+]

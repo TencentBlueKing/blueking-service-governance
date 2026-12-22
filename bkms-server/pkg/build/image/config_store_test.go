@@ -89,7 +89,7 @@ var _ = Describe("Build config management store", func() {
 			Expect(cfg.IsDefault).To(BeFalse())
 			Expect(cfg.Creator).To(Equal("bob"))
 
-			got, err := GetAppBuildConfigByID(ctx, db, appID, cfg.ConfigID)
+			got, err := GetAppBuildConfig(ctx, db, appID, WithConfigID(&cfg.ConfigID))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.ConfigName).To(Equal("release"))
 			Expect(got.IsDefault).To(BeFalse())
@@ -178,7 +178,7 @@ var _ = Describe("Build config management store", func() {
 			Expect(updated.Creator).To(Equal("bob"))
 			Expect(updated.CreatedAt).To(BeTemporally("~", cfg.CreatedAt))
 
-			got, err := GetAppBuildConfigByID(ctx, db, appID, cfg.ConfigID)
+			got, err := GetAppBuildConfig(ctx, db, appID, WithConfigID(&cfg.ConfigID))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.ConfigName).To(Equal("release-v2"))
 			Expect(got.CodeRepo.DefaultBranch).To(Equal("release-v2"))
@@ -208,7 +208,7 @@ var _ = Describe("Build config management store", func() {
 			cfg := addConfig("release", "release")
 			Expect(DeleteBuildConfig(ctx, db, appID, cfg.ConfigID, "carol")).To(Succeed())
 
-			_, err := GetAppBuildConfigByID(ctx, db, appID, cfg.ConfigID)
+			_, err := GetAppBuildConfig(ctx, db, appID, WithConfigID(&cfg.ConfigID))
 			Expect(err).To(MatchError(ErrConfigNotFound))
 			raw := rawConfig(cfg.ConfigID)
 			Expect(raw.Deleted).To(BeTrue())
@@ -266,7 +266,7 @@ var _ = Describe("Build config management store", func() {
 			for _, c := range cfgs {
 				Expect(c.CodeRepo.RepoURL).To(Equal("https://github.com/octocat/new"))
 			}
-			got, err := GetAppBuildConfigByID(ctx, db, appID, cfg.ConfigID)
+			got, err := GetAppBuildConfig(ctx, db, appID, WithConfigID(&cfg.ConfigID))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(got.CodeRepo.DefaultBranch).To(Equal("release"))
 		})
@@ -434,6 +434,31 @@ var _ = Describe("Build config management store", func() {
 			Expect(UpdateAppBuildConfig(ctx, db, codeRepoConfigWithID(appID, defaultCfg.ConfigID), "carol")).
 				To(Succeed())
 			Expect(rawConfig(other.ConfigID).Deleted).To(BeFalse())
+		})
+	})
+
+	Describe("ListBuildConfigNames", func() {
+		It("should return names including soft-deleted configs and ignore nil or zero ids", func() {
+			other := addConfig("release", "release")
+			Expect(DeleteBuildConfig(ctx, db, appID, other.ConfigID, "bob")).To(Succeed())
+
+			zero := bson.NilObjectID
+			empty, err := ListBuildConfigNames(ctx, db, appID, []*bson.ObjectID{nil, &zero})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(empty).To(BeEmpty())
+
+			names, err := ListBuildConfigNames(ctx, db, appID, []*bson.ObjectID{
+				nil, &zero, &defaultCfg.ConfigID, &other.ConfigID, &other.ConfigID,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(names).To(Equal(BuildConfigNames{
+				defaultCfg.ConfigID: defaultCfg.ConfigName,
+				other.ConfigID:      "release",
+			}))
+			Expect(names.NameOf(nil)).To(BeEmpty())
+			Expect(names.NameOf(&zero)).To(BeEmpty())
+			Expect(names.NameOf(&defaultCfg.ConfigID)).To(Equal(defaultCfg.ConfigName))
+			Expect(names.NameOf(&other.ConfigID)).To(Equal("release"))
 		})
 	})
 })

@@ -26,6 +26,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build"
+	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
@@ -160,14 +161,16 @@ func (h *Handler) createAppModelBuildDeploy(
 		return
 	}
 
-	// 触发构建并登记自动部署；参数类失败由 buildAutoDeployAPIError 映射
-	buildRecord, err := build.StartAndScheduleBuild(
-		c.Request.Context(),
+	// 触发构建并登记自动部署；参数类失败由 buildAutoDeployRules 映射
+	ctx := c.Request.Context()
+	buildResult, err := build.StartAndScheduleBuild(
+		ctx,
 		buildService,
 		app,
 		rev,
 		input.ImageTag,
 		build.StartOptions{
+			BuildConfigID: input.BuildConfigID,
 			AutoDeploy: &buildpoll.AutoDeployArgs{
 				EnvName:         uriInput.EnvName,
 				TrafficLaneName: input.TrafficLaneName,
@@ -183,7 +186,7 @@ func (h *Handler) createAppModelBuildDeploy(
 	}
 
 	ginutils.OK(c, serializer.CreateBuildOutput{
-		Data: new(serializer.BuildRecordOutputObj).FromModel(*buildRecord),
+		Data: new(serializer.BuildRecordOutputObj).FromModel(*buildResult.Record, buildResult.BuildConfigName),
 	})
 }
 
@@ -279,6 +282,10 @@ var buildAutoDeployRules = bkerrs.Rules(
 		}
 		return bkerrs.Wrap(err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("invalid build image reference"))
 	},
+	bkerrs.WhenIs(imagebuild.ErrInvalidBuildConfigID, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("invalid build config ID")),
+	bkerrs.WhenIs(imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound,
+		i18n.Msg("build configuration not found")),
 	bkerrs.WhenIs(build.ErrWorkspaceImageCredentialMissing, bkerrs.ErrCodeInvalidArgument,
 		i18n.Msg("workspace image registry credential is not configured")),
 	bkerrs.WhenIs(revision.ErrRequired, bkerrs.ErrCodeInvalidRequest,
