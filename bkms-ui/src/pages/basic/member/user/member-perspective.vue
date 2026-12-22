@@ -19,67 +19,39 @@
 <template>
   <ContentSkeleton :loading="loading">
     <template #loading>
-      <div class="px-[24px] py-[14px]">
-        <div class="flex items-center mb-[12px]">
-          <Layout.shape
-            :height="24"
-            type="circle"
-            :width="24"
-          />
-          <Layout.shape
-            class="ml-[8px]"
-            :height="20"
-            :width="140"
-          />
-        </div>
-        <Layout.shape
-          class="mb-[16px] !block"
-          height="40px"
-          width="100%"
-        />
-        <div
-          v-for="n in 2"
-          :key="n"
-          :class="n === 1 ? 'mb-[24px]' : ''"
-        >
-          <div class="flex items-center justify-between mb-[16px]">
+      <div class="h-full min-h-0 flex flex-col">
+        <div class="member-perspective-header shrink-0 px-[24px] pt-[14px]">
+          <div class="flex items-center mb-[16px]">
             <Layout.shape
-              :height="18"
-              :width="120"
+              :height="24"
+              type="circle"
+              :width="24"
             />
             <Layout.shape
-              :height="18"
-              :width="64"
+              class="ml-[8px]"
+              :height="20"
+              :width="140"
             />
           </div>
+        </div>
+        <div class="member-perspective-body flex-1 min-h-0 overflow-auto px-[24px] pb-[14px]">
+          <Layout.shape
+            class="mb-[16px] !block"
+            height="40px"
+            width="100%"
+          />
           <Layout.shape
             class="mb-[8px] !block"
             :height="14"
             :width="48"
           />
-          <div class="flex flex-col gap-[8px] mb-[16px]">
-            <Layout.shape
-              v-for="i in 2"
-              :key="i"
-              class="!block"
-              height="40px"
-              width="100%"
-            />
-          </div>
+          <Layout.table :rows="2" />
           <Layout.shape
-            class="mb-[8px] !block"
+            class="mt-[16px] mb-[8px] !block"
             :height="14"
             :width="32"
           />
-          <div class="flex flex-col gap-[8px]">
-            <Layout.shape
-              v-for="i in 3"
-              :key="i"
-              class="!block"
-              height="40px"
-              width="100%"
-            />
-          </div>
+          <Layout.table :rows="4" />
         </div>
       </div>
     </template>
