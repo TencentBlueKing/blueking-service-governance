@@ -1337,7 +1337,7 @@ describe('成员管理：角色与权限', () => {
     expect(memberHeading?.textContent?.replace(/\s+/g, ' ').trim()).toBe('成员信息 ( 4 )');
   });
 
-  it('当用户查看内置角色详情时，更多菜单应只保留克隆', async () => {
+  it('当用户查看内置角色详情时，应仅提供克隆操作', async () => {
     const wrapper = mount(SpaceRoles, {
       props: { activeId: builtinDeveloper.roleCode, appList: [], canManage: true, envList: [] },
       global: globalConfig(),
@@ -1345,17 +1345,11 @@ describe('成员管理：角色与权限', () => {
     });
     await flushPromises();
 
-    expect(buttonsWithText(wrapper, '编辑角色')).toHaveLength(0);
-    const more = rootOf(wrapper).querySelector('.role-more-trigger') as HTMLElement | null;
-    expect(more).not.toBeNull();
-    const title = rootOf(wrapper).querySelector('h3');
-    expect(title?.parentElement?.contains(more)).toBe(true);
-    expect(
-      Array.from(rootOf(wrapper).querySelectorAll('.bk-dropdown-item')).map(item => item.textContent?.trim()),
-    ).toEqual(['克隆']);
-    (rootOf(wrapper).querySelector('.bk-dropdown-item') as HTMLElement).dispatchEvent(
-      new MouseEvent('click', { bubbles: true }),
-    );
+    expect(buttonsWithText(wrapper, '编辑')).toHaveLength(0);
+    expect(rootOf(wrapper).querySelector('.role-more-btn')).toBeNull();
+    const cloneButton = buttonsWithText(wrapper, '克隆')[0];
+    expect(cloneButton).toBeTruthy();
+    await userEvent.click(cloneButton);
     await flushPromises();
     expect(wrapper.emitted('cloneRole')?.[0]?.[0]).toMatchObject({ roleCode: builtinDeveloper.roleCode });
     expect(wrapper.emitted('editRole')).toBeUndefined();
@@ -1363,7 +1357,7 @@ describe('成员管理：角色与权限', () => {
     wrapper.unmount();
   });
 
-  it('当用户打开自定义角色详情的更多菜单时，应依次提供克隆、编辑、删除', async () => {
+  it('当用户打开自定义角色详情时，应提供重命名、删除菜单以及编辑、克隆入口', async () => {
     const wrapper = mount(SpaceRoles, {
       props: { activeId: customRole.roleCode, appList: [], canManage: true, envList: [] },
       global: globalConfig(),
@@ -1371,17 +1365,17 @@ describe('成员管理：角色与权限', () => {
     });
     await flushPromises();
 
+    expect(buttonsWithText(wrapper, '编辑')).toHaveLength(1);
+    expect(buttonsWithText(wrapper, '克隆')).toHaveLength(1);
     const items = Array.from(rootOf(wrapper).querySelectorAll('.bk-dropdown-item'));
-    expect(items.map(item => item.textContent?.trim())).toEqual(['克隆', '编辑', '删除']);
-    (items.find(item => item.textContent?.trim() === '编辑') as HTMLElement | undefined)?.dispatchEvent(
-      new MouseEvent('click', { bubbles: true }),
-    );
+    expect(items.map(item => item.textContent?.trim())).toEqual(['重命名', '删除']);
+    await userEvent.click(buttonsWithText(wrapper, '编辑')[0]);
     await flushPromises();
     expect(wrapper.emitted('editRole')?.[0]?.[0]).toMatchObject({ roleCode: customRole.roleCode });
     wrapper.unmount();
   });
 
-  it('当用户点击更多菜单的克隆与删除时，应分别抛出 cloneRole 与 deleteRole', async () => {
+  it('当用户点击克隆按钮与更多菜单的删除时，应分别抛出 cloneRole 与 deleteRole', async () => {
     const wrapper = mount(SpaceRoles, {
       props: { activeId: customRole.roleCode, appList: [], canManage: true, envList: [] },
       global: globalConfig(),
@@ -1389,21 +1383,19 @@ describe('成员管理：角色与权限', () => {
     });
     await flushPromises();
 
+    await userEvent.click(buttonsWithText(wrapper, '克隆')[0]);
+    await flushPromises();
+    expect(wrapper.emitted('cloneRole')?.[0]?.[0]).toMatchObject({ roleCode: customRole.roleCode });
+
     const items = Array.from(rootOf(wrapper).querySelectorAll('.bk-dropdown-item'));
-    for (const [text, event] of [
-      ['克隆', 'cloneRole'],
-      ['删除', 'deleteRole'],
-    ] as const) {
-      (items.find(item => item.textContent?.trim() === text) as HTMLElement).dispatchEvent(
-        new MouseEvent('click', { bubbles: true }),
-      );
-      await flushPromises();
-      expect(wrapper.emitted(event)?.[0]?.[0]).toMatchObject({ roleCode: customRole.roleCode });
-    }
+    const deleteItem = items.find(item => item.textContent?.trim() === '删除') as HTMLElement | undefined;
+    deleteItem?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    expect(wrapper.emitted('deleteRole')?.[0]?.[0]).toMatchObject({ roleCode: customRole.roleCode });
     wrapper.unmount();
   });
 
-  it('当非空间管理员点击更多菜单时，应置灰菜单项且不抛出写操作事件', async () => {
+  it('当非空间管理员点击角色操作时，应禁用按钮与菜单项且不抛出写操作事件', async () => {
     const wrapper = mount(SpaceRoles, {
       props: { activeId: customRole.roleCode, appList: [], canManage: false, envList: [] },
       global: globalConfig(),
@@ -1411,9 +1403,15 @@ describe('成员管理：角色与权限', () => {
     });
     await flushPromises();
 
+    const editButton = buttonsWithText(wrapper, '编辑')[0];
+    const cloneButton = buttonsWithText(wrapper, '克隆')[0];
+    expect(editButton.hasAttribute('disabled')).toBe(true);
+    expect(cloneButton.hasAttribute('disabled')).toBe(true);
     const items = Array.from(rootOf(wrapper).querySelectorAll('.bk-dropdown-item'));
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(2);
     expect(items.every(item => item.classList.contains('is-disabled'))).toBe(true);
+    editButton.click();
+    cloneButton.click();
     for (const item of items) item.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await flushPromises();
     for (const event of ['cloneRole', 'editRole', 'deleteRole']) expect(wrapper.emitted(event)).toBeUndefined();
