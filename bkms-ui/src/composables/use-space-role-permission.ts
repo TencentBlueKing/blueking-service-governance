@@ -92,7 +92,7 @@ export function useSpaceRolePermission() {
   }
 
   /** 角色数据是否仍在加载；失败提示由全局拦截器给出，页面上只认「就绪」与「未就绪」 */
-  const rolesLoading = computed(() => !spaceRolesStore.loaded);
+  const rolesLoading = computed(() => !spaceRolesStore.hasLoaded);
 
   /** 部署权限：按后端 perm=deploy 返回的可部署环境集合判断 */
   function canDeployEnv(env: EnvOperateTarget) {
@@ -117,8 +117,8 @@ export function useSpaceRolePermission() {
   /** 判定某个环境上的权限：部署走可部署环境集合，其余走角色权限 */
   function getPermission(permission: string, env: EnvOperateTarget) {
     const isDeploy = permission === DEPLOY_PERMISSION_KEY;
-    const loaded = isDeploy ? deployableEnvsLoaded.value : spaceRolesStore.loaded;
-    if (!loaded) return { allowed: false, message: '' };
+    const hasLoaded = isDeploy ? deployableEnvsLoaded.value : spaceRolesStore.hasLoaded;
+    if (!hasLoaded) return { allowed: false, message: '' };
 
     const allowed = isDeploy ? canDeployEnv(env) : canUseRolePermissionByEnv(permission, env);
     return { allowed, message: allowed ? '' : deniedMessage(permission, env) };

@@ -136,7 +136,7 @@
               class="flex-1 min-h-0 flex flex-col"
             >
               <ContentSkeleton
-                :loading="rolesLoading"
+                :loading="spaceRolesStore.loading"
                 theme="gray"
               >
                 <template #loading>
@@ -309,8 +309,10 @@
               :app-list="appList"
               :can-manage="canManage"
               :env-list="envList"
-              :menu-loading="rolesLoading"
+              :loading="memberListLoading"
+              :menu-loading="spaceRolesStore.loading"
               :role-filter="activeId"
+              :users="workspaceUsers"
               @add-member="isAddMemberShow = true"
             />
             <!-- 视图三：成员视角选中成员的详情 -->
@@ -374,7 +376,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, h, ref, watch } from 'vue';
+  import { computed, h, onMounted, ref, watch } from 'vue';
 
   import { Button, InfoBox, Input, Message, Radio, ResizeLayout, Sideslider } from 'bkui-vue';
   import { Del, EditLine, Plus } from 'bkui-vue/lib/icon';
@@ -420,10 +422,6 @@
   const activeId = ref('all');
   /** 页面初始化数据加载状态 */
   const initLoading = ref(true);
-  /** 角色列表加载状态 */
-  const rolesLoading = ref(true);
-  /** 角色数据是否已经完成首次引导加载 */
-  const rolesBootstrapped = ref(false);
 
   /** 弹层状态 */
   /** 是否展示权限矩阵弹窗 */
@@ -457,8 +455,15 @@
   /** 正在移出角色的成员，用于该行等待提示 */
   const removingUsername = ref('');
 
-  /** 首屏加载使用页面级 Skeleton，后续切换/刷新由各列表与子组件自己渲染骨架 */
-  const pageLoading = computed(() => initLoading.value || !rolesBootstrapped.value);
+  /**
+   * 首屏加载使用页面级 Skeleton，后续切换/刷新由各列表与子组件自己渲染骨架；
+   * 角色请求失败时结束骨架，避免页面卡在 loading（错误由全局拦截器提示）。
+   */
+  const pageLoading = computed(() => {
+    if (initLoading.value) return true;
+    if (spaceRolesStore.error) return false;
+    return !spaceRolesStore.hasLoaded;
+  });
   /** 管理权限取自工作空间详情，角色列表本身不包含这个信息 */
   const canManage = computed(() => Boolean(workspace.value?.currentUserIsSpaceAdmin));
   /** 成员去重后的总数，与 memberRows 分开算，避免为计数重复构建聚合表 */
@@ -561,18 +566,6 @@
       memberListLoading.value = false;
     }
     if (!activeMemberUsername.value) activeMemberUsername.value = memberList.value[0]?.username || '';
-  }
-
-  /** 包一层只为记录骨架屏的 loading，业务加载仍交给 spaceRolesStore.fetchRolesList */
-  async function loadRoles(workspaceID: string) {
-    if (!workspaceID) return;
-    rolesLoading.value = true;
-    try {
-      await spaceRolesStore.fetchRolesList(workspaceID);
-    } finally {
-      rolesLoading.value = false;
-      rolesBootstrapped.value = true;
-    }
   }
 
   /** 打开内置权限模型：重建矩阵以回到默认高亮列 */
@@ -705,28 +698,25 @@
     activeId.value = 'all';
     activeMemberUsername.value = '';
     if (value === 'member') void loadMembers(spaceStore.currentSpace);
-    else void loadRoles(spaceStore.currentSpace);
+    else void spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
   });
 
-  watch(
-    () => spaceStore.currentSpace,
-    workspaceID => {
-      void init(workspaceID);
-      void loadRoles(workspaceID);
-      void loadMembers(workspaceID);
-    },
-    { immediate: true },
-  );
-
-  /** 成员角色变化后（加人/移除/改角色）成员视角的列表也要跟着刷新，管理员标记同理 */
+  /** 成员角色变化后（加人/移除/改角色）成员列表也要跟着刷新，管理员标记同理 */
   watch(
     () => spaceRolesStore.revision,
     () => {
-      if (perspective.value === 'member') void loadMembers(spaceStore.currentSpace);
+      void loadMembers(spaceStore.currentSpace);
       void refreshCanManage();
     },
   );
+
+  onMounted(() => {
+    const workspaceID = spaceStore.currentSpace;
+    void init(workspaceID);
+    void loadMembers(workspaceID);
+  });
 </script>
+
 <style lang="postcss" scoped>
   :deep(.bk-resize-layout) {
     > .bk-resize-layout-aside {

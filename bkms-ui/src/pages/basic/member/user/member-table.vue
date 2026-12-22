@@ -148,7 +148,7 @@
 
 <script setup lang="ts">
   import type { Ref } from 'vue';
-  import { computed, h, ref, watch } from 'vue';
+  import { computed, h, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
   import { Button, InfoBox, Input, Message } from 'bkui-vue';
@@ -194,10 +194,12 @@
       appList: AppInfoOutputObj[];
       canManage: boolean;
       envList: EnvOutput[];
+      loading?: boolean;
       menuLoading?: boolean;
       roleFilter?: string;
+      users: WorkspaceUserOutputObj[];
     }>(),
-    { menuLoading: false },
+    { loading: false, menuLoading: false },
   );
   const emits = defineEmits<{
     'add-member': [];
@@ -219,10 +221,6 @@
     '.member-table-toolbar',
   ]);
 
-  /** 空间成员用户列表 */
-  const workspaceUsers = ref<WorkspaceUserOutputObj[]>([]);
-  /** 成员列表加载状态 */
-  const loading = ref(false);
   const searchValue = useDebouncedRef('', 300) as Ref<string>;
   const { curExceptionType } = useTableEmpty({ filters: searchValue });
 
@@ -238,7 +236,7 @@
 
   /** 成员视角直接取后端成员列表；可部署范围按角色权限从角色数据交叉得出 */
   const allMembers = computed<Row[]>(() =>
-    workspaceUsers.value.map(user => {
+    props.users.map(user => {
       const userRoles = (user.roles ?? [])
         .map(ref => roles.value.find(role => role.roleCode === ref.roleCode))
         .filter((role): role is RoleOutputObj => Boolean(role));
@@ -287,24 +285,6 @@
     hideOnSinglePage: true,
   });
 
-  async function fetchMembers() {
-    if (!spaceStore.currentSpace) {
-      workspaceUsers.value = [];
-      return;
-    }
-    loading.value = true;
-    try {
-      workspaceUsers.value = await WorkspaceService.listWorkspaceUsers({ workspaceID: spaceStore.currentSpace });
-      const usernames = workspaceUsers.value.map(user => user.username!);
-      void userNameStore.resolveUserNames(usernames);
-    } catch (error) {
-      console.error(error);
-      workspaceUsers.value = [];
-    } finally {
-      loading.value = false;
-    }
-  }
-
   /** 确认并移除空间成员 */
   function handleDeleteMember(row: Row) {
     if (!canManage.value) return;
@@ -342,7 +322,6 @@
   async function refresh() {
     await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
     spaceRolesStore.notifyRolesChanged();
-    await fetchMembers();
   }
 
   watch(searchValue, () => {
@@ -362,21 +341,5 @@
       updateCount(value.length);
     },
     { immediate: true },
-  );
-
-  watch(
-    () => spaceStore.currentSpace,
-    workspaceID => {
-      void spaceRolesStore.fetchRolesList(workspaceID);
-      void fetchMembers();
-    },
-    { immediate: true },
-  );
-
-  watch(
-    () => spaceRolesStore.revision,
-    () => {
-      void fetchMembers();
-    },
   );
 </script>

@@ -37,7 +37,8 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
   const appDetailStore = useAppDetail();
   const spaceStore = useSpaceStore();
 
-  const loaded = ref(false);
+  const hasLoaded = ref(false);
+  const loading = ref(false);
   const error = ref(false);
   const permissions = ref<string[]>([]);
   const roles = ref<RoleOutputObj[]>([]);
@@ -50,15 +51,16 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
   async function fetchRolesList(targetWorkspaceID: string, force = true) {
     if (!targetWorkspaceID) return;
     // 同一空间已加载且非强制刷新时复用缓存，避免重复请求
-    if (!force && workspaceID.value === targetWorkspaceID && loaded.value) return;
+    if (!force && workspaceID.value === targetWorkspaceID && hasLoaded.value) return;
     const seq = ++requestSeq;
     // 切换空间时先清空，避免请求在途时用旧空间角色判定新空间权限
     if (workspaceID.value !== targetWorkspaceID) {
-      loaded.value = false;
+      hasLoaded.value = false;
       roles.value = [];
       permissions.value = [];
     }
     error.value = false;
+    loading.value = true;
     try {
       const res = await WorkspaceService.listWorkspaceRoles<ListWorkspaceRolesRequest, ListWorkspaceRolesOutput>(
         { workspaceID: targetWorkspaceID },
@@ -68,16 +70,18 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
       if (seq !== requestSeq) return;
       permissions.value = res.permissions ?? [];
       roles.value = normalizeSpaceRoles(res.data ?? []);
-      loaded.value = true;
+      hasLoaded.value = true;
       error.value = false;
       workspaceID.value = targetWorkspaceID;
     } catch {
       if (seq !== requestSeq) return;
       permissions.value = [];
       roles.value = [];
-      loaded.value = false;
+      hasLoaded.value = false;
       error.value = true;
       workspaceID.value = targetWorkspaceID;
+    } finally {
+      if (seq === requestSeq) loading.value = false;
     }
   }
 
@@ -98,5 +102,5 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
     { immediate: true },
   );
 
-  return { error, fetchRolesList, loaded, notifyRolesChanged, permissions, revision, roles, workspaceID };
+  return { error, fetchRolesList, hasLoaded, loading, notifyRolesChanged, permissions, revision, roles, workspaceID };
 });
