@@ -15,10 +15,33 @@ assert {
   res.body: isJson
 }
 
+script:post-response {
+  const axios = require("axios");
+  const {authHeaders} = require("./common");
+  const resp = await axios.get(
+    `${bru.getEnvVar("serviceURL")}/apps/${bru.getVar("testTafAppID")}/app-config-file-defs/defaults`,
+    {headers: authHeaders()}
+  );
+  bru.setVar("testTafFrameworkDefsJSON", JSON.stringify(resp.data.items || []));
+}
+
 tests {
-  test("should verify taf spec was updated", () => {
-    expect(res.body.data.appModelSpec.tafSpec.fileName).to.equal('updated_taf_config.conf');
-    expect(res.body.data.appModelSpec.tafSpec.filePath).to.equal('/usr/local/taf/updated');
+  test("should verify startup config and framework file rename/move on bkmsApp", () => {
+    expect(res.body.data.type).to.equal('bkmsApp');
+    expect(res.body.data.framework).to.equal('taf');
+    expect(res.body.data.language).to.equal('cpp');
+    expect(res.body.data.appModelSpec.shCommand).to.equal('./start-taf.sh');
+    // 兼容回填的 tafSpec 视图也应与框架 def 保持一致
+    expect(res.body.data.appModelSpec.tafSpec.fileName).to.equal("updated_taf_config.conf");
+    expect(res.body.data.appModelSpec.tafSpec.filePath).to.equal("/usr/local/taf/updated");
+    expect(res.body.data.appModelSpec.tafSpec.fileContent).to.be.a("string");
+
+    const items = JSON.parse(bru.getVar("testTafFrameworkDefsJSON"));
+    const framework = items.filter((i) => i.configKind === "framework");
+    expect(framework, JSON.stringify(items)).to.have.lengthOf(1);
+    expect(framework[0].name).to.equal("updated_taf_config.conf");
+    expect(framework[0].mountDir).to.equal("/usr/local/taf/updated");
+
     const envVar = res.body.data.appModelSpec.envVars.find(({ key }) => key === "PRESERVED_TAF_VAR");
     expect(envVar).to.not.be.undefined;
     expect(envVar).to.include({

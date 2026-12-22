@@ -36,6 +36,7 @@ tests {
   test("should create taf-build-deploy successfully", () => {
     expect(res.status).to.equal(200);
     expect(res.body.data).to.be.an('object');
+    expect(res.headers['deprecation']).to.equal('true');
   });
 
   test("should return build-like response fields", () => {

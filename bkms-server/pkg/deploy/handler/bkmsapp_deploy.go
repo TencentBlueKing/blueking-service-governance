@@ -48,7 +48,7 @@ var _ = serializer.EmptyOutput{}
 //	@Failure	400				{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/bkmsapp-deploys [get]
 func (h *Handler) ListBKMSAppDeployRecords(c *gin.Context) {
-	h.listAppModelDeployRecords(c)
+	h.listAppModelDeployRecords(c, "")
 }
 
 // PreCheckBKMSAppDeploy bkmsApp 应用部署前检查
@@ -85,7 +85,7 @@ func (h *Handler) PreCheckBKMSAppDeploy(c *gin.Context) {
 //	@Failure	400		{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/bkmsapp-deploys [post]
 func (h *Handler) CreateBKMSAppDeploy(c *gin.Context) {
-	h.createAppModelDeploy(c)
+	h.createAppModelDeploy(c, "")
 }
 
 // DeleteBKMSAppDeploy 删除 bkmsApp 应用部署（下架当前环境最新版本）
@@ -103,7 +103,7 @@ func (h *Handler) CreateBKMSAppDeploy(c *gin.Context) {
 //	@Failure	400				{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/bkmsapp-deploys [delete]
 func (h *Handler) DeleteBKMSAppDeploy(c *gin.Context) {
-	h.deleteAppModelDeploy(c)
+	h.deleteAppModelDeploy(c, "")
 }
 
 // ListBKMSAppResourceSnapshots 获取 bkmsApp 应用资源快照列表
@@ -123,7 +123,7 @@ func (h *Handler) DeleteBKMSAppDeploy(c *gin.Context) {
 //	@Failure	400			{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots [get]
 func (h *Handler) ListBKMSAppResourceSnapshots(c *gin.Context) {
-	h.listAppModelResourceSnapshots(c)
+	h.listAppModelResourceSnapshots(c, "")
 }
 
 // GetBKMSAppResourceSnapshot 获取 bkmsApp 应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）
@@ -142,7 +142,7 @@ func (h *Handler) ListBKMSAppResourceSnapshots(c *gin.Context) {
 //	@Failure	400			{object}	bkerrs.GinErrorOutput
 //	@Router		/apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots/{snapshotID} [get]
 func (h *Handler) GetBKMSAppResourceSnapshot(c *gin.Context) {
-	h.getAppModelResourceSnapshot(c)
+	h.getAppModelResourceSnapshot(c, "")
 }
 
 // GetLatestBKMSAppDeployStatus 获取 bkmsApp 应用最新一次部署的状态

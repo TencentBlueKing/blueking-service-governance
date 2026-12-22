@@ -61,7 +61,10 @@ import (
 )
 
 // listAppModelDeployRecords 获取 AppModel 应用部署记录列表
-func (h *Handler) listAppModelDeployRecords(c *gin.Context) {
+func (h *Handler) listAppModelDeployRecords(
+	c *gin.Context,
+	expectedFramework string,
+) {
 	var uriInput serializer.AppEnvURIInput
 	var input serializer.ListAppModelDeployRecordsInput
 	if err := ginutils.BindURIQuery(c, &uriInput, &input); err != nil {
@@ -71,7 +74,9 @@ func (h *Handler) listAppModelDeployRecords(c *gin.Context) {
 
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
-	app, _, err := h.validateAppModelDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false)
+	app, _, err := h.validateAppModelDeployAppEnv(
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework,
+	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -104,7 +109,10 @@ func (h *Handler) listAppModelDeployRecords(c *gin.Context) {
 
 // preCheckDeploy runs AppModel deployment pre-checks (undefined env vars and required cluster addons).
 // expectedFramework 为旧 trpc / taf 专属接口要求的应用框架；bkmsapp-deploys 接口传空字符串，不检查框架。
-func (h *Handler) preCheckDeploy(c *gin.Context, expectedFramework string) {
+func (h *Handler) preCheckDeploy(
+	c *gin.Context,
+	expectedFramework string,
+) {
 	var uriInput serializer.AppEnvURIInput
 	if err := ginutils.BindURI(c, &uriInput); err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -113,19 +121,10 @@ func (h *Handler) preCheckDeploy(c *gin.Context, expectedFramework string) {
 
 	ctx := c.Request.Context()
 	app, environment, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
-		return
-	}
-	if !appMatchesFramework(app, expectedFramework) {
-		bkerrs.AbortWithErr(c, bkerrs.Errorf(
-			bkerrs.ErrCodeInvalidRequest,
-			i18n.Msg("app type %s does not match expected framework %s"),
-			app.Type,
-			expectedFramework,
-		))
 		return
 	}
 	// 可见环境校验排在存在性、权限、应用类型校验之后，避免掩盖更具体的错误
@@ -157,7 +156,10 @@ func (h *Handler) newDeployPreChecker() *deploypkg.DeployPreChecker {
 }
 
 // createAppModelDeploy 创建 AppModel 应用部署
-func (h *Handler) createAppModelDeploy(c *gin.Context) {
+func (h *Handler) createAppModelDeploy(
+	c *gin.Context,
+	expectedFramework string,
+) {
 	var uriInput serializer.AppEnvURIInput
 	var input serializer.CreateAppModelDeployInput
 	if err := ginutils.BindURIJSON(c, &uriInput, &input); err != nil {
@@ -167,7 +169,9 @@ func (h *Handler) createAppModelDeploy(c *gin.Context) {
 
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
-	app, environment, err := h.validateAppModelDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true)
+	app, environment, err := h.validateAppModelDeployAppEnv(
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework,
+	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -219,7 +223,10 @@ func (h *Handler) createAppModelDeploy(c *gin.Context) {
 }
 
 // deleteAppModelDeploy 删除 AppModel 应用部署
-func (h *Handler) deleteAppModelDeploy(c *gin.Context) {
+func (h *Handler) deleteAppModelDeploy(
+	c *gin.Context,
+	expectedFramework string,
+) {
 	startedAt := time.Now()
 	metricStatus := metrics.StatusOK
 	var uriInput serializer.AppEnvURIInput
@@ -231,7 +238,9 @@ func (h *Handler) deleteAppModelDeploy(c *gin.Context) {
 
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
-	app, env, err := h.validateAppModelDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true)
+	app, env, err := h.validateAppModelDeployAppEnv(
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework,
+	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -318,7 +327,10 @@ func (h *Handler) handleAppModelDeployUninstalled(
 }
 
 // listAppModelResourceSnapshots 列出 AppModel 应用某次部署下发的资源清单快照元数据
-func (h *Handler) listAppModelResourceSnapshots(c *gin.Context) {
+func (h *Handler) listAppModelResourceSnapshots(
+	c *gin.Context,
+	expectedFramework string,
+) {
 	var uriInput serializer.DeployURIInput
 	var input serializer.ListAppModelResourceSnapshotsInput
 	if err := ginutils.BindURIQuery(c, &uriInput, &input); err != nil {
@@ -328,7 +340,9 @@ func (h *Handler) listAppModelResourceSnapshots(c *gin.Context) {
 
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
-	app, _, err := h.validateAppModelDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false)
+	app, _, err := h.validateAppModelDeployAppEnv(
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework,
+	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -353,7 +367,10 @@ func (h *Handler) listAppModelResourceSnapshots(c *gin.Context) {
 }
 
 // getAppModelResourceSnapshot 获取 AppModel 类型应用部署记录对应的资源快照
-func (h *Handler) getAppModelResourceSnapshot(c *gin.Context) {
+func (h *Handler) getAppModelResourceSnapshot(
+	c *gin.Context,
+	expectedFramework string,
+) {
 	var uriInput serializer.ResourceSnapshotURIInput
 	if err := ginutils.BindURI(c, &uriInput); err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -362,7 +379,9 @@ func (h *Handler) getAppModelResourceSnapshot(c *gin.Context) {
 
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
-	app, _, err := h.validateAppModelDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false)
+	app, _, err := h.validateAppModelDeployAppEnv(
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework,
+	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -388,7 +407,10 @@ func (h *Handler) getAppModelResourceSnapshot(c *gin.Context) {
 
 // getLatestAppModelDeployStatus 应用最新一次部署的状态（含应用框架检查、自动区分手动部署/构建后自动部署）
 // expectedFramework 为旧 trpc / taf 专属接口要求的应用框架；bkmsapp-deploys 接口传空字符串，不检查框架。
-func (h *Handler) getLatestAppModelDeployStatus(c *gin.Context, expectedFramework string) {
+func (h *Handler) getLatestAppModelDeployStatus(
+	c *gin.Context,
+	expectedFramework string,
+) {
 	var uriInput serializer.AppEnvURIInput
 	var input serializer.GetLatestAppModelDeployStatusInput
 	if err := ginutils.BindURIQuery(c, &uriInput, &input); err != nil {

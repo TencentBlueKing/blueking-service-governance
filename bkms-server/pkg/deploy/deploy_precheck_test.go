@@ -555,7 +555,7 @@ ignored: ${LEGACY}
 		BeforeEach(func() {
 			addon = &clusteraddon.ClusterAddonDef{
 				Name: "precheck-test-addon", DisplayName: "Test operator",
-				RequiredForAppTypes: []string{bkmsapp.AppTypeTRPC},
+				RequiredForAppTypes: []string{bkmsapp.AppTypeBKMSApp},
 			}
 			Expect(clusteraddon.SaveDef(ctx, clusterAddonDefStore, addon)).To(Succeed())
 		})

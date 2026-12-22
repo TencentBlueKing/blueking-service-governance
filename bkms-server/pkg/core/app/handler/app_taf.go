@@ -19,43 +19,39 @@
 package handler
 
 import (
-	"context"
-
 	"github.com/gin-gonic/gin"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
-	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
-	tafapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/framework/taf"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/lifecycle"
 )
-
-func (h *Handler) newTafService() *tafapp.Service {
-	return tafapp.NewService(h.registry.DB)
-}
 
 // UpdateAppTafSpec 更新应用 Taf 配置。
 //
-//	@ID			UpdateAppTafSpec
-//	@Summary	更新应用 Taf 配置
-//	@Tags		app
-//	@Accept		json
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		appID	path		string								true	"应用 ID"
-//	@Param		body	body		serializer.UpdateAppModelSpecInput	true	"更新 Taf 配置请求"
-//	@Success	200		{object}	serializer.EmptyOutput
-//	@Failure	400		{object}	bkerrs.GinErrorOutput
-//	@Failure	409		{object}	bkerrs.GinErrorOutput	"文件名和挂载目录已存在，details.code=APP_CONFIG_FILE_MOUNT_IDENTITY_CONFLICT"
-//	@Router		/apps/{appID}/taf-spec [put]
+//	@ID				UpdateAppTafSpec
+//	@Summary		更新应用 Taf 配置
+//	@Description	已废弃，请改用 PUT /apps/{appID}/startup-config 和框架配置文件定义接口
+//	@Deprecated
+//	@Tags			app
+//	@Accept			json
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			appID	path		string								true	"应用 ID"
+//	@Param			body	body		serializer.UpdateAppModelSpecInput	true	"更新 Taf 配置请求"
+//	@Success		200		{object}	serializer.EmptyOutput
+//	@Failure		400		{object}	bkerrs.GinErrorOutput
+//	@Failure		409		{object}	bkerrs.GinErrorOutput	"文件名和挂载目录已存在，details.code=APP_CONFIG_FILE_MOUNT_IDENTITY_CONFLICT"
+//	@Router			/apps/{appID}/taf-spec [put]
 func (h *Handler) UpdateAppTafSpec(c *gin.Context) {
+	ginutils.MarkDeprecatedRoute(c)
+
 	var uriInput serializer.AppURIInput
 	var input serializer.UpdateAppModelSpecInput
 	if err := ginutils.BindURIJSON(c, &uriInput, &input); err != nil {
@@ -70,17 +66,8 @@ func (h *Handler) UpdateAppTafSpec(c *gin.Context) {
 		return
 	}
 
-	// 新接口创建的 bkmsApp 应用只能通过 startup-config 修改，避免把旧字段写回新应用
-	if app.Type == bkmsapp.AppTypeBKMSApp {
-		bkerrs.AbortWithErr(c, bkerrs.New(
-			bkerrs.ErrCodeInvalidRequest,
-			i18n.Msg("bkmsApp apps must use startup configuration"),
-		))
-		return
-	}
-
-	// 检查应用框架
-	if mods.Of(app).Stack.Framework != appruntime.FrameworkTAF {
+	// 按框架校验匹配，同时兼容 bkmsApp（framework=taf）与尚未迁移的存量 type=taf 应用
+	if !appruntime.IsAppModelType(app.Type) || mods.Of(app).Stack.Framework != appruntime.FrameworkTAF {
 		bkerrs.AbortWithErr(c, bkerrs.New(
 			bkerrs.ErrCodeInvalidRequest,
 			i18n.Msg("only TAF apps support TAF configuration"),
@@ -96,9 +83,9 @@ func (h *Handler) UpdateAppTafSpec(c *gin.Context) {
 		return
 	}
 
-	// 更新 AppModel 应用配置（复用现有逻辑）
-	if err = h.updateTafApp(ctx, app, input.AppModelSpec); err != nil {
-		spec := input.AppModelSpec.TafSpec
+	spec := input.AppModelSpec.TafSpec
+	//nolint:staticcheck // 旧 taf-spec 接口兼容路径
+	if err = h.updateSpecCompat(ctx, app, input.AppModelSpec.ToTafSpecCompatParams()); err != nil {
 		bkerrs.AbortWithErr(
 			c,
 			bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "update TAF app"),
@@ -108,52 +95,14 @@ func (h *Handler) UpdateAppTafSpec(c *gin.Context) {
 				bkerrs.ErrCodeInvalidRequest,
 				i18n.Msg("invalid TAF configuration"),
 			),
+			bkerrs.WhenIs(
+				lifecycle.ErrInvalidParams,
+				bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("invalid TAF configuration"),
+			),
 		)
 		return
 	}
 
 	ginutils.OK(c, serializer.EmptyOutput{})
-}
-
-// createTafApp 创建 TAF 应用（handler 层，负责参数转换）
-func (h *Handler) createTafApp(
-	ctx context.Context,
-	app *bkmsapp.Application,
-	input *serializer.AppModelSpecInput,
-) error {
-	// 参数转换：serializer 输入 -> 内部类型
-	params := input.ToTafCreateParams()
-
-	// 调用 taf 服务
-	return h.newTafService().Create(ctx, app, params)
-}
-
-// updateTafApp 更新 TAF 应用（handler 层，负责参数转换和审计）
-func (h *Handler) updateTafApp(
-	ctx context.Context,
-	app *bkmsapp.Application,
-	input *serializer.AppModelSpecInput,
-) error {
-	// 参数转换
-	params := input.ToTafUpdateParams()
-
-	// 调用 taf 服务
-	oldModel, newModel, err := h.newTafService().Update(ctx, app, params)
-	if err != nil {
-		return err
-	}
-
-	// 审计（在 handler 层处理）
-	go audit.AddOperationRecordAsync(
-		ctx,
-		audit.OperationTypeUpdate,
-		audit.ResourceTypeApp,
-		app.ID,
-		audit.WithAttribute(audit.AttributeAppModel),
-		audit.WithDataBefore(oldModel),
-		audit.WithDataAfter(newModel),
-		audit.WithWorkspaceID(app.WorkspaceID),
-		audit.WithAppID(app.ID),
-	)
-	return nil
 }

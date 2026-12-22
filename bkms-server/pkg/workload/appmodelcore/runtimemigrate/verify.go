@@ -120,6 +120,7 @@ func verifyLiveRecord(rec AppRecord, report *VerifyReport) {
 	}
 
 	// 残留旧持久化 type（trpc / taf）。
+	//nolint:staticcheck // 迁移校验器检查残留旧类型
 	if rec.App.Type == appruntime.AppTypeTRPC || rec.App.Type == appruntime.AppTypeTAF {
 		report.RemainingLegacyApps++
 		addFail(

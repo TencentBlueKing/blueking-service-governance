@@ -20,14 +20,19 @@
 package serializer
 
 import (
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
-	trpcapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/framework/trpc"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/lifecycle"
 )
 
 // TrpcSpecInput is the tRPC spec input.
+// TODO(bkmsApp-compat): 仅用于旧 POST /apps（type=trpc）与 PUT /apps/:appID/trpc-spec；
+// 移除旧路由兼容层时随本文件一并删除（同时清理 AppModelSpecInput、UpdateAppModelSpecInput；
+// 注意先将本文件内的 variableInputsToModel 移至 app_bkmsapp.go 或 app.go）。
 type TrpcSpecInput struct {
 	// 编程语言
-	Language string `json:"language" binding:"required,oneof=go cpp python"`
+	Language string `json:"language" binding:"required,oneof=go cpp"`
 	// 配置文件名，创建应用时必填，写入 framework def，应用模型不保存。
 	// todo 兼容：更新时可不传；传了仍同步到 def。更新改走 def 接口后，该字段只用于创建。
 	FileName string `json:"fileName"`
@@ -39,6 +44,9 @@ type TrpcSpecInput struct {
 }
 
 // TrpcSpecOutputObj is the tRPC spec output.
+// TODO(bkmsApp-compat): 仅用于 GET /apps/:appID 的 appModelSpec.trpcSpec 兼容回填；
+// 待所有客户端（bkms-cli / bkms-ui）改读 framework、language 与框架配置 def 后，
+// 随 FrameworkSpecView 与 AppModelSpecOutputObj.TrpcSpec 一并删除。
 type TrpcSpecOutputObj struct {
 	// 编程语言
 	Language string `json:"language"`
@@ -52,39 +60,44 @@ type TrpcSpecOutputObj struct {
 	FileContent string `json:"fileContent"`
 }
 
-// ToTrpcCreateParams 将 AppModelSpecInput 转换为 trpc 内部创建参数类型
-func (input *AppModelSpecInput) ToTrpcCreateParams() *trpcapp.CreateParams {
-	params := &trpcapp.CreateParams{
-		Command:   input.Command,
-		Args:      input.Args,
-		ShCommand: input.ShCommand,
-		EnvVars:   variableInputsToModel(input.EnvVars),
+// ToTrpcLifecycleCreateParams 将旧 tRPC 创建入参翻译为 bkmsApp 的 lifecycle.CreateParams（软过渡）。
+func (input *AppModelSpecInput) ToTrpcLifecycleCreateParams() *lifecycle.CreateParams {
+	params := &lifecycle.CreateParams{
+		Command:         input.Command,
+		Args:            input.Args,
+		ShCommand:       input.ShCommand,
+		EnvVars:         variableInputsToModel(input.EnvVars),
+		FrameworkConfig: map[string]any{},
 	}
 	if input.TrpcSpec != nil {
-		params.TrpcConfig = &trpcapp.TrpcConfigParams{
-			Language:    input.TrpcSpec.Language,
-			FileName:    input.TrpcSpec.FileName,
-			FilePath:    input.TrpcSpec.FilePath,
-			FileContent: input.TrpcSpec.FileContent,
+		fileName := input.TrpcSpec.FileName
+		if fileName == "" {
+			fileName = appcfg.DefaultAppConfigFileName
+		}
+		params.FrameworkFile = &lifecycle.FrameworkFileParams{
+			Name:     fileName,
+			MountDir: input.TrpcSpec.FilePath,
+			Content:  input.TrpcSpec.FileContent,
 		}
 	}
 	return params
 }
 
-// ToTrpcUpdateParams 将 AppModelSpecInput 转换为 trpc 内部更新参数类型
-func (input *AppModelSpecInput) ToTrpcUpdateParams() *trpcapp.UpdateParams {
+// ToTrpcSpecCompatParams 将 AppModelSpecInput 转换为旧 trpc-spec 兼容更新参数。
+//
+// Deprecated: bkmsApp 迁移兼容，仅供旧 trpc-spec 接口使用。
+func (input *AppModelSpecInput) ToTrpcSpecCompatParams() *lifecycle.SpecCompatParams {
 	// 更新 Spec 时忽略 EnvVars 以兼容旧客户端，应用环境变量应通过独立 CRUD 接口修改。
-	params := &trpcapp.UpdateParams{
+	params := &lifecycle.SpecCompatParams{
+		Framework: appruntime.FrameworkTRPC,
 		Command:   input.Command,
 		Args:      input.Args,
 		ShCommand: input.ShCommand,
 	}
 	if input.TrpcSpec != nil {
-		params.TrpcConfig = &trpcapp.TrpcConfigParams{
-			Language: input.TrpcSpec.Language,
-			FileName: input.TrpcSpec.FileName,
-			FilePath: input.TrpcSpec.FilePath,
-		}
+		params.Language = input.TrpcSpec.Language
+		params.FileName = input.TrpcSpec.FileName
+		params.FilePath = input.TrpcSpec.FilePath
 	}
 	return params
 }

@@ -31,6 +31,7 @@ import (
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/serializer"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/overview"
 	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
@@ -259,7 +260,13 @@ var _ = Describe("App serializers", func() {
 			ScopeEnvNames:        []string{"prod"},
 		}}
 
-		output := new(serializer.AppDetailOutputObj).FromModel(app, buildConfig, appModel, components, "", "")
+		output := new(serializer.AppDetailOutputObj).FromModel(
+			app, buildConfig, appModel, components, serializer.FrameworkSpecView{
+				Framework:   appruntime.FrameworkTRPC,
+				Language:    "go",
+				FileContent: "content",
+			},
+		)
 
 		Expect(output).To(Equal(&serializer.AppDetailOutputObj{
 			ID:              "app-id",
@@ -316,7 +323,7 @@ var _ = Describe("App serializers", func() {
 			Creator:     "tester",
 		}
 
-		output := new(serializer.AppDetailOutputObj).FromModel(app, nil, nil, nil, "", "")
+		output := new(serializer.AppDetailOutputObj).FromModel(app, nil, nil, nil, serializer.FrameworkSpecView{})
 
 		Expect(output.BuildConfig).To(BeNil())
 		Expect(output.HelmSpec).To(BeNil())
@@ -333,7 +340,7 @@ var _ = Describe("App serializers", func() {
 			VisibleEnvNames: []string{"test", "stag"},
 		}
 
-		output := new(serializer.AppDetailOutputObj).FromModel(app, nil, nil, nil, "", "")
+		output := new(serializer.AppDetailOutputObj).FromModel(app, nil, nil, nil, serializer.FrameworkSpecView{})
 
 		Expect(output.VisibleEnvNames).To(Equal([]string{"test", "stag"}))
 	})
@@ -453,7 +460,7 @@ var _ = Describe("App serializers", func() {
 			ScopeType: "global",
 		}}
 
-		output := new(serializer.AppModelSpecOutputObj).FromModel(appModel, components, "", "")
+		output := new(serializer.AppModelSpecOutputObj).FromModel(appModel, components, serializer.FrameworkSpecView{})
 
 		Expect(output.Command).To(Equal([]string{}))
 		Expect(output.Args).To(Equal([]string{}))
@@ -488,7 +495,10 @@ var _ = Describe("App serializers", func() {
 			},
 		}
 
-		output := new(serializer.AppModelSpecOutputObj).FromModel(appModel, nil, "", "")
+		output := new(serializer.AppModelSpecOutputObj).FromModel(appModel, nil, serializer.FrameworkSpecView{
+			Framework:   appruntime.FrameworkTAF,
+			FileContent: "taf-content",
+		})
 
 		Expect(output).To(Equal(&serializer.AppModelSpecOutputObj{
 			Command:    []string{"run"},
@@ -501,21 +511,38 @@ var _ = Describe("App serializers", func() {
 		}))
 	})
 
-	It("fills framework file name and path from def", func() {
+	It("fills framework spec from FrameworkSpecView for bkmsApp without legacy Workload.Type", func() {
 		appModel := &appmodel.AppModel{
 			Workload: appmodel.Workload{
-				Type:       appmodel.WorkloadTypeTrpc,
-				TrpcConfig: appmodel.TrpcConfig{Language: "go"},
+				Command: []string{"./server"},
 			},
 		}
 
 		output := new(serializer.AppModelSpecOutputObj).FromModel(
-			appModel, nil, "trpc_go.yaml", "/usr/local/trpc/bin",
+			appModel, nil, serializer.FrameworkSpecView{
+				Framework:   appruntime.FrameworkTRPC,
+				Language:    "go",
+				FileName:    "trpc_go.yaml",
+				FilePath:    "/usr/local/trpc/bin",
+				FileContent: "server:\n  port: 8080\n",
+			},
 		)
 
-		Expect(output.TrpcSpec.FileName).To(Equal("trpc_go.yaml"))
-		Expect(output.TrpcSpec.FilePath).To(Equal("/usr/local/trpc/bin"))
-		Expect(output.TrpcSpec.Language).To(Equal("go"))
+		Expect(output.TrpcSpec).To(Equal(&serializer.TrpcSpecOutputObj{
+			Language:    "go",
+			FileName:    "trpc_go.yaml",
+			FilePath:    "/usr/local/trpc/bin",
+			FileContent: "server:\n  port: 8080\n",
+		}))
+		Expect(output.TafSpec).To(BeNil())
+	})
+
+	It("rejects python language in TrpcSpecInput", func() {
+		err := binding.Validator.ValidateStruct(serializer.TrpcSpecInput{
+			Language: "python",
+		})
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("failed on the 'oneof' tag"))
 	})
 
 	DescribeTable(

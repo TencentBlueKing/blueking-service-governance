@@ -38,8 +38,8 @@ import (
 
 // frameworkPlugins 框架到渲染插件的对应关系。blank 没有框架专属资源，不使用插件，对应空值。
 var frameworkPlugins = map[string]string{
-	appruntime.FrameworkTRPC:  appmodel.WorkloadTypeTrpc,
-	appruntime.FrameworkTAF:   appmodel.WorkloadTypeTaf,
+	appruntime.FrameworkTRPC:  appmodel.WorkloadTypeTrpc, //nolint:staticcheck // 渲染插件注册键复用历史常量
+	appruntime.FrameworkTAF:   appmodel.WorkloadTypeTaf,  //nolint:staticcheck // 渲染插件注册键复用历史常量
 	appruntime.FrameworkBlank: "",
 }
 

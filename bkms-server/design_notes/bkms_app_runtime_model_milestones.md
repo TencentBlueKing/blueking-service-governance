@@ -125,7 +125,7 @@ CLI 的双识别与升级由用户跟进，需在 M7 切换 type 前发布：识
 
 ## M5 + M6 新 API 与 blank 闭环
 
-状态：已提 PR #320。方案见 [新 API 与 blank 闭环](./bkms_app_runtime_model_phase4_api.md)。
+状态：已合并（PR #320）。方案见 [新 API 与 blank 闭环](./bkms_app_runtime_model_phase4_api.md)。
 
 **范围：** 新增 bkmsApp 创建、修改、能力查询、部署与一键构建部署接口，新应用只写新字段；详情返回 `frameworkConfig`；集群组件定义追加 `bkmsApp`（trpc / taf 待废弃）；旧 spec 更新接口拒绝 bkmsApp 应用；用新接口跑通 tRPC、TAF、blank 的完整链路。
 
@@ -139,6 +139,8 @@ CLI 的双识别与升级由用户跟进，需在 M7 切换 type 前发布：识
 
 ## M7 前端接入
 
+状态：已合并（UI PR #335、CLI PR #327）。
+
 **范围：** UI 改读能力集合与能力目录，配置、部署、构建部署改用新 API，`type` 三值识别；集群组件页改为只按 `bkmsApp` 分组（不再展示 trpc / taf 旧值）；门槛满足后服务端输出 `type=bkmsApp` 并开放 blank 创建。
 
 **门槛：** CLI 新版本已发布。
@@ -149,37 +151,39 @@ CLI 的双识别与升级由用户跟进，需在 M7 切换 type 前发布：识
 
 ## M8 存量回填
 
-**范围：** 按总体方案 §6 执行回填与主读写切换，交付以下 mongosh 脚本并附执行说明：
+状态：迁移工具已实现（`bkms-server app_runtime_migrate`，含 `scan` / `backup` / `backfill` / `verify` / `restore` 五个子命令及单元测试，原 `scan_app_runtime_model` 已移除），待按计划执行生产回填。详细执行与后续收口计划见 [M8 执行与 M9 分阶段收口计划](./bkms_app_runtime_model_phase5_6_followup.md)。
 
-| 脚本 | 作用 |
+**范围：** 按总体方案 §6 执行回填与主读写切换，交付模块化 Go CLI 子命令 `app_runtime_migrate`：
+
+| 子命令 | 作用 |
 | --- | --- |
-| scan | 只读统计，填写阶段 0 文档 §7.3 |
-| backup | 导出待改字段与记录级清单 |
-| backfill | 幂等、按原值条件更新，可分批执行；含框架 def 的 `Name` / `MountDir` 回填 |
-| verify | 核对目标数与完成数、冲突清单 |
-| restore | 按备份条件回滚，不覆盖迁移后的用户编辑 |
+| `scan` | 只读统计与冲突盘点，输出脱敏汇总与样本 |
+| `backup` | 导出脱敏记录级备份与迁移清单 |
+| `backfill` | 幂等、默认 dry-run、按原值条件更新，支持分批/限流/断点续跑 |
+| `verify` | 核对目标数与完成数、目录语言与框架 def 挂载路径一致性 |
+| `restore` | 按备份清单条件回滚，仅恢复迁移字段，不覆盖迁移后的用户编辑 |
 
 **框架 def 核对（总体方案 §3.4）：** 挂载信息已由 #274 与迁移 000021 收敛到 def，无需重复回填。这里只核对迁移报告：多条框架 def 的应用、fileName/filePath 为空的应用，按需执行 `repair_trpc_taf_framework_defs` 后人工处理。
 
-**行为变化：** 新字段成为主读写来源；旧投影继续写一个窗口。
+**行为变化：** 新字段成为主读写来源；旧字段继续保留至 M9c 清理。
 
 **迁移后检查：**
 
 - [ ] 复核 M2 为存量兼容补入目录的语言：确认对应应用已迁移或已处理，再决定从目录移除，或经产品确认后转为正式支持。
-- [ ] `verify` 脚本结果中无目录外 language。
+- [ ] `verify` 结果中无目录外 language。
 - [ ] 每个 AppModel 应用只有一条框架 def，且 `Join(MountDir, Name)` 与回填前的挂载路径一致。
 
 **退出条件：** 冲突为零；历史部署与文件版本回放正确；恢复演练通过；迁移后检查项全部完成。
 
 ---
 
-## M9 下线与清理
+## M9 下线与清理（拆分为 M9a / M9b / M9c）
 
-**范围：** 总体方案阶段 6：删除旧路由、旧字段（含 `Workload.TrpcConfig/TafConfig`）、旧类型常量、BRIDGE-ONLY 代码与扫描命令、集群组件定义中的 trpc / taf 旧登记值；清理测试工厂、Bruno、Swagger、UI 类型；提供库内旧字段清理的 mongosh 脚本。
+考虑到旧版本 `bkms-cli` 仍有用户在使用、短期无法直接下线旧 HTTP 路由，而 Web UI 随发布即时生效，M9 拆分为三个子阶段推进（详见 [M8 执行与 M9 分阶段收口计划](./bkms_app_runtime_model_phase5_6_followup.md)）：
 
-**门槛：** 旧路由调用量在完整发布周期内归零；CLI 旧版本已淘汰。
-
-**退出条件：** 活跃数据无旧字段；三种框架与 Helm / Agones 完整门禁通过。
+- **M9a（UI 率先清理）**：M8 回填完成后，清理 `bkms-ui` 中 `APP_TYPES.TRPC/TAF`、旧 spec 更新分支与残留 `appType` 硬编码。
+- **M9b（服务端软过渡治理与无破坏性收口）**：保留旧路由但内部软过渡至 `bkmsApp`（防止产生新的旧类型数据、尽量维持旧 CLI 能力），增加旧路由观测埋点，并清理 Addon YAML 旧登记值与 L-3 / L-9 遗留项。
+- **M9c（旧 CLI 退场后彻底删除）**：旧路由调用量在完整发布周期内归零、旧版 CLI 淘汰后，删除旧路由、`BRIDGE-ONLY`、旧 Go 字段、库内 `$unset` 旧字段、一次性迁移工具与 `bkms-cli` 旧兼容分支。
 
 ---
 
@@ -191,13 +195,13 @@ M3 移动了能力声明并处理了 L-2、L-4、L-7，其余执行代码仍在�
 | --- | --- | --- | --- |
 | L-1 | devMode 执行端只通过能力 props 选择脚本与路径，不读 AppType；执行代码留在原模块（M2 已满足） | M4.5 | ✅ |
 | L-2 | `extension/component/devmode/constants.go` 中的路径常量别名 | M3 | ✅ |
-| L-3 | devMode 渲染仍读 AppSpec 持久化路径 | M9 | ⬜ |
+| L-3 | devMode 渲染仍读 AppSpec 持久化路径（M9b 已移除 `devMode.Spec.WorkPath`/`MountPath` 与 `builder.go` 反向覆盖，统一改读能力 props） | M9b | ✅ |
 | L-4 | platformBuild 执行代码迁移 | M3 | ✅ |
 | L-5 | adminCommand 协议实现进 `appmodelcore/framework/*`（M4.5 已完成）；管理命令接口按能力分派，不再合并（M5 + M6 决定） | M4.5 | ✅ |
 | L-6 | APM 解析实现进 `pkg/workload/appmodelcore/framework/*`；分派留在 bkmonitor | M4.5 | ✅ |
 | L-7 | 北极星服务名校验迁移（M4.5 起执行函数位于 `extension/addon/polaris`） | M3 | ✅ |
 | L-8 | 北极星补丁器进 `pkg/workload/appmodelcore/framework/trpc` | M4.5 | ✅ |
-| L-9 | BSCP 工作负载类型按渲染结果取值（目前只影响展示，留意） | 有使用方时，不晚于 M9 | ⬜ |
+| L-9 | BSCP 工作负载类型按渲染结果取值（M9b 已移除 `InitMetadata` / 迁移脚本 `GameDeployment` 硬编码，env binding 响应按 `workload.MainWorkloadKind(env)` 动态解析） | M9b | ✅ |
 | L-10 | frameworkFile 后端已接入：新建应用按能力决定是否建框架文件，`app-config-file-defs` 拒绝为不支持的技术栈（blank）新建 framework 文件（M5 + M6）；前端改读能力集合 | M7 | 🚧 |
 | L-11 | 框架协议实现拆分到 `pkg/workload/appmodelcore/framework/*`；standard 插件删除，blank 不走插件 | M4.5 | ✅ |
 

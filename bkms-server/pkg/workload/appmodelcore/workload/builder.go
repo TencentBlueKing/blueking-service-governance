@@ -159,14 +159,22 @@ func (b *Builder) BuildWithConfig(
 		UndefinedEnvVars:      in.collector.UndefinedEnvVars(),
 		HostPortAppliedPorts:  hostPortAppliedPorts,
 	}
+	result.WorkloadKind = MainWorkloadKind(env)
 	if env.Cluster.IsFederation {
-		result.WorkloadKind = kind.Deploy
 		result.MainWorkload = gameDeploymentToDeployment(gd)
 	} else {
-		result.WorkloadKind = kind.GameDeploy
 		result.MainWorkload = &gd
 	}
 	return result, nil
+}
+
+// MainWorkloadKind returns the Kubernetes workload kind rendered for an AppModel app in env.
+// Federation clusters render Deployment; non-federation clusters render GameDeployment.
+func MainWorkloadKind(env *envmodel.Environment) string {
+	if env != nil && env.Cluster.IsFederation {
+		return kind.Deploy
+	}
+	return kind.GameDeploy
 }
 
 // buildPodContents 构建主容器，并汇入用户 volume、plugin、plain files、dev mode。
@@ -885,12 +893,6 @@ func (b *Builder) ComputeAppModel(
 			return nil, errors.Wrap(err, "resolve dev mode props")
 		}
 		b.devModeConfig = devmode.CreateDevModeConfig(appModel, devModeProps, env.Type, true)
-		if effectiveAppSpec.DevMode.WorkPath != nil {
-			b.devModeConfig.Props.WorkPath = *effectiveAppSpec.DevMode.WorkPath
-		}
-		if effectiveAppSpec.DevMode.MountPath != nil {
-			b.devModeConfig.Props.MountPath = *effectiveAppSpec.DevMode.MountPath
-		}
 	}
 
 	return appModel, nil

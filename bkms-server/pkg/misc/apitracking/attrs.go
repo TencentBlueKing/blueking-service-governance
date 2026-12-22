@@ -33,12 +33,37 @@ const (
 	// EventName 事件名
 	EventName = "api_call"
 	// schemaVersion 字段版本，字段变更时递增
-	schemaVersion = 1
+	schemaVersion = 2
+
+	// deprecatedMetaContextKey 在 gin.Context 中记录本次请求是否命中已废弃路由及分支标识
+	deprecatedMetaContextKey = "_bkms_apitracking_deprecated"
 )
+
+type deprecatedMeta struct {
+	variant string
+}
 
 type userInfo struct {
 	username string
 	tenantID string
+}
+
+// MarkDeprecated 标记本次请求命中了已废弃路由（或同路由下的废弃分支，variant 为空表示整路由废弃），
+// 由 HTTPLogMiddleware 在请求结束时写入 api_call 追踪日志的 deprecated / deprecated_variant 字段。
+// 仅在请求进入 handler 后调用，因此被鉴权/CSRF 等前置中间件拦截（如 401/403）的请求不带该标记。
+// 同一请求重复调用时，空 variant 不会覆盖已记录的非空 variant。
+func MarkDeprecated(c *gin.Context, variant string) {
+	if c == nil {
+		return
+	}
+	if variant == "" {
+		if raw, ok := c.Get(deprecatedMetaContextKey); ok {
+			if existing, ok := raw.(deprecatedMeta); ok && existing.variant != "" {
+				return
+			}
+		}
+	}
+	c.Set(deprecatedMetaContextKey, deprecatedMeta{variant: variant})
 }
 
 // Attrs 返回追踪字段，未匹配路由时为 nil；须在 c.Next() 后调用
@@ -48,13 +73,9 @@ func Attrs(c *gin.Context, names *HandlerNames) []slog.Attr {
 		return nil
 	}
 	req := c.Request
-	cli, isCLI := IdentifyCLI(req)
+	client, cli := resolveClient(req)
 	user := requestUser(req.Context())
-	client := ClientCLI
-	if !isCLI {
-		client = clientType(req.UserAgent())
-	}
-	return []slog.Attr{
+	attrs := []slog.Attr{
 		slog.String("event", EventName),
 		slog.Int("schema", schemaVersion),
 		slog.String("client", client),
@@ -73,6 +94,18 @@ func Attrs(c *gin.Context, names *HandlerNames) []slog.Attr {
 		slog.String("query", urlmask.Query(req.URL.RawQuery)),
 		slog.Int("status", c.Writer.Status()),
 	}
+	if raw, ok := c.Get(deprecatedMetaContextKey); ok {
+		if meta, ok := raw.(deprecatedMeta); ok {
+			// 命中废弃路径时固定成对输出 deprecated 与 deprecated_variant（整路由废弃为 ""），
+			// 避免日志平台按 deprecated_variant 分组聚合时因字段缺失丢弃整路由废弃记录。
+			attrs = append(
+				attrs,
+				slog.Bool("deprecated", true),
+				slog.String("deprecated_variant", meta.variant),
+			)
+		}
+	}
+	return attrs
 }
 
 // requestUser 返回用户名与租户，认证失败时为空

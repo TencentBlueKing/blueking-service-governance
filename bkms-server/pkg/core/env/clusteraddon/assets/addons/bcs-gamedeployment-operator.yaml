@@ -11,9 +11,6 @@ chartInfo:
       - --concurrent-gamedeployment-syncs=5
     DeleteProtectEnable: true
 requiredForAppTypes:
-  # trpc / taf 为旧登记值，待废弃（M9 删除）
-  - trpc
-  - taf
   - bkmsApp
 optionalForAppTypes: []
 unsupportedOnFederation: true

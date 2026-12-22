@@ -59,6 +59,7 @@ tests {
     console.log("Create app response:", JSON.stringify(res.body, null, 2));
     expect(res.body.data.type).to.equal('helm');
     expect(res.body.data.name).to.contain(bru.getVar('randomSuffix'));
+    expect(res.headers['deprecation']).to.be.undefined;
   });
 }
 

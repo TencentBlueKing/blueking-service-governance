@@ -121,7 +121,7 @@ var _ = Describe("Application default resolution", func() {
 		Expect(*specs[productionB.Name].DevMode.Enabled).To(BeTrue())
 	})
 
-	It("derives devMode paths from the app type", func() {
+	It("keeps devMode enabled for stacks with devMode capability", func() {
 		development := dbfactory.EnvWithOpts(ctx, envService, &dbfactory.EnvOpts{
 			WorkspaceID: workspace.ID,
 			Type:        "development",
@@ -134,13 +134,6 @@ var _ = Describe("Application default resolution", func() {
 		spec := resolved.Environments[0]
 		Expect(spec.EnvName).To(Equal(development.Name))
 		Expect(*spec.DevMode.Enabled).To(BeTrue())
-		Expect(*spec.DevMode.WorkPath).To(Equal(devmode.TafWorkPath))
-		Expect(*spec.DevMode.MountPath).To(Equal(devmode.TafMountPath))
-
-		rules, err := ruleStore.List(ctx, appdefaults.ByWorkspace(workspace.ID))
-		Expect(err).NotTo(HaveOccurred())
-		Expect(rules).To(HaveLen(1))
-		Expect(rules[0].Spec.DevMode.WorkPath).To(BeNil())
 	})
 
 	It("applies one rule to every environment type it lists", func() {
@@ -207,7 +200,7 @@ var _ = Describe("Application default resolution", func() {
 		Expect(*spec.Resources.MemoryLimits).To(Equal("2Gi"))
 	})
 
-	It("ResolveForEnv derives devMode paths without polluting the rule", func() {
+	It("ResolveForEnv applies devMode rule for stacks with devMode capability", func() {
 		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "development", true))).To(Succeed())
 		app := resolveForEnvApp("app-resolve-dev-mode", bkmsapp.AppTypeTRPC)
 		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-2", "development")
@@ -216,13 +209,6 @@ var _ = Describe("Application default resolution", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(spec).NotTo(BeNil())
 		Expect(*spec.DevMode.Enabled).To(BeTrue())
-		Expect(*spec.DevMode.WorkPath).To(Equal(devmode.TrpcWorkPath))
-		Expect(*spec.DevMode.MountPath).To(Equal(devmode.TrpcMountPath))
-
-		rules, err := ruleStore.List(ctx, appdefaults.ByWorkspace(workspace.ID))
-		Expect(err).NotTo(HaveOccurred())
-		Expect(rules).To(HaveLen(1))
-		Expect(rules[0].Spec.DevMode.WorkPath).To(BeNil())
 	})
 
 	It("ResolveForEnv drops devMode for stacks without a script set", func() {
@@ -267,8 +253,6 @@ var _ = Describe("Application default resolution", func() {
 		Expect(spec).NotTo(BeNil())
 		Expect(*spec.Resources.Replicas).To(Equal(int32(2)))
 		Expect(*spec.DevMode.Enabled).To(BeTrue())
-		Expect(*spec.DevMode.WorkPath).To(Equal(devmode.TafWorkPath))
-		Expect(*spec.DevMode.MountPath).To(Equal(devmode.TafMountPath))
 		Expect(*spec.TkeRouteEni.Enabled).To(BeTrue())
 	})
 

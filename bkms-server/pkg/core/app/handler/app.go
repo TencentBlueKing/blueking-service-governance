@@ -66,6 +66,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/lifecycle"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/customruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/promotion"
 	workloadruntime "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/runtime"
@@ -93,23 +94,32 @@ func (h *Handler) apps() *bkmsapp.ApplicationStore {
 
 // CreateApp 创建应用。
 //
-//	@ID			CreateApp
-//	@Summary	创建应用
-//	@Tags		app
-//	@Accept		json
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		workspaceID	path		string						true	"工作空间 ID"
-//	@Param		body		body		serializer.CreateAppInput	true	"创建应用请求"
-//	@Success	200			{object}	serializer.CreateAppOutput
-//	@Failure	400			{object}	bkerrs.GinErrorOutput
-//	@Router		/workspaces/{workspaceID}/apps [post]
+//	@ID				CreateApp
+//	@Summary		创建应用
+//	@Description	type 为 trpc/taf 时已废弃，内部兼容创建为 bkmsApp，请改用 POST /workspaces/{workspaceID}/bkmsapps
+//	@Tags			app
+//	@Accept			json
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			workspaceID	path		string						true	"工作空间 ID"
+//	@Param			body		body		serializer.CreateAppInput	true	"创建应用请求"
+//	@Success		200			{object}	serializer.CreateAppOutput
+//	@Failure		400			{object}	bkerrs.GinErrorOutput
+//	@Router			/workspaces/{workspaceID}/apps [post]
 func (h *Handler) CreateApp(c *gin.Context) {
 	var uriInput serializer.WorkspaceURIInput
 	var input serializer.CreateAppInput
 	if err := ginutils.BindURIJSON(c, &uriInput, &input); err != nil {
 		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	// 旧 trpc / taf 创建入口软过渡：在 checkAppCreatable 之前进入废弃观测，确保重名/鉴权失败也能记录观测并下发 Deprecation 头；
+	// 内部翻译为 bkmsApp 参数并通过 lifecycle.Create 落库，不再产生任何旧 type=trpc/taf 数据；
+	// helm / agones 仍为当前有效路径，不触发废弃观测。
+	if input.Type == bkmsapp.AppTypeTRPC || input.Type == bkmsapp.AppTypeTAF { //nolint:staticcheck // 旧接口兼容入口
+		h.createLegacyAppModelAsBKMSApp(c, uriInput.WorkspaceID, &input)
 		return
 	}
 
@@ -132,13 +142,7 @@ func (h *Handler) CreateApp(c *gin.Context) {
 
 	// 设置类型特定字段
 	var err error
-	if input.Type == bkmsapp.AppTypeTRPC {
-		// TrpcSpec/AppModelSpec 由 struct-level validator 强制要求；
-		// 这里保留 nil 防御，避免 validator 后续被改动时导致 panic。
-		if input.AppModelSpec != nil && input.AppModelSpec.TrpcSpec != nil {
-			app.TrpcSpec = &bkmsapp.TrpcSpec{Language: input.AppModelSpec.TrpcSpec.Language}
-		}
-	} else if appruntime.IsHelmBasedType(input.Type) {
+	if appruntime.IsHelmBasedType(input.Type) {
 		if len(input.HelmSpec.HelmSource.ValueFiles) == 0 {
 			input.HelmSpec.HelmSource.ValueFiles = []string{"values.yaml"}
 		}
@@ -185,6 +189,56 @@ func (h *Handler) CreateApp(c *gin.Context) {
 	ginutils.OK(c, serializer.CreateAppOutput{
 		Data: new(serializer.AppOutputObj).FromModel(app),
 	})
+}
+
+// createLegacyAppModelAsBKMSApp 将旧 POST /apps 的 trpc / taf 请求软过渡为 bkmsApp 落库。
+func (h *Handler) createLegacyAppModelAsBKMSApp(
+	c *gin.Context,
+	workspaceID string,
+	input *serializer.CreateAppInput,
+) {
+	ginutils.MarkDeprecatedRouteVariant(c, input.Type)
+
+	ctx := c.Request.Context()
+	if err := h.checkAppCreatable(ctx, workspaceID, input.Name); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	var framework, language string
+	var params *lifecycle.CreateParams
+	switch input.Type {
+	case bkmsapp.AppTypeTRPC: //nolint:staticcheck // 旧接口兼容入口
+		framework = appruntime.FrameworkTRPC
+		if input.AppModelSpec != nil && input.AppModelSpec.TrpcSpec != nil {
+			language = input.AppModelSpec.TrpcSpec.Language
+		}
+		if input.AppModelSpec != nil {
+			params = input.AppModelSpec.ToTrpcLifecycleCreateParams()
+		}
+	case bkmsapp.AppTypeTAF: //nolint:staticcheck // 旧接口兼容入口
+		framework = appruntime.FrameworkTAF
+		language = appruntime.LanguageCpp
+		if input.AppModelSpec != nil {
+			params = input.AppModelSpec.ToTafLifecycleCreateParams()
+		}
+	}
+	if params == nil {
+		params = &lifecycle.CreateParams{FrameworkConfig: map[string]any{}}
+	}
+
+	app := &bkmsapp.Application{
+		ID:          input.ID,
+		WorkspaceID: workspaceID,
+		Name:        input.Name,
+		Type:        bkmsapp.AppTypeBKMSApp,
+		Framework:   framework,
+		Language:    language,
+		DisplayName: input.Name,
+		Creator:     auth.MustGetUser(ctx).ID,
+		CreatedAt:   time.Now(),
+	}
+	h.createBKMSApp(c, app, params, input.BuildConfig)
 }
 
 // checkAppCreatable 校验工作空间与创建权限，并确认同名应用不存在。
@@ -440,27 +494,55 @@ func (h *Handler) GetApp(c *gin.Context) {
 		}
 	}
 
-	fileName, filePath, err := h.frameworkFileLocation(ctx, app)
+	frameworkSpec, err := h.frameworkSpecView(ctx, app)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "load framework config file"))
 		return
 	}
 	outputObj := new(serializer.AppDetailOutputObj).FromModel(
-		app, buildConfig, appModel, components, fileName, filePath,
+		app, buildConfig, appModel, components, frameworkSpec,
 	)
+	outputObj.Type = compatAppTypeForRequest(c.Request, app)
 	ginutils.OK(c, serializer.GetAppOutput{Data: outputObj})
 }
 
-// frameworkFileLocation 返回该应用唯一 framework def 的文件名和挂载目录。
-// 非 trpc/taf，或没有唯一 def 时返回空字符串，详情接口不因此失败。
-// todo 兼容：详情仍把这两个值填进 spec。调用方改读 def 后删除。
-func (h *Handler) frameworkFileLocation(
+// frameworkSpecView 为应用详情构造旧 trpcSpec / tafSpec 字段的兼容视图。
+// 字段来自应用栈和唯一 framework def 及其默认文件内容；非 tRPC/TAF 应用、无唯一 def 或缺少默认文件实例时
+// 保持已有字段并留空缺失部分，不让详情接口失败。
+//
+// Deprecated: bkmsApp 迁移兼容，所有客户端改读 framework、language 与框架配置 def 后删除。
+func (h *Handler) frameworkSpecView(
 	ctx context.Context,
 	app *bkmsapp.Application,
-) (string, string, error) {
+) (serializer.FrameworkSpecView, error) {
 	if !appruntime.IsAppModelType(app.Type) {
-		return "", "", nil
+		return serializer.FrameworkSpecView{}, nil
 	}
+	stack := mods.Of(app).Stack
+	if stack.Framework != appruntime.FrameworkTRPC && stack.Framework != appruntime.FrameworkTAF {
+		return serializer.FrameworkSpecView{}, nil
+	}
+	view := serializer.FrameworkSpecView{
+		Framework: stack.Framework,
+		Language:  stack.Language,
+	}
+
+	// 优先直接查询框架可挂载文件（其 Name/MountDir 同样取自 def），避免正常路径重复查询一次 framework def。
+	file, err := appcfg.NewMountableFileProvider(h.registry.DB).GetFrameworkMountableFile(ctx, app.ID, "")
+	if err == nil {
+		view.FileName = file.Name
+		view.FilePath = file.MountDir
+		view.FileContent = file.Content
+		return view, nil
+	}
+	if errors.Is(err, appcfg.ErrMultipleFrameworkConfigFiles) {
+		return view, nil
+	}
+	if !errors.Is(err, appcfg.ErrNoConfigFileFound) {
+		return serializer.FrameworkSpecView{}, errors.Wrapf(err, "load framework config content for app %s", app.ID)
+	}
+
+	// 若存量数据仅有唯一 framework def 而缺少 __default__ 实例，回退读取 def 保留文件名与挂载目录，不让 GetApp 报错。
 	defs, err := appcfg.ListDefsByApp(
 		ctx,
 		store.Of(h.registry.DB, appcfg.AppConfigFileDefMeta),
@@ -468,12 +550,14 @@ func (h *Handler) frameworkFileLocation(
 		appcfg.DefFilterConfigKind(appcfg.ConfigKindFramework),
 	)
 	if err != nil {
-		return "", "", errors.Wrapf(err, "list framework defs for app %s", app.ID)
+		return serializer.FrameworkSpecView{}, errors.Wrapf(err, "list framework defs for app %s", app.ID)
 	}
 	if len(defs) != 1 {
-		return "", "", nil
+		return view, nil
 	}
-	return defs[0].Name, defs[0].MountDir, nil
+	view.FileName = defs[0].Name
+	view.FilePath = defs[0].MountDir
+	return view, nil
 }
 
 // ListApps 查询 app 列表，只返回基本信息。
@@ -552,12 +636,17 @@ func (h *Handler) ListApps(c *gin.Context) {
 		return
 	}
 
+	legacyCLI := isLegacyAppTypeCLI(c.Request)
 	output := make([]*serializer.AppInfoOutputObj, 0, len(filteredApps))
 	for _, app := range filteredApps {
 		latestOperation := latestOperations[app.ID]
-		output = append(output, new(serializer.AppInfoOutputObj).FromModel(
+		item := new(serializer.AppInfoOutputObj).FromModel(
 			app, deployStatusMap[app.ID], latestOperation.CreatedAt, latestOperation.Username,
-		))
+		)
+		if legacyCLI {
+			item.Type = legacyCompatAppType(app)
+		}
+		output = append(output, item)
 	}
 
 	ginutils.OK(c, serializer.ListAppsOutput{Data: output})
@@ -923,21 +1012,13 @@ func (h *Handler) GetAppDeployOverview(c *gin.Context) {
 	ginutils.OK(c, new(serializer.GetAppDeployOverviewOutput).FromModel(result))
 }
 
-// createAppByType 根据应用类型创建特定资源
+// createAppByType 根据应用类型创建特定资源（仅 Helm / Agones 走此路径，trpc / taf 已软过渡至 lifecycle）
 func (h *Handler) createAppByType(
 	ctx context.Context,
 	app *bkmsapp.Application,
-	input *serializer.CreateAppInput,
+	_ *serializer.CreateAppInput,
 ) error {
 	switch app.Type {
-	case bkmsapp.AppTypeTRPC:
-		if err := h.createTrpcApp(ctx, app, input.AppModelSpec); err != nil {
-			return errors.Wrap(err, "create trpc app resources")
-		}
-	case bkmsapp.AppTypeTAF:
-		if err := h.createTafApp(ctx, app, input.AppModelSpec); err != nil {
-			return errors.Wrap(err, "create taf app resources")
-		}
 	// Helm，Agones 底层实现都是基于 Helm Chart
 	case bkmsapp.AppTypeHelm, bkmsapp.AppTypeAgones:
 		if err := h.createHelmApp(ctx, app); err != nil {

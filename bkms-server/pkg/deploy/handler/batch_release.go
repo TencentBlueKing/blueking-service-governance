@@ -63,7 +63,7 @@ func (h *Handler) GetBatchReleaseProgress(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, _, err := h.validateAppModelDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false)
+	app, _, err := h.validateAppModelDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, "")
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -132,7 +132,7 @@ func (h *Handler) OperateBatchRelease(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, _, err := h.validateAppModelDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true)
+	app, _, err := h.validateAppModelDeployAppEnv(ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, "")
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return

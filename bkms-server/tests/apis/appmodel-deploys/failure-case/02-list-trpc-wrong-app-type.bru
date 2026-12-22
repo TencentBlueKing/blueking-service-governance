@@ -23,6 +23,7 @@ tests {
     expect(res.body.error.message).to.equal("this operation requires an AppModel app");
     expect(res.body.error.system).to.equal("bkms");
     expect(res.body.error.module).to.equal("bkms-server");
+    expect(res.headers["deprecation"]).to.equal("true");
   });
 }
 

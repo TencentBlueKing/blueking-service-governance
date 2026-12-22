@@ -250,4 +250,127 @@ var _ = Describe("Lifecycle", func() {
 			Expect(err).To(MatchError(lifecycle.ErrInvalidParams))
 		})
 	})
+
+	Describe("UpdateSpecCompat", func() {
+		It("updates startup fields and framework file location for bkmsApp without writing legacy config", func() {
+			app := newApp(appruntime.FrameworkTRPC, appruntime.LanguageGo)
+			Expect(svc.Create(ctx, app, &lifecycle.CreateParams{
+				Command: []string{"./server"},
+				Args:    []string{"-c", "/etc/trpc/trpc_go.yaml"},
+				FrameworkFile: &lifecycle.FrameworkFileParams{
+					Name:     "trpc_go.yaml",
+					MountDir: "/etc/trpc",
+					Content:  "server:\n  port: 8080\n",
+				},
+			})).To(Succeed())
+
+			oldModel, newModel, err := svc.UpdateSpecCompat(ctx, app, &lifecycle.SpecCompatParams{
+				Framework: appruntime.FrameworkTRPC,
+				ShCommand: "./run.sh",
+				Language:  appruntime.LanguageGo,
+				FileName:  "trpc_go.yaml",
+				FilePath:  "/opt/trpc/conf",
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(oldModel.Workload.Command).To(Equal([]string{"./server"}))
+			Expect(newModel.Workload.Command).To(BeEmpty())
+			Expect(newModel.Workload.Args).To(BeEmpty())
+			Expect(newModel.Workload.ShCommand).To(Equal("./run.sh"))
+			Expect(newModel.Workload.TrpcConfig).To(Equal(appmodel.TrpcConfig{}))
+
+			defs, err := appcfg.ListDefsByApp(
+				ctx, store.Of(db, appcfg.AppConfigFileDefMeta), app.ID,
+				appcfg.DefFilterConfigKind(appcfg.ConfigKindFramework),
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(defs).To(HaveLen(1))
+			Expect(defs[0].MountDir).To(Equal("/opt/trpc/conf"))
+		})
+
+		It("updates unmigrated legacy type=trpc apps uniformly without overwriting TrpcConfig", func() {
+			legacyApp := &bkmsapp.Application{
+				ID:          "legacy-trpc-" + stringx.Random(6),
+				WorkspaceID: workspace.ID,
+				Name:        "legacy-trpc-" + stringx.Random(6),
+				Type:        bkmsapp.AppTypeTRPC,
+				TrpcSpec:    &bkmsapp.TrpcSpec{Language: appruntime.LanguageGo},
+				Creator:     "tester",
+			}
+			Expect(store.Of(db, bkmsapp.AppMeta).Create(ctx, legacyApp)).To(Succeed())
+			Expect(appmodel.CreateAppModel(ctx, db, &appmodel.AppModel{
+				AppID: legacyApp.ID,
+				Workload: appmodel.Workload{
+					Type:    appmodel.WorkloadTypeTrpc,
+					Command: []string{"./old"},
+					TrpcConfig: appmodel.TrpcConfig{
+						Language:    appruntime.LanguageGo,
+						FileContent: "preserved-content",
+					},
+				},
+			})).To(Succeed())
+
+			_, updated, err := svc.UpdateSpecCompat(ctx, legacyApp, &lifecycle.SpecCompatParams{
+				Framework: appruntime.FrameworkTRPC,
+				Command:   []string{"./new"},
+				Language:  appruntime.LanguageGo,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(updated.Workload.Command).To(Equal([]string{"./new"}))
+			Expect(updated.Workload.TrpcConfig.FileContent).To(Equal("preserved-content"))
+		})
+
+		It("rejects language changes and framework mismatches", func() {
+			app := newApp(appruntime.FrameworkTRPC, appruntime.LanguageGo)
+			Expect(svc.Create(ctx, app, &lifecycle.CreateParams{
+				FrameworkFile: &lifecycle.FrameworkFileParams{
+					Name:     "trpc_go.yaml",
+					MountDir: "/etc/trpc",
+					Content:  "server:\n  port: 8080\n",
+				},
+			})).To(Succeed())
+
+			_, _, err := svc.UpdateSpecCompat(ctx, app, &lifecycle.SpecCompatParams{
+				Framework: appruntime.FrameworkTRPC,
+				Language:  appruntime.LanguageCpp,
+			})
+			Expect(err).To(MatchError(lifecycle.ErrInvalidParams))
+
+			_, _, err = svc.UpdateSpecCompat(ctx, app, &lifecycle.SpecCompatParams{
+				Framework: appruntime.FrameworkTAF,
+			})
+			Expect(err).To(MatchError(lifecycle.ErrInvalidParams))
+		})
+
+		It("does not mutate framework def when appModel is missing", func() {
+			app := newApp(appruntime.FrameworkTRPC, appruntime.LanguageGo)
+			Expect(svc.Create(ctx, app, &lifecycle.CreateParams{
+				FrameworkFile: &lifecycle.FrameworkFileParams{
+					Name:     "trpc_go.yaml",
+					MountDir: "/etc/trpc",
+					Content:  "server:\n  port: 8080\n",
+				},
+			})).To(Succeed())
+
+			// 模拟缺失 appModel：UpdateSpecCompat 应在修改 framework def 之前返回错误
+			_, err := store.Of(db, appmodel.AppModelMeta).DeleteMany(ctx, appmodel.ByApp(app.ID))
+			Expect(err).NotTo(HaveOccurred())
+
+			_, _, err = svc.UpdateSpecCompat(ctx, app, &lifecycle.SpecCompatParams{
+				Framework: appruntime.FrameworkTRPC,
+				Command:   []string{"./server-v2"},
+				Language:  appruntime.LanguageGo,
+				FileName:  "trpc_go.yaml",
+				FilePath:  "/opt/trpc/should-not-apply",
+			})
+			Expect(err).To(HaveOccurred())
+
+			defs, listErr := appcfg.ListDefsByApp(
+				ctx, store.Of(db, appcfg.AppConfigFileDefMeta), app.ID,
+				appcfg.DefFilterConfigKind(appcfg.ConfigKindFramework),
+			)
+			Expect(listErr).NotTo(HaveOccurred())
+			Expect(defs).To(HaveLen(1))
+			Expect(defs[0].MountDir).To(Equal("/etc/trpc"))
+		})
+	})
 })

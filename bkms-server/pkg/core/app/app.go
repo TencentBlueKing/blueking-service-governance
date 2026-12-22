@@ -36,9 +36,13 @@ const (
 	// AppTypeBKMSApp 使用 AppModel 管理的默认应用类型，底层使用 AppModel 应用模型。
 	AppTypeBKMSApp = appruntime.AppTypeBKMSApp
 	// AppTypeTRPC trpc 应用（桥接期旧持久化值）
-	AppTypeTRPC = appruntime.AppTypeTRPC
+	//
+	// Deprecated: bkmsApp 迁移兼容，新代码请使用 AppTypeBKMSApp 与 appruntime.FrameworkTRPC。
+	AppTypeTRPC = appruntime.AppTypeTRPC //nolint:staticcheck // 兼容期透传旧常量
 	// AppTypeTAF taf 应用（桥接期旧持久化值）
-	AppTypeTAF = appruntime.AppTypeTAF
+	//
+	// Deprecated: bkmsApp 迁移兼容，新代码请使用 AppTypeBKMSApp 与 appruntime.FrameworkTAF。
+	AppTypeTAF = appruntime.AppTypeTAF //nolint:staticcheck // 兼容期透传旧常量
 )
 
 // Application is the main type for the project. An application is a deployable unit which can be defined in various
@@ -71,6 +75,8 @@ type Application struct {
 
 	// **This field is only present for legacy trpc applications.**
 	// TrpcSpec is the compatibility DTO of the old trpc application spec.
+	//
+	// Deprecated: bkmsApp 迁移兼容，新代码请读取 Language / Framework 或 mods.Of(app).Stack。
 	TrpcSpec *TrpcSpec `json:"trpcSpec" bson:"trpcSpec,omitempty"`
 
 	// **This field is only present for helm applications.**
@@ -83,6 +89,8 @@ func (a *Application) String() string {
 }
 
 // TrpcSpec is the spec of the trpc application
+//
+// Deprecated: bkmsApp 迁移兼容，新代码请读取 Application.Language / Framework。
 type TrpcSpec struct {
 	// Language is the programming language of the trpc application
 	// Currently supported languages are: "go", "cpp"
