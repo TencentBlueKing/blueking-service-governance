@@ -105,23 +105,20 @@
           <template v-else-if="platformBuildSupported && builderData!.repoBuildConfig!.imageBuildMode === 'platform'">
             <!-- 仓库查询失败时不初始化选择器，避免把已保存的自定义镜像当成平台镜像。 -->
             <Form.FormItem
-              v-if="registryState.failed"
-              :label="$t('镜像仓库')"
-            >
-              {{ $t('镜像仓库加载失败') }}
-              <Button
-                text
-                theme="primary"
-                @click="registryState.retry"
-                >{{ $t('重试') }}</Button
-              >
-            </Form.FormItem>
-            <Form.FormItem
-              v-else-if="requiresBuilderImage"
+              v-if="requiresBuilderImage"
               :label="$t('构建镜像')"
               required
             >
-              <div v-bkloading="{ loading: repoInfoLoading, size: 'small' }">
+              <div
+                v-if="registryState.failed"
+                class="bkms-text-body"
+              >
+                {{ builderData!.repoBuildConfig!.platformBuildConfig!.builderImage || '--' }}
+              </div>
+              <div
+                v-else
+                v-bkloading="{ loading: repoInfoLoading, size: 'small' }"
+              >
                 <ImageModeSelect
                   v-model="builderData!.repoBuildConfig!.platformBuildConfig!.builderImage"
                   :language="effectiveLanguage"
@@ -134,11 +131,22 @@
               </div>
             </Form.FormItem>
             <Form.FormItem
-              v-if="!registryState.failed"
               :label="$t('运行镜像')"
               required
             >
-              <div v-bkloading="{ loading: repoInfoLoading, size: 'small' }">
+              <template v-if="registryState.failed">
+                <div class="bkms-text-body">
+                  {{ builderData!.repoBuildConfig!.platformBuildConfig!.runnerImage || '--' }}
+                </div>
+                <WorkspaceRegistryStatus
+                  failed
+                  @retry="registryState.retry"
+                />
+              </template>
+              <div
+                v-else
+                v-bkloading="{ loading: repoInfoLoading, size: 'small' }"
+              >
                 <ImageModeSelect
                   v-model="builderData!.repoBuildConfig!.platformBuildConfig!.runnerImage"
                   :language="effectiveLanguage"
@@ -395,6 +403,7 @@
   import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
   import ImageRegistryConfigForm from '~/pages/application/components/image-registry-config-form.vue';
   import PipelineParamsForm from '~/pages/application/components/pipeline-params-form.vue';
+  import WorkspaceRegistryStatus from '~/pages/application/components/workspace-registry-status.vue';
   import { createImageBuildConfig } from '~/pages/application/image-build-config';
   import { useAppDetail } from '~/stores/app-detail';
   import { useSourceProvidersStore } from '~/stores/source-providers';
@@ -424,9 +433,11 @@
   const { confirmBox, forceCleanDirtyTag, withPausedWatch } = useLeaveConfirm(builderData);
   /** 当前选中的来源 */
   const currentBuilderType = ref<BuilderType>(props.type);
+  const registryWorkspaceID = computed(() => (isShow.value ? spaceStore.currentSpace : ''));
+  const needsWorkspaceRegistry = computed(() => currentBuilderType.value !== 'pipeline');
   const { registryState, workspaceRepoInfo, repoInfoLoading } = useWorkspaceRegistry(
-    () => (isShow.value ? spaceStore.currentSpace : ''),
-    () => currentBuilderType.value !== 'pipeline',
+    registryWorkspaceID,
+    needsWorkspaceRegistry,
   );
   const originalName = ref<string>();
   const originalUsername = ref<string>();
@@ -810,7 +821,6 @@
       init();
     } else {
       if (builderData.value.repoBuildConfig) delete builderData.value.repoBuildConfig.password;
-      if (builderData.value.imageBuildConfig) delete builderData.value.imageBuildConfig.password;
       imageBuildConfigCache.value = undefined;
       repoBuildConfigCache.value = null;
       gitRepositoryRef.value?.invalidate();

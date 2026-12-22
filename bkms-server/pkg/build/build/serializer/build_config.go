@@ -527,9 +527,15 @@ type ImageBuildConfigInput struct {
 	Password *string `json:"password,omitempty" binding:"omitempty,max=64"`
 }
 
+// parseImageRepositoryName 校验仓库名语法。部分镜像源路径区分大小写，解析库只接受小写，
+// 因此用小写副本做格式检查，调用方仍保存原始输入。
+func parseImageRepositoryName(name string) (reference.Named, error) {
+	return reference.ParseNormalizedNamed(strings.ToLower(name))
+}
+
 // ToModel 创建和编辑都只接受仓库名，部署时再拼接用户选定的 Tag
 func (in *ImageBuildConfigInput) ToModel(previous *imagebuild.ImageConfig) (*imagebuild.ImageConfig, error) {
-	named, err := reference.ParseNormalizedNamed(in.Name)
+	named, err := parseImageRepositoryName(in.Name)
 	if err != nil {
 		return nil, errors.Wrap(err, "parse image repository name")
 	}
@@ -544,7 +550,7 @@ func (in *ImageBuildConfigInput) ToModel(previous *imagebuild.ImageConfig) (*ima
 
 	// 仅同一仓库主机和账号可省略密码；切换主机或账号时需重新填写，或显式清空两项
 	if previous != nil && previous.Username != "" && in.Password == nil {
-		old, parseErr := reference.ParseNormalizedNamed(previous.Name)
+		old, parseErr := parseImageRepositoryName(previous.Name)
 		if parseErr != nil || reference.Domain(old) != reference.Domain(named) ||
 			(in.Username != nil && *in.Username != previous.Username) {
 			return nil, errors.New("image registry host or username changed; re-enter credentials")

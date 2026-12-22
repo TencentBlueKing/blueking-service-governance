@@ -214,7 +214,6 @@
               >
                 <span class="min-w-0">{{ repoURL }}</span>
                 <Button
-                  :aria-label="$t('复制')"
                   class="ml-[6px] shrink-0"
                   text
                   :title="$t('复制')"

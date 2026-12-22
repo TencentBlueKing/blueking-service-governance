@@ -194,12 +194,12 @@ describe('构建管理：构建入口按镜像来源分发', () => {
     harness.pendingBuilderSource = 'imageRegistry';
     await renderPage();
     const input = await screen.findByPlaceholderText(/请输入镜像仓库/);
-    await userEvent.type(input, 'registry.example.com:5000/team/App');
+    await userEvent.type(input, 'registry.example.com:5000/team/app!');
     await userEvent.click(await screen.findByRole('button', { name: '保存' }));
-    expect(await screen.findByText(/镜像路径只能包含小写字母/)).toBeInTheDocument();
+    expect(await screen.findByText(/镜像路径只能包含字母/)).toBeInTheDocument();
     expect(harness.updateBuildConfig).not.toHaveBeenCalled();
 
-    const name = 'registry.example.com:5000/team/app';
+    const name = 'registry.example.com:5000/team/App';
     await userEvent.clear(input);
     await userEvent.type(input, name);
     expect(harness.consumePendingBuilderSource).toHaveBeenCalledOnce();

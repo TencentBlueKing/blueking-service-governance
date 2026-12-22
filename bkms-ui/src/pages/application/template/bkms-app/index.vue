@@ -233,7 +233,6 @@
   function clearBuildPasswords() {
     if (!form.value) return;
     delete form.value.buildConfig.repoBuildConfig.password;
-    delete form.value.buildConfig.imageBuildConfig.password;
   }
 
   // 离开页面后，迟到的校验和创建响应不再推进步骤或写入全局应用上下文。

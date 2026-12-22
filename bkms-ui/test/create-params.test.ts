@@ -101,7 +101,6 @@ describe('镜像仓库来源', () => {
     await username.setValue('');
     expect(await wrapper.vm.validate()).toBe(false);
     await getSource('代码仓库').trigger('click');
-    expect(form.buildConfig.imageBuildConfig.password).toBeUndefined();
     expect(buildBKMSAppPayload(form, {}).buildConfig).not.toHaveProperty('imageBuildConfig');
     wrapper.unmount();
   });

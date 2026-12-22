@@ -105,6 +105,7 @@ async function openEditor(tagConfig?: TagConfigOutputObj) {
           template: '<div />',
           setup: () => ({ setData: vi.fn() }),
         },
+        WorkspaceRegistryStatus: false,
       },
       directives: { bkloading: {}, 'bk-tooltips': {} },
     },

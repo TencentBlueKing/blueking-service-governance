@@ -134,24 +134,22 @@
               />
             </Form.FormItem>
             <template v-else-if="formData.buildConfig.repoBuildConfig.imageBuildMode === 'platform'">
+              <!-- 仓库查询失败时不初始化选择器，避免把已保存的自定义镜像当成平台镜像。 -->
               <Form.FormItem
-                v-if="registryState.failed"
-                :label="$t('镜像仓库')"
-              >
-                {{ $t('镜像仓库加载失败') }}
-                <Button
-                  text
-                  theme="primary"
-                  @click="registryState.retry"
-                  >{{ $t('重试') }}</Button
-                >
-              </Form.FormItem>
-              <Form.FormItem
-                v-else-if="props.requiresBuilderImage"
+                v-if="props.requiresBuilderImage"
                 :label="$t('构建镜像')"
                 required
               >
-                <div v-bkloading="{ loading: repoInfoLoading }">
+                <div
+                  v-if="registryState.failed"
+                  class="bkms-text-body"
+                >
+                  {{ formData.buildConfig.repoBuildConfig.platformBuildConfig.builderImage || '--' }}
+                </div>
+                <div
+                  v-else
+                  v-bkloading="{ loading: repoInfoLoading }"
+                >
                   <ImageModeSelect
                     v-model="formData.buildConfig.repoBuildConfig.platformBuildConfig.builderImage"
                     :language="formData.language"
@@ -163,11 +161,22 @@
                 </div>
               </Form.FormItem>
               <Form.FormItem
-                v-if="!registryState.failed"
                 :label="$t('运行镜像')"
                 required
               >
-                <div v-bkloading="{ loading: repoInfoLoading }">
+                <template v-if="registryState.failed">
+                  <div class="bkms-text-body">
+                    {{ formData.buildConfig.repoBuildConfig.platformBuildConfig.runnerImage || '--' }}
+                  </div>
+                  <WorkspaceRegistryStatus
+                    failed
+                    @retry="registryState.retry"
+                  />
+                </template>
+                <div
+                  v-else
+                  v-bkloading="{ loading: repoInfoLoading }"
+                >
                   <ImageModeSelect
                     v-model="formData.buildConfig.repoBuildConfig.platformBuildConfig.runnerImage"
                     :language="formData.language"
@@ -380,6 +389,7 @@
   import { Button, Form, Input, Tag } from 'bkui-vue';
   import { Share } from 'bkui-vue/lib/icon';
   import { cloneDeep } from 'lodash-es';
+  import { storeToRefs } from 'pinia';
   import { useI18n } from 'vue-i18n';
   import { AppService } from '~/api/modules/v1/app';
   import { DOC_LINKS } from '~/common/const';
@@ -399,6 +409,7 @@
   import GoBuildArgs from '~/pages/application/components/go-build-args.vue';
   import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
   import ImageRegistryConfigForm from '~/pages/application/components/image-registry-config-form.vue';
+  import WorkspaceRegistryStatus from '~/pages/application/components/workspace-registry-status.vue';
   import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
@@ -421,10 +432,10 @@
 
   const { t } = useI18n();
 
-  const spaceStore = useSpaceStore();
+  const { currentSpace } = storeToRefs(useSpaceStore());
   const sourceProviders = useSourceProvidersStore();
 
-  const { registryState, workspaceRepoInfo, repoInfoLoading } = useWorkspaceRegistry(() => spaceStore.currentSpace);
+  const { registryState, workspaceRepoInfo, repoInfoLoading } = useWorkspaceRegistry(currentSpace);
 
   const formData = ref<BKMSAppForm>(props.form);
   const artifactDirPlaceholder = computed(() => getDefaultArtifactDir(formData.value.language));
@@ -649,7 +660,6 @@
   function handleChangeBuilderType(type: typeof builderType.value) {
     // 来源切换可保留普通字段，但不保留已隐藏的仓库密码
     if (type !== 'codeRepository') delete formData.value.buildConfig.repoBuildConfig.password;
-    if (type !== 'imageRegistry') delete formData.value.buildConfig.imageBuildConfig.password;
     formData.value.buildConfig.sourceType = type;
   }
 

@@ -404,4 +404,25 @@ var _ = Describe("Build config serializers", func() {
 		Expect(err).NotTo(HaveOccurred())
 		Expect(image).To(Equal(&imagebuild.ImageConfig{Name: input.Name, UseWorkspaceCredential: true}))
 	})
+
+	It("accepts mixed-case image repository paths and keeps the original name", func() {
+		input := &serializer.ImageBuildConfigInput{Name: "registry.example.com:5000/Team/App"}
+
+		image, err := input.ToModel(nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(image).To(Equal(&imagebuild.ImageConfig{Name: input.Name}))
+
+		previous := &imagebuild.ImageConfig{
+			Name:     "registry.example.com:5000/Team/Previous",
+			Username: "kept-user",
+			Password: "kept-pass",
+		}
+		image, err = input.ToModel(previous)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(image).To(Equal(&imagebuild.ImageConfig{
+			Name:     input.Name,
+			Username: previous.Username,
+			Password: previous.Password,
+		}))
+	})
 })

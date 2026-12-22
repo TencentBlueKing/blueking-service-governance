@@ -93,6 +93,8 @@ describe('镜像凭证', () => {
     const input = wrapper.get('input[placeholder^="请输入镜像仓库"]');
     await input.setValue(`${registry.registry}/sub/app`);
     expect(wrapper.text()).not.toContain('切换为自定义凭证');
+    await input.setValue(`${registry.registry}/Team/App`);
+    await expect(validate()).resolves.toEqual(model);
     await input.setValue('registry.example.com:5001/team/app');
     expect(wrapper.text()).toContain('切换为自定义凭证');
     await input.setValue(`${registry.registry}-other/app`);

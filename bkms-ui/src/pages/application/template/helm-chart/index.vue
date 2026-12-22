@@ -123,9 +123,7 @@
   let disposed = false;
 
   function clearPasswords() {
-    // 提交后重试会重新挂载表单，只保留镜像地址和凭证选择。
-    if (appConfig.value.buildConfig.imageBuildConfig) delete appConfig.value.buildConfig.imageBuildConfig.password;
-
+    // 提交载荷由 getValue 序列化，镜像密码不会从读接口回填。
     clearGitPasswords(
       () => formRef.value?.clearGitDrafts(),
       appConfig.value.buildConfig.repoBuildConfig,

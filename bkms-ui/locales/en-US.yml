@@ -2586,7 +2586,7 @@ BSCP: BSCP
 '仅显示有部署的环境': 'Show Only Deployed Environments'
 'Tag 图例': 'Tag Legend'
 '镜像仓库地址不能包含 Tag 或摘要': 'The image repository must not include a tag or digest'
-'镜像路径只能包含小写字母、数字、点、下划线和连字符': 'Image paths can only contain lowercase letters, digits, periods, underscores, and hyphens'
+'镜像路径只能包含字母、数字、点、下划线和连字符': 'Image paths can only contain letters, digits, periods, underscores, and hyphens'
 '镜像凭证': 'Image Credentials'
 '使用空间仓库凭证': 'Use workspace registry credentials'
 '空间仓库凭证': 'Workspace registry credentials'

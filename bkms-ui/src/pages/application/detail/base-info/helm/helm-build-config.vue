@@ -100,8 +100,6 @@
   const formKey = ref(0);
 
   function clearPasswords() {
-    if (buildConfigData.value.imageBuildConfig) delete buildConfigData.value.imageBuildConfig.password;
-
     clearGitPasswords(() => buildFormRef.value?.clearGitDraft(), buildConfigData.value.repoBuildConfig);
   }
 

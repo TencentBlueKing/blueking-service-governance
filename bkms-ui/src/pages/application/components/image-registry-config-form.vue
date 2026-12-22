@@ -60,17 +60,12 @@
       v-if="useWorkspaceCredential"
       class="mt-[8px] px-[12px] py-[8px] rounded-bkms-card bkms-bg-subtle bkms-text-body text-[12px] leading-[20px]"
     >
-      <div v-if="registryState.failed">
-        {{ $t('镜像仓库加载失败') }}
-        <Button
-          text
-          theme="primary"
-          @click="registryState.retry"
-        >
-          {{ $t('重试') }}
-        </Button>
-      </div>
-      <span v-else-if="registryState.loading">{{ $t('正在加载空间镜像仓库') }}</span>
+      <WorkspaceRegistryStatus
+        v-if="registryState.failed || registryState.loading"
+        :failed="registryState.failed"
+        :loading="registryState.loading"
+        @retry="registryState.retry"
+      />
       <template v-else-if="registryAddress">
         <div class="flex flex-wrap gap-x-[24px] break-all">
           <span>{{ $t('空间镜像仓库：{0}', [registryAddress]) }}</span>
@@ -79,9 +74,9 @@
         <div class="bkms-text-secondary">{{ $t('默认复用当前空间的仓库凭证拉取和同步镜像，无需重复填写') }}</div>
         <div
           v-if="registryMismatch"
-          class="mt-[4px] text-bkms-warning-2"
+          class="mt-[4px] flex flex-wrap items-center gap-x-[8px] bkms-text-secondary"
         >
-          {{ $t('镜像地址与空间仓库前缀不匹配，私有镜像需使用自定义凭证，公开镜像可忽略此提示。') }}
+          <span>{{ $t('镜像地址与空间仓库前缀不匹配，私有镜像需使用自定义凭证，公开镜像可忽略此提示。') }}</span>
           <Button
             text
             theme="primary"
@@ -97,11 +92,11 @@
         tag="span"
       >
         <RouterLink
-          v-if="spaceStore.currentSpace"
+          v-if="currentSpace"
           class="bkms-text-brand"
           rel="noopener noreferrer"
           target="_blank"
-          :to="{ name: 'basicItem', params: { space: spaceStore.currentSpace, menuName: 'info' } }"
+          :to="{ name: 'basicItem', params: { space: currentSpace, menuName: 'info' } }"
         >
           {{ $t('空间设置') }}
         </RouterLink>
@@ -135,9 +130,11 @@
   import { computed, ref } from 'vue';
 
   import { Button, Form, Input, Radio } from 'bkui-vue';
+  import { storeToRefs } from 'pinia';
   import { useI18n } from 'vue-i18n';
   import { BKMS_REGEX } from '~/common/const';
   import { type WorkspaceRegistryState, useWorkspaceRegistry } from '~/composables/use-workspace-registry';
+  import WorkspaceRegistryStatus from '~/pages/application/components/workspace-registry-status.vue';
   import { useSpaceStore } from '~/stores/space';
 
   import type { ImageBuildConfigInput } from '~/@types/v1/app';
@@ -151,9 +148,9 @@
   }>();
   const image = defineModel<ImageBuildConfigInput>({ required: true });
   const { t } = useI18n();
-  const spaceStore = useSpaceStore();
+  const { currentSpace } = storeToRefs(useSpaceStore());
   // tRPC 与构建、运行镜像共用父表单的查询；Helm 挂载镜像字段时才需要查询。
-  const registryState = props.registryState ?? useWorkspaceRegistry(() => spaceStore.currentSpace).registryState;
+  const registryState = props.registryState ?? useWorkspaceRegistry(currentSpace).registryState;
 
   const credentialItem = ref<InstanceType<typeof Form.FormItem>>();
   const useWorkspaceCredential = computed({
@@ -212,7 +209,7 @@
       validator: () => !name.value.includes('@') && !name.value.slice(name.value.lastIndexOf('/') + 1).includes(':'),
     },
     {
-      message: t('镜像路径只能包含小写字母、数字、点、下划线和连字符'),
+      message: t('镜像路径只能包含字母、数字、点、下划线和连字符'),
       trigger: 'blur',
       validator: () => {
         // 只检查路径，带端口的主机和 IPv6 地址由后端解析

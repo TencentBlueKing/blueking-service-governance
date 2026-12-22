@@ -393,7 +393,6 @@
                   </span>
                   <Button
                     v-if="imageConfig.name"
-                    :aria-label="$t('复制')"
                     class="ml-[6px] shrink-0"
                     text
                     :title="$t('复制')"

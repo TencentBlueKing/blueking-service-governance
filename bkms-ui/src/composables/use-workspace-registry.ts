@@ -16,9 +16,11 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { computed, reactive, watch } from 'vue';
+import { type MaybeRefOrGetter, computed, reactive, toValue, watch } from 'vue';
 
+import { uniqueId } from 'lodash-es';
 import { WorkspaceService } from '~/api/modules/v1/workspace';
+import { cancelRequest } from '~/api/request-queue';
 
 export interface WorkspaceRegistryState {
   data: null | { registry: string; username?: string };
@@ -28,7 +30,10 @@ export interface WorkspaceRegistryState {
 }
 
 /** 构建镜像、运行镜像和镜像仓库来源共享同一次空间查询。 */
-export function useWorkspaceRegistry(getWorkspaceID: () => string, needsRegistry = () => true) {
+export function useWorkspaceRegistry(
+  workspaceID: MaybeRefOrGetter<string>,
+  needsRegistry: MaybeRefOrGetter<boolean> = true,
+) {
   const registryState = reactive<WorkspaceRegistryState>({ data: null, failed: false, loading: false, retry: load });
   const repoInfoLoading = computed(() => registryState.loading);
   // ImageModeSelect 的推送指引只在用户查看时另行获取密码。
@@ -37,41 +42,58 @@ export function useWorkspaceRegistry(getWorkspaceID: () => string, needsRegistry
     return data ? { repositoryAddress: data.registry, username: data.username ?? '', password: '' } : null;
   });
 
-  let version = 0;
+  // getWorkspace 默认每次都是新请求 ID，拦截器不会自动取消上一次查询。
+  let requestTag = '';
   let loaded = false;
-  async function load() {
-    const workspaceID = getWorkspaceID();
-    // 同一空间内切换来源，复用已完成或进行中的查询，包括未绑定仓库的结果。
-    if (!workspaceID || !needsRegistry() || loaded || registryState.loading) return;
 
-    const current = version;
+  async function cancelInFlight() {
+    if (!requestTag) return;
+
+    const tag = requestTag;
+    requestTag = '';
+    await cancelRequest(tag);
+  }
+
+  async function load() {
+    const id = toValue(workspaceID);
+    // 同一空间内切换来源，复用已完成或进行中的查询，包括未绑定仓库的结果。
+    if (!id || !toValue(needsRegistry) || loaded || registryState.loading) return;
+
+    requestTag = uniqueId('workspace-registry-');
+    const currentTag = requestTag;
     registryState.loading = true;
     registryState.failed = false;
     try {
-      const { imageRegistry } = await WorkspaceService.getWorkspace({ workspaceID }, { interceptorErr: false });
-      if (current !== version) return;
+      const { imageRegistry } = await WorkspaceService.getWorkspace(
+        { workspaceID: id },
+        { interceptorErr: false, id: currentTag },
+      );
+      // 取消请求或测试里未真正 abort 的旧响应，都不能写回当前空间。
+      if (currentTag !== requestTag || toValue(workspaceID) !== id) return;
 
       loaded = true;
       registryState.data = imageRegistry?.registry
         ? { registry: imageRegistry.registry, username: imageRegistry.username }
         : null;
-    } catch {
-      if (current === version) registryState.failed = true;
+    } catch (error) {
+      if (isAbortError(error) || currentTag !== requestTag) return;
+      if (toValue(workspaceID) === id) registryState.failed = true;
     } finally {
-      if (current === version) registryState.loading = false;
+      if (currentTag === requestTag) registryState.loading = false;
     }
   }
 
   watch(
-    [getWorkspaceID, needsRegistry],
-    ([workspaceID], [previousID]) => {
-      // 关闭侧栏或切换空间后，旧请求不能回填新表单，也不能提前结束加载。
-      if (workspaceID !== previousID) {
-        version++;
+    [() => toValue(workspaceID), () => toValue(needsRegistry)],
+    async ([id], [previousID]) => {
+      // 首次监听没有旧空间，直接查询，避免首屏先闪成未配置。
+      // 关闭侧栏或切换空间后，先取消旧查询，再按新空间重新拉取。
+      if (previousID !== undefined && id !== previousID) {
         loaded = false;
         registryState.data = null;
         registryState.loading = false;
         registryState.failed = false;
+        await cancelInFlight();
       }
 
       void load();
@@ -80,4 +102,8 @@ export function useWorkspaceRegistry(getWorkspaceID: () => string, needsRegistry
   );
 
   return { registryState, workspaceRepoInfo, repoInfoLoading };
+}
+
+function isAbortError(error: unknown) {
+  return error instanceof DOMException && error.name === 'AbortError';
 }
