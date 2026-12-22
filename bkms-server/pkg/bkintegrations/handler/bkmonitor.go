@@ -211,18 +211,6 @@ func (h *Handler) ListApms(c *gin.Context) {
 				},
 			)
 		}
-		if item.MetricConfig != nil && item.MetricConfig.BkDataID != 0 {
-			data.MetricReady = true
-		}
-		if item.TraceConfig != nil && item.TraceConfig.BkDataID != 0 {
-			data.TraceReady = true
-		}
-		if item.LogConfig != nil && item.LogConfig.BkDataID != 0 {
-			data.LogReady = true
-		}
-		if item.ProfilingConfig != nil && item.ProfilingConfig.BkDataID != 0 {
-			data.ProfilingReady = true
-		}
 		data.MetricEnabled = item.IsEnabledMetric
 		data.TraceEnabled = item.IsEnabledTrace
 		data.LogEnabled = item.IsEnabledLog

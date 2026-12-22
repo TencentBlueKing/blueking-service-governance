@@ -19,6 +19,7 @@
 package apm
 
 import (
+	"context"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -29,6 +30,16 @@ import (
 	cmdutil "github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/cmd"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/utils/console"
 )
+
+// telemetrySwitchOptions 描述一次数据上报开关变更的输入。
+type telemetrySwitchOptions struct {
+	workspaceID   string
+	envName       string
+	apmName       string
+	telemetryType string
+	enabled       bool
+	action        string
+}
 
 // newTelemetryTypeCmd returns a Command instance for 'env apm <type>' command group.
 func newTelemetryTypeCmd(telemetryType string) *cobra.Command {
@@ -71,67 +82,14 @@ Specify the target by environment name (--env) or APM name (--name); exactly one
 		PreRun: cmdutil.CommonPreRun,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			workspaceID = cmdutil.GetWorkspaceID(workspaceID)
-
-			cli := client.New()
-			byName := apmName != ""
-			var (
-				env       *client.Env
-				telemetry *client.EnvApmTelemetry
-				err       error
-			)
-			if byName {
-				telemetry, err = envhandler.GetApmTelemetryByName(cmd.Context(), cli, workspaceID, apmName)
-				if err != nil {
-					return err
-				}
-				if len(telemetry.AssociatedEnvs) == 0 || telemetry.AssociatedEnvs[0].EnvID == "" {
-					return errors.Errorf("APM %q is not bound to any environment", apmName)
-				}
-				// 上报开关属于 APM，任取一个关联环境即可定位到该 APM 进行变更
-				first := telemetry.AssociatedEnvs[0]
-				env = &client.Env{ID: first.EnvID, Name: first.EnvName}
-			} else {
-				env, telemetry, err = envhandler.GetEnvApmTelemetry(cmd.Context(), cli, workspaceID, envName)
-				if err != nil {
-					return err
-				}
-			}
-
-			current := envhandler.IsApmTelemetryEnabled(telemetry, telemetryType)
-			if current == enabled {
-				printTelemetryAlreadyInState(telemetry, telemetryType, enabled, env, byName)
-				return nil
-			}
-
-			result, err := envhandler.UpdateEnvApmTelemetry(
-				cmd.Context(), cli, env.ID, telemetryType, enabled,
-			)
-			if err != nil {
-				return err
-			}
-			if !result.Changed {
-				printTelemetryAlreadyInState(telemetry, telemetryType, enabled, env, byName)
-				return nil
-			}
-
-			if byName {
-				console.Info(
-					"✓ %s %s data reporting for APM %s",
-					strings.ToUpper(action[:1])+action[1:],
-					telemetryType,
-					telemetry.ApmName,
-				)
-			} else {
-				console.Info(
-					"✓ %s %s data reporting for environment %s (APM: %s)",
-					strings.ToUpper(action[:1])+action[1:],
-					telemetryType,
-					env.Name,
-					telemetry.ApmName,
-				)
-			}
-			console.Tips("Note: Redeploy running services for the new reporting status to take effect.")
-			return nil
+			return runTelemetrySwitch(cmd.Context(), telemetrySwitchOptions{
+				workspaceID:   workspaceID,
+				envName:       envName,
+				apmName:       apmName,
+				telemetryType: telemetryType,
+				enabled:       enabled,
+				action:        action,
+			})
 		},
 	}
 
@@ -167,4 +125,83 @@ func printTelemetryAlreadyInState(
 		enabledLabel(enabled),
 		env.Name,
 	)
+}
+
+// runTelemetrySwitch 解析目标 APM 并执行数据上报开关变更。
+func runTelemetrySwitch(ctx context.Context, opts telemetrySwitchOptions) error {
+	cli := client.New()
+	byName := opts.apmName != ""
+	env, telemetry, err := resolveTelemetryTarget(ctx, cli, opts.workspaceID, opts.envName, opts.apmName)
+	if err != nil {
+		return err
+	}
+
+	current := envhandler.IsApmTelemetryEnabled(telemetry, opts.telemetryType)
+	if current == opts.enabled {
+		printTelemetryAlreadyInState(telemetry, opts.telemetryType, opts.enabled, env, byName)
+		return nil
+	}
+
+	result, err := envhandler.UpdateEnvApmTelemetry(
+		ctx, cli, env.ID, opts.telemetryType, opts.enabled,
+	)
+	if err != nil {
+		return err
+	}
+	if !result.Changed {
+		printTelemetryAlreadyInState(telemetry, opts.telemetryType, opts.enabled, env, byName)
+		return nil
+	}
+
+	printTelemetrySwitchSuccess(opts, env, telemetry, byName)
+	return nil
+}
+
+// resolveTelemetryTarget 按环境名称或 APM 名称解析目标环境与 APM 上报状态。
+func resolveTelemetryTarget(
+	ctx context.Context,
+	cli client.Client,
+	workspaceID, envName, apmName string,
+) (*client.Env, *client.EnvApmTelemetry, error) {
+	if apmName == "" {
+		return envhandler.GetEnvApmTelemetry(ctx, cli, workspaceID, envName)
+	}
+
+	telemetry, err := envhandler.GetApmTelemetryByName(ctx, cli, workspaceID, apmName)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(telemetry.AssociatedEnvs) == 0 || telemetry.AssociatedEnvs[0].EnvID == "" {
+		return nil, nil, errors.Errorf("APM %q is not bound to any environment", apmName)
+	}
+	// 上报开关属于 APM，任取一个关联环境即可定位到该 APM 进行变更
+	first := telemetry.AssociatedEnvs[0]
+	return &client.Env{ID: first.EnvID, Name: first.EnvName}, telemetry, nil
+}
+
+// printTelemetrySwitchSuccess 输出变更成功提示。
+func printTelemetrySwitchSuccess(
+	opts telemetrySwitchOptions,
+	env *client.Env,
+	telemetry *client.EnvApmTelemetry,
+	byName bool,
+) {
+	action := strings.ToUpper(opts.action[:1]) + opts.action[1:]
+	if byName {
+		console.Info(
+			"✓ %s %s data reporting for APM %s",
+			action,
+			opts.telemetryType,
+			telemetry.ApmName,
+		)
+	} else {
+		console.Info(
+			"✓ %s %s data reporting for environment %s (APM: %s)",
+			action,
+			opts.telemetryType,
+			env.Name,
+			telemetry.ApmName,
+		)
+	}
+	console.Tips("Note: Redeploy running services for the new reporting status to take effect.")
 }

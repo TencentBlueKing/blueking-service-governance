@@ -143,7 +143,6 @@ var _ = Describe("Workspace APM List API", func() {
 		response = `{"data":{"count":"1","results":[{
 			"apmID":"1001","type":"staging","bkBizID":"-2001","token":"token-1",
 			"name":"staging","description":"desc","creator":"tester","createdAt":"2026-01-01T00:00:00Z",
-			"metricReady":true,"traceReady":true,"logReady":true,"profilingReady":false,
 			"metricEnabled":true,"traceEnabled":true,"logEnabled":false,"profilingEnabled":false,
 			"associatedEnvs":[{"envID":"env-1","envName":"staging"}]
 		}]}}`

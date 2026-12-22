@@ -27064,13 +27064,7 @@ const docTemplate = `{
                 "logEnabled": {
                     "type": "boolean"
                 },
-                "logReady": {
-                    "type": "boolean"
-                },
                 "metricEnabled": {
-                    "type": "boolean"
-                },
-                "metricReady": {
                     "type": "boolean"
                 },
                 "name": {
@@ -27079,16 +27073,10 @@ const docTemplate = `{
                 "profilingEnabled": {
                     "type": "boolean"
                 },
-                "profilingReady": {
-                    "type": "boolean"
-                },
                 "token": {
                     "type": "string"
                 },
                 "traceEnabled": {
-                    "type": "boolean"
-                },
-                "traceReady": {
                     "type": "boolean"
                 },
                 "type": {

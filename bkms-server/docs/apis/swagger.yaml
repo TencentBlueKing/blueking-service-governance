@@ -1740,23 +1740,15 @@ definitions:
         type: string
       logEnabled:
         type: boolean
-      logReady:
-        type: boolean
       metricEnabled:
-        type: boolean
-      metricReady:
         type: boolean
       name:
         type: string
       profilingEnabled:
         type: boolean
-      profilingReady:
-        type: boolean
       token:
         type: string
       traceEnabled:
-        type: boolean
-      traceReady:
         type: boolean
       type:
         type: string

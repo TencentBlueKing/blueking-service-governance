@@ -91,10 +91,6 @@ type ApmOutput struct {
 	Description      string              `json:"description"`
 	Creator          string              `json:"creator"`
 	CreatedAt        *time.Time          `json:"createdAt"`
-	MetricReady      bool                `json:"metricReady"`
-	TraceReady       bool                `json:"traceReady"`
-	LogReady         bool                `json:"logReady"`
-	ProfilingReady   bool                `json:"profilingReady"`
 	MetricEnabled    bool                `json:"metricEnabled"`
 	TraceEnabled     bool                `json:"traceEnabled"`
 	LogEnabled       bool                `json:"logEnabled"`

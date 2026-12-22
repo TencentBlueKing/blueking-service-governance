@@ -120,14 +120,6 @@ type WorkspaceApm struct {
 	Creator string `json:"creator" yaml:"creator" table:"-"`
 	// CreatedAt 创建时间
 	CreatedAt *string `json:"createdAt" yaml:"createdAt" table:"-"`
-	// MetricReady 指标数据源是否就绪
-	MetricReady bool `json:"metricReady" yaml:"metricReady" table:"-"`
-	// TraceReady 调用链数据源是否就绪
-	TraceReady bool `json:"traceReady" yaml:"traceReady" table:"-"`
-	// LogReady 日志数据源是否就绪
-	LogReady bool `json:"logReady" yaml:"logReady" table:"-"`
-	// ProfilingReady 性能分析数据源是否就绪
-	ProfilingReady bool `json:"profilingReady" yaml:"profilingReady" table:"-"`
 	// MetricEnabled 是否开启指标上报
 	MetricEnabled bool `json:"metricEnabled" yaml:"metricEnabled" table:"-"`
 	// TraceEnabled 是否开启调用链上报

@@ -77,10 +77,6 @@ var _ = Describe("BkMonitor Serializer - Response Structs", func() {
 							"description": "test env APM",
 							"creator": "admin",
 							"createdAt": "2026-01-15T10:00:00Z",
-							"metricReady": true,
-							"traceReady": true,
-							"logReady": false,
-							"profilingReady": false,
 							"associatedEnvs": [
 								{"envID": "507f1f77bcf86cd799439011", "envName": "prod"}
 							]
@@ -94,10 +90,6 @@ var _ = Describe("BkMonitor Serializer - Response Structs", func() {
 							"description": "",
 							"creator": "dev-user",
 							"createdAt": null,
-							"metricReady": false,
-							"traceReady": false,
-							"logReady": false,
-							"profilingReady": false,
 							"associatedEnvs": null
 						}
 					]
@@ -116,13 +108,10 @@ var _ = Describe("BkMonitor Serializer - Response Structs", func() {
 			Expect(resp.Data.Results[0].Type).To(Equal("custom"))
 			Expect(resp.Data.Results[0].Token).To(Equal("token-abc-123"))
 			Expect(resp.Data.Results[0].Name).To(Equal("bkms-server-prod"))
-			Expect(resp.Data.Results[0].MetricReady).To(BeTrue())
-			Expect(resp.Data.Results[0].TraceReady).To(BeTrue())
 			Expect(resp.Data.Results[0].AssociatedEnvs).To(HaveLen(1))
 			Expect(resp.Data.Results[0].AssociatedEnvs[0].EnvName).To(Equal("prod"))
 
 			Expect(resp.Data.Results[1].ApmID).To(Equal(int64(1002)))
-			Expect(resp.Data.Results[1].MetricReady).To(BeFalse())
 		})
 	})
 
