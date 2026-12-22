@@ -1,0 +1,12 @@
+preStop:
+  type: EXEC
+  exec:
+    sleepSeconds: 5
+    shCommand: "echo draining"
+postStart:
+  type: HTTP
+  http:
+    url: http://127.0.0.1:8080/warmup
+    headers:
+      X-From: bkms
+terminationGracePeriodSeconds: 60
