@@ -1,0 +1,2 @@
+maxSurge: "50%"
+maxUnavailable: "25%"

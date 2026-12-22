@@ -1,0 +1,108 @@
+app app-cfg-file delete-version
+app app-cfg-file edit
+app app-cfg-file list-versions
+app app-cfg-file rollback-version
+app app-cfg-file view
+app app-cfg-file view-version
+app appspec annotations edit
+app appspec annotations reset
+app appspec annotations view
+app appspec dev-mode disable
+app appspec dev-mode enable
+app appspec dev-mode reset
+app appspec dev-mode view
+app appspec labels edit
+app appspec labels reset
+app appspec labels view
+app appspec lifecycle edit
+app appspec lifecycle reset
+app appspec lifecycle view
+app appspec probe edit
+app appspec probe reset
+app appspec probe view
+app appspec resources edit
+app appspec resources reset
+app appspec resources view
+app appspec start-command edit
+app appspec start-command view
+app appspec underlay-ip disable
+app appspec underlay-ip enable
+app appspec underlay-ip reset
+app appspec underlay-ip view
+app appspec update-strategy edit
+app appspec update-strategy reset
+app appspec update-strategy view
+app appspec view
+app build create
+app build list
+app component create
+app component delete
+app component list
+app create
+app dashboard create
+app dashboard delete
+app dashboard list
+app dashboard update
+app delete
+app deploy create
+app deploy delete
+app deploy list
+app deploy precheck
+app deploy update
+app env create
+app env delete
+app env list
+app get
+app image list
+app image promote
+app image refresh
+app instance delete
+app instance exec-admin-cmd
+app instance list
+app instance list-admin-cmds
+app instance polaris
+app instance port-forward
+app list
+app polaris create
+app polaris delete
+app polaris list
+app polaris update
+app polaris weight
+app publish
+app publish history
+app publish restart
+app update build-config
+config set
+config view
+env create
+env delete
+env get
+env list
+env update
+envvar create app
+envvar create env
+envvar create scoped
+envvar delete app
+envvar delete env
+envvar delete scoped
+envvar export app
+envvar export env
+envvar export scoped
+envvar import app
+envvar import env
+envvar import scoped
+envvar list app
+envvar list env
+envvar list scoped
+envvar update app
+envvar update env
+envvar update scoped
+login
+logout
+update
+version
+workspace component list
+workspace dashboard list
+workspace list
+workspace set
+workspace unset

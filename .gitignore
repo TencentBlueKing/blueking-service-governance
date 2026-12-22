@@ -71,6 +71,7 @@ test-reports/
 
 # bkms-cli E2E 测试本地环境变量
 bkms-cli/test/e2e-script/.env
+bkms-cli/test/e2e-compat/.env
 
 # E2E BDD 测试中间产物
 e2e/node_modules/
