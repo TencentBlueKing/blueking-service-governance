@@ -646,9 +646,9 @@ describe('成员管理：角色与权限', () => {
     expect(text).toContain('必选');
     expect(text).toContain('成员与角色管理');
     expect(text).toContain('仅管理员');
-    // 三张卡片计数：应用权限 4/7（app.view+env.view+app.observation.view+env.deploy），环境管理 0/3，空间管理 1/3（space.view，不含静态仅管理员项）
-    expect(text).toContain('已选 4/7');
-    expect(text).toContain('已选 0/3');
+    // 三张卡片计数：应用权限 3/6（app.view+app.observation.view+env.deploy），环境管理 1/4（env.view 必选），空间管理 1/3（space.view，不含静态仅管理员项）
+    expect(text).toContain('已选 3/6');
+    expect(text).toContain('已选 1/4');
     expect(text).toContain('已选 1/3');
     for (const preset of ['仅查看', '部署与观测', '环境管理']) {
       expect(buttonsWithText(wrapper, preset)).toHaveLength(1);
@@ -748,9 +748,9 @@ describe('成员管理：角色与权限', () => {
       '创建应用',
       '编辑应用',
       '删除应用',
-      '查看环境',
       '查看观测数据',
       '部署到环境',
+      '查看环境',
       '创建环境',
       '编辑环境',
       '删除环境',
@@ -1492,9 +1492,9 @@ describe('成员管理：角色与权限', () => {
         target: envManageRole,
       },
       {
-        expectedEnv: ['按环境生效：全部环境'],
+        expectedEnv: ['按环境生效：全部环境', '按环境生效：全部环境'],
         expectedNeutral: ['所有环境生效', '所有环境生效'],
-        hasEnvManageCard: false,
+        hasEnvManageCard: true,
         target: spaceLevelRole,
       },
     ]) {
@@ -1754,6 +1754,23 @@ describe('成员管理：按成员', () => {
       workspaceID: 'ws-1',
     });
     expect(mocks.message).toHaveBeenCalledWith({ message: '删除成功', theme: 'success' });
+  });
+
+  it('当操作对象是其他成员时，角色操作按钮显示移出该角色', () => {
+    const onlyRole = role({ roleCode: 'custom-1', members: ['alice', 'bob'], name: '测试环境部署' });
+    setRoles([onlyRole]);
+    const wrapper = mount(MemberPerspective, {
+      props: {
+        appList: [],
+        canManage: true,
+        envList: [],
+        member: { roles: [onlyRole], username: 'bob' },
+      },
+      global: globalConfig(),
+    });
+
+    expect(buttonsWithText(wrapper, '移出该角色')).toHaveLength(1);
+    expect(buttonsWithText(wrapper, '退出该角色')).toHaveLength(0);
   });
 
   it('当成员仅有 1 个角色或 0 个角色时，不应展示并集提示与视角切换', () => {

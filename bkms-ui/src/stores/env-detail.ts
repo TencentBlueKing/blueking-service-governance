@@ -61,7 +61,7 @@ export const useEnvDetailStore = defineStore('envDetail', () => {
     listLoading.value = true;
     listError.value = false;
     try {
-      const list = await EnvService.listEnvs({ workspaceID: space });
+      const list = await EnvService.listEnvs({ perm: 'view', workspaceID: space });
       if (sequence === listSequence) envList.value = list;
     } catch {
       if (sequence === listSequence) listError.value = true;

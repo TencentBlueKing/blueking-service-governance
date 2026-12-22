@@ -46,10 +46,10 @@ export interface PermissionPreset {
 export const APP_ENTITY_PERMISSION_KEYS = ['app.view', 'app.create', EDIT_APP_PERMISSION_KEY, 'app.delete'] as const;
 
 /** 卡片 1 下半区：部署与观测（按所选生效环境生效） */
-export const APP_ENV_PERMISSION_KEYS = ['env.view', OBSERVATION_PERMISSION_KEY, DEPLOY_PERMISSION_KEY] as const;
+export const APP_ENV_PERMISSION_KEYS = [OBSERVATION_PERMISSION_KEY, DEPLOY_PERMISSION_KEY] as const;
 
 /** 卡片 2：环境管理（按所选生效环境生效：支持全部环境 / 按环境类型 / 指定环境） */
-export const ENV_MANAGE_PERMISSION_KEYS = ['env.create', 'env.edit', 'env.delete'] as const;
+export const ENV_MANAGE_PERMISSION_KEYS = ['env.view', 'env.create', 'env.edit', 'env.delete'] as const;
 
 /** 卡片 3：空间管理（不区分环境；含独立只读「成员与角色管理」） */
 export const SPACE_MANAGE_PERMISSION_KEYS = [
@@ -94,8 +94,8 @@ export function filterAllowedPermissions(
 /**
  * 范围联动禁用规则：
  * - 应用管理（查看/创建/编辑/删除应用）：不区分环境，切换生效环境绝不禁用；其中「创建应用」新建的是空间级新应用，限定指定应用时需选择「全部应用」
- * - 部署与观测（查看环境/查看观测数据/部署到环境）：按所选生效环境生效，任意应用/环境范围均可选
- * - 环境管理（编辑/删除环境）：按所选生效环境（全部环境 / 按环境类型 / 指定环境）生效，任意应用/环境范围均可选
+ * - 部署与观测（查看观测数据/部署到环境）：按所选生效环境生效，任意应用/环境范围均可选
+ * - 环境管理（查看/创建/编辑/删除环境）：按所选生效环境（全部环境 / 按环境类型 / 指定环境）生效，任意应用/环境范围均可选
  * - 创建环境：指定环境是封闭名单，新建环境不会自动进入该名单，仅全部环境或按环境类型可选
  * - 空间管理（编辑/删除空间）：不区分环境，仅限定指定应用时需选择「全部应用」
  */

@@ -128,6 +128,7 @@ export const EnvService = {
    * @path /workspaces/{workspaceID}/envs
    * @tag env
    * @param workspaceID path string required 工作空间 ID
+   * @param perm query "view" 按权限过滤：可查看的环境
    * @response 200 ListEnvsOutput OK
    * @response 400 GinErrorOutput Bad Request
    */

@@ -491,6 +491,7 @@
     isLoading.value = true;
     envList.value = await EnvService.listEnvs(
       {
+        perm: 'view',
         workspaceID: spaceStore.currentSpace,
       },
       { validateCode: false },

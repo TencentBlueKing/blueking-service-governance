@@ -155,7 +155,7 @@
                 theme="primary"
                 @click="handleQuitRole(role)"
               >
-                {{ $t('退出该角色') }}
+                {{ isSelf ? $t('退出该角色') : $t('移出该角色') }}
               </Button>
             </template>
             <h5 class="mb-[8px] text-[12px] font-bold bkms-text-title">{{ $t('生效范围') }}</h5>
@@ -188,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-  import { h, ref, watch } from 'vue';
+  import { computed, h, ref, watch } from 'vue';
 
   import { Alert, Button, InfoBox, Radio, Tag } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
@@ -197,6 +197,7 @@
   import UserDisplay from '~/components/user-display.vue';
   import { useSpaceStore } from '~/stores/space';
   import { useSpaceRolesStore } from '~/stores/space-roles';
+  import { useUserStore } from '~/stores/user';
 
   import EntityAvatar from '../components/entity-avatar.vue';
   import { useRoleScopeDisplay } from '../composables/use-role-scope-display';
@@ -224,6 +225,9 @@
   const { removeRoleMember } = useSpaceRoleUpdate();
   const spaceStore = useSpaceStore();
   const spaceRolesStore = useSpaceRolesStore();
+  const userStore = useUserStore();
+  /** 操作对象是否为当前登录用户 */
+  const isSelf = computed(() => props.member?.username === userStore.currentUsername);
   const { roleScopeText } = useRoleScopeDisplay(
     () => props.appList,
     () => props.envList,

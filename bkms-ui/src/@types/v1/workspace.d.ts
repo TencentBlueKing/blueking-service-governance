@@ -325,7 +325,7 @@ export interface CreateWorkspaceRoleInput {
    */
   description?: string;
   /**
-   * 环境范围（用于环境编辑/删除、部署管理查看、应用部署与观测数据查看），为空表示全部环境
+   * 环境范围（用于环境查看/编辑/删除、部署管理查看、应用部署与观测数据查看），为空表示全部环境
    */
   envScope?: EnvScopeInput;
   /**
@@ -356,7 +356,7 @@ export interface UpdateWorkspaceRoleInput {
    */
   description?: string;
   /**
-   * 环境范围（用于环境编辑/删除、部署管理查看、应用部署与观测数据查看）
+   * 环境范围（用于环境查看/编辑/删除、部署管理查看、应用部署与观测数据查看）
    */
   envScope: EnvScopeInput;
   /**

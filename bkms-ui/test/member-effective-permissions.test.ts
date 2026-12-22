@@ -85,11 +85,11 @@ describe('computeMemberEffectivePermissions', () => {
       'app.create',
       'app.edit',
       'app.delete',
-      'env.view',
       'app.observation.view',
       'env.deploy',
     ]);
     expect(result.groups.find(group => group.id === 'env-manage')?.items.map(item => item.key)).toEqual([
+      'env.view',
       'env.create',
       'env.edit',
       'env.delete',
