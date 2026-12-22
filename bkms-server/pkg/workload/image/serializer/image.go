@@ -29,6 +29,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci/pipelinevar"
 	imgbuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/bsonx"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
@@ -67,6 +68,8 @@ type AppImageTagURIInput struct {
 type ListAppImagesQueryInput struct {
 	// 搜索关键字
 	Keyword string `form:"keyword"`
+	// 按构建配置 ID 筛选（可选）
+	BuildConfigID string `form:"buildConfigID"`
 	// 分页参数
 	Page int64 `form:"page" binding:"required,gte=1"`
 	// 分页参数
@@ -85,6 +88,8 @@ type ListImageTagDeployRecordsQueryInput struct {
 type ListDeployableImageTagsQueryInput struct {
 	// 搜索关键字（可选，按 TAG 名称模糊搜索）
 	Keyword string `form:"keyword"`
+	// 按构建配置 ID 筛选（可选）
+	BuildConfigID string `form:"buildConfigID"`
 	// 分页参数
 	Page int64 `form:"page" binding:"required,gte=1"`
 	// 分页参数
@@ -183,6 +188,10 @@ type AppImageOutputObj struct {
 	DeployedEnvs []*DeployedEnvInfoOutputObj `json:"deployedEnvs"`
 	// 源材料（构建所用代码），非平台构建或无法精确关联到构建记录时为 null
 	SourceMaterial *ImageSourceMaterialOutputObj `json:"sourceMaterial"`
+	// 产出该镜像的构建配置 ID；非平台构建或无法关联时为空
+	BuildConfigID string `json:"buildConfigID"`
+	// 产出该镜像的构建配置名称；非平台构建或无法关联时为空
+	BuildConfigName string `json:"buildConfigName"`
 }
 
 // FromModel fills output fields from image snapshot and related model data.
@@ -194,6 +203,7 @@ func (o *AppImageOutputObj) FromModel(
 	deployed []deploytypes.ImageTagEnvPair,
 	envMap map[string]envmodel.Environment,
 	source *imgbuild.Record,
+	configNames imgbuild.BuildConfigNames,
 ) *AppImageOutputObj {
 	*o = AppImageOutputObj{
 		Repository:     repository,
@@ -203,6 +213,10 @@ func (o *AppImageOutputObj) FromModel(
 		BuiltAt:        snap.BuiltAt,
 		DeployedEnvs:   deployedEnvOutputs(deployed, envMap),
 		SourceMaterial: NewImageSourceMaterial(source),
+	}
+	if source != nil {
+		o.BuildConfigID = bsonx.ObjectIDHex(source.BuildConfigID)
+		o.BuildConfigName = configNames.NameOf(source.BuildConfigID)
 	}
 	if promo != nil {
 		o.IsPromoted = true
@@ -480,13 +494,26 @@ type DeployableImageTagOutputObj struct {
 	Tag string `json:"tag"`
 	// 镜像构建时间
 	BuiltAt *time.Time `json:"builtAt,omitempty"`
+	// 产出该镜像的构建配置 ID；非平台构建或无法关联时为空
+	BuildConfigID string `json:"buildConfigID"`
+	// 产出该镜像的构建配置名称；非平台构建或无法关联时为空
+	BuildConfigName string `json:"buildConfigName"`
 }
 
 // FromModel fills output fields from snapshot model.
-func (o *DeployableImageTagOutputObj) FromModel(snap snapshot.Image) *DeployableImageTagOutputObj {
+// source 为产出该镜像的构建记录，可为 nil
+func (o *DeployableImageTagOutputObj) FromModel(
+	snap snapshot.Image,
+	source *imgbuild.Record,
+	configNames imgbuild.BuildConfigNames,
+) *DeployableImageTagOutputObj {
 	*o = DeployableImageTagOutputObj{
 		Tag:     snap.Tag,
 		BuiltAt: snap.BuiltAt,
+	}
+	if source != nil {
+		o.BuildConfigID = bsonx.ObjectIDHex(source.BuildConfigID)
+		o.BuildConfigName = configNames.NameOf(source.BuildConfigID)
 	}
 	return o
 }

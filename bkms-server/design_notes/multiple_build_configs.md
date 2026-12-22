@@ -1,4 +1,4 @@
-# 应用支持多个构建配置
+ # 应用支持多个构建配置
 
 一个应用可有多份构建配置：代码库等应用级字段共用，分支/构建方式等各自独立。
 
@@ -50,14 +50,9 @@
 | 模块 | 存储字段 | 关联与查询策略 |
 |---|---|---|
 | 构建记录（`build_records`） | `buildConfigID` | 执行构建 / 推荐版本号 / 构建并部署接口增加可选 `buildConfigID`（缺省用默认配置）；构建记录列表支持按 `buildConfigID` 筛选；存量记录经迁移回填 `defaultConfigID`。 |
-| 镜像制品 & 可部署镜像列表 | **不加字段、不建新表**（方案 B） | `image_snapshots`、`DetailSyncTask`、`buildpoll` 保持零侵入。查询制品列表与可部署镜像 Tag 下拉列表时，按应用查询 `build_records`（`status=success` 且 `imageDigest != ""`）反推镜像与配置映射，再在 `image_snapshots` 上分页过滤；支持按 `buildConfigID` 及 `unassociated=true`（未关联配置）筛选。不做存量快照全量回填。*（若未来单应用成功构建记录数显著增长导致反查变慢，可演进为独立的租户隔离关联表 `image_build_configs` 提前落库关联结果，仍保持 `image_snapshots` 零侵入，对外 API 零变更。）* |
-| 部署记录（`app_model_deploy_records`）及源码构建部署状态（`build_auto_deploy_records`） | `buildConfigID` | 构建并部署时写入所选 `buildConfigID`（同步体现在部署页构建状态条）；选已有镜像部署时从上述镜像关联逻辑反查写入（无关联则留空）；部署历史支持按 `buildConfigID` 筛选；存量部署记录不回填。 |
+| 镜像制品 & 可部署镜像列表 | **不加字段、不建新表** | `image_snapshots`、`DetailSyncTask`、`buildpoll` 保持零侵入。查询制品列表与可部署镜像 Tag 下拉列表时，按应用查询 `build_records`（`status=success` 且 `imageDigest != ""`）反推镜像与配置映射，再在 `image_snapshots` 上分页过滤；支持按 `buildConfigID` 筛选（不提供未关联配置筛选）。不做存量快照全量回填。*（若未来单应用成功构建记录数显著增长导致反查变慢，可演进为独立的租户隔离关联表 `image_build_configs` 提前落库关联结果，仍保持 `image_snapshots` 零侵入，对外 API 零变更。）* |
+| 部署记录（`app_model_deploy_records`） | 不关联 | 已有镜像 `tag` 足以定位产物，部署记录与构建部署状态条保持不变，不引入 `buildConfigID`。 |
 
-### 分阶段 PR 拆分
-
-- **PR 1（本变更，设计文档 + 构建记录）**：更新本设计文档；合并 `GetAppBuildConfig(ctx, db, appID, opts...)`（经 `WithConfigID` 指定配置）；`build_records` 写 `buildConfigID`；迁移 `000037` 回填存量并建索引；执行构建 / 构建并部署 / 推荐版本号 / 构建记录列表接入。
-- **PR 2（镜像制品）**：基于方案 B 实现制品列表与可部署镜像 Tag 下拉列表的配置展示与筛选（含 `unassociated=true`）。
-- **PR 3（部署记录）**：部署记录与源码构建部署状态条关联 `buildConfigID`、部署历史展示与筛选。
 
 ## 迁移与发布
 

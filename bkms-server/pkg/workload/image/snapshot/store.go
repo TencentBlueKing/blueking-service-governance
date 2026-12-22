@@ -26,6 +26,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	imgbuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
@@ -85,6 +86,17 @@ func ByRepoTag(repoKey, tag string) store.Opt {
 func TagIn(tags []string) store.Opt {
 	// $in 不接受 null，lo.Uniq 总是返回非 nil 的切片
 	return store.Where("tag", bson.M{"$in": lo.Uniq(tags)})
+}
+
+// TagDigestIn 匹配 (tag, digest) 在 refs 中的镜像快照；refs 为空时不匹配任何快照。
+func TagDigestIn(refs []imgbuild.ImageRef) store.Opt {
+	if len(refs) == 0 {
+		return TagIn(nil)
+	}
+	orConds := lo.Map(refs, func(r imgbuild.ImageRef, _ int) bson.D {
+		return bson.D{{Key: "tag", Value: r.Tag}, {Key: "digest", Value: r.Digest}}
+	})
+	return store.Where("$or", orConds)
 }
 
 // UpsertTags 批量写入仓库的标签快照（用于标签刷新同步）；已存在的快照只刷新 updatedAt，详情字段保持不变
