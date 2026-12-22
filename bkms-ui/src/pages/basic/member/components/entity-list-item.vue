@@ -55,11 +55,11 @@
   import EntityAvatar from './entity-avatar.vue';
   import EntityListRow from './entity-list-row.vue';
 
-  import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+  import type { RoleOutputObj } from '~/@types/v1/workspace';
 
   const props = defineProps<{
     active: boolean;
-    entity: SpaceRoleOutputObj | { roles: SpaceRoleOutputObj[]; username: string };
+    entity: RoleOutputObj | { roles: RoleOutputObj[]; username: string };
     type: 'role' | 'user';
   }>();
 
@@ -69,12 +69,12 @@
 
   /** 当前实体的展示名称：用户取 username，角色取 name */
   const entityLabel = computed(() =>
-    props.type === 'role' ? (props.entity as SpaceRoleOutputObj).name : (props.entity as { username: string }).username,
+    props.type === 'role' ? (props.entity as RoleOutputObj).name : (props.entity as { username: string }).username,
   );
   /** 当前实体是否为内置角色 */
-  const entityBuiltin = computed(() => (props.type === 'role' ? (props.entity as SpaceRoleOutputObj).builtin : false));
+  const entityBuiltin = computed(() => (props.type === 'role' ? (props.entity as RoleOutputObj).builtin : false));
   /** 成员列表不展示数量，只有角色列表需要成员数 */
   const entityCount = computed(() =>
-    props.type === 'role' ? (props.entity as SpaceRoleOutputObj).members.length : undefined,
+    props.type === 'role' ? ((props.entity as RoleOutputObj).members?.length ?? 0) : undefined,
   );
 </script>

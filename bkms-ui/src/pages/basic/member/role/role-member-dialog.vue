@@ -22,7 +22,6 @@
     quick-close
     render-directive="if"
     :width="560"
-    @shown="focusInput"
     @update:is-show="emits('update:isShow', $event)"
   >
     <template #header>
@@ -39,9 +38,7 @@
         :label="$t('成员')"
       >
         <UserSelector
-          ref="selectorRef"
           v-model="draft.members"
-          auto-focus
           :current-user-id="currentUsername"
           multiple
         />
@@ -69,15 +66,17 @@
   import { computed, reactive, ref, watch } from 'vue';
 
   import { Button, Dialog, Form } from 'bkui-vue';
+  import { useSpaceStore } from '~/stores/space';
+  import { useSpaceRolesStore } from '~/stores/space-roles';
   import { useUserStore } from '~/stores/user';
 
-  import { type UpdateMembersParams, useSpaceRoleUpdate } from '../composables/use-space-role-update';
+  import { type AddMembersParams, useSpaceRoleUpdate } from '../composables/use-space-role-update';
 
-  import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+  import type { RoleOutputObj } from '~/@types/v1/workspace';
 
   const props = defineProps<{
     isShow: boolean;
-    role: null | SpaceRoleOutputObj;
+    role: null | RoleOutputObj;
   }>();
 
   const emits = defineEmits<{
@@ -85,34 +84,30 @@
     (e: 'saved'): void;
   }>();
 
-  const { updateMembers } = useSpaceRoleUpdate();
+  const { addMembers } = useSpaceRoleUpdate();
   const userStore = useUserStore();
+  const spaceStore = useSpaceStore();
+  const spaceRolesStore = useSpaceRolesStore();
 
-  /** 成员更新提交中状态 */
+  /** 成员新增提交中状态 */
   const saving = ref(false);
-  /** 成员选择器引用，用于打开时聚焦输入框 */
-  const selectorRef = ref<{ focus: () => void }>();
   /** 成员管理弹窗表单草稿（仅成员列表） */
   const draft = reactive({ members: [] as string[] });
 
   /** 当前登录用户名 */
   const currentUsername = computed(() => userStore.currentUsername);
 
-  /** 抽屉打开后将焦点移到成员选择器 */
-  function focusInput() {
-    selectorRef.value?.focus();
-  }
-
   async function handleSubmit() {
     const role = props.role;
     if (!role) return;
     saving.value = true;
     try {
-      const params: UpdateMembersParams = {
-        role,
+      const params: AddMembersParams = {
         members: draft.members,
+        roleCode: role.roleCode!,
       };
-      await updateMembers(params);
+      await addMembers(params);
+      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
       emits('saved');
       emits('update:isShow', false);
     } finally {
@@ -123,8 +118,8 @@
   watch(
     () => props.isShow,
     show => {
-      if (!show || !props.role) return;
-      draft.members = [...props.role.members];
+      if (!show) return;
+      draft.members = [];
     },
   );
 </script>

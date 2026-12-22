@@ -3,6 +3,13 @@
 // 来源：apps/bkms-server/docs/apis/swagger.json
 // 模块：deploy
 
+export type CheckCrossEnvDeployRequest = CheckCrossEnvDeployInput & {
+  /**
+   * 应用 ID
+   */
+  appID: string;
+};
+
 export type CreateCrossEnvDeployRequest = CreateCrossEnvDeployInput & {
   /**
    * 应用 ID
@@ -517,9 +524,24 @@ export interface GetTrpcResourceSnapshotRequest {
   snapshotID: string;
 }
 
+export interface CheckCrossEnvDeployInput {
+  /**
+   * 待检查的环境，至少 1 个，环境名称不能重复；结果按此顺序返回
+   */
+  envNames: string[];
+  /**
+   * 更新内容，取值与跨环境部署一致
+   */
+  updateContent: UpdateMode;
+}
+
+export interface CheckCrossEnvDeployOutput {
+  data?: CrossEnvDeployCheckOutputObj;
+}
+
 export interface CreateCrossEnvDeployInput {
   /**
-   * 所有目标环境共用的镜像 Tag：updateContent 为 both / image 时必填，为 config 时忽略
+   * 所有目标环境共用的镜像 Tag：updateContent 为 full / image 时必填，为 config 时忽略
    */
   imageTag?: string;
   /**
@@ -527,7 +549,7 @@ export interface CreateCrossEnvDeployInput {
    */
   targets: CrossEnvDeployTarget[];
   /**
-   * 更新内容：both 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）
+   * 更新内容：full 镜像+配置 / config 仅配置（各环境沿用最新部署记录的镜像 Tag） / image 仅镜像（原地重启）
    */
   updateContent: UpdateMode;
 }
@@ -1010,4 +1032,30 @@ export interface CrossEnvDeployTarget {
   replicas?: number;
 }
 
-export type UpdateMode = "both" | "config" | "image";
+export type UpdateMode = "full" | "config" | "image";
+
+export interface CrossEnvDeployCheckOutputObj {
+  /**
+   * 各环境的检查结果，按请求中 envNames 的顺序
+   */
+  results?: CrossEnvDeployCheckEnvResult[];
+}
+
+export interface CrossEnvDeployCheckEnvResult {
+  /**
+   * 是否可以按该更新方式部署
+   */
+  deployable?: boolean;
+  /**
+   * 环境名称
+   */
+  envName?: string;
+  /**
+   * 不可部署的原因，可部署时为 null；与跨环境部署结果的 error 结构、错误码一致
+   */
+  error?: GinError;
+  /**
+   * updateContent 为 config 且可部署时为该环境沿用的镜像 Tag，其余为空
+   */
+  imageTag?: string;
+}

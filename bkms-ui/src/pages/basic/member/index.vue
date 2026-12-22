@@ -249,7 +249,7 @@
                     :active="item.username === activeMemberUsername"
                     :entity="item"
                     type="user"
-                    @select="activeMemberUsername = item.username"
+                    @select="activeMemberUsername = item.username || ''"
                   >
                     <template #actions>
                       <Del
@@ -379,8 +379,8 @@
   import { Button, InfoBox, Input, Message, Radio, ResizeLayout, Sideslider } from 'bkui-vue';
   import { Del, EditLine, Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
-  import { SpaceRoleService } from '~/api/modules-temp/space-roles';
-  import { AppService, EnvService, WorkspaceService } from '~/api/modules/v1';
+  import { AppService, EnvService } from '~/api/modules/v1';
+  import { WorkspaceService } from '~/api/modules/v1/workspace';
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
@@ -391,7 +391,7 @@
 
   import EntityListItem from './components/entity-list-item.vue';
   import EntityListRow from './components/entity-list-row.vue';
-  import { type RemoveMemberParams, useSpaceRoleUpdate } from './composables/use-space-role-update';
+  import { type EditableRole, type RemoveMemberParams, useSpaceRoleUpdate } from './composables/use-space-role-update';
   import PermissionMatrix from './role/permission-matrix.vue';
   import RoleCreateDrawer from './role/role-create-drawer.vue';
   import RoleEditDrawer from './role/role-edit-drawer.vue';
@@ -403,8 +403,7 @@
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
-  import type { SpaceRoleOutputObj, WorkspaceMemberOutputObj } from '~/api/modules-temp/v1/space-roles.d';
-  import type { WorkspaceDetailWithAdminOutputObj } from '~/api/modules-temp/v1/workspace.d';
+  import type { RoleOutputObj, WorkspaceDetailOutputObj, WorkspaceUserOutputObj } from '~/@types/v1/workspace';
 
   const spaceStore = useSpaceStore();
   const spaceRolesStore = useSpaceRolesStore();
@@ -440,11 +439,11 @@
   /** 是否展示角色成员管理弹窗 */
   const isRoleMemberShow = ref(false);
   /** 非 null 表示克隆，新建角色时为 null */
-  const roleCreateSource = ref<null | SpaceRoleOutputObj>(null);
+  const roleCreateSource = ref<null | RoleOutputObj>(null);
   /** 角色编辑类弹层共用的操作对象，不随视图切换清空 */
-  const actionRole = ref<null | SpaceRoleOutputObj>(null);
+  const actionRole = ref<null | RoleOutputObj>(null);
   /** 当前空间信息 */
-  const workspace = ref<WorkspaceDetailWithAdminOutputObj>();
+  const workspace = ref<WorkspaceDetailOutputObj>();
   /** 当前空间应用列表，供范围选择使用 */
   const appList = ref<AppInfoOutputObj[]>([]);
   /** 当前空间环境列表，供范围选择使用 */
@@ -452,7 +451,7 @@
   /** 成员视角的选中项与列表；角色编码在这里映射成角色对象，供详情和范围摘要复用 */
   const activeMemberUsername = ref('');
   /** 空间成员用户列表 */
-  const workspaceUsers = ref<WorkspaceMemberOutputObj[]>([]);
+  const workspaceUsers = ref<WorkspaceUserOutputObj[]>([]);
   /** 成员列表加载状态 */
   const memberListLoading = ref(false);
   /** 正在移出角色的成员，用于该行等待提示 */
@@ -463,22 +462,22 @@
   /** 管理权限取自工作空间详情，角色列表本身不包含这个信息 */
   const canManage = computed(() => Boolean(workspace.value?.currentUserIsSpaceAdmin));
   /** 成员去重后的总数，与 memberRows 分开算，避免为计数重复构建聚合表 */
-  const memberTotal = computed(() => new Set(roles.value.flatMap(role => role.members)).size);
+  const memberTotal = computed(() => new Set(roles.value.flatMap(role => role.members ?? [])).size);
   /** 当前空间角色列表 */
   const roles = computed(() => spaceRolesStore.roles);
   /** 按关键词过滤后的角色列表 */
   const filteredRoles = computed(() => {
     const text = keyword.value.trim().toLowerCase();
     if (!text) return roles.value;
-    return roles.value.filter(role => role.name.toLowerCase().includes(text));
+    return roles.value.filter(role => (role.name ?? '').toLowerCase().includes(text));
   });
   /** 由角色成员聚合出的空间成员列表 */
   const memberList = computed(() =>
     workspaceUsers.value.map(user => ({
-      roles: user.roles
+      roles: (user.roles ?? [])
         .map(ref => roles.value.find(role => role.roleCode === ref.roleCode))
-        .filter((role): role is SpaceRoleOutputObj => Boolean(role)),
-      username: user.username,
+        .filter((role): role is RoleOutputObj => Boolean(role)),
+      username: user.username ?? '',
     })),
   );
   /** 按关键词过滤后的成员列表 */
@@ -533,7 +532,7 @@
         AppService.listApps({ workspaceID }, { interceptorErr: false }).catch(() => []),
         EnvService.listEnvs({ workspaceID }, { interceptorErr: false }).catch(() => []),
       ]);
-      workspace.value = detail as WorkspaceDetailWithAdminOutputObj;
+      workspace.value = detail;
       appList.value = apps || [];
       envList.value = envs || [];
     } finally {
@@ -542,7 +541,7 @@
   }
 
   /** 列表项与「全部」哨兵值共用同一套选中判断 */
-  function isSelected(roleID: string) {
+  function isSelected(roleID?: string) {
     return roleID === activeId.value;
   }
 
@@ -553,7 +552,7 @@
     }
     memberListLoading.value = true;
     try {
-      workspaceUsers.value = await SpaceRoleService.listWorkspaceUsers({ workspaceID });
+      workspaceUsers.value = await WorkspaceService.listWorkspaceUsers({ workspaceID });
       void userNameStore.resolveUserNames(workspaceUsers.value.map(user => user.username));
     } catch (error) {
       console.error(error);
@@ -569,7 +568,7 @@
     if (!workspaceID) return;
     rolesLoading.value = true;
     try {
-      await spaceRolesStore.fetchRolesList(workspaceID, true);
+      await spaceRolesStore.fetchRolesList(workspaceID);
     } finally {
       rolesLoading.value = false;
       rolesBootstrapped.value = true;
@@ -583,21 +582,21 @@
   }
 
   /** 传 source 表示克隆，会以它预填生效范围和权限；新建时不带成员 */
-  function openRoleCreate(source?: SpaceRoleOutputObj) {
+  function openRoleCreate(source?: RoleOutputObj) {
     if (!canManage.value) return;
     roleCreateSource.value = source || null;
     isRoleCreateShow.value = true;
   }
 
   /** 编辑角色：合并生效范围与权限，在同一个抽屉里联动调整 */
-  function openRoleEdit(role: SpaceRoleOutputObj) {
+  function openRoleEdit(role: RoleOutputObj) {
     if (!canManage.value || role.builtin) return;
     actionRole.value = role;
     isRoleEditShow.value = true;
   }
 
   /** 角色编辑类弹层共用 actionRole，避免为每个弹层维护一份当前角色 */
-  function openRoleMember(role: SpaceRoleOutputObj) {
+  function openRoleMember(role: RoleOutputObj) {
     actionRole.value = role;
     isRoleMemberShow.value = true;
   }
@@ -610,19 +609,20 @@
     const workspaceID = spaceStore.currentSpace;
     if (!workspaceID) return;
     const detail = await WorkspaceService.getWorkspace({ workspaceID }, { validateCode: false }).catch(() => undefined);
-    if (detail) workspace.value = detail as WorkspaceDetailWithAdminOutputObj;
+    if (detail) workspace.value = detail;
   }
 
   /** 单角色移除，成功提示由 hook 统一给出；这里只做权限兜底和等待提示 */
-  async function removeRoleMember({ role, username }: { role: SpaceRoleOutputObj; username: string }) {
+  async function removeRoleMember({ role, username }: { role: RoleOutputObj; username: string }) {
     if (!canManage.value) return;
     const params: RemoveMemberParams = {
-      role,
+      role: role as EditableRole,
       username,
     };
     removingUsername.value = username;
     try {
       await updateRemoveRoleMember(params);
+      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
     } finally {
       removingUsername.value = '';
     }
@@ -643,12 +643,12 @@
       cancelText: t('取消'),
       confirmButtonTheme: 'danger',
       onConfirm: async () => {
-        await SpaceRoleService.removeWorkspaceUser(
+        await WorkspaceService.removeWorkspaceUser(
           { userID: member.username, workspaceID: spaceStore.currentSpace },
           { validateCode: false },
         );
         if (activeMemberUsername.value === member.username) activeMemberUsername.value = '';
-        await spaceRolesStore.fetchRolesList(spaceStore.currentSpace, true);
+        await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
         spaceRolesStore.notifyRolesChanged();
         await loadMembers(spaceStore.currentSpace);
         Message({ theme: 'success', message: t('删除成功') });
@@ -657,18 +657,21 @@
   }
 
   /** 删除角色要二次确认，影响说明里会提示该角色成员将失去权限 */
-  function requestDeleteRole(role: SpaceRoleOutputObj) {
+  function requestDeleteRole(role: RoleOutputObj) {
     if (!canManage.value || role.builtin) return;
     InfoBox({
       title: t('确定删除该角色？'),
       contentAlign: 'left',
-      content: confirmContent(t('角色'), role.name, t('删除后，该角色下的成员将失去此角色的所有权限')),
+      content: confirmContent(t('角色'), role.name ?? '', t('删除后，该角色下的成员将失去此角色的所有权限')),
       confirmText: t('删除'),
       cancelText: t('取消'),
       confirmButtonTheme: 'danger',
       onConfirm: async () => {
-        await SpaceRoleService.deleteSpaceRole({ roleCode: role.roleCode, workspaceID: spaceStore.currentSpace });
-        await spaceRolesStore.fetchRolesList(spaceStore.currentSpace, true);
+        await WorkspaceService.deleteWorkspaceRole({
+          roleCode: role.roleCode!,
+          workspaceID: spaceStore.currentSpace,
+        });
+        await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
         spaceRolesStore.notifyRolesChanged();
         Message({ theme: 'success', message: t('删除成功') });
       },
@@ -676,13 +679,14 @@
   }
 
   /** 列表点击只切换详情，不打开任何编辑弹层 */
-  function selectRole(roleID: string) {
+  function selectRole(roleID?: string) {
+    if (!roleID) return;
     activeId.value = roleID;
   }
 
   /** 只有角色编辑弹层保存时才会触发，此时 actionRole 必然有值 */
   function syncActiveRole() {
-    activeId.value = actionRole.value!.roleCode;
+    activeId.value = actionRole.value?.roleCode ?? '';
   }
 
   /** 角色列表刷新后选中项可能已不存在，回落到第一个；'all' 视图不参与回落 */
@@ -690,7 +694,7 @@
     roles,
     list => {
       if (activeId.value === 'all') return;
-      if (list.length && !list.some(role => role.roleCode === activeId.value)) activeId.value = list[0].roleCode;
+      if (list.length && !list.some(role => role.roleCode === activeId.value)) activeId.value = list[0].roleCode ?? '';
     },
     { immediate: true },
   );

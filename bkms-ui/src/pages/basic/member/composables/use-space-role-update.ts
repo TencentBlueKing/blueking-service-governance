@@ -18,62 +18,68 @@
 
 import { Message } from 'bkui-vue';
 import { useI18n } from 'vue-i18n';
-import {
-  /** 创建/更新角色提交用的应用范围入参 */
-  type SpaceRoleAppScopeInput,
-  /** 创建/更新角色提交用的环境范围入参 */
-  type SpaceRoleEnvScopeInput,
-  /** 更新空间角色基础配置的请求体 */
-  type UpdateSpaceRoleInput,
-  /** 更新空间角色接口请求体（含 workspaceID 与角色输入） */
-  type UpdateSpaceRoleRequest,
-  SpaceRoleService,
-} from '~/api/modules-temp/space-roles';
+import { WorkspaceService } from '~/api/modules/v1/workspace';
 import { useSpaceStore } from '~/stores/space';
 import { useSpaceRolesStore } from '~/stores/space-roles';
 
-import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+import type {
+  /** 创建/更新角色提交用的应用范围入参 */
+  AppScopeInput,
+  /** 创建/更新角色提交用的环境范围入参 */
+  EnvScopeInput,
+  RoleOutputObj,
+  RoleResourceOutputObj,
+  /** 更新空间角色基础配置的请求体 */
+  UpdateWorkspaceRoleInput,
+  /** 更新空间角色接口请求体（含 workspaceID 与角色输入） */
+  UpdateWorkspaceRoleRequest,
+} from '~/@types/v1/workspace';
+
+/** 新增角色成员的操作参数 */
+export interface AddMembersParams {
+  members: string[];
+  roleCode: string;
+}
+
+/** 可更新角色依赖的完整结构：由消费方保证 */
+export type EditableRole = Required<
+  Pick<RoleOutputObj, 'appScope' | 'envScope' | 'members' | 'name' | 'permissions' | 'roleCode'>
+> &
+  RoleOutputObj & {
+    appScope: { apps: RoleResourceOutputObj[]; mode: 'all' | 'apps' };
+    envScope: { envs: RoleResourceOutputObj[]; envTypes: string[]; mode: 'all' | 'envs' | 'types' };
+  };
 
 /** 让成员退出指定角色的操作参数 */
 export interface RemoveMemberParams {
-  role: SpaceRoleOutputObj;
+  role: EditableRole;
   username: string;
 }
 
 /** 重命名角色的操作参数 */
 export interface RenameRoleParams {
   name: string;
-  role: SpaceRoleOutputObj;
-}
-
-/** 更新角色成员列表的操作参数 */
-export interface UpdateMembersParams {
-  members: string[];
-  role: SpaceRoleOutputObj;
+  role: EditableRole;
 }
 
 /** 更新角色名称/生效范围/权限等配置的操作参数 */
 export interface UpdateRoleConfigParams {
-  appScope: SpaceRoleAppScopeInput;
-  envScope: SpaceRoleEnvScopeInput;
+  appScope: AppScopeInput;
+  envScope: EnvScopeInput;
   permissions: string[];
-  role: SpaceRoleOutputObj;
+  role: EditableRole;
 }
 
 /** 可覆盖的角色字段；接口要求整份入参，未列出的字段从原角色补齐 */
-type RolePatch = Partial<Pick<UpdateSpaceRoleInput, 'appScope' | 'envScope' | 'name' | 'permissions'>>;
+type RolePatch = Partial<Pick<UpdateWorkspaceRoleInput, 'appScope' | 'envScope' | 'name' | 'permissions'>>;
 
 /** 把表单应用范围转换为后端接口入参 */
-export function toAppScopeInput(mode: SpaceRoleAppScopeInput['mode'], appIDs: string[]): SpaceRoleAppScopeInput {
+export function toAppScopeInput(mode: AppScopeInput['mode'], appIDs: string[]): AppScopeInput {
   return mode === 'apps' ? { appIDs, mode } : { mode };
 }
 
 /** 把表单环境范围转换为后端接口入参（环境 name 会映射为 id） */
-export function toEnvScopeInput(
-  mode: SpaceRoleEnvScopeInput['mode'],
-  envIDs: string[],
-  envTypes: string[],
-): SpaceRoleEnvScopeInput {
+export function toEnvScopeInput(mode: EnvScopeInput['mode'], envIDs: string[], envTypes: string[]): EnvScopeInput {
   if (mode === 'envs') return { envIDs, mode };
   if (mode === 'types') return { envTypes, mode };
   return { mode };
@@ -89,20 +95,14 @@ export function useSpaceRoleUpdate() {
   const { t } = useI18n();
 
   /** 请求出口：后端响应结构转请求结构，再覆盖 patch */
-  async function updateRole(role: SpaceRoleOutputObj, patch: RolePatch) {
-    const params: UpdateSpaceRoleInput = { ...toRoleInput(role), ...patch };
-    const request: UpdateSpaceRoleRequest = {
+  async function updateRole(role: EditableRole, patch: RolePatch) {
+    const params: UpdateWorkspaceRoleInput = { ...toRoleInput(role), ...patch };
+    const request: UpdateWorkspaceRoleRequest = {
       ...params,
       roleCode: role.roleCode,
       workspaceID: spaceStore.currentSpace,
     };
-    await SpaceRoleService.updateSpaceRole(request);
-    await spaceRolesStore.fetchRolesList(spaceStore.currentSpace, true);
-    spaceRolesStore.notifyRolesChanged();
-  }
-
-  async function reload() {
-    await spaceRolesStore.fetchRolesList(spaceStore.currentSpace, true);
+    await WorkspaceService.updateWorkspaceRole(request);
     spaceRolesStore.notifyRolesChanged();
   }
 
@@ -118,55 +118,42 @@ export function useSpaceRoleUpdate() {
     Message({ theme: 'success', message: t('修改成功') });
   }
 
-  /** 编辑成员弹层：按前后名单差异分别调用添加和移出接口 */
-  async function updateMembers({ role, members }: UpdateMembersParams) {
-    const before = new Set(role.members);
-    const after = new Set(members);
-    const added = members.filter(username => !before.has(username));
-    const removed = role.members.filter(username => !after.has(username));
-
-    if (added.length) {
-      await SpaceRoleService.addWorkspaceRoleUser({
-        roleCode: role.roleCode,
-        userIDs: added,
-        workspaceID: spaceStore.currentSpace,
-      });
-    }
-    for (const username of removed) {
-      await SpaceRoleService.removeRoleUser({
-        roleCode: role.roleCode,
-        userID: username,
-        workspaceID: spaceStore.currentSpace,
-      });
-    }
-    await reload();
+  /** 给角色新增成员 */
+  async function addMembers({ roleCode, members }: AddMembersParams) {
+    if (!members.length) return;
+    await WorkspaceService.addWorkspaceRoleUser({
+      roleCode,
+      userIDs: members,
+      workspaceID: spaceStore.currentSpace,
+    });
+    spaceRolesStore.notifyRolesChanged();
     Message({ theme: 'success', message: t('修改成功') });
   }
 
   /** 移除角色成员：管理员移除与成员主动退出共用同一接口 */
   async function removeRoleMember({ role, username }: RemoveMemberParams) {
-    await SpaceRoleService.removeRoleUser({
+    await WorkspaceService.removeWorkspaceRoleUser({
       roleCode: role.roleCode,
       userID: username,
       workspaceID: spaceStore.currentSpace,
     });
-    await reload();
+    spaceRolesStore.notifyRolesChanged();
     Message({ theme: 'success', message: t('删除成功') });
   }
 
-  return { updateRoleConfig, renameRole, updateMembers, removeRoleMember };
+  return { addMembers, updateRoleConfig, renameRole, removeRoleMember };
 }
 
 /** 把角色详情结构转换为更新接口所需的精简角色配置 */
-function toRoleInput(role: SpaceRoleOutputObj): UpdateSpaceRoleInput {
+function toRoleInput(role: EditableRole): UpdateWorkspaceRoleInput {
   return {
     appScope: toAppScopeInput(
       role.appScope.mode,
-      role.appScope.apps.map(app => app.id),
+      role.appScope.apps.map(app => app.id!),
     ),
     envScope: toEnvScopeInput(
       role.envScope.mode,
-      role.envScope.envs.map(env => env.id),
+      role.envScope.envs.map(env => env.id!),
       role.envScope.envTypes,
     ),
     name: role.name,

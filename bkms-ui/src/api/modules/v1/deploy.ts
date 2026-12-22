@@ -6,9 +6,29 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { CreateCrossEnvDeployRequest, CrossEnvDeployOutputObj, GetBatchReleaseProgressRequest, BatchReleaseProgressOutputObj, OperateBatchReleaseRequest, EmptyOutput, ListBKMSAppDeployRecordsRequest, PaginatedAppModelDeployRecordsOutputObjs, CreateBKMSAppDeployRequest, DeleteBKMSAppDeployRequest, GetLatestBKMSAppDeployStatusRequest, LatestDeployStatus, PreCheckBKMSAppDeployRequest, DeployPreCheckOutput, ListBKMSAppResourceSnapshotsRequest, PaginatedAppModelResourceSnapshotsOutputObjs, GetBKMSAppResourceSnapshotRequest, GetAppModelResourceSnapshotOutput, ListHelmDeployRecordsRequest, PaginatedHelmDeployRecordOutputObjs, CreateHelmDeployRequest, PreviewHelmDeployRequest, PreviewHelmDeployOutput, RollbackHelmDeployRequest, DeleteHelmDeployRequest, PreviewRollbackHelmDeployRequest, ListTafDeployRecordsRequest, CreateTafDeployRequest, DeleteTafDeployRequest, GetLatestTafDeployStatusRequest, PreCheckTafDeployRequest, ListTafResourceSnapshotsRequest, GetTafResourceSnapshotRequest, ListTrpcDeployRecordsRequest, CreateTrpcDeployRequest, DeleteTrpcDeployRequest, GetLatestTrpcDeployStatusRequest, PreCheckTrpcDeployRequest, ListTrpcResourceSnapshotsRequest, GetTrpcResourceSnapshotRequest } from '~/@types/v1/deploy';
+import type { CheckCrossEnvDeployRequest, CrossEnvDeployCheckOutputObj, CreateCrossEnvDeployRequest, CrossEnvDeployOutputObj, GetBatchReleaseProgressRequest, BatchReleaseProgressOutputObj, OperateBatchReleaseRequest, EmptyOutput, ListBKMSAppDeployRecordsRequest, PaginatedAppModelDeployRecordsOutputObjs, CreateBKMSAppDeployRequest, DeleteBKMSAppDeployRequest, GetLatestBKMSAppDeployStatusRequest, LatestDeployStatus, PreCheckBKMSAppDeployRequest, DeployPreCheckOutput, ListBKMSAppResourceSnapshotsRequest, PaginatedAppModelResourceSnapshotsOutputObjs, GetBKMSAppResourceSnapshotRequest, GetAppModelResourceSnapshotOutput, ListHelmDeployRecordsRequest, PaginatedHelmDeployRecordOutputObjs, CreateHelmDeployRequest, PreviewHelmDeployRequest, PreviewHelmDeployOutput, RollbackHelmDeployRequest, DeleteHelmDeployRequest, PreviewRollbackHelmDeployRequest, ListTafDeployRecordsRequest, CreateTafDeployRequest, DeleteTafDeployRequest, GetLatestTafDeployStatusRequest, PreCheckTafDeployRequest, ListTafResourceSnapshotsRequest, GetTafResourceSnapshotRequest, ListTrpcDeployRecordsRequest, CreateTrpcDeployRequest, DeleteTrpcDeployRequest, GetLatestTrpcDeployStatusRequest, PreCheckTrpcDeployRequest, ListTrpcResourceSnapshotsRequest, GetTrpcResourceSnapshotRequest } from '~/@types/v1/deploy';
 
 export const DeployService = {
+  /**
+   * 跨环境部署预检查
+   *
+   * 逐环境执行与跨环境部署下发前相同的校验，返回各环境能否按指定更新方式部署及原因；只读，不创建部署记录。
+   * 参数不合法、应用不存在、无应用编辑权限、非 AppModel 应用时整个请求失败；
+   * 单个环境不可部署只记入该环境结果的 error，错误码与跨环境部署一致，HTTP 状态码仍为 200。
+   * 生产环境镜像晋级、集群组件、资源下发等只在下发时校验，预检查通过不代表一定下发成功。
+   *
+   * @method POST
+   * @path /apps/{appID}/cross-env-deploy-checks
+   * @tag deploy
+   * @param appID path string required 应用 ID
+   * @param body body CheckCrossEnvDeployInput required 跨环境部署预检查请求
+   * @response 200 CheckCrossEnvDeployOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  checkCrossEnvDeploy: async <Request extends CheckCrossEnvDeployRequest = CheckCrossEnvDeployRequest, ResponseData = CrossEnvDeployCheckOutputObj>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.post<Request, ResponseData>('/apps/{appID}/cross-env-deploy-checks')(params, config),
   /**
    * 跨环境部署
    *

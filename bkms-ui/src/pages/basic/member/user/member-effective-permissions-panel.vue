@@ -60,7 +60,7 @@
   import { computed } from 'vue';
 
   import { Alert } from 'bkui-vue';
-  import { computeMemberEffectivePermissions } from '~/pages/basic/member/core/member-effective';
+  import { type EffectiveRole, computeMemberEffectivePermissions } from '~/pages/basic/member/core/member-effective';
   import { useSpaceRolesStore } from '~/stores/space-roles';
 
   import EffectivePermissionCard from './member-effective-permission-card.vue';
@@ -68,19 +68,19 @@
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
-  import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+  import type { RoleOutputObj } from '~/@types/v1/workspace';
 
   const props = defineProps<{
     appList: AppInfoOutputObj[];
     envList: EnvOutput[];
-    member: null | { roles: SpaceRoleOutputObj[]; username: string };
+    member: null | { roles: RoleOutputObj[]; username: string };
   }>();
 
   const spaceRolesStore = useSpaceRolesStore();
 
   /** 成员多角色取并集后的聚合权限结果 */
   const effective = computed(() =>
-    computeMemberEffectivePermissions(props.member?.roles || [], {
+    computeMemberEffectivePermissions((props.member?.roles || []) as EffectiveRole[], {
       availablePermissionKeys: spaceRolesStore.permissions,
       envList: props.envList,
     }),

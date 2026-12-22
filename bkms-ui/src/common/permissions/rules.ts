@@ -18,7 +18,16 @@
 
 import { type IRole, OBSERVATION_PERMISSION_KEY, PERMISSION_LIST } from './catalog';
 
-import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+import type { RoleOutputObj, RoleResourceOutputObj } from '~/@types/v1/workspace';
+
+/** 权限规则依赖的角色字段：由消费方保证响应结构完整 */
+export type PermissionRole = Required<
+  Pick<RoleOutputObj, 'appScope' | 'envScope' | 'members' | 'name' | 'permissions'>
+> &
+  RoleOutputObj & {
+    appScope: { apps: RoleResourceOutputObj[] };
+    envScope: { envs: RoleResourceOutputObj[]; envTypes: string[] };
+  };
 
 /** 权限判定目标：应用 id、环境名或环境类型（按环境范围规则匹配） */
 export type RoleTarget = { appID?: string; envName?: string; envType?: string };
@@ -51,7 +60,7 @@ export function builtinRolePermissions(role: IRole, keys: string[]) {
 
 /** 判断成员在指定目标上是否拥有某权限（取多角色并集） */
 export function canUseRolePermission(
-  roles: SpaceRoleOutputObj[],
+  roles: PermissionRole[],
   username: string,
   permission: string,
   target: RoleTarget,
@@ -60,7 +69,7 @@ export function canUseRolePermission(
 }
 
 /** APM 只看环境范围；内置角色保留原模板权限，自定义角色需要显式勾选 */
-export function canViewApm(roles: SpaceRoleOutputObj[], username: string, target: RoleTarget) {
+export function canViewApm(roles: PermissionRole[], username: string, target: RoleTarget) {
   return roles.some(
     role =>
       role.members.includes(username) &&
@@ -70,7 +79,7 @@ export function canViewApm(roles: SpaceRoleOutputObj[], username: string, target
 }
 
 /** 某个环境上谁有这个权限，以及权限来自哪些角色 */
-export function permissionHolders(roles: SpaceRoleOutputObj[], permission: string, target: RoleTarget) {
+export function permissionHolders(roles: PermissionRole[], permission: string, target: RoleTarget) {
   const holders = new Map<string, string[]>();
   for (const role of roles) {
     if (!role.permissions.includes(permission)) continue;
@@ -85,14 +94,14 @@ export function permissionHolders(roles: SpaceRoleOutputObj[], permission: strin
 }
 
 /** 应用范围：指定应用时按 apps[].id 判断 */
-export function roleCoversApp(role: SpaceRoleOutputObj, appID?: string) {
+export function roleCoversApp(role: PermissionRole, appID?: string) {
   if (role.appScope.mode === 'all') return true;
   if (!appID) return false;
   return role.appScope.apps.some(app => app.id === appID);
 }
 
 /** 环境范围：指定环境按 envs[].name，按类型走 envTypes；缺环境信息时按「不覆盖」处理（fail-closed） */
-export function roleCoversEnv(role: SpaceRoleOutputObj, target: RoleTarget) {
+export function roleCoversEnv(role: PermissionRole, target: RoleTarget) {
   if (role.envScope.mode === 'all') return true;
   if (role.envScope.mode === 'types') {
     if (!target.envType) return false;
@@ -103,7 +112,7 @@ export function roleCoversEnv(role: SpaceRoleOutputObj, target: RoleTarget) {
 }
 
 /** 成员权限取所有角色的并集；这里返回实际授予该权限的角色 */
-export function rolesGranting(roles: SpaceRoleOutputObj[], username: string, permission: string, target: RoleTarget) {
+export function rolesGranting(roles: PermissionRole[], username: string, permission: string, target: RoleTarget) {
   return roles.filter(
     role =>
       role.members.includes(username) &&

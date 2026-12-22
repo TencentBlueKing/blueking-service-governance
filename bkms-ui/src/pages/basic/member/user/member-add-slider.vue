@@ -86,7 +86,7 @@
           :env-list="envList"
           :env-scope="selectedRole.envScope"
           :is-admin="selectedRole.builtin && selectedRole.roleCode === 'admin'"
-          :permissions="selectedRole.permissions"
+          :permissions="selectedRole.permissions ?? []"
         />
       </template>
     </div>
@@ -114,7 +114,7 @@
 
   import { Button, Form, Message, Select, Sideslider, Tag } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
-  import { SpaceRoleService } from '~/api/modules-temp/space-roles';
+  import { WorkspaceService } from '~/api/modules/v1/workspace';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import { useSpaceStore } from '~/stores/space';
@@ -184,12 +184,12 @@
     saving.value = true;
     try {
       const usernames = formModel.value.username;
-      await SpaceRoleService.addWorkspaceRoleUser({
+      await WorkspaceService.addWorkspaceRoleUser({
         roleCode: formModel.value.roleID,
         userIDs: usernames,
         workspaceID: spaceStore.currentSpace,
       });
-      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace, true);
+      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
       spaceRolesStore.notifyRolesChanged();
       Message({ theme: 'success', message: t('新增成功') });
       forceCleanDirtyTag();

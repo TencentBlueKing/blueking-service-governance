@@ -218,16 +218,16 @@
         <h3 class="text-[14px] font-bold bkms-text-title">{{ $t('权限') }}</h3>
       </div>
       <ObservationScopeAlert
-        :app-limited="activeRole.appScope.mode === 'apps'"
+        :app-limited="activeRole.appScope?.mode === 'apps'"
         :builtin="activeRole.builtin"
         class="mb-[12px]"
-        :has-observation-permission="activeRole.permissions.includes(OBSERVATION_PERMISSION_KEY)"
+        :has-observation-permission="(activeRole.permissions ?? []).includes(OBSERVATION_PERMISSION_KEY)"
       />
       <RolePermissionView
         :env-list="envList"
         :env-scope="activeRole.envScope"
         :is-admin="activeRole.builtin && activeRole.roleCode === 'admin'"
-        :permissions="activeRole.permissions"
+        :permissions="activeRole.permissions ?? []"
       />
 
       <div class="mt-[24px] mb-[12px]">
@@ -306,7 +306,7 @@
   import { Alert, Button, Dropdown, Input, PopConfirm, Tag } from 'bkui-vue';
   import { EditLine, Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
-  import { SpaceRoleService } from '~/api/modules-temp/space-roles';
+  import { WorkspaceService } from '~/api/modules/v1/workspace';
   import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
@@ -318,14 +318,14 @@
 
   import EntityAvatar from '../components/entity-avatar.vue';
   import { useRoleScopeDisplay } from '../composables/use-role-scope-display';
-  import { useSpaceRoleUpdate } from '../composables/use-space-role-update';
+  import { type EditableRole, useSpaceRoleUpdate } from '../composables/use-space-role-update';
   import ObservationScopeAlert from './observation-scope-alert.vue';
   import RolePermissionView from './role-permission-view.vue';
   import RoleScopeView from './role-scope-view.vue';
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
-  import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+  import type { RoleOutputObj } from '~/@types/v1/workspace';
 
   const props = defineProps<{
     appList: AppInfoOutputObj[];
@@ -336,11 +336,11 @@
   }>();
 
   const emits = defineEmits<{
-    (e: 'addMember', role: SpaceRoleOutputObj): void;
-    (e: 'cloneRole', role: SpaceRoleOutputObj): void;
-    (e: 'deleteRole', role: SpaceRoleOutputObj): void;
-    (e: 'editRole', role: SpaceRoleOutputObj): void;
-    (e: 'removeMember', payload: { role: SpaceRoleOutputObj; username: string }): void;
+    (e: 'addMember', role: RoleOutputObj): void;
+    (e: 'cloneRole', role: RoleOutputObj): void;
+    (e: 'deleteRole', role: RoleOutputObj): void;
+    (e: 'editRole', role: RoleOutputObj): void;
+    (e: 'removeMember', payload: { role: RoleOutputObj; username: string }): void;
   }>();
 
   function closeRename() {
@@ -364,7 +364,7 @@
 
   function handleRename() {
     if (!canManage.value || !activeRole.value || activeRole.value.builtin) return;
-    renameDraft.name = activeRole.value.name;
+    renameDraft.name = activeRole.value.name ?? '';
     renameError.value = '';
     renameVisible.value = true;
   }
@@ -373,7 +373,7 @@
   function nameTaken(value: string) {
     const name = String(value || '').trim();
     return spaceRolesStore.roles.some(
-      role => role.roleCode !== activeRole.value?.roleCode && role.name.trim() === name,
+      role => role.roleCode !== activeRole.value?.roleCode && (role.name ?? '').trim() === name,
     );
   }
 
@@ -392,7 +392,8 @@
     renameError.value = '';
     renaming.value = true;
     try {
-      await renameRole({ role, name });
+      await renameRole({ role: role as EditableRole, name });
+      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
       renameVisible.value = false;
     } finally {
       renaming.value = false;
@@ -470,7 +471,7 @@
     }
     memberLoading.value = true;
     try {
-      memberUsernames.value = await SpaceRoleService.listRoleUsers({
+      memberUsernames.value = await WorkspaceService.listWorkspaceRoleUsers({
         workspaceID: spaceStore.currentSpace,
         roleCode: activeId.value,
       });

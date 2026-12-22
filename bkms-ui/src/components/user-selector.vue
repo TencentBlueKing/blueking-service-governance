@@ -19,7 +19,6 @@
 <template>
   <div :class="['user-selector-wrapper', { 'cursor-not-allowed': attrs.disabled }]">
     <BkUserSelector
-      ref="bkSelectorRef"
       v-model="internalValue"
       :api-base-url="bkUserApiUrl"
       :current-user-id="currentUserId"
@@ -35,10 +34,9 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, nextTick, ref, useAttrs, watch } from 'vue';
+  import { computed, useAttrs } from 'vue';
 
   import BkUserSelector from '@blueking/bk-user-selector';
-  import { useFormItem } from 'bkui-vue/lib/form';
   import { Close } from 'bkui-vue/lib/icon';
   import { getBkUserApiUrl } from '~/common/bk-user-api';
   import { useUserStore } from '~/stores/user';
@@ -72,27 +70,6 @@
   }>();
 
   const attrs = useAttrs();
-  const bkSelectorRef = ref<{ focus: () => void }>();
-  const formItem = useFormItem();
-
-  /**
-   * 第三方选择器不会通知外层 FormItem，选上人后手动按 change 重新校验，让报错消失。
-   * 清空时不校验：表单重置也会清空，否则一打开抽屉就报错；空值留到提交时再拦。
-   */
-  watch(
-    () => props.modelValue,
-    value => {
-      if (value?.length) void nextTick(() => formItem?.validate?.('change'));
-    },
-    { deep: true },
-  );
-
-  /** 打开选择器：走库暴露的 focus（置 isFocused 后聚焦输入框），只聚焦 DOM 不会展开下拉 */
-  function focus() {
-    bkSelectorRef.value?.focus();
-  }
-
-  defineExpose({ focus });
 
   /** 判断是否为多选模式 */
   const isMultiple = () => (attrs as Record<string, unknown>).multiple !== false;
@@ -129,12 +106,6 @@
     height: unset !important;
   }
 
-  /* 设计稿标签高度 22px：用户标签和「+N」溢出标签都要压；库内 .user-tag 写死 24px，
-     带 wrapper 提高优先级才压得过 .user-tag[data-v-*] */
-  .user-selector-wrapper :deep(.bk-tag) {
-    height: 22px;
-  }
-
   .user-selector-wrapper {
     position: relative;
   }
@@ -142,14 +113,7 @@
   :deep(.tags-container.focused) {
     position: relative;
     z-index: 999;
-    height: auto;
-    max-height: none;
-    overflow: visible;
-  }
-
-  /* 下拉面板依赖容器的 overflow 不被裁剪，限高只能落在标签列表上 */
-  :deep(.tags-container.focused .tag-list) {
-    max-height: 96px;
+    max-height: 250px;
     overflow-y: auto;
   }
 

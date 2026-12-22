@@ -423,7 +423,7 @@
     if (userStore.roleInfo?.platRoleCode === 'admin') return true;
     const username = userStore.currentUsername;
     const adminRole = spaceRolesStore.roles.find(role => role.roleCode === 'admin');
-    return !!username && !!adminRole?.members.includes(username);
+    return !!username && !!adminRole?.members?.includes(username);
   });
   const credentialCopyTip = computed(() => (canViewCredential.value ? t('复制凭据信息') : credentialDisabledTip));
 

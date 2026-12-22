@@ -17,6 +17,10 @@ export interface ListEventsRequest {
    */
   trafficLaneName?: string;
   /**
+   * 实例 ID 列表
+   */
+  instanceID?: string[];
+  /**
    * 事件级别（可选过滤参数，可选值：Normal, Warning）
    */
   level?: string;

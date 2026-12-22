@@ -168,7 +168,7 @@
               :env-list="envList"
               :env-scope="role.envScope"
               :is-admin="role.builtin && role.roleCode === 'admin'"
-              :permissions="role.permissions"
+              :permissions="role.permissions ?? []"
             />
           </ToggleCard>
         </template>
@@ -195,17 +195,19 @@
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
+  import { useSpaceStore } from '~/stores/space';
+  import { useSpaceRolesStore } from '~/stores/space-roles';
 
   import EntityAvatar from '../components/entity-avatar.vue';
   import { useRoleScopeDisplay } from '../composables/use-role-scope-display';
-  import { type RemoveMemberParams, useSpaceRoleUpdate } from '../composables/use-space-role-update';
+  import { type EditableRole, type RemoveMemberParams, useSpaceRoleUpdate } from '../composables/use-space-role-update';
   import RolePermissionView from '../role/role-permission-view.vue';
   import RoleScopeView from '../role/role-scope-view.vue';
   import MemberEffectivePermissionsPanel from './member-effective-permissions-panel.vue';
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
-  import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+  import type { RoleOutputObj } from '~/@types/v1/workspace';
 
   const props = withDefaults(
     defineProps<{
@@ -213,13 +215,15 @@
       canManage: boolean;
       envList: EnvOutput[];
       loading?: boolean;
-      member: null | { roles: SpaceRoleOutputObj[]; username: string };
+      member: null | { roles: RoleOutputObj[]; username: string };
     }>(),
     { loading: false },
   );
 
   const { t } = useI18n();
   const { removeRoleMember } = useSpaceRoleUpdate();
+  const spaceStore = useSpaceStore();
+  const spaceRolesStore = useSpaceRolesStore();
   const { roleScopeText } = useRoleScopeDisplay(
     () => props.appList,
     () => props.envList,
@@ -230,7 +234,7 @@
   const bodyRef = ref<HTMLElement | null>(null);
 
   /** 让成员退出指定角色（唯一角色时提示将失去全部权限） */
-  function handleQuitRole(role: SpaceRoleOutputObj) {
+  function handleQuitRole(role: RoleOutputObj) {
     const member = props.member;
     if (!member) return;
     const { username } = member;
@@ -252,12 +256,13 @@
       confirmText: t('退出'),
       cancelText: t('取消'),
       confirmButtonTheme: 'danger',
-      onConfirm: () => {
+      onConfirm: async () => {
         const params: RemoveMemberParams = {
-          role,
+          role: role as EditableRole,
           username,
         };
-        return removeRoleMember(params);
+        await removeRoleMember(params);
+        await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
       },
     });
   }

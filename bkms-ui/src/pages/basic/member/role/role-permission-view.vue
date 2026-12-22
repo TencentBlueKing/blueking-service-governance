@@ -134,12 +134,12 @@
   import RolePermissionViewList, { type ViewPermissionItem } from './role-permission-view-list.vue';
 
   import type { EnvOutput } from '~/@types/v1/env';
-  import type { SpaceRoleEnvScope } from '~/api/modules-temp/v1/space-roles.d';
+  import type { RoleEnvScopeOutputObj } from '~/@types/v1/workspace';
 
   const props = withDefaults(
     defineProps<{
       envList?: EnvOutput[];
-      envScope?: SpaceRoleEnvScope;
+      envScope?: RoleEnvScopeOutputObj;
       isAdmin?: boolean;
       permissions: string[];
     }>(),
@@ -155,9 +155,9 @@
   /** 生效范围徽标：根据环境列表与角色 envScope 计算「按环境类型/指定环境」摘要 */
   const { empty: envScopeBadgeEmpty, suffix: envScopeBadgeSuffix } = useEnvScopeBadge(() => ({
     envList: props.envList,
-    envMode: props.envScope.mode,
-    envRefs: props.envScope.envs,
-    envTypes: props.envScope.envTypes,
+    envMode: (props.envScope.mode as 'all' | 'envs' | 'types') || 'all',
+    envRefs: (props.envScope.envs ?? []).map(env => ({ id: env.id!, name: env.name! })),
+    envTypes: props.envScope.envTypes ?? [],
   }));
 
   /** 后端新增未知权限时，从权限目录操作名构造兜底展示名 */

@@ -19,10 +19,9 @@
 import { describe, expect, it } from 'vitest';
 
 import { ADMIN_ONLY_MEMBER_ROLE_KEY, PERMISSION_LIST } from '../src/common/permissions';
-import { computeMemberEffectivePermissions } from '../src/pages/basic/member/core/member-effective';
+import { type EffectiveRole, computeMemberEffectivePermissions } from '../src/pages/basic/member/core/member-effective';
 
 import type { EnvOutput } from '../src/@types/v1/env';
-import type { SpaceRoleOutputObj } from '../src/api/modules-temp/v1/space-roles.d';
 
 const ALL_KEYS = PERMISSION_LIST.map(item => item.key);
 
@@ -34,7 +33,7 @@ function findItem(result: ReturnType<typeof computeMemberEffectivePermissions>, 
   return undefined;
 }
 
-function makeRole(partial: Partial<SpaceRoleOutputObj> & { name: string; roleCode: string }): SpaceRoleOutputObj {
+function makeRole(partial: Partial<EffectiveRole> & { name: string; roleCode: string }): EffectiveRole {
   return {
     appScope: { apps: [], mode: 'all' },
     builtin: false,

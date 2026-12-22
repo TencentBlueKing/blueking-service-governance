@@ -36,8 +36,7 @@ import {
 } from './scope-rules';
 
 import type { EnvOutput } from '~/@types/v1/env';
-import type { SpaceRoleAppRef, SpaceRoleEnvRef } from '~/api/modules-temp/space-roles';
-import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+import type { RoleOutputObj, RoleResourceOutputObj } from '~/@types/v1/workspace';
 
 /** 聚合视角下的权限分组（应用权限 / 环境管理 / 空间管理） */
 export interface EffectivePermissionGroup {
@@ -65,6 +64,18 @@ export interface EffectivePermissionScope {
   sourceRoles: EffectiveRoleRef[];
 }
 
+/** 聚合使用的应用/环境资源：id、name 必填 */
+export type EffectiveResource = Required<Pick<RoleResourceOutputObj, 'id' | 'name'>> & RoleResourceOutputObj;
+
+/** 成员生效权限计算依赖的完整角色结构：由消费方保证 */
+export type EffectiveRole = Required<
+  Pick<RoleOutputObj, 'appScope' | 'envScope' | 'name' | 'permissions' | 'roleCode'>
+> &
+  RoleOutputObj & {
+    appScope: { apps: EffectiveResource[]; mode: 'all' | 'apps' };
+    envScope: { envs: EffectiveResource[]; envTypes: string[]; mode: 'all' | 'envs' | 'types' };
+  };
+
 /** 来源角色引用（名称、编码、是否内置） */
 export interface EffectiveRoleRef {
   builtin: boolean;
@@ -85,13 +96,13 @@ export interface MemberEffectivePermissions {
 
 /** 合并后的应用范围 */
 export interface MergedAppScope {
-  apps: SpaceRoleAppRef[];
+  apps: EffectiveResource[];
   mode: 'all' | 'apps';
 }
 
 /** 合并后的环境范围（全部或受限的环境类型/指定环境） */
 export interface MergedEnvScope {
-  envs: SpaceRoleEnvRef[];
+  envs: EffectiveResource[];
   envTypes: string[];
   mode: 'all' | 'restricted';
 }
@@ -130,7 +141,7 @@ const APP_GROUP_KEYS: readonly string[] = [...APP_ENTITY_PERMISSION_KEYS, ...APP
 
 /** 计算成员多个角色取并集后的真实生效权限（按与新建/编辑角色抽屉一致的分组输出） */
 export function computeMemberEffectivePermissions(
-  roles: SpaceRoleOutputObj[],
+  roles: EffectiveRole[],
   options: {
     availablePermissionKeys?: string[];
     envList?: EnvOutput[];
@@ -143,7 +154,7 @@ export function computeMemberEffectivePermissions(
   const fallbackMetaMap = new Map(availablePermissions(allKnownKeys).map(item => [item.key, item]));
 
   /** 按 roleCode 去重，保持原角色顺序 */
-  const dedupedRoles: SpaceRoleOutputObj[] = [];
+  const dedupedRoles: EffectiveRole[] = [];
   const seenRoleCodes = new Set<string>();
   for (const role of roles) {
     if (seenRoleCodes.has(role.roleCode)) continue;
@@ -233,7 +244,7 @@ function appScopeEquals(a: MergedAppScope, b: MergedAppScope): boolean {
 }
 
 /** 生成应用集合的稳定签名，用于按应用集合分组 */
-function appSetKey(apps: SpaceRoleAppRef[]): string {
+function appSetKey(apps: EffectiveResource[]): string {
   return [...new Set(apps.map(app => app.id))].sort().join('\0');
 }
 
@@ -279,7 +290,7 @@ function computeScopesForPermission(
 }
 
 /** 生成环境唯一 key：优先使用环境 id，缺失时回退 name */
-function envKeyOf(env: SpaceRoleEnvRef): string {
+function envKeyOf(env: EffectiveResource): string {
   return env.id || env.name;
 }
 
@@ -289,8 +300,8 @@ function envScopeCovers(outer: MergedEnvScope, inner: MergedEnvScope, envList: E
   if (inner.mode === 'all') return false;
 
   const outerTypes = new Set(outer.envTypes);
-  const outerEnvIds = new Set(outer.envs.map(env => env.id).filter(Boolean));
-  const outerEnvNames = new Set(outer.envs.map(env => env.name).filter(Boolean));
+  const outerEnvIds = new Set(outer.envs.map(env => env.id));
+  const outerEnvNames = new Set(outer.envs.map(env => env.name));
 
   const typesCovered = inner.envTypes.every(type => outerTypes.has(type));
   if (!typesCovered) return false;
@@ -298,8 +309,8 @@ function envScopeCovers(outer: MergedEnvScope, inner: MergedEnvScope, envList: E
   return inner.envs.every(env => {
     const type = resolveEnvType(env, envList);
     if (type && outerTypes.has(type)) return true;
-    if (env.id && outerEnvIds.has(env.id)) return true;
-    if (env.name && outerEnvNames.has(env.name)) return true;
+    if (outerEnvIds.has(env.id)) return true;
+    if (outerEnvNames.has(env.name)) return true;
     return false;
   });
 }
@@ -409,7 +420,7 @@ function mergeAppEnvScopes(roles: NormalizedRole[], envList: EnvOutput[]): Effec
       envMergedEntries.push(group[0]);
       continue;
     }
-    const mergedApps = uniqueApps(group.flatMap(entry => entry.appScope?.apps || []));
+    const mergedApps = uniqueApps(group.flatMap(entry => entry.appScope!.apps));
     const sourceRoles: EffectiveRoleRef[] = [];
     const absorbedRoles: EffectiveRoleRef[] = [];
     for (const entry of group) {
@@ -522,7 +533,7 @@ function mergeEnvScopes(
 
   const envTypes = sortEnvTypes(roles.flatMap(role => role.envScope.envTypes));
   const envTypeSet = new Set(envTypes);
-  const envMap = new Map<string, SpaceRoleEnvRef>();
+  const envMap = new Map<string, EffectiveResource>();
   for (const role of roles) {
     for (const env of role.envScope.envs) {
       const type = resolveEnvType(env, envList);
@@ -558,10 +569,10 @@ function mergeEnvScopes(
 }
 
 /** 规范化单个角色：补齐内置角色权限、统一应用/环境范围结构 */
-function normalizeRole(role: SpaceRoleOutputObj, allKnownKeys: string[], envList: EnvOutput[]): NormalizedRole {
+function normalizeRole(role: EffectiveRole, allKnownKeys: string[], envList: EnvOutput[]): NormalizedRole {
   const isBuiltinCode = role.builtin && BUILTIN_ROLE_CODES.includes(role.roleCode as IRole);
   const rawKeys =
-    role.permissions && role.permissions.length > 0
+    role.permissions.length > 0
       ? role.permissions
       : isBuiltinCode
         ? builtinRolePermissions(role.roleCode as IRole, allKnownKeys)
@@ -590,30 +601,30 @@ function normalizeRole(role: SpaceRoleOutputObj, allKnownKeys: string[], envList
 }
 
 /** 规范化角色的应用范围为合并结构 */
-function normalizeRoleAppScope(role: SpaceRoleOutputObj): MergedAppScope {
-  if (role.builtin || !role.appScope || role.appScope.mode === 'all') {
+function normalizeRoleAppScope(role: EffectiveRole): MergedAppScope {
+  if (role.builtin || role.appScope.mode === 'all') {
     return { mode: 'all', apps: [] };
   }
   return {
     mode: 'apps',
-    apps: uniqueApps(role.appScope.apps || []),
+    apps: uniqueApps(role.appScope.apps),
   };
 }
 
 /** 规范化角色的环境范围为合并结构（全部 / 环境类型 / 指定环境） */
-function normalizeRoleEnvScope(role: SpaceRoleOutputObj, envList: EnvOutput[]): MergedEnvScope {
-  if (role.builtin || !role.envScope || role.envScope.mode === 'all') {
+function normalizeRoleEnvScope(role: EffectiveRole, envList: EnvOutput[]): MergedEnvScope {
+  if (role.builtin || role.envScope.mode === 'all') {
     return { mode: 'all', envTypes: [], envs: [] };
   }
   if (role.envScope.mode === 'types') {
     return {
       mode: 'restricted',
-      envTypes: sortEnvTypes(role.envScope.envTypes || []),
+      envTypes: sortEnvTypes(role.envScope.envTypes),
       envs: [],
     };
   }
-  const seen = new Map<string, SpaceRoleEnvRef>();
-  for (const env of role.envScope.envs || []) {
+  const seen = new Map<string, EffectiveResource>();
+  for (const env of role.envScope.envs) {
     const key = envKeyOf(env);
     if (!seen.has(key)) {
       const resolvedType = resolveEnvType(env, envList);
@@ -628,7 +639,7 @@ function normalizeRoleEnvScope(role: SpaceRoleOutputObj, envList: EnvOutput[]): 
 }
 
 /** 根据环境信息解析环境类型，必要时从环境列表反查 */
-function resolveEnvType(env: SpaceRoleEnvRef, envList: EnvOutput[]): string {
+function resolveEnvType(env: EffectiveResource, envList: EnvOutput[]): string {
   if (env.type) return env.type;
   const matched = envList.find(item => item.id === env.id) || envList.find(item => item.name === env.name);
   return matched?.type || '';
@@ -636,7 +647,7 @@ function resolveEnvType(env: SpaceRoleEnvRef, envList: EnvOutput[]): string {
 
 /** 按固定环境类型顺序排序并去重，未知类型按字典序排在后面 */
 function sortEnvTypes(types: Iterable<string>): string[] {
-  const unique = [...new Set(types)].filter(Boolean);
+  const unique = [...new Set(types)];
   return unique.sort((a, b) => {
     const idxA = ENV_TYPE_ORDER.indexOf(a);
     const idxB = ENV_TYPE_ORDER.indexOf(b);
@@ -648,8 +659,8 @@ function sortEnvTypes(types: Iterable<string>): string[] {
 }
 
 /** 按应用 id 去重并保持首次出现顺序 */
-function uniqueApps(apps: SpaceRoleAppRef[]): SpaceRoleAppRef[] {
-  const map = new Map<string, SpaceRoleAppRef>();
+function uniqueApps(apps: EffectiveResource[]): EffectiveResource[] {
+  const map = new Map<string, EffectiveResource>();
   for (const app of apps) {
     if (!map.has(app.id)) map.set(app.id, app);
   }

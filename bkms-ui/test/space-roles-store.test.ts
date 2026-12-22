@@ -23,17 +23,17 @@ import { useAppDetail } from '~/stores/app-detail';
 import { useSpaceStore } from '~/stores/space';
 import { useSpaceRolesStore } from '~/stores/space-roles';
 
-const mocks = vi.hoisted(() => ({ listSpaceRoles: vi.fn() }));
+const mocks = vi.hoisted(() => ({ listWorkspaceRoles: vi.fn() }));
 
-vi.mock('~/api/modules-temp/space-roles', () => ({
-  SpaceRoleService: { listSpaceRoles: mocks.listSpaceRoles },
+vi.mock('~/api/modules/v1/workspace', () => ({
+  WorkspaceService: { listWorkspaceRoles: mocks.listWorkspaceRoles },
 }));
 
 describe('space roles store', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    mocks.listSpaceRoles.mockReset();
-    mocks.listSpaceRoles.mockResolvedValue({ data: [], permissions: [] });
+    mocks.listWorkspaceRoles.mockReset();
+    mocks.listWorkspaceRoles.mockResolvedValue({ data: [], permissions: [] });
   });
 
   it('switching space refetches roles even when appDetail still belongs to the previous space', async () => {
@@ -44,10 +44,10 @@ describe('space roles store', () => {
 
     useSpaceRolesStore();
     await nextTick();
-    expect(mocks.listSpaceRoles).toHaveBeenCalledWith({ workspaceID: 'ws-a' });
+    expect(mocks.listWorkspaceRoles).toHaveBeenCalledWith({ workspaceID: 'ws-a' }, { needRes: true });
 
     spaceStore.currentSpace = 'ws-b';
     await nextTick();
-    expect(mocks.listSpaceRoles.mock.lastCall?.[0]).toEqual({ workspaceID: 'ws-b' });
+    expect(mocks.listWorkspaceRoles.mock.lastCall?.[0]).toEqual({ workspaceID: 'ws-b' });
   });
 });

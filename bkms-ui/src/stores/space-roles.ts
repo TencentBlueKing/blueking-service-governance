@@ -19,14 +19,14 @@
 import { ref, watch } from 'vue';
 
 import { defineStore } from 'pinia';
-import { SpaceRoleService } from '~/api/modules-temp/space-roles';
+import { WorkspaceService } from '~/api/modules/v1/workspace';
 import { useAppDetail } from '~/stores/app-detail';
 import { useSpaceStore } from '~/stores/space';
 
-import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+import type { ListWorkspaceRolesOutput, ListWorkspaceRolesRequest, RoleOutputObj } from '~/@types/v1/workspace';
 
 /** 后端返回结构即业务结构，内置角色排在自定义角色之后 */
-function normalizeSpaceRoles(value: SpaceRoleOutputObj[]): SpaceRoleOutputObj[] {
+function normalizeSpaceRoles(value: RoleOutputObj[]): RoleOutputObj[] {
   // 接口按创建时间正序返回；自定义角色新→旧展示（最新在最上面），内置角色保持接口顺序排在后面
   const custom = value.filter(role => !role.builtin).reverse();
   return [...custom, ...value.filter(role => role.builtin)];
@@ -40,15 +40,16 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
   const loaded = ref(false);
   const error = ref(false);
   const permissions = ref<string[]>([]);
-  const roles = ref<SpaceRoleOutputObj[]>([]);
+  const roles = ref<RoleOutputObj[]>([]);
   const workspaceID = ref('');
   /** 写操作成功后自增，驱动成员列表/角色详情等派生视图重新拉取 */
   const revision = ref(0);
 
   let requestSeq = 0;
 
-  async function fetchRolesList(targetWorkspaceID: string, force = false) {
+  async function fetchRolesList(targetWorkspaceID: string, force = true) {
     if (!targetWorkspaceID) return;
+    // 同一空间已加载且非强制刷新时复用缓存，避免重复请求
     if (!force && workspaceID.value === targetWorkspaceID && loaded.value) return;
     const seq = ++requestSeq;
     // 切换空间时先清空，避免请求在途时用旧空间角色判定新空间权限
@@ -59,11 +60,14 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
     }
     error.value = false;
     try {
-      const res = await SpaceRoleService.listSpaceRoles({ workspaceID: targetWorkspaceID });
+      const res = await WorkspaceService.listWorkspaceRoles<ListWorkspaceRolesRequest, ListWorkspaceRolesOutput>(
+        { workspaceID: targetWorkspaceID },
+        { needRes: true },
+      );
       // 过期响应直接丢弃，避免先发后到的旧空间数据覆盖新空间
       if (seq !== requestSeq) return;
-      permissions.value = res.permissions;
-      roles.value = normalizeSpaceRoles(res.data);
+      permissions.value = res.permissions ?? [];
+      roles.value = normalizeSpaceRoles(res.data ?? []);
       loaded.value = true;
       error.value = false;
       workspaceID.value = targetWorkspaceID;
@@ -89,7 +93,7 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
   watch(
     () => spaceStore.currentSpace || appDetailStore.appDetail?.workspaceID,
     workspaceID => {
-      if (workspaceID) void fetchRolesList(workspaceID);
+      if (workspaceID) void fetchRolesList(workspaceID, false);
     },
     { immediate: true },
   );

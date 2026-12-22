@@ -154,7 +154,7 @@
   import { Button, InfoBox, Input, Message } from 'bkui-vue';
   import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
-  import { SpaceRoleService } from '~/api/modules-temp/space-roles';
+  import { WorkspaceService } from '~/api/modules/v1/workspace';
   import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
@@ -170,22 +170,22 @@
   import { useRoleScopeDisplay } from '../composables/use-role-scope-display';
   import RoleTagOverflow from './role-tag-overflow.vue';
 
+  import type { RoleTagItem } from './role-tag-overflow.vue';
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
   import type {
-    SpaceRoleAppScope,
-    SpaceRoleEnvScope,
-    SpaceRoleOutputObj,
+    RoleAppScopeOutputObj,
+    RoleEnvScopeOutputObj,
+    RoleOutputObj,
     WorkspaceUserOutputObj,
-    WorkspaceUserRoleRef,
-  } from '~/api/modules-temp/v1/space-roles.d';
+  } from '~/@types/v1/workspace';
 
   /** 成员表格行数据（角色成员聚合后的展示结构） */
   interface Row {
-    appScope: SpaceRoleAppScope;
+    appScope: RoleAppScopeOutputObj;
     deployableText: string;
-    envScope: SpaceRoleEnvScope;
-    roles: WorkspaceUserRoleRef[];
+    envScope: RoleEnvScopeOutputObj;
+    roles: RoleTagItem[];
     username: string;
   }
 
@@ -239,23 +239,29 @@
   /** 成员视角直接取后端成员列表；可部署范围按角色权限从角色数据交叉得出 */
   const allMembers = computed<Row[]>(() =>
     workspaceUsers.value.map(user => {
-      const userRoles = user.roles
+      const userRoles = (user.roles ?? [])
         .map(ref => roles.value.find(role => role.roleCode === ref.roleCode))
-        .filter((role): role is SpaceRoleOutputObj => Boolean(role));
-      const deployableRoles = userRoles.filter(role => role.permissions.includes(DEPLOY_PERMISSION_KEY));
+        .filter((role): role is RoleOutputObj => Boolean(role));
+      const deployableRoles = userRoles.filter(role => (role.permissions ?? []).includes(DEPLOY_PERMISSION_KEY));
+      const appScope = user.appScope;
+      const envScope = user.envScope;
       return {
         /** 成员接口返回 all/apps、all/envs/envTypes 形态，这里转成范围摘要使用的 mode 形态 */
-        appScope: { apps: user.appScope.apps || [], mode: user.appScope.all ? 'all' : 'apps' },
+        appScope: { apps: appScope?.apps || [], mode: appScope?.all ? 'all' : 'apps' },
         deployableText: deployableRoles.length ? memberScopeText(deployableRoles).envs : t('不可部署'),
         /** 成员可能同时有 envTypes 和 envs，非 all 统一标为 envs 即可； */
         /** scopeText 会根据两个数组的实际内容同时展示「按环境类型」与「指定环境」 */
         envScope: {
-          envs: user.envScope.envs || [],
-          envTypes: user.envScope.envTypes || [],
-          mode: user.envScope.all ? 'all' : 'envs',
+          envs: envScope?.envs || [],
+          envTypes: envScope?.envTypes || [],
+          mode: envScope?.all ? 'all' : 'envs',
         },
-        roles: user.roles,
-        username: user.username,
+        roles: (user.roles ?? []).map(ref => ({
+          builtin: ref.builtin,
+          name: ref.name ?? '',
+          roleCode: ref.roleCode ?? '',
+        })),
+        username: user.username ?? '',
       };
     }),
   );
@@ -288,8 +294,9 @@
     }
     loading.value = true;
     try {
-      workspaceUsers.value = await SpaceRoleService.listWorkspaceUsers({ workspaceID: spaceStore.currentSpace });
-      void userNameStore.resolveUserNames(workspaceUsers.value.map(user => user.username));
+      workspaceUsers.value = await WorkspaceService.listWorkspaceUsers({ workspaceID: spaceStore.currentSpace });
+      const usernames = workspaceUsers.value.map(user => user.username!);
+      void userNameStore.resolveUserNames(usernames);
     } catch (error) {
       console.error(error);
       workspaceUsers.value = [];
@@ -316,7 +323,7 @@
       cancelText: t('取消'),
       confirmButtonTheme: 'danger',
       onConfirm: async () => {
-        await SpaceRoleService.removeWorkspaceUser(
+        await WorkspaceService.removeWorkspaceUser(
           { userID: row.username, workspaceID: spaceStore.currentSpace },
           { validateCode: false },
         );
@@ -333,7 +340,7 @@
   }
 
   async function refresh() {
-    await spaceRolesStore.fetchRolesList(spaceStore.currentSpace, true);
+    await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
     spaceRolesStore.notifyRolesChanged();
     await fetchMembers();
   }
@@ -360,7 +367,7 @@
   watch(
     () => spaceStore.currentSpace,
     workspaceID => {
-      void spaceRolesStore.fetchRolesList(workspaceID, true);
+      void spaceRolesStore.fetchRolesList(workspaceID);
       void fetchMembers();
     },
     { immediate: true },

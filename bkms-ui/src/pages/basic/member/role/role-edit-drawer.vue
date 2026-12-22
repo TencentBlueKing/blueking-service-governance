@@ -34,7 +34,7 @@
     </template>
     <div class="px-[24px] pt-[18px] pb-[32px]">
       <Alert
-        v-if="role?.members.length"
+        v-if="role?.members?.length"
         class="bkms-alert-icon-top mb-[16px]"
         theme="warning"
       >
@@ -96,8 +96,11 @@
   import { useI18n } from 'vue-i18n';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { filterAllowedPermissions, normalizeSubmittedPermissions } from '~/pages/basic/member/core/scope-rules';
+  import { useSpaceStore } from '~/stores/space';
+  import { useSpaceRolesStore } from '~/stores/space-roles';
 
   import {
+    type EditableRole,
     type UpdateRoleConfigParams,
     toAppScopeInput,
     toEnvScopeInput,
@@ -108,13 +111,13 @@
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
-  import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+  import type { RoleOutputObj } from '~/@types/v1/workspace';
 
   const props = defineProps<{
     appList: AppInfoOutputObj[];
     envList: EnvOutput[];
     isShow: boolean;
-    role: null | SpaceRoleOutputObj;
+    role: null | RoleOutputObj;
   }>();
 
   const emits = defineEmits<{
@@ -124,6 +127,8 @@
 
   const { t } = useI18n();
   const { updateRoleConfig } = useSpaceRoleUpdate();
+  const spaceStore = useSpaceStore();
+  const spaceRolesStore = useSpaceRolesStore();
 
   /** 保存中状态，防止重复提交 */
   const saving = ref(false);
@@ -170,7 +175,7 @@
     const role = props.role;
     if (!role || role.builtin) return;
     const scopeValid = scopeRef.value?.validate() ?? true;
-    const scopeChanged = draft.value.appMode !== role.appScope.mode || draft.value.envMode !== role.envScope.mode;
+    const scopeChanged = draft.value.appMode !== role.appScope?.mode || draft.value.envMode !== role.envScope?.mode;
     const allowed = scopeChanged
       ? filterAllowedPermissions(draft.value.permissions, draft.value.appMode, draft.value.envMode)
       : normalizeSubmittedPermissions(draft.value.permissions);
@@ -182,12 +187,13 @@
       const appScope = toAppScopeInput(draft.value.appMode, draft.value.appIDs);
       const envScope = toEnvScopeInput(draft.value.envMode, [...draft.value.envIDs], draft.value.envTypes);
       const params: UpdateRoleConfigParams = {
-        role,
+        role: role as EditableRole,
         appScope,
         envScope,
         permissions: allowed,
       };
       await updateRoleConfig(params);
+      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
       forceCleanDirtyTag();
       emits('saved');
       emits('update:isShow', false);
@@ -217,15 +223,15 @@
       const role = props.role;
       if (!show || !role) return;
       withPausedWatch(() => {
-        const resolvedEnv = resolveRoleEnvRefs(role.envScope.envs);
+        const resolvedEnv = resolveRoleEnvRefs(role.envScope?.envs ?? []);
         Object.assign(draft.value, {
-          appMode: role.appScope.mode,
-          appIDs: role.appScope.apps.map(app => app.id),
-          envMode: role.envScope.mode,
-          envTypes: [...role.envScope.envTypes],
+          appMode: role.appScope?.mode || 'all',
+          appIDs: (role.appScope?.apps ?? []).map(app => app.id!),
+          envMode: role.envScope?.mode || 'all',
+          envTypes: [...(role.envScope?.envTypes ?? [])],
           envIDs: resolvedEnv.envIDs,
           unresolvedEnvNames: resolvedEnv.unresolvedEnvNames,
-          permissions: normalizeSubmittedPermissions(role.permissions),
+          permissions: normalizeSubmittedPermissions(role.permissions ?? []),
         });
       });
       permissionChecked.value = false;

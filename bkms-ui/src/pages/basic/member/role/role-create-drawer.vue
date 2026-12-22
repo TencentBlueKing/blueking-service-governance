@@ -128,7 +128,7 @@
 
   import { Alert, Button, Form, Input, Message, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
-  import { SpaceRoleService } from '~/api/modules-temp/space-roles';
+  import { WorkspaceService } from '~/api/modules/v1/workspace';
   import { BASE_PERMISSION_KEYS } from '~/common/permissions';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { filterAllowedPermissions, normalizeSubmittedPermissions } from '~/pages/basic/member/core/scope-rules';
@@ -142,13 +142,13 @@
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
-  import type { SpaceRoleOutputObj } from '~/api/modules-temp/v1/space-roles.d';
+  import type { RoleOutputObj } from '~/@types/v1/workspace';
 
   const props = defineProps<{
     appList: AppInfoOutputObj[];
     envList: EnvOutput[];
     isShow: boolean;
-    source?: null | SpaceRoleOutputObj;
+    source?: null | RoleOutputObj;
   }>();
 
   const emits = defineEmits<{
@@ -217,8 +217,8 @@
     const scopeValid = scopeRef.value?.validate() ?? true;
     const source = props.source;
     const scopeChanged =
-      draft.value.appMode !== (source?.appScope.mode ?? 'all') ||
-      draft.value.envMode !== (source?.envScope.mode ?? 'all');
+      draft.value.appMode !== (source?.appScope?.mode ?? 'all') ||
+      draft.value.envMode !== (source?.envScope?.mode ?? 'all');
     const allowed = scopeChanged
       ? filterAllowedPermissions(draft.value.permissions, draft.value.appMode, draft.value.envMode)
       : normalizeSubmittedPermissions(draft.value.permissions);
@@ -229,7 +229,7 @@
     try {
       const appScope = toAppScopeInput(draft.value.appMode, draft.value.appIDs);
       const envScope = toEnvScopeInput(draft.value.envMode, [...draft.value.envIDs], draft.value.envTypes);
-      await SpaceRoleService.createSpaceRole({
+      await WorkspaceService.createWorkspaceRole({
         appScope,
         envScope,
         members: draft.value.members,
@@ -237,7 +237,7 @@
         permissions: allowed,
         workspaceID: spaceStore.currentSpace,
       });
-      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace, true);
+      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
       const created = spaceRolesStore.roles.find(role => role.name === draft.value.name);
       emits('created', created?.roleCode || '');
       forceCleanDirtyTag();
@@ -251,25 +251,25 @@
   /** 判断角色名称是否已被当前空间已有角色占用 */
   function nameTaken(value: string) {
     const name = String(value || '').trim();
-    return spaceRolesStore.roles.some(role => role.name.trim() === name);
+    return spaceRolesStore.roles.some(role => (role.name ?? '').trim() === name);
   }
 
   /** 按新建或克隆来源重置表单与校验状态 */
   function reset() {
     const source = props.source;
-    const nextAppMode = source?.appScope.mode || 'all';
-    const nextEnvMode = source?.envScope.mode || 'all';
+    const nextAppMode = source?.appScope?.mode || 'all';
+    const nextEnvMode = source?.envScope?.mode || 'all';
     withPausedWatch(() => {
-      const resolvedEnv = resolveRoleEnvRefs(source?.envScope.envs || []);
+      const resolvedEnv = resolveRoleEnvRefs(source?.envScope?.envs || []);
       Object.assign(draft.value, {
-        name: source ? `${source.name}${t(' 副本')}` : '',
+        name: source ? `${source.name ?? ''}${t(' 副本')}` : '',
         appMode: nextAppMode,
-        appIDs: source?.appScope.apps.map(app => app.id) || [],
+        appIDs: (source?.appScope?.apps ?? []).map(app => app.id!),
         envMode: nextEnvMode,
-        envTypes: [...(source?.envScope.envTypes || [])],
+        envTypes: [...(source?.envScope?.envTypes || [])],
         envIDs: resolvedEnv.envIDs,
         unresolvedEnvNames: resolvedEnv.unresolvedEnvNames,
-        permissions: source ? normalizeSubmittedPermissions(source.permissions) : [...BASE_PERMISSION_KEYS],
+        permissions: source ? normalizeSubmittedPermissions(source.permissions ?? []) : [...BASE_PERMISSION_KEYS],
         members: [],
       });
     });

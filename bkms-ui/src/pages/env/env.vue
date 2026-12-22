@@ -283,8 +283,8 @@
   import { useI18n } from 'vue-i18n';
   import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
   import { EnvOutput } from '~/@types/v1/env';
-  import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { EnvService } from '~/api/modules/v1';
+  import { WorkspaceService } from '~/api/modules/v1/workspace';
   import CustomFilter from '~/components/custom-filter.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
@@ -531,13 +531,17 @@
   async function loadDeployers() {
     if (!spaceStore.currentSpace) return;
     try {
-      const data = await SpaceRoleService.listEnvDeployers({ workspaceID: spaceStore.currentSpace });
+      const data = await WorkspaceService.listWorkspaceEnvDeployers({ workspaceID: spaceStore.currentSpace });
+      if (!Array.isArray(data)) {
+        deployerCatalog.value = new Map();
+        return;
+      }
       deployerCatalog.value = new Map(
         data.map(item => [
-          item.envID,
-          item.deployers.map(deployer => ({
-            roleNames: deployer.roles.map(role => role.name),
-            username: deployer.username,
+          item.envID ?? '',
+          (item.deployers ?? []).map(deployer => ({
+            roleNames: (deployer.roles ?? []).map(role => role.name ?? ''),
+            username: deployer.username ?? '',
           })),
         ]),
       );

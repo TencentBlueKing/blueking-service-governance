@@ -707,9 +707,9 @@
     PatchAppPolarisConfigRequest,
     PolarisConfigOutputObj,
   } from '~/@types/v1/polaris-config';
-  import { SpaceRoleService } from '~/api/modules-temp/space-roles';
   import { PolarisAccessPointService } from '~/api/modules/polaris-access-point';
   import { EnvvarsService, PolarisConfigService } from '~/api/modules/v1';
+  import { WorkspaceService } from '~/api/modules/v1/workspace';
   import { BKMS_REGEX, DOC_LINKS } from '~/common/const';
   import { POLARIS_MENU_NAME, POLARIS_SYSTEM_NAMESPACE } from '~/common/polaris-operator';
   import { copyText } from '~/common/util';
@@ -733,6 +733,7 @@
   import { useImportedPolaris } from './use-imported-polaris';
 
   import type { WeightFactorResolution } from './use-imported-polaris';
+  import type { ListWorkspaceRolesOutput, ListWorkspaceRolesRequest } from '~/@types/v1/workspace';
 
   const expressTemplate = '${{ env.<Key> }}';
 
@@ -773,10 +774,13 @@
     const workspaceID = appDetailStore.appDetail?.workspaceID;
     if (!workspaceID) return;
     try {
-      const res = await SpaceRoleService.listSpaceRoles({ workspaceID });
+      const res = await WorkspaceService.listWorkspaceRoles<ListWorkspaceRolesRequest, ListWorkspaceRolesOutput>(
+        { workspaceID },
+        { needRes: true },
+      );
       const map: Record<string, string[]> = {};
-      res.data.forEach(role => {
-        map[role.roleCode] = role.members;
+      (res.data ?? []).forEach(role => {
+        if (role.roleCode) map[role.roleCode] = role.members ?? [];
       });
       memberRoleMap.value = map;
     } catch (error) {

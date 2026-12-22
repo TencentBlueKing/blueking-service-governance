@@ -26,13 +26,13 @@ import {
 } from '../src/common/permissions';
 import { canUseRolePermission, canViewApm, permissionHolders, rolesGranting } from '../src/common/permissions/rules';
 
-import type { SpaceRoleOutputObj } from '../src/api/modules-temp/v1/space-roles.d';
+import type { PermissionRole } from '../src/common/permissions/rules';
 
 const ALL_PERMISSION_KEYS = PERMISSION_LIST.map(item => item.key);
 const DEPLOY = 'env.deploy';
 
-function role(partial: Partial<SpaceRoleOutputObj> & { roleCode: string }): SpaceRoleOutputObj {
-  return {
+function role(partial: Partial<PermissionRole> & { roleCode: string }): PermissionRole {
+  const roleData: PermissionRole = {
     appScope: { apps: [], mode: 'all' },
     builtin: false,
     envScope: { envs: [], envTypes: [], mode: 'all' },
@@ -43,6 +43,7 @@ function role(partial: Partial<SpaceRoleOutputObj> & { roleCode: string }): Spac
     permissions: [DEPLOY],
     ...partial,
   };
+  return roleData;
 }
 
 const prod = { appID: 'app-a', envName: 'prod', envType: 'production' };

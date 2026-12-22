@@ -8,6 +8,10 @@ export interface ListAppEnvsRequest {
    * 应用 ID
    */
   appID: string;
+  /**
+   * 按权限过滤：部署管理可查看或可部署
+   */
+  perm?: "view" | "deploy";
 }
 
 export interface ListFeatureEnvsRequest {

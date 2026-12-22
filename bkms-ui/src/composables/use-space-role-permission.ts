@@ -27,8 +27,7 @@ import { useAppDetail } from '~/stores/app-detail';
 import { useSpaceRolesStore } from '~/stores/space-roles';
 import { useUserStore } from '~/stores/user';
 
-import type { ListAppEnvsRequestWithPerm } from '~/api/modules-temp/v1/env.d';
-import type { RoleTarget } from '~/common/permissions/rules';
+import type { PermissionRole, RoleTarget } from '~/common/permissions/rules';
 
 export type EnvOperateTarget = EnvOperateTargetObj | null | string | undefined;
 
@@ -60,7 +59,7 @@ export function useSpaceRolePermission() {
     const request = ++deployableEnvsRequest;
     deployableEnvsLoaded.value = false;
     try {
-      const list = await EnvService.listAppEnvs<ListAppEnvsRequestWithPerm>({
+      const list = await EnvService.listAppEnvs({
         appID,
         perm: ENV_LIST.PERM_DEPLOY,
       }).catch(() => []);
@@ -109,9 +108,10 @@ export function useSpaceRolePermission() {
   function canUseRolePermissionByEnv(permission: string, env: EnvOperateTarget) {
     const username = userStore.currentUsername;
     const target = toTarget(env);
+    const roles = spaceRolesStore.roles as PermissionRole[];
     return permission === OBSERVATION_PERMISSION_KEY
-      ? canViewApm(spaceRolesStore.roles, username, target)
-      : canUseRolePermission(spaceRolesStore.roles, username, permission, target);
+      ? canViewApm(roles, username, target)
+      : canUseRolePermission(roles, username, permission, target);
   }
 
   /** 判定某个环境上的权限：部署走可部署环境集合，其余走角色权限 */
