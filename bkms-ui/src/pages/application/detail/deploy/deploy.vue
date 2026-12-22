@@ -118,50 +118,63 @@
             </KeyValueBadge>
           </div>
         </template>
-        <!-- 多环境不显示操作 -->
         <template
-          v-if="isDeployStatusVisible && !isMultiEnvMode"
+          v-if="isCrossEnvDeployVisible || (isDeployStatusVisible && !isMultiEnvMode)"
           #right
         >
-          <PermissionButton
-            :bk-tooltips="{ content: fullUpdateDisabledReason, disabled: !fullUpdateDisabledReason }"
-            :disabled="!!fullUpdateDisabledReason"
-            :loading="precheckLoading"
-            :permission="curEnvButtonPermission"
-            theme="primary"
-            @click="handleShowFullUpdateDialog"
+          <div
+            v-if="isCrossEnvDeployVisible"
+            class="flex items-center gap-[12px]"
           >
-            {{ $t('部署') }}
-          </PermissionButton>
-          <!-- 扩缩容 -->
-          <ScaleInstance
-            :before-open="fetchEffectiveDeploySpec"
-            :effective-replicas="effectiveDeploySpec?.replicas"
-            @update="fetchEffectiveDeploySpec"
-          />
-          <Popover
-            ref="morePopoverRef"
-            placement="bottom"
-            theme="light"
-            trigger="click"
-          >
-            <i
-              :class="[
-                'inline-block bkms-bg-card ml-[6px] size-[32px] leading-[32px]',
-                'border border-bkms-navy-5 rounded-bkms-menu cursor-pointer',
-                'bkms-icon bkms-icon-more-fill',
-              ]"
-            ></i>
-            <template #content>
-              <PermissionButton
-                :permission="curEnvButtonPermission"
-                text
-                @click="handleRemoveDeploy()"
-              >
-                {{ $t('移除部署') }}
-              </PermissionButton>
-            </template>
-          </Popover>
+            <span class="text-[12px] bkms-text-secondary">{{ $t('针对左侧已选的 {0} 个环境', [curEnvs.length]) }}</span>
+            <Button
+              :disabled="!curEnvs.length"
+              theme="primary"
+              @click="handleShowCrossEnvDeploy"
+              >{{ $t('部署') }}</Button
+            >
+          </div>
+          <template v-else>
+            <PermissionButton
+              :bk-tooltips="{ content: fullUpdateDisabledReason, disabled: !fullUpdateDisabledReason }"
+              :disabled="!!fullUpdateDisabledReason"
+              :loading="precheckLoading"
+              :permission="curEnvButtonPermission"
+              theme="primary"
+              @click="handleShowFullUpdateDialog"
+            >
+              {{ $t('部署') }}
+            </PermissionButton>
+            <!-- 扩缩容 -->
+            <ScaleInstance
+              :before-open="fetchEffectiveDeploySpec"
+              :effective-replicas="effectiveDeploySpec?.replicas"
+              @update="fetchEffectiveDeploySpec"
+            />
+            <Popover
+              ref="morePopoverRef"
+              placement="bottom"
+              theme="light"
+              trigger="click"
+            >
+              <i
+                :class="[
+                  'inline-block bkms-bg-card ml-[6px] size-[32px] leading-[32px]',
+                  'border border-bkms-navy-5 rounded-bkms-menu cursor-pointer',
+                  'bkms-icon bkms-icon-more-fill',
+                ]"
+              ></i>
+              <template #content>
+                <PermissionButton
+                  :permission="curEnvButtonPermission"
+                  text
+                  @click="handleRemoveDeploy()"
+                >
+                  {{ $t('移除部署') }}
+                </PermissionButton>
+              </template>
+            </Popover>
+          </template>
         </template>
       </FlexRow>
       <!-- 无可用环境空状态 -->
@@ -331,6 +344,7 @@
               <!-- 多环境 -->
               <MultiEnvInstanceTable
                 v-else
+                ref="multiEnvInstanceTableRef"
                 :requestable-env-names="requestableMultiEnvNames"
                 @remove-deploy="handleRemoveDeploy"
               />
@@ -390,6 +404,14 @@
       @update="handleQuickDeploySuccess"
       @update:deploy-status-list="handleDeployStatusListUpdate"
       @view-release-detail="handleShowReleaseDetail"
+    />
+    <CrossEnvDeploy
+      v-if="isAppModelAppType(appDetailStore.appType)"
+      :key="appDetailStore.appID"
+      v-model:is-show="isShowCrossEnvDeploy"
+      :env-list="envList"
+      :initial-env-names="crossEnvInitialNames"
+      @submitted="handleCrossEnvDeploySubmitted"
     />
     <!-- 移除部署 -->
     <RemoveDeploy
@@ -470,6 +492,7 @@
   import ResourceTopology from '../../components/topo/index.vue';
   import { DEPLOY_ENV_SELECT_SLOT_SELECTOR } from './constants';
   import CreateFeatureEnv from './create-feature-env.vue';
+  import CrossEnvDeploy from './cross-env-deploy.vue';
   import DeployEvent from './deploy-event.vue';
   import DeployHistory from './deploy-history.vue';
   import {
@@ -496,6 +519,7 @@
 
   import type { DeployOverviewDeployTarget } from './overview/use-deploy-overview';
   import type { AppDeployedEnvOutputObj } from '~/@types/v1/app';
+  import type { CrossEnvDeployOutputObj } from '~/@types/v1/deploy';
   import type { TabItem } from '~/components/tab-header.vue';
   import type {
     BuildAlertTheme,
@@ -661,6 +685,27 @@
   const FEATURE_ENV_PAGE_QUERY = 'feature-envs';
   const isFeatureEnvPage = computed(() => canManageFeatureEnvs.value && route.query.view === FEATURE_ENV_PAGE_QUERY);
   const isMultiEnvMode = ref(initialEnvSelection.value?.mode === 'multi');
+  // 入口按选择模式展示，多环境模式仅选一个目标时也使用多环境部署流程。
+  const isCrossEnvDeployVisible = computed(
+    () => activeTab.value === 'instance' && isMultiEnvMode.value && isAppModelAppType(appDetailStore.appType),
+  );
+  const isShowCrossEnvDeploy = ref(false);
+  const crossEnvInitialNames = ref<string[]>([]);
+  const multiEnvInstanceTableRef = ref<InstanceType<typeof MultiEnvInstanceTable>>();
+
+  async function handleCrossEnvDeploySubmitted(result: CrossEnvDeployOutputObj) {
+    if (!result.results?.some(item => item.success)) return;
+    await refreshEnvSelectPanel();
+    await nextTick();
+    multiEnvInstanceTableRef.value?.handleRefreshAll();
+    fetchFeatureEnvList();
+  }
+
+  function handleShowCrossEnvDeploy() {
+    // 侧栏接收选择快照，之后增删部署目标不改变实例列表的环境筛选。
+    crossEnvInitialNames.value = [...curEnvs.value];
+    isShowCrossEnvDeploy.value = true;
+  }
 
   const TAB_NAMES = {
     overview: 'overview',

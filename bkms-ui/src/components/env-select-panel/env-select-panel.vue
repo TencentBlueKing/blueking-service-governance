@@ -29,110 +29,113 @@
     @after-hidden="handlePopoverHidden"
     @after-show="handlePopoverShow"
   >
-    <div
-      v-bind="$attrs"
-      :class="[
-        'flex items-center min-w-[280px] max-w-[626px] border bkms-line-input rounded-bkms-field bkms-bg-card cursor-pointer overflow-hidden transition-border-color duration-200 hover:bkms-line-hover',
-        { '!bkms-line-active shadow-[0_0_3px_0_var(--bkms-brand-4)]': isPopoverVisible },
-        mode === 'multi' ? 'h-auto min-h-[32px] !w-[626px]' : 'h-[32px]',
-        { '!max-w-none': !showEnvPrefix },
-      ]"
-    >
-      <!-- 模式切换区域 -->
-      <Select
-        v-if="multiSelectable"
-        class="max-w-[74px] shrink-0 self-start"
-        :clearable="false"
-        :model-value="mode"
-        :popover-min-width="80"
-        @change="handleModeChange"
-        @click.stop
-      >
-        <Select.Option
-          id="single"
-          :name="singleModeName"
-        />
-        <Select.Option
-          id="multi"
-          :name="multiModeName"
-        />
-      </Select>
+    <!-- 自定义触发入口仍复用本组件的下拉列表与选择逻辑。 -->
+    <slot name="trigger">
       <div
-        v-else-if="showEnvPrefix"
-        class="flex items-center h-[32px] px-[10px] border-r-[1px] border-r-bkms-neutral-4 shrink-0"
-      >
-        {{ $t('环境') }}
-      </div>
-      <!-- 已选环境展示 -->
-      <div class="flex items-center flex-1 min-w-0 px-[8px] py-[4px]">
-        <!-- 多选模式 -->
-        <template v-if="mode === 'multi'">
-          <OverflowTags
-            v-if="selectedMultiEnvItems.length > 0"
-            :key="mode"
-            :gap="4"
-            :more-tag-width="56"
-            :tag-extra-width="24"
-            :tags="multiEnvDisplayNames"
-          >
-            <template #default="{ index }">
-              <Tag
-                closable
-                @click.stop
-                @close="handleRemoveEnv(selectedMultiEnvItems[index])"
-              >
-                <!-- 多环境已选择展示区 -->
-                <span class="inline-flex items-center gap-[4px]">
-                  <span>{{ selectedMultiEnvItems[index].displayName }}</span>
-                  <!-- 环境 Tag -->
-                  <Tag
-                    v-if="getEnvTypeConfig(selectedMultiEnvItems[index])"
-                    :class="getEnvTypeTagClass(selectedMultiEnvItems[index])"
-                    size="small"
-                  >
-                    {{ getEnvTypeConfig(selectedMultiEnvItems[index])?.name || '' }}
-                  </Tag>
-                </span>
-              </Tag>
-            </template>
-          </OverflowTags>
-          <span
-            v-else
-            class="text-[12px] leading-[22px] text-bkms-navy-5"
-          >
-            {{ $t('请选择') }}
-          </span>
-        </template>
-        <!-- 单选模式 -->
-        <template v-else>
-          <span
-            v-if="selectedEnvItem"
-            class="inline-flex items-center gap-[4px] min-w-0 text-[12px] leading-[22px] bkms-text-body"
-          >
-            <span class="truncate">{{ selectedEnvItem.displayName }}</span>
-            <Tag
-              v-if="selectedEnvItem?.type && envTypeMap[selectedEnvItem.type]"
-              :class="[envTypeTagClassMap[selectedEnvItem.type], 'pointer-events-none']"
-              size="small"
-            >
-              {{ envTypeMap[selectedEnvItem.type]?.name || '' }}
-            </Tag>
-          </span>
-          <span
-            v-else
-            class="text-[12px] leading-[22px] text-bkms-navy-5"
-          >
-            {{ $t('请选择') }}
-          </span>
-        </template>
-      </div>
-      <AngleDownLine
+        v-bind="$attrs"
         :class="[
-          'bkms-text-secondary mr-[10px] shrink-0 self-start mt-[10px] transition-transform duration-200',
-          { 'rotate-180': isPopoverVisible },
+          'flex items-center min-w-[280px] max-w-[626px] border bkms-line-input rounded-bkms-field bkms-bg-card cursor-pointer overflow-hidden transition-border-color duration-200 hover:bkms-line-hover',
+          { '!bkms-line-active shadow-[0_0_3px_0_var(--bkms-brand-4)]': isPopoverVisible },
+          mode === 'multi' ? 'h-auto min-h-[32px] !w-[626px]' : 'h-[32px]',
+          { '!max-w-none': !showEnvPrefix },
         ]"
-      />
-    </div>
+      >
+        <!-- 模式切换区域 -->
+        <Select
+          v-if="multiSelectable"
+          class="max-w-[74px] shrink-0 self-start"
+          :clearable="false"
+          :model-value="mode"
+          :popover-min-width="80"
+          @change="handleModeChange"
+          @click.stop
+        >
+          <Select.Option
+            id="single"
+            :name="singleModeName"
+          />
+          <Select.Option
+            id="multi"
+            :name="multiModeName"
+          />
+        </Select>
+        <div
+          v-else-if="showEnvPrefix"
+          class="flex items-center h-[32px] px-[10px] border-r-[1px] border-r-bkms-neutral-4 shrink-0"
+        >
+          {{ $t('环境') }}
+        </div>
+        <!-- 已选环境展示 -->
+        <div class="flex items-center flex-1 min-w-0 px-[8px] py-[4px]">
+          <!-- 多选模式 -->
+          <template v-if="mode === 'multi'">
+            <OverflowTags
+              v-if="selectedMultiEnvItems.length > 0"
+              :key="mode"
+              :gap="4"
+              :more-tag-width="56"
+              :tag-extra-width="24"
+              :tags="multiEnvDisplayNames"
+            >
+              <template #default="{ index }">
+                <Tag
+                  closable
+                  @click.stop
+                  @close="handleRemoveEnv(selectedMultiEnvItems[index])"
+                >
+                  <!-- 多环境已选择展示区 -->
+                  <span class="inline-flex items-center gap-[4px]">
+                    <span>{{ selectedMultiEnvItems[index].displayName }}</span>
+                    <!-- 环境 Tag -->
+                    <Tag
+                      v-if="getEnvTypeConfig(selectedMultiEnvItems[index])"
+                      :class="getEnvTypeTagClass(selectedMultiEnvItems[index])"
+                      size="small"
+                    >
+                      {{ getEnvTypeConfig(selectedMultiEnvItems[index])?.name || '' }}
+                    </Tag>
+                  </span>
+                </Tag>
+              </template>
+            </OverflowTags>
+            <span
+              v-else
+              class="text-[12px] leading-[22px] text-bkms-navy-5"
+            >
+              {{ $t('请选择') }}
+            </span>
+          </template>
+          <!-- 单选模式 -->
+          <template v-else>
+            <span
+              v-if="selectedEnvItem"
+              class="inline-flex items-center gap-[4px] min-w-0 text-[12px] leading-[22px] bkms-text-body"
+            >
+              <span class="truncate">{{ selectedEnvItem.displayName }}</span>
+              <Tag
+                v-if="selectedEnvItem?.type && envTypeMap[selectedEnvItem.type]"
+                :class="[envTypeTagClassMap[selectedEnvItem.type], 'pointer-events-none']"
+                size="small"
+              >
+                {{ envTypeMap[selectedEnvItem.type]?.name || '' }}
+              </Tag>
+            </span>
+            <span
+              v-else
+              class="text-[12px] leading-[22px] text-bkms-navy-5"
+            >
+              {{ $t('请选择') }}
+            </span>
+          </template>
+        </div>
+        <AngleDownLine
+          :class="[
+            'bkms-text-secondary mr-[10px] shrink-0 self-start mt-[10px] transition-transform duration-200',
+            { 'rotate-180': isPopoverVisible },
+          ]"
+        />
+      </div>
+    </slot>
 
     <!-- 下拉面板 -->
     <template #content>
@@ -355,6 +358,7 @@
   import type { EnvOutput, ListAppEnvsRequest } from '~/@types/v1/env';
 
   interface Emits {
+    (e: 'visibility-change', visible: boolean): void;
     (e: 'update:modelValue', value: string): void;
     (e: 'update:modelValues', value: string[]): void;
     (e: 'update:item', item?: EnvOutput): void;
@@ -924,11 +928,13 @@
     endVisibleEnvEdit();
     isPopoverVisible.value = false;
     searchKeyword.value = '';
+    emits('visibility-change', false);
   }
 
   /** 下拉面板打开时刷新部署状态，避免状态图标和仅已部署过滤使用旧缓存。 */
   function handlePopoverShow() {
     isPopoverVisible.value = true;
+    emits('visibility-change', true);
     void getDeployStatuses();
   }
 

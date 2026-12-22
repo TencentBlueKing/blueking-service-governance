@@ -97,5 +97,6 @@ export function useFederationResourcePrecheck() {
 
   return {
     check,
+    collectMismatches,
   };
 }
