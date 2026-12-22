@@ -221,11 +221,12 @@ func (s *Service) ListRepositoryTags(
 	return tags, status, nil
 }
 
-// ListAppSnapshots 从本地快照查询镜像列表
+// ListAppSnapshots 从本地快照查询镜像列表，conds 用于追加过滤条件（如按构建配置筛选）。
 func (s *Service) ListAppSnapshots(
 	ctx context.Context,
 	appID, keyword string,
 	page, pageSize int,
+	conds ...store.Opt,
 ) ([]Image, int64, *RepoSnapshotStatus, error) {
 	info, err := s.ResolveRepoKeyForApp(ctx, appID)
 	if err != nil {
@@ -233,7 +234,7 @@ func (s *Service) ListAppSnapshots(
 	}
 
 	// 应用产物镜像已有构建成功等 4 个事件驱动的刷新触发点，不需要 TTL 懒刷新
-	return s.listSnapshotsByRepoInfo(ctx, info, keyword, page, pageSize, staleTTLDisabled)
+	return s.listSnapshotsByRepoInfo(ctx, info, keyword, page, pageSize, staleTTLDisabled, conds...)
 }
 
 // ListWorkspaceSnapshots 从本地快照查询工作空间自定义镜像的标签列表。
@@ -274,9 +275,10 @@ func (s *Service) listSnapshotsByRepoInfo(
 	keyword string,
 	page, pageSize int,
 	staleTTL time.Duration,
+	conds ...store.Opt,
 ) ([]Image, int64, *RepoSnapshotStatus, error) {
 	// 查询快照
-	snapshots, err := ListImagePage(ctx, s.db, info.RepoKey, keyword, page, pageSize)
+	snapshots, err := ListImagePage(ctx, s.db, info.RepoKey, keyword, page, pageSize, conds...)
 	if err != nil {
 		return nil, 0, nil, errors.Wrapf(err, "list snapshot page for %s", info.RepoName)
 	}
@@ -288,7 +290,8 @@ func (s *Service) listSnapshotsByRepoInfo(
 	}
 
 	// 刷新只能异步：本次请求必须立即返回当前快照，不被远端镜像仓库请求阻塞
-	if s.shouldTriggerRefresh(snapshots.Total, status, keyword, staleTTL) {
+	// 带过滤条件时 total==0 仅代表当前筛选无命中，不能误判为仓库未初始化
+	if len(conds) == 0 && s.shouldTriggerRefresh(snapshots.Total, status, keyword, staleTTL) {
 		s.triggerRefreshAsync(ctx, info)
 	}
 

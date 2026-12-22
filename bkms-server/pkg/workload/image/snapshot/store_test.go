@@ -27,6 +27,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
+	imgbuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -237,6 +238,34 @@ var _ = Describe("Snapshot store", func() {
 			img := getImage("v1.0.0")
 			Expect(img.DetailSyncPending).To(BeTrue())
 			Expect(img.UpdatedAt).To(BeTemporally("==", before))
+		})
+	})
+
+	Describe("TagDigestIn", func() {
+		It("matches only exact (tag, digest) pairs and returns empty when pairs is empty", func() {
+			Expect(UpsertTags(ctx, db, repoKey, []string{"v1", "v2", "v3"})).To(Succeed())
+			now := time.Now()
+			Expect(
+				UpdateDetail(ctx, db, repoKey, "v1", &registry.ImageDetail{Digest: "sha256:111", BuiltAt: now}),
+			).To(Succeed())
+			Expect(
+				UpdateDetail(ctx, db, repoKey, "v2", &registry.ImageDetail{Digest: "sha256:111", BuiltAt: now}),
+			).To(Succeed())
+			Expect(
+				UpdateDetail(ctx, db, repoKey, "v3", &registry.ImageDetail{Digest: "sha256:333", BuiltAt: now}),
+			).To(Succeed())
+
+			emptyPage, err := ListImagePage(ctx, db, repoKey, "", 1, 10, TagDigestIn(nil))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(emptyPage.Total).To(BeZero())
+
+			matched, err := ListImagePage(ctx, db, repoKey, "", 1, 10, TagDigestIn([]imgbuild.ImageRef{
+				{Tag: "v1", Digest: "sha256:111"},
+				{Tag: "v3", Digest: "sha256:wrong"},
+			}))
+			Expect(err).NotTo(HaveOccurred())
+			Expect(matched.Total).To(Equal(int64(1)))
+			Expect(tagsOf(matched.Items)).To(Equal([]string{"v1"}))
 		})
 	})
 

@@ -161,7 +161,7 @@ var _ = Describe("Image serializers", func() {
 
 		It("marshals null source material for images without build record", func() {
 			body, err := json.Marshal(new(serializer.AppImageOutputObj).FromModel(
-				snapshot.Image{Tag: "synced"}, "repo/test", nil, nil, nil, nil,
+				snapshot.Image{Tag: "synced"}, "repo/test", nil, nil, nil, nil, nil,
 			))
 			Expect(err).NotTo(HaveOccurred())
 			Expect(string(body)).To(ContainSubstring(`"sourceMaterial":null`))
@@ -183,7 +183,7 @@ var _ = Describe("Image serializers", func() {
 		}
 
 		output := new(serializer.AppImageOutputObj).FromModel(
-			snapshot.Image{Tag: "v1"}, "repo/test", nil, deployed, envMap, nil,
+			snapshot.Image{Tag: "v1"}, "repo/test", nil, deployed, envMap, nil, nil,
 		)
 		Expect(output.DeployedEnvs).To(Equal([]*serializer.DeployedEnvInfoOutputObj{
 			{EnvName: "dev", EnvDisplayName: "开发", EnvType: "development", EnvKind: "standard"},

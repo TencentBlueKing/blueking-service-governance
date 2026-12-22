@@ -26,6 +26,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	imgbuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
@@ -77,14 +78,15 @@ func (h *Handler) promotions() *promotion.Store {
 //	@Produce		json
 //	@Security		BkUserInfo
 //	@Security		BkUserCredential
-//	@Param			appID		path		string	true	"应用 ID"
-//	@Param			keyword		query		string	false	"搜索关键字"
-//	@Param			page		query		int		true	"分页参数：页码，从 1 开始"
-//	@Param			pageSize	query		int		true	"分页参数：每页数量，支持 5/10/20/50/100"
-//	@Success		200			{object}	serializer.ListAppImagesOutput
-//	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Failure		404			{object}	bkerrs.GinErrorOutput
-//	@Failure		500			{object}	bkerrs.GinErrorOutput
+//	@Param			appID			path		string	true	"应用 ID"
+//	@Param			keyword			query		string	false	"搜索关键字"
+//	@Param			buildConfigID	query		string	false	"按构建配置 ID 筛选"
+//	@Param			page			query		int		true	"分页参数：页码，从 1 开始"
+//	@Param			pageSize		query		int		true	"分页参数：每页数量，支持 5/10/20/50/100"
+//	@Success		200				{object}	serializer.ListAppImagesOutput
+//	@Failure		400				{object}	bkerrs.GinErrorOutput
+//	@Failure		404				{object}	bkerrs.GinErrorOutput
+//	@Failure		500				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/images [get]
 func (h *Handler) ListAppImages(c *gin.Context) {
 	var uriInput serializer.AppURIInput
@@ -93,14 +95,26 @@ func (h *Handler) ListAppImages(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-
+	configID, err := imgbuild.ParseOptionalBuildConfigID(queryInput.BuildConfigID)
+	if err != nil {
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid build config ID"))
+		return
+	}
 	ctx := c.Request.Context()
 	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-
+	var conds []store.Opt
+	if configID != nil {
+		filterOpt, filterErr := h.buildConfigSnapshotFilter(ctx, app.ID, *configID)
+		if filterErr != nil {
+			bkerrs.AbortInternal(c, filterErr)
+			return
+		}
+		conds = append(conds, filterOpt)
+	}
 	snapshotService := snapshot.NewService(h.registry.DB)
 	snapshots, total, status, err := snapshotService.ListAppSnapshots(
 		ctx,
@@ -108,32 +122,30 @@ func (h *Handler) ListAppImages(c *gin.Context) {
 		queryInput.Keyword,
 		int(queryInput.Page),
 		int(queryInput.PageSize),
+		conds...,
 	)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrapf(err, "list app %s images", uriInput.AppID))
 		return
 	}
-
 	promotionMap, err := h.buildPromotionMap(ctx, uriInput.AppID, status)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrapf(err, "build promotion map for app %s", uriInput.AppID))
 		return
 	}
-
 	envMap, err := envmodel.GetAppEnvMap(ctx, h.registry.DB, app.WorkspaceID, app.ID)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrap(err, "list environments"))
 		return
 	}
 	productionEnvNames := serializer.ProductionEnvNames(envMap)
-
 	deployedEnvsMap, err := h.buildDeployedEnvsMap(ctx, app, uriInput.AppID)
 	if err != nil {
 		bkerrs.AbortInternal(c, errors.Wrapf(err, "build deployed envs map for app %s", uriInput.AppID))
 		return
 	}
-
 	sourceRecords := h.buildSourceRecordMap(ctx, uriInput.AppID, snapshots)
+	configNames := h.buildSourceConfigNames(ctx, uriInput.AppID, sourceRecords)
 	repository := lo.FromPtr(status).RepoName
 	results := make([]*serializer.AppImageOutputObj, 0, len(snapshots))
 	for _, snap := range snapshots {
@@ -144,6 +156,7 @@ func (h *Handler) ListAppImages(c *gin.Context) {
 			deployedEnvsMap[snap.Tag],
 			envMap,
 			sourceRecords[snap.Tag],
+			configNames,
 		))
 	}
 
@@ -519,21 +532,28 @@ func (h *Handler) ListImageTagDeployRecords(c *gin.Context) {
 //	@Produce		json
 //	@Security		BkUserInfo
 //	@Security		BkUserCredential
-//	@Param			appID		path		string	true	"应用 ID"
-//	@Param			envName		path		string	true	"环境名称"
-//	@Param			keyword		query		string	false	"搜索关键字（按 TAG 名称模糊搜索）"
-//	@Param			page		query		int		true	"分页参数：页码，从 1 开始"
-//	@Param			pageSize	query		int		true	"分页参数：每页数量，支持 5/10/20/50/100"
-//	@Success		200			{object}	serializer.ListDeployableImageTagsOutput
-//	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Failure		404			{object}	bkerrs.GinErrorOutput
-//	@Failure		500			{object}	bkerrs.GinErrorOutput
+//	@Param			appID			path		string	true	"应用 ID"
+//	@Param			envName			path		string	true	"环境名称"
+//	@Param			keyword			query		string	false	"搜索关键字（按 TAG 名称模糊搜索）"
+//	@Param			buildConfigID	query		string	false	"按构建配置 ID 筛选"
+//	@Param			page			query		int		true	"分页参数：页码，从 1 开始"
+//	@Param			pageSize		query		int		true	"分页参数：每页数量，支持 5/10/20/50/100"
+//	@Success		200				{object}	serializer.ListDeployableImageTagsOutput
+//	@Failure		400				{object}	bkerrs.GinErrorOutput
+//	@Failure		404				{object}	bkerrs.GinErrorOutput
+//	@Failure		500				{object}	bkerrs.GinErrorOutput
 //	@Router			/apps/{appID}/envs/{envName}/deployable-image-tags [get]
 func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 	var uriInput serializer.AppEnvURIInput
 	var queryInput serializer.ListDeployableImageTagsQueryInput
 	if err := ginutils.BindURIQuery(c, &uriInput, &queryInput); err != nil {
 		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	configID, err := imgbuild.ParseOptionalBuildConfigID(queryInput.BuildConfigID)
+	if err != nil {
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid build config ID"))
 		return
 	}
 
@@ -550,7 +570,6 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 		bkerrs.AbortInternal(c, errors.Wrapf(err, "resolve repo key for app %s", app.ID))
 		return
 	}
-
 	// 生产环境只能部署已晋级的 tag
 	var conds []store.Opt
 	if bkmsenv.IsProductionType(bkmsenv.Type(env.Type)) {
@@ -562,6 +581,14 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 			return
 		}
 		conds = append(conds, snapshot.TagIn(promotedTags))
+	}
+	if configID != nil {
+		filterOpt, filterErr := h.buildConfigSnapshotFilter(ctx, app.ID, *configID)
+		if filterErr != nil {
+			bkerrs.AbortInternal(c, filterErr)
+			return
+		}
+		conds = append(conds, filterOpt)
 	}
 	snapshotPage, err := snapshot.ListImagePage(
 		ctx,
@@ -581,12 +608,16 @@ func (h *Handler) ListDeployableImageTags(c *gin.Context) {
 		))
 		return
 	}
-
+	sourceRecords := h.buildSourceRecordMap(ctx, app.ID, snapshotPage.Items)
+	configNames := h.buildSourceConfigNames(ctx, app.ID, sourceRecords)
 	results := make([]*serializer.DeployableImageTagOutputObj, 0, len(snapshotPage.Items))
 	for _, snap := range snapshotPage.Items {
-		results = append(results, new(serializer.DeployableImageTagOutputObj).FromModel(snap))
+		results = append(results, new(serializer.DeployableImageTagOutputObj).FromModel(
+			snap,
+			sourceRecords[snap.Tag],
+			configNames,
+		))
 	}
-
 	ginutils.OK(c, serializer.ListDeployableImageTagsOutput{
 		Data: &serializer.PaginatedDeployableImageTagOutputObjs{
 			Count:   snapshotPage.Total,
@@ -637,6 +668,41 @@ func (h *Handler) buildSourceRecordMap(
 		return nil
 	}
 	return result
+}
+
+// buildConfigSnapshotFilter 按构建配置 ID 构造镜像快照的 (tag, digest) 正向过滤条件。
+func (h *Handler) buildConfigSnapshotFilter(
+	ctx context.Context,
+	appID string,
+	configID bson.ObjectID,
+) (store.Opt, error) {
+	refs, err := imgbuild.ListImageRefsByBuildConfig(
+		ctx, store.Of(h.registry.DB, imgbuild.RecordMeta), appID, configID,
+	)
+	if err != nil {
+		return nil, errors.Wrapf(err, "list image refs for app %s build config %s", appID, configID.Hex())
+	}
+	return snapshot.TagDigestIn(refs), nil
+}
+
+// buildSourceConfigNames 批量解析源构建记录关联的配置名称；展示列查询失败只打日志，不影响主列表。
+func (h *Handler) buildSourceConfigNames(
+	ctx context.Context,
+	appID string,
+	sourceRecords map[string]*imgbuild.Record,
+) imgbuild.BuildConfigNames {
+	ids := make([]*bson.ObjectID, 0, len(sourceRecords))
+	for _, rec := range sourceRecords {
+		if rec != nil {
+			ids = append(ids, rec.BuildConfigID)
+		}
+	}
+	names, err := imgbuild.ListBuildConfigNames(ctx, h.registry.DB, appID, ids)
+	if err != nil {
+		log.Errorf(ctx, "list build config names of app %s images failed, names omitted: %v", appID, err)
+		return nil
+	}
+	return names
 }
 
 // buildDeployedEnvsMap groups deploy records by image tag. Environment

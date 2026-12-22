@@ -587,6 +587,45 @@ var _ = Describe("RecordStore", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result).To(BeEmpty())
 		})
+
+		It("should list image refs by build config using latest succeeded build per image", func() {
+			cfgA := bson.NewObjectID()
+			cfgB := bson.NewObjectID()
+			base := time.Now().Add(-time.Hour)
+
+			withConfig := func(r *Record, cfgID *bson.ObjectID) *Record {
+				r.BuildConfigID = cfgID
+				return r
+			}
+			// v1 仅由 cfgA 构建
+			Expect(
+				CreateRecord(ctx, db, withConfig(newSucceeded("b-a1", "v1", "sha256:111", base), &cfgA)),
+			).To(Succeed())
+			// v2 先由 cfgA 构建，后被 cfgB 用相同 digest 覆盖构建，应只归属 cfgB
+			Expect(
+				CreateRecord(ctx, db, withConfig(newSucceeded("b-a2", "v2", "sha256:222", base), &cfgA)),
+			).To(Succeed())
+			Expect(
+				CreateRecord(
+					ctx,
+					db,
+					withConfig(newSucceeded("b-b2", "v2", "sha256:222", base.Add(time.Minute)), &cfgB),
+				),
+			).To(Succeed())
+			// 失败或无 digest 的记录应忽略
+			failed := withConfig(newSucceeded("b-fail", "v3", "sha256:333", base), &cfgA)
+			failed.Status = StatusFailed
+			Expect(CreateRecord(ctx, db, failed)).To(Succeed())
+			Expect(CreateRecord(ctx, db, withConfig(newSucceeded("b-nodigest", "v4", "", base), &cfgA))).To(Succeed())
+
+			refsA, err := ListImageRefsByBuildConfig(ctx, records, appID, cfgA)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(refsA).To(Equal([]ImageRef{{Tag: "v1", Digest: "sha256:111"}}))
+
+			refsB, err := ListImageRefsByBuildConfig(ctx, records, appID, cfgB)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(refsB).To(Equal([]ImageRef{{Tag: "v2", Digest: "sha256:222"}}))
+		})
 	})
 })
 

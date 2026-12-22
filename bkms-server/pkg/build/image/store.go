@@ -19,6 +19,7 @@
 package build
 
 import (
+	"cmp"
 	"context"
 	"slices"
 
@@ -353,4 +354,48 @@ func LatestSucceededRecordsByImages(
 		return nil, errors.Wrapf(err, "list app %s latest succeeded build records by images", appID)
 	}
 	return lo.SliceToMap(list, func(r Record) (string, *Record) { return r.Params[pipelineparam.ImageTag], &r }), nil
+}
+
+// ImageRef 标识一个具体的镜像快照（tag + digest）。
+type ImageRef struct {
+	Tag    string
+	Digest string
+}
+
+// ListImageRefsByBuildConfig 找出本应用中最新成功构建归属指定构建配置的镜像引用（tag + digest）。
+//
+// 同一 (tag, digest) 多条成功构建时按 endedAt 降序只认最新一条，
+// 避免同镜像先由配置 A 构建、后由配置 B 覆盖构建后仍被归属到配置 A。
+func ListImageRefsByBuildConfig(
+	ctx context.Context, records *RecordStore, appID string, configID bson.ObjectID,
+) ([]ImageRef, error) {
+	tagField := "params." + pipelineparam.ImageTag
+	list, err := records.ListLatestBy(
+		ctx, []string{tagField, "imageDigest"},
+		ByApp(appID),
+		store.Where("status", StatusSuccess),
+		store.Where("imageDigest", bson.M{"$nin": bson.A{nil, ""}}),
+		store.Desc("endedAt"),
+		store.SelectFields(tagField, "imageDigest", "buildConfigID"),
+	)
+	if err != nil {
+		return nil, errors.Wrapf(
+			err,
+			"list app %s latest succeeded build records for config %s",
+			appID,
+			configID.Hex(),
+		)
+	}
+
+	refs := lo.FilterMap(list, func(r Record, _ int) (ImageRef, bool) {
+		tag := r.Params[pipelineparam.ImageTag]
+		if tag == "" || r.BuildConfigID == nil || *r.BuildConfigID != configID {
+			return ImageRef{}, false
+		}
+		return ImageRef{Tag: tag, Digest: r.ImageDigest}, true
+	})
+	slices.SortFunc(refs, func(a, b ImageRef) int {
+		return cmp.Or(cmp.Compare(a.Tag, b.Tag), cmp.Compare(a.Digest, b.Digest))
+	})
+	return refs, nil
 }
