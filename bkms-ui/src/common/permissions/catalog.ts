@@ -16,13 +16,15 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-export type IRole = 'admin' | 'developer' | 'operator' | 'sre';
+/** 内置角色编码 */
+export const BUILTIN_ROLE = {
+  ADMIN: 'admin',
+  DEVELOPER: 'developer',
+  SRE: 'sre',
+  OPERATOR: 'operator',
+} as const;
 
-/** 部署、回滚、下架都算这一项 */
-export const DEPLOY_PERMISSION_KEY = 'env.deploy';
-
-/** 编辑应用配置，与部署权限独立，勾选「部署到环境」时不自动连带勾上 */
-export const EDIT_APP_PERMISSION_KEY = 'app.edit';
+export type IRole = (typeof BUILTIN_ROLE)[keyof typeof BUILTIN_ROLE];
 
 /**
  * GET /apps/{appID}/envs 的权限过滤参数，由后端按当前用户角色并集及环境范围（envScope）过滤：
@@ -35,15 +37,34 @@ export const ENV_LIST = {
   PERM_VIEW: 'view',
 } as const;
 
-export const OBSERVATION_PERMISSION_KEY = 'app.observation.view';
-
 /** 仅前端静态展示的「成员与角色管理」权限，不对应后端可授权权限 */
 export const ADMIN_ONLY_MEMBER_ROLE_KEY = '__admin_only__.member_role_manage';
 
-export const BUILTIN_ROLE_CODES: IRole[] = ['admin', 'developer', 'sre', 'operator'];
+export const BUILTIN_ROLE_CODES: IRole[] = Object.values(BUILTIN_ROLE);
+
+/** 权限 key 常量，避免各处以字面量散落维护 */
+export const PERMISSION_KEY = {
+  SPACE_VIEW: 'space.view',
+  SPACE_EDIT: 'space.edit',
+  SPACE_DELETE: 'space.delete',
+  APP_VIEW: 'app.view',
+  APP_CREATE: 'app.create',
+  APP_EDIT: 'app.edit',
+  APP_DELETE: 'app.delete',
+  ENV_VIEW: 'env.view',
+  ENV_CREATE: 'env.create',
+  ENV_EDIT: 'env.edit',
+  ENV_DELETE: 'env.delete',
+  ENV_DEPLOY: 'env.deploy',
+  APP_OBSERVATION_VIEW: 'app.observation.view',
+} as const;
 
 /** 后端始终补齐，权限面板默认勾选且不可取消 */
-export const BASE_PERMISSION_KEYS = ['space.view', 'app.view', 'env.view'];
+export const BASE_PERMISSION_KEYS: string[] = [
+  PERMISSION_KEY.SPACE_VIEW,
+  PERMISSION_KEY.APP_VIEW,
+  PERMISSION_KEY.ENV_VIEW,
+];
 
 /** 权限目录项：权限 key、展示名，以及各内置角色默认是否拥有该权限 */
 export interface PermissionItem {
@@ -61,7 +82,7 @@ export interface PermissionItem {
 /** 外部调用时记得国际化处理 */
 export const PERMISSION_LIST: PermissionItem[] = [
   {
-    key: 'space.view',
+    key: PERMISSION_KEY.SPACE_VIEW,
     resource: '空间',
     operation: '查看空间',
     admin: true,
@@ -70,7 +91,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: true,
   },
   {
-    key: 'space.edit',
+    key: PERMISSION_KEY.SPACE_EDIT,
     resource: '空间',
     operation: '编辑空间',
     admin: true,
@@ -79,7 +100,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: false,
   },
   {
-    key: 'space.delete',
+    key: PERMISSION_KEY.SPACE_DELETE,
     resource: '空间',
     operation: '删除空间',
     admin: true,
@@ -98,7 +119,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     displayOnly: true,
   },
   {
-    key: 'app.view',
+    key: PERMISSION_KEY.APP_VIEW,
     resource: '应用',
     operation: '查看应用',
     admin: true,
@@ -107,7 +128,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: true,
   },
   {
-    key: 'app.create',
+    key: PERMISSION_KEY.APP_CREATE,
     resource: '应用',
     operation: '创建应用',
     admin: true,
@@ -116,7 +137,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: false,
   },
   {
-    key: EDIT_APP_PERMISSION_KEY,
+    key: PERMISSION_KEY.APP_EDIT,
     resource: '应用',
     operation: '编辑应用',
     admin: true,
@@ -125,7 +146,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: false,
   },
   {
-    key: 'app.delete',
+    key: PERMISSION_KEY.APP_DELETE,
     resource: '应用',
     operation: '删除应用',
     admin: true,
@@ -134,7 +155,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: false,
   },
   {
-    key: 'env.view',
+    key: PERMISSION_KEY.ENV_VIEW,
     resource: '环境',
     operation: '查看环境',
     admin: true,
@@ -144,7 +165,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
   },
   {
     /** 应用和环境的「观测数据」页，嵌入监控 APM。APM 只能按环境授权，不区分应用 */
-    key: OBSERVATION_PERMISSION_KEY,
+    key: PERMISSION_KEY.APP_OBSERVATION_VIEW,
     resource: '环境',
     operation: '查看观测数据',
     admin: true,
@@ -153,7 +174,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: true,
   },
   {
-    key: DEPLOY_PERMISSION_KEY,
+    key: PERMISSION_KEY.ENV_DEPLOY,
     resource: '环境',
     operation: '部署到环境',
     admin: true,
@@ -162,7 +183,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: false,
   },
   {
-    key: 'env.create',
+    key: PERMISSION_KEY.ENV_CREATE,
     resource: '环境',
     operation: '创建环境',
     admin: true,
@@ -171,7 +192,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: false,
   },
   {
-    key: 'env.edit',
+    key: PERMISSION_KEY.ENV_EDIT,
     resource: '环境',
     operation: '编辑环境',
     admin: true,
@@ -180,7 +201,7 @@ export const PERMISSION_LIST: PermissionItem[] = [
     operator: false,
   },
   {
-    key: 'env.delete',
+    key: PERMISSION_KEY.ENV_DELETE,
     resource: '环境',
     operation: '删除环境',
     admin: true,

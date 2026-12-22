@@ -153,7 +153,7 @@
 
   const emits = defineEmits<{
     (e: 'update:isShow', value: boolean): void;
-    (e: 'created', roleID: string): void;
+    (e: 'created', roleName: string): void;
   }>();
 
   const { t } = useI18n();
@@ -237,9 +237,7 @@
         permissions: allowed,
         workspaceID: spaceStore.currentSpace,
       });
-      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
-      const created = spaceRolesStore.roles.find(role => role.name === draft.value.name);
-      emits('created', created?.roleCode || '');
+      emits('created', draft.value.name);
       forceCleanDirtyTag();
       emits('update:isShow', false);
       Message({ theme: 'success', message: t('新增成功') });

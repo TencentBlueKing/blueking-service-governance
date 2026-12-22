@@ -20,6 +20,7 @@ import { ref, watch } from 'vue';
 
 import { defineStore } from 'pinia';
 import { WorkspaceService } from '~/api/modules/v1/workspace';
+import { useLatestRequest } from '~/composables/use-latest-request';
 import { useAppDetail } from '~/stores/app-detail';
 import { useSpaceStore } from '~/stores/space';
 
@@ -43,16 +44,14 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
   const permissions = ref<string[]>([]);
   const roles = ref<RoleOutputObj[]>([]);
   const workspaceID = ref('');
-  /** 写操作成功后自增，驱动成员列表/角色详情等派生视图重新拉取 */
-  const revision = ref(0);
 
-  let requestSeq = 0;
+  const requestGuard = useLatestRequest();
 
   async function fetchRolesList(targetWorkspaceID: string, force = true) {
     if (!targetWorkspaceID) return;
     // 同一空间已加载且非强制刷新时复用缓存，避免重复请求
     if (!force && workspaceID.value === targetWorkspaceID && hasLoaded.value) return;
-    const seq = ++requestSeq;
+    const seq = requestGuard.next();
     // 切换空间时先清空，避免请求在途时用旧空间角色判定新空间权限
     if (workspaceID.value !== targetWorkspaceID) {
       hasLoaded.value = false;
@@ -67,27 +66,22 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
         { needRes: true },
       );
       // 过期响应直接丢弃，避免先发后到的旧空间数据覆盖新空间
-      if (seq !== requestSeq) return;
+      if (!requestGuard.isCurrent(seq)) return;
       permissions.value = res.permissions ?? [];
       roles.value = normalizeSpaceRoles(res.data ?? []);
       hasLoaded.value = true;
       error.value = false;
       workspaceID.value = targetWorkspaceID;
     } catch {
-      if (seq !== requestSeq) return;
+      if (!requestGuard.isCurrent(seq)) return;
       permissions.value = [];
       roles.value = [];
       hasLoaded.value = false;
       error.value = true;
       workspaceID.value = targetWorkspaceID;
     } finally {
-      if (seq === requestSeq) loading.value = false;
+      if (requestGuard.isCurrent(seq)) loading.value = false;
     }
-  }
-
-  /** 写操作成功后调用：通知成员列表、角色详情等派生视图重新拉取 */
-  function notifyRolesChanged() {
-    revision.value += 1;
   }
 
   /**
@@ -102,5 +96,5 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
     { immediate: true },
   );
 
-  return { error, fetchRolesList, hasLoaded, loading, notifyRolesChanged, permissions, revision, roles, workspaceID };
+  return { error, fetchRolesList, hasLoaded, loading, permissions, roles, workspaceID };
 });

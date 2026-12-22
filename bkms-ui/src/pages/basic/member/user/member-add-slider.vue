@@ -85,7 +85,7 @@
         <RolePermissionView
           :env-list="envList"
           :env-scope="selectedRole.envScope"
-          :is-admin="selectedRole.builtin && selectedRole.roleCode === 'admin'"
+          :is-admin="selectedRole.builtin && selectedRole.roleCode === BUILTIN_ROLE.ADMIN"
           :permissions="selectedRole.permissions ?? []"
         />
       </template>
@@ -115,6 +115,7 @@
   import { Button, Form, Message, Select, Sideslider, Tag } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { WorkspaceService } from '~/api/modules/v1/workspace';
+  import { BUILTIN_ROLE } from '~/common/permissions';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import { useSpaceStore } from '~/stores/space';
@@ -189,8 +190,6 @@
         userIDs: usernames,
         workspaceID: spaceStore.currentSpace,
       });
-      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
-      spaceRolesStore.notifyRolesChanged();
       Message({ theme: 'success', message: t('新增成功') });
       forceCleanDirtyTag();
       isShow.value = false;

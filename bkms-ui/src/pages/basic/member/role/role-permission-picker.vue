@@ -163,7 +163,7 @@
 
   import { Tag } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
-  import { ADMIN_ONLY_MEMBER_ROLE_KEY, BASE_PERMISSION_KEYS, OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
+  import { ADMIN_ONLY_MEMBER_ROLE_KEY, BASE_PERMISSION_KEYS, PERMISSION_KEY } from '~/common/permissions';
   import { PERMISSION_META_MAP } from '~/pages/basic/member/core/permission-meta';
   import {
     APP_ENTITY_PERMISSION_KEYS,
@@ -283,7 +283,7 @@
   const availablePresetKeySet = computed(() => new Set(spaceRolesStore.permissions));
 
   /** 当前有效权限中是否包含查看观测数据 */
-  const hasObservationPermission = computed(() => effectiveValue.value.includes(OBSERVATION_PERMISSION_KEY));
+  const hasObservationPermission = computed(() => effectiveValue.value.includes(PERMISSION_KEY.APP_OBSERVATION_VIEW));
 
   /** 指定应用且勾选观测数据时，提示观测数据只能按环境隔离 */
   const showObservationAlert = computed(() => scopeOptions.value.appMode === 'apps' && hasObservationPermission.value);

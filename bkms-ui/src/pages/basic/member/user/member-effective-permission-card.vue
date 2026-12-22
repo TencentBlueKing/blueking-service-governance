@@ -118,7 +118,7 @@
                   <span v-if="!scope.envTypeNames.length && !scope.envNames.length">{{ $t('未选择环境') }}</span>
                 </div>
                 <Tag
-                  v-if="item.key === OBSERVATION_PERMISSION_KEY"
+                  v-if="item.key === PERMISSION_KEY.APP_OBSERVATION_VIEW"
                   class="ml-[6px] shrink-0"
                   size="small"
                   theme="info"
@@ -194,7 +194,7 @@
   import { computed } from 'vue';
 
   import { Tag } from 'bkui-vue';
-  import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_KEY } from '~/common/permissions';
 
   import { usePermissionTooltip } from '../composables/use-permission-tooltip';
   import { useRoleScopeDisplay } from '../composables/use-role-scope-display';

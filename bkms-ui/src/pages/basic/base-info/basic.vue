@@ -306,6 +306,7 @@
   import { useRouter } from 'vue-router';
   import { UpdateWorkspaceInfoRequest, WorkspaceDetailOutputObj } from '~/@types/v1/workspace';
   import { WorkspaceService } from '~/api/modules/v1';
+  import { BUILTIN_ROLE } from '~/common/permissions';
   import BkmsContent from '~/components/bkms-content.vue';
   import EditBlock from '~/components/edit-block.vue';
   import FieldItem from '~/components/field-item.vue';
@@ -422,7 +423,7 @@
     if (typeof viewable === 'boolean') return viewable;
     if (userStore.roleInfo?.platRoleCode === 'admin') return true;
     const username = userStore.currentUsername;
-    const adminRole = spaceRolesStore.roles.find(role => role.roleCode === 'admin');
+    const adminRole = spaceRolesStore.roles.find(role => role.roleCode === BUILTIN_ROLE.ADMIN);
     return !!username && !!adminRole?.members?.includes(username);
   });
   const credentialCopyTip = computed(() => (canViewCredential.value ? t('复制凭据信息') : credentialDisabledTip));

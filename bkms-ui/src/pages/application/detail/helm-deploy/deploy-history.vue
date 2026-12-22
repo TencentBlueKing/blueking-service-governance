@@ -172,7 +172,7 @@
   import { useDebounce } from '@vueuse/core';
   import { Button, Input, Sideslider } from 'bkui-vue';
   import { HelmDeployRecordOutputObj } from '~/@types/v1/deploy';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import { filterTimeFormat } from '~/common/util';
   import Layout from '~/components/skeleton/skeleton-layout';
   import useInterval from '~/composables/use-interval';
@@ -202,7 +202,7 @@
 
   const appDetailStore = useAppDetail();
   const { getPermission } = useSpaceRolePermission();
-  const permission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, props.envName));
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, props.envName));
   const operateDenied = computed(() => Boolean(props.envName) && !permission.value.allowed);
 
   const searchValue = ref('');

@@ -18,12 +18,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  ADMIN_ONLY_MEMBER_ROLE_KEY,
-  BASE_PERMISSION_KEYS,
-  DEPLOY_PERMISSION_KEY,
-  OBSERVATION_PERMISSION_KEY,
-} from '../src/common/permissions';
+import { ADMIN_ONLY_MEMBER_ROLE_KEY, BASE_PERMISSION_KEYS, PERMISSION_KEY } from '../src/common/permissions';
 import { PERMISSION_META_MAP } from '../src/pages/basic/member/core/permission-meta';
 import {
   APP_ENTITY_PERMISSION_KEYS,
@@ -52,7 +47,7 @@ describe('permission meta', () => {
 
 describe('getPermissionDisabledReason', () => {
   it('keeps base and deploy/observation permissions always selectable', () => {
-    for (const key of [...BASE_PERMISSION_KEYS, DEPLOY_PERMISSION_KEY, OBSERVATION_PERMISSION_KEY]) {
+    for (const key of [...BASE_PERMISSION_KEYS, PERMISSION_KEY.ENV_DEPLOY, PERMISSION_KEY.APP_OBSERVATION_VIEW]) {
       expect(getPermissionDisabledReason(key, 'apps', 'envs')).toBe('');
     }
   });
@@ -114,12 +109,12 @@ describe('PERMISSION_PRESETS', () => {
   it('defines view-only, deploy & observation and env-manage presets', () => {
     expect(PERMISSION_PRESETS.find(item => item.id === 'view-only')?.keys).toEqual([]);
     expect(PERMISSION_PRESETS.find(item => item.id === 'env-deploy-ops')?.keys).toEqual([
-      DEPLOY_PERMISSION_KEY,
-      OBSERVATION_PERMISSION_KEY,
+      PERMISSION_KEY.ENV_DEPLOY,
+      PERMISSION_KEY.APP_OBSERVATION_VIEW,
     ]);
     expect(PERMISSION_PRESETS.find(item => item.id === 'env-admin')?.keys).toEqual([
-      DEPLOY_PERMISSION_KEY,
-      OBSERVATION_PERMISSION_KEY,
+      PERMISSION_KEY.ENV_DEPLOY,
+      PERMISSION_KEY.APP_OBSERVATION_VIEW,
       'env.create',
       'env.edit',
       'env.delete',

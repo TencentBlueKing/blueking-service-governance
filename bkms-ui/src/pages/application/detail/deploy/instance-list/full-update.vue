@@ -255,7 +255,7 @@
   import { useI18n } from 'vue-i18n';
   import { InstanceService } from '~/api/modules/v1';
   import { RELEASE_MODE } from '~/common/enums/deploy';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import { type RevisionType, revisionRequestFields } from '~/components/code-revision/revision';
   import SvgIcon from '~/components/svg-icon.vue';
   import { isAppModelAppType } from '~/composables/app-type';
@@ -306,7 +306,7 @@
   const { getPermission } = useSpaceRolePermission();
   const deployDisabledReason = computed(() => getEnvDeployDisabledReason(trpcDeployStore.curEnvItem));
   const isFederationEnv = useIsFederationEnv(() => trpcDeployStore.curEnvItem);
-  const permission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, trpcDeployStore.curEnvItem));
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, trpcDeployStore.curEnvItem));
   const operateDenied = computed(() => !permission.value.allowed);
   /** 「仅镜像（原地重启）」不可用的原因：联邦集群不支持该操作，灰度进行中原位重启会打断本次灰度。 */
   const inplaceRestartDisabledReason = computed(() => {

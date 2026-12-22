@@ -21,7 +21,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   availablePermissions,
   builtinRolePermissions,
-  OBSERVATION_PERMISSION_KEY,
+  PERMISSION_KEY,
   PERMISSION_LIST,
 } from '../src/common/permissions';
 import { canUseRolePermission, canViewApm, permissionHolders, rolesGranting } from '../src/common/permissions/rules';
@@ -169,7 +169,7 @@ describe('space role permission', () => {
       appScope: { apps: [{ id: 'app-b', name: '应用 B' }], mode: 'apps' },
       envScope: { envs: [], envTypes: ['development'], mode: 'types' },
       members: ['carol'],
-      permissions: [OBSERVATION_PERMISSION_KEY],
+      permissions: [PERMISSION_KEY.APP_OBSERVATION_VIEW],
     });
     expect(canViewApm([appOnly], 'carol', { envName: 'dev', envType: 'development' })).toBe(true);
     expect(canViewApm([appOnly], 'carol', prod)).toBe(false);
@@ -184,7 +184,7 @@ describe('space role permission', () => {
 
   it('grants observation data to every builtin role', () => {
     for (const code of ['admin', 'developer', 'sre', 'operator'] as const) {
-      expect(builtinRolePermissions(code, ALL_PERMISSION_KEYS)).toContain(OBSERVATION_PERMISSION_KEY);
+      expect(builtinRolePermissions(code, ALL_PERMISSION_KEYS)).toContain(PERMISSION_KEY.APP_OBSERVATION_VIEW);
     }
   });
 });

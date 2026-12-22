@@ -20,18 +20,20 @@ import {
   type IRole,
   ADMIN_ONLY_MEMBER_ROLE_KEY,
   availablePermissions,
+  BUILTIN_ROLE,
   BUILTIN_ROLE_CODES,
   builtinRolePermissions,
-  EDIT_APP_PERMISSION_KEY,
-  OBSERVATION_PERMISSION_KEY,
+  PERMISSION_KEY,
   PERMISSION_LIST,
 } from '~/common/permissions';
 
 import { PERMISSION_META_MAP } from './permission-meta';
 import {
+  type PermissionScopeKind,
   APP_ENTITY_PERMISSION_KEYS,
   APP_ENV_PERMISSION_KEYS,
   ENV_MANAGE_PERMISSION_KEYS,
+  getPermissionScopeKind,
   SPACE_MANAGE_PERMISSION_KEYS,
 } from './scope-rules';
 
@@ -84,7 +86,7 @@ export interface EffectiveRoleRef {
 }
 
 /** 权限生效范围类型：空间级 / 应用级 / 环境级 / 应用+环境级 */
-export type EffectiveScopeKind = 'app' | 'app-env' | 'env' | 'space';
+export type EffectiveScopeKind = PermissionScopeKind;
 
 /** 成员多角色取并集后的完整聚合权限结果 */
 export interface MemberEffectivePermissions {
@@ -118,25 +120,6 @@ interface NormalizedRole {
 
 const ENV_TYPE_ORDER = ['development', 'test', 'staging', 'production'];
 
-/** 全部空间生效（不区分环境） */
-const SPACE_LEVEL_PERMISSION_KEYS = new Set<string>([
-  'space.view',
-  'space.edit',
-  'space.delete',
-  'app.create',
-  ADMIN_ONLY_MEMBER_ROLE_KEY,
-]);
-
-/** 仅按应用范围生效（不区分环境） */
-const APP_ONLY_PERMISSION_KEYS = new Set<string>(['app.view', EDIT_APP_PERMISSION_KEY, 'app.delete']);
-
-/** 仅按生效环境生效（环境管理 + 查看环境 + 按环境隔离的观测数据） */
-const ENV_ONLY_PERMISSION_KEYS = new Set<string>([
-  'env.view',
-  OBSERVATION_PERMISSION_KEY,
-  ...ENV_MANAGE_PERMISSION_KEYS,
-]);
-
 const APP_GROUP_KEYS: readonly string[] = [...APP_ENTITY_PERMISSION_KEYS, ...APP_ENV_PERMISSION_KEYS];
 
 /** 计算成员多个角色取并集后的真实生效权限（按与新建/编辑角色抽屉一致的分组输出） */
@@ -163,7 +146,7 @@ export function computeMemberEffectivePermissions(
   }
 
   const normalizedRoles = dedupedRoles.map(role => normalizeRole(role, allKnownKeys, envList));
-  const hasAdminRole = normalizedRoles.some(role => role.builtin && role.ref.roleCode === 'admin');
+  const hasAdminRole = normalizedRoles.some(role => role.builtin && role.ref.roleCode === BUILTIN_ROLE.ADMIN);
 
   const rolesByPerm = new Map<string, NormalizedRole[]>();
   for (const role of normalizedRoles) {
@@ -326,14 +309,6 @@ function envScopeSignature(scope: MergedEnvScope): string {
   const types = sortEnvTypes(scope.envTypes).join(',');
   const envs = [...new Set(scope.envs.map(envKeyOf))].sort().join(',');
   return `T:${types}|E:${envs}`;
-}
-
-/** 根据权限 key 判定其生效范围类型 */
-function getPermissionScopeKind(key: string): EffectiveScopeKind {
-  if (SPACE_LEVEL_PERMISSION_KEYS.has(key)) return 'space';
-  if (APP_ONLY_PERMISSION_KEYS.has(key)) return 'app';
-  if (ENV_ONLY_PERMISSION_KEYS.has(key)) return 'env';
-  return 'app-env';
 }
 
 /** 合并「应用 + 环境」权限的多个角色范围，并计算来源与被吸收角色 */
@@ -581,8 +556,8 @@ function normalizeRole(role: EffectiveRole, allKnownKeys: string[], envList: Env
 
   /** 内置角色按 rules.ts 逻辑默认具备观测查看；内置管理员具备独占的「成员与角色管理」 */
   if (role.builtin) {
-    permissions.add(OBSERVATION_PERMISSION_KEY);
-    if (role.roleCode === 'admin') {
+    permissions.add(PERMISSION_KEY.APP_OBSERVATION_VIEW);
+    if (role.roleCode === BUILTIN_ROLE.ADMIN) {
       permissions.add(ADMIN_ONLY_MEMBER_ROLE_KEY);
     }
   }

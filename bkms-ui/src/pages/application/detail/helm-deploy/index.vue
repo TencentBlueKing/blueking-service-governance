@@ -188,7 +188,7 @@
   import { DeleteHelmDeployRequest } from '~/@types/v1/deploy';
   import { EnvOutput } from '~/@types/v1/env';
   import { DeployService } from '~/api/modules/v1';
-  import { DEPLOY_PERMISSION_KEY, ENV_LIST } from '~/common/permissions';
+  import { ENV_LIST, PERMISSION_KEY } from '~/common/permissions';
   import { isHelmLikeAppType } from '~/composables/app-type';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
   import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
@@ -265,7 +265,7 @@
   // 泳道
   const curLaneName = ref('');
   const moreOperationsRef = ref<InstanceType<typeof Popover>>();
-  const curEnvPermission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, curEnvItem.value));
+  const curEnvPermission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, curEnvItem.value));
   const deployActionDisabledTip = computed(() => curEnvPermission.value.message);
 
   const isUpdateButtonDisabled = computed(() => {

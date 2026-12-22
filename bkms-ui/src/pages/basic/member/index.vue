@@ -153,7 +153,7 @@
                 <EntityListRow
                   v-if="!keyword.trim()"
                   :active="activeId === 'all'"
-                  :count="memberTotal"
+                  :count="workspaceUsers.length"
                   divided
                   @select="activeId = 'all'"
                 >
@@ -296,12 +296,14 @@
               :app-list="appList"
               :can-manage="canManage"
               :env-list="envList"
+              :refresh-key="roleMembersRefreshKey"
               :removing-username="removingUsername"
               @add-member="openRoleMember"
               @clone-role="openRoleCreate"
               @delete-role="requestDeleteRole"
               @edit-role="openRoleEdit"
               @remove-member="removeRoleMember"
+              @role-updated="refreshMemberPageData"
             />
             <!-- 视图二：角色视角的全部成员 / 某角色的成员表 -->
             <MemberTable
@@ -314,6 +316,8 @@
               :role-filter="activeId"
               :users="workspaceUsers"
               @add-member="isAddMemberShow = true"
+              @changed="refreshMemberPageData"
+              @refresh="refreshMemberPageData"
             />
             <!-- 视图三：成员视角选中成员的详情 -->
             <MemberPerspective
@@ -323,6 +327,7 @@
               :env-list="envList"
               :loading="memberListLoading"
               :member="activeMember"
+              @changed="refreshMemberPageData"
             />
           </div>
         </template>
@@ -347,6 +352,7 @@
     :app-list="appList"
     :can-manage="canManage"
     :env-list="envList"
+    @added="refreshMemberPageData"
   />
 
   <!-- 角色视角的「新建角色」和「克隆」，source 为克隆来源；克隆只带来源的生效范围和权限，不带成员 -->
@@ -364,14 +370,14 @@
     :app-list="appList"
     :env-list="envList"
     :role="actionRole"
-    @saved="syncActiveRole"
+    @saved="handleRoleEditSaved"
   />
 
   <!-- 角色详情「新增成员」：只往当前角色加人，和上面的空间新增成员不同 -->
   <RoleMemberDialog
     v-model:is-show="isRoleMemberShow"
     :role="actionRole"
-    @saved="syncActiveRole"
+    @saved="handleRoleMemberSaved"
   />
 </template>
 
@@ -454,6 +460,8 @@
   const memberListLoading = ref(false);
   /** 正在移出角色的成员，用于该行等待提示 */
   const removingUsername = ref('');
+  /** 角色成员变更后自增，驱动角色详情成员列表重新拉取 */
+  const roleMembersRefreshKey = ref(0);
 
   /**
    * 首屏加载使用页面级 Skeleton，后续切换/刷新由各列表与子组件自己渲染骨架；
@@ -466,8 +474,6 @@
   });
   /** 管理权限取自工作空间详情，角色列表本身不包含这个信息 */
   const canManage = computed(() => Boolean(workspace.value?.currentUserIsSpaceAdmin));
-  /** 成员去重后的总数，与 memberRows 分开算，避免为计数重复构建聚合表 */
-  const memberTotal = computed(() => new Set(roles.value.flatMap(role => role.members ?? [])).size);
   /** 当前空间角色列表 */
   const roles = computed(() => spaceRolesStore.roles);
   /** 按关键词过滤后的角色列表 */
@@ -519,9 +525,24 @@
     ]);
   }
 
-  /** 新建或克隆成功后选中新角色，让用户立刻看到结果 */
-  function handleRoleCreated(id: string) {
-    if (id) activeId.value = id;
+  /** 新建或克隆成功后刷新角色与成员数据，并选中新角色 */
+  async function handleRoleCreated(roleName: string) {
+    await refreshMemberPageData();
+    const created = spaceRolesStore.roles.find(role => role.name === roleName);
+    if (created?.roleCode) activeId.value = created.roleCode;
+  }
+
+  /** 生效范围/权限变化会影响成员的汇总范围展示，保存后同步选中角色并刷新成员数据 */
+  function handleRoleEditSaved() {
+    syncActiveRole();
+    void refreshMemberPageData();
+  }
+
+  /** 角色成员变化后要同时刷新角色详情成员表、空间成员列表与管理员标记 */
+  function handleRoleMemberSaved() {
+    syncActiveRole();
+    roleMembersRefreshKey.value += 1;
+    void refreshMemberPageData();
   }
 
   /**
@@ -605,6 +626,22 @@
     if (detail) workspace.value = detail;
   }
 
+  /**
+   * 写操作完成后由页面统一刷新三份相互影响的数据：
+   * 角色列表（角色配置/成员关系，供各视图权限与角色名展示）、
+   * 空间成员列表（成员视角/角色成员表的用户与聚合范围）、
+   * 空间详情（当前用户的管理员标记）。
+   * 子组件只负责写操作并 emit 事件，不再自行拉取，避免刷新散落多处或漏刷；
+   * 三个请求互相独立，并发发起减少等待。
+   */
+  async function refreshMemberPageData() {
+    await Promise.all([
+      spaceRolesStore.fetchRolesList(spaceStore.currentSpace),
+      loadMembers(spaceStore.currentSpace),
+      refreshCanManage(),
+    ]);
+  }
+
   /** 单角色移除，成功提示由 hook 统一给出；这里只做权限兜底和等待提示 */
   async function removeRoleMember({ role, username }: { role: RoleOutputObj; username: string }) {
     if (!canManage.value) return;
@@ -615,7 +652,8 @@
     removingUsername.value = username;
     try {
       await updateRemoveRoleMember(params);
-      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
+      roleMembersRefreshKey.value += 1;
+      await refreshMemberPageData();
     } finally {
       removingUsername.value = '';
     }
@@ -641,9 +679,7 @@
           { validateCode: false },
         );
         if (activeMemberUsername.value === member.username) activeMemberUsername.value = '';
-        await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
-        spaceRolesStore.notifyRolesChanged();
-        await loadMembers(spaceStore.currentSpace);
+        await refreshMemberPageData();
         Message({ theme: 'success', message: t('删除成功') });
       },
     });
@@ -664,8 +700,7 @@
           roleCode: role.roleCode!,
           workspaceID: spaceStore.currentSpace,
         });
-        await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
-        spaceRolesStore.notifyRolesChanged();
+        await refreshMemberPageData();
         Message({ theme: 'success', message: t('删除成功') });
       },
     });
@@ -700,15 +735,6 @@
     if (value === 'member') void loadMembers(spaceStore.currentSpace);
     else void spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
   });
-
-  /** 成员角色变化后（加人/移除/改角色）成员列表也要跟着刷新，管理员标记同理 */
-  watch(
-    () => spaceRolesStore.revision,
-    () => {
-      void loadMembers(spaceStore.currentSpace);
-      void refreshCanManage();
-    },
-  );
 
   onMounted(() => {
     const workspaceID = spaceStore.currentSpace;

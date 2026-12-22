@@ -452,7 +452,7 @@
   import { AppSpecService, EnvService } from '~/api/modules/v1';
   import { APP_BUILD_STATUS, BUILD_INTERRUPT_STATUSES } from '~/common/enums/build';
   import { APP_DEPLOY_STATUS, DEPLOY_FAILED_STATUSES, DEPLOY_SOURCE, RELEASE_MODE } from '~/common/enums/deploy';
-  import { DEPLOY_PERMISSION_KEY, ENV_LIST } from '~/common/permissions';
+  import { ENV_LIST, PERMISSION_KEY } from '~/common/permissions';
   import ColorIcon from '~/components/color-icon.vue';
   import FlexRow from '~/components/flex-row.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
@@ -763,7 +763,7 @@
     () => activeTab.value !== 'overview' && !INLINE_ENV_SELECT_TABS.includes(activeTab.value),
   );
 
-  const curEnvPermission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, trpcDeployStore.curEnvItem));
+  const curEnvPermission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, trpcDeployStore.curEnvItem));
 
   const isEnvSelectInline = ref(false);
 

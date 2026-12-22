@@ -16,14 +16,15 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 
 import { useI18n } from 'vue-i18n';
-import { EnvService } from '~/api/modules/v1/env';
-import { DEPLOY_PERMISSION_KEY, ENV_LIST, OBSERVATION_PERMISSION_KEY, PERMISSION_LIST } from '~/common/permissions';
+import { PERMISSION_KEY, PERMISSION_LIST } from '~/common/permissions';
 import { canUseRolePermission, canViewApm } from '~/common/permissions/rules';
-import useEnvManager, { buildStandardEnvMap, getFeatureSourceEnv } from '~/composables/use-env-manager';
+import { buildStandardEnvMap, getFeatureSourceEnv } from '~/composables/use-env-manager';
 import { useAppDetail } from '~/stores/app-detail';
+import { useAppEnvPermissionStore } from '~/stores/app-env-permission';
+import { useSpaceStore } from '~/stores/space';
 import { useSpaceRolesStore } from '~/stores/space-roles';
 import { useUserStore } from '~/stores/user';
 
@@ -40,45 +41,31 @@ interface EnvOperateTargetObj {
 
 /** 无权限提示里的动作短名，比权限表的全名更口语（如「部署」而非「部署到环境」） */
 const PERMISSION_ACTION: Record<string, string> = {
-  [DEPLOY_PERMISSION_KEY]: '部署',
-  [OBSERVATION_PERMISSION_KEY]: '查看观测数据',
+  [PERMISSION_KEY.ENV_DEPLOY]: '部署',
+  [PERMISSION_KEY.APP_OBSERVATION_VIEW]: '查看观测数据',
 };
 
 /** 部署/回滚/下架/观测页共用的空间角色权限入口 */
 export function useSpaceRolePermission() {
   const { t } = useI18n();
   const appDetailStore = useAppDetail();
+  const appEnvStore = useAppEnvPermissionStore();
   const spaceRolesStore = useSpaceRolesStore();
+  const spaceStore = useSpaceStore();
   const userStore = useUserStore();
-  const { getAppEnvList, envList } = useEnvManager();
-  const deployableEnvNames = ref<Set<string>>(new Set());
-  const deployableEnvsLoaded = ref(false);
-  let deployableEnvsRequest = 0;
 
-  async function fetchDeployableEnvs(appID: string) {
-    const request = ++deployableEnvsRequest;
-    deployableEnvsLoaded.value = false;
-    try {
-      const list = await EnvService.listAppEnvs({
-        appID,
-        perm: ENV_LIST.PERM_DEPLOY,
-      }).catch(() => []);
-      if (request !== deployableEnvsRequest || appID !== appDetailStore.appID) return;
-      deployableEnvNames.value = new Set(list.map(env => env.name).filter((name): name is string => !!name));
-    } finally {
-      if (request === deployableEnvsRequest && appID === appDetailStore.appID) {
-        deployableEnvsLoaded.value = true;
-      }
-    }
-  }
+  /** 角色数据是否仍在加载；失败由 rolesError 表达，不再一直停留在加载中 */
+  const rolesLoading = computed(() => !spaceRolesStore.hasLoaded && !spaceRolesStore.error);
+  /** 角色列表加载失败状态 */
+  const rolesError = computed(() => spaceRolesStore.error);
 
   /** 特性环境换成来源环境的名字和类型再判定 */
   function toTarget(env: EnvOperateTarget): RoleTarget {
     const name = typeof env === 'string' ? env : env?.name || '';
     const declaredType = typeof env === 'string' ? '' : env?.type || '';
-    const envObj = envList.value.find(item => item.name === name);
+    const envObj = appEnvStore.envList.find(item => item.name === name);
     if (envObj?.kind === 'feature') {
-      const sourceEnv = getFeatureSourceEnv(envObj, buildStandardEnvMap(envList.value));
+      const sourceEnv = getFeatureSourceEnv(envObj, buildStandardEnvMap(appEnvStore.envList));
       return { appID: appDetailStore.appID, envName: sourceEnv?.name || '', envType: sourceEnv?.type || '' };
     }
     return { appID: appDetailStore.appID, envName: name, envType: declaredType || envObj?.type || '' };
@@ -87,21 +74,18 @@ export function useSpaceRolePermission() {
   function envLabel(env: EnvOperateTarget) {
     if (env && typeof env !== 'string' && env.displayName) return env.displayName;
     const name = typeof env === 'string' ? env : env?.name || '';
-    const envObj = envList.value.find(item => item.name === name);
+    const envObj = appEnvStore.envList.find(item => item.name === name);
     return envObj?.displayName || name || t('该环境');
   }
-
-  /** 角色数据是否仍在加载；失败提示由全局拦截器给出，页面上只认「就绪」与「未就绪」 */
-  const rolesLoading = computed(() => !spaceRolesStore.hasLoaded);
 
   /** 部署权限：按后端 perm=deploy 返回的可部署环境集合判断 */
   function canDeployEnv(env: EnvOperateTarget) {
     const target = toTarget(env);
     const directName = typeof env === 'string' ? env : env?.name || '';
-    return (
-      (!!target.envName && deployableEnvNames.value.has(target.envName)) ||
-      (!!directName && deployableEnvNames.value.has(directName))
-    );
+    const deployableEnvNames = appEnvStore.deployableEnvNames;
+    const canDeploySourceEnv = Boolean(target.envName) && deployableEnvNames.has(target.envName);
+    const canDeployDirectEnv = Boolean(directName) && deployableEnvNames.has(directName);
+    return canDeploySourceEnv || canDeployDirectEnv;
   }
 
   /** 角色权限：按当前用户角色并集及 envScope 判断（观测等） */
@@ -109,16 +93,20 @@ export function useSpaceRolePermission() {
     const username = userStore.currentUsername;
     const target = toTarget(env);
     const roles = spaceRolesStore.roles as PermissionRole[];
-    return permission === OBSERVATION_PERMISSION_KEY
+    return permission === PERMISSION_KEY.APP_OBSERVATION_VIEW
       ? canViewApm(roles, username, target)
       : canUseRolePermission(roles, username, permission, target);
   }
 
   /** 判定某个环境上的权限：部署走可部署环境集合，其余走角色权限 */
   function getPermission(permission: string, env: EnvOperateTarget) {
-    const isDeploy = permission === DEPLOY_PERMISSION_KEY;
-    const hasLoaded = isDeploy ? deployableEnvsLoaded.value : spaceRolesStore.hasLoaded;
-    if (!hasLoaded) return { allowed: false, message: '' };
+    const isDeploy = permission === PERMISSION_KEY.ENV_DEPLOY;
+    if (isDeploy) {
+      if (!appEnvStore.deployableEnvsLoaded) return { allowed: false, message: '' };
+      if (appEnvStore.deployableEnvsError) return { allowed: false, message: t('权限加载失败，请重试') };
+    } else if (!spaceRolesStore.hasLoaded) {
+      return { allowed: false, message: '' };
+    }
 
     const allowed = isDeploy ? canDeployEnv(env) : canUseRolePermissionByEnv(permission, env);
     return { allowed, message: allowed ? '' : deniedMessage(permission, env) };
@@ -133,19 +121,19 @@ export function useSpaceRolePermission() {
     });
   }
 
+  /** 角色列表加载失败后重试 */
+  function retryRoles() {
+    const workspaceID = spaceStore.currentSpace || spaceRolesStore.workspaceID;
+    if (workspaceID) void spaceRolesStore.fetchRolesList(workspaceID);
+  }
+
   watch(
     () => appDetailStore.appID,
     appID => {
-      if (!appID) {
-        deployableEnvNames.value = new Set();
-        deployableEnvsLoaded.value = false;
-        return;
-      }
-      void getAppEnvList(appID);
-      void fetchDeployableEnvs(appID);
+      void appEnvStore.loadAppEnvPermission(appID);
     },
     { immediate: true },
   );
 
-  return { getPermission, rolesLoading };
+  return { getPermission, retryRoles, rolesError, rolesLoading };
 }

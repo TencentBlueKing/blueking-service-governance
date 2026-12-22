@@ -97,7 +97,7 @@
 
   import { Button, Dialog, Form, Input } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import { copyText } from '~/common/util';
   import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
@@ -113,7 +113,7 @@
   const trpcDeployStore = useTrpcDeployStore();
   const appDetailStore = useAppDetail();
   const { getPermission } = useSpaceRolePermission();
-  const permission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, trpcDeployStore.curEnvItem));
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, trpcDeployStore.curEnvItem));
   const operateDenied = computed(() => !permission.value.allowed);
   const confirmLoading = ref(false);
   const currentEnvName = computed(() => trpcDeployStore.curEnvItem?.name ?? '');

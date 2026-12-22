@@ -54,7 +54,26 @@
       class="min-h-0 flex-1 bkms-bg-card"
     >
       <BkmsException
-        v-if="!rolesLoading && !apmAllowed"
+        v-if="rolesError"
+        class="large-exception"
+        scene="part"
+        type="500"
+      >
+        <template #description>
+          <div class="bkms-text-title text-[24px]">{{ $t('角色权限加载失败') }}</div>
+          <div class="bkms-text-body text-[14px] leading-[22px] mt-[16px]">
+            {{ $t('请稍后重试，或联系空间管理员') }}
+          </div>
+        </template>
+        <Button
+          theme="primary"
+          @click="retryRoles"
+        >
+          {{ $t('重试') }}
+        </Button>
+      </BkmsException>
+      <BkmsException
+        v-else-if="!rolesLoading && !apmAllowed"
         class="large-exception"
         scene="part"
         type="403"
@@ -125,7 +144,7 @@
   import { ApiServerService } from '~/api/modules/bkmsserver';
   import { BkintegrationsBkmonitorService } from '~/api/modules/v1';
   import { type ApmQueryParams, DEFAULT_APM_CONFIG, DOC_LINKS } from '~/common/const';
-  import { ENV_LIST, OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
+  import { ENV_LIST, PERMISSION_KEY } from '~/common/permissions';
   import FlexRow from '~/components/flex-row.vue';
   import MonitorIframe from '~/components/monitor-iframe.vue';
   import { envDetailLocation } from '~/composables/use-env-manager';
@@ -182,8 +201,10 @@
   const iframeTarget = ref<{ filters: MonitorIframeSetParamsPayload; pending?: { appChanged: boolean } }>();
 
   const apmConfigMissing = ref(false);
-  const { getPermission, rolesLoading } = useSpaceRolePermission();
-  const apmAllowed = computed(() => getPermission(OBSERVATION_PERMISSION_KEY, trpcDeployStore.curEnvItem).allowed);
+  const { getPermission, retryRoles, rolesError, rolesLoading } = useSpaceRolePermission();
+  const apmAllowed = computed(
+    () => getPermission(PERMISSION_KEY.APP_OBSERVATION_VIEW, trpcDeployStore.curEnvItem).allowed,
+  );
   const isInitializingEnvFromUrl = ref(false);
 
   const currentApm = ref<GetEnvApmOutput | null>(null);

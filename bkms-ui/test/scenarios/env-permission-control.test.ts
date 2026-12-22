@@ -47,7 +47,7 @@ import { Form } from 'bkui-vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { DEPLOY_PERMISSION_KEY, OBSERVATION_PERMISSION_KEY, PERMISSION_LIST } from '../../src/common/permissions';
+import { PERMISSION_KEY, PERMISSION_LIST } from '../../src/common/permissions';
 import { useSpaceRolePermission } from '../../src/composables/use-space-role-permission';
 import Observation from '../../src/pages/application/detail/observation.vue';
 import MemberIndex from '../../src/pages/basic/member/index.vue';
@@ -58,7 +58,9 @@ import RoleScopeForm from '../../src/pages/basic/member/role/role-scope-form.vue
 import SpaceRoles from '../../src/pages/basic/member/role/space-roles.vue';
 import MemberAddSlider from '../../src/pages/basic/member/user/member-add-slider.vue';
 import MemberPerspective from '../../src/pages/basic/member/user/member-perspective.vue';
+import MemberTable from '../../src/pages/basic/member/user/member-table.vue';
 import EnvList from '../../src/pages/env/env.vue';
+import { useAppEnvPermissionStore } from '../../src/stores/app-env-permission';
 import { useSpaceRolesStore } from '../../src/stores/space-roles';
 import { useUserNameStore } from '../../src/stores/user-name';
 import { i18nGlobalMocks } from '../helpers/mock-i18n';
@@ -485,6 +487,62 @@ describe('成员管理：角色与权限', () => {
     expect(input.value).toBe('不存在的角色');
     expect(textOf(wrapper)).toContain('搜索结果为空');
     expect(textOf(wrapper)).toContain('清空筛选条件');
+  });
+
+  it('空间存在无角色成员时，「全部」数量应按成员列表统计', async () => {
+    setRoles([role({ roleCode: 'custom-x', name: '角色X', members: ['alice'] })]);
+    mocks.listWorkspaceUsers.mockResolvedValue([
+      {
+        appScope: { all: true, apps: [] },
+        envScope: { all: true, envs: [], envTypes: [] },
+        roles: [{ builtin: false, name: '角色X', roleCode: 'custom-x' }],
+        username: 'alice',
+      },
+      {
+        appScope: { all: true, apps: [] },
+        envScope: { all: true, envs: [], envTypes: [] },
+        roles: [],
+        username: 'carol',
+      },
+    ]);
+    const wrapper = mount(MemberIndex, { global: globalConfig() });
+    await flushPromises();
+
+    const allLabel = Array.from(rootOf(wrapper).querySelectorAll('span')).find(
+      item => item.textContent?.trim() === '全部',
+    );
+    const allRow = allLabel?.closest('div.group') as HTMLElement | null;
+    expect(allRow?.textContent?.replace(/\s+/g, '')).toBe('全部2');
+  });
+
+  it('成员表删除成员后应抛出 changed 事件交由父级统一刷新', async () => {
+    setRoles([role({ roleCode: 'custom-1', members: ['alice'], name: '角色1' })]);
+    const wrapper = mount(MemberTable, {
+      props: {
+        appList: [],
+        canManage: true,
+        envList: [],
+        roleFilter: 'all',
+        users: [
+          {
+            appScope: { all: true, apps: [] },
+            envScope: { all: true, envs: [], envTypes: [] },
+            roles: [{ builtin: false, name: '角色1', roleCode: 'custom-1' }],
+            username: 'alice',
+          },
+        ],
+      },
+      global: globalConfig(),
+    });
+    await flushPromises();
+
+    const state = (wrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState;
+    await (state.handleDeleteMember as (row: { username: string }) => void)({ username: 'alice' });
+    const options = mocks.infoBoxOption as { onConfirm: () => Promise<void> };
+    await options.onConfirm();
+    await flushPromises();
+
+    expect(wrapper.emitted('changed')).toHaveLength(1);
   });
 
   it('当用户克隆内置角色时，应预填原名副本与来源权限且不带成员', async () => {
@@ -1337,6 +1395,82 @@ describe('成员管理：角色与权限', () => {
     expect(memberHeading?.textContent?.replace(/\s+/g, ' ').trim()).toBe('成员信息 ( 4 )');
   });
 
+  it('快速切换角色时，先发后到的成员响应不应覆盖当前角色', async () => {
+    const first = role({ roleCode: 'role-a', name: '角色A' });
+    const second = role({ roleCode: 'role-b', name: '角色B' });
+    setRoles([first, second]);
+    let resolveFirst: ((names: string[]) => void) | undefined;
+    mocks.listWorkspaceRoleUsers.mockImplementation((params: { roleCode?: string }) => {
+      if (params.roleCode === 'role-a') {
+        return new Promise<string[]>(resolve => {
+          resolveFirst = resolve;
+        });
+      }
+      return Promise.resolve(['bob']);
+    });
+    const wrapper = mount(SpaceRoles, {
+      props: { activeId: 'role-a', appList: [], canManage: true, envList: [] },
+      global: globalConfig(),
+    });
+    await flushPromises();
+    await wrapper.setProps({ activeId: 'role-b' });
+    await flushPromises();
+    resolveFirst?.(['alice', 'alice2']);
+    await flushPromises();
+
+    const memberHeading = Array.from(rootOf(wrapper).querySelectorAll('h3')).find(item =>
+      item.textContent?.includes('成员信息'),
+    );
+    expect(memberHeading?.textContent?.replace(/\s+/g, ' ').trim()).toBe('成员信息 ( 1 )');
+  });
+
+  it('重命名弹层打开后切换角色应关闭弹层并清空草稿', async () => {
+    const first = role({ roleCode: 'role-a', name: '角色A' });
+    const second = role({ roleCode: 'role-b', name: '角色B' });
+    setRoles([first, second]);
+    const wrapper = mount(SpaceRoles, {
+      props: { activeId: 'role-a', appList: [], canManage: true, envList: [] },
+      global: globalConfig(),
+      attachTo: document.body,
+    });
+    await flushPromises();
+
+    const renameItem = Array.from(rootOf(wrapper).querySelectorAll('.bk-dropdown-item')).find(
+      item => item.textContent?.trim() === '重命名',
+    ) as HTMLElement;
+    renameItem.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
+    const state = (wrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState;
+    expect(state.renameVisible).toBe(true);
+    expect((state.renameDraft as { name: string }).name).toBe('角色A');
+
+    await wrapper.setProps({ activeId: 'role-b' });
+    await flushPromises();
+    expect(state.renameVisible).toBe(false);
+    expect((state.renameDraft as { name: string }).name).toBe('');
+    wrapper.unmount();
+  });
+
+  it('角色成员刷新标识变化时应重新拉取当前角色成员', async () => {
+    setRoles([customRole]);
+    mocks.listWorkspaceRoleUsers.mockResolvedValue(['alice']);
+    const wrapper = mount(SpaceRoles, {
+      props: { activeId: customRole.roleCode, appList: [], canManage: true, envList: [], refreshKey: 0 },
+      global: globalConfig(),
+    });
+    await flushPromises();
+    const callCount = mocks.listWorkspaceRoleUsers.mock.calls.length;
+    mocks.listWorkspaceRoleUsers.mockResolvedValue(['alice', 'bob']);
+    await wrapper.setProps({ refreshKey: 1 });
+    await flushPromises();
+
+    expect(mocks.listWorkspaceRoleUsers.mock.calls.length).toBe(callCount + 1);
+    const memberHeading = Array.from(rootOf(wrapper).querySelectorAll('h3')).find(item =>
+      item.textContent?.includes('成员信息'),
+    );
+    expect(memberHeading?.textContent?.replace(/\s+/g, ' ').trim()).toBe('成员信息 ( 2 )');
+  });
+
   it('当用户查看内置角色详情时，应仅提供克隆操作', async () => {
     const wrapper = mount(SpaceRoles, {
       props: { activeId: builtinDeveloper.roleCode, appList: [], canManage: true, envList: [] },
@@ -1722,6 +1856,7 @@ describe('成员管理：按成员', () => {
     });
     expect(mocks.removeWorkspaceUser).not.toHaveBeenCalled();
     expect(mocks.message).toHaveBeenCalledWith({ message: '删除成功', theme: 'success' });
+    expect(wrapper.emitted('changed')).toHaveLength(1);
   });
 
   it('当退出成员多个角色中的一个时，应提示其他角色不受影响且保留其余角色', async () => {
@@ -2147,8 +2282,8 @@ describe('发布入口：部署与观测权限', () => {
     };
     const prod = { name: 'prod', type: 'production' };
 
-    expect(api.getPermission(DEPLOY_PERMISSION_KEY, prod).allowed).toBe(false);
-    expect(api.getPermission(DEPLOY_PERMISSION_KEY, prod).message).toBe(
+    expect(api.getPermission(PERMISSION_KEY.ENV_DEPLOY, prod).allowed).toBe(false);
+    expect(api.getPermission(PERMISSION_KEY.ENV_DEPLOY, prod).message).toBe(
       '暂无 prod 环境的部署权限，请联系空间管理员申请。',
     );
   });
@@ -2185,9 +2320,9 @@ describe('发布入口：部署与观测权限', () => {
       getPermission: (permission: string, env: unknown) => { allowed: boolean; message: string };
     };
 
-    expect(api.getPermission(DEPLOY_PERMISSION_KEY, { name: 'dev', type: 'development' }).allowed).toBe(true);
-    expect(api.getPermission(DEPLOY_PERMISSION_KEY, { name: 'prod', type: 'production' }).allowed).toBe(true);
-    expect(api.getPermission(DEPLOY_PERMISSION_KEY, { name: 'staging', type: 'staging' }).allowed).toBe(false);
+    expect(api.getPermission(PERMISSION_KEY.ENV_DEPLOY, { name: 'dev', type: 'development' }).allowed).toBe(true);
+    expect(api.getPermission(PERMISSION_KEY.ENV_DEPLOY, { name: 'prod', type: 'production' }).allowed).toBe(true);
+    expect(api.getPermission(PERMISSION_KEY.ENV_DEPLOY, { name: 'staging', type: 'staging' }).allowed).toBe(false);
     expect(mocks.listAppEnvs).toHaveBeenCalledWith(expect.objectContaining({ appID: 'app-union', perm: 'deploy' }));
   });
 
@@ -2215,7 +2350,7 @@ describe('发布入口：部署与观测权限', () => {
       getPermission: (permission: string, env: unknown) => { allowed: boolean; message: string };
     };
 
-    expect(api.getPermission(DEPLOY_PERMISSION_KEY, 'feature-1').allowed).toBe(true);
+    expect(api.getPermission(PERMISSION_KEY.ENV_DEPLOY, 'feature-1').allowed).toBe(true);
     wrapper.unmount();
 
     mocks.listAppEnvs.mockImplementation((params?: { perm?: string }) =>
@@ -2226,7 +2361,7 @@ describe('发布入口：部署与观测权限', () => {
     const deniedApi = deniedWrapper.vm as unknown as {
       getPermission: (permission: string, env: unknown) => { allowed: boolean; message: string };
     };
-    expect(deniedApi.getPermission(DEPLOY_PERMISSION_KEY, 'feature-1').allowed).toBe(false);
+    expect(deniedApi.getPermission(PERMISSION_KEY.ENV_DEPLOY, 'feature-1').allowed).toBe(false);
   });
 
   it('当特性环境判定观测权限时，应同样按来源环境而不是特性环境名判断', async () => {
@@ -2247,9 +2382,62 @@ describe('发布入口：部署与观测权限', () => {
       getPermission: (permission: string, env: unknown) => { allowed: boolean; message: string };
     };
 
-    expect(api.getPermission(OBSERVATION_PERMISSION_KEY, 'feature-1').allowed).toBe(true);
+    expect(api.getPermission(PERMISSION_KEY.APP_OBSERVATION_VIEW, 'feature-1').allowed).toBe(true);
     if (prodObs.envScope) prodObs.envScope.envs = [envRef('dev', 'development')];
-    expect(api.getPermission(OBSERVATION_PERMISSION_KEY, 'feature-1').allowed).toBe(false);
+    expect(api.getPermission(PERMISSION_KEY.APP_OBSERVATION_VIEW, 'feature-1').allowed).toBe(false);
+  });
+
+  it('同一应用多个消费组件应共享环境与可部署环境请求，避免重复拉取', async () => {
+    setRoles([]);
+    mocks.listAppEnvs.mockResolvedValue([]);
+    mocks.appDetail.appID = 'app-dedupe';
+    const Child = defineComponent({
+      setup() {
+        useSpaceRolePermission();
+        return () => h('div');
+      },
+    });
+    mount(
+      defineComponent({
+        setup: () => () => h('div', [h(Child), h(Child)]),
+      }),
+      { global: globalConfig() },
+    );
+    await flushPromises();
+
+    const calls = mocks.listAppEnvs.mock.calls.filter(call => call[0]?.appID === 'app-dedupe');
+    expect(calls).toHaveLength(2);
+    expect(calls.filter(call => call[0]?.perm === 'deploy')).toHaveLength(1);
+  });
+
+  it('可部署环境结果不应跨加载复用，envList 保持缓存', async () => {
+    setActivePinia(createPinia());
+    mocks.listAppEnvs.mockResolvedValue([]);
+    const store = useAppEnvPermissionStore();
+    await store.loadAppEnvPermission('app-cache-check');
+    await store.loadAppEnvPermission('app-cache-check');
+
+    const calls = mocks.listAppEnvs.mock.calls.filter(call => call[0]?.appID === 'app-cache-check');
+    expect(calls.filter(call => !call[0]?.perm)).toHaveLength(1);
+    expect(calls.filter(call => call[0]?.perm === 'deploy')).toHaveLength(2);
+  });
+
+  it('可部署环境接口失败时，应提示权限加载失败而不是无权限', async () => {
+    setRoles([]);
+    mocks.appDetail.appID = 'app-deploy-failed';
+    mocks.listAppEnvs.mockImplementation((params?: { appID?: string; perm?: string }) =>
+      params?.perm === 'deploy' ? Promise.reject(new Error('network')) : Promise.resolve([]),
+    );
+    const wrapper = mountPermissionHarness('app-deploy-failed');
+    await flushPromises();
+    const api = wrapper.vm as unknown as {
+      getPermission: (permission: string, env: unknown) => { allowed: boolean; message: string };
+    };
+
+    expect(api.getPermission(PERMISSION_KEY.ENV_DEPLOY, { name: 'prod', type: 'production' })).toEqual({
+      allowed: false,
+      message: '权限加载失败，请重试',
+    });
   });
 
   it('当用户角色没有当前环境的观测权限时，应不加载嵌入页并引导联系管理员', async () => {
@@ -2276,6 +2464,23 @@ describe('发布入口：部署与观测权限', () => {
 
     expect(textOf(wrapper)).not.toContain('你没有查看观测数据的权限');
     expect(rootOf(wrapper).querySelector('[data-testid="monitor-iframe"]')).toBeNull();
+  });
+
+  it('当角色权限加载失败时，观测页应展示重试入口且重试后可恢复', async () => {
+    mocks.listWorkspaceRoles.mockRejectedValueOnce(new Error('listWorkspaceRoles failed'));
+    const wrapper = mount(Observation, { global: globalConfig() });
+    await flushPromises();
+
+    expect(textOf(wrapper)).toContain('角色权限加载失败');
+    const retryButton = buttonsWithText(wrapper, '重试')[0];
+    expect(retryButton).toBeTruthy();
+    mocks.listWorkspaceRoles.mockResolvedValue({
+      data: [builtinDeveloper],
+      permissions: PERMISSION_LIST.map(item => item.key),
+    });
+    await userEvent.click(retryButton);
+    await flushPromises();
+    expect(textOf(wrapper)).not.toContain('角色权限加载失败');
   });
 
   it('当权限仍在加载时，不应先闪一屏无权限，也不应加载嵌入页', async () => {

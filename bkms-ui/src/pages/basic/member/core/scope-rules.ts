@@ -16,13 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import {
-  ADMIN_ONLY_MEMBER_ROLE_KEY,
-  BASE_PERMISSION_KEYS,
-  DEPLOY_PERMISSION_KEY,
-  EDIT_APP_PERMISSION_KEY,
-  OBSERVATION_PERMISSION_KEY,
-} from '~/common/permissions';
+import { ADMIN_ONLY_MEMBER_ROLE_KEY, BASE_PERMISSION_KEYS, PERMISSION_KEY } from '~/common/permissions';
 
 import { PERMISSION_META_MAP } from './permission-meta';
 
@@ -42,22 +36,68 @@ export interface PermissionPreset {
  * 前端已知权限 key 分组；后端新增权限必须先在前端权限定义中登记，
  * 未登记的权限不会进入选择、查看与聚合展示（不做未知权限兜底）
  */
-/** 卡片 1 上半区：应用管理（不区分环境，仅按应用范围生效） */
-export const APP_ENTITY_PERMISSION_KEYS = ['app.view', 'app.create', EDIT_APP_PERMISSION_KEY, 'app.delete'] as const;
+/** 卡片 1 上半区：应用管理（app.create 为空间级权限，仅全部应用范围下可选） */
+export const APP_ENTITY_PERMISSION_KEYS = [
+  PERMISSION_KEY.APP_VIEW,
+  PERMISSION_KEY.APP_CREATE,
+  PERMISSION_KEY.APP_EDIT,
+  PERMISSION_KEY.APP_DELETE,
+] as const;
 
 /** 卡片 1 下半区：部署与观测（按所选生效环境生效） */
-export const APP_ENV_PERMISSION_KEYS = [OBSERVATION_PERMISSION_KEY, DEPLOY_PERMISSION_KEY] as const;
+export const APP_ENV_PERMISSION_KEYS = [PERMISSION_KEY.APP_OBSERVATION_VIEW, PERMISSION_KEY.ENV_DEPLOY] as const;
 
 /** 卡片 2：环境管理（按所选生效环境生效：支持全部环境 / 按环境类型 / 指定环境） */
-export const ENV_MANAGE_PERMISSION_KEYS = ['env.view', 'env.create', 'env.edit', 'env.delete'] as const;
+export const ENV_MANAGE_PERMISSION_KEYS = [
+  PERMISSION_KEY.ENV_VIEW,
+  PERMISSION_KEY.ENV_CREATE,
+  PERMISSION_KEY.ENV_EDIT,
+  PERMISSION_KEY.ENV_DELETE,
+] as const;
 
 /** 卡片 3：空间管理（不区分环境；含独立只读「成员与角色管理」） */
 export const SPACE_MANAGE_PERMISSION_KEYS = [
-  'space.view',
-  'space.edit',
-  'space.delete',
+  PERMISSION_KEY.SPACE_VIEW,
+  PERMISSION_KEY.SPACE_EDIT,
+  PERMISSION_KEY.SPACE_DELETE,
   ADMIN_ONLY_MEMBER_ROLE_KEY,
 ] as const;
+
+/** 权限生效范围类型：空间级 / 应用级 / 环境级 / 应用+环境级 */
+export type PermissionScopeKind = 'app' | 'app-env' | 'env' | 'space';
+
+/** 全部空间生效（不区分环境） */
+const SPACE_LEVEL_PERMISSION_KEYS = new Set<string>([
+  PERMISSION_KEY.SPACE_VIEW,
+  PERMISSION_KEY.SPACE_EDIT,
+  PERMISSION_KEY.SPACE_DELETE,
+  PERMISSION_KEY.APP_CREATE,
+  ADMIN_ONLY_MEMBER_ROLE_KEY,
+]);
+
+/** 仅按应用范围生效（不区分环境） */
+const APP_ONLY_PERMISSION_KEYS = new Set<string>([
+  PERMISSION_KEY.APP_VIEW,
+  PERMISSION_KEY.APP_EDIT,
+  PERMISSION_KEY.APP_DELETE,
+]);
+
+/** 仅按生效环境生效（环境管理 + 查看环境 + 按环境隔离的观测数据） */
+const ENV_ONLY_PERMISSION_KEYS = new Set<string>([
+  PERMISSION_KEY.ENV_VIEW,
+  PERMISSION_KEY.APP_OBSERVATION_VIEW,
+  PERMISSION_KEY.ENV_CREATE,
+  PERMISSION_KEY.ENV_EDIT,
+  PERMISSION_KEY.ENV_DELETE,
+]);
+
+/** 根据权限 key 判定其生效范围类型，未登记的权限按「应用+环境」处理 */
+export function getPermissionScopeKind(key: string): PermissionScopeKind {
+  if (SPACE_LEVEL_PERMISSION_KEYS.has(key)) return 'space';
+  if (APP_ONLY_PERMISSION_KEYS.has(key)) return 'app';
+  if (ENV_ONLY_PERMISSION_KEYS.has(key)) return 'env';
+  return 'app-env';
+}
 
 /** 3 个快捷预设：仅查看 / 部署与观测 / 环境管理 */
 export const PERMISSION_PRESETS: PermissionPreset[] = [
@@ -69,12 +109,18 @@ export const PERMISSION_PRESETS: PermissionPreset[] = [
   {
     id: 'env-deploy-ops',
     label: '部署与观测',
-    keys: [DEPLOY_PERMISSION_KEY, OBSERVATION_PERMISSION_KEY],
+    keys: [PERMISSION_KEY.ENV_DEPLOY, PERMISSION_KEY.APP_OBSERVATION_VIEW],
   },
   {
     id: 'env-admin',
     label: '环境管理',
-    keys: [DEPLOY_PERMISSION_KEY, OBSERVATION_PERMISSION_KEY, 'env.create', 'env.edit', 'env.delete'],
+    keys: [
+      PERMISSION_KEY.ENV_DEPLOY,
+      PERMISSION_KEY.APP_OBSERVATION_VIEW,
+      PERMISSION_KEY.ENV_CREATE,
+      PERMISSION_KEY.ENV_EDIT,
+      PERMISSION_KEY.ENV_DELETE,
+    ],
   },
 ];
 
@@ -108,11 +154,11 @@ export function getPermissionDisabledReason(key: string, appMode: AppScopeMode, 
   }
 
   /** 创建应用与空间管理作用于整个空间（不区分环境），仅在限定指定应用时不可选 */
-  if (key === 'app.create' || key === 'space.edit' || key === 'space.delete') {
+  if (SPACE_LEVEL_PERMISSION_KEYS.has(key)) {
     return appMode === 'apps' ? '需选择「全部应用」' : '';
   }
 
-  if (key === 'env.create' && envMode === 'envs') {
+  if (key === PERMISSION_KEY.ENV_CREATE && envMode === 'envs') {
     return '指定环境不包含之后新建的环境，请改为「全部环境」或「按环境类型」';
   }
 

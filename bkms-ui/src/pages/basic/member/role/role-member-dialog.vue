@@ -66,8 +66,6 @@
   import { computed, reactive, ref, watch } from 'vue';
 
   import { Button, Dialog, Form } from 'bkui-vue';
-  import { useSpaceStore } from '~/stores/space';
-  import { useSpaceRolesStore } from '~/stores/space-roles';
   import { useUserStore } from '~/stores/user';
 
   import { type AddMembersParams, useSpaceRoleUpdate } from '../composables/use-space-role-update';
@@ -86,8 +84,6 @@
 
   const { addMembers } = useSpaceRoleUpdate();
   const userStore = useUserStore();
-  const spaceStore = useSpaceStore();
-  const spaceRolesStore = useSpaceRolesStore();
 
   /** 成员新增提交中状态 */
   const saving = ref(false);
@@ -107,7 +103,6 @@
         roleCode: role.roleCode!,
       };
       await addMembers(params);
-      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
       emits('saved');
       emits('update:isShow', false);
     } finally {

@@ -419,7 +419,7 @@
   import { FeatureEnvOutput } from '~/@types/v1/env';
   import { EnvService, InstanceService } from '~/api/modules/v1';
   import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import { copyText } from '~/common/util';
   import ColorIcon from '~/components/color-icon.vue';
   import CustomFilter from '~/components/custom-filter.vue';
@@ -566,7 +566,7 @@
       // 未配置集群资源的环境无法部署；仅就绪且没有部署记录的环境展示首次部署入口。
       const canDeploy = !!env.name && env.status !== 'NotReady' && deployStatuses.length === 0;
       const deployTarget = { displayName: env.displayName, name: env.name, type: env.type };
-      const deployPermission = getPermission(DEPLOY_PERMISSION_KEY, deployTarget);
+      const deployPermission = getPermission(PERMISSION_KEY.ENV_DEPLOY, deployTarget);
       const deployDenied = !deployPermission.allowed;
 
       return {

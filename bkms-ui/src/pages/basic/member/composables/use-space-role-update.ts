@@ -20,7 +20,6 @@ import { Message } from 'bkui-vue';
 import { useI18n } from 'vue-i18n';
 import { WorkspaceService } from '~/api/modules/v1/workspace';
 import { useSpaceStore } from '~/stores/space';
-import { useSpaceRolesStore } from '~/stores/space-roles';
 
 import type {
   /** 创建/更新角色提交用的应用范围入参 */
@@ -87,11 +86,10 @@ export function toEnvScopeInput(mode: EnvScopeInput['mode'], envIDs: string[], e
 
 /**
  * 角色更新接口只有 PUT 整份角色入参一种形态。
- * 这里按语义暴露方法，统一补齐公共字段、刷新角色列表并给出对应成功反馈。
+ * 这里按语义暴露方法，统一补齐公共字段并给出对应成功反馈。
  */
 export function useSpaceRoleUpdate() {
   const spaceStore = useSpaceStore();
-  const spaceRolesStore = useSpaceRolesStore();
   const { t } = useI18n();
 
   /** 请求出口：后端响应结构转请求结构，再覆盖 patch */
@@ -103,7 +101,6 @@ export function useSpaceRoleUpdate() {
       workspaceID: spaceStore.currentSpace,
     };
     await WorkspaceService.updateWorkspaceRole(request);
-    spaceRolesStore.notifyRolesChanged();
   }
 
   /** 合并编辑抽屉：在同一次提交里同时更新生效范围与权限 */
@@ -126,7 +123,6 @@ export function useSpaceRoleUpdate() {
       userIDs: members,
       workspaceID: spaceStore.currentSpace,
     });
-    spaceRolesStore.notifyRolesChanged();
     Message({ theme: 'success', message: t('修改成功') });
   }
 
@@ -137,7 +133,6 @@ export function useSpaceRoleUpdate() {
       userID: username,
       workspaceID: spaceStore.currentSpace,
     });
-    spaceRolesStore.notifyRolesChanged();
     Message({ theme: 'success', message: t('删除成功') });
   }
 

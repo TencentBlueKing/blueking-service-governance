@@ -108,7 +108,7 @@
   import { Button, Form, Message, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { RELEASE_MODE } from '~/common/enums/deploy';
-  import { DEPLOY_PERMISSION_KEY, ENV_LIST } from '~/common/permissions';
+  import { ENV_LIST, PERMISSION_KEY } from '~/common/permissions';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
   import { isFederationEnv } from '~/composables/use-is-federation-env';
   import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
@@ -165,7 +165,7 @@
   const targetIsProdEnv = computed(() =>
     hasTargetSelector.value ? targetEnv.value?.type === 'production' : props.isProdEnv,
   );
-  const permission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, targetEnv.value));
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, targetEnv.value));
   const operateDenied = computed(() => Boolean(targetEnv.value?.name) && !permission.value.allowed);
 
   /** 规范化目标环境的初始副本数，无有效正整数时统一使用 1。 */

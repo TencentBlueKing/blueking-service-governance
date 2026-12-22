@@ -96,8 +96,6 @@
   import { useI18n } from 'vue-i18n';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { filterAllowedPermissions, normalizeSubmittedPermissions } from '~/pages/basic/member/core/scope-rules';
-  import { useSpaceStore } from '~/stores/space';
-  import { useSpaceRolesStore } from '~/stores/space-roles';
 
   import {
     type EditableRole,
@@ -127,8 +125,6 @@
 
   const { t } = useI18n();
   const { updateRoleConfig } = useSpaceRoleUpdate();
-  const spaceStore = useSpaceStore();
-  const spaceRolesStore = useSpaceRolesStore();
 
   /** 保存中状态，防止重复提交 */
   const saving = ref(false);
@@ -193,7 +189,6 @@
         permissions: allowed,
       };
       await updateRoleConfig(params);
-      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
       forceCleanDirtyTag();
       emits('saved');
       emits('update:isShow', false);

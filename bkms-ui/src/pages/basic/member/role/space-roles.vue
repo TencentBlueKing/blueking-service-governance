@@ -221,12 +221,12 @@
         :app-limited="activeRole.appScope?.mode === 'apps'"
         :builtin="activeRole.builtin"
         class="mb-[12px]"
-        :has-observation-permission="(activeRole.permissions ?? []).includes(OBSERVATION_PERMISSION_KEY)"
+        :has-observation-permission="(activeRole.permissions ?? []).includes(PERMISSION_KEY.APP_OBSERVATION_VIEW)"
       />
       <RolePermissionView
         :env-list="envList"
         :env-scope="activeRole.envScope"
-        :is-admin="activeRole.builtin && activeRole.roleCode === 'admin'"
+        :is-admin="activeRole.builtin && activeRole.roleCode === BUILTIN_ROLE.ADMIN"
         :permissions="activeRole.permissions ?? []"
       />
 
@@ -307,10 +307,11 @@
   import { EditLine, Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { WorkspaceService } from '~/api/modules/v1/workspace';
-  import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
+  import { BUILTIN_ROLE, PERMISSION_KEY } from '~/common/permissions';
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
+  import { useLatestRequest } from '~/composables/use-latest-request';
   import usePersistentStorage from '~/composables/use-persistent-storage';
   import { useSpaceStore } from '~/stores/space';
   import { useSpaceRolesStore } from '~/stores/space-roles';
@@ -331,6 +332,8 @@
     appList: AppInfoOutputObj[];
     canManage: boolean;
     envList: EnvOutput[];
+    /** 角色成员发生变更时由父级自增，触发成员列表重新拉取 */
+    refreshKey?: number;
     /** 正在移出的成员，用于该行等待提示 */
     removingUsername?: string;
   }>();
@@ -341,6 +344,7 @@
     (e: 'deleteRole', role: RoleOutputObj): void;
     (e: 'editRole', role: RoleOutputObj): void;
     (e: 'removeMember', payload: { role: RoleOutputObj; username: string }): void;
+    (e: 'roleUpdated'): void;
   }>();
 
   function closeRename() {
@@ -393,7 +397,7 @@
     renaming.value = true;
     try {
       await renameRole({ role: role as EditableRole, name });
-      await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
+      emits('roleUpdated');
       renameVisible.value = false;
     } finally {
       renaming.value = false;
@@ -430,6 +434,7 @@
   const memberRows = computed(() => memberUsernames.value.map(username => ({ username })));
   /** 角色成员详情加载状态 */
   const memberLoading = ref(false);
+  const memberRequestGuard = useLatestRequest();
 
   const { usePagination } = usePersistentStorage();
   const {
@@ -465,22 +470,29 @@
   }
 
   async function fetchRoleMembers() {
-    if (!spaceStore.currentSpace || !activeId.value) {
+    const workspaceID = spaceStore.currentSpace;
+    const roleCode = activeId.value;
+    const request = memberRequestGuard.next();
+    if (!workspaceID || !roleCode) {
       memberUsernames.value = [];
+      memberLoading.value = false;
       return;
     }
     memberLoading.value = true;
     try {
-      memberUsernames.value = await WorkspaceService.listWorkspaceRoleUsers({
-        workspaceID: spaceStore.currentSpace,
-        roleCode: activeId.value,
+      const usernames = await WorkspaceService.listWorkspaceRoleUsers({
+        workspaceID,
+        roleCode,
       });
-      void userNameStore.resolveUserNames(memberUsernames.value);
+      if (!memberRequestGuard.isCurrent(request)) return;
+      memberUsernames.value = usernames;
+      void userNameStore.resolveUserNames(usernames);
     } catch (error) {
+      if (!memberRequestGuard.isCurrent(request)) return;
       console.error(error);
       memberUsernames.value = [];
     } finally {
-      memberLoading.value = false;
+      if (memberRequestGuard.isCurrent(request)) memberLoading.value = false;
     }
   }
 
@@ -500,6 +512,9 @@
     () => activeId.value,
     () => {
       resetToFirstPage();
+      closeRename();
+      renameDraft.name = '';
+      renameError.value = '';
     },
   );
 
@@ -512,7 +527,7 @@
   );
 
   watch(
-    () => spaceRolesStore.revision,
+    () => props.refreshKey,
     () => {
       void fetchRoleMembers();
     },

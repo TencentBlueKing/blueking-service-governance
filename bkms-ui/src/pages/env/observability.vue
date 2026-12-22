@@ -33,7 +33,30 @@
         />
       </div>
       <div
-        v-if="!rolesLoading && !apmAllowed"
+        v-if="rolesError"
+        class="min-h-0 flex-1 bkms-bg-card"
+      >
+        <BkmsException
+          class="large-exception"
+          scene="part"
+          type="500"
+        >
+          <template #description>
+            <div class="bkms-text-title text-[24px]">{{ $t('角色权限加载失败') }}</div>
+            <div class="bkms-text-body text-[14px] leading-[22px] mt-[16px]">
+              {{ $t('请稍后重试，或联系空间管理员') }}
+            </div>
+          </template>
+          <Button
+            theme="primary"
+            @click="retryRoles"
+          >
+            {{ $t('重试') }}
+          </Button>
+        </BkmsException>
+      </div>
+      <div
+        v-else-if="!rolesLoading && !apmAllowed"
         class="min-h-0 flex-1 bkms-bg-card"
       >
         <BkmsException
@@ -62,10 +85,11 @@
 <script lang="ts" setup>
   import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
+  import { Button } from 'bkui-vue';
   import { GetEnvApmOutput } from '~/@types/v1/bkintegrations-bkmonitor';
   import { BkintegrationsBkmonitorService } from '~/api/modules/v1';
   import { type ApmQueryParams, DEFAULT_APM_CONFIG } from '~/common/const';
-  import { OBSERVATION_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import MonitorIframe from '~/components/monitor-iframe.vue';
   import { useMonitorIframe } from '~/composables/use-monitor-iframe';
   import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
@@ -87,8 +111,8 @@
     ++buildUrlSeq;
   });
   const { buildIframeUrl } = useMonitorIframe('application', { apm_submenu: 0, needMenu: false });
-  const { getPermission, rolesLoading } = useSpaceRolePermission();
-  const apmAllowed = computed(() => getPermission(OBSERVATION_PERMISSION_KEY, currentEnv.value).allowed);
+  const { getPermission, retryRoles, rolesError, rolesLoading } = useSpaceRolePermission();
+  const apmAllowed = computed(() => getPermission(PERMISSION_KEY.APP_OBSERVATION_VIEW, currentEnv.value).allowed);
 
   const { fields } = useUrlQuerySync({
     apmQuery: {

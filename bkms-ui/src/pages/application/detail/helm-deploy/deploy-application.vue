@@ -185,7 +185,7 @@
   import { EnvOutput } from '~/@types/v1/env';
   import { DeployableImageTagOutputObj } from '~/@types/v1/images';
   import { AppConfigFileDefsService, DeployService, ImagesService } from '~/api/modules/v1';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
   import { envDetailLocation } from '~/composables/use-env-manager';
   import { useErrorHandler } from '~/composables/use-error-handler';
@@ -215,7 +215,7 @@
   const router = useRouter();
   const { chartList, deployHistoryList } = useHelmDeploy();
   const { getPermission } = useSpaceRolePermission();
-  const permission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, props.envItem));
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, props.envItem));
   const operateDenied = computed(() => !permission.value.allowed);
 
   interface ApiErrorResponse {

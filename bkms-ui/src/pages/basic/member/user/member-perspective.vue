@@ -140,7 +140,7 @@
             <RolePermissionView
               :env-list="envList"
               :env-scope="role.envScope"
-              :is-admin="role.builtin && role.roleCode === 'admin'"
+              :is-admin="role.builtin && role.roleCode === BUILTIN_ROLE.ADMIN"
               :permissions="role.permissions ?? []"
             />
           </ToggleCard>
@@ -165,11 +165,10 @@
 
   import { Alert, Button, InfoBox, Radio, Tag } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
+  import { BUILTIN_ROLE } from '~/common/permissions';
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
-  import { useSpaceStore } from '~/stores/space';
-  import { useSpaceRolesStore } from '~/stores/space-roles';
   import { useUserStore } from '~/stores/user';
 
   import EntityAvatar from '../components/entity-avatar.vue';
@@ -193,11 +192,12 @@
     }>(),
     { loading: false },
   );
+  const emits = defineEmits<{
+    (e: 'changed'): void;
+  }>();
 
   const { t } = useI18n();
   const { removeRoleMember } = useSpaceRoleUpdate();
-  const spaceStore = useSpaceStore();
-  const spaceRolesStore = useSpaceRolesStore();
   const userStore = useUserStore();
   /** 操作对象是否为当前登录用户 */
   const isSelf = computed(() => props.member?.username === userStore.currentUsername);
@@ -239,7 +239,7 @@
           username,
         };
         await removeRoleMember(params);
-        await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
+        emits('changed');
       },
     });
   }

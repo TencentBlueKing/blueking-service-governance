@@ -3310,3 +3310,6 @@ BSCP: BSCP
 '{reason}；当前已授予，取消勾选后将移除': '{reason}; currently granted, uncheck to remove it'
 '以下环境已不存在或无法识别：{0}，请重新选择': 'The following environments no longer exist or cannot be recognized: {0}. Please select again.'
 '未知环境': 'Unknown environment'
+'权限加载失败，请重试': 'Failed to load permissions. Please retry.'
+'角色权限加载失败': 'Failed to load role permissions'
+'请稍后重试，或联系空间管理员': 'Please retry later or contact a space admin'

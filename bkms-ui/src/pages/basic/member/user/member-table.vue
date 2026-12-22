@@ -78,7 +78,7 @@
           <TableException
             :type="curExceptionType"
             @clear="searchValue = ''"
-            @refresh="refresh"
+            @refresh="emits('refresh')"
           />
         </template>
         <TableColumn
@@ -155,7 +155,7 @@
   import { Plus } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { WorkspaceService } from '~/api/modules/v1/workspace';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
@@ -203,6 +203,8 @@
   );
   const emits = defineEmits<{
     'add-member': [];
+    changed: [];
+    refresh: [];
   }>();
 
   const { t } = useI18n();
@@ -240,7 +242,7 @@
       const userRoles = (user.roles ?? [])
         .map(ref => roles.value.find(role => role.roleCode === ref.roleCode))
         .filter((role): role is RoleOutputObj => Boolean(role));
-      const deployableRoles = userRoles.filter(role => (role.permissions ?? []).includes(DEPLOY_PERMISSION_KEY));
+      const deployableRoles = userRoles.filter(role => (role.permissions ?? []).includes(PERMISSION_KEY.ENV_DEPLOY));
       const appScope = user.appScope;
       const envScope = user.envScope;
       return {
@@ -307,7 +309,7 @@
           { userID: row.username, workspaceID: spaceStore.currentSpace },
           { validateCode: false },
         );
-        await refresh();
+        emits('changed');
         Message({ theme: 'success', message: t('删除成功') });
       },
     });
@@ -317,11 +319,6 @@
   function openAdd() {
     if (!canManage.value) return;
     emits('add-member');
-  }
-
-  async function refresh() {
-    await spaceRolesStore.fetchRolesList(spaceStore.currentSpace);
-    spaceRolesStore.notifyRolesChanged();
   }
 
   watch(searchValue, () => {

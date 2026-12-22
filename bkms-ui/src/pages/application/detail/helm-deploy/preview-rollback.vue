@@ -97,7 +97,7 @@
   import { useI18n } from 'vue-i18n';
   import { PreviewHelmDeployOutput } from '~/@types/v1/deploy';
   import { DeployService } from '~/api/modules/v1';
-  import { DEPLOY_PERMISSION_KEY } from '~/common/permissions';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import MsEditor from '~/components/monaco-editor/ms-editor.vue';
   import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
@@ -130,7 +130,7 @@
   // Store
   const appDetailStore = useAppDetail();
   const { getPermission } = useSpaceRolePermission();
-  const permission = computed(() => getPermission(DEPLOY_PERMISSION_KEY, props.envName));
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, props.envName));
   const operateDenied = computed(() => Boolean(props.envName) && !permission.value.allowed);
 
   const loading = ref(false);

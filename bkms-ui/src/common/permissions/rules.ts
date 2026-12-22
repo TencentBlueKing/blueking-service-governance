@@ -16,9 +16,11 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { type IRole, OBSERVATION_PERMISSION_KEY, PERMISSION_LIST } from './catalog';
+import { type IRole, PERMISSION_KEY, PERMISSION_LIST } from './catalog';
 
 import type { RoleOutputObj, RoleResourceOutputObj } from '~/@types/v1/workspace';
+
+const PERMISSION_ITEM_MAP = new Map(PERMISSION_LIST.map(item => [item.key, item]));
 
 /** 权限规则依赖的角色字段：由消费方保证响应结构完整 */
 export type PermissionRole = Required<
@@ -34,10 +36,9 @@ export type RoleTarget = { appID?: string; envName?: string; envType?: string };
 
 /** 按后端返回的 key 和顺序展示权限项；本地表只提供展示元数据 */
 export function availablePermissions(keys: string[]) {
-  const metadata = new Map(PERMISSION_LIST.map(item => [item.key, item]));
   return keys
     .map(key => {
-      const item = metadata.get(key);
+      const item = PERMISSION_ITEM_MAP.get(key);
       /** 后端新增权限项时降级为原始 key，避免整块权限面板因契约不一致渲染失败 */
       if (!item) {
         console.error(`未登记的权限项：${key}`);
@@ -51,9 +52,8 @@ export function availablePermissions(keys: string[]) {
 
 /** 内置角色的权限项，和上面的权限模型保持一致 */
 export function builtinRolePermissions(role: IRole, keys: string[]) {
-  const metadata = new Map(PERMISSION_LIST.map(item => [item.key, item]));
   return keys.filter(key => {
-    const item = metadata.get(key);
+    const item = PERMISSION_ITEM_MAP.get(key);
     return Boolean(item && !item.displayOnly && item[role]);
   });
 }
@@ -73,7 +73,7 @@ export function canViewApm(roles: PermissionRole[], username: string, target: Ro
   return roles.some(
     role =>
       role.members.includes(username) &&
-      (role.builtin || role.permissions.includes(OBSERVATION_PERMISSION_KEY)) &&
+      (role.builtin || role.permissions.includes(PERMISSION_KEY.APP_OBSERVATION_VIEW)) &&
       roleCoversEnv(role, target),
   );
 }
