@@ -113,6 +113,7 @@
                 v-if="role.builtin"
                 class="ml-[8px] pointer-events-none"
                 size="small"
+                type="stroke"
               >
                 {{ $t('内置') }}
               </Tag>
