@@ -580,11 +580,13 @@ type instanceMonitorTarget struct {
 	bkBizID int64
 }
 
-// validateInstanceMonitorTarget 校验应用环境的查看权限，并确认工作空间已开通蓝鲸监控、环境已绑定集群与命名空间
+// validateInstanceMonitorTarget 校验应用在该环境的部署查看权限，并确认工作空间已开通蓝鲸监控、环境已绑定集群与命名空间
 func (h *Handler) validateInstanceMonitorTarget(
 	ctx context.Context, uriInput serializer.AppEnvURIInput,
 ) (*instanceMonitorTarget, error) {
-	app, env, err := ginperm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, ginperm.TypeView)
+	app, env, err := ginperm.ValidateAppEnvByName(
+		ctx, h.registry, uriInput.AppID, uriInput.EnvName, ginperm.TypeViewInEnv,
+	)
 	if err != nil {
 		return nil, err
 	}

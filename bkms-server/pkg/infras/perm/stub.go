@@ -109,23 +109,39 @@ func (m *StubAllowAnyManager) HasCreateEnvPerm(_ context.Context, _ string) erro
 }
 
 // HasEditEnvPerm 总是允许编辑环境
-func (m *StubAllowAnyManager) HasEditEnvPerm(_ context.Context, _, _ string) error {
+func (m *StubAllowAnyManager) HasEditEnvPerm(_ context.Context, _, _, _ string) error {
 	return nil
 }
 
 // HasViewEnvPerm 总是允许查看环境
-func (m *StubAllowAnyManager) HasViewEnvPerm(_ context.Context, _, _ string) error {
+func (m *StubAllowAnyManager) HasViewEnvPerm(_ context.Context, _, _, _ string) error {
 	return nil
 }
 
 // HasDeleteEnvPerm 总是允许删除环境
-func (m *StubAllowAnyManager) HasDeleteEnvPerm(_ context.Context, _, _ string) error {
+func (m *StubAllowAnyManager) HasDeleteEnvPerm(_ context.Context, _, _, _ string) error {
 	return nil
 }
 
-// HasDeployEnvPerm 总是允许部署环境
-func (m *StubAllowAnyManager) HasDeployEnvPerm(_ context.Context, _, _ string) error {
+// HasViewAppInEnvPerm 总是允许查看应用在环境中的部署与运行态
+func (m *StubAllowAnyManager) HasViewAppInEnvPerm(_ context.Context, _, _, _, _ string) error {
 	return nil
+}
+
+// HasDeployAppToEnvPerm 总是允许部署应用到环境
+func (m *StubAllowAnyManager) HasDeployAppToEnvPerm(_ context.Context, _, _, _, _ string) error {
+	return nil
+}
+
+// AppEnvsActionAllowed 批量检查「应用 × 环境」联合权限（测试实现：允许所有）
+func (m *StubAllowAnyManager) AppEnvsActionAllowed(
+	_ context.Context, _ string, refs []bkiam.AppEnvRef, _ string,
+) (map[bkiam.AppEnvRef]bool, error) {
+	allowed := make(map[bkiam.AppEnvRef]bool, len(refs))
+	for _, ref := range refs {
+		allowed[ref] = true
+	}
+	return allowed, nil
 }
 
 // FilterViewableWorkspaces 过滤出用户有权限查看的工作空间列表（测试实现：允许所有）
@@ -140,6 +156,13 @@ func (m *StubAllowAnyManager) FilterViewableApps(
 	_ context.Context, _ string, appIDs []string,
 ) (*set.StringSet, error) {
 	return set.NewStringSetWithValues(appIDs), nil
+}
+
+// FilterViewableEnvs 过滤出用户有权限查看的环境（测试实现：允许所有）
+func (m *StubAllowAnyManager) FilterViewableEnvs(
+	_ context.Context, _ string, refs []bkiam.EnvRef,
+) (*set.StringSet, error) {
+	return set.NewStringSetWithValues(lo.Map(refs, func(ref bkiam.EnvRef, _ int) string { return ref.EnvID })), nil
 }
 
 // ListRoles 返回预设角色信息

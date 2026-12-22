@@ -58,7 +58,7 @@ func (h *Handler) ListAppInstanceLogs(c *gin.Context) {
 
 	ctx := c.Request.Context()
 	// 校验 App 查看权限，并获取当前部署对应的集群环境
-	app, env, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeView)
+	app, env, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeViewInEnv)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return

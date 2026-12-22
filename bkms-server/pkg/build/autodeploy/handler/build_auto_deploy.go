@@ -35,13 +35,10 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime/runtimemod/mods"
 	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
-	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/buildpoll"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/customruntime"
 	workloadruntime "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/runtime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
@@ -219,8 +216,12 @@ func (h *Handler) prepareBuildAutoDeploy(
 	expectedFramework string,
 ) (*bkmsapp.Application, bool) {
 	ctx := c.Request.Context()
-	app, err := ginperm.ValidateAppByID(ctx, h.registry, uriInput.AppID, ginperm.TypeEdit)
+	app, env, err := ginperm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, ginperm.TypeEdit)
 	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return nil, false
+	}
+	if err = ginperm.ValidateAppEnvPerm(ctx, h.registry, app, env, ginperm.TypeDeploy); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return nil, false
 	}
@@ -233,20 +234,6 @@ func (h *Handler) prepareBuildAutoDeploy(
 			i18n.Msg("app type %s does not support build auto deploy"),
 			app.Type,
 		))
-		return nil, false
-	}
-
-	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.WrapIAMNoPermission(
-			err, app.WorkspaceID, i18n.Msg("no permission to perform this operation on the environment"),
-		))
-		return nil, false
-	}
-
-	env, err := store.Of(h.registry.DB, envmodel.EnvMeta).
-		Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, uriInput.EnvName))
-	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrap(err, "get env for build auto deploy"))
 		return nil, false
 	}
 

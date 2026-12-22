@@ -150,6 +150,18 @@ type CreateFeatureEnvOutput struct {
 // List envs API serializers
 // -----------------------------------------------------------------------------
 
+// ListEnvsQueryInput is the query input for listing environments in a workspace.
+type ListEnvsQueryInput struct {
+	// 按当前用户的环境查看权限过滤：view 只返回可查看的环境；不传返回全部
+	Perm string `form:"perm" binding:"omitempty,oneof=view"`
+}
+
+// ListAppEnvsQueryInput is the query input for listing environments available to an app.
+type ListAppEnvsQueryInput struct {
+	// 按当前用户在应用下的环境权限过滤：view 可在部署管理中查看，deploy 可部署；不传返回全部
+	Perm string `form:"perm" binding:"omitempty,oneof=view deploy"`
+}
+
 // ListFeatureEnvsQueryInput is the query input for listing feature environments.
 type ListFeatureEnvsQueryInput struct {
 	// 是否附带当前应用在每个特性环境下的部署状态；默认不返回

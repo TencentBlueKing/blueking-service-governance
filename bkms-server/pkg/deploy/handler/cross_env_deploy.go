@@ -43,7 +43,7 @@ import (
 //	@ID				CreateCrossEnvDeploy
 //	@Summary		跨环境部署
 //	@Description	一次对 AppModel 应用的多个环境下发部署，按请求顺序逐环境返回结果。
-//	@Description	参数不合法、应用不存在、无应用编辑权限、非 AppModel 应用时整个请求失败；
+//	@Description	参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；
 //	@Description	单个环境校验或下发失败只记入该环境结果的 error，HTTP 状态码仍为 200。
 //	@Tags			deploy
 //	@Accept			json
@@ -107,7 +107,7 @@ func (h *Handler) CreateCrossEnvDeploy(c *gin.Context) {
 //	@ID				CheckCrossEnvDeploy
 //	@Summary		跨环境部署预检查
 //	@Description	逐环境执行与跨环境部署下发前相同的校验，返回各环境能否按指定更新方式部署及原因；只读，不创建部署记录。
-//	@Description	参数不合法、应用不存在、无应用编辑权限、非 AppModel 应用时整个请求失败；
+//	@Description	参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；
 //	@Description	单个环境不可部署只记入该环境结果的 error，错误码与跨环境部署一致，HTTP 状态码仍为 200。
 //	@Description	生产环境镜像晋级、集群组件、资源下发等只在下发时校验，预检查通过不代表一定下发成功。
 //	@Tags			deploy
@@ -157,10 +157,10 @@ func (h *Handler) CheckCrossEnvDeploy(c *gin.Context) {
 	})
 }
 
-// getCrossEnvDeployApp 获取跨环境部署与预检查的应用：要求应用编辑权限且为 AppModel 应用，
+// getCrossEnvDeployApp 获取跨环境部署与预检查的应用：要求应用查看权限且为 AppModel 应用，
 // 逐环境的部署权限在编排中校验
 func (h *Handler) getCrossEnvDeployApp(ctx context.Context, appID string) (*bkmsapp.Application, error) {
-	app, err := perm.ValidateAppByID(ctx, h.registry, appID, perm.TypeEdit)
+	app, err := perm.ValidateAppByID(ctx, h.registry, appID, perm.TypeView)
 	if err != nil {
 		return nil, err
 	}

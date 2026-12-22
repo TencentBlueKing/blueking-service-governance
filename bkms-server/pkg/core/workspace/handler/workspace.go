@@ -520,9 +520,25 @@ func (h *Handler) loadWorkspaceOverviewApps(
 		)
 		return
 	}
+	deployStatusMap, err = ginperm.FilterAppDeployStatuses(ctx, h.registry, wsObj.ID, deployStatusMap)
+	if err != nil {
+		log.WarnAttrs(ctx, "filter app deploy status by permission failed, keep apps empty",
+			slog.String("workspace_id", wsObj.ID),
+			slog.String("username", username),
+			slog.String("err", err.Error()),
+		)
+		return
+	}
 
-	appList := make([]*serializer.AppInfoOutputObj, 0, len(filteredAppDetails))
-	for _, ad := range filteredAppDetails {
+	wsObj.Apps = buildWorkspaceOverviewApps(filteredAppDetails, deployStatusMap)
+}
+
+func buildWorkspaceOverviewApps(
+	appDetails []bkmsapp.AppWithDetails,
+	deployStatusMap map[string][]deploystatus.AppDeployStatus,
+) []*serializer.AppInfoOutputObj {
+	appList := make([]*serializer.AppInfoOutputObj, 0, len(appDetails))
+	for _, ad := range appDetails {
 		appInfo := &serializer.AppInfoOutputObj{
 			ID:          ad.ID,
 			WorkspaceID: ad.WorkspaceID,
@@ -553,7 +569,7 @@ func (h *Handler) loadWorkspaceOverviewApps(
 		}
 		appList = append(appList, appInfo)
 	}
-	wsObj.Apps = appList
+	return appList
 }
 
 // CreateWorkspace 创建工作空间。

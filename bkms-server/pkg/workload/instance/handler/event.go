@@ -32,7 +32,6 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
-	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/platformaccount"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/clusterresources"
@@ -73,8 +72,7 @@ func (h *Handler) ListEvents(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	// 校验 App 查看权限
-	app, err := perm.ValidateAppByID(ctx, h.registry, uriInput.AppID, perm.TypeView)
+	app, env, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeViewInEnv)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
@@ -93,13 +91,6 @@ func (h *Handler) ListEvents(c *gin.Context) {
 			return
 		}
 		bkerrs.AbortInternal(c, errors.Wrap(err, "get latest deploy record"))
-		return
-	}
-
-	// 获取环境信息，用于获取 BCS 项目 Code
-	env, err := h.envs().Get(ctx, envmodel.AppEnvByName(app.WorkspaceID, app.ID, uriInput.EnvName))
-	if err != nil {
-		bkerrs.AbortWithErr(c, errors.Wrapf(err, "get environment %s", uriInput.EnvName))
 		return
 	}
 

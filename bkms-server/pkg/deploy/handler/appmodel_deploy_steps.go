@@ -75,7 +75,7 @@ func (h *Handler) listAppModelDeployRecords(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, _, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeViewInEnv, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -121,7 +121,7 @@ func (h *Handler) preCheckDeploy(
 
 	ctx := c.Request.Context()
 	app, environment, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -170,7 +170,7 @@ func (h *Handler) createAppModelDeploy(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, environment, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -239,7 +239,7 @@ func (h *Handler) deleteAppModelDeploy(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, env, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeEdit, true, expectedFramework,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeDeploy, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -341,7 +341,7 @@ func (h *Handler) listAppModelResourceSnapshots(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, _, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeViewInEnv, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -380,7 +380,7 @@ func (h *Handler) getAppModelResourceSnapshot(
 	// 参数 & 权限校验
 	ctx := c.Request.Context()
 	app, _, err := h.validateAppModelDeployAppEnv(
-		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeView, false, expectedFramework,
+		ctx, uriInput.AppID, uriInput.EnvName, perm.TypeViewInEnv, expectedFramework,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
@@ -419,7 +419,7 @@ func (h *Handler) getLatestAppModelDeployStatus(
 	}
 
 	ctx := c.Request.Context()
-	app, _, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeView)
+	app, _, err := perm.ValidateAppEnvByName(ctx, h.registry, uriInput.AppID, uriInput.EnvName, perm.TypeViewInEnv)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return

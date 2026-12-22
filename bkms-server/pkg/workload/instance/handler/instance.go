@@ -38,14 +38,12 @@ import (
 	batchreleaseapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/hostport"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/metrics"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/appmodeldeploypoll"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/workload"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
@@ -69,10 +67,6 @@ type Handler struct {
 // New 创建应用实例 Gin Handler。
 func New(registry *storereg.Registry) *Handler {
 	return &Handler{registry: registry}
-}
-
-func (h *Handler) envs() *envmodel.EnvironmentStore {
-	return store.Of(h.registry.DB, envmodel.EnvMeta)
 }
 
 func (h *Handler) newMountableFileProvider() appcfg.MountableFileProvider {
@@ -177,18 +171,9 @@ func (h *Handler) UpdateAppInstances(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateEditableAppModel(ctx, uriInput.AppID)
+	app, _, err := h.validateAppModelInstanceOp(ctx, uriInput.AppID, uriInput.EnvName)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
-		return
-	}
-	// 操作实例（Pod）都需要有部署当前 Env 的权限
-	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err,
-			bkerrs.ErrCodeNoPermission,
-			i18n.Msg("no permission to perform this operation on the environment"),
-		))
 		return
 	}
 	if err = h.checkUpdateAppInstancesPreDeploy(ctx, app, uriInput.EnvName, input); err != nil {
@@ -242,18 +227,9 @@ func (h *Handler) ScaleAppInstances(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateEditableAppModel(ctx, uriInput.AppID)
+	app, _, err := h.validateAppModelInstanceOp(ctx, uriInput.AppID, uriInput.EnvName)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
-		return
-	}
-	// 操作实例（Pod）都需要有部署当前 Env 的权限
-	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err,
-			bkerrs.ErrCodeNoPermission,
-			i18n.Msg("no permission to perform this operation on the environment"),
-		))
 		return
 	}
 
@@ -323,18 +299,9 @@ func (h *Handler) BatchDeleteAppInstances(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateEditableAppModel(ctx, uriInput.AppID)
+	app, _, err := h.validateAppModelInstanceOp(ctx, uriInput.AppID, uriInput.EnvName)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
-		return
-	}
-	// 操作实例（Pod）都需要有部署当前 Env 的权限
-	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err,
-			bkerrs.ErrCodeNoPermission,
-			i18n.Msg("no permission to perform this operation on the environment"),
-		))
 		return
 	}
 
@@ -390,18 +357,9 @@ func (h *Handler) UpdateAppInstancePolaris(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, err := h.validateEditableAppModel(ctx, uriInput.AppID)
+	app, _, err := h.validateAppModelInstanceOp(ctx, uriInput.AppID, uriInput.EnvName)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
-		return
-	}
-	// 操作实例（Pod）都需要有部署当前 Env 的权限
-	if err = perm.NewManager().HasDeployEnvPerm(ctx, app.WorkspaceID, uriInput.EnvName); err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(
-			err,
-			bkerrs.ErrCodeNoPermission,
-			i18n.Msg("no permission to perform this operation on the environment"),
-		))
 		return
 	}
 	// weight 和 isolate 至少要设置一个
@@ -452,22 +410,23 @@ func (h *Handler) UpdateAppInstancePolaris(c *gin.Context) {
 	ginutils.OK(c, serializer.EmptyOutput{})
 }
 
-// validateEditableAppModel 校验 App 编辑权限并确认应用类型为 AppModel。
-func (h *Handler) validateEditableAppModel(ctx context.Context, appID string) (*bkmsapp.Application, error) {
-	// 校验 App 编辑权限
-	app, err := ginperm.ValidateAppByID(ctx, h.registry, appID, ginperm.TypeEdit)
+// validateAppModelInstanceOp 校验应用在目标环境的部署权限并确认应用类型为 AppModel。
+func (h *Handler) validateAppModelInstanceOp(
+	ctx context.Context, appID, envName string,
+) (*bkmsapp.Application, *envmodel.Environment, error) {
+	app, env, err := ginperm.ValidateAppEnvByName(ctx, h.registry, appID, envName, ginperm.TypeDeploy)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// 目前只支持操作 AppModel 类型应用实例
 	if !appruntime.IsAppModelType(app.Type) {
-		return nil, bkerrs.Errorf(
+		return nil, nil, bkerrs.Errorf(
 			bkerrs.ErrCodeInvalidArgument,
 			i18n.Msg("app type %s is not supported"),
 			app.Type,
 		)
 	}
-	return app, nil
+	return app, env, nil
 }
 
 // checkUpdateAppInstancesPreDeploy 执行部署前检查（含生产环境镜像晋级），与重新部署共用同一规则

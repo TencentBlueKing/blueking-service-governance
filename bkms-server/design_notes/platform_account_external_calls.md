@@ -85,6 +85,7 @@ platformAccount:
 | 蓝盾 | 构建状态轮询 | `server/taskqtask/buildpoll/poll.go`、`chartbuildpoll/poll.go` | 未启用时回退触发者 |
 | 蓝盾 | 查看构建日志 | `build/build/handler/build_log.go`、`build/chart/handler/build_log.go` | 入口校验应用查看权限 |
 | 蓝盾 | 构建触发专用流水线 | `bkintegrations/bkci/trigger_pipeline.go` `Ensure`/`Cleanup` | 为构建触发预留 |
+| 蓝盾 | 查询代码库分支/标签 | `bkintegrations/handler/bkci.go` → `infras/sourcectl/controllers/bkci_git.go` | 入口校验空间查看权限 |
 | BCS | 实例事件 / 拓扑节点事件 | `workload/instance/handler/event.go`、`workload/topology/service.go` | 集群/命名空间/项目取自部署或环境记录 |
 | BCS | 部署总览集群名称 / 空间可用集群 | `deploy/overview/cluster_names.go`、`core/workspace/cluster/bcs_clusters.go` | 应用凭证 + 虚拟账号用户名，项目取自空间记录 |
 
@@ -112,7 +113,6 @@ platformAccount:
 
 ### 后续待办
 
-- **代码库分支/标签查询**（`bkintegrations/handler/bkci.go` `ListBkCIRepositoryBranches`/`Tags` → `infras/sourcectl/controllers/bkci_git.go`）：原接口缺少空间鉴权，补齐空间查看鉴权后再切换为虚拟账号。
 - **Helm 仓库凭证兜底创建**（`workload/helmcore/credential/credential.go` `EnsureCredential`）：老空间缺少凭证时触发，确认管理员模板含凭证权限后建议改用虚拟账号。
 - **BSCP 配置管理扩展**（`extension/bscpcfg/service/manager.go` `InitMetadata`/`CreateEnvBinding`）：部署时仅注入本地凭证快照，不调用 BSCP；但开启配置管理、绑定环境目前仍用本人身份，需决定保持本人限制还是扩展模板改用虚拟账号。
 - **账密代码库登记**（`bkintegrations/bkci/repository.go`）：无需 Git OAuth，但目前仍依赖调用者本人在蓝盾建凭证的权限，后续需评估 BKMS 侧约束后决定是否切虚拟账号。

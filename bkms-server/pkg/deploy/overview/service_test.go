@@ -130,7 +130,7 @@ var _ = Describe("overview.Service", func() {
 
 	Describe("GetOverview", func() {
 		It("rejects non AppModel application types", func() {
-			_, err := svc.GetOverview(ctx, &bkmsapp.Application{ID: "h1", Type: bkmsapp.AppTypeHelm})
+			_, err := svc.GetOverview(ctx, &bkmsapp.Application{ID: "h1", Type: bkmsapp.AppTypeHelm}, nil)
 			Expect(err).To(HaveOccurred())
 			Expect(err.Error()).To(ContainSubstring("unsupported app type"))
 		})
@@ -139,7 +139,7 @@ var _ = Describe("overview.Service", func() {
 			trpcApp := newTrpcApp()
 			_ = dbfactory.Env(ctx, envSvc, trpcApp.WorkspaceID)
 
-			result, err := svc.GetOverview(ctx, trpcApp)
+			result, err := svc.GetOverview(ctx, trpcApp, nil)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Envs).To(BeEmpty())
 		})
@@ -162,7 +162,7 @@ var _ = Describe("overview.Service", func() {
 			})
 			Expect(err).NotTo(HaveOccurred())
 
-			result, err := svc.GetOverview(ctx, trpcApp)
+			result, err := svc.GetOverview(ctx, trpcApp, nil)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Envs).To(HaveLen(1))
 			Expect(result.Envs[0].EnvName).To(Equal(tracked.Name))
@@ -184,7 +184,7 @@ var _ = Describe("overview.Service", func() {
 			featWithApp := dbfactory.FeatEnv(ctx, envSvc, trpcApp, source)
 			Expect(envmodel.AddApp(ctx, db, featWithApp.ID, trpcApp.ID)).To(Succeed())
 
-			result, err := svc.GetOverview(ctx, trpcApp)
+			result, err := svc.GetOverview(ctx, trpcApp, nil)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Envs).To(HaveLen(1))
 			Expect(result.Envs[0].EnvName).To(Equal(featWithApp.Name))
@@ -212,7 +212,7 @@ var _ = Describe("overview.Service", func() {
 				mockGPAClusterClientChain()
 				mockey.Mock((*gpa.ClusterClient).GetStatus).Return(nil, gpa.ErrCRNotFound).Build()
 
-				result, err := svc.GetOverview(ctx, trpcApp)
+				result, err := svc.GetOverview(ctx, trpcApp, nil)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(result.Envs).To(HaveLen(1))
 				Expect(result.Envs[0].Autoscaling).NotTo(BeNil())
@@ -302,7 +302,7 @@ var _ = Describe("overview.Service", func() {
 					}}, nil
 				}).Build()
 
-				result, err := svc.GetOverview(ctx, trpcApp)
+				result, err := svc.GetOverview(ctx, trpcApp, nil)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(result.Envs).To(HaveLen(1))
 				Expect(result.Envs[0].Resources.CPULimits).To(Equal("4"))
@@ -346,7 +346,7 @@ var _ = Describe("overview.Service", func() {
 				).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(overviewMainContainerGD(ns, gdName), nil).Build()
 
-				result, err := svc.GetOverview(ctx, trpcApp)
+				result, err := svc.GetOverview(ctx, trpcApp, nil)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(result.Envs).To(HaveLen(1))
 				Expect(result.Envs[0].Instances).To(BeNil())
@@ -393,7 +393,7 @@ var _ = Describe("overview.Service", func() {
 				}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(overviewMainContainerGD(ns, gdName), nil).Build()
 
-				result, err := svc.GetOverview(ctx, trpcApp)
+				result, err := svc.GetOverview(ctx, trpcApp, nil)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(result.Envs).To(HaveLen(1))
 				Expect(result.Envs[0].Instances).To(BeNil())
@@ -427,7 +427,7 @@ var _ = Describe("overview.Service", func() {
 					StatusMessage:   "the GPA controller was unable to get the target's current scale: not found",
 				}, nil).Build()
 
-				result, err := svc.GetOverview(ctx, trpcApp)
+				result, err := svc.GetOverview(ctx, trpcApp, nil)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(result.Envs).To(HaveLen(1))
 				Expect(result.Envs[0].Autoscaling).NotTo(BeNil())
@@ -512,7 +512,7 @@ var _ = Describe("overview.Service", func() {
 					}}, nil
 				}).Build()
 
-				result, err := svc.GetOverview(ctx, trpcApp)
+				result, err := svc.GetOverview(ctx, trpcApp, nil)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(result.Envs).To(HaveLen(1))
 				Expect(result.Envs[0].Instances).NotTo(BeNil())
@@ -554,7 +554,7 @@ var _ = Describe("overview.Service", func() {
 					nil, errors.New("cluster unreachable"),
 				).Build()
 
-				result, err := svc.GetOverview(ctx, trpcApp)
+				result, err := svc.GetOverview(ctx, trpcApp, nil)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(result.Envs).To(HaveLen(1))
 				Expect(result.Envs[0].Instances).To(BeNil())

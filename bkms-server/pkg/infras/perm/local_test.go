@@ -51,6 +51,7 @@ type fakeIAMServicer struct {
 	gotWorkspaceID       string
 	gotAppID             string
 	gotEnvID             string
+	gotEnvType           string
 	gotActionID          string
 	gotIDsForMulti       []string
 	gotActionIDsForMulti []string
@@ -181,13 +182,46 @@ func (f *fakeIAMServicer) EnvCreateIsAllowed(_ context.Context, username, worksp
 }
 
 func (f *fakeIAMServicer) EnvActionIsAllowed(
-	_ context.Context, username, workspaceID, envID, actionID string,
+	_ context.Context, username, workspaceID, envType, envID, actionID string,
 ) (bool, error) {
 	f.gotUsername = username
 	f.gotWorkspaceID = workspaceID
+	f.gotEnvType = envType
 	f.gotEnvID = envID
 	f.gotActionID = actionID
 	return f.allowed, f.returnedErr
+}
+
+func (f *fakeIAMServicer) AppEnvActionIsAllowed(
+	_ context.Context, username, workspaceID, appID, envType, envID, actionID string,
+) (bool, error) {
+	f.gotUsername = username
+	f.gotWorkspaceID = workspaceID
+	f.gotAppID = appID
+	f.gotEnvType = envType
+	f.gotEnvID = envID
+	f.gotActionID = actionID
+	return f.allowed, f.returnedErr
+}
+
+func (f *fakeIAMServicer) AppEnvsActionAllowed(
+	_ context.Context, _, _ string, refs []bkiam.AppEnvRef, _ string,
+) (map[bkiam.AppEnvRef]bool, error) {
+	allowed := make(map[bkiam.AppEnvRef]bool, len(refs))
+	for _, ref := range refs {
+		allowed[ref] = f.allowed
+	}
+	return allowed, f.returnedErr
+}
+
+func (f *fakeIAMServicer) EnvsActionAllowed(
+	_ context.Context, _, _ string, refs []bkiam.EnvRef, _ string,
+) (map[string]bool, error) {
+	allowed := make(map[string]bool, len(refs))
+	for _, ref := range refs {
+		allowed[ref.EnvID] = f.allowed
+	}
+	return allowed, f.returnedErr
 }
 
 // ctxWithUser returns a context that carries the given username, mimicking
@@ -202,6 +236,7 @@ var _ = Describe("LocalManager", func() {
 		testWS      = "ws-1"
 		testApp     = "app-1"
 		testEnv     = "env-1"
+		testEnvType = "test"
 		bkCIID      = "bkci-proj"
 		bcsID       = "bcs-proj"
 		bkRepoID    = "bkrepo-proj"
@@ -275,12 +310,22 @@ var _ = Describe("LocalManager", func() {
 		})
 	})
 
-	Context("HasDeployEnvPerm", func() {
-		It("forwards workspace, env and the deploy action to IAMService", func() {
+	Context("HasDeployAppToEnvPerm", func() {
+		It("checks the app and the env with the deploy_app_to_env action", func() {
 			fake.allowed = true
-			Expect(mgr.HasDeployEnvPerm(ctx, testWS, testEnv)).To(Succeed())
+			Expect(mgr.HasDeployAppToEnvPerm(ctx, testWS, testApp, testEnvType, testEnv)).To(Succeed())
+			Expect(fake.gotAppID).To(Equal(testApp))
+			Expect(fake.gotEnvType).To(Equal(testEnvType))
 			Expect(fake.gotEnvID).To(Equal(testEnv))
-			Expect(fake.gotActionID).To(Equal(EnvAction.Deploy))
+			Expect(fake.gotActionID).To(Equal(AppEnvAction.Deploy))
+		})
+
+		It("returns a deny error mentioning the app and the env", func() {
+			fake.allowed = false
+			err := mgr.HasDeployAppToEnvPerm(ctx, testWS, testApp, testEnvType, testEnv)
+			Expect(err).To(HaveOccurred())
+			Expect(err.Error()).To(ContainSubstring(testApp))
+			Expect(err.Error()).To(ContainSubstring(testEnv))
 		})
 	})
 

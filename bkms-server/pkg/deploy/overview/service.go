@@ -77,22 +77,28 @@ type envRowSources struct {
 	deployByEnv map[string]*appmodel.Record
 }
 
+// EnvFilter 过滤总览中展示的环境，例如只保留当前用户有权查看的环境
+type EnvFilter func(ctx context.Context, envs []envmodel.Environment) ([]envmodel.Environment, error)
+
 // GetOverview 查询并组装 trpc/taf 应用的部署总览。
 //
 // 行集合与 env.AppIDs 对齐；仅统计默认（基线）泳道。
 //
 // Args:
 //   - application 目标应用，须为 AppModel 类型（trpc/taf）
+//   - filter 过滤展示的环境，在查询集群前执行；为 nil 时不过滤
 //
 // Returns:
 //   - 部署总览结果
 //   - error
-func (s *Service) GetOverview(ctx context.Context, application *bkmsapp.Application) (*Result, error) {
+func (s *Service) GetOverview(
+	ctx context.Context, application *bkmsapp.Application, filter EnvFilter,
+) (*Result, error) {
 	if !appruntime.IsAppModelType(application.Type) {
 		return nil, errors.Errorf("unsupported app type: %s", application.Type)
 	}
 
-	sources, err := s.loadEnvRowSources(ctx, application)
+	sources, err := s.loadEnvRowSources(ctx, application, filter)
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +149,7 @@ func (s *Service) GetOverview(ctx context.Context, application *bkmsapp.Applicat
 func (s *Service) loadEnvRowSources(
 	ctx context.Context,
 	application *bkmsapp.Application,
+	filter EnvFilter,
 ) (*envRowSources, error) {
 	var (
 		trackedEnvs      []envmodel.Environment
@@ -155,7 +162,11 @@ func (s *Service) loadEnvRowSources(
 	g.Go(func() error {
 		var err error
 		trackedEnvs, err = s.listTrackedEnvs(gctx, application)
-		return err
+		if err != nil || filter == nil {
+			return err
+		}
+		trackedEnvs, err = filter(gctx, trackedEnvs)
+		return errors.Wrap(err, "filter environments")
 	})
 	g.Go(func() error {
 		var err error
