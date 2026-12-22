@@ -29,9 +29,10 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"testing"
 	"time"
 
+	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 	"gopkg.in/yaml.v3"
 )
 
@@ -48,6 +49,8 @@ type envConfig struct {
 	Bin string `env:"BKMS_CLI_BIN,required"`
 	// Version 被测版本号（如 1.0.1）；未设置时从 `bkms-cli version` 输出解析
 	Version string `env:"BKMS_CLI_VERSION"`
+	// ClusterID 创建临时环境时使用的集群 ID（可选）；未设置时从被测环境的 cluster 字段解析
+	ClusterID string `env:"BKMS_CLUSTER_ID"`
 }
 
 // loadEnvConfig 解析并校验必填环境变量。
@@ -65,12 +68,13 @@ func loadEnvConfig() (*envConfig, error) {
 		{"BKMS_ENV_NAME", &cfg.EnvName},
 		{"BKMS_CLI_BIN", &cfg.Bin},
 		{"BKMS_CLI_VERSION", &cfg.Version},
+		{"BKMS_CLUSTER_ID", &cfg.ClusterID},
 	}
 	var missing []string
 	for _, f := range fields {
 		v := strings.TrimSpace(os.Getenv(f.key))
 		if v == "" {
-			if f.key == "BKMS_CLI_VERSION" {
+			if f.key == "BKMS_CLI_VERSION" || f.key == "BKMS_CLUSTER_ID" {
 				continue
 			}
 			missing = append(missing, f.key)
@@ -143,9 +147,99 @@ func (v version) atLeast(major, minor, patch int) bool {
 	return v.patch >= patch
 }
 
+// compatContext 保存树构建阶段即可确定的测试上下文（版本、冻结命令清单）。
+type compatContext struct {
+	cfg         *envConfig
+	ver         version
+	manifest    []string
+	manifestSet map[string]bool
+}
+
+// hasCommand 判断当前版本冻结清单是否包含指定命令。
+func (c *compatContext) hasCommand(cmd string) bool {
+	return c.manifestSet[cmd]
+}
+
+// loadCompatContext 读取环境变量、校验二进制、解析被测版本并加载冻结命令清单。
+// 在 Ginkgo 树构建前调用，以便按清单动态注册 It。
+func loadCompatContext() (*compatContext, error) {
+	cfg, err := loadEnvConfig()
+	if err != nil {
+		return nil, fmt.Errorf("load env config: %w", err)
+	}
+	absBin, err := filepath.Abs(cfg.Bin)
+	if err != nil {
+		return nil, fmt.Errorf("resolve binary: %w", err)
+	}
+	if _, statErr := os.Stat(absBin); statErr != nil {
+		return nil, fmt.Errorf("BKMS_CLI_BIN=%q not found: %w", cfg.Bin, statErr)
+	}
+	cfg.Bin = absBin
+
+	// 解析被测版本：优先 BKMS_CLI_VERSION，否则解析二进制 version 输出
+	verStr := cfg.Version
+	if verStr == "" {
+		out, runErr := runBinary(absBin, "version")
+		if runErr != nil {
+			return nil, fmt.Errorf("run `bkms-cli version`: %w\noutput: %s", runErr, out)
+		}
+		m := versionRegexp.FindStringSubmatch(out)
+		if len(m) != 2 {
+			return nil, fmt.Errorf("cannot parse version from output: %q", out)
+		}
+		verStr = m[1]
+	}
+	ver, err := parseVersion(verStr)
+	if err != nil {
+		return nil, fmt.Errorf("parse version %q: %w", verStr, err)
+	}
+
+	// 每个版本都执行其完整冻结命令清单（包含继承自历史版本的全部命令）
+	manifest, err := readManifestFile(fmt.Sprintf("v%s.txt", ver.raw))
+	if err != nil {
+		return nil, err
+	}
+	if len(manifest) == 0 {
+		return nil, fmt.Errorf("manifest v%s.txt is empty", ver.raw)
+	}
+	ctx := &compatContext{
+		cfg:         cfg,
+		ver:         ver,
+		manifest:    manifest,
+		manifestSet: make(map[string]bool, len(manifest)),
+	}
+	for _, cmd := range manifest {
+		ctx.manifestSet[cmd] = true
+	}
+	return ctx, nil
+}
+
+// readManifestFile 读取 manifests 目录下的清单文件，忽略空行与 # 注释。
+func readManifestFile(name string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join("manifests", name))
+	if err != nil {
+		return nil, fmt.Errorf("read manifest %s: %w", name, err)
+	}
+	var cmds []string
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		cmds = append(cmds, line)
+	}
+	return cmds, nil
+}
+
+// runBinary 直接执行被测二进制（用于树构建阶段解析版本）。
+func runBinary(bin string, args ...string) (string, error) {
+	cmd := exec.Command(bin, args...) //nolint:gosec // 测试内固定执行被测二进制
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
 // compatSuite 持有单次兼容性测试的上下文与辅助方法。
 type compatSuite struct {
-	t        *testing.T
 	cfg      *envConfig
 	ver      version
 	cfgPath  string
@@ -155,75 +249,35 @@ type compatSuite struct {
 	appID    string // 本版本专用临时 App（已清理）
 }
 
-// newSuite 初始化测试上下文：校验二进制版本、写隔离配置、登录并设置默认 workspace。
-func newSuite(t *testing.T) *compatSuite {
-	t.Helper()
-	cfg, err := loadEnvConfig()
+// newSuite 初始化测试上下文：写隔离配置、登录并设置默认 workspace。
+func newSuite(ctx *compatContext) (*compatSuite, error) {
+	workDir, err := os.MkdirTemp("", "bkms-e2e-compat-*")
 	if err != nil {
-		t.Fatalf("load env config: %v", err)
+		return nil, fmt.Errorf("create temp dir: %w", err)
 	}
-	absBin, err := filepath.Abs(cfg.Bin)
-	if err != nil {
-		t.Fatalf("resolve binary: %v", err)
-	}
-	if _, statErr := os.Stat(absBin); statErr != nil {
-		t.Fatalf("BKMS_CLI_BIN=%q not found: %v", cfg.Bin, statErr)
-	}
-	cfg.Bin = absBin
-
-	workDir := t.TempDir()
 	s := &compatSuite{
-		t:       t,
-		cfg:     cfg,
-		workDir: workDir,
-		unique:  fmt.Sprintf("compat-%d", time.Now().Unix()),
+		cfg:      ctx.cfg,
+		ver:      ctx.ver,
+		workDir:  workDir,
+		unique:   fmt.Sprintf("compat-%d", time.Now().Unix()),
+		manifest: ctx.manifest,
 	}
 
-	// 解析被测版本：优先 BKMS_CLI_VERSION，否则解析二进制 version 输出
-	verStr := cfg.Version
-	if verStr == "" {
-		out, runErr := s.rawRun(nil, "version")
-		if runErr != nil {
-			t.Fatalf("run `bkms-cli version`: %v\noutput: %s", runErr, out)
-		}
-		m := versionRegexp.FindStringSubmatch(out)
-		if len(m) != 2 {
-			t.Fatalf("cannot parse version from output: %q", out)
-		}
-		verStr = m[1]
-	}
-	ver, err := parseVersion(verStr)
+	cfgPath, err := writeConfig(workDir, ctx.cfg, false)
 	if err != nil {
-		t.Fatalf("parse version %q: %v", verStr, err)
-	}
-	s.ver = ver
-
-	// 加载冻结命令清单
-	manifestPath := filepath.Join("manifests", fmt.Sprintf("v%s.txt", ver.raw))
-	data, err := os.ReadFile(manifestPath)
-	if err != nil {
-		t.Fatalf("read manifest %s: %v", manifestPath, err)
-	}
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" {
-			s.manifest = append(s.manifest, line)
-		}
-	}
-	if len(s.manifest) == 0 {
-		t.Fatalf("manifest %s is empty", manifestPath)
-	}
-
-	// 写隔离配置并登录
-	cfgPath, err := writeConfig(workDir, cfg, false)
-	if err != nil {
-		t.Fatalf("write config: %v", err)
+		_ = os.RemoveAll(workDir)
+		return nil, fmt.Errorf("write config: %w", err)
 	}
 	s.cfgPath = cfgPath
-	s.mustOK("login", "--access-token", cfg.Token)
-	s.mustOK("workspace", "set", cfg.WorkspaceID)
-
-	return s
+	if out, runErr := s.run("login", "--access-token", ctx.cfg.Token); runErr != nil {
+		_ = os.RemoveAll(workDir)
+		return nil, fmt.Errorf("login failed: %w\noutput:\n%s", runErr, out)
+	}
+	if out, runErr := s.run("workspace", "set", ctx.cfg.WorkspaceID); runErr != nil {
+		_ = os.RemoveAll(workDir)
+		return nil, fmt.Errorf("workspace set failed: %w\noutput:\n%s", runErr, out)
+	}
+	return s, nil
 }
 
 // env 构造带隔离配置文件的子进程环境（过滤外部已有的 BKMS_CLI_CONFIG，避免重复）。
@@ -276,30 +330,30 @@ func (s *compatSuite) runWithConfig(cfgPath string, args ...string) (string, err
 	return s.rawRun(nil, args...)
 }
 
+// fatalf 在当前 Ginkgo 规格中标记失败并终止。
+func (s *compatSuite) fatalf(format string, args ...any) {
+	Fail(fmt.Sprintf(format, args...), 1)
+}
+
 // mustOK 断言命令退出码为 0，返回输出。
 func (s *compatSuite) mustOK(args ...string) string {
-	s.t.Helper()
 	out, err := s.run(args...)
-	if err != nil {
-		s.t.Fatalf("command failed: bkms-cli %s\nerr: %v\noutput:\n%s", strings.Join(args, " "), err, out)
-	}
+	ExpectWithOffset(1, err).NotTo(HaveOccurred(),
+		"command failed: bkms-cli %s\nerr: %v\noutput:\n%s", strings.Join(args, " "), err, out)
 	return out
 }
 
 // mustFail 断言命令退出码非 0，返回输出。
 func (s *compatSuite) mustFail(args ...string) string {
-	s.t.Helper()
 	out, err := s.run(args...)
-	if err == nil {
-		s.t.Fatalf("expected failure but succeeded: bkms-cli %s\noutput:\n%s", strings.Join(args, " "), out)
-	}
+	ExpectWithOffset(1, err).To(HaveOccurred(),
+		"expected failure but succeeded: bkms-cli %s\noutput:\n%s", strings.Join(args, " "), out)
 	return out
 }
 
 // acceptAPIError 断言命令未因本地参数/未知命令失败：要么成功，要么返回了服务端响应（如 [400]/[404]/[500]）。
 // 用于依赖特定服务端状态或真实外部资源的写命令。
 func (s *compatSuite) acceptAPIError(args ...string) string {
-	s.t.Helper()
 	out, err := s.run(args...)
 	if err == nil {
 		return out
@@ -316,7 +370,7 @@ func (s *compatSuite) acceptAPIError(args ...string) string {
 	}
 	for _, m := range localFailureMarkers {
 		if strings.Contains(out, m) {
-			s.t.Fatalf("command failed locally (incompatible flag/CLI): bkms-cli %s\noutput:\n%s",
+			s.fatalf("command failed locally (incompatible flag/CLI): bkms-cli %s\noutput:\n%s",
 				strings.Join(args, " "), out)
 		}
 	}
@@ -329,7 +383,7 @@ func (s *compatSuite) acceptAPIError(args ...string) string {
 		}
 	}
 	if !hasAPI {
-		s.t.Fatalf("command failed without an API error response: bkms-cli %s\nerr: %v\noutput:\n%s",
+		s.fatalf("command failed without an API error response: bkms-cli %s\nerr: %v\noutput:\n%s",
 			strings.Join(args, " "), err, out)
 	}
 	return out
@@ -337,10 +391,9 @@ func (s *compatSuite) acceptAPIError(args ...string) string {
 
 // writeFile 在临时工作目录写入 fixture 文件并返回路径。
 func (s *compatSuite) writeFile(name, content string) string {
-	s.t.Helper()
 	p := filepath.Join(s.workDir, name)
 	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
-		s.t.Fatalf("write fixture %s: %v", name, err)
+		s.fatalf("write fixture %s: %v", name, err)
 	}
 	return p
 }
@@ -383,7 +436,13 @@ var appSeq int
 // createTempApp 创建一个本用例独享的临时 App，并注册清理。
 // 返回 app ID（服务端生成的 <name>-<suffix>）。
 func (s *compatSuite) createTempApp(prefix string) string {
-	s.t.Helper()
+	id := s.createTempAppRaw(prefix)
+	DeferCleanup(func() { s.cleanupApp(id) })
+	return id
+}
+
+// createTempAppRaw 创建临时 App 但不注册清理（供 BeforeSuite 中准备共享资源使用）。
+func (s *compatSuite) createTempAppRaw(prefix string) string {
 	appSeq++
 	name := fmt.Sprintf("%s-%s-%d", prefix, s.unique, appSeq)
 	specPath := s.writeFile(fmt.Sprintf("%s-spec.yaml", name), s.appSpec(name))
@@ -395,9 +454,8 @@ func (s *compatSuite) createTempApp(prefix string) string {
 		id = lookupAppIDByName(listOut, name)
 	}
 	if id == "" {
-		s.t.Fatalf("cannot determine app ID after create:\n%s", out)
+		s.fatalf("cannot determine app ID after create:\n%s", out)
 	}
-	s.t.Cleanup(func() { s.cleanupApp(id) })
 	return id
 }
 
@@ -428,12 +486,11 @@ func lookupAppIDByName(listJSON, name string) string {
 
 // firstDashboardUID 从 `workspace dashboard list -o json` 取第一个 uid。
 func (s *compatSuite) firstDashboardUID() string {
-	s.t.Helper()
 	out := s.mustOK("workspace", "dashboard", "list", "-o", "json")
 	re := regexp.MustCompile(`"uid"\s*:\s*"([^"]+)"`)
 	m := re.FindStringSubmatch(out)
 	if len(m) != 2 {
-		s.t.Fatalf("no dashboard uid in output:\n%s", out)
+		s.fatalf("no dashboard uid in output:\n%s", out)
 	}
 	return m[1]
 }
