@@ -17,6 +17,7 @@
  */
 
 import bkui, { provideGlobalConfig } from 'bkui-vue';
+import { bkZIndexManager } from 'bkui-vue/lib/shared';
 import { bkuiGlobalConfig, syncBkuiLocale } from '~/common/bkui-locale';
 import { readBluekingLanguage } from '~/common/language';
 
@@ -27,6 +28,9 @@ import '~/styles/theme/variables.css';
 
 // Setup BKUI，并按蓝鲸语言 cookie 注入组件库 locale（Select/Input 默认 placeholder 等）
 export const install: UserModule = ({ app }) => {
+  // bkui 默认层级 MESSAGE(6000) < POPPER(8000)，Message/Notify 会被 Popover/下拉盖住；
+  // 启动时抬高 message 层。setDefaultZIndex 会重置各层计数，须在挂载前只调用一次。
+  bkZIndexManager.setDefaultZIndex({ message: 9000 });
   app.use(bkui);
   syncBkuiLocale(readBluekingLanguage());
   provideGlobalConfig(bkuiGlobalConfig, app);

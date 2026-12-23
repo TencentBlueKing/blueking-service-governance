@@ -237,6 +237,34 @@
             <span v-else>--</span>
           </template>
         </TableColumn>
+        <TableColumn
+          :label="$t('可部署的人')"
+          min-width="180"
+        >
+          <template #default="{ row }: { row: EnvOutput }">
+            <div
+              v-if="deployers(row).length"
+              v-bk-tooltips="{ content: deployerTip(row), extCls: 'whitespace-pre-line' }"
+              class="truncate"
+            >
+              {{
+                deployers(row)
+                  .map(item => item.username)
+                  .join('、')
+              }}
+            </div>
+            <span
+              v-else-if="deployersError"
+              class="bkms-text-secondary"
+              >--</span
+            >
+            <span
+              v-else
+              class="text-bkms-danger-2"
+              >{{ $t('无人可部署') }}</span
+            >
+          </template>
+        </TableColumn>
       </Table>
     </div>
   </Skeleton>
@@ -261,6 +289,8 @@
   import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
   import { EnvOutput } from '~/@types/v1/env';
   import { EnvService } from '~/api/modules/v1';
+  import { WorkspaceService } from '~/api/modules/v1/workspace';
+  import { ENV_LIST } from '~/common/permissions';
   import CustomFilter from '~/components/custom-filter.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
@@ -303,8 +333,21 @@
 
   const isLoading = ref(false);
   const envList = ref<EnvOutput[]>([]);
+  const deployerCatalog = ref<Map<string, { roleNames: string[]; username: string }[]>>(new Map());
+  const deployersError = ref(false);
   let listLoaded = false;
   const pagination = ref({ count: 0, limit: savedState?.limit || 20, current: savedState?.current || 1 });
+
+  /** 谁能在这个环境上部署：以 env-deployers 接口为准，避免前端拼接应用与环境范围 */
+  function deployers(env: EnvOutput) {
+    return deployerCatalog.value.get(env.id!) ?? [];
+  }
+
+  function deployerTip(env: EnvOutput) {
+    return deployers(env)
+      .map(item => `${item.username}（${item.roleNames.join('、')}）`)
+      .join('\n');
+  }
   const sortConfig = ref({
     multiple: false,
     trigger: 'cell',
@@ -453,21 +496,26 @@
   async function handleGetEnvList() {
     if (!spaceStore.currentSpace) return;
     isLoading.value = true;
-    envList.value = await EnvService.listEnvs(
-      {
-        workspaceID: spaceStore.currentSpace,
-      },
-      { validateCode: false },
-    )
-      .then(data => {
-        clearErrorType();
-        listLoaded = true;
-        return data;
-      })
-      .catch(() => {
-        setTypeToError();
-        return [];
-      });
+    const [envs] = await Promise.all([
+      EnvService.listEnvs(
+        {
+          perm: ENV_LIST.PERM_VIEW,
+          workspaceID: spaceStore.currentSpace,
+        },
+        { validateCode: false },
+      )
+        .then(data => {
+          clearErrorType();
+          listLoaded = true;
+          return data;
+        })
+        .catch(() => {
+          setTypeToError();
+          return [];
+        }),
+      loadDeployers(),
+    ]);
+    envList.value = envs;
     pagination.value.count = tableDataMatchSearch.value.length;
     if (!restoring) clampPage();
     isLoading.value = false;
@@ -489,6 +537,33 @@
     if (!row.id) return;
     envDetailStore.primeCurrentEnv(row, spaceStore.currentSpace);
     router.push(envDetailLocation(row.id));
+  }
+
+  async function loadDeployers() {
+    if (!spaceStore.currentSpace) return;
+    deployersError.value = false;
+    try {
+      const data = await WorkspaceService.listWorkspaceEnvDeployers({ workspaceID: spaceStore.currentSpace });
+      if (!Array.isArray(data)) {
+        deployerCatalog.value = new Map();
+        deployersError.value = true;
+        return;
+      }
+      deployerCatalog.value = new Map(
+        data.map(item => [
+          item.envID ?? '',
+          (item.deployers ?? []).map(deployer => ({
+            roleNames: (deployer.roles ?? []).map(role => role.name ?? ''),
+            username: deployer.username ?? '',
+          })),
+        ]),
+      );
+    } catch (error) {
+      // 失败时清空，避免沿用上一个空间的映射；列表本身仍要正常展示
+      console.error(error);
+      deployerCatalog.value = new Map();
+      deployersError.value = true;
+    }
   }
 
   // 排序

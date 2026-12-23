@@ -71,15 +71,21 @@
     >
     </BkmsException>
     <template #footer>
-      <Button
+      <PermissionButton
         class="mr-[10px]"
         :disabled="!previewData"
         :loading="rollbackLoading"
+        :permission="{
+          loading: permission.loading,
+          disabled: !permission.allowed,
+          tooltip: permission.message,
+          ignorePermission: !envName,
+        }"
         theme="primary"
         @click="submit"
       >
         {{ $t('确定') }}
-      </Button>
+      </PermissionButton>
       <Button
         :disabled="rollbackLoading"
         @click="isShow = false"
@@ -90,13 +96,15 @@
 </template>
 
 <script lang="ts" setup>
-  import { ref } from 'vue';
+  import { computed, ref } from 'vue';
 
   import { Button, Dialog, Divider, Loading, Message } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { PreviewHelmDeployOutput } from '~/@types/v1/deploy';
   import { DeployService } from '~/api/modules/v1';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import MsEditor from '~/components/monaco-editor/ms-editor.vue';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
 
   const isShow = defineModel('isShow', { type: Boolean });
@@ -126,6 +134,8 @@
 
   // Store
   const appDetailStore = useAppDetail();
+  const { getPermission } = useSpaceRolePermission();
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, props.envName));
 
   const loading = ref(false);
   const previewData = ref<null | PreviewHelmDeployOutput>(null);

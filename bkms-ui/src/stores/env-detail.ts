@@ -20,8 +20,32 @@ import { ref } from 'vue';
 
 import { defineStore } from 'pinia';
 import { EnvService } from '~/api/modules/v1';
+import { ENV_LIST } from '~/common/permissions';
 
 import type { EnvDetailOutput, EnvOutput } from '~/@types/v1/env';
+
+export const ENV_DETAIL_ERROR = {
+  FORBIDDEN: 'forbidden',
+  NOT_FOUND: 'notFound',
+  REQUEST: 'request',
+} as const;
+
+export type EnvDetailError = (typeof ENV_DETAIL_ERROR)[keyof typeof ENV_DETAIL_ERROR];
+
+const DETAIL_ERROR_BY_STATUS = {
+  403: ENV_DETAIL_ERROR.FORBIDDEN,
+  404: ENV_DETAIL_ERROR.NOT_FOUND,
+} as const;
+
+/** 将接口错误状态归类为详情页错误态：403 无权限、404 不存在，其余统一按请求失败处理 */
+function resolveDetailError(reason: unknown): EnvDetailError {
+  if (typeof reason !== 'object' || reason === null || !('status' in reason)) {
+    return ENV_DETAIL_ERROR.REQUEST;
+  }
+  const status = (reason as { status?: number }).status;
+  if (!status) return ENV_DETAIL_ERROR.REQUEST;
+  return DETAIL_ERROR_BY_STATUS[status as keyof typeof DETAIL_ERROR_BY_STATUS] || ENV_DETAIL_ERROR.REQUEST;
+}
 
 /** 环境详情页 store：环境列表与当前环境详情的加载、同步与重置。 */
 export const useEnvDetailStore = defineStore('envDetail', () => {
@@ -31,10 +55,10 @@ export const useEnvDetailStore = defineStore('envDetail', () => {
   const currentEnv = ref<EnvDetailOutput | null>(null);
   // 当前 workspace ID
   const workspace = ref('');
-  // 详情加载状态与错误类型（notFound：环境不存在；request：请求失败）
+  // 详情加载状态与错误类型
   const loading = ref(false);
   const listLoading = ref(false);
-  const error = ref<'notFound' | 'request' | null>(null);
+  const error = ref<EnvDetailError | null>(null);
   const listError = ref(false);
   // 自增序列号，用于丢弃过期请求的响应，避免竞态覆盖
   let detailSequence = 0;
@@ -61,7 +85,7 @@ export const useEnvDetailStore = defineStore('envDetail', () => {
     listLoading.value = true;
     listError.value = false;
     try {
-      const list = await EnvService.listEnvs({ workspaceID: space });
+      const list = await EnvService.listEnvs({ perm: ENV_LIST.PERM_VIEW, workspaceID: space });
       if (sequence === listSequence) envList.value = list;
     } catch {
       if (sequence === listSequence) listError.value = true;
@@ -70,7 +94,7 @@ export const useEnvDetailStore = defineStore('envDetail', () => {
     }
   }
 
-  /** 拉取当前环境详情；404 归类为 notFound，其余归为 request 错误。 */
+  /** 拉取当前环境详情；按错误状态归类为 notFound / forbidden / request。 */
   async function fetchCurrentEnv(envId: string) {
     if (envId === requestedEnvId && loading.value && currentEnvRequest) {
       await currentEnvRequest.catch(() => null);
@@ -88,14 +112,11 @@ export const useEnvDetailStore = defineStore('envDetail', () => {
       currentEnvRequest = request;
       const data = await request;
       if (sequence !== detailSequence) return;
-      if (!data?.id) error.value = 'notFound';
+      if (!data?.id) error.value = ENV_DETAIL_ERROR.NOT_FOUND;
       else setCurrentEnv(data);
     } catch (reason) {
       if (sequence !== detailSequence) return;
-      error.value =
-        typeof reason === 'object' && reason !== null && 'status' in reason && reason.status === 404
-          ? 'notFound'
-          : 'request';
+      error.value = resolveDetailError(reason);
     } finally {
       if (sequence === detailSequence) loading.value = false;
     }

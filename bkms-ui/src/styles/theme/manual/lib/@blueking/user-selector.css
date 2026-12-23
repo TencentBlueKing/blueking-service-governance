@@ -42,6 +42,12 @@
   border-radius: var(--bkms-radius-field);
 }
 
+/* 聚焦：与 bkui 输入框对齐（库内写死 #3a84ff + rgba ring） */
+.bkms-themed .bk-user-selector .tags-container.focused {
+  border-color: var(--bkms-line-active);
+  box-shadow: 0 0 3px var(--bkms-brand-4);
+}
+
 .bkms-themed .bk-user-selector.is-disabled {
   background-color: var(--bkms-bg-subtle);
 }

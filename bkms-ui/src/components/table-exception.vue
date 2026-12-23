@@ -17,9 +17,9 @@
 -->
 
 <template>
-  <div class="min-h-[200px]">
+  <div :class="['min-h-[200px]', { 'is-default-size': defaultSize }]">
     <BkmsException
-      scene="part"
+      :scene="defaultSize ? 'page' : 'part'"
       :title="typeTitleMap[type]"
       :type="typeMap[type]"
     >
@@ -52,11 +52,14 @@
   import { useI18n } from 'vue-i18n';
 
   interface IProps {
+    /** 插图用 Exception 页面场景的默认尺寸，不再收成表格里的小号 */
+    defaultSize?: boolean;
     type?: TableEmptyType;
   }
   type TableEmptyType = 'empty' | 'error' | 'search';
 
   withDefaults(defineProps<IProps>(), {
+    defaultSize: false,
     type: 'empty',
   });
 
@@ -87,6 +90,11 @@
   :deep(.bk-exception-img) {
     width: 220px;
     height: 120px;
+  }
+
+  .is-default-size :deep(.bk-exception-img) {
+    width: 480px;
+    height: 240px;
   }
 
   :deep(.bk-exception-title) {

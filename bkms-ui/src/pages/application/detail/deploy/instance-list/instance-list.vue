@@ -43,6 +43,7 @@
           :disable-gray="isFederationEnv"
           :gray-disabled-tip="isFederationEnv ? $t('联邦集群不支持灰度操作') : ''"
           :is-all-instances-selected="isAllInstancesSelected"
+          :permission="permission"
           :selected-count="selectedCount"
           show-remove-deploy-shortcut
           @admin-command="instanceActions.openAdminCommand"
@@ -120,9 +121,11 @@
 
   import type { InstanceListSourceMode, MonitorInstanceGroup } from './types';
   import type { ISearchValue } from 'bkui-vue/lib/search-select/utils';
+  import type { PermissionButtonState } from '~/components/permission-button.vue';
 
   const props = defineProps<{
     hasDeployRecord?: boolean;
+    permission?: PermissionButtonState;
   }>();
   const emit = defineEmits<{
     'remove-deploy': [];

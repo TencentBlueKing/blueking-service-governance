@@ -117,19 +117,22 @@
               </Button>
             </span>
             <span
-              v-bk-tooltips="{
-                content: $t('不可回滚到当前版本'),
-                disabled: !isLatestVersion(rowIndex) || !row.values,
-              }"
+              v-bk-tooltips="{ content: $t('不可回滚到当前版本'), disabled: !isLatestVersion(rowIndex) || !row.values }"
             >
-              <Button
+              <PermissionButton
                 :disabled="!row.values || isLatestVersion(rowIndex)"
+                :permission="{
+                  loading: permission.loading,
+                  disabled: !permission.allowed,
+                  tooltip: permission.message,
+                  ignorePermission: !envName,
+                }"
                 text
                 theme="primary"
                 @click.stop="showPreviewRollback(row)"
               >
                 {{ $t('回滚到此版本') }}
-              </Button>
+              </PermissionButton>
             </span>
           </div>
         </template>
@@ -166,16 +169,18 @@
   </PreviewRollback>
 </template>
 <script setup lang="ts">
-  import { onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
+  import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
   import { useDebounce } from '@vueuse/core';
   import { Button, Input, Sideslider } from 'bkui-vue';
   import { HelmDeployRecordOutputObj } from '~/@types/v1/deploy';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import { filterTimeFormat } from '~/common/util';
   import Layout from '~/components/skeleton/skeleton-layout';
   import useInterval from '~/composables/use-interval';
   import usePageConf from '~/composables/use-page';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import useTableEmpty from '~/composables/use-table-empty';
   import { useAppDetail } from '~/stores/app-detail';
 
@@ -199,6 +204,8 @@
   }>();
 
   const appDetailStore = useAppDetail();
+  const { getPermission } = useSpaceRolePermission();
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, props.envName));
 
   const searchValue = ref('');
   const debouncedSearch = useDebounce(searchValue, 300);

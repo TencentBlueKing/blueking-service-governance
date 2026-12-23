@@ -43,6 +43,7 @@
         :disable-gray="hasCrossPageSelection || isSelectedEnvFederation"
         :gray-disabled-tip="isSelectedEnvFederation ? $t('联邦集群不支持灰度操作') : ''"
         :is-all-instances-selected="isSelectedEnvAllInstancesSelected"
+        :permission="selectedEnvPermission"
         :selected-count="selectedCount"
         show-remove-deploy-shortcut
         @admin-command="instanceActions.openAdminCommand"
@@ -94,10 +95,12 @@
   import { computed, ref, watch } from 'vue';
 
   import { AppInstanceOutputObj } from '~/@types/v1/instance';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import Layout from '~/components/skeleton/skeleton-layout';
   import Skeleton from '~/components/skeleton/skeleton.vue';
   import TableException from '~/components/table-exception.vue';
   import { isFederationEnv } from '~/composables/use-is-federation-env';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
   import { useDeployEnvStore } from '~/stores/deploy-env';
 
@@ -115,6 +118,7 @@
     MonitorInstanceGroup,
   } from './types';
   import type { EnvOutputObj } from '~/@types/env';
+  import type { PermissionButtonState } from '~/components/permission-button.vue';
 
   const props = defineProps<{
     /** 允许发起数据请求的环境名称列表 */
@@ -126,6 +130,7 @@
 
   const appDetailStore = useAppDetail();
   const envStore = useDeployEnvStore();
+  const { getPermission } = useSpaceRolePermission();
   const actionsHostRef = ref<InstanceType<typeof InstanceActionsHost> | null>(null);
 
   /** 可请求环境名称的 Set，用于快速判断 */
@@ -307,6 +312,17 @@
   }
 
   // 移除部署快捷操作
+  const selectedEnvPermission = computed<PermissionButtonState | undefined>(() => {
+    const envItem = getSelectedEnvItem();
+    if (!envItem) return undefined;
+    const permission = getPermission(PERMISSION_KEY.ENV_DEPLOY, envItem);
+    return {
+      loading: permission.loading,
+      disabled: !permission.allowed,
+      tooltip: permission.message,
+    };
+  });
+
   function handleRemoveDeploy() {
     const envItem = getSelectedEnvItem();
     if (!envItem) return;

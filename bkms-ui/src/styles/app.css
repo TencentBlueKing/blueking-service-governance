@@ -68,7 +68,8 @@
 
 /* 筛选条底色（design-visual 规范 var(--bkms-neutral-5)），形态留在模板 unocss */
 .bkms-filter-bar {
-  background-color: var(--bkms-neutral-5);
+  background-color: var(--bkms-neutral-10);
+  border-radius: var(--bkms-radius-card);
 }
 
 /* 胶囊 Tab 两个独立类（平铺，各挂各的，互不依赖）：
@@ -97,6 +98,12 @@
     color: var(--bkms-text-brand);
     background-color: var(--bkms-bg-active);
   }
+}
+
+/* 多行提示条：图标贴第一行左上角而不是整体垂直居中 */
+.bkms-alert-icon-top .bk-alert-icon-info {
+  align-self: flex-start;
+  margin-top: 1px;
 }
 
 /* 异常展示尺寸：模板挂在 BkmsException 上的自有 class，只调内部 img 尺寸 */
@@ -174,6 +181,29 @@
   visibility: hidden;
   overflow: hidden;
   content: '';
+}
+
+/* 竖排表单的校验原因放到 label 必填星号之后：FormItem 挂 .label-error-item，
+   用 #labelAppend 插槽放 <span class="label-error">。星号是 ::after，改 flex 排序后跟在文字后面。 */
+.bk-form-item.label-error-item {
+  .bk-form-label {
+    display: flex;
+    align-items: center;
+  }
+
+  &.is-required .bk-form-label::after {
+    position: static;
+    order: 1;
+  }
+
+  .label-error {
+    order: 2;
+    margin-left: 4px;
+    font-size: 12px;
+    font-weight: normal;
+    line-height: 20px;
+    color: var(--bkms-danger-2);
+  }
 }
 
 .bkms-full-screen {

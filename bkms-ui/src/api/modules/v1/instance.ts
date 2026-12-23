@@ -18,6 +18,7 @@ export const InstanceService = {
    * @param appID path string required 应用 ID
    * @param envName path string required 部署环境名称
    * @param trafficLaneName query string 部署的泳道名称（空字符串表示不使用泳道）
+   * @param instanceID query string[] 实例 ID 列表
    * @param level query string 事件级别（可选过滤参数，可选值：Normal, Warning）
    * @param startedAt query number 起始时间戳
    * @param endedAt query number 结束时间戳

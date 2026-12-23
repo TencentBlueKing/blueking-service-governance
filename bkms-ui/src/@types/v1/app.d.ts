@@ -662,7 +662,7 @@ export interface TrpcSpecInput {
   /**
    * 编程语言
    */
-  language: "go" | "cpp" | "python";
+  language: "go" | "cpp";
 }
 
 export interface AppInfoOutputObj {

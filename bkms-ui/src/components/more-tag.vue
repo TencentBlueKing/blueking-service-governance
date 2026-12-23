@@ -59,7 +59,12 @@
       :component-event-delay="100"
       :theme="popoverTheme"
     >
-      <Tag class="shrink-0"> +{{ remainingCount }} </Tag>
+      <slot
+        :count="remainingCount"
+        name="more-trigger"
+      >
+        <Tag class="shrink-0"> +{{ remainingCount }} </Tag>
+      </slot>
       <template #content>
         <slot
           :items="remainingItems"
@@ -111,6 +116,8 @@
   interface Props {
     /** 数据列表（支持任意类型） */
     data?: T[];
+    /** 根节点按内容宽度展示时，传入用于计算可用宽度的祖先选择器 */
+    fitContent?: string;
     /** item 之间的间距，默认 4px（与 gap-[4px] 对应） */
     gap?: number;
     /** 可选的最大显示数量上限，不传则完全由容器宽度决定 */
@@ -126,6 +133,7 @@
 
   const props = withDefaults(defineProps<Props>(), {
     data: undefined,
+    fitContent: undefined,
     tags: undefined,
     maxShow: Infinity,
     moreTagWidth: 40,
@@ -136,6 +144,7 @@
 
   defineSlots<{
     'more-content'?(props: { items: T[]; visibleCount: number }): void;
+    'more-trigger'?(props: { count: number }): void;
     default?(props: { index: number; item: T }): void;
     more?(props: { index: number; item: T }): void;
   }>();
@@ -147,13 +156,10 @@
   const measureRef = ref<HTMLElement | null>(null);
   const visibleCount = ref(list.value.length || 0);
 
-  /**
-   * 根据容器宽度和测量容器中每个 item 的实际宽度，计算可展示数量
-   */
   function calcVisibleCount() {
     if (!containerRef.value || !measureRef.value) return;
 
-    const containerWidth = containerRef.value.clientWidth;
+    const containerWidth = getFitContainer()?.clientWidth ?? containerRef.value.clientWidth;
     if (containerWidth <= 0) return;
 
     const items = Array.from(measureRef.value.children) as HTMLElement[];
@@ -217,6 +223,14 @@
     visibleCount.value = Math.max(1, count);
   }
 
+  /**
+   * 根据容器宽度和测量容器中每个 item 的实际宽度，计算可展示数量
+   */
+  function getFitContainer(): HTMLElement | null {
+    if (!containerRef.value || !props.fitContent) return null;
+    return containerRef.value.closest<HTMLElement>(props.fitContent) ?? containerRef.value.parentElement;
+  }
+
   const visibleItems = computed(() => list.value.slice(0, visibleCount.value) || []);
   const remainingItems = computed(() => list.value.slice(visibleCount.value) || []);
   const hasMore = computed(() => (list.value.length || 0) > visibleCount.value);
@@ -232,6 +246,8 @@
     resizeObserver = new ResizeObserver(debouncedCalcVisibleCount);
     if (containerRef.value) {
       resizeObserver.observe(containerRef.value);
+      const fitContainer = getFitContainer();
+      if (fitContainer) resizeObserver.observe(fitContainer);
     }
     // 观察 measureRef：当 slot 内容依赖异步数据（如名称映射）时，
     // item 宽度会随后变化，需要重新计算可见数量

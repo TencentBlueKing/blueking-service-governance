@@ -83,6 +83,7 @@
                 init-first-env-when-empty
                 :mode="envSelectMode"
                 :multi-selectable="isEnvMultiSelectable"
+                :perm="ENV_LIST.PERM_VIEW"
                 preserve-missing-model-value
                 @update:deploy-status-list="handleDeployStatusListUpdate"
                 @update:env-list="envList = $event"
@@ -122,15 +123,16 @@
           v-if="isDeployStatusVisible && !isMultiEnvMode"
           #right
         >
-          <Button
-            v-bk-tooltips="{ content: fullUpdateDisabledReason, disabled: !fullUpdateDisabledReason }"
+          <PermissionButton
+            :bk-tooltips="{ content: fullUpdateDisabledReason, disabled: !fullUpdateDisabledReason }"
             :disabled="!!fullUpdateDisabledReason"
             :loading="precheckLoading"
+            :permission="curEnvButtonPermission"
             theme="primary"
             @click="handleShowFullUpdateDialog"
           >
             {{ $t('部署') }}
-          </Button>
+          </PermissionButton>
           <!-- 扩缩容 -->
           <ScaleInstance
             :before-open="fetchEffectiveDeploySpec"
@@ -151,12 +153,13 @@
               ]"
             ></i>
             <template #content>
-              <Button
+              <PermissionButton
+                :permission="curEnvButtonPermission"
                 text
                 @click="handleRemoveDeploy()"
               >
                 {{ $t('移除部署') }}
-              </Button>
+              </PermissionButton>
             </template>
           </Popover>
         </template>
@@ -321,6 +324,7 @@
                   :key="curEnv"
                   ref="instanceListRef"
                   :has-deploy-record="instanceListHasDeployRecord"
+                  :permission="curEnvButtonPermission"
                   @remove-deploy="handleRemoveDeploy"
                 />
               </div>
@@ -358,16 +362,17 @@
                     {{ $t('该环境尚未部署应用') }}
                   </div>
                 </template>
-                <Button
-                  v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+                <PermissionButton
+                  :bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
                   class="mt-[8px]"
                   :disabled="!curEnv || !!currentEnvDeployDisabledReason"
                   :loading="precheckLoading"
+                  :permission="curEnvDeployPermission"
                   theme="primary"
                   @click="handleShowQuicklyDeploy"
                 >
                   {{ $t('立即部署') }}
-                </Button>
+                </PermissionButton>
               </BkmsException>
             </Skeleton>
           </div>
@@ -440,6 +445,7 @@
   import { AppSpecService, EnvService } from '~/api/modules/v1';
   import { APP_BUILD_STATUS, BUILD_INTERRUPT_STATUSES } from '~/common/enums/build';
   import { APP_DEPLOY_STATUS, DEPLOY_FAILED_STATUSES, DEPLOY_SOURCE, RELEASE_MODE } from '~/common/enums/deploy';
+  import { ENV_LIST, PERMISSION_KEY } from '~/common/permissions';
   import ColorIcon from '~/components/color-icon.vue';
   import FlexRow from '~/components/flex-row.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
@@ -451,9 +457,11 @@
   import { buildEnvSelectionScopeKey } from '~/composables/use-go-deploy-env';
   import useInterval from '~/composables/use-interval';
   import useIsFederationEnv from '~/composables/use-is-federation-env';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
   import ViewBuildLog from '~/pages/application/detail/components/view-build-log/index.vue';
   import { useAppDetail } from '~/stores/app-detail';
+  import { useAppEnvPermissionStore } from '~/stores/app-env-permission';
   import { useDeployEnvStore } from '~/stores/deploy-env';
   import { useSpaceStore } from '~/stores/space';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
@@ -503,10 +511,12 @@
   const route = useRoute();
   const router = useRouter();
   const appDetailStore = useAppDetail();
+  const appEnvPermissionStore = useAppEnvPermissionStore();
   const { getEnvDeployDisabledReason, isEnvVisible } = useAppVisibleEnvs();
   const currentEnvDeployDisabledReason = computed(() => getEnvDeployDisabledReason(trpcDeployStore.curEnvItem));
   const isFederationEnv = useIsFederationEnv(() => trpcDeployStore.curEnvItem);
   const { getAppDeployStatusInfo } = useDeployStatusMap();
+  const { getPermission } = useSpaceRolePermission();
   const { t, locale } = useI18n();
   const isEnglish = computed(() => locale.value.startsWith('en'));
   // 状态徽标按中文四字留宽，英文整词会和右侧状态图标挤在一起。
@@ -747,6 +757,18 @@
   const isTopBarVisible = computed(
     () => activeTab.value !== 'overview' && !INLINE_ENV_SELECT_TABS.includes(activeTab.value),
   );
+
+  const curEnvPermission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, trpcDeployStore.curEnvItem));
+  const curEnvButtonPermission = computed(() => ({
+    loading: curEnvPermission.value.loading,
+    disabled: !curEnvPermission.value.allowed,
+    tooltip: curEnvPermission.value.message,
+  }));
+  const curEnvDeployPermission = computed(() => ({
+    ...curEnvButtonPermission.value,
+    ignorePermission: !curEnv.value || !trpcDeployStore.curEnvItem?.name,
+  }));
+
   const isEnvSelectInline = ref(false);
 
   // 切 Tab 或离开特性环境页时投放点会随旧页面一起销毁，先把选择器收回顶部栏，等新页面挂载完再投放过去。
@@ -1376,6 +1398,7 @@
     envSelectRefreshKey.value += 1;
     deployOverviewRef.value?.load();
     fetchFeatureEnvList();
+    void appEnvPermissionStore.refreshEnvList();
   }
 
   // 移除部署

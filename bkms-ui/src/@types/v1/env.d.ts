@@ -8,6 +8,10 @@ export interface ListAppEnvsRequest {
    * 应用 ID
    */
   appID: string;
+  /**
+   * 按权限过滤：部署管理可查看或可部署
+   */
+  perm?: "view" | "deploy";
 }
 
 export interface ListFeatureEnvsRequest {
@@ -61,6 +65,10 @@ export interface ListEnvsRequest {
    * 工作空间 ID
    */
   workspaceID: string;
+  /**
+   * 按权限过滤：可查看的环境
+   */
+  perm?: "view";
 }
 
 export type CreateEnvRequest = CreateEnvInput & {

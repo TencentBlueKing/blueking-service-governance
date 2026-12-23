@@ -57,6 +57,7 @@
           :columns="2"
           enable-visible-env-settings
           filter-visible-envs
+          :perm="ENV_LIST.PERM_DEPLOY"
           :show-env-prefix="false"
           :show-only-deployed-filter="false"
           :sync-env-store="false"
@@ -81,14 +82,20 @@
       />
     </div>
     <template #footer>
-      <Button
+      <PermissionButton
         class="mr-[10px]"
         :loading="confirmLoading"
+        :permission="{
+          loading: permission.loading,
+          disabled: !permission.allowed,
+          tooltip: permission.message,
+          ignorePermission: !targetEnv?.name,
+        }"
         theme="primary"
         @click="handleSubmit"
       >
         {{ $t('部署') }}
-      </Button>
+      </PermissionButton>
       <Button
         :loading="confirmLoading"
         @click="handleClose"
@@ -105,8 +112,10 @@
   import { Button, Form, Message, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { RELEASE_MODE } from '~/common/enums/deploy';
+  import { ENV_LIST, PERMISSION_KEY } from '~/common/permissions';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
   import { isFederationEnv } from '~/composables/use-is-federation-env';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
 
@@ -137,6 +146,7 @@
   const { t } = useI18n();
   const trpcDeployStore = useTrpcDeployStore();
   const appDetailStore = useAppDetail();
+  const { getPermission } = useSpaceRolePermission();
 
   const deployFormRef = ref<InstanceType<typeof QuicklyDeployForm>>();
   const targetEnvFormRef = ref();
@@ -159,6 +169,7 @@
   const targetIsProdEnv = computed(() =>
     hasTargetSelector.value ? targetEnv.value?.type === 'production' : props.isProdEnv,
   );
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, targetEnv.value));
 
   /** 规范化目标环境的初始副本数，无有效正整数时统一使用 1。 */
   function getInitialReplicas(replicas?: number) {

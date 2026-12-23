@@ -71,15 +71,20 @@
     </Form>
     <template #footer>
       <div class="flex justify-center">
-        <Button
+        <PermissionButton
           class="mr-[8px]"
           :disabled="!currentEnvName || formData.confirmName !== currentEnvName"
           :loading="confirmLoading"
+          :permission="{
+            loading: permission.loading,
+            disabled: !permission.allowed,
+            tooltip: permission.message,
+          }"
           theme="danger"
           @click="handleRemoveDeploy"
         >
           {{ $t('删除') }}
-        </Button>
+        </PermissionButton>
         <Button
           :loading="confirmLoading"
           @click="handleClose"
@@ -96,7 +101,9 @@
 
   import { Button, Dialog, Form, Input } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import { copyText } from '~/common/util';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
 
@@ -109,6 +116,8 @@
 
   const trpcDeployStore = useTrpcDeployStore();
   const appDetailStore = useAppDetail();
+  const { getPermission } = useSpaceRolePermission();
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, trpcDeployStore.curEnvItem));
   const confirmLoading = ref(false);
   const currentEnvName = computed(() => trpcDeployStore.curEnvItem?.name ?? '');
   const formData = ref({

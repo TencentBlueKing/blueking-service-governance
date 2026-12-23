@@ -78,6 +78,10 @@ vi.mock('vue-router', async () => {
   };
 });
 vi.mock('~/stores/space', () => ({ useSpaceStore: () => ({ currentSpace: 'ws-1' }) }));
+// 本文件只验证灰度重部署交互，不验证权限；mock 掉角色权限避免 fail-closed 把部署按钮置灰
+vi.mock('~/composables/use-space-role-permission', () => ({
+  useSpaceRolePermission: () => ({ getPermission: () => ({ allowed: true, message: '' }) }),
+}));
 // 确认框是命令式 API，需要断言标题 / 说明 / 按钮文案与「确认后才提交」的时序。
 vi.mock('bkui-vue', async importOriginal => {
   const actual = await importOriginal<object>();
@@ -143,7 +147,6 @@ vi.mock('~/pages/application/detail/deploy/deploy-history.vue', () => ({ default
 vi.mock('~/pages/application/detail/deploy/deploy-event.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('~/pages/application/components/topo/index.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('~/pages/application/detail/deploy/create-feature-env.vue', () => ({ default: { template: '<div />' } }));
-vi.mock('~/pages/application/detail/deploy/feature-env-sideslider.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('~/pages/application/detail/components/view-build-log/index.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('~/pages/application/detail/components/view-build-log/build-log-panel.vue', () => ({
   default: { template: '<div />' },

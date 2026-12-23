@@ -31,9 +31,12 @@
         src="@/assets/permissions.png"
       />
       <h2 class="mb-[24px] mt-[24px] text-[20px] font-normal leading-[28px] bkms-text-secondary">
-        {{ t('您没有访问当前空间的权限') }}
+        {{ t(forbiddenState.title) }}
       </h2>
-      <div class="flex justify-center gap-[12px]">
+      <div
+        v-if="forbiddenState.showApply"
+        class="flex justify-center gap-[12px]"
+      >
         <div
           v-for="role in roles"
           :key="role.code"
@@ -62,6 +65,7 @@
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { WorkspaceService } from '~/api/modules/v1/workspace';
+  import { type ForbiddenReason, FORBIDDEN_REASON } from '~/composables/use-forbidden-redirect';
   import { useSpaceStore } from '~/stores/space';
 
   interface PermissionDetail {
@@ -83,6 +87,19 @@
     { code: 'developer', label: '申请成为开发者' },
   ];
 
+  const FORBIDDEN_STATE_MAP = {
+    // 环境无权限：由空间角色配置，不展示管理员/开发者申请入口
+    [FORBIDDEN_REASON.ENV]: {
+      showApply: false,
+      title: '您没有访问当前环境的权限',
+    },
+    // 空间无权限：展示管理员/开发者申请入口
+    [FORBIDDEN_REASON.SPACE]: {
+      showApply: true,
+      title: '您没有访问当前空间的权限',
+    },
+  } satisfies Record<ForbiddenReason, { showApply: boolean; title: string }>;
+
   const route = useRoute();
   const router = useRouter();
   const spaceStore = useSpaceStore();
@@ -91,6 +108,11 @@
   const isForbidden = ref(false);
   const isLoading = ref(true);
   const roleGroupIDs = ref<Partial<Record<RoleCode, string>>>({});
+  const forbiddenState = computed(() => {
+    const type = getQueryValue(route.query.type);
+    if (type === FORBIDDEN_REASON.ENV) return FORBIDDEN_STATE_MAP[FORBIDDEN_REASON.ENV];
+    return FORBIDDEN_STATE_MAP[FORBIDDEN_REASON.SPACE];
+  });
   // 统一去掉末尾斜杠，避免拼接申请路径时出现双斜杠。
   const iamURL = import.meta.env.BK_IAM_URL.trim().replace(/\/$/, '');
 
@@ -126,6 +148,12 @@
   }
 
   async function verifyWorkspace() {
+    // 环境无权限由环境详情接口已确认；若仍校验空间会被判定有权限并跳回环境详情，形成循环
+    if (getQueryValue(route.query.type) === FORBIDDEN_REASON.ENV) {
+      isForbidden.value = true;
+      isLoading.value = false;
+      return;
+    }
     const workspaceID = getQueryValue(route.query.workspaceID);
     if (!workspaceID) {
       await router.replace({ name: '404' });

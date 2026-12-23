@@ -48,13 +48,14 @@
           class="flex items-center gap-[12px] whitespace-nowrap text-[12px] leading-[20px]"
         >
           <span>{{ $t('不支持全量删除实例，如需全量删除请使用') }}</span>
-          <Button
+          <PermissionButton
+            :permission="permission"
             text
             theme="primary"
             @click.stop="handleRemoveDeployClick"
           >
             {{ $t('移除部署') }}
-          </Button>
+          </PermissionButton>
         </div>
         <span
           v-else-if="disableDelete"
@@ -126,6 +127,8 @@
   import { isRuntimeModSupported } from '~/composables/use-app-runtime';
   import { useAppDetail } from '~/stores/app-detail';
 
+  import type { PermissionButtonState } from '~/components/permission-button.vue';
+
   const props = withDefaults(
     defineProps<{
       canAdjustWeight: boolean; // 已选实例是否都能调整权重
@@ -135,6 +138,7 @@
       disableGray?: boolean; // 是否禁用灰度（跨页全选/多环境选中时）
       grayDisabledTip?: string; // 灰度被能力限制禁用时的优先提示
       isAllInstancesSelected: boolean; // 是否已全选所有实例
+      permission?: PermissionButtonState; // 「移除部署」快捷入口的权限状态
       selectedCount: number; // 已选实例数量
       showRemoveDeployShortcut?: boolean; // 是否展示“移除部署”快捷入口
     }>(),

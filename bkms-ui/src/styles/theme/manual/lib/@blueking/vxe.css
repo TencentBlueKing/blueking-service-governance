@@ -55,14 +55,6 @@
 
 .vxe-table--render-default {
   --vxe-ui-table-row-height-default: 42px;
-
-  /* 表格最后一行斑马纹背景残留清除（vxe 按行绘制背景图） */
-
-  .vxe-table--body .vxe-body--row:nth-last-child(1) {
-    .vxe-body--column {
-      background-size: 100% 0;
-    }
-  }
 }
 
 .vxe-table--tooltip-wrapper {

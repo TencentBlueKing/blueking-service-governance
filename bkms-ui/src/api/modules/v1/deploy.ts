@@ -6,9 +6,29 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { CreateCrossEnvDeployRequest, CrossEnvDeployOutputObj, GetBatchReleaseProgressRequest, BatchReleaseProgressOutputObj, OperateBatchReleaseRequest, EmptyOutput, ListBKMSAppDeployRecordsRequest, PaginatedAppModelDeployRecordsOutputObjs, CreateBKMSAppDeployRequest, DeleteBKMSAppDeployRequest, GetLatestBKMSAppDeployStatusRequest, LatestDeployStatus, PreCheckBKMSAppDeployRequest, DeployPreCheckOutput, ListBKMSAppResourceSnapshotsRequest, PaginatedAppModelResourceSnapshotsOutputObjs, GetBKMSAppResourceSnapshotRequest, GetAppModelResourceSnapshotOutput, ListHelmDeployRecordsRequest, PaginatedHelmDeployRecordOutputObjs, CreateHelmDeployRequest, PreviewHelmDeployRequest, PreviewHelmDeployOutput, RollbackHelmDeployRequest, DeleteHelmDeployRequest, PreviewRollbackHelmDeployRequest, ListTafDeployRecordsRequest, CreateTafDeployRequest, DeleteTafDeployRequest, GetLatestTafDeployStatusRequest, PreCheckTafDeployRequest, ListTafResourceSnapshotsRequest, GetTafResourceSnapshotRequest, ListTrpcDeployRecordsRequest, CreateTrpcDeployRequest, DeleteTrpcDeployRequest, GetLatestTrpcDeployStatusRequest, PreCheckTrpcDeployRequest, ListTrpcResourceSnapshotsRequest, GetTrpcResourceSnapshotRequest } from '~/@types/v1/deploy';
+import type { CheckCrossEnvDeployRequest, CrossEnvDeployCheckOutputObj, CreateCrossEnvDeployRequest, CrossEnvDeployOutputObj, GetBatchReleaseProgressRequest, BatchReleaseProgressOutputObj, OperateBatchReleaseRequest, EmptyOutput, ListBKMSAppDeployRecordsRequest, PaginatedAppModelDeployRecordsOutputObjs, CreateBKMSAppDeployRequest, DeleteBKMSAppDeployRequest, GetLatestBKMSAppDeployStatusRequest, LatestDeployStatus, PreCheckBKMSAppDeployRequest, DeployPreCheckOutput, ListBKMSAppResourceSnapshotsRequest, PaginatedAppModelResourceSnapshotsOutputObjs, GetBKMSAppResourceSnapshotRequest, GetAppModelResourceSnapshotOutput, ListHelmDeployRecordsRequest, PaginatedHelmDeployRecordOutputObjs, CreateHelmDeployRequest, PreviewHelmDeployRequest, PreviewHelmDeployOutput, RollbackHelmDeployRequest, DeleteHelmDeployRequest, PreviewRollbackHelmDeployRequest, ListTafDeployRecordsRequest, CreateTafDeployRequest, DeleteTafDeployRequest, GetLatestTafDeployStatusRequest, PreCheckTafDeployRequest, ListTafResourceSnapshotsRequest, GetTafResourceSnapshotRequest, ListTrpcDeployRecordsRequest, CreateTrpcDeployRequest, DeleteTrpcDeployRequest, GetLatestTrpcDeployStatusRequest, PreCheckTrpcDeployRequest, ListTrpcResourceSnapshotsRequest, GetTrpcResourceSnapshotRequest } from '~/@types/v1/deploy';
 
 export const DeployService = {
+  /**
+   * 跨环境部署预检查
+   *
+   * 逐环境执行与跨环境部署下发前相同的校验，返回各环境能否按指定更新方式部署及原因；只读，不创建部署记录。
+   * 参数不合法、应用不存在、无应用查看权限、非 AppModel 应用时整个请求失败；
+   * 单个环境不可部署只记入该环境结果的 error，错误码与跨环境部署一致，HTTP 状态码仍为 200。
+   * 生产环境镜像晋级、集群组件、资源下发等只在下发时校验，预检查通过不代表一定下发成功。
+   *
+   * @method POST
+   * @path /apps/{appID}/cross-env-deploy-checks
+   * @tag deploy
+   * @param appID path string required 应用 ID
+   * @param body body CheckCrossEnvDeployInput required 跨环境部署预检查请求
+   * @response 200 CheckCrossEnvDeployOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  checkCrossEnvDeploy: async <Request extends CheckCrossEnvDeployRequest = CheckCrossEnvDeployRequest, ResponseData = CrossEnvDeployCheckOutputObj>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.post<Request, ResponseData>('/apps/{appID}/cross-env-deploy-checks')(params, config),
   /**
    * 跨环境部署
    *
@@ -294,6 +314,8 @@ export const DeployService = {
   /**
    * 获取 TAF 应用部署记录列表
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys
    * @tag deploy
@@ -313,6 +335,8 @@ export const DeployService = {
   /**
    * 创建 TAF 应用部署
    *
+   * 已废弃，请改用 POST /apps/{appID}/envs/{envName}/bkmsapp-deploys
+   *
    * @method POST
    * @path /apps/{appID}/envs/{envName}/taf-deploys
    * @tag deploy
@@ -328,6 +352,8 @@ export const DeployService = {
   ) => await v1Fetch.post<Request, ResponseData>('/apps/{appID}/envs/{envName}/taf-deploys')(params, config),
   /**
    * 删除 TAF 应用部署（下架当前环境最新版本）
+   *
+   * 已废弃，请改用 DELETE /apps/{appID}/envs/{envName}/bkmsapp-deploys
    *
    * @method DELETE
    * @path /apps/{appID}/envs/{envName}/taf-deploys
@@ -345,6 +371,8 @@ export const DeployService = {
   /**
    * 获取 TAF 应用最新一次部署的状态
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/latest-status
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys/latest-status
    * @tag deploy
@@ -361,6 +389,8 @@ export const DeployService = {
   /**
    * TAF 部署前检查
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/precheck
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys/precheck
    * @tag deploy
@@ -368,7 +398,6 @@ export const DeployService = {
    * @param envName path string required 部署环境名称
    * @response 200 DeployPreCheckOutput OK
    * @response 400 GinErrorOutput Bad Request
-   * @response 404 GinErrorOutput Not Found
    */
   preCheckTafDeploy: async <Request extends PreCheckTafDeployRequest = PreCheckTafDeployRequest, ResponseData = DeployPreCheckOutput>(
     params?: NoInfer<Request>,
@@ -376,6 +405,8 @@ export const DeployService = {
   ) => await v1Fetch.get<Request, ResponseData>('/apps/{appID}/envs/{envName}/taf-deploys/precheck')(params, config),
   /**
    * 获取 TAF 应用资源快照列表
+   *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots
    *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots
@@ -395,6 +426,8 @@ export const DeployService = {
   /**
    * 获取 TAF 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）
    *
+   * 已废弃，请改用 bkmsapp-deploys 对应路径的资源快照详情接口
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots/{snapshotID}
    * @tag deploy
@@ -411,6 +444,8 @@ export const DeployService = {
   ) => await v1Fetch.get<Request, ResponseData>('/apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots/{snapshotID}')(params, config),
   /**
    * 获取 Trpc 应用部署记录列表
+   *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys
    *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys
@@ -431,6 +466,8 @@ export const DeployService = {
   /**
    * 创建 Trpc 应用部署
    *
+   * 已废弃，请改用 POST /apps/{appID}/envs/{envName}/bkmsapp-deploys
+   *
    * @method POST
    * @path /apps/{appID}/envs/{envName}/trpc-deploys
    * @tag deploy
@@ -446,6 +483,8 @@ export const DeployService = {
   ) => await v1Fetch.post<Request, ResponseData>('/apps/{appID}/envs/{envName}/trpc-deploys')(params, config),
   /**
    * 删除 Trpc 应用部署（下架当前环境最新版本）
+   *
+   * 已废弃，请改用 DELETE /apps/{appID}/envs/{envName}/bkmsapp-deploys
    *
    * @method DELETE
    * @path /apps/{appID}/envs/{envName}/trpc-deploys
@@ -463,6 +502,8 @@ export const DeployService = {
   /**
    * 获取 Trpc 应用最新一次部署的状态
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/latest-status
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys/latest-status
    * @tag deploy
@@ -479,6 +520,8 @@ export const DeployService = {
   /**
    * Trpc 部署前检查
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/precheck
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys/precheck
    * @tag deploy
@@ -486,7 +529,6 @@ export const DeployService = {
    * @param envName path string required 部署环境名称
    * @response 200 DeployPreCheckOutput OK
    * @response 400 GinErrorOutput Bad Request
-   * @response 404 GinErrorOutput Not Found
    */
   preCheckTrpcDeploy: async <Request extends PreCheckTrpcDeployRequest = PreCheckTrpcDeployRequest, ResponseData = DeployPreCheckOutput>(
     params?: NoInfer<Request>,
@@ -494,6 +536,8 @@ export const DeployService = {
   ) => await v1Fetch.get<Request, ResponseData>('/apps/{appID}/envs/{envName}/trpc-deploys/precheck')(params, config),
   /**
    * 获取 Trpc 应用资源快照列表
+   *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots
    *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots
@@ -512,6 +556,8 @@ export const DeployService = {
   ) => await v1Fetch.get<Request, ResponseData>('/apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots')(params, config),
   /**
    * 获取 Trpc 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）
+   *
+   * 已废弃，请改用 bkmsapp-deploys 对应路径的资源快照详情接口
    *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots/{snapshotID}

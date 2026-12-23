@@ -63,8 +63,10 @@
   position: static !important;
 }
 
-/* 深色 tooltip 不需要边框；generated/popper.css 的 .bkms-themed .bk-popper 会重新加上，需同层更高 specific 覆掉 */
+/* 深色 tooltip 不需要边框；generated/popper.css 的 .bkms-themed .bk-popper 会重新加上，需同层更高 specific 覆掉。
+   生成器把原 #333 映到不透明 --bkms-navy-1；深色气泡应对齐 Figma 黑 80% --bkms-mask，与 Popover 一致。 */
 .bkms-themed .bk-popper:not(.light) {
+  background: var(--bkms-mask);
   border: none;
 }
 
@@ -281,6 +283,7 @@
 
 /*
  * Figma AIdev Tooltips（115965-125925）：深色底黑 80%（--bkms-mask），尖角同色。
+ * v-bk-tooltips 的 .bk-popper 深色底见本文件上方「深色 tooltip」覆写，与此处 Popover 同令牌。
  * 半透明底 + 旋转尖角若重叠会叠色发深，用 clip-path 只保留探出气泡外的那一角。
  * data-arrow 是 placement（不是尖角所在边）：
  *   top → 尖朝下，保留右下角；bottom → 尖朝上，保留左上角；

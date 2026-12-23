@@ -59,10 +59,6 @@ export const ApiServerService = {
   /**
    * @deprecated 请改用 `~/api/modules/v1` 下对应 Service（本属性已绑定 v1 实现）。
    */
-  ListWorkspaceRoleMemberGroups: WorkspaceService.listWorkspaceRoleMemberGroups,
-  /**
-   * @deprecated 请改用 `~/api/modules/v1` 下对应 Service（本属性已绑定 v1 实现）。
-   */
   GetWorkspace: WorkspaceService.getWorkspace,
   /**
    * @deprecated 请改用 `~/api/modules/v1` 下对应 Service（本属性已绑定 v1 实现）。
@@ -83,7 +79,7 @@ export const ApiServerService = {
   /**
    * @deprecated 请改用 `~/api/modules/v1` 下对应 Service（本属性已绑定 v1 实现）。
    */
-  AddWorkspaceUser: WorkspaceService.addWorkspaceUser,
+  AddWorkspaceUser: WorkspaceService.addWorkspaceRoleUser,
   /**
    * @deprecated 请改用 `~/api/modules/v1` 下对应 Service（本属性已绑定 v1 实现）。
    */

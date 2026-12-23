@@ -986,11 +986,11 @@ export interface AppSpecDevModeInput {
    */
   enabled?: boolean;
   /**
-   * 脚本挂载路径，由应用类型决定，不接受自定义修改
+   * 脚本挂载路径，由应用能力决定，忽略客户端传入值（保留字段兼容旧 API 入参结构）
    */
   mountPath?: string;
   /**
-   * 开发模式根目录，由应用类型决定，不接受自定义修改
+   * 开发模式根目录，由应用能力决定，忽略客户端传入值（保留字段兼容旧 API 入参结构）
    */
   workPath?: string;
 }

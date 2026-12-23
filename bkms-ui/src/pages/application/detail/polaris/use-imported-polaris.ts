@@ -22,6 +22,7 @@ import type { Ref } from 'vue';
 import { isEqual } from 'lodash-es';
 import { PolarisConfigService } from '~/api/modules/v1';
 import { PLATFORM_WEIGHT_FACTOR_CONFIG } from '~/common/const';
+import { useErrorHandler } from '~/composables/use-error-handler';
 
 import type { GetImportedPolarisServiceInputWithAccessPoint } from '~/@types/polaris-config-access-point';
 import type { ImportedPolarisServiceOutput } from '~/@types/v1/polaris-config';
@@ -88,6 +89,7 @@ export function readWeightFactor(metadata: ImportedPolarisServiceOutput['metadat
  * 请求顺序、确认失效与失败后的状态保留在此处理；表单校验和弹窗展示由调用方负责。
  */
 export function useImportedPolaris(options: ImportedPolarisOptions) {
+  const { handleError } = useErrorHandler();
   // idle 未测试；loading 测试中；success 已通过；error 测试或保存前复查失败。
   const status = ref<'error' | 'idle' | 'loading' | 'success'>('idle');
   // 最近一次查询或成功写入后的线上快照，也是用户确认的依据。
@@ -260,7 +262,7 @@ export function useImportedPolaris(options: ImportedPolarisOptions) {
         verifyingRemote = false;
         await PolarisConfigService.updateImportedPolaris(
           { ...target, enableWeightFactor: enabled },
-          { interceptorErr: false },
+          { interceptorErr: false, needStatus: true },
         );
         if (!isCurrent(requestVersion)) return 'cancelled';
         // 开启时写平台公式，关闭时移除公式；同步快照使重试跳过已完成的远端写入。
@@ -279,6 +281,16 @@ export function useImportedPolaris(options: ImportedPolarisOptions) {
         status.value = 'error';
         connectionError.value = connectionFailureMessage(options.tokenRequired?.());
         resolution.value = null;
+      }
+      const response = isRecord(error) ? error : {};
+      const responseError = isRecord(response.error) ? response.error : undefined;
+      const responseStatus = typeof response.status === 'number' ? response.status : undefined;
+      // 仅 403/500 额外弹全局错误提示，其余错误只由侧栏内 Alert 展示
+      if (responseStatus === 403 || responseStatus === 500) {
+        const errorObj: Parameters<typeof handleError>[0] = responseError
+          ? { ...responseError, status: responseStatus }
+          : { message: errorMessage(error), status: responseStatus };
+        handleError(errorObj, responseStatus);
       }
       saveError.value = remoteSaved.value
         ? `${window.i18n.t('北极星权重因子已修改，但平台配置保存失败，请重试保存')}：${errorMessage(error)}`

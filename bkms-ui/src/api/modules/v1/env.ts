@@ -16,6 +16,7 @@ export const EnvService = {
    * @path /apps/{appID}/envs
    * @tag env
    * @param appID path string required 应用 ID
+   * @param perm query "view" | "deploy" 按权限过滤：部署管理可查看或可部署
    * @response 200 ListEnvsOutput OK
    * @response 400 GinErrorOutput Bad Request
    */
@@ -26,7 +27,7 @@ export const EnvService = {
   /**
    * 获取应用的所有特性环境
    *
-   * 返回管理页展示所需的特性环境、来源环境、部署位置及创建信息。
+   * 返回管理页展示所需的特性环境、来源环境、部署位置及创建信息；只返回当前用户可在部署管理中查看的特性环境。
    *
    * @method GET
    * @path /apps/{appID}/feat-envs
@@ -127,6 +128,7 @@ export const EnvService = {
    * @path /workspaces/{workspaceID}/envs
    * @tag env
    * @param workspaceID path string required 工作空间 ID
+   * @param perm query "view" 按权限过滤：可查看的环境
    * @response 200 ListEnvsOutput OK
    * @response 400 GinErrorOutput Bad Request
    */

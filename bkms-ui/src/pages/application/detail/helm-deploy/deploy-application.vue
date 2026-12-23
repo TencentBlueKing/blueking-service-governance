@@ -155,15 +155,20 @@
       >
         {{ $t('上一步') }}
       </Button>
-      <Button
+      <PermissionButton
         v-if="curView === 'preview'"
         class="mr-[10px]"
         :loading="confirmLoading"
+        :permission="{
+          loading: permission.loading,
+          disabled: !permission.allowed,
+          tooltip: permission.message,
+        }"
         theme="primary"
         @click="handleConfirm"
       >
         {{ textMap[deployType].deployBtn }}
-      </Button>
+      </PermissionButton>
       <Button @click="handleClose">
         {{ $t('取消') }}
       </Button>
@@ -183,10 +188,12 @@
   import { EnvOutput } from '~/@types/v1/env';
   import { DeployableImageTagOutputObj } from '~/@types/v1/images';
   import { AppConfigFileDefsService, DeployService, ImagesService } from '~/api/modules/v1';
+  import { PERMISSION_KEY } from '~/common/permissions';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
   import { envDetailLocation } from '~/composables/use-env-manager';
   import { useErrorHandler } from '~/composables/use-error-handler';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
 
   import EnvUndefinedTips from './env-undefined-tips.vue';
@@ -210,6 +217,8 @@
   const route = useRoute();
   const router = useRouter();
   const { chartList, deployHistoryList } = useHelmDeploy();
+  const { getPermission } = useSpaceRolePermission();
+  const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, props.envItem));
 
   interface ApiErrorResponse {
     error: Record<string, unknown>;

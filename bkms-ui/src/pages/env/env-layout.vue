@@ -26,11 +26,11 @@
         v-if="envDetailStore.error"
         class="mt-[120px] large-exception"
         scene="part"
-        :title="envDetailStore.error === 'notFound' ? $t('环境不存在或已被删除') : $t('环境详情加载失败')"
-        :type="envDetailStore.error === 'notFound' ? '404' : '500'"
+        :title="t(errorState.title)"
+        :type="errorState.type"
       >
         <Button
-          v-if="envDetailStore.error === 'request'"
+          v-if="envDetailStore.error === ENV_DETAIL_ERROR.REQUEST"
           class="mr-[8px] bkms-bg-card"
           @click="loadCurrentEnv(currentEnvId)"
           >{{ $t('重试') }}</Button
@@ -71,10 +71,12 @@
   import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 
   import { Button } from 'bkui-vue';
+  import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { DEFAULT_ENV_DETAIL_MENU, isEnvDetailMenu } from '~/composables/use-env-manager';
+  import { FORBIDDEN_REASON, useForbiddenRedirect } from '~/composables/use-forbidden-redirect';
   import { getEnvMenuList } from '~/composables/use-router-menu';
-  import { useEnvDetailStore } from '~/stores/env-detail';
+  import { ENV_DETAIL_ERROR, useEnvDetailStore } from '~/stores/env-detail';
   import { useSpaceStore } from '~/stores/space';
 
   import EnvDetailSelector from './components/env-detail-selector.vue';
@@ -82,6 +84,7 @@
 
   const route = useRoute();
   const router = useRouter();
+  const { t } = useI18n();
   const spaceStore = useSpaceStore();
   const envDetailStore = useEnvDetailStore();
 
@@ -95,6 +98,12 @@
   const isShowCreateEnv = ref(false);
 
   const currentEnv = computed(() => envDetailStore.currentEnv);
+  const ERROR_STATE_MAP = {
+    [ENV_DETAIL_ERROR.NOT_FOUND]: { title: '环境不存在或已被删除', type: '404' },
+    [ENV_DETAIL_ERROR.FORBIDDEN]: { title: '你没有访问该环境的权限', type: '403' },
+    [ENV_DETAIL_ERROR.REQUEST]: { title: '环境详情加载失败', type: '500' },
+  } as const;
+  const errorState = computed(() => ERROR_STATE_MAP[envDetailStore.error || ENV_DETAIL_ERROR.REQUEST]);
   const routerViewKey = computed(() => {
     const { envId, menuName, space } = route.params;
     return `${menuName}-${envId}-${space}`;
@@ -115,6 +124,16 @@
 
   const currentEnvId = computed(
     () => (Array.isArray(route.params.envId) ? route.params.envId[0] : route.params.envId) || '',
+  );
+
+  const { redirectTo403 } = useForbiddenRedirect();
+
+  watch(
+    () => envDetailStore.error,
+    error => {
+      if (error === ENV_DETAIL_ERROR.FORBIDDEN) redirectTo403(FORBIDDEN_REASON.ENV);
+    },
+    { immediate: true },
   );
 
   provide(

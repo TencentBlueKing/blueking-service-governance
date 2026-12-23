@@ -28,6 +28,7 @@
             enable-visible-env-settings
             :filter-visible-envs="activeTab !== TAB_NAMES.history"
             init-first-env-when-empty
+            :perm="ENV_LIST.PERM_VIEW"
             type="helm"
           />
           <!-- 泳道 -->
@@ -56,16 +57,18 @@
         #right
       >
         <div class="flex items-center gap-[12px]">
-          <Button
-            v-bk-tooltips="{
+          <PermissionButton
+            :bk-tooltips="{
               content: updateButtonDisabledTip,
               disabled: !isUpdateButtonDisabled,
             }"
             :disabled="isUpdateButtonDisabled"
+            :permission="curEnvButtonPermission"
             theme="primary"
             @click="handleShowDeployDialog('Recreate')"
-            >{{ $t('更新') }}
-          </Button>
+          >
+            {{ $t('更新') }}
+          </PermissionButton>
           <Popover
             ref="moreOperationsRef"
             ext-cls="more-operations"
@@ -77,12 +80,19 @@
               class="transform-rotate-90 w-[24px] h-[24px] p-[3px] rounded-bkms-full cursor-pointer bkms-text-body text-[20px] hover:bg-bkms-neutral-6"
             />
             <template #content>
-              <div
-                class="px-[12px] py-[6px] cursor-pointer hover:bg-bkms-neutral-6 hover:bkms-text-brand"
+              <PermissionButton
+                :class="[
+                  'w-full !h-auto justify-start px-[12px] py-[6px]',
+                  curEnvButtonPermission.disabled || curEnvButtonPermission.loading
+                    ? 'cursor-not-allowed bkms-text-disabled'
+                    : 'cursor-pointer hover:bg-bkms-neutral-6 hover:bkms-text-brand',
+                ]"
+                :permission="curEnvButtonPermission"
+                text
                 @click="handleRemoveDeploy"
               >
                 {{ $t('移除部署') }}
-              </div>
+              </PermissionButton>
             </template>
           </Popover>
         </div>
@@ -104,15 +114,16 @@
         </template>
         <ResourceTopology :env-name="curEnv">
           <template #empty-deploy>
-            <Button
-              v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+            <PermissionButton
+              :bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
               class="mt-[8px]"
               :disabled="!curEnv || !!currentEnvDeployDisabledReason"
+              :permission="curEnvButtonPermission"
               theme="primary"
               @click="handleShowDeployDialog('RollingUpdate')"
             >
               {{ $t('立即部署') }}
-            </Button>
+            </PermissionButton>
           </template>
         </ResourceTopology>
       </Tab.TabPanel>
@@ -133,13 +144,15 @@
           <template #description>
             <div class="bkms-text-body text-[14px] leading-[22px]">{{ $t('该环境尚未部署应用') }}</div>
           </template>
-          <Button
-            v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+          <PermissionButton
+            :bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
             :disabled="!curEnv || !!currentEnvDeployDisabledReason"
+            :permission="curEnvButtonPermission"
             theme="primary"
             @click="handleShowDeployDialog('RollingUpdate')"
-            >{{ $t('立即部署') }}</Button
           >
+            {{ $t('立即部署') }}
+          </PermissionButton>
         </BkmsException>
         <deployHistory
           v-else
@@ -165,15 +178,17 @@
 <script setup lang="ts">
   import { computed, h, ref, watch } from 'vue';
 
-  import { Button, InfoBox, Message, Popover, Tab } from 'bkui-vue';
+  import { InfoBox, Message, Popover, Tab } from 'bkui-vue';
   import { Ellipsis } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { DeleteHelmDeployRequest } from '~/@types/v1/deploy';
   import { EnvOutput } from '~/@types/v1/env';
   import { DeployService } from '~/api/modules/v1';
+  import { ENV_LIST, PERMISSION_KEY } from '~/common/permissions';
   import { isHelmLikeAppType } from '~/composables/app-type';
   import { useAppVisibleEnvs } from '~/composables/use-app-visible-envs';
+  import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
   import { useAppDetail } from '~/stores/app-detail';
 
@@ -187,6 +202,7 @@
   const route = useRoute();
   const router = useRouter();
   const appDetailStore = useAppDetail();
+  const { getPermission } = useSpaceRolePermission();
   // 部署应用
   const {
     laneList,
@@ -246,6 +262,13 @@
   // 泳道
   const curLaneName = ref('');
   const moreOperationsRef = ref<InstanceType<typeof Popover>>();
+  const curEnvPermission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, curEnvItem.value));
+  const curEnvButtonPermission = computed(() => ({
+    loading: curEnvPermission.value.loading,
+    disabled: !curEnvPermission.value.allowed,
+    tooltip: curEnvPermission.value.message,
+    ignorePermission: !curEnv.value || !curEnvItem.value?.name,
+  }));
 
   const isUpdateButtonDisabled = computed(() => {
     if (currentEnvDeployDisabledReason.value || !curEnv.value) return true;
