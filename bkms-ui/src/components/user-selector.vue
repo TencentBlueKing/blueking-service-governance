@@ -113,7 +113,14 @@
   :deep(.tags-container.focused) {
     position: relative;
     z-index: 999;
-    max-height: 250px;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* 下拉面板依赖容器的 overflow 不可被裁剪，限高只能落在标签列表上 */
+  :deep(.tags-container.focused .tag-list) {
+    max-height: 96px;
     overflow-y: auto;
   }
 
