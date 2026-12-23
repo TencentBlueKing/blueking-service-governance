@@ -224,3 +224,15 @@ func extractPolarisName(out string) string {
 	}
 	return ""
 }
+
+// firstWorkspaceComponentName 从 `workspace component list -o json` 取第一个组件实例名。
+// 工作空间下没有可引用的组件实例时返回空串。
+func (s *compatSuite) firstWorkspaceComponentName() string {
+	out := s.mustOK("workspace", "component", "list", "-o", "json")
+	re := regexp.MustCompile(`"name"\s*:\s*"([^"]+)"`)
+	m := re.FindStringSubmatch(out)
+	if len(m) != 2 {
+		return ""
+	}
+	return m[1]
+}
