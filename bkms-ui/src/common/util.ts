@@ -462,14 +462,28 @@ export function downloadBase64File(base64: string, filename: string, mimeType: s
 
   // 创建 Blob
   const blob = new Blob([bytes], { type: mimeType });
+  downloadBlobFile(blob, filename);
+}
 
-  // 触发下载
+/**
+ * Windows Chrome 下载 Blob 时会先写 `{GUID}.tmp` 再改名为目标文件。
+ * `a.click()` 同步返回，写盘却是异步的；立刻 revoke 会让临时文件无法完成改名。
+ * 延迟与 FileSaver.js 一致，给浏览器足够时间读完 Blob。
+ */
+const BLOB_URL_REVOKE_DELAY_MS = 40_000;
+
+/** 通过 Blob URL 触发浏览器下载，并在浏览器读完后再释放对象 URL。 */
+export function downloadBlobFile(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  document.body.appendChild(a);
   a.click();
-  URL.revokeObjectURL(url);
+  document.body.removeChild(a);
+  window.setTimeout(() => {
+    URL.revokeObjectURL(url);
+  }, BLOB_URL_REVOKE_DELAY_MS);
 }
 
 /**
@@ -496,14 +510,7 @@ export async function downloadResponseFile(response: Response, fallbackFilename:
   const encodedFilename =
     response.headers.get('Content-Disposition')?.match(/filename\*?\s*=\s*(?:UTF-8'')?"?([^";]+)"?/i)?.[1] ||
     fallbackFilename;
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = decodeURIComponent(encodedFilename);
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadBlobFile(blob, decodeURIComponent(encodedFilename));
 }
 
 /**

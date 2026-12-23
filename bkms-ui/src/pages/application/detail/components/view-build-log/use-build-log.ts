@@ -21,6 +21,7 @@ import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { Message } from 'bkui-vue';
 import { useI18n } from 'vue-i18n';
 import { BuildsService } from '~/api/modules/v1';
+import { downloadBlobFile } from '~/common/util';
 
 import type { BuildLogError, BuildLogMessage, BuildLogRequest } from './type';
 import type { LogEntryOutputObj } from '~/@types/v1/instance';
@@ -197,14 +198,7 @@ export function useBuildLog(getRequest: () => BuildLogRequest) {
       if (!response.ok) throw new Error(t('下载构建日志失败'));
 
       const blob = await response.blob();
-      const objectURL = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = objectURL;
-      link.download = `build-log_${appID}_${buildID}.log`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(objectURL);
+      downloadBlobFile(blob, `build-log_${appID}_${buildID}.log`);
     } catch (error) {
       const apiError = error as BuildLogDownloadError;
       Message({
