@@ -140,20 +140,9 @@
 
   import type { AppInfoOutputObj } from '~/@types/v1/app';
   import type { EnvOutput } from '~/@types/v1/env';
-  import type { AppScopeMode, EnvScopeMode } from '~/pages/basic/member/core/scope-rules';
+  import type { ScopeDraft } from '~/pages/basic/member/core/scope-rules';
 
   const { t } = useI18n();
-
-  /** 生效范围表单草稿结构 */
-  interface ScopeDraft {
-    appIDs: string[];
-    appMode: AppScopeMode;
-    envIDs: string[];
-    envMode: EnvScopeMode;
-    envTypes: string[];
-    /** 历史角色里既无 id、按 name 也查不到的环境名，需要提示用户重新选择 */
-    unresolvedEnvNames?: string[];
-  }
 
   /** 生效范围表单双向绑定值 */
   const model = defineModel<ScopeDraft>({ required: true });

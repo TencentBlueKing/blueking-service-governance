@@ -69,6 +69,14 @@
           <div class="flex flex-wrap items-center gap-[6px] px-[16px] mb-[6px] text-[12px]">
             <span class="font-medium bkms-text-title">{{ $t('部署与观测') }}</span>
             <Tag
+              v-if="envScopeAll"
+              class="scope-badge-neutral shrink-0"
+              size="small"
+            >
+              {{ $t('所有环境生效') }}
+            </Tag>
+            <Tag
+              v-else
               class="scope-badge-env shrink-0"
               size="small"
               theme="info"
@@ -105,6 +113,14 @@
       >
         <template #title-extra>
           <Tag
+            v-if="envScopeAll"
+            class="scope-badge-neutral shrink-0"
+            size="small"
+          >
+            {{ $t('所有环境生效') }}
+          </Tag>
+          <Tag
+            v-else
             class="scope-badge-env shrink-0"
             size="small"
             theme="info"
@@ -184,23 +200,22 @@
   import PermissionPresetBar from './role-permission-preset-bar.vue';
 
   import type { EnvOutput } from '~/@types/v1/env';
-  import type { AppScopeMode, EnvScopeMode, PermissionPreset } from '~/pages/basic/member/core/scope-rules';
+  import type {
+    AppScopeMode,
+    EnvScopeMode,
+    EnvScopeSelection,
+    PermissionPreset,
+  } from '~/pages/basic/member/core/scope-rules';
 
   /** 权限选择器依赖的应用 / 环境范围上下文 */
-  export interface PermissionPickerScope {
+  export type PermissionPickerScope = {
     /** 已选应用 id 列表，仅指定应用模式使用 */
     appIds?: string[];
     /** 应用生效范围 */
     appMode?: AppScopeMode;
-    /** 指定环境 id 列表 */
-    envIDs?: string[];
     /** 环境列表，用于展示环境范围徽标 */
     envList?: EnvOutput[];
-    /** 环境生效范围 */
-    envMode?: EnvScopeMode;
-    /** 按环境类型生效时的环境类型列表 */
-    envTypes?: string[];
-  }
+  } & Partial<EnvScopeSelection>;
 
   const props = withDefaults(
     defineProps<{
@@ -295,7 +310,11 @@
   });
 
   /** 环境范围徽标：根据环境列表与当前范围摘要出「按环境类型/指定环境」 */
-  const { empty: envScopeBadgeEmpty, suffix: envScopeBadgeSuffix } = useEnvScopeBadge(() => ({
+  const {
+    empty: envScopeBadgeEmpty,
+    isAll: envScopeAll,
+    suffix: envScopeBadgeSuffix,
+  } = useEnvScopeBadge(() => ({
     envList: scopeOptions.value.envList,
     envMode: scopeOptions.value.envMode,
     envIDs: scopeOptions.value.envIDs,

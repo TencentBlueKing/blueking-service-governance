@@ -49,6 +49,13 @@
         <div class="flex flex-wrap items-center gap-[6px] mb-[8px] text-[12px]">
           <span class="font-medium bkms-text-title">{{ $t('部署与观测') }}</span>
           <Tag
+            v-if="envScopeAll"
+            class="scope-badge-neutral shrink-0"
+            size="small"
+            >{{ $t('所有环境生效') }}</Tag
+          >
+          <Tag
+            v-else
             class="scope-badge-env shrink-0"
             size="small"
             theme="info"
@@ -73,6 +80,13 @@
     >
       <template #title-extra>
         <Tag
+          v-if="envScopeAll"
+          class="scope-badge-neutral shrink-0"
+          size="small"
+          >{{ $t('所有环境生效') }}</Tag
+        >
+        <Tag
+          v-else
           class="scope-badge-env shrink-0"
           size="small"
           theme="info"
@@ -153,7 +167,11 @@
   const spaceRolesStore = useSpaceRolesStore();
   const { permissionTooltip } = usePermissionTooltip();
   /** 生效范围徽标：根据环境列表与角色 envScope 计算「按环境类型/指定环境」摘要 */
-  const { empty: envScopeBadgeEmpty, suffix: envScopeBadgeSuffix } = useEnvScopeBadge(() => ({
+  const {
+    empty: envScopeBadgeEmpty,
+    isAll: envScopeAll,
+    suffix: envScopeBadgeSuffix,
+  } = useEnvScopeBadge(() => ({
     envList: props.envList,
     envMode: (props.envScope.mode as 'all' | 'envs' | 'types') || 'all',
     envRefs: (props.envScope.envs ?? []).map(env => ({ id: env.id!, name: env.name! })),

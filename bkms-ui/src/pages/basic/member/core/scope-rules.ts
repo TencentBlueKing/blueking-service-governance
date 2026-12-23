@@ -25,11 +25,26 @@ export type AppScopeMode = 'all' | 'apps';
 /** 环境生效范围模式：全部环境 / 指定环境 / 按环境类型 */
 export type EnvScopeMode = 'all' | 'envs' | 'types';
 
+/** 生效环境范围选择模型：表单草稿、选择器与徽标展示共用字段 */
+export interface EnvScopeSelection {
+  envIDs: string[];
+  envMode: EnvScopeMode;
+  envTypes: string[];
+}
+
 /** 常用预设按钮配置：id、展示名与包含的权限 key */
 export interface PermissionPreset {
   id: string;
   keys: string[];
   label: string;
+}
+
+/** 生效范围表单草稿模型 */
+export interface ScopeDraft extends EnvScopeSelection {
+  appIDs: string[];
+  appMode: AppScopeMode;
+  /** 历史角色里既无 id、按 name 也查不到的环境名，需要提示用户重新选择 */
+  unresolvedEnvNames?: string[];
 }
 
 /**
@@ -45,7 +60,7 @@ export const APP_ENTITY_PERMISSION_KEYS = [
 ] as const;
 
 /** 卡片 1 下半区：部署与观测（按所选生效环境生效） */
-export const APP_ENV_PERMISSION_KEYS = [PERMISSION_KEY.APP_OBSERVATION_VIEW, PERMISSION_KEY.ENV_DEPLOY] as const;
+export const APP_ENV_PERMISSION_KEYS = [PERMISSION_KEY.ENV_DEPLOY, PERMISSION_KEY.APP_OBSERVATION_VIEW] as const;
 
 /** 卡片 2：环境管理（按所选生效环境生效：支持全部环境 / 按环境类型 / 指定环境） */
 export const ENV_MANAGE_PERMISSION_KEYS = [

@@ -686,13 +686,14 @@ describe('成员管理：角色与权限', () => {
     expect(text).toContain('所有环境生效');
     expect(text).not.toContain('不区分环境');
     expect(text).toContain('部署与观测');
-    expect(text).toContain('按环境生效：全部环境');
+    expect(text).toContain('所有环境生效');
+    expect(text).not.toContain('按环境生效：全部环境');
     expect(text).toContain('环境管理');
     expect(rootOf(wrapper).querySelector('.neutral-scoped-zone')).not.toBeNull();
     expect(rootOf(wrapper).querySelector('.env-scoped-zone')).not.toBeNull();
     expect(rootOf(wrapper).querySelector('.env-scoped-card')).not.toBeNull();
-    expect(rootOf(wrapper).querySelectorAll('.scope-badge-neutral').length).toBeGreaterThanOrEqual(2);
-    expect(rootOf(wrapper).querySelectorAll('.scope-badge-env')).toHaveLength(2);
+    expect(rootOf(wrapper).querySelectorAll('.scope-badge-neutral')).toHaveLength(4);
+    expect(rootOf(wrapper).querySelectorAll('.scope-badge-env')).toHaveLength(0);
     const scopeBadges = Array.from(
       rootOf(wrapper).querySelectorAll('.scope-badge-app, .scope-badge-neutral, .scope-badge-env'),
     );
@@ -797,7 +798,7 @@ describe('成员管理：角色与权限', () => {
     await flushPromises();
     expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toContain('space.edit');
 
-    // 权限面板按统一顺序展示（应用管理 → 部署与观测 → 环境管理 → 空间管理，每组内统一「查看 / 创建 / 编辑 / 删除」）
+    // 权限面板按统一顺序展示（应用管理 → 部署与观测 → 环境管理 → 空间管理；部署与观测组内为「部署到环境 / 查看观测数据」）
     const renderedTitles = Array.from(rootOf(wrapper).querySelectorAll('.perm-item-row')).map(row =>
       row.textContent?.replace(/必选|仅管理员/g, '').trim(),
     );
@@ -806,8 +807,8 @@ describe('成员管理：角色与权限', () => {
       '创建应用',
       '编辑应用',
       '删除应用',
-      '查看观测数据',
       '部署到环境',
+      '查看观测数据',
       '查看环境',
       '创建环境',
       '编辑环境',
@@ -1046,7 +1047,7 @@ describe('成员管理：角色与权限', () => {
     await flushPromises();
 
     expect(textOf(wrapper)).toContain('作用于：全部应用');
-    expect(textOf(wrapper)).toContain('按环境生效：全部环境');
+    expect(textOf(wrapper)).toContain('所有环境生效');
     const viewOnlyBtn = buttonsWithText(wrapper, '仅查看')[0];
     expect(viewOnlyBtn.classList.contains('is-preset-active')).toBe(false);
 
@@ -1624,8 +1625,8 @@ describe('成员管理：角色与权限', () => {
         target: envManageRole,
       },
       {
-        expectedEnv: ['按环境生效：全部环境', '按环境生效：全部环境'],
-        expectedNeutral: ['所有环境生效', '所有环境生效'],
+        expectedEnv: [],
+        expectedNeutral: ['所有环境生效', '所有环境生效', '所有环境生效', '所有环境生效'],
         hasEnvManageCard: true,
         target: spaceLevelRole,
       },
@@ -1721,7 +1722,7 @@ describe('成员管理：生效范围', () => {
       global: globalConfig(),
     });
     await flushPromises();
-    expect(textOf(wrapper)).toContain('按环境生效：全部环境');
+    expect(textOf(wrapper)).toContain('所有环境生效');
 
     await wrapper.setProps({ scope: { appMode: 'all', envList, envMode: 'types', envTypes: [] } });
     await flushPromises();

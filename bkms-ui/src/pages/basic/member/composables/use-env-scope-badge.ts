@@ -22,18 +22,14 @@ import { useI18n } from 'vue-i18n';
 import { envTypeMap } from '~/composables/use-env-manager';
 
 import type { EnvOutput } from '~/@types/v1/env';
-import type { EnvScopeMode } from '~/pages/basic/member/core/scope-rules';
+import type { EnvScopeSelection } from '~/pages/basic/member/core/scope-rules';
 
 /** 环境范围徽标输入的参数：环境列表、范围模式、已选环境/环境类型 */
-export interface EnvScopeBadgeInput {
-  /** 创建 / 编辑抽屉里选中的环境 id 列表 */
-  envIDs?: string[];
+export type EnvScopeBadgeInput = {
   envList?: EnvLookup[];
-  envMode?: EnvScopeMode;
   /** 角色详情返回的指定环境；优先按 id 反查展示名 */
   envRefs?: Array<{ id: string; name: string }>;
-  envTypes?: string[];
-}
+} & Partial<Pick<EnvScopeSelection, 'envIDs' | 'envMode' | 'envTypes'>>;
 
 /** 环境范围徽标状态：empty 表示未选范围需弱化，suffix 为徽标后缀文案 */
 export interface EnvScopeBadgeState {
@@ -89,10 +85,12 @@ export function useEnvScopeBadge(input: () => EnvScopeBadgeInput) {
 
   /** 未选择环境类型 / 环境时为 true，用于弱化后缀文案 */
   const empty = computed(() => state.value.empty);
+  /** 是否全部环境生效，用于切换为中性「所有环境生效」徽标 */
+  const isAll = computed(() => (input().envMode ?? 'all') === 'all');
   /** 徽标后缀文案，例如「：全部环境」「：开发、测试」 */
   const suffix = computed(() => state.value.suffix);
 
-  return { empty, suffix };
+  return { empty, isAll, suffix };
 }
 
 /** 把环境 id/name 解析成环境展示名，优先使用 displayName */
