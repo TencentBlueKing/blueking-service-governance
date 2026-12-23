@@ -36,7 +36,9 @@ import (
 	envapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/apierrs"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/serializer"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/customrole"
 	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
 	accesspointapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint/apierrs"
@@ -170,50 +172,9 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 	// - 在环境创建时，如果对应监控项目已经就绪, 则同步创建 ApmApp 并添加 apm 相关环境变量
 	// - 在工作空间创建时的异步任务中，会定时检查监控项目状态。待其就绪时，会为空间下的所有环境创建 ApmApp 并添加 apm 相关环境变量
 	if ws.BkSystems.BkMonitorProjectID != "" {
-		apmSvc := bkmonitor.NewApmService(h.registry.DB)
-		bkMonitorProjectID := cast.ToInt64(ws.BkSystems.BkMonitorProjectID)
-
-		if input.ApmID == nil || *input.ApmID == 0 {
-			// apmID 为空，按默认逻辑创建同名 APM 并绑定
-			if _, cErr := apmSvc.CreateAndBindToEnv(
-				ctx, envData.ID, input.Name, ws.BkSystems.BkBCSProjectCode,
-				bkmonitor.CreateApmInstParams{
-					WorkspaceID:  ws.ID,
-					Username:     creator,
-					BkmProjectID: bkMonitorProjectID,
-				},
-			); cErr != nil {
-				bkerrs.AbortInternal(c, errors.Wrap(cErr, "create and bind apm to env"))
-				return
-			}
-			// APM 创建成功后，异步将 workspace 下 admin/sre 人员同步到新告警组（内部自带重试与延迟）
-			go bkmonitor.NewUserGroupService(h.registry.DB).SyncMembersForEnvWithRetry(
-				ctx, ws, input.Name, creator,
-			)
-		} else {
-			// apmID 不为空，获取指定 APM 并绑定
-			apm, cErr := apmSvc.Get(ctx, *input.ApmID, bkmonitor.CreateApmInstParams{
-				WorkspaceID:  ws.ID,
-				Username:     creator,
-				BkmProjectID: bkMonitorProjectID,
-			})
-			if cErr != nil {
-				bkerrs.AbortWithErr(
-					c,
-					bkerrs.Wrap(cErr, bkerrs.ErrCodeInternalServerError, "get apm"),
-					bkerrs.WhenIs(
-						bkmapi.ErrApmAppNotFound,
-						bkerrs.ErrCodeInvalidArgument,
-						i18n.Msg("APM app %d not found in BK-Monitor"),
-						*input.ApmID,
-					),
-				)
-				return
-			}
-			if cErr = apmSvc.BindToEnv(ctx, apm, envData.ID, input.Name); cErr != nil {
-				bkerrs.AbortInternal(c, errors.Wrap(cErr, "bind apm to env"))
-				return
-			}
+		if bErr := h.bindNewEnvApm(ctx, ws, envData, input.ApmID, creator); bErr != nil {
+			bkerrs.AbortWithErr(c, bErr)
+			return
 		}
 	}
 
@@ -230,6 +191,59 @@ func (h *Handler) CreateEnv(c *gin.Context) {
 	ginutils.OK(c, serializer.CreateEnvOutput{
 		Data: &serializer.EnvIDOutput{ID: envData.ID.Hex()},
 	})
+}
+
+func (h *Handler) bindNewEnvApm(
+	ctx context.Context,
+	ws *workspace.Workspace,
+	envData *envmodel.Environment,
+	apmID *int64,
+	creator string,
+) error {
+	apmSvc := bkmonitor.NewApmService(h.registry.DB)
+	bkMonitorProjectID := cast.ToInt64(ws.BkSystems.BkMonitorProjectID)
+
+	if apmID == nil || *apmID == 0 {
+		// apmID 为空，按默认逻辑创建同名 APM 并绑定
+		if _, err := apmSvc.CreateAndBindToEnv(
+			ctx, envData.ID, envData.Name, ws.BkSystems.BkBCSProjectCode,
+			bkmonitor.CreateApmInstParams{
+				WorkspaceID:  ws.ID,
+				Username:     creator,
+				BkmProjectID: bkMonitorProjectID,
+			},
+		); err != nil {
+			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create and bind apm to env")
+		}
+		// APM 创建成功后，异步将 workspace 下 admin/sre 人员同步到新告警组（内部自带重试与延迟）
+		go bkmonitor.NewUserGroupService(h.registry.DB).SyncMembersForEnvWithRetry(
+			ctx, ws, envData.Name, creator,
+		)
+	} else {
+		// apmID 不为空，获取指定 APM 并绑定
+		apm, err := apmSvc.Get(ctx, *apmID, bkmonitor.CreateApmInstParams{
+			WorkspaceID:  ws.ID,
+			Username:     creator,
+			BkmProjectID: bkMonitorProjectID,
+		})
+		if err != nil {
+			if errors.Is(err, bkmapi.ErrApmAppNotFound) {
+				return bkerrs.Wrapf(
+					err, bkerrs.ErrCodeInvalidArgument, i18n.Msg("APM app %d not found in BK-Monitor"), *apmID,
+				)
+			}
+			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "get apm")
+		}
+		if err = apmSvc.BindToEnv(ctx, apm, envData.ID, envData.Name); err != nil {
+			return bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "bind apm to env")
+		}
+	}
+	// 按环境类型覆盖新环境的自定义角色，需要补上新环境 APM 应用的查看权限。环境已经创建成功，
+	// 这里失败只记录日志，重新保存这些角色即可补齐
+	if rErr := customrole.ReapplyEnvApm(ctx, h.registry.DB, perm.NewManager(), envData); rErr != nil {
+		log.Errorf(ctx, "reapply custom roles covering new env %s/%s failed: %v", ws.ID, envData.Name, rErr)
+	}
+	return nil
 }
 
 // CreateFeatureEnv 创建应用特性环境。
@@ -607,7 +621,8 @@ func (h *Handler) UpdateEnvBasicInfo(c *gin.Context) {
 		return
 	}
 
-	if input.Type != nil && *input.Type != env.Type {
+	typeChanged := input.Type != nil && *input.Type != env.Type
+	if typeChanged {
 		if env.IsFeatureEnv() {
 			bkerrs.AbortInvalidRequest(c, nil, i18n.Msg("cannot update type of feature environment"))
 			return
@@ -634,6 +649,14 @@ func (h *Handler) UpdateEnvBasicInfo(c *gin.Context) {
 	if err = svc.Update(ctx, env.ID, updateData); err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "update env basic info"))
 		return
+	}
+	if typeChanged {
+		after := *env
+		after.Type = *input.Type
+		if rErr := customrole.ReapplyEnv(ctx, h.registry.DB, perm.NewManager(), env, &after); rErr != nil {
+			log.Errorf(ctx, "reapply custom roles after env %s/%s type changed from %s to %s failed: %v",
+				env.WorkspaceID, env.Name, env.Type, *input.Type, rErr)
+		}
 	}
 
 	go audit.AddOperationRecordAsync(
