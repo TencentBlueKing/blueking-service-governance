@@ -46,11 +46,15 @@ var _ = Describe("envvar commands", func() {
 	})
 	commandIt("envvar list scoped", func(s *compatSuite) {
 		out := s.mustOK("envvar", "list", "scoped", "-o", "json")
-		s.expectContains(out, "[")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("envvar export scoped", func(s *compatSuite) {
+		// 先创建一个可识别的变量，再断言导出内容确实包含该 key
+		key := s.envVarKey("SCOPED_EXPORT")
+		s.mustOK("envvar", "create", "scoped", "--key", key, "--value", "exported")
+		DeferCleanup(func() { _, _ = s.rawRun(nil, "envvar", "delete", "scoped", "--key", key) })
 		out := s.mustOK("envvar", "export", "scoped")
-		s.expectContainsAny(out, "#", "=")
+		s.expectContains(out, key+"=exported")
 	})
 	commandIt("envvar import scoped", func(s *compatSuite) {
 		key := s.envVarKey("SCOPED_IMPORT")
@@ -80,10 +84,14 @@ var _ = Describe("envvar commands", func() {
 	})
 	commandIt("envvar list app", func(s *compatSuite) {
 		out := s.mustOK("envvar", "list", "app", "--app", s.appID, "-o", "json")
-		s.expectContains(out, "[")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("envvar export app", func(s *compatSuite) {
-		s.mustOK("envvar", "export", "app", "--app", s.appID)
+		key := s.envVarKey("APP_EXPORT")
+		s.mustOK("envvar", "create", "app", "--app", s.appID, "--key", key, "--value", "exported")
+		DeferCleanup(func() { _, _ = s.rawRun(nil, "envvar", "delete", "app", "--app", s.appID, "--key", key) })
+		out := s.mustOK("envvar", "export", "app", "--app", s.appID)
+		s.expectContains(out, key+"=exported")
 	})
 	commandIt("envvar import app", func(s *compatSuite) {
 		key := s.envVarKey("APP_IMPORT")
@@ -113,10 +121,14 @@ var _ = Describe("envvar commands", func() {
 	})
 	commandIt("envvar list env", func(s *compatSuite) {
 		out := s.mustOK("envvar", "list", "env", "--env", s.cfg.EnvName, "-o", "json")
-		s.expectContains(out, "[")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("envvar export env", func(s *compatSuite) {
-		s.mustOK("envvar", "export", "env", "--env", s.cfg.EnvName)
+		key := s.envVarKey("ENV_EXPORT")
+		s.mustOK("envvar", "create", "env", "--env", s.cfg.EnvName, "--key", key, "--value", "exported")
+		DeferCleanup(func() { _, _ = s.rawRun(nil, "envvar", "delete", "env", "--env", s.cfg.EnvName, "--key", key) })
+		out := s.mustOK("envvar", "export", "env", "--env", s.cfg.EnvName)
+		s.expectContains(out, key+"=exported")
 	})
 	commandIt("envvar import env", func(s *compatSuite) {
 		key := s.envVarKey("ENV_IMPORT")

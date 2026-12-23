@@ -119,17 +119,49 @@ func lookupAppIDByName(listJSON, name string) string {
 	return ""
 }
 
-// firstDashboardUID 从 `workspace dashboard list -o json` 取第一个 uid。
-// 当空间监控项目未就绪（BkMonitorProjectID 为空）时服务端会返回业务错误，
-// 此时返回空串，由调用方降级为接受服务端响应。
-func (s *compatSuite) firstDashboardUID() string {
-	out := s.acceptAPIError("workspace", "dashboard", "list", "-o", "json")
-	re := regexp.MustCompile(`"uid"\s*:\s*"([^"]+)"`)
-	m := re.FindStringSubmatch(out)
-	if len(m) != 2 {
-		return ""
+// monitorNotReady 判断输出是否为测试空间监控项目未配置（BkMonitorProjectID 为空）
+// 导致的前置条件错误。这不是 API 兼容性问题，而是环境准备问题：
+// 调用方应显式 Skip，而不是把任意错误当作通过。
+func monitorNotReady(out string) bool {
+	if !strings.Contains(out, "bkMonitorProjectID is empty") {
+		return false
 	}
-	return m[1]
+	return strings.Contains(out, "[500]") || strings.Contains(out, "[400]")
+}
+
+// requireMonitorReady 执行需要空间监控项目已配置的命令。
+// 若服务端明确返回监控项目未就绪的前置条件错误，则 Skip 当前规格并输出原因；
+// 其他任何失败（包括未知 5xx、认证/参数错误）都按真实失败处理。
+func (s *compatSuite) requireMonitorReady(args ...string) string {
+	out, err := s.run(args...)
+	if err == nil {
+		return out
+	}
+	if monitorNotReady(out) {
+		s.skipf("test environment precondition missing (workspace BkMonitorProjectID is empty): "+
+			"bkms-cli %s failed:\n%s", strings.Join(args, " "), out)
+	}
+	s.fatalf("command failed (not a known environment precondition): bkms-cli %s\nerr: %v\noutput:\n%s",
+		strings.Join(args, " "), err, out)
+	return ""
+}
+
+// firstDashboardUID 从 `workspace dashboard list -o json` 取第一个 uid。
+// 监控项目未就绪时显式 Skip；列表为空说明空间下没有可绑定的 dashboard，也显式 Skip。
+func (s *compatSuite) firstDashboardUID() string {
+	out := s.requireMonitorReady("workspace", "dashboard", "list", "-o", "json")
+	items := s.expectJSONArray(out)
+	for _, item := range items {
+		obj, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if uid, ok := obj["uid"].(string); ok && uid != "" {
+			return uid
+		}
+	}
+	s.skipf("test environment precondition missing: workspace has no dashboard to bind:\n%s", out)
+	return ""
 }
 
 // prepareShared 准备跨场景共享的本版本临时资源（由 AfterSuite 清理）。

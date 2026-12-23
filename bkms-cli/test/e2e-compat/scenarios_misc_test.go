@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
 var _ = Describe("config / auth / version / update / workspace commands", func() {
@@ -87,15 +88,18 @@ var _ = Describe("config / auth / version / update / workspace commands", func()
 	})
 	commandIt("workspace component list", func(s *compatSuite) {
 		out := s.mustOK("workspace", "component", "list", "-o", "json")
-		s.expectContains(out, "[")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("workspace dashboard list", func(s *compatSuite) {
-		// 空间监控项目未就绪（BkMonitorProjectID 为空）时服务端返回业务错误，接受该服务端响应
-		out := s.acceptAPIError("workspace", "dashboard", "list", "-o", "json")
-		if strings.Contains(out, "[400]") || strings.Contains(out, "[500]") ||
-			strings.Contains(out, "not ready") || strings.Contains(out, "bkMonitorProjectID is empty") {
-			return
+		// 监控项目未配置（BkMonitorProjectID 为空）属于测试环境前置条件缺失，显式 Skip；
+		// 其余任何错误或非法响应都按兼容性失败处理。
+		out := s.requireMonitorReady("workspace", "dashboard", "list", "-o", "json")
+		items := s.expectJSONArray(out)
+		if len(items) == 0 {
+			s.skipf("test environment precondition missing: workspace has no dashboard:\n%s", out)
 		}
-		s.expectContains(out, "uid")
+		first, ok := items[0].(map[string]any)
+		ExpectWithOffset(1, ok).To(BeTrue(), "expected dashboard object, got:\n%s", out)
+		ExpectWithOffset(1, first).To(HaveKey("uid"))
 	})
 })

@@ -20,6 +20,7 @@ package e2ecompat_test
 
 import (
 	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
 var _ = Describe("app app-cfg-file / appspec commands", func() {
@@ -68,8 +69,15 @@ var _ = Describe("app app-cfg-file / appspec commands", func() {
 		s.expectContains(out, "startCommand")
 	})
 	commandIt("app appspec annotations view", func(s *compatSuite) {
-		out := s.mustOK("app", "appspec", "annotations", "view", "--app", s.appID, "-o", "json")
-		s.expectContainsAny(out, "annotations", "null")
+		// 先写入配置再查看，断言返回的 JSON 确实包含写入的注解值
+		id := s.createTempApp("compat-ann-view")
+		s.mustOK("app", "appspec", "annotations", "edit", "--app", id,
+			"-f", fixturePath("annotations-annotations.yaml"))
+		out := s.mustOK("app", "appspec", "annotations", "view", "--app", id, "-o", "json")
+		obj := s.expectJSONObject(out)
+		ann, ok := obj["annotations"].(map[string]any)
+		ExpectWithOffset(1, ok).To(BeTrue(), "expected annotations map, got:\n%s", out)
+		ExpectWithOffset(1, ann).To(HaveKeyWithValue("e2e-test", "true"))
 	})
 	commandIt("app appspec annotations edit", func(s *compatSuite) {
 		id := s.createTempApp("compat-ann-edit")
@@ -93,8 +101,13 @@ var _ = Describe("app app-cfg-file / appspec commands", func() {
 		s.mustOK("app", "appspec", "annotations", "reset", "--app", id, "--env", s.cfg.EnvName)
 	})
 	commandIt("app appspec labels view", func(s *compatSuite) {
-		out := s.mustOK("app", "appspec", "labels", "view", "--app", s.appID, "-o", "json")
-		s.expectContainsAny(out, "labels", "null")
+		id := s.createTempApp("compat-lbl-view")
+		s.mustOK("app", "appspec", "labels", "edit", "--app", id, "-f", fixturePath("labels-labels.yaml"))
+		out := s.mustOK("app", "appspec", "labels", "view", "--app", id, "-o", "json")
+		obj := s.expectJSONObject(out)
+		labels, ok := obj["labels"].(map[string]any)
+		ExpectWithOffset(1, ok).To(BeTrue(), "expected labels map, got:\n%s", out)
+		ExpectWithOffset(1, labels).To(HaveKeyWithValue("managed-by", "bkms-cli"))
 	})
 	commandIt("app appspec labels edit", func(s *compatSuite) {
 		id := s.createTempApp("compat-lbl-edit")
@@ -109,8 +122,12 @@ var _ = Describe("app app-cfg-file / appspec commands", func() {
 		s.mustOK("app", "appspec", "labels", "reset", "--app", id, "--env", s.cfg.EnvName)
 	})
 	commandIt("app appspec lifecycle view", func(s *compatSuite) {
-		out := s.mustOK("app", "appspec", "lifecycle", "view", "--app", s.appID, "-o", "json")
-		s.expectContainsAny(out, "lifecycle", "null", "preStop", "postStart", "{}")
+		id := s.createTempApp("compat-lc-view")
+		s.mustOK("app", "appspec", "lifecycle", "edit", "--app", id, "-f", fixturePath("lifecycle-lifecycle.yaml"))
+		out := s.mustOK("app", "appspec", "lifecycle", "view", "--app", id, "-o", "json")
+		obj := s.expectJSONObject(out)
+		ExpectWithOffset(1, obj).To(HaveKey("preStop"))
+		ExpectWithOffset(1, obj).To(HaveKey("postStart"))
 	})
 	commandIt("app appspec lifecycle edit", func(s *compatSuite) {
 		id := s.createTempApp("compat-lc-edit")
@@ -125,8 +142,11 @@ var _ = Describe("app app-cfg-file / appspec commands", func() {
 		s.mustOK("app", "appspec", "lifecycle", "reset", "--app", id, "--env", s.cfg.EnvName)
 	})
 	commandIt("app appspec probe view", func(s *compatSuite) {
-		out := s.mustOK("app", "appspec", "probe", "view", "--app", s.appID, "-o", "json")
-		s.expectContainsAny(out, "probe", "null", "liveness", "readiness", "startup", "{}")
+		id := s.createTempApp("compat-probe-view")
+		s.mustOK("app", "appspec", "probe", "edit", "--app", id, "-f", fixturePath("probe-probe.yaml"))
+		out := s.mustOK("app", "appspec", "probe", "view", "--app", id, "-o", "json")
+		obj := s.expectJSONObject(out)
+		ExpectWithOffset(1, obj).To(HaveKey("liveness"))
 	})
 	commandIt("app appspec probe edit", func(s *compatSuite) {
 		id := s.createTempApp("compat-probe-edit")
@@ -157,8 +177,12 @@ var _ = Describe("app app-cfg-file / appspec commands", func() {
 		s.mustOK("app", "appspec", "resources", "reset", "--app", id, "--env", s.cfg.EnvName)
 	})
 	commandIt("app appspec start-command view", func(s *compatSuite) {
-		out := s.mustOK("app", "appspec", "start-command", "view", "--app", s.appID)
-		s.expectContainsAny(out, "Command:", "Not configured")
+		id := s.createTempApp("compat-sc-view")
+		s.mustOK("app", "appspec", "start-command", "edit", "--app", id,
+			"-f", fixturePath("start-command-start-command.yaml"))
+		out := s.mustOK("app", "appspec", "start-command", "view", "--app", id)
+		s.expectContains(out, "Command:")
+		s.expectContains(out, "container-start.sh")
 	})
 	commandIt("app appspec start-command edit", func(s *compatSuite) {
 		id := s.createTempApp("compat-sc-edit")
