@@ -20,6 +20,7 @@ import { ref } from 'vue';
 
 import { defineStore } from 'pinia';
 import { EnvService } from '~/api/modules/v1';
+import { ENV_LIST } from '~/common/permissions';
 
 import type { EnvDetailOutput, EnvOutput } from '~/@types/v1/env';
 
@@ -84,7 +85,7 @@ export const useEnvDetailStore = defineStore('envDetail', () => {
     listLoading.value = true;
     listError.value = false;
     try {
-      const list = await EnvService.listEnvs({ perm: 'view', workspaceID: space });
+      const list = await EnvService.listEnvs({ perm: ENV_LIST.PERM_VIEW, workspaceID: space });
       if (sequence === listSequence) envList.value = list;
     } catch {
       if (sequence === listSequence) listError.value = true;

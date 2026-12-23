@@ -17,9 +17,9 @@
  */
 
 import { useI18n } from 'vue-i18n';
-import { PERMISSION_META_MAP } from '~/pages/basic/member/core/permission-meta';
+import { PERMISSION_META_MAP } from '~/common/permissions';
 
-import type { PermissionMeta } from '~/pages/basic/member/core/permission-meta';
+import type { PermissionMeta } from '~/common/permissions';
 
 /** 权限说明 Tooltip：统一返回单句说明 */
 export function usePermissionTooltip() {

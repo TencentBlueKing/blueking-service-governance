@@ -44,7 +44,7 @@ export function availablePermissions(keys: string[]) {
         console.error(`未登记的权限项：${key}`);
         return { key, operation: key, resource: key };
       }
-      if (item.displayOnly) return null;
+      if (item.isAdminOnly) return null;
       return { key, operation: item.operation, resource: item.resource };
     })
     .filter((item): item is { key: string; operation: string; resource: string } => Boolean(item));

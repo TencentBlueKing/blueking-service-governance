@@ -16,9 +16,12 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { ADMIN_ONLY_MEMBER_ROLE_KEY, BASE_PERMISSION_KEYS, PERMISSION_KEY } from '~/common/permissions';
-
-import { PERMISSION_META_MAP } from './permission-meta';
+import {
+  ADMIN_ONLY_MEMBER_ROLE_KEY,
+  BASE_PERMISSION_KEYS,
+  PERMISSION_KEY,
+  PERMISSION_META_MAP,
+} from '~/common/permissions';
 
 /** 应用生效范围模式：全部应用或指定应用 */
 export type AppScopeMode = 'all' | 'apps';

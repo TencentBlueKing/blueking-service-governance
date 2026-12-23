@@ -129,14 +129,11 @@
   import { Alert, Button, Form, Input, Message, Sideslider } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { WorkspaceService } from '~/api/modules/v1/workspace';
-  import { BASE_PERMISSION_KEYS } from '~/common/permissions';
-  import useLeaveConfirm from '~/composables/use-leave-confirm';
-  import { filterAllowedPermissions, normalizeSubmittedPermissions } from '~/pages/basic/member/core/scope-rules';
   import { useSpaceStore } from '~/stores/space';
   import { useSpaceRolesStore } from '~/stores/space-roles';
   import { useUserStore } from '~/stores/user';
 
-  import { toAppScopeInput, toEnvScopeInput } from '../composables/use-space-role-update';
+  import { useRoleDraft } from '../composables/use-role-draft';
   import PermissionPicker from './role-permission-picker.vue';
   import ScopeForm from './role-scope-form.vue';
 
@@ -160,6 +157,16 @@
   const spaceStore = useSpaceStore();
   const spaceRolesStore = useSpaceRolesStore();
   const userStore = useUserStore();
+  const {
+    buildScopeInputs,
+    confirmBox,
+    draft,
+    forceCleanDirtyTag,
+    permissionError,
+    permissionScope,
+    resetCreateDraft,
+    resolveSubmitPermissions,
+  } = useRoleDraft({ envList: () => props.envList });
 
   /** 创建提交中状态，防止重复提交 */
   const saving = ref(false);
@@ -167,37 +174,9 @@
   const formRef = ref<InstanceType<typeof Form>>();
   /** 生效范围表单引用 */
   const scopeRef = ref<InstanceType<typeof ScopeForm>>();
-  /** 是否已触发过权限校验，用于展示权限错误提示 */
-  const permissionChecked = ref(false);
-  /** 新建/克隆角色表单草稿 */
-  const draft = ref({
-    appIDs: [] as string[],
-    appMode: 'all' as 'all' | 'apps',
-    envMode: 'all' as 'all' | 'envs' | 'types',
-    envIDs: [] as string[],
-    envTypes: [] as string[],
-    unresolvedEnvNames: [] as string[],
-    members: [] as string[],
-    name: '',
-    permissions: [] as string[],
-  });
-  const { confirmBox, forceCleanDirtyTag, withPausedWatch } = useLeaveConfirm(draft);
 
   /** 当前登录用户名 */
   const currentUsername = computed(() => userStore.currentUsername);
-  /** 传给权限选择器的范围上下文 */
-  const permissionScope = computed(() => ({
-    appIds: draft.value.appIDs,
-    appMode: draft.value.appMode,
-    envList: props.envList,
-    envMode: draft.value.envMode,
-    envIDs: draft.value.envIDs,
-    envTypes: draft.value.envTypes,
-  }));
-  /** 权限为空且已提交校验时的错误提示文案 */
-  const permissionError = computed(() =>
-    permissionChecked.value && draft.value.permissions.length === 0 ? t('权限不能为空，请选择') : '',
-  );
   const nameRules = [
     { required: true, message: t('角色名称不能为空'), trigger: 'blur' },
     { validator: (value: string) => !nameTaken(value), message: t('角色名称已存在'), trigger: 'blur' },
@@ -215,20 +194,12 @@
   async function handleSubmit() {
     const nameValid = await formRef.value?.validate('name').catch(() => false);
     const scopeValid = scopeRef.value?.validate() ?? true;
-    const source = props.source;
-    const scopeChanged =
-      draft.value.appMode !== (source?.appScope?.mode ?? 'all') ||
-      draft.value.envMode !== (source?.envScope?.mode ?? 'all');
-    const allowed = scopeChanged
-      ? filterAllowedPermissions(draft.value.permissions, draft.value.appMode, draft.value.envMode)
-      : normalizeSubmittedPermissions(draft.value.permissions);
-    permissionChecked.value = true;
+    const allowed = resolveSubmitPermissions(props.source);
     if (!nameValid || !scopeValid || allowed.length === 0) return;
 
     saving.value = true;
     try {
-      const appScope = toAppScopeInput(draft.value.appMode, draft.value.appIDs);
-      const envScope = toEnvScopeInput(draft.value.envMode, [...draft.value.envIDs], draft.value.envTypes);
+      const { appScope, envScope } = buildScopeInputs();
       await WorkspaceService.createWorkspaceRole({
         appScope,
         envScope,
@@ -254,41 +225,9 @@
 
   /** 按新建或克隆来源重置表单与校验状态 */
   function reset() {
-    const source = props.source;
-    const nextAppMode = source?.appScope?.mode || 'all';
-    const nextEnvMode = source?.envScope?.mode || 'all';
-    withPausedWatch(() => {
-      const resolvedEnv = resolveRoleEnvRefs(source?.envScope?.envs || []);
-      Object.assign(draft.value, {
-        name: source ? `${source.name ?? ''}${t(' 副本')}` : '',
-        appMode: nextAppMode,
-        appIDs: (source?.appScope?.apps ?? []).map(app => app.id!),
-        envMode: nextEnvMode,
-        envTypes: [...(source?.envScope?.envTypes || [])],
-        envIDs: resolvedEnv.envIDs,
-        unresolvedEnvNames: resolvedEnv.unresolvedEnvNames,
-        permissions: source ? normalizeSubmittedPermissions(source.permissions ?? []) : [...BASE_PERMISSION_KEYS],
-        members: [],
-      });
-    });
-    permissionChecked.value = false;
+    resetCreateDraft(props.source);
     formRef.value?.clearValidate();
     scopeRef.value?.clearValidate();
-  }
-
-  /** 解析历史角色的环境引用：优先 id，缺 id 时按 name 查 envList；都失败则记录待提示 */
-  function resolveRoleEnvRefs(envRefs: Array<{ id?: string; name?: string }>) {
-    const envIDs: string[] = [];
-    const unresolvedEnvNames: string[] = [];
-    for (const env of envRefs) {
-      const id = env.id || props.envList.find(item => item.name === env.name)?.id;
-      if (id) {
-        envIDs.push(id);
-      } else {
-        unresolvedEnvNames.push(env.name || t('未知环境'));
-      }
-    }
-    return { envIDs, unresolvedEnvNames };
   }
 
   watch(

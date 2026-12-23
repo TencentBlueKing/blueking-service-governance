@@ -392,6 +392,7 @@
   import ContentSkeleton from '~/components/skeleton/content-skeleton.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import UserDisplay from '~/components/user-display.vue';
+  import { useLatestRequest } from '~/composables/use-latest-request';
   import { useSearchPlaceholder } from '~/composables/use-search-placeholder';
   import { useSpaceStore } from '~/stores/space';
   import { useSpaceRolesStore } from '~/stores/space-roles';
@@ -418,6 +419,7 @@
   const userNameStore = useUserNameStore();
   const { t } = useI18n();
   const { createPlaceholder } = useSearchPlaceholder();
+  const memberRequestGuard = useLatestRequest();
   const { removeRoleMember: updateRemoveRoleMember } = useSpaceRoleUpdate();
 
   /** 角色列表搜索关键词 */
@@ -573,20 +575,28 @@
 
   async function loadMembers(workspaceID: string) {
     if (!workspaceID) {
+      memberRequestGuard.invalidate();
       workspaceUsers.value = [];
+      memberListLoading.value = false;
       return;
     }
+    const request = memberRequestGuard.next();
     memberListLoading.value = true;
     try {
-      workspaceUsers.value = await WorkspaceService.listWorkspaceUsers({ workspaceID });
-      void userNameStore.resolveUserNames(workspaceUsers.value.map(user => user.username));
+      const users = await WorkspaceService.listWorkspaceUsers({ workspaceID });
+      if (!memberRequestGuard.isCurrent(request)) return;
+      workspaceUsers.value = users;
+      void userNameStore.resolveUserNames(users.map(user => user.username));
     } catch (error) {
+      if (!memberRequestGuard.isCurrent(request)) return;
       console.error(error);
       workspaceUsers.value = [];
     } finally {
-      memberListLoading.value = false;
+      if (memberRequestGuard.isCurrent(request)) memberListLoading.value = false;
     }
-    if (!activeMemberUsername.value) activeMemberUsername.value = memberList.value[0]?.username || '';
+    if (memberRequestGuard.isCurrent(request) && !activeMemberUsername.value) {
+      activeMemberUsername.value = memberList.value[0]?.username || '';
+    }
   }
 
   /** 打开内置权限模型：重建矩阵以回到默认高亮列 */

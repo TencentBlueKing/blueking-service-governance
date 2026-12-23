@@ -59,6 +59,7 @@ export function useSpaceRolePermission() {
   const spaceRolesStore = useSpaceRolesStore();
   const spaceStore = useSpaceStore();
   const userStore = useUserStore();
+  const standardEnvMap = computed(() => buildStandardEnvMap(appEnvStore.envList));
 
   /** 角色数据是否仍在加载；失败由 rolesError 表达，不再一直停留在加载中 */
   const rolesLoading = computed(() => !spaceRolesStore.hasLoaded && !spaceRolesStore.error);
@@ -73,7 +74,7 @@ export function useSpaceRolePermission() {
     const declaredType = typeof env === 'string' ? '' : env?.type || '';
     const envObj = appEnvStore.envList.find(item => item.name === name);
     if (envObj?.kind === 'feature') {
-      const sourceEnv = getFeatureSourceEnv(envObj, buildStandardEnvMap(appEnvStore.envList));
+      const sourceEnv = getFeatureSourceEnv(envObj, standardEnvMap.value);
       return { appID: appDetailStore.appID, envName: sourceEnv?.name || '', envType: sourceEnv?.type || '' };
     }
     return { appID: appDetailStore.appID, envName: name, envType: declaredType || envObj?.type || '' };

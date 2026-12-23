@@ -620,6 +620,29 @@ describe('可见环境下拉交互', () => {
     expect(view.emitted()['update:modelValue']).toContainEqual(['prod']);
     expect(within(screen.getByTestId('env-panel')).queryByText('PROD')).not.toBeInTheDocument();
   });
+
+  it('缓存环境不在当前环境列表时，回退到首个可用环境并同步环境对象', async () => {
+    const view = await openPanel({
+      modelValue: 'deleted-env',
+      initFirstEnvWhenEmpty: true,
+      preserveMissingModelValue: true,
+    });
+    expect(view.emitted()['update:modelValue']).toContainEqual(['test']);
+    expect(view.emitted()['update:item']).toContainEqual([expect.objectContaining({ name: 'test' })]);
+    expect(useDeployEnvStore().currentEnv).toBe('test');
+  });
+
+  it('缓存环境失效且没有可用环境时，清空选择并同步空环境对象', async () => {
+    useAppDetail().appDetail = detail(['not-ready']);
+    mocks.list.mockResolvedValue(environments.filter(item => item.kind !== 'feature'));
+    const view = await openPanel({
+      modelValue: 'deleted-env',
+      initFirstEnvWhenEmpty: true,
+      preserveMissingModelValue: true,
+    });
+    expect(view.emitted()['update:modelValue']).toContainEqual(['']);
+    expect(view.emitted()['update:item']).toContainEqual([undefined]);
+  });
   it('隐藏标准环境但保留其特性环境；查看历史时保留全部候选', async () => {
     useAppDetail().appDetail = detail(['test']);
     const view = await openPanel();

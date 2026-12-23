@@ -90,18 +90,14 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, watch } from 'vue';
+  import { ref, watch } from 'vue';
 
   import { Alert, Button, Form, Sideslider } from 'bkui-vue';
-  import { useI18n } from 'vue-i18n';
-  import useLeaveConfirm from '~/composables/use-leave-confirm';
-  import { filterAllowedPermissions, normalizeSubmittedPermissions } from '~/pages/basic/member/core/scope-rules';
 
+  import { useRoleDraft } from '../composables/use-role-draft';
   import {
     type EditableRole,
     type UpdateRoleConfigParams,
-    toAppScopeInput,
-    toEnvScopeInput,
     useSpaceRoleUpdate,
   } from '../composables/use-space-role-update';
   import PermissionPicker from './role-permission-picker.vue';
@@ -123,40 +119,22 @@
     (e: 'saved'): void;
   }>();
 
-  const { t } = useI18n();
   const { updateRoleConfig } = useSpaceRoleUpdate();
+  const {
+    buildScopeInputs,
+    confirmBox,
+    draft,
+    forceCleanDirtyTag,
+    permissionError,
+    permissionScope,
+    resetEditDraft,
+    resolveSubmitPermissions,
+  } = useRoleDraft({ envList: () => props.envList });
 
   /** 保存中状态，防止重复提交 */
   const saving = ref(false);
   /** 生效范围表单引用 */
   const scopeRef = ref<InstanceType<typeof ScopeForm>>();
-  /** 是否已触发过权限校验，用于展示权限错误提示 */
-  const permissionChecked = ref(false);
-  /** 编辑角色表单草稿 */
-  const draft = ref({
-    appIDs: [] as string[],
-    appMode: 'all' as 'all' | 'apps',
-    envMode: 'all' as 'all' | 'envs' | 'types',
-    envIDs: [] as string[],
-    envTypes: [] as string[],
-    unresolvedEnvNames: [] as string[],
-    permissions: [] as string[],
-  });
-  const { confirmBox, forceCleanDirtyTag, withPausedWatch } = useLeaveConfirm(draft);
-
-  /** 传给权限选择器的范围上下文 */
-  const permissionScope = computed(() => ({
-    appIds: draft.value.appIDs,
-    appMode: draft.value.appMode,
-    envList: props.envList,
-    envMode: draft.value.envMode,
-    envIDs: draft.value.envIDs,
-    envTypes: draft.value.envTypes,
-  }));
-  /** 权限为空且已提交校验时的错误提示文案 */
-  const permissionError = computed(() =>
-    permissionChecked.value && draft.value.permissions.length === 0 ? t('权限不能为空，请选择') : '',
-  );
 
   /** 关闭前触发离开确认，返回是否允许关闭 */
   function handleBeforeClose() {
@@ -171,17 +149,12 @@
     const role = props.role;
     if (!role || role.builtin) return;
     const scopeValid = scopeRef.value?.validate() ?? true;
-    const scopeChanged = draft.value.appMode !== role.appScope?.mode || draft.value.envMode !== role.envScope?.mode;
-    const allowed = scopeChanged
-      ? filterAllowedPermissions(draft.value.permissions, draft.value.appMode, draft.value.envMode)
-      : normalizeSubmittedPermissions(draft.value.permissions);
-    permissionChecked.value = true;
+    const allowed = resolveSubmitPermissions(role);
     if (!scopeValid || allowed.length === 0) return;
 
     saving.value = true;
     try {
-      const appScope = toAppScopeInput(draft.value.appMode, draft.value.appIDs);
-      const envScope = toEnvScopeInput(draft.value.envMode, [...draft.value.envIDs], draft.value.envTypes);
+      const { appScope, envScope } = buildScopeInputs();
       const params: UpdateRoleConfigParams = {
         role: role as EditableRole,
         appScope,
@@ -197,39 +170,12 @@
     }
   }
 
-  /** 解析历史角色的环境引用：优先 id，缺 id 时按 name 查 envList；都失败则记录待提示 */
-  function resolveRoleEnvRefs(envRefs: Array<{ id?: string; name?: string }>) {
-    const envIDs: string[] = [];
-    const unresolvedEnvNames: string[] = [];
-    for (const env of envRefs) {
-      const id = env.id || props.envList.find(item => item.name === env.name)?.id;
-      if (id) {
-        envIDs.push(id);
-      } else {
-        unresolvedEnvNames.push(env.name || t('未知环境'));
-      }
-    }
-    return { envIDs, unresolvedEnvNames };
-  }
-
   watch(
     () => props.isShow,
     show => {
       const role = props.role;
       if (!show || !role) return;
-      withPausedWatch(() => {
-        const resolvedEnv = resolveRoleEnvRefs(role.envScope?.envs ?? []);
-        Object.assign(draft.value, {
-          appMode: role.appScope?.mode || 'all',
-          appIDs: (role.appScope?.apps ?? []).map(app => app.id!),
-          envMode: role.envScope?.mode || 'all',
-          envTypes: [...(role.envScope?.envTypes ?? [])],
-          envIDs: resolvedEnv.envIDs,
-          unresolvedEnvNames: resolvedEnv.unresolvedEnvNames,
-          permissions: normalizeSubmittedPermissions(role.permissions ?? []),
-        });
-      });
-      permissionChecked.value = false;
+      resetEditDraft(role);
       scopeRef.value?.clearValidate();
     },
   );

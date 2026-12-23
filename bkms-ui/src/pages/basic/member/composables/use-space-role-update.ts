@@ -146,6 +146,7 @@ function toRoleInput(role: EditableRole): UpdateWorkspaceRoleInput {
       role.appScope.mode,
       role.appScope.apps.map(app => app.id!),
     ),
+    ...(role.description ? { description: role.description } : {}),
     envScope: toEnvScopeInput(
       role.envScope.mode,
       role.envScope.envs.map(env => env.id!),

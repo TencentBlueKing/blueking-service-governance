@@ -88,6 +88,10 @@ export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
   /** 切换应用时清空旧应用数据，过期响应的丢弃由各自的 requestGuard 负责 */
   function switchApp(targetAppID: string) {
     if (appID.value === targetAppID) return;
+    envRequestGuard.invalidate();
+    deployRequestGuard.invalidate();
+    pendingEnv = null;
+    pendingDeploy = null;
     resetState(targetAppID);
     deployLoadStatus.reset();
   }

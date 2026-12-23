@@ -58,7 +58,7 @@
       >
         <div class="flex items-center gap-[12px]">
           <PermissionButton
-            v-bk-tooltips="{
+            :bk-tooltips="{
               content: updateButtonDisabledTip,
               disabled: !isUpdateButtonDisabled,
             }"
@@ -115,7 +115,7 @@
         <ResourceTopology :env-name="curEnv">
           <template #empty-deploy>
             <PermissionButton
-              v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+              :bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
               class="mt-[8px]"
               :disabled="!curEnv || !!currentEnvDeployDisabledReason"
               :permission="curEnvButtonPermission"
@@ -145,7 +145,7 @@
             <div class="bkms-text-body text-[14px] leading-[22px]">{{ $t('该环境尚未部署应用') }}</div>
           </template>
           <PermissionButton
-            v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+            :bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
             :disabled="!curEnv || !!currentEnvDeployDisabledReason"
             :permission="curEnvButtonPermission"
             theme="primary"
@@ -267,7 +267,7 @@
     loading: curEnvPermission.value.loading,
     disabled: !curEnvPermission.value.allowed,
     tooltip: curEnvPermission.value.message,
-    ignorePermission: !curEnv.value,
+    ignorePermission: !curEnv.value || !curEnvItem.value?.name,
   }));
 
   const isUpdateButtonDisabled = computed(() => {

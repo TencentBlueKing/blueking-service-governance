@@ -803,11 +803,11 @@
       if (fallbackName) handleEnvChange(fallbackName);
       return;
     }
-    const exists = selectableEnvList.value.some(env => env.name === envName);
-    if (!exists && props.preserveMissingModelValue && !kindEnvList.value.some(env => env.name === envName)) {
-      emits('update:modelValue', envName);
+    if (!kindEnvList.value.some(env => env.name === envName)) {
+      handleEnvChange(getFallbackEnvName());
       return;
     }
+    const exists = selectableEnvList.value.some(env => env.name === envName);
     const preserveCurrent = exists || props.preserveMissingModelValue || !props.filterVisibleEnvs;
     handleEnvChange(preserveCurrent ? envName : getFallbackEnvName());
   }

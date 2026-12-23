@@ -16,8 +16,6 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { defineComponent, h, withDirectives } from 'vue';
-
 import { mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import PermissionButton from '~/components/permission-button.vue';
@@ -174,31 +172,18 @@ describe('PermissionButton', () => {
     expect(button.classes()).toContain('is-text');
   });
 
-  it('keeps external v-bk-tooltips instead of stacking permission fallback tooltip', () => {
-    const tooltip = createTooltipsDirective();
-    const Host = defineComponent({
-      setup() {
-        return () =>
-          withDirectives(
-            h(
-              PermissionButton,
-              { permission: makePermission({ disabled: true, tooltip: '暂无部署权限' }) },
-              () => '部署',
-            ),
-            [[tooltip.directive, { content: '当前正在部署中', disabled: false }]],
-          );
-      },
+  it('uses bk-tooltips when enabled and falls back to permission tooltip when disabled', async () => {
+    const { wrapper } = renderButton({
+      bkTooltips: { content: '当前正在部署中', disabled: false },
+      permission: makePermission({ disabled: true, tooltip: '暂无部署权限' }),
     });
-    const wrapper = mount(Host, {
-      global: {
-        directives: { 'bk-tooltips': tooltip.directive },
-      },
-    });
-    const button = wrapper.find('button');
 
-    expect(button.attributes('disabled')).toBeDefined();
-    expect(tooltip.calls).toEqual([{ content: '当前正在部署中', disabled: false }]);
-    expect(button.attributes('data-tooltip')).toBe('当前正在部署中');
-    expect(button.attributes('data-tooltip-disabled')).toBe('false');
+    expect(tooltipOf(wrapper)).toEqual({ content: '当前正在部署中', disabled: false });
+
+    await wrapper.setProps({
+      bkTooltips: { content: '当前正在部署中', disabled: true },
+    });
+
+    expect(tooltipOf(wrapper)).toEqual({ content: '暂无部署权限', disabled: false });
   });
 });

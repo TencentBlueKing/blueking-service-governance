@@ -133,8 +133,7 @@
   import { computed } from 'vue';
 
   import { Tag } from 'bkui-vue';
-  import { ADMIN_ONLY_MEMBER_ROLE_KEY, availablePermissions } from '~/common/permissions';
-  import { PERMISSION_META_MAP } from '~/pages/basic/member/core/permission-meta';
+  import { ADMIN_ONLY_MEMBER_ROLE_KEY, availablePermissions, PERMISSION_META_MAP } from '~/common/permissions';
   import {
     APP_ENTITY_PERMISSION_KEYS,
     APP_ENV_PERMISSION_KEYS,

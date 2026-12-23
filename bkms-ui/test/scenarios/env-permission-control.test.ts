@@ -515,6 +515,32 @@ describe('成员管理：角色与权限', () => {
     expect(allRow?.textContent?.replace(/\s+/g, '')).toBe('全部2');
   });
 
+  it('成员列表并发刷新时，旧响应不应覆盖最新结果', async () => {
+    const makeUser = (username: string) => ({
+      appScope: { all: true, apps: [] },
+      envScope: { all: true, envs: [], envTypes: [] },
+      roles: [],
+      username,
+    });
+    let resolveFirst: ((users: ReturnType<typeof makeUser>[]) => void) | undefined;
+    mocks.listWorkspaceUsers
+      .mockImplementationOnce(
+        () =>
+          new Promise<ReturnType<typeof makeUser>[]>(resolve => {
+            resolveFirst = resolve;
+          }),
+      )
+      .mockResolvedValue([makeUser('new-user')]);
+    const wrapper = mount(MemberIndex, { global: globalConfig() });
+    const state = (wrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState;
+    await (state.loadMembers as (workspaceID: string) => Promise<void>)('ws-1');
+    resolveFirst?.([makeUser('old-user')]);
+    await flushPromises();
+
+    expect((state.workspaceUsers as { username: string }[]).map(user => user.username)).toEqual(['new-user']);
+    expect(state.memberListLoading).toBe(false);
+  });
+
   it('成员表删除成员后应抛出 changed 事件交由父级统一刷新', async () => {
     setRoles([role({ roleCode: 'custom-1', members: ['alice'], name: '角色1' })]);
     const wrapper = mount(MemberTable, {
@@ -1450,6 +1476,26 @@ describe('成员管理：角色与权限', () => {
     expect(state.renameVisible).toBe(false);
     expect((state.renameDraft as { name: string }).name).toBe('');
     wrapper.unmount();
+  });
+
+  it('重命名角色时应保留原有角色描述', async () => {
+    const described = role({
+      description: '生产环境发布角色',
+      roleCode: 'custom-described',
+      name: '旧名称',
+    });
+    setRoles([described]);
+    const wrapper = mount(SpaceRoles, {
+      props: { activeId: described.roleCode, appList: [], canManage: true, envList: [] },
+      global: globalConfig(),
+    });
+    await flushPromises();
+    const state = (wrapper.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState;
+    (state.renameDraft as { name: string }).name = '新名称';
+    await (state.submitRename as () => Promise<void>)();
+
+    const payload = mocks.updateRoleOutputObj.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(payload).toMatchObject({ name: '新名称', description: '生产环境发布角色' });
   });
 
   it('角色成员刷新标识变化时应重新拉取当前角色成员', async () => {

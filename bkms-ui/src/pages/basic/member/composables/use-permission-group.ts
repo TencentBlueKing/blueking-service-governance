@@ -19,8 +19,7 @@
 import { computed } from 'vue';
 
 import { useI18n } from 'vue-i18n';
-import { availablePermissions, BASE_PERMISSION_KEYS } from '~/common/permissions';
-import { PERMISSION_META_MAP } from '~/pages/basic/member/core/permission-meta';
+import { availablePermissions, BASE_PERMISSION_KEYS, PERMISSION_META_MAP } from '~/common/permissions';
 import { getPermissionDisabledReason } from '~/pages/basic/member/core/scope-rules';
 
 import { usePermissionTooltip } from './use-permission-tooltip';
@@ -43,9 +42,7 @@ export function usePermissionGroup(options: {
   const availableItems = computed(() => availablePermissions(options.availablePermissionKeys()));
   /** 后端实际下发的可用权限 key 集合 */
   const availableKeySet = computed(() => new Set(availableItems.value.map(item => item.key)));
-  /** 权限 key 到后端展示名兜底信息的映射 */
-  const fallbackMetaMap = computed(() => new Map(availableItems.value.map(item => [item.key, item])));
-
+  /** 后端实际下发的可用权限 key 集合 */
   /** 拼接说明 Tooltip 时先去掉末尾句号，避免出现重复标点 */
   function trimTrailingPeriod(text: string): string {
     return text.replace(/[。.]+$/u, '');
@@ -64,7 +61,6 @@ export function usePermissionGroup(options: {
   /** 把权限 key 转成选择器项：展示名、是否基础/管理员权限、禁用原因与说明 Tooltip */
   function buildItem(key: string): PickerItem {
     const meta = PERMISSION_META_MAP[key];
-    const fallback = fallbackMetaMap.value.get(key);
     const isAdminOnly = Boolean(meta?.isAdminOnly);
     const isBase = !isAdminOnly && BASE_PERMISSION_KEYS.includes(key);
     const disabledReason = isAdminOnly ? '' : getPermissionDisabledReason(key, options.appMode(), options.envMode());
@@ -73,7 +69,7 @@ export function usePermissionGroup(options: {
       key,
       isAdminOnly,
       isBase,
-      title: meta?.title || fallback?.operation || key,
+      title: meta?.title || key,
       disabledReason,
       helpTooltip,
     };

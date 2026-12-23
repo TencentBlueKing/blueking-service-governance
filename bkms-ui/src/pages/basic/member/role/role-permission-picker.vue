@@ -179,8 +179,12 @@
 
   import { Tag } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
-  import { ADMIN_ONLY_MEMBER_ROLE_KEY, BASE_PERMISSION_KEYS, PERMISSION_KEY } from '~/common/permissions';
-  import { PERMISSION_META_MAP } from '~/pages/basic/member/core/permission-meta';
+  import {
+    ADMIN_ONLY_MEMBER_ROLE_KEY,
+    BASE_PERMISSION_KEYS,
+    PERMISSION_KEY,
+    PERMISSION_META_MAP,
+  } from '~/common/permissions';
   import {
     APP_ENTITY_PERMISSION_KEYS,
     APP_ENV_PERMISSION_KEYS,

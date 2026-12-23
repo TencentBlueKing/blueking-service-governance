@@ -124,7 +124,7 @@
           #right
         >
           <PermissionButton
-            v-bk-tooltips="{ content: fullUpdateDisabledReason, disabled: !fullUpdateDisabledReason }"
+            :bk-tooltips="{ content: fullUpdateDisabledReason, disabled: !fullUpdateDisabledReason }"
             :disabled="!!fullUpdateDisabledReason"
             :loading="precheckLoading"
             :permission="curEnvButtonPermission"
@@ -363,7 +363,7 @@
                   </div>
                 </template>
                 <PermissionButton
-                  v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
+                  :bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
                   class="mt-[8px]"
                   :disabled="!curEnv || !!currentEnvDeployDisabledReason"
                   :loading="precheckLoading"
@@ -764,7 +764,7 @@
   }));
   const curEnvDeployPermission = computed(() => ({
     ...curEnvButtonPermission.value,
-    ignorePermission: !curEnv.value,
+    ignorePermission: !curEnv.value || !trpcDeployStore.curEnvItem?.name,
   }));
 
   const isEnvSelectInline = ref(false);

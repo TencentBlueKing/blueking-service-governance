@@ -433,4 +433,22 @@ describe('computeMemberEffectivePermissions', () => {
       envs: [{ id: 'env-prod', name: 'prod', type: 'production' }],
     });
   });
+
+  it('merges equal app/env scopes as co-sources instead of absorbing one another', () => {
+    const scope = {
+      appScope: { apps: [{ id: 'app-a', name: '应用 A' }], mode: 'apps' as const },
+      envScope: { envs: [], envTypes: ['development'], mode: 'types' as const },
+    };
+    const first = makeRole({ roleCode: 'r1', name: '角色1', permissions: ['env.deploy'], ...scope });
+    const second = makeRole({ roleCode: 'r2', name: '角色2', permissions: ['env.deploy'], ...scope });
+
+    const result = computeMemberEffectivePermissions([first, second], {
+      availablePermissionKeys: ALL_KEYS,
+    });
+
+    const deploy = findItem(result, 'env.deploy');
+    expect(deploy?.scopes).toHaveLength(1);
+    expect(deploy?.scopes[0]?.sourceRoles.map(r => r.name)).toEqual(['角色1', '角色2']);
+    expect(deploy?.scopes[0]?.absorbedRoles).toEqual([]);
+  });
 });

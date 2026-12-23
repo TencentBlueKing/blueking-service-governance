@@ -285,6 +285,7 @@
   import { EnvOutput } from '~/@types/v1/env';
   import { EnvService } from '~/api/modules/v1';
   import { WorkspaceService } from '~/api/modules/v1/workspace';
+  import { ENV_LIST } from '~/common/permissions';
   import CustomFilter from '~/components/custom-filter.vue';
   import Layout from '~/components/skeleton/skeleton-layout';
   import { useElementHeight } from '~/composables/use-element-height';
@@ -491,7 +492,7 @@
     isLoading.value = true;
     envList.value = await EnvService.listEnvs(
       {
-        perm: 'view',
+        perm: ENV_LIST.PERM_VIEW,
         workspaceID: spaceStore.currentSpace,
       },
       { validateCode: false },

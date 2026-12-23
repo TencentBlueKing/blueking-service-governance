@@ -27,16 +27,6 @@
 -->
 <template>
   <Button
-    v-if="hasExternalTooltip"
-    v-bind="$attrs"
-    :disabled="mergedDisabled"
-    :loading="mergedLoading"
-    @click="handleClick"
-  >
-    <slot />
-  </Button>
-  <Button
-    v-else
     v-bk-tooltips="tooltipConfig"
     v-bind="$attrs"
     :disabled="mergedDisabled"
@@ -65,11 +55,18 @@
 </script>
 
 <script lang="ts" setup>
-  import { computed, getCurrentInstance } from 'vue';
+  import { computed } from 'vue';
 
   import { Button } from 'bkui-vue';
 
+  interface BkTooltipsConfig extends Record<string, unknown> {
+    content?: string;
+    disabled?: boolean;
+  }
+
   interface Props {
+    /** 透传给按钮的 tooltip 配置，未禁用时优先于权限提示 */
+    bkTooltips?: BkTooltipsConfig | string;
     /** 页面自身的业务禁用条件，与权限禁用取或 */
     disabled?: boolean;
     /** 页面自身 loading，与权限 loading 取或 */
@@ -89,20 +86,19 @@
     click: [event: MouseEvent];
   }>();
 
-  /** 页面写了自己的 v-bk-tooltips 时，外部业务 tooltip 优先，组件不再叠加内部 tooltip */
-  const instance = getCurrentInstance();
-  const hasExternalTooltip = Boolean(instance?.vnode.dirs?.length);
-
   const permissionActive = computed(() => Boolean(props.permission && !props.permission.ignorePermission));
   /** 页面禁用条件优先，其次才是权限；两者任一命中都禁用 */
   const mergedDisabled = computed(
     () => props.disabled || (permissionActive.value && Boolean(props.permission?.disabled)),
   );
   const mergedLoading = computed(() => props.loading || (permissionActive.value && Boolean(props.permission?.loading)));
-  /** 无外部 tooltip 时的兜底提示：只有权限禁用且存在提示文案才展示 */
-  const tooltipConfig = computed(() => {
+  const tooltipConfig = computed<BkTooltipsConfig>(() => {
+    const externalConfig = typeof props.bkTooltips === 'string' ? { content: props.bkTooltips } : props.bkTooltips;
+    if (externalConfig && !externalConfig.disabled) return externalConfig;
+
     const content = permissionActive.value && props.permission?.disabled ? props.permission.tooltip || '' : '';
     return {
+      ...externalConfig,
       content,
       disabled: !content,
     };
