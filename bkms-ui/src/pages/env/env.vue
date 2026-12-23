@@ -254,6 +254,11 @@
               }}
             </div>
             <span
+              v-else-if="deployersError"
+              class="bkms-text-secondary"
+              >--</span
+            >
+            <span
               v-else
               class="text-bkms-danger-2"
               >{{ $t('无人可部署') }}</span
@@ -329,6 +334,7 @@
   const isLoading = ref(false);
   const envList = ref<EnvOutput[]>([]);
   const deployerCatalog = ref<Map<string, { roleNames: string[]; username: string }[]>>(new Map());
+  const deployersError = ref(false);
   let listLoaded = false;
   const pagination = ref({ count: 0, limit: savedState?.limit || 20, current: savedState?.current || 1 });
 
@@ -490,23 +496,26 @@
   async function handleGetEnvList() {
     if (!spaceStore.currentSpace) return;
     isLoading.value = true;
-    envList.value = await EnvService.listEnvs(
-      {
-        perm: ENV_LIST.PERM_VIEW,
-        workspaceID: spaceStore.currentSpace,
-      },
-      { validateCode: false },
-    )
-      .then(data => {
-        clearErrorType();
-        listLoaded = true;
-        return data;
-      })
-      .catch(() => {
-        setTypeToError();
-        return [];
-      });
-    await loadDeployers();
+    const [envs] = await Promise.all([
+      EnvService.listEnvs(
+        {
+          perm: ENV_LIST.PERM_VIEW,
+          workspaceID: spaceStore.currentSpace,
+        },
+        { validateCode: false },
+      )
+        .then(data => {
+          clearErrorType();
+          listLoaded = true;
+          return data;
+        })
+        .catch(() => {
+          setTypeToError();
+          return [];
+        }),
+      loadDeployers(),
+    ]);
+    envList.value = envs;
     pagination.value.count = tableDataMatchSearch.value.length;
     if (!restoring) clampPage();
     isLoading.value = false;
@@ -532,10 +541,12 @@
 
   async function loadDeployers() {
     if (!spaceStore.currentSpace) return;
+    deployersError.value = false;
     try {
       const data = await WorkspaceService.listWorkspaceEnvDeployers({ workspaceID: spaceStore.currentSpace });
       if (!Array.isArray(data)) {
         deployerCatalog.value = new Map();
+        deployersError.value = true;
         return;
       }
       deployerCatalog.value = new Map(
@@ -551,6 +562,7 @@
       // 失败时清空，避免沿用上一个空间的映射；列表本身仍要正常展示
       console.error(error);
       deployerCatalog.value = new Map();
+      deployersError.value = true;
     }
   }
 

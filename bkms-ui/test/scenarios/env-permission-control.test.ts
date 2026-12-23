@@ -218,7 +218,14 @@ vi.mock('~/stores/app-detail', () => ({ useAppDetail: () => mocks.appDetail }));
 vi.mock('~/stores/deploy-env', () => ({
   useDeployEnvStore: () => ({ currentEnv: 'test', updateCurrentEnv: vi.fn() }),
 }));
-vi.mock('~/stores/trpc-deploy', () => ({ useTrpcDeployStore: () => mocks.trpcEnv }));
+vi.mock('~/stores/trpc-deploy', () => ({
+  useTrpcDeployStore: () => ({
+    get curEnvItem() {
+      return mocks.trpcEnv;
+    },
+    updateCurEnvItem: vi.fn(),
+  }),
+}));
 vi.mock('~/stores/env-list-state', () => ({
   useEnvListStateStore: () => ({ get: vi.fn().mockReturnValue(undefined), save: vi.fn() }),
 }));
@@ -2469,6 +2476,37 @@ describe('发布入口：部署与观测权限', () => {
     expect(calls.filter(call => call[0]?.perm === 'deploy')).toHaveLength(2);
   });
 
+  it('refreshEnvList 应刷新当前应用的环境列表缓存', async () => {
+    setActivePinia(createPinia());
+    let envCalls = 0;
+    mocks.listAppEnvs.mockImplementation((params?: { perm?: string }) => {
+      if (params?.perm === 'deploy') return Promise.resolve([]);
+      envCalls += 1;
+      return Promise.resolve(
+        envCalls === 1
+          ? [{ id: 'env-old', name: 'old', displayName: '旧环境', type: 'test' }]
+          : [
+              {
+                id: 'env-new',
+                name: 'new',
+                displayName: '新环境',
+                kind: 'feature',
+                ownerAppID: 'app-refresh',
+                status: 'Ready',
+                type: 'test',
+              },
+            ],
+      );
+    });
+    const store = useAppEnvPermissionStore();
+    await store.loadAppEnvPermission('app-refresh');
+    expect(store.envList.map(env => env.name)).toEqual(['old']);
+
+    await store.refreshEnvList();
+    expect(envCalls).toBe(2);
+    expect(store.envList.map(env => env.name)).toEqual(['new']);
+  });
+
   it('同应用重新加载可部署环境时应保留旧集合用于展示并进入 loading，不沿用旧结果放行', async () => {
     setActivePinia(createPinia());
     mocks.listAppEnvs.mockResolvedValue([{ id: 'env-prod', name: 'prod', type: 'production' }]);
@@ -2601,6 +2639,24 @@ describe('发布入口：部署与观测权限', () => {
     expect(textOf(wrapper)).not.toContain('你没有查看观测数据的权限');
     expect(rootOf(wrapper).querySelector('[data-testid="monitor-iframe"]')).toBeNull();
   });
+
+  it('当环境尚未选定时，角色权限已加载也不应闪出无权限页', async () => {
+    const deployOnly = role({
+      envScope: { envs: [], envTypes: ['production'], mode: 'types' },
+      roleCode: 'deploy-only',
+      members: ['alice'],
+      name: '生产发布',
+      permissions: ['env.deploy'],
+    });
+    setRoles([deployOnly]);
+    mocks.trpcEnv.id = '';
+    mocks.trpcEnv.name = '';
+    mocks.trpcEnv.type = '';
+    const wrapper = mount(Observation, { global: globalConfig() });
+    await flushPromises();
+
+    expect(textOf(wrapper)).not.toContain('你没有查看观测数据的权限');
+  });
 });
 
 describe('环境列表：可部署的人', () => {
@@ -2681,6 +2737,24 @@ describe('环境列表：可部署的人', () => {
     const wrapper = mount(EnvList, { global: globalConfig() });
     await flushPromises();
 
+    expect(textOf(wrapper)).toContain('--');
+    expect(textOf(wrapper)).not.toContain('无人可部署');
+  });
+
+  it('环境列表与可部署的人接口应并行请求', async () => {
+    let resolveEnvs: ((value: EnvOutput[]) => void) | undefined;
+    mocks.listEnvs.mockReturnValue(
+      new Promise<EnvOutput[]>(resolve => {
+        resolveEnvs = resolve;
+      }),
+    );
+    mocks.listWorkspaceEnvDeployers.mockResolvedValue([]);
+    const wrapper = mount(EnvList, { global: globalConfig() });
+    await flushPromises();
+
+    expect(mocks.listWorkspaceEnvDeployers).toHaveBeenCalledTimes(1);
+    resolveEnvs?.([{ id: 'env-prod', name: 'prod', displayName: '生产', type: 'production' }]);
+    await flushPromises();
     expect(textOf(wrapper)).toContain('无人可部署');
   });
 });

@@ -461,6 +461,7 @@
   import { useUrlQuerySync } from '~/composables/use-url-query-sync';
   import ViewBuildLog from '~/pages/application/detail/components/view-build-log/index.vue';
   import { useAppDetail } from '~/stores/app-detail';
+  import { useAppEnvPermissionStore } from '~/stores/app-env-permission';
   import { useDeployEnvStore } from '~/stores/deploy-env';
   import { useSpaceStore } from '~/stores/space';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
@@ -510,6 +511,7 @@
   const route = useRoute();
   const router = useRouter();
   const appDetailStore = useAppDetail();
+  const appEnvPermissionStore = useAppEnvPermissionStore();
   const { getEnvDeployDisabledReason, isEnvVisible } = useAppVisibleEnvs();
   const currentEnvDeployDisabledReason = computed(() => getEnvDeployDisabledReason(trpcDeployStore.curEnvItem));
   const isFederationEnv = useIsFederationEnv(() => trpcDeployStore.curEnvItem);
@@ -1396,6 +1398,7 @@
     envSelectRefreshKey.value += 1;
     deployOverviewRef.value?.load();
     fetchFeatureEnvList();
+    void appEnvPermissionStore.refreshEnvList();
   }
 
   // 移除部署

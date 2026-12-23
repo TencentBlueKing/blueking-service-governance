@@ -485,8 +485,12 @@ function normalizeRoleEnvScope(role: EffectiveRole, envList: EnvOutput[]): Merge
 /** 根据环境信息解析环境类型，必要时从环境列表反查 */
 function resolveEnvType(env: EffectiveResource, envList: EnvOutput[]): string {
   if (env.type) return env.type;
-  const matched = envList.find(item => item.id === env.id) || envList.find(item => item.name === env.name);
-  return matched?.type || '';
+  if (env.id) {
+    const matched = envList.find(item => item.id === env.id);
+    return matched?.type || '';
+  }
+  const matchedByName = envList.filter(item => item.name === env.name);
+  return matchedByName.length === 1 ? matchedByName[0].type || '' : '';
 }
 
 /** 按固定环境类型顺序排序并去重，未知类型按字典序排在后面 */

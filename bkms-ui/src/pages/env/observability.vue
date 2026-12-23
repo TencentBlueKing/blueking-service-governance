@@ -56,7 +56,7 @@
         </BkmsException>
       </div>
       <div
-        v-else-if="!rolesLoading && !apmAllowed"
+        v-else-if="!rolesLoading && envReady && !apmAllowed"
         class="min-h-0 flex-1 bkms-bg-card"
       >
         <BkmsException
@@ -112,6 +112,7 @@
   });
   const { buildIframeUrl } = useMonitorIframe('application', { apm_submenu: 0, needMenu: false });
   const { getPermission, retryRoles, rolesError, rolesLoading } = useSpaceRolePermission();
+  const envReady = computed(() => Boolean(currentEnv.value?.name));
   const apmAllowed = computed(() => getPermission(PERMISSION_KEY.APP_OBSERVATION_VIEW, currentEnv.value).allowed);
 
   const { fields } = useUrlQuerySync({

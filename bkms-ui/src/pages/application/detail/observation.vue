@@ -50,7 +50,7 @@
     </FlexRow>
     <div
       ref="iframeContainerRef"
-      v-bkloading="{ loading: rolesLoading }"
+      v-bkloading="{ loading: rolesLoading || !envReady }"
       class="min-h-0 flex-1 bkms-bg-card"
     >
       <BkmsException
@@ -73,7 +73,7 @@
         </Button>
       </BkmsException>
       <BkmsException
-        v-else-if="!rolesLoading && !apmAllowed"
+        v-else-if="!rolesLoading && envReady && !apmAllowed"
         class="large-exception"
         scene="part"
         type="403"
@@ -202,6 +202,7 @@
 
   const apmConfigMissing = ref(false);
   const { getPermission, retryRoles, rolesError, rolesLoading } = useSpaceRolePermission();
+  const envReady = computed(() => Boolean(trpcDeployStore.curEnvItem?.name));
   const apmAllowed = computed(
     () => getPermission(PERMISSION_KEY.APP_OBSERVATION_VIEW, trpcDeployStore.curEnvItem).allowed,
   );

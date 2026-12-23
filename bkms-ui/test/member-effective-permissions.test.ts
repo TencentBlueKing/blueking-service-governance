@@ -434,6 +434,35 @@ describe('computeMemberEffectivePermissions', () => {
     });
   });
 
+  it('does not resolve a missing env id by another env with the same name', () => {
+    const envList = [{ id: 'env-new', name: 'shared', type: 'production' }] as EnvOutput[];
+    const typeRole = makeRole({
+      roleCode: 'r-type',
+      name: '生产类型',
+      appScope: { mode: 'all', apps: [] },
+      envScope: { mode: 'types', envTypes: ['production'], envs: [] },
+      permissions: ['env.deploy'],
+    });
+    const oldEnvRole = makeRole({
+      roleCode: 'r-old',
+      name: '旧环境',
+      appScope: { mode: 'all', apps: [] },
+      envScope: { mode: 'envs', envTypes: [], envs: [{ id: 'env-old', name: 'shared', type: '' }] },
+      permissions: ['env.deploy'],
+    });
+
+    const result = computeMemberEffectivePermissions([typeRole, oldEnvRole], {
+      availablePermissionKeys: ALL_KEYS,
+      envList,
+    });
+
+    const deploy = findItem(result, 'env.deploy');
+    expect(deploy?.scopes).toHaveLength(1);
+    expect(deploy?.scopes[0]?.envScope?.envs.map(env => env.id)).toContain('env-old');
+    expect(deploy?.scopes[0]?.sourceRoles.map(role => role.name)).toEqual(['生产类型', '旧环境']);
+    expect(deploy?.scopes[0]?.absorbedRoles).toEqual([]);
+  });
+
   it('merges equal app/env scopes as co-sources instead of absorbing one another', () => {
     const scope = {
       appScope: { apps: [{ id: 'app-a', name: '应用 A' }], mode: 'apps' as const },

@@ -160,6 +160,16 @@ export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
     return promise;
   }
 
+  /** 重新拉取当前应用的环境列表，覆盖按应用缓存；用于特性环境新建/删除后刷新来源解析。 */
+  async function refreshEnvList() {
+    const targetAppID = appID.value;
+    if (!targetAppID) return;
+    envRequestGuard.invalidate();
+    pendingEnv = null;
+    envListLoaded.value = false;
+    await loadEnvList(targetAppID);
+  }
+
   /**
    * 按应用加载：envList 缓存复用，可部署环境每次重新拉取。
    * 同一页面多个权限消费组件同时调用时，由 store 内 pending 复用同一在途请求。
@@ -182,5 +192,6 @@ export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
     envList,
     hasDeployResult,
     loadAppEnvPermission,
+    refreshEnvList,
   };
 });
