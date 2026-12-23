@@ -82,6 +82,14 @@ type Client interface {
 	UpdateEnvBasicInfo(ctx context.Context, envID string, body UpdateEnvBasicInfoBody) error
 	// DeleteEnv 删除环境
 	DeleteEnv(ctx context.Context, envID string) error
+	// ListWorkspaceApms 获取工作空间下的 APM 列表及环境绑定关系
+	ListWorkspaceApms(ctx context.Context, workspaceID string) ([]WorkspaceApm, error)
+	// GetEnvApmTelemetry 查询环境绑定 APM 的数据上报开关状态
+	GetEnvApmTelemetry(ctx context.Context, envID string) (*EnvApmTelemetry, error)
+	// UpdateEnvApmTelemetry 变更环境绑定 APM 的数据上报开关状态
+	UpdateEnvApmTelemetry(
+		ctx context.Context, envID string, body UpdateEnvApmTelemetryBody,
+	) (*UpdateEnvApmTelemetryResult, error)
 
 	// ---------- 应用 ----------
 

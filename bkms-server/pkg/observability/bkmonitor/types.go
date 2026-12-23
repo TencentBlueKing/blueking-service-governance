@@ -167,9 +167,49 @@ type TimeSeries struct {
 
 // ========== APM 业务参数 ==========
 
+// ApmTelemetryType APM 数据上报类型
+type ApmTelemetryType string
+
+const (
+	// ApmTelemetryTypeMetric 指标
+	ApmTelemetryTypeMetric ApmTelemetryType = "metric"
+	// ApmTelemetryTypeLog 日志
+	ApmTelemetryTypeLog ApmTelemetryType = "log"
+	// ApmTelemetryTypeTrace 调用链
+	ApmTelemetryTypeTrace ApmTelemetryType = "trace"
+	// ApmTelemetryTypeProfiling 性能分析
+	ApmTelemetryTypeProfiling ApmTelemetryType = "profiling"
+)
+
 // CreateApmInstParams 创建 APM 实例配置所需的参数
 type CreateApmInstParams struct {
 	WorkspaceID  string
 	Username     string
+	BkmProjectID int64
+}
+
+// ApmTelemetry 环境绑定的 APM 数据上报开关状态
+type ApmTelemetry struct {
+	// ApmID APM ID
+	ApmID int64
+	// ApmName APM 名称
+	ApmName string
+	// MetricEnabled 是否开启指标上报
+	MetricEnabled bool
+	// LogEnabled 是否开启日志上报
+	LogEnabled bool
+	// TraceEnabled 是否开启调用链上报
+	TraceEnabled bool
+	// ProfilingEnabled 是否开启性能分析上报
+	ProfilingEnabled bool
+	// AssociatedEnvs APM 关联的环境列表
+	AssociatedEnvs []EnvInfo
+}
+
+// ApmTelemetryParams 查询或变更 APM 数据上报开关所需的参数
+type ApmTelemetryParams struct {
+	// Username 用于创建 bkmonitor 客户端的用户名
+	Username string
+	// BkmProjectID 蓝鲸监控项目 ID
 	BkmProjectID int64
 }

@@ -97,6 +97,10 @@ type Handler interface {
 	BindApmToEnv(c *gin.Context)
 	// GetEnvApm 查询环境绑定的 APM
 	GetEnvApm(c *gin.Context)
+	// GetEnvApmTelemetry 查询环境绑定 APM 的数据上报开关状态
+	GetEnvApmTelemetry(c *gin.Context)
+	// UpdateEnvApmTelemetry 变更环境绑定 APM 的数据上报开关状态
+	UpdateEnvApmTelemetry(c *gin.Context)
 	// GetInstanceTimeSeries 查询实例监控指标时序数据
 	GetInstanceTimeSeries(c *gin.Context)
 	// RankInstances 按指定指标的平均值查询环境实例的 Top / Bottom N
@@ -159,6 +163,8 @@ func Register(rg *gin.RouterGroup, h Handler) {
 	rg.POST("/envs/:envID/bkmonitor/apms", h.CreateEnvApm)
 	rg.PUT("/envs/:envID/bkmonitor/apms/:apmID", h.BindApmToEnv)
 	rg.GET("/envs/:envID/bkmonitor/apms", h.GetEnvApm)
+	rg.GET("/envs/:envID/bkmonitor/apm/telemetry", h.GetEnvApmTelemetry)
+	rg.PUT("/envs/:envID/bkmonitor/apm/telemetry", h.UpdateEnvApmTelemetry)
 	rg.POST("/apps/:appID/envs/:envName/bkmonitor/instance-time-series", h.GetInstanceTimeSeries)
 	rg.POST("/apps/:appID/envs/:envName/bkmonitor/instance-ranks", h.RankInstances)
 	rg.GET("/workspaces/:workspaceID/bkmonitor/dashboards", h.ListDashboardDirectoryTree)

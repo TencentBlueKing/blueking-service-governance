@@ -3114,6 +3114,74 @@ func (_c *MockClient_GetEnv_Call) RunAndReturn(run func(ctx context.Context, env
 	return _c
 }
 
+// GetEnvApmTelemetry provides a mock function for the type MockClient
+func (_mock *MockClient) GetEnvApmTelemetry(ctx context.Context, envID string) (*client.EnvApmTelemetry, error) {
+	ret := _mock.Called(ctx, envID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for GetEnvApmTelemetry")
+	}
+
+	var r0 *client.EnvApmTelemetry
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) (*client.EnvApmTelemetry, error)); ok {
+		return returnFunc(ctx, envID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) *client.EnvApmTelemetry); ok {
+		r0 = returnFunc(ctx, envID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*client.EnvApmTelemetry)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, envID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClient_GetEnvApmTelemetry_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'GetEnvApmTelemetry'
+type MockClient_GetEnvApmTelemetry_Call struct {
+	*mock.Call
+}
+
+// GetEnvApmTelemetry is a helper method to define mock.On call
+//   - ctx context.Context
+//   - envID string
+func (_e *MockClient_Expecter) GetEnvApmTelemetry(ctx any, envID any) *MockClient_GetEnvApmTelemetry_Call {
+	return &MockClient_GetEnvApmTelemetry_Call{Call: _e.mock.On("GetEnvApmTelemetry", ctx, envID)}
+}
+
+func (_c *MockClient_GetEnvApmTelemetry_Call) Run(run func(ctx context.Context, envID string)) *MockClient_GetEnvApmTelemetry_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_GetEnvApmTelemetry_Call) Return(envApmTelemetry *client.EnvApmTelemetry, err error) *MockClient_GetEnvApmTelemetry_Call {
+	_c.Call.Return(envApmTelemetry, err)
+	return _c
+}
+
+func (_c *MockClient_GetEnvApmTelemetry_Call) RunAndReturn(run func(ctx context.Context, envID string) (*client.EnvApmTelemetry, error)) *MockClient_GetEnvApmTelemetry_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // GetEnvByName provides a mock function for the type MockClient
 func (_mock *MockClient) GetEnvByName(ctx context.Context, workspaceID string, envName string) (*client.Env, error) {
 	ret := _mock.Called(ctx, workspaceID, envName)
@@ -5409,6 +5477,74 @@ func (_c *MockClient_ListTrpcAdminCmds_Call) RunAndReturn(run func(ctx context.C
 	return _c
 }
 
+// ListWorkspaceApms provides a mock function for the type MockClient
+func (_mock *MockClient) ListWorkspaceApms(ctx context.Context, workspaceID string) ([]client.WorkspaceApm, error) {
+	ret := _mock.Called(ctx, workspaceID)
+
+	if len(ret) == 0 {
+		panic("no return value specified for ListWorkspaceApms")
+	}
+
+	var r0 []client.WorkspaceApm
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) ([]client.WorkspaceApm, error)); ok {
+		return returnFunc(ctx, workspaceID)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string) []client.WorkspaceApm); ok {
+		r0 = returnFunc(ctx, workspaceID)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).([]client.WorkspaceApm)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string) error); ok {
+		r1 = returnFunc(ctx, workspaceID)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClient_ListWorkspaceApms_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'ListWorkspaceApms'
+type MockClient_ListWorkspaceApms_Call struct {
+	*mock.Call
+}
+
+// ListWorkspaceApms is a helper method to define mock.On call
+//   - ctx context.Context
+//   - workspaceID string
+func (_e *MockClient_Expecter) ListWorkspaceApms(ctx any, workspaceID any) *MockClient_ListWorkspaceApms_Call {
+	return &MockClient_ListWorkspaceApms_Call{Call: _e.mock.On("ListWorkspaceApms", ctx, workspaceID)}
+}
+
+func (_c *MockClient_ListWorkspaceApms_Call) Run(run func(ctx context.Context, workspaceID string)) *MockClient_ListWorkspaceApms_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		run(
+			arg0,
+			arg1,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_ListWorkspaceApms_Call) Return(workspaceApms []client.WorkspaceApm, err error) *MockClient_ListWorkspaceApms_Call {
+	_c.Call.Return(workspaceApms, err)
+	return _c
+}
+
+func (_c *MockClient_ListWorkspaceApms_Call) RunAndReturn(run func(ctx context.Context, workspaceID string) ([]client.WorkspaceApm, error)) *MockClient_ListWorkspaceApms_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
 // ListWorkspaceComponents provides a mock function for the type MockClient
 func (_mock *MockClient) ListWorkspaceComponents(ctx context.Context, workspaceID string) ([]client.WorkspaceComponent, error) {
 	ret := _mock.Called(ctx, workspaceID)
@@ -7203,6 +7339,80 @@ func (_c *MockClient_UpdateAppStartCommand_Call) Return(err error) *MockClient_U
 }
 
 func (_c *MockClient_UpdateAppStartCommand_Call) RunAndReturn(run func(ctx context.Context, appID string, appType string, body any) error) *MockClient_UpdateAppStartCommand_Call {
+	_c.Call.Return(run)
+	return _c
+}
+
+// UpdateEnvApmTelemetry provides a mock function for the type MockClient
+func (_mock *MockClient) UpdateEnvApmTelemetry(ctx context.Context, envID string, body client.UpdateEnvApmTelemetryBody) (*client.UpdateEnvApmTelemetryResult, error) {
+	ret := _mock.Called(ctx, envID, body)
+
+	if len(ret) == 0 {
+		panic("no return value specified for UpdateEnvApmTelemetry")
+	}
+
+	var r0 *client.UpdateEnvApmTelemetryResult
+	var r1 error
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, client.UpdateEnvApmTelemetryBody) (*client.UpdateEnvApmTelemetryResult, error)); ok {
+		return returnFunc(ctx, envID, body)
+	}
+	if returnFunc, ok := ret.Get(0).(func(context.Context, string, client.UpdateEnvApmTelemetryBody) *client.UpdateEnvApmTelemetryResult); ok {
+		r0 = returnFunc(ctx, envID, body)
+	} else {
+		if ret.Get(0) != nil {
+			r0 = ret.Get(0).(*client.UpdateEnvApmTelemetryResult)
+		}
+	}
+	if returnFunc, ok := ret.Get(1).(func(context.Context, string, client.UpdateEnvApmTelemetryBody) error); ok {
+		r1 = returnFunc(ctx, envID, body)
+	} else {
+		r1 = ret.Error(1)
+	}
+	return r0, r1
+}
+
+// MockClient_UpdateEnvApmTelemetry_Call is a *mock.Call that shadows Run/Return methods with type explicit version for method 'UpdateEnvApmTelemetry'
+type MockClient_UpdateEnvApmTelemetry_Call struct {
+	*mock.Call
+}
+
+// UpdateEnvApmTelemetry is a helper method to define mock.On call
+//   - ctx context.Context
+//   - envID string
+//   - body client.UpdateEnvApmTelemetryBody
+func (_e *MockClient_Expecter) UpdateEnvApmTelemetry(ctx any, envID any, body any) *MockClient_UpdateEnvApmTelemetry_Call {
+	return &MockClient_UpdateEnvApmTelemetry_Call{Call: _e.mock.On("UpdateEnvApmTelemetry", ctx, envID, body)}
+}
+
+func (_c *MockClient_UpdateEnvApmTelemetry_Call) Run(run func(ctx context.Context, envID string, body client.UpdateEnvApmTelemetryBody)) *MockClient_UpdateEnvApmTelemetry_Call {
+	_c.Call.Run(func(args mock.Arguments) {
+		var arg0 context.Context
+		if args[0] != nil {
+			arg0 = args[0].(context.Context)
+		}
+		var arg1 string
+		if args[1] != nil {
+			arg1 = args[1].(string)
+		}
+		var arg2 client.UpdateEnvApmTelemetryBody
+		if args[2] != nil {
+			arg2 = args[2].(client.UpdateEnvApmTelemetryBody)
+		}
+		run(
+			arg0,
+			arg1,
+			arg2,
+		)
+	})
+	return _c
+}
+
+func (_c *MockClient_UpdateEnvApmTelemetry_Call) Return(updateEnvApmTelemetryResult *client.UpdateEnvApmTelemetryResult, err error) *MockClient_UpdateEnvApmTelemetry_Call {
+	_c.Call.Return(updateEnvApmTelemetryResult, err)
+	return _c
+}
+
+func (_c *MockClient_UpdateEnvApmTelemetry_Call) RunAndReturn(run func(ctx context.Context, envID string, body client.UpdateEnvApmTelemetryBody) (*client.UpdateEnvApmTelemetryResult, error)) *MockClient_UpdateEnvApmTelemetry_Call {
 	_c.Call.Return(run)
 	return _c
 }

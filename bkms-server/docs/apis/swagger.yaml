@@ -1750,20 +1750,47 @@ definitions:
         type: string
       description:
         type: string
-      logReady:
+      logEnabled:
         type: boolean
-      metricReady:
+      metricEnabled:
         type: boolean
       name:
         type: string
-      profilingReady:
+      profilingEnabled:
         type: boolean
       token:
         type: string
-      traceReady:
+      traceEnabled:
         type: boolean
       type:
         type: string
+    type: object
+  serializer.ApmTelemetryOutput:
+    properties:
+      apmID:
+        description: ApmID APM ID
+        example: "0"
+        type: string
+      apmName:
+        description: ApmName APM 名称
+        type: string
+      associatedEnvs:
+        description: AssociatedEnvs APM 关联的环境列表
+        items:
+          $ref: '#/definitions/serializer.ApmEnvInfoOutput'
+        type: array
+      logEnabled:
+        description: LogEnabled 是否开启日志上报
+        type: boolean
+      metricEnabled:
+        description: MetricEnabled 是否开启指标上报
+        type: boolean
+      profilingEnabled:
+        description: ProfilingEnabled 是否开启性能分析上报
+        type: boolean
+      traceEnabled:
+        description: TraceEnabled 是否开启调用链上报
+        type: boolean
     type: object
   serializer.AppComponentNameOutputObj:
     properties:
@@ -6460,6 +6487,11 @@ definitions:
     properties:
       data:
         $ref: '#/definitions/serializer.GetEnvApmOutput'
+    type: object
+  serializer.GetEnvApmTelemetryResp:
+    properties:
+      data:
+        $ref: '#/definitions/serializer.ApmTelemetryOutput'
     type: object
   serializer.GetEnvByNameOutput:
     properties:
@@ -11825,6 +11857,44 @@ definitions:
         description: 代码库
     required:
     - codeRepo
+    type: object
+  serializer.UpdateEnvApmTelemetryInput:
+    properties:
+      enabled:
+        description: Enabled 目标状态：true 开启，false 停用
+        type: boolean
+      type:
+        description: Type 数据类型：metric | log | trace | profiling
+        enum:
+        - metric
+        - log
+        - trace
+        - profiling
+        type: string
+    required:
+    - enabled
+    - type
+    type: object
+  serializer.UpdateEnvApmTelemetryOutput:
+    properties:
+      changed:
+        description: Changed 是否实际调用了监控接口变更状态；已处于目标状态时为 false
+        type: boolean
+      enabled:
+        description: Enabled 目标状态
+        type: boolean
+      telemetry:
+        allOf:
+        - $ref: '#/definitions/serializer.ApmTelemetryOutput'
+        description: Telemetry 变更后（或当前）的数据上报开关状态
+      type:
+        description: Type 变更的数据类型
+        type: string
+    type: object
+  serializer.UpdateEnvApmTelemetryResp:
+    properties:
+      data:
+        $ref: '#/definitions/serializer.UpdateEnvApmTelemetryOutput'
     type: object
   serializer.UpdateEnvBasicInfoInput:
     properties:
@@ -22290,6 +22360,65 @@ paths:
       summary: 查询指定环境的背景环境变量列表
       tags:
       - envvars
+  /envs/{envID}/bkmonitor/apm/telemetry:
+    get:
+      operationId: GetEnvApmTelemetry
+      parameters:
+      - description: 环境 ID
+        in: path
+        name: envID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.GetEnvApmTelemetryResp'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 查询环境绑定 APM 的数据上报开关状态
+      tags:
+      - bkintegrations-bkmonitor
+    put:
+      consumes:
+      - application/json
+      operationId: UpdateEnvApmTelemetry
+      parameters:
+      - description: 环境 ID
+        in: path
+        name: envID
+        required: true
+        type: string
+      - description: 变更参数
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/serializer.UpdateEnvApmTelemetryInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.UpdateEnvApmTelemetryResp'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 变更环境绑定 APM 的数据上报开关状态
+      tags:
+      - bkintegrations-bkmonitor
   /envs/{envID}/bkmonitor/apms:
     get:
       operationId: GetEnvApm

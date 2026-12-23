@@ -171,3 +171,61 @@ bkms-cli app deploy list --app myapp --env staging
 |------|------|------|
 | `--workspace` | 是 | 工作空间 ID |
 | `--env` | 是 | 环境名称 |
+
+## apm
+
+查看工作空间内的 APM 实例及环境绑定关系，并查看和变更环境绑定 APM 的数据上报开关。环境未绑定 APM 时，查看和变更命令会报错，请先在控制台为该环境绑定 APM。
+
+数据上报类型：`metric`（指标）、`log`（日志）、`trace`（调用链）、`profiling`（性能分析）。
+变更后需要重新部署运行中的服务才会按新状态上报；同一 APM 被多个环境共用时，变更会作用于所有关联环境。
+
+### apm list
+
+列出工作空间下的 APM 实例及其关联的环境。
+
+```bash
+bkms-cli env apm list --workspace ws-demo
+bkms-cli env apm list --workspace ws-demo -o json
+```
+
+### apm get
+
+查看 APM 实例及四项数据上报状态。支持通过环境名称（`--env`）或 APM 名称（`--name`）查询，两者二选一。
+
+```bash
+# 按环境名称查询
+bkms-cli env apm get --workspace ws-demo --env staging
+bkms-cli env apm get --workspace ws-demo --env staging -o json
+
+# 按 APM 名称查询
+bkms-cli env apm get --workspace ws-demo --name test
+bkms-cli env apm get --workspace ws-demo --name test -o json
+```
+
+### apm metric|log|trace|profiling enable / disable
+
+启用或停用 APM 的指定类型数据上报。支持通过环境名称（`--env`）或 APM 名称（`--name`）指定目标，两者二选一。
+
+```bash
+# 按环境名称
+bkms-cli env apm metric enable --workspace ws-demo --env staging
+bkms-cli env apm log disable --workspace ws-demo --env staging
+
+# 按 APM 名称
+bkms-cli env apm trace enable --workspace ws-demo --name staging
+
+# 开启性能分析
+bkms-cli env apm profiling enable --workspace ws-demo --env staging
+bkms-cli env apm profiling enable --workspace ws-demo --name staging
+```
+
+已处于目标状态时不会重复调用监控平台，直接提示当前状态。
+
+### 参数说明
+
+| 参数 | 必填 | 说明 |
+|------|------|------|
+| `--workspace` | 是 | 工作空间 ID |
+| `--env` | 否 | 环境名称（get 与 enable/disable 命令，与 `--name` 二选一） |
+| `--name` | 否 | APM 名称（get 与 enable/disable 命令，与 `--env` 二选一） |
+| `-o, --output` | 否 | 输出格式：json / yaml / table / jq=\<expr\>（list、get 命令） |

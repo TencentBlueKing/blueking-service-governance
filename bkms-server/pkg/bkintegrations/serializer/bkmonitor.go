@@ -83,19 +83,19 @@ type GetApmServiceNameResp struct {
 
 // ApmOutput APM 输出
 type ApmOutput struct {
-	ApmID          int64               `json:"apmID,string"`
-	Type           string              `json:"type"`
-	BkBizID        int64               `json:"bkBizID,string"`
-	Token          string              `json:"token"`
-	Name           string              `json:"name"`
-	Description    string              `json:"description"`
-	Creator        string              `json:"creator"`
-	CreatedAt      *time.Time          `json:"createdAt"`
-	MetricReady    bool                `json:"metricReady"`
-	TraceReady     bool                `json:"traceReady"`
-	LogReady       bool                `json:"logReady"`
-	ProfilingReady bool                `json:"profilingReady"`
-	AssociatedEnvs []*ApmEnvInfoOutput `json:"associatedEnvs"`
+	ApmID            int64               `json:"apmID,string"`
+	Type             string              `json:"type"`
+	BkBizID          int64               `json:"bkBizID,string"`
+	Token            string              `json:"token"`
+	Name             string              `json:"name"`
+	Description      string              `json:"description"`
+	Creator          string              `json:"creator"`
+	CreatedAt        *time.Time          `json:"createdAt"`
+	MetricEnabled    bool                `json:"metricEnabled"`
+	TraceEnabled     bool                `json:"traceEnabled"`
+	LogEnabled       bool                `json:"logEnabled"`
+	ProfilingEnabled bool                `json:"profilingEnabled"`
+	AssociatedEnvs   []*ApmEnvInfoOutput `json:"associatedEnvs"`
 }
 
 // ApmEnvInfoOutput APM 关联环境信息输出
@@ -155,6 +155,78 @@ type GetEnvApmResp struct {
 // CreateEnvApmResp 为环境创建 APM 的响应
 type CreateEnvApmResp struct {
 	Data *ApmOutput `json:"data"`
+}
+
+// --- 环境 APM 数据上报开关 ---
+
+// ApmTelemetryOutput 环境绑定 APM 的数据上报开关状态
+type ApmTelemetryOutput struct {
+	// ApmID APM ID
+	ApmID int64 `json:"apmID,string"`
+	// ApmName APM 名称
+	ApmName string `json:"apmName"`
+	// MetricEnabled 是否开启指标上报
+	MetricEnabled bool `json:"metricEnabled"`
+	// LogEnabled 是否开启日志上报
+	LogEnabled bool `json:"logEnabled"`
+	// TraceEnabled 是否开启调用链上报
+	TraceEnabled bool `json:"traceEnabled"`
+	// ProfilingEnabled 是否开启性能分析上报
+	ProfilingEnabled bool `json:"profilingEnabled"`
+	// AssociatedEnvs APM 关联的环境列表
+	AssociatedEnvs []*ApmEnvInfoOutput `json:"associatedEnvs"`
+}
+
+// FromModel 从领域模型填充输出字段
+func (o *ApmTelemetryOutput) FromModel(telemetry bkmmodel.ApmTelemetry) *ApmTelemetryOutput {
+	if o == nil {
+		return nil
+	}
+	*o = ApmTelemetryOutput{
+		ApmID:            telemetry.ApmID,
+		ApmName:          telemetry.ApmName,
+		MetricEnabled:    telemetry.MetricEnabled,
+		LogEnabled:       telemetry.LogEnabled,
+		TraceEnabled:     telemetry.TraceEnabled,
+		ProfilingEnabled: telemetry.ProfilingEnabled,
+		AssociatedEnvs: lo.Map(
+			telemetry.AssociatedEnvs,
+			func(info bkmmodel.EnvInfo, _ int) *ApmEnvInfoOutput {
+				return new(ApmEnvInfoOutput).FromModel(info)
+			},
+		),
+	}
+	return o
+}
+
+// GetEnvApmTelemetryResp 查询环境 APM 数据上报开关状态的响应
+type GetEnvApmTelemetryResp struct {
+	Data *ApmTelemetryOutput `json:"data"`
+}
+
+// UpdateEnvApmTelemetryInput 变更环境 APM 数据上报开关的请求参数
+type UpdateEnvApmTelemetryInput struct {
+	// Type 数据类型：metric | log | trace | profiling
+	Type string `json:"type" binding:"required,oneof=metric log trace profiling" enums:"metric,log,trace,profiling"`
+	// Enabled 目标状态：true 开启，false 停用
+	Enabled *bool `json:"enabled" binding:"required"`
+}
+
+// UpdateEnvApmTelemetryOutput 变更环境 APM 数据上报开关的结果
+type UpdateEnvApmTelemetryOutput struct {
+	// Type 变更的数据类型
+	Type string `json:"type"`
+	// Enabled 目标状态
+	Enabled bool `json:"enabled"`
+	// Changed 是否实际调用了监控接口变更状态；已处于目标状态时为 false
+	Changed bool `json:"changed"`
+	// Telemetry 变更后（或当前）的数据上报开关状态
+	Telemetry *ApmTelemetryOutput `json:"telemetry"`
+}
+
+// UpdateEnvApmTelemetryResp 变更环境 APM 数据上报开关的响应
+type UpdateEnvApmTelemetryResp struct {
+	Data *UpdateEnvApmTelemetryOutput `json:"data"`
 }
 
 // --- 实例时序指标查询 ---

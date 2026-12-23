@@ -58,6 +58,10 @@ type MonitorClient interface {
 	) (*ApmApp, error)
 	// GetApmApp 获取 APM 应用详情
 	GetApmApp(ctx context.Context, bkBizID, apmAppID int64, envName string) (*ApmApp, error)
+	// StartApmApplication 开启 APM 应用指定类型的数据上报
+	StartApmApplication(ctx context.Context, req *SwitchApmApplicationReq) error
+	// StopApmApplication 关闭 APM 应用指定类型的数据上报
+	StopApmApplication(ctx context.Context, req *SwitchApmApplicationReq) error
 	// GetOrCreate 创建或获取 APM 应用
 	GetOrCreate(
 		ctx context.Context,
