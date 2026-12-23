@@ -42,6 +42,10 @@ export interface CreateAppModelBuildDeployInput {
    */
   branch?: string;
   /**
+   * 本次构建使用的构建配置 ID；留空时使用应用默认构建配置
+   */
+  buildConfigID?: string;
+  /**
    * 本次构建使用的镜像 Tag
    */
   imageTag: string;
@@ -76,6 +80,14 @@ export interface BuildRecordOutputObj {
    * 产物地址
    */
   artifact?: string;
+  /**
+   * 本次构建使用的构建配置 ID；历史未关联记录为空
+   */
+  buildConfigID?: string;
+  /**
+   * 本次构建使用的构建配置名称；历史未关联记录为空
+   */
+  buildConfigName?: string;
   /**
    * 蓝盾构建 ID
    */

@@ -314,6 +314,8 @@ export const DeployService = {
   /**
    * 获取 TAF 应用部署记录列表
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys
    * @tag deploy
@@ -333,6 +335,8 @@ export const DeployService = {
   /**
    * 创建 TAF 应用部署
    *
+   * 已废弃，请改用 POST /apps/{appID}/envs/{envName}/bkmsapp-deploys
+   *
    * @method POST
    * @path /apps/{appID}/envs/{envName}/taf-deploys
    * @tag deploy
@@ -348,6 +352,8 @@ export const DeployService = {
   ) => await v1Fetch.post<Request, ResponseData>('/apps/{appID}/envs/{envName}/taf-deploys')(params, config),
   /**
    * 删除 TAF 应用部署（下架当前环境最新版本）
+   *
+   * 已废弃，请改用 DELETE /apps/{appID}/envs/{envName}/bkmsapp-deploys
    *
    * @method DELETE
    * @path /apps/{appID}/envs/{envName}/taf-deploys
@@ -365,6 +371,8 @@ export const DeployService = {
   /**
    * 获取 TAF 应用最新一次部署的状态
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/latest-status
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys/latest-status
    * @tag deploy
@@ -381,6 +389,8 @@ export const DeployService = {
   /**
    * TAF 部署前检查
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/precheck
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys/precheck
    * @tag deploy
@@ -388,7 +398,6 @@ export const DeployService = {
    * @param envName path string required 部署环境名称
    * @response 200 DeployPreCheckOutput OK
    * @response 400 GinErrorOutput Bad Request
-   * @response 404 GinErrorOutput Not Found
    */
   preCheckTafDeploy: async <Request extends PreCheckTafDeployRequest = PreCheckTafDeployRequest, ResponseData = DeployPreCheckOutput>(
     params?: NoInfer<Request>,
@@ -396,6 +405,8 @@ export const DeployService = {
   ) => await v1Fetch.get<Request, ResponseData>('/apps/{appID}/envs/{envName}/taf-deploys/precheck')(params, config),
   /**
    * 获取 TAF 应用资源快照列表
+   *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots
    *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots
@@ -415,6 +426,8 @@ export const DeployService = {
   /**
    * 获取 TAF 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）
    *
+   * 已废弃，请改用 bkmsapp-deploys 对应路径的资源快照详情接口
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots/{snapshotID}
    * @tag deploy
@@ -431,6 +444,8 @@ export const DeployService = {
   ) => await v1Fetch.get<Request, ResponseData>('/apps/{appID}/envs/{envName}/taf-deploys/{deployID}/resource-snapshots/{snapshotID}')(params, config),
   /**
    * 获取 Trpc 应用部署记录列表
+   *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys
    *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys
@@ -451,6 +466,8 @@ export const DeployService = {
   /**
    * 创建 Trpc 应用部署
    *
+   * 已废弃，请改用 POST /apps/{appID}/envs/{envName}/bkmsapp-deploys
+   *
    * @method POST
    * @path /apps/{appID}/envs/{envName}/trpc-deploys
    * @tag deploy
@@ -466,6 +483,8 @@ export const DeployService = {
   ) => await v1Fetch.post<Request, ResponseData>('/apps/{appID}/envs/{envName}/trpc-deploys')(params, config),
   /**
    * 删除 Trpc 应用部署（下架当前环境最新版本）
+   *
+   * 已废弃，请改用 DELETE /apps/{appID}/envs/{envName}/bkmsapp-deploys
    *
    * @method DELETE
    * @path /apps/{appID}/envs/{envName}/trpc-deploys
@@ -483,6 +502,8 @@ export const DeployService = {
   /**
    * 获取 Trpc 应用最新一次部署的状态
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/latest-status
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys/latest-status
    * @tag deploy
@@ -499,6 +520,8 @@ export const DeployService = {
   /**
    * Trpc 部署前检查
    *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/precheck
+   *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys/precheck
    * @tag deploy
@@ -506,7 +529,6 @@ export const DeployService = {
    * @param envName path string required 部署环境名称
    * @response 200 DeployPreCheckOutput OK
    * @response 400 GinErrorOutput Bad Request
-   * @response 404 GinErrorOutput Not Found
    */
   preCheckTrpcDeploy: async <Request extends PreCheckTrpcDeployRequest = PreCheckTrpcDeployRequest, ResponseData = DeployPreCheckOutput>(
     params?: NoInfer<Request>,
@@ -514,6 +536,8 @@ export const DeployService = {
   ) => await v1Fetch.get<Request, ResponseData>('/apps/{appID}/envs/{envName}/trpc-deploys/precheck')(params, config),
   /**
    * 获取 Trpc 应用资源快照列表
+   *
+   * 已废弃，请改用 GET /apps/{appID}/envs/{envName}/bkmsapp-deploys/{deployID}/resource-snapshots
    *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots
@@ -532,6 +556,8 @@ export const DeployService = {
   ) => await v1Fetch.get<Request, ResponseData>('/apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots')(params, config),
   /**
    * 获取 Trpc 类型应用部署记录下某个资源的快照详情（具体 k8s 资源的 Manifest 等）
+   *
+   * 已废弃，请改用 bkmsapp-deploys 对应路径的资源快照详情接口
    *
    * @method GET
    * @path /apps/{appID}/envs/{envName}/trpc-deploys/{deployID}/resource-snapshots/{snapshotID}

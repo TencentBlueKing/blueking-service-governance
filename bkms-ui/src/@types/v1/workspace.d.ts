@@ -36,6 +36,13 @@ export interface DeleteWorkspaceRequest {
   workspaceID: string;
 }
 
+export interface ListWorkspaceEnvDeployersRequest {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+}
+
 export interface GetWorkspaceImageRegistryCredentialRequest {
   /**
    * 工作空间 ID
@@ -63,60 +70,6 @@ export type DisableWorkspaceLinkedSystemResRequest = DisableWorkspaceLinkedSyste
    */
   workspaceID: string;
 };
-
-export interface ListWorkspaceRoleMemberGroupsRequest {
-  /**
-   * 工作空间 ID
-   */
-  workspaceID: string;
-}
-
-export interface ListWorkspaceRoleUsersRequest {
-  /**
-   * 工作空间 ID
-   */
-  workspaceID: string;
-  /**
-   * 角色 Code
-   */
-  roleCode: string;
-}
-
-export type AddWorkspaceRoleUserRequest = AddWorkspaceRoleUserInput & {
-  /**
-   * 工作空间 ID
-   */
-  workspaceID: string;
-  /**
-   * 角色 Code
-   */
-  roleCode: string;
-};
-
-export type SetWorkspaceStateRequest = SetWorkspaceStateInput & {
-  /**
-   * 工作空间 ID
-   */
-  workspaceID: string;
-};
-
-export interface RemoveWorkspaceUserRequest {
-  /**
-   * 工作空间 ID
-   */
-  workspaceID: string;
-  /**
-   * 用户 ID
-   */
-  userID: string;
-}
-
-export interface ListWorkspaceEnvDeployersRequest {
-  /**
-   * 工作空间 ID
-   */
-  workspaceID: string;
-}
 
 export interface ListWorkspaceRolesRequest {
   /**
@@ -154,6 +107,28 @@ export interface DeleteWorkspaceRoleRequest {
   roleCode: string;
 }
 
+export interface ListWorkspaceRoleUsersRequest {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+  /**
+   * 角色 Code
+   */
+  roleCode: string;
+}
+
+export type AddWorkspaceRoleUserRequest = AddWorkspaceRoleUserInput & {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+  /**
+   * 角色 Code
+   */
+  roleCode: string;
+};
+
 export interface RemoveWorkspaceRoleUserRequest {
   /**
    * 工作空间 ID
@@ -169,6 +144,13 @@ export interface RemoveWorkspaceRoleUserRequest {
   userID: string;
 }
 
+export type SetWorkspaceStateRequest = SetWorkspaceStateInput & {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+};
+
 export interface ListWorkspaceUsersRequest {
   /**
    * 工作空间 ID
@@ -178,6 +160,17 @@ export interface ListWorkspaceUsersRequest {
    * 按角色 Code 筛选
    */
   roleCode?: string;
+}
+
+export interface RemoveWorkspaceUserRequest {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+  /**
+   * 用户 ID
+   */
+  userID: string;
 }
 
 export interface GetUserStatisticsOutput {
@@ -238,6 +231,10 @@ export interface GetWorkspaceOutput {
 export interface EmptyOutput {
 }
 
+export interface ListWorkspaceEnvDeployersOutput {
+  data?: EnvDeployersOutputObj[];
+}
+
 export interface GetWorkspaceImageRegistryCredentialOutput {
   data?: ImageRegistryCredentialOutputObj;
 }
@@ -266,41 +263,6 @@ export interface DisableWorkspaceLinkedSystemResInput {
 
 export interface DisableWorkspaceLinkedSystemResOutput {
   data?: DisableWorkspaceLinkedSystemResOutputObj;
-}
-
-export interface ListWorkspaceRoleMemberGroupsOutput {
-  data?: RoleMemberGroupOutputObj[];
-}
-
-export interface ListWorkspaceRoleUsersOutput {
-  data?: string[];
-}
-
-export interface AddWorkspaceRoleUserInput {
-  /**
-   * 用户列表
-   */
-  userIDs: string[];
-}
-
-export interface SetWorkspaceStateInput {
-  /**
-   * 停用空间时一并停用的关联资源所属平台，可选值：bkci、bkmonitor。
-   * 启用空间时忽略该字段，已停用的关联资源会全部一并启用
-   */
-  linkedSystemResources?: string[];
-  /**
-   * 工作空间状态
-   */
-  state: "Ready" | "Disabled";
-}
-
-export interface SetWorkspaceStateOutput {
-  data?: SetWorkspaceStateOutputObj;
-}
-
-export interface ListWorkspaceEnvDeployersOutput {
-  data?: EnvDeployersOutputObj[];
 }
 
 export interface ListWorkspaceRolesOutput {
@@ -367,6 +329,33 @@ export interface UpdateWorkspaceRoleInput {
    * 权限项
    */
   permissions?: string[];
+}
+
+export interface ListWorkspaceRoleUsersOutput {
+  data?: string[];
+}
+
+export interface AddWorkspaceRoleUserInput {
+  /**
+   * 用户列表
+   */
+  userIDs: string[];
+}
+
+export interface SetWorkspaceStateInput {
+  /**
+   * 停用空间时一并停用的关联资源所属平台，可选值：bkci、bkmonitor。
+   * 启用空间时忽略该字段，已停用的关联资源会全部一并启用
+   */
+  linkedSystemResources?: string[];
+  /**
+   * 工作空间状态
+   */
+  state: "Ready" | "Disabled";
+}
+
+export interface SetWorkspaceStateOutput {
+  data?: SetWorkspaceStateOutputObj;
 }
 
 export interface ListWorkspaceUsersOutput {
@@ -454,6 +443,48 @@ export interface RoleResourceOutputObj {
    * 环境类型，仅环境有值
    */
   type?: string;
+}
+
+export interface SetWorkspaceStateOutputObj {
+  /**
+   * 本次一并启停的关联资源结果。启用时任一资源启用失败会返回错误，不会返回该结果
+   */
+  linkedSystemResources?: LinkedSystemResResultOutputObj[];
+  /**
+   * 操作后的工作空间状态
+   */
+  state?: string;
+}
+
+export interface LinkedSystemResResultOutputObj {
+  /**
+   * 平台返回的原始错误信息，仅用于排查
+   */
+  detail?: string;
+  /**
+   * 资源在平台的 ID
+   */
+  id?: string;
+  /**
+   * 资源在平台的名称
+   */
+  name?: string;
+  /**
+   * 失败原因，可选值：notFound、permission、unavailable、unknown；成功时为空
+   */
+  reason?: string;
+  /**
+   * 平台请求 ID
+   */
+  requestID?: string;
+  /**
+   * 是否成功
+   */
+  success?: boolean;
+  /**
+   * 所属平台
+   */
+  system?: string;
 }
 
 export interface AppScopeInput {
@@ -551,105 +582,6 @@ export interface RoleEnvScopeOutputObj {
   mode?: string;
 }
 
-export interface EnvDeployersOutputObj {
-  /**
-   * 能部署该环境的人，为空表示无人可部署
-   */
-  deployers?: EnvDeployerOutputObj[];
-  /**
-   * 环境 ID
-   */
-  envID?: string;
-  /**
-   * 环境名称
-   */
-  envName?: string;
-}
-
-export interface EnvDeployerOutputObj {
-  /**
-   * 可以部署全部应用
-   */
-  allApps?: boolean;
-  /**
-   * AllApps 为 false 时，可以部署的应用
-   */
-  apps?: RoleResourceOutputObj[];
-  /**
-   * 赋予该用户部署这个环境权限的角色
-   */
-  roles?: UserRoleOutputObj[];
-  /**
-   * 用户名
-   */
-  username?: string;
-}
-
-export interface SetWorkspaceStateOutputObj {
-  /**
-   * 本次一并启停的关联资源结果。启用时任一资源启用失败会返回错误，不会返回该结果
-   */
-  linkedSystemResources?: LinkedSystemResResultOutputObj[];
-  /**
-   * 操作后的工作空间状态
-   */
-  state?: string;
-}
-
-export interface LinkedSystemResResultOutputObj {
-  /**
-   * 平台返回的原始错误信息，仅用于排查
-   */
-  detail?: string;
-  /**
-   * 资源在平台的 ID
-   */
-  id?: string;
-  /**
-   * 资源在平台的名称
-   */
-  name?: string;
-  /**
-   * 失败原因，可选值：notFound、permission、unavailable、unknown；成功时为空
-   */
-  reason?: string;
-  /**
-   * 平台请求 ID
-   */
-  requestID?: string;
-  /**
-   * 是否成功
-   */
-  success?: boolean;
-  /**
-   * 所属平台
-   */
-  system?: string;
-}
-
-export interface RoleMemberGroupOutputObj {
-  /**
-   * 用户组成员
-   */
-  members?: string[];
-  /**
-   * 角色 Code
-   */
-  roleCode?: string;
-  /**
-   * 角色 ID
-   */
-  roleID?: string;
-  /**
-   * 角色名称
-   */
-  roleName?: string;
-  /**
-   * 用户组 ID
-   */
-  userGroupID?: string;
-}
-
 export interface DisableWorkspaceLinkedSystemResOutputObj {
   /**
    * 关联资源停用结果
@@ -717,6 +649,40 @@ export interface ImageRegistryCredentialOutputObj {
   registry?: string;
   /**
    * 镜像仓库用户名
+   */
+  username?: string;
+}
+
+export interface EnvDeployersOutputObj {
+  /**
+   * 能部署该环境的人，为空表示无人可部署
+   */
+  deployers?: EnvDeployerOutputObj[];
+  /**
+   * 环境 ID
+   */
+  envID?: string;
+  /**
+   * 环境名称
+   */
+  envName?: string;
+}
+
+export interface EnvDeployerOutputObj {
+  /**
+   * 可以部署全部应用
+   */
+  allApps?: boolean;
+  /**
+   * AllApps 为 false 时，可以部署的应用
+   */
+  apps?: RoleResourceOutputObj[];
+  /**
+   * 赋予该用户部署这个环境权限的角色
+   */
+  roles?: UserRoleOutputObj[];
+  /**
+   * 用户名
    */
   username?: string;
 }

@@ -151,6 +151,8 @@ export const AppService = {
   /**
    * 更新应用 Taf 配置
    *
+   * 已废弃，请改用 PUT /apps/{appID}/startup-config 和框架配置文件定义接口
+   *
    * @method PUT
    * @path /apps/{appID}/taf-spec
    * @tag app
@@ -166,6 +168,8 @@ export const AppService = {
   ) => await v1Fetch.put<Request, ResponseData>('/apps/{appID}/taf-spec')(params, config),
   /**
    * 更新应用 Trpc 配置
+   *
+   * 已废弃，请改用 PUT /apps/{appID}/startup-config 和框架配置文件定义接口
    *
    * @method PUT
    * @path /apps/{appID}/trpc-spec
@@ -214,6 +218,8 @@ export const AppService = {
   ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/apps')(params, config),
   /**
    * 创建应用
+   *
+   * type 为 trpc/taf 时已废弃，内部兼容创建为 bkmsApp，请改用 POST /workspaces/{workspaceID}/bkmsapps
    *
    * @method POST
    * @path /workspaces/{workspaceID}/apps

@@ -6,7 +6,7 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { GetUserStatisticsRequest, UserStatisticsOutputObj, ListWorkspacesRequest, WorkspaceInfoOutputObj, CreateWorkspaceRequest, WorkspaceDetailOutputObj, ListWorkspacesOverviewRequest, WorkspaceWithAppsOutputObj, GetWorkspaceRequest, DeleteWorkspaceRequest, EmptyOutput, GetWorkspaceImageRegistryCredentialRequest, ImageRegistryCredentialOutputObj, UpdateWorkspaceInfoRequest, ListWorkspaceLinkedSystemResRequest, LinkedSystemResOutputObj, DisableWorkspaceLinkedSystemResRequest, DisableWorkspaceLinkedSystemResOutputObj, ListWorkspaceRoleMemberGroupsRequest, RoleMemberGroupOutputObj, ListWorkspaceRoleUsersRequest, AddWorkspaceRoleUserRequest, SetWorkspaceStateRequest, SetWorkspaceStateOutputObj, RemoveWorkspaceUserRequest, ListWorkspaceEnvDeployersRequest, EnvDeployersOutputObj, ListWorkspaceRolesRequest, RoleOutputObj, CreateWorkspaceRoleRequest, UpdateWorkspaceRoleRequest, DeleteWorkspaceRoleRequest, RemoveWorkspaceRoleUserRequest, ListWorkspaceUsersRequest, WorkspaceUserOutputObj } from '~/@types/v1/workspace';
+import type { GetUserStatisticsRequest, UserStatisticsOutputObj, ListWorkspacesRequest, WorkspaceInfoOutputObj, CreateWorkspaceRequest, WorkspaceDetailOutputObj, ListWorkspacesOverviewRequest, WorkspaceWithAppsOutputObj, GetWorkspaceRequest, DeleteWorkspaceRequest, EmptyOutput, ListWorkspaceEnvDeployersRequest, EnvDeployersOutputObj, GetWorkspaceImageRegistryCredentialRequest, ImageRegistryCredentialOutputObj, UpdateWorkspaceInfoRequest, ListWorkspaceLinkedSystemResRequest, LinkedSystemResOutputObj, DisableWorkspaceLinkedSystemResRequest, DisableWorkspaceLinkedSystemResOutputObj, ListWorkspaceRolesRequest, RoleOutputObj, CreateWorkspaceRoleRequest, UpdateWorkspaceRoleRequest, DeleteWorkspaceRoleRequest, ListWorkspaceRoleUsersRequest, AddWorkspaceRoleUserRequest, RemoveWorkspaceRoleUserRequest, SetWorkspaceStateRequest, SetWorkspaceStateOutputObj, ListWorkspaceUsersRequest, WorkspaceUserOutputObj, RemoveWorkspaceUserRequest } from '~/@types/v1/workspace';
 
 export const WorkspaceService = {
   /**
@@ -101,6 +101,20 @@ export const WorkspaceService = {
     config?: Config,
   ) => await v1Fetch.delete<Request, ResponseData>('/workspaces/{workspaceID}')(params, config),
   /**
+   * 列出空间内各标准环境能部署的人，以及每人来自哪些角色、能部署哪些应用
+   *
+   * @method GET
+   * @path /workspaces/{workspaceID}/env-deployers
+   * @tag workspace
+   * @param workspaceID path string required 工作空间 ID
+   * @response 200 ListWorkspaceEnvDeployersOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  listWorkspaceEnvDeployers: async <Request extends ListWorkspaceEnvDeployersRequest = ListWorkspaceEnvDeployersRequest, ResponseData = EnvDeployersOutputObj[]>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/env-deployers')(params, config),
+  /**
    * 获取工作空间镜像仓库凭据（含密码），需要空间编辑权限
    *
    * @method GET
@@ -158,95 +172,6 @@ export const WorkspaceService = {
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.post<Request, ResponseData>('/workspaces/{workspaceID}/linked-system-resources/disable')(params, config),
-  /**
-   * 获取工作空间下角色成员组列表
-   *
-   * @method GET
-   * @path /workspaces/{workspaceID}/role-member-groups
-   * @tag workspace
-   * @param workspaceID path string required 工作空间 ID
-   * @response 200 ListWorkspaceRoleMemberGroupsOutput OK
-   * @response 400 GinErrorOutput Bad Request
-   */
-  listWorkspaceRoleMemberGroups: async <Request extends ListWorkspaceRoleMemberGroupsRequest = ListWorkspaceRoleMemberGroupsRequest, ResponseData = RoleMemberGroupOutputObj[]>(
-    params?: NoInfer<Request>,
-    config?: Config,
-  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/role-member-groups')(params, config),
-  /**
-   * 获取工作空间下某个角色的成员
-   *
-   * @method GET
-   * @path /workspaces/{workspaceID}/roles/{roleCode}/users
-   * @tag workspace
-   * @param workspaceID path string required 工作空间 ID
-   * @param roleCode path string required 角色 Code
-   * @response 200 ListWorkspaceRoleUsersOutput OK
-   * @response 400 GinErrorOutput Bad Request
-   */
-  listWorkspaceRoleUsers: async <Request extends ListWorkspaceRoleUsersRequest = ListWorkspaceRoleUsersRequest, ResponseData = string[]>(
-    params?: NoInfer<Request>,
-    config?: Config,
-  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/roles/{roleCode}/users')(params, config),
-  /**
-   * 授予用户工作空间下角色身份
-   *
-   * @method POST
-   * @path /workspaces/{workspaceID}/roles/{roleCode}/users
-   * @tag workspace
-   * @param workspaceID path string required 工作空间 ID
-   * @param roleCode path string required 角色 Code
-   * @param body body AddWorkspaceRoleUserInput required 添加用户请求
-   * @response 200 EmptyOutput OK
-   * @response 400 GinErrorOutput Bad Request
-   */
-  addWorkspaceRoleUser: async <Request extends AddWorkspaceRoleUserRequest = AddWorkspaceRoleUserRequest, ResponseData = EmptyOutput>(
-    params?: NoInfer<Request>,
-    config?: Config,
-  ) => await v1Fetch.post<Request, ResponseData>('/workspaces/{workspaceID}/roles/{roleCode}/users')(params, config),
-  /**
-   * 设置工作空间状态
-   *
-   * @method PATCH
-   * @path /workspaces/{workspaceID}/state
-   * @tag workspace
-   * @param workspaceID path string required 工作空间 ID
-   * @param body body SetWorkspaceStateInput required 设置工作空间状态请求
-   * @response 200 SetWorkspaceStateOutput OK
-   * @response 400 GinErrorOutput Bad Request
-   */
-  setWorkspaceState: async <Request extends SetWorkspaceStateRequest = SetWorkspaceStateRequest, ResponseData = SetWorkspaceStateOutputObj>(
-    params?: NoInfer<Request>,
-    config?: Config,
-  ) => await v1Fetch.patch<Request, ResponseData>('/workspaces/{workspaceID}/state')(params, config),
-  /**
-   * 移除用户工作空间下角色身份
-   *
-   * @method DELETE
-   * @path /workspaces/{workspaceID}/users/{userID}
-   * @tag workspace
-   * @param workspaceID path string required 工作空间 ID
-   * @param userID path string required 用户 ID
-   * @response 200 EmptyOutput OK
-   * @response 400 GinErrorOutput Bad Request
-   */
-  removeWorkspaceUser: async <Request extends RemoveWorkspaceUserRequest = RemoveWorkspaceUserRequest, ResponseData = EmptyOutput>(
-    params?: NoInfer<Request>,
-    config?: Config,
-  ) => await v1Fetch.delete<Request, ResponseData>('/workspaces/{workspaceID}/users/{userID}')(params, config),
-  /**
-   * 列出空间内各标准环境能部署的人，以及每人来自哪些角色、能部署哪些应用
-   *
-   * @method GET
-   * @path /workspaces/{workspaceID}/env-deployers
-   * @tag workspace
-   * @param workspaceID path string required 工作空间 ID
-   * @response 200 ListWorkspaceEnvDeployersOutput OK
-   * @response 400 GinErrorOutput Bad Request
-   */
-  listWorkspaceEnvDeployers: async <Request extends ListWorkspaceEnvDeployersRequest = ListWorkspaceEnvDeployersRequest, ResponseData = EnvDeployersOutputObj[]>(
-    params?: NoInfer<Request>,
-    config?: Config,
-  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/env-deployers')(params, config),
   /**
    * 获取工作空间的内置角色和自定义角色，包含权限、生效范围与成员数量
    *
@@ -308,6 +233,37 @@ export const WorkspaceService = {
     config?: Config,
   ) => await v1Fetch.delete<Request, ResponseData>('/workspaces/{workspaceID}/roles/{roleCode}')(params, config),
   /**
+   * 获取工作空间下某个角色的成员
+   *
+   * @method GET
+   * @path /workspaces/{workspaceID}/roles/{roleCode}/users
+   * @tag workspace
+   * @param workspaceID path string required 工作空间 ID
+   * @param roleCode path string required 角色 Code
+   * @response 200 ListWorkspaceRoleUsersOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  listWorkspaceRoleUsers: async <Request extends ListWorkspaceRoleUsersRequest = ListWorkspaceRoleUsersRequest, ResponseData = string[]>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/roles/{roleCode}/users')(params, config),
+  /**
+   * 授予用户工作空间下角色身份
+   *
+   * @method POST
+   * @path /workspaces/{workspaceID}/roles/{roleCode}/users
+   * @tag workspace
+   * @param workspaceID path string required 工作空间 ID
+   * @param roleCode path string required 角色 Code
+   * @param body body AddWorkspaceRoleUserInput required 添加用户请求
+   * @response 200 EmptyOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  addWorkspaceRoleUser: async <Request extends AddWorkspaceRoleUserRequest = AddWorkspaceRoleUserRequest, ResponseData = EmptyOutput>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.post<Request, ResponseData>('/workspaces/{workspaceID}/roles/{roleCode}/users')(params, config),
+  /**
    * 将用户移出某个角色，只离开该角色，其他角色不受影响，仅空间管理员可操作
    *
    * @method DELETE
@@ -324,6 +280,21 @@ export const WorkspaceService = {
     config?: Config,
   ) => await v1Fetch.delete<Request, ResponseData>('/workspaces/{workspaceID}/roles/{roleCode}/users/{userID}')(params, config),
   /**
+   * 设置工作空间状态
+   *
+   * @method PATCH
+   * @path /workspaces/{workspaceID}/state
+   * @tag workspace
+   * @param workspaceID path string required 工作空间 ID
+   * @param body body SetWorkspaceStateInput required 设置工作空间状态请求
+   * @response 200 SetWorkspaceStateOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  setWorkspaceState: async <Request extends SetWorkspaceStateRequest = SetWorkspaceStateRequest, ResponseData = SetWorkspaceStateOutputObj>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.patch<Request, ResponseData>('/workspaces/{workspaceID}/state')(params, config),
+  /**
    * 按成员列出空间内的角色、合并后的生效范围与是否可部署，可按角色筛选
    *
    * @method GET
@@ -338,4 +309,19 @@ export const WorkspaceService = {
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/users')(params, config),
+  /**
+   * 移除用户工作空间下角色身份
+   *
+   * @method DELETE
+   * @path /workspaces/{workspaceID}/users/{userID}
+   * @tag workspace
+   * @param workspaceID path string required 工作空间 ID
+   * @param userID path string required 用户 ID
+   * @response 200 EmptyOutput OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  removeWorkspaceUser: async <Request extends RemoveWorkspaceUserRequest = RemoveWorkspaceUserRequest, ResponseData = EmptyOutput>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.delete<Request, ResponseData>('/workspaces/{workspaceID}/users/{userID}')(params, config),
 };
