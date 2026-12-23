@@ -47,6 +47,46 @@ import (
 	bkmsreg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
 )
 
+var _ = Describe("ResolveRepoKeyFromConfig", func() {
+	It("uses live workspace credentials only for images under the configured registry", func() {
+		const repo = "registry.example.com:5000/team/service"
+		ctx := testutil.NewDefaultTenantContext()
+		service := NewService(nil)
+		reg := &bkmsreg.ImageRegistry{
+			Registry: "registry.example.com:5000/team", Username: "reader", Password: "old",
+		}
+		lookup := mockey.Mock(workspace.GetWorkspaceImageRegistry).Return(reg, nil).Build()
+		DeferCleanup(lookup.UnPatch)
+		app := &bkmsapp.Application{WorkspaceID: "demo"}
+		cfg := &build.AppBuildConfig{Image: &build.ImageConfig{Name: repo, UseWorkspaceCredential: true}}
+
+		info, err := service.ResolveRepoKeyFromConfig(ctx, cfg, app)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(info.RepoKey).To(Equal(GenerateRepoKey(repo, "reader", "old")))
+		Expect(cfg.Image.Username).To(BeEmpty())
+		Expect(cfg.Image.Password).To(BeEmpty())
+
+		reg.Password = "new"
+		info, err = service.ResolveRepoKeyFromConfig(ctx, cfg, app)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(info.RepoKey).To(Equal(GenerateRepoKey(repo, "reader", "new")))
+
+		// 同一镜像切到自定义空账密、空间改绑或解绑，均不再复用原凭证。
+		anonymous := &RepoKeyInfo{RepoName: repo, RepoKey: GenerateRepoKey(repo, "", "")}
+		cfg.Image.UseWorkspaceCredential = false
+		Expect(service.ResolveRepoKeyFromConfig(ctx, cfg, app)).To(Equal(anonymous))
+		cfg.Image.UseWorkspaceCredential = true
+		reg.Registry = "registry.example.com:5000/other"
+		Expect(service.ResolveRepoKeyFromConfig(ctx, cfg, app)).To(Equal(anonymous))
+		lookup.Return(nil, bkmsreg.ErrImageRegistryNotFound)
+		Expect(service.ResolveRepoKeyFromConfig(ctx, cfg, app)).To(Equal(anonymous))
+
+		lookup.Return(nil, context.Canceled)
+		_, err = service.ResolveRepoKeyFromConfig(ctx, cfg, app)
+		Expect(errors.Is(err, context.Canceled)).To(BeTrue())
+	})
+})
+
 var _ = Describe("Service", func() {
 	officialRegistry := config.BaseImageRegistryConfig{
 		Host: "registry.example.com", Username: "reader", Password: "sample",

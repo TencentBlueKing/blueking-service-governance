@@ -160,7 +160,7 @@ func (m *TagQueryManager) ensureBelongsToWorkspace(
 	if reg == nil {
 		return nil, errors.Wrapf(ErrWorkspaceRegistryUnbound, "workspace %s", workspaceID)
 	}
-	if !nameBelongsToRegistry(imageName, reg.Registry) {
+	if !reg.ContainsImage(imageName) {
 		return nil, errors.Wrapf(
 			ErrImageNotInWorkspaceRegistry, "image %s must be prefixed with %s", imageName, reg.Registry,
 		)

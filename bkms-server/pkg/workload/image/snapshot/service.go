@@ -37,6 +37,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/baseregistry"
+	bkmsreg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
 )
 
 // 快照陈旧阈值
@@ -127,6 +128,19 @@ func (s *Service) ResolveRepoKeyFromConfig(
 	info, err := build.ResolveImageRepoInfo(ctx, s.db, cfg, app.WorkspaceID, app.Name)
 	if err != nil {
 		return nil, errors.Wrapf(err, "resolve image repository for app %s", app.ID)
+	}
+
+	// 只在访问镜像仓库时解析当前空间凭证，不改变部署使用的应用配置和拉取配置哈希。
+	if cfg != nil && cfg.Image != nil && cfg.Image.UseWorkspaceCredential {
+		reg, err := workspace.GetWorkspaceImageRegistry(ctx, s.db, app.WorkspaceID)
+		if err != nil && !errors.Is(err, bkmsreg.ErrImageRegistryNotFound) {
+			return nil, errors.Wrapf(err, "get image registry for workspace %s", app.WorkspaceID)
+		}
+
+		// 空间未配置仓库或目标不属于当前空间时，仍可匿名同步公开镜像。
+		if reg != nil && reg.ContainsImage(info.RepoName) {
+			info.Username, info.Password = reg.Username, reg.Password
+		}
 	}
 
 	return &RepoKeyInfo{

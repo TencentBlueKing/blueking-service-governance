@@ -907,6 +907,13 @@ var _ = Describe("App serializers", func() {
 		}
 	})
 
+	It("accepts mixed-case image repository paths", func() {
+		image := &serializer.ImageBuildConfigInput{Name: "registry.example.com:5000/Team/App"}
+		cfg, err := image.ToModel(nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg).To(Equal(&build.ImageConfig{Name: image.Name}))
+	})
+
 	It("accepts anonymous or paired credentials for a prebuilt image", func() {
 		image := &serializer.ImageBuildConfigInput{Name: "registry.example.com:5000/team/service"}
 		input := &serializer.BuildConfigInput{SourceType: "imageRegistry", ImageBuildConfig: image}
@@ -924,6 +931,14 @@ var _ = Describe("App serializers", func() {
 		Expect(
 			cfg.Image,
 		).To(Equal(&build.ImageConfig{Name: image.Name, Username: "reader", Password: "test-password"}))
+
+		image.UseWorkspaceCredential = true
+		cfg, err = input.ToModel("demo")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(cfg.Image).To(Equal(&build.ImageConfig{Name: image.Name, UseWorkspaceCredential: true}))
+		Expect(
+			new(serializer.BuildConfigOutputObj).FromModel(cfg).ImageBuildConfig.UseWorkspaceCredential,
+		).To(BeTrue())
 	})
 
 	It("converts build config input to model for code repository source", func() {

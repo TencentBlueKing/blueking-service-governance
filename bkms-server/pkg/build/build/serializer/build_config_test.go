@@ -372,4 +372,57 @@ var _ = Describe("Build config serializers", func() {
 			Expect(err).NotTo(HaveOccurred())
 		})
 	})
+
+	It("reuses stored image credentials only for the same registry and username", func() {
+		previous := &imagebuild.ImageConfig{
+			Name:     "registry.example.com:5000/previous",
+			Username: "kept-user",
+			Password: "kept-pass",
+		}
+		input := &serializer.ImageBuildConfigInput{Name: "registry.example.com:5000/demo"}
+
+		image, err := input.ToModel(previous)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(image).To(Equal(&imagebuild.ImageConfig{
+			Name:     input.Name,
+			Username: previous.Username,
+			Password: previous.Password,
+		}))
+
+		user := "other"
+		input.Username = &user
+		_, err = input.ToModel(previous)
+		Expect(err).To(HaveOccurred())
+
+		input.Username = nil
+		input.Name = "registry.example.com:5001/demo"
+		_, err = input.ToModel(previous)
+		Expect(err).To(HaveOccurred())
+
+		input.UseWorkspaceCredential = true
+		image, err = input.ToModel(previous)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(image).To(Equal(&imagebuild.ImageConfig{Name: input.Name, UseWorkspaceCredential: true}))
+	})
+
+	It("accepts mixed-case image repository paths and keeps the original name", func() {
+		input := &serializer.ImageBuildConfigInput{Name: "registry.example.com:5000/Team/App"}
+
+		image, err := input.ToModel(nil)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(image).To(Equal(&imagebuild.ImageConfig{Name: input.Name}))
+
+		previous := &imagebuild.ImageConfig{
+			Name:     "registry.example.com:5000/Team/Previous",
+			Username: "kept-user",
+			Password: "kept-pass",
+		}
+		image, err = input.ToModel(previous)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(image).To(Equal(&imagebuild.ImageConfig{
+			Name:     input.Name,
+			Username: previous.Username,
+			Password: previous.Password,
+		}))
+	})
 })

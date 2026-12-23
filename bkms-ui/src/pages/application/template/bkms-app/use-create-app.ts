@@ -23,6 +23,7 @@ import { AppService } from '~/api/modules/v1/app';
 import { APP_FRAMEWORKS, BLANK_LANGUAGES } from '~/common/app-types';
 import { isPlatformBuilderImageRequired, isRuntimeModSupported } from '~/composables/use-app-runtime';
 import { createPlatformBuildConfig } from '~/composables/use-platform-build';
+import { createImageBuildConfig, serializeImageBuildConfig } from '~/pages/application/image-build-config';
 
 import type {
   AppRuntimeDefinitionsOutputObj,
@@ -95,7 +96,7 @@ export function createBKMSAppForm(workspaceID: string, framework: string, langua
     id: '',
     buildConfig: {
       sourceType: 'codeRepository',
-      imageBuildConfig: { name: '', username: '', password: '' },
+      imageBuildConfig: createImageBuildConfig(),
       repoBuildConfig: {
         type: 'TGit',
         defaultBranch: 'master',
@@ -148,7 +149,7 @@ export function useRuntimeDefinitions() {
 function buildSourceConfig(config: BKMSAppForm['buildConfig'], runtime: PublicView): BuildConfigInput {
   const { sourceType } = config;
   if (sourceType === 'imageRegistry') {
-    return { sourceType, imageBuildConfig: cloneDeep(config.imageBuildConfig) };
+    return { sourceType, imageBuildConfig: serializeImageBuildConfig(config.imageBuildConfig) };
   }
 
   if (sourceType === 'pipeline') {

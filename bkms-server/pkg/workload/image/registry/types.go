@@ -18,7 +18,11 @@
 
 package registry
 
-import "github.com/pkg/errors"
+import (
+	"strings"
+
+	"github.com/pkg/errors"
+)
 
 // ImageRegistryType 镜像仓库类型
 type ImageRegistryType string
@@ -46,6 +50,23 @@ type ImageRegistry struct {
 	Password string `bson:"password"`
 	// BkCICredentialID 关联的蓝盾凭证 ID（默认将镜像源账密等添加到蓝盾凭证管理）
 	BkCICredentialID string `bson:"bkCICredentialID"`
+}
+
+// ContainsImage 判断镜像是否属于该仓库的命名空间。
+func (r *ImageRegistry) ContainsImage(imageName string) bool {
+	// 空间仓库地址可能带协议和尾斜线，镜像引用中没有这些部分。
+	addr := strings.ToLower(strings.TrimSpace(r.Registry))
+	addr = strings.TrimPrefix(strings.TrimPrefix(addr, "https://"), "http://")
+	addr = strings.TrimRight(addr, "/")
+
+	// 与仓库客户端一致：localhost 视为显式主机，其余不带域名或端口的短名由默认镜像源解析。
+	host, _, _ := strings.Cut(addr, "/")
+	if host != "localhost" && !strings.ContainsAny(host, ".:") {
+		return false
+	}
+
+	// 按完整路径段匹配，不能把同名开头的相邻命名空间算进来。
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(imageName)), addr+"/")
 }
 
 // ErrImageRegistryNotFound 镜像仓库未找到时, 返回固定错误

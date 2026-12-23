@@ -35,7 +35,6 @@
           :key="formKey"
           ref="buildFormRef"
           v-model="buildConfigData"
-          v-model:password-modified="passwordModified"
           :baseline="baselineGitConfig"
           :force-disable-code-repo="shouldForceDisableCodeRepo"
           is-edit-mode
@@ -66,12 +65,13 @@
   import { cloneDeep } from 'lodash-es';
   import { useI18n } from 'vue-i18n';
   import { BuildConfigInput, BuildConfigOutputObj, RepoBuildConfigInput, TagConfigOutputObj } from '~/@types/v1/app';
-  import { ImageBuildConfigInput, UpdateBuildConfigRequest } from '~/@types/v1/builds';
+  import { UpdateBuildConfigRequest } from '~/@types/v1/builds';
   import { BuildsService } from '~/api/modules/v1';
   import { useAgonesFromAppDetail } from '~/composables/use-agones';
   import { type GitRepositoryConfig, clearGitPasswords } from '~/composables/use-git-repository-credentials';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { normalizeTagConfig } from '~/composables/use-tag-config';
+  import { createImageBuildConfig } from '~/pages/application/image-build-config';
   import HelmBuildConfig from '~/pages/application/template/helm-chart/helm-chart-build-form.vue';
   import { useAppDetail } from '~/stores/app-detail';
 
@@ -98,13 +98,12 @@
   const { confirmBox, forceCleanDirtyTag } = useLeaveConfirm(buildConfigData);
   const appDetailStore = useAppDetail();
   const formKey = ref(0);
-  const passwordModified = ref(false);
 
-  function clearGitDraft() {
+  function clearPasswords() {
     clearGitPasswords(() => buildFormRef.value?.clearGitDraft(), buildConfigData.value.repoBuildConfig);
   }
 
-  onBeforeUnmount(clearGitDraft);
+  onBeforeUnmount(clearPasswords);
 
   // 使用 Agones Hook 判断是否强制禁用代码仓库（Agones 仅支持镜像）
   const { shouldForceDisableCodeRepo } = useAgonesFromAppDetail(() => appDetailStore.appDetail);
@@ -129,12 +128,11 @@
     () => props.isShow,
     () => {
       if (!props.isShow) {
-        clearGitDraft();
+        clearPasswords();
         return;
       }
       if (!props.data) return;
       formKey.value++;
-      passwordModified.value = false;
       baselineGitConfig.value = props.data.repoBuildConfig;
 
       if (props.data.sourceType === 'codeRepository') {
@@ -146,11 +144,7 @@
       } else if (props.data.sourceType === 'imageRegistry') {
         (buildConfigData.value as Pick<BuildConfigWithTagConfig, 'imageBuildConfig' | 'sourceType' | 'tagConfig'>) = {
           sourceType: props.data.sourceType,
-          imageBuildConfig: {
-            name: props.data?.imageBuildConfig?.name ?? '',
-            username: props.data?.imageBuildConfig?.username ?? '',
-            password: '',
-          },
+          imageBuildConfig: createImageBuildConfig(props.data.imageBuildConfig ?? {}),
           tagConfig: props.data.tagConfig || null,
         };
       }
@@ -167,29 +161,27 @@
     try {
       const formValid = await formRef.value.validate().catch(() => false);
       if (!formValid) return;
-      if (!(await buildFormRef.value?.ensureGitReady())) return;
+      if (!(await buildFormRef.value?.ensureGitReady()) || !buildFormRef.value) return;
 
+      const config = buildFormRef.value.getValue();
       const params = {
         appID: appDetailStore.appID,
-        sourceType: buildConfigData.value.sourceType,
+        sourceType: config.sourceType,
         // 未开启推荐版本号时置为 null
-        tagConfig: normalizeTagConfig(buildConfigData.value.tagConfig),
+        tagConfig: normalizeTagConfig(config.tagConfig),
       } as Partial<UpdateBuildConfigRequest> & { tagConfig: null | TagConfigOutputObj };
 
-      if (buildConfigData.value.sourceType === 'codeRepository') {
-        params.codeRepo = buildFormRef.value?.getValue().repoBuildConfig;
-      } else if (buildConfigData.value.sourceType === 'imageRegistry') {
-        const { password, ...imageConfigWithoutPassword } = buildConfigData.value.imageBuildConfig!;
-        params.image = (
-          passwordModified.value ? { ...imageConfigWithoutPassword, password } : imageConfigWithoutPassword
-        ) as ImageBuildConfigInput;
+      if (config.sourceType === 'codeRepository') {
+        params.codeRepo = config.repoBuildConfig;
+      } else if (config.sourceType === 'imageRegistry') {
+        params.image = config.imageBuildConfig;
       }
 
       const result = await BuildsService.updateBuildConfig(params as UpdateBuildConfigRequest)
         .then(() => true)
         .catch(() => false);
       if (result) {
-        clearGitDraft();
+        clearPasswords();
         Message({
           theme: 'success',
           message: t('保存成功'),

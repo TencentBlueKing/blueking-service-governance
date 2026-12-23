@@ -66,22 +66,19 @@
             :label="$t('来源')"
             required
           >
-            <Button.ButtonGroup class="flex items-center">
+            <Button.ButtonGroup class="!grid grid-flow-col auto-cols-fr w-full">
               <Button
                 v-if="!sourceProviders.unavailable"
-                class="flex-1"
                 :selected="builderType === 'codeRepository'"
                 @click="handleChangeBuilderType('codeRepository')"
                 >{{ $t('代码仓库') }}</Button
               >
               <Button
-                class="flex-1"
                 :selected="builderType === 'pipeline'"
                 @click="handleChangeBuilderType('pipeline')"
                 >{{ $t('流水线') }}</Button
               >
               <Button
-                class="flex-1"
                 :selected="builderType === 'imageRegistry'"
                 @click="handleChangeBuilderType('imageRegistry')"
                 >{{ $t('镜像仓库') }}</Button
@@ -137,12 +134,22 @@
               />
             </Form.FormItem>
             <template v-else-if="formData.buildConfig.repoBuildConfig.imageBuildMode === 'platform'">
+              <!-- 仓库查询失败时不初始化选择器，避免把已保存的自定义镜像当成平台镜像。 -->
               <Form.FormItem
                 v-if="props.requiresBuilderImage"
                 :label="$t('构建镜像')"
                 required
               >
-                <div v-bkloading="{ loading: repoInfoLoading }">
+                <div
+                  v-if="registryState.failed"
+                  class="bkms-text-body"
+                >
+                  {{ formData.buildConfig.repoBuildConfig.platformBuildConfig.builderImage || '--' }}
+                </div>
+                <div
+                  v-else
+                  v-bkloading="{ loading: repoInfoLoading }"
+                >
                   <ImageModeSelect
                     v-model="formData.buildConfig.repoBuildConfig.platformBuildConfig.builderImage"
                     :language="formData.language"
@@ -157,7 +164,19 @@
                 :label="$t('运行镜像')"
                 required
               >
-                <div v-bkloading="{ loading: repoInfoLoading }">
+                <template v-if="registryState.failed">
+                  <div class="bkms-text-body">
+                    {{ formData.buildConfig.repoBuildConfig.platformBuildConfig.runnerImage || '--' }}
+                  </div>
+                  <WorkspaceRegistryStatus
+                    failed
+                    @retry="registryState.retry"
+                  />
+                </template>
+                <div
+                  v-else
+                  v-bkloading="{ loading: repoInfoLoading }"
+                >
                   <ImageModeSelect
                     v-model="formData.buildConfig.repoBuildConfig.platformBuildConfig.runnerImage"
                     :language="formData.language"
@@ -337,10 +356,11 @@
               @validate="val => (isPipelineEnabled = val)"
             />
           </div>
-          <ImageRegistryFields
+          <ImageRegistryConfigForm
             v-else-if="builderType === 'imageRegistry'"
             v-model="formData.buildConfig.imageBuildConfig"
             prefix="buildConfig.imageBuildConfig"
+            :registry-state="registryState"
           />
         </div>
       </ToggleCard>
@@ -369,9 +389,9 @@
   import { Button, Form, Input, Tag } from 'bkui-vue';
   import { Share } from 'bkui-vue/lib/icon';
   import { cloneDeep } from 'lodash-es';
+  import { storeToRefs } from 'pinia';
   import { useI18n } from 'vue-i18n';
   import { AppService } from '~/api/modules/v1/app';
-  import { WorkspaceService } from '~/api/modules/v1/workspace';
   import { DOC_LINKS } from '~/common/const';
   import { BKMS_REGEX } from '~/common/const';
   import CardRadio, { type CardRadioOption } from '~/components/card-radio.vue';
@@ -383,11 +403,13 @@
     getPreBuildCommandPlaceholder,
     getStartCommandPlaceholder,
   } from '~/composables/use-platform-build';
+  import { useWorkspaceRegistry } from '~/composables/use-workspace-registry';
   import BuildOutputHint from '~/pages/application/components/build-output-hint.vue';
   import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
   import GoBuildArgs from '~/pages/application/components/go-build-args.vue';
   import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
-  import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
+  import ImageRegistryConfigForm from '~/pages/application/components/image-registry-config-form.vue';
+  import WorkspaceRegistryStatus from '~/pages/application/components/workspace-registry-status.vue';
   import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
@@ -410,13 +432,10 @@
 
   const { t } = useI18n();
 
-  const spaceStore = useSpaceStore();
+  const { currentSpace } = storeToRefs(useSpaceStore());
   const sourceProviders = useSourceProvidersStore();
 
-  /** 空间镜像仓库信息（供 ImageModeSelect 复用，避免 builder/runner 两个实例重复请求 getWorkspace） */
-  const workspaceRepoInfo = ref<null | { password: string; repositoryAddress: string; username: string }>(null);
-  /** 仓库信息加载状态：加载期间 ImageModeSelect 显示 loading 并等待就绪后再初始化 */
-  const repoInfoLoading = ref(true);
+  const { registryState, workspaceRepoInfo, repoInfoLoading } = useWorkspaceRegistry(currentSpace);
 
   const formData = ref<BKMSAppForm>(props.form);
   const artifactDirPlaceholder = computed(() => getDefaultArtifactDir(formData.value.language));
@@ -431,7 +450,14 @@
   const gitRepositoryRef = ref<InstanceType<typeof GitRepositoryForm> | null>(null);
   async function validate() {
     try {
-      if (builderType.value === 'codeRepository') handleArtifactDirBlur();
+      if (builderType.value === 'codeRepository') {
+        // 仓库信息未就绪时不能跳过构建镜像、运行镜像的表单校验。
+        const platform = formData.value.buildConfig.repoBuildConfig.imageBuildMode === 'platform';
+        if (platform && (registryState.failed || repoInfoLoading.value)) return false;
+
+        handleArtifactDirBlur();
+      }
+
       // 校验基本表单
       const formValid = await formRef.value?.validate();
       const startupValid = formData.value.framework !== 'blank' || (await startupCommandRef.value?.validate());
@@ -634,7 +660,6 @@
   function handleChangeBuilderType(type: typeof builderType.value) {
     // 来源切换可保留普通字段，但不保留已隐藏的仓库密码
     if (type !== 'codeRepository') delete formData.value.buildConfig.repoBuildConfig.password;
-    if (type !== 'imageRegistry') delete formData.value.buildConfig.imageBuildConfig.password;
     formData.value.buildConfig.sourceType = type;
   }
 
@@ -730,38 +755,7 @@
     if (!formData.value.buildConfig.repoBuildConfig.platformBuildConfig.extraFiles) {
       formData.value.buildConfig.repoBuildConfig.platformBuildConfig.extraFiles = [];
     }
-    // 镜像列表由 ImageModeSelect 组件挂载后自行拉取与模式识别，language 变化时组件内部自动重新拉取
-    fetchWorkspaceRepoInfo();
   });
-
-  /** 拉取空间镜像仓库信息，供 ImageModeSelect 复用（避免 builder/runner 两个实例重复请求） */
-  async function fetchWorkspaceRepoInfo() {
-    const workspaceID = spaceStore.currentSpace;
-    if (!workspaceID) {
-      // 无空间 ID：无仓库信息可拉，视作加载结束（避免 ImageModeSelect 一直等待）
-      repoInfoLoading.value = false;
-      return;
-    }
-    try {
-      const res = await WorkspaceService.getWorkspace({ workspaceID });
-      const registry = res?.imageRegistry;
-      if (!registry?.registry) {
-        // 空间未绑定镜像仓库：repoInfo 保持 null，同样结束加载
-        return;
-      }
-      workspaceRepoInfo.value = {
-        repositoryAddress: registry.registry,
-        username: registry.username ?? '',
-        // 详情接口不再返回密码，推送指引会在用户查看/复制时按需请求
-        password: '',
-      };
-    } catch (err) {
-      console.error('Failed to fetch workspace image registry:', err);
-    } finally {
-      // 所有出口（成功 / 未绑定 / 失败）统一结束加载，ImageModeSelect 收到后开始初始化
-      repoInfoLoading.value = false;
-    }
-  }
 
   defineExpose({
     validate,

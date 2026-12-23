@@ -382,15 +382,38 @@
             <template v-else-if="builderType === 'imageRegistry'">
               <FieldItem
                 :container-height="20"
-                :field-value="$t('镜像仓库')"
-                :value="getBuildConfigFieldValue('imageBuildConfig.name')"
+                :field-value="$t('镜像仓库地址')"
+              >
+                <template #value>
+                  <span
+                    class="min-w-0 truncate text-[12px] bkms-text-title"
+                    :title="imageConfig.name"
+                  >
+                    {{ imageConfig.name || '--' }}
+                  </span>
+                  <Button
+                    v-if="imageConfig.name"
+                    class="ml-[6px] shrink-0"
+                    text
+                    :title="$t('复制')"
+                    @click="copyText(imageConfig.name)"
+                  >
+                    <Copy class="hover:bkms-text-brand" />
+                  </Button>
+                </template>
+              </FieldItem>
+              <FieldItem
+                :container-height="20"
+                :field-value="$t('镜像凭证')"
+                :value="imageConfig.credential"
                 value-color="var(--bkms-neutral-1)"
                 value-max-width="100%"
               />
               <FieldItem
+                v-if="imageConfig.username"
                 :container-height="20"
                 :field-value="$t('仓库账号')"
-                :value="getBuildConfigFieldValue('imageBuildConfig.username')"
+                :value="imageConfig.username"
                 value-color="var(--bkms-neutral-1)"
               />
             </template>
@@ -451,10 +474,11 @@
   import { computed, onBeforeMount, ref, watch } from 'vue';
 
   import { Button, OverflowTitle, Tag } from 'bkui-vue';
-  import { ExclamationCircleShape } from 'bkui-vue/lib/icon';
+  import { Copy, ExclamationCircleShape } from 'bkui-vue/lib/icon';
   import { get, isEmpty } from 'lodash-es';
   import { useI18n } from 'vue-i18n';
   import { AppDetailOutputObj } from '~/@types/v1/app';
+  import { copyText } from '~/common/util';
   import Layout from '~/components/skeleton/skeleton-layout';
   import ToggleCard from '~/components/toggle-card.vue';
   import { getAppDisplayKind, getAppDisplayLabel } from '~/composables/app-type';
@@ -464,6 +488,7 @@
   import { getTagConfigDisplayText } from '~/composables/use-tag-config';
   import DeleteAppDialog from '~/pages/application/components/delete-app-dialog.vue';
   import TypeIcon from '~/pages/application/components/type-icon.vue';
+  import { getImageRegistryDisplay } from '~/pages/application/image-build-config';
   import { useAppDetail } from '~/stores/app-detail';
   import { useSourceProvidersStore } from '~/stores/source-providers';
 
@@ -479,6 +504,7 @@
 
   // 应用数据
   const appData = ref<AppDetailOutputObj>();
+  const imageConfig = computed(() => getImageRegistryDisplay(appData.value?.buildConfig?.imageBuildConfig, t));
   const buildGitConfig = computed(() => {
     const build = appData.value?.buildConfig;
     return build?.sourceType === 'codeRepository' ? build.repoBuildConfig : undefined;

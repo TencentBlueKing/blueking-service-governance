@@ -104,7 +104,7 @@
       :property="`${prefix}tagConfig`"
     />
   </template>
-  <ImageRegistryFields
+  <ImageRegistryConfigForm
     v-else-if="buildConfigData.sourceType === 'imageRegistry'"
     v-model="buildConfigData.imageBuildConfig!"
     :editing="isEditMode"
@@ -124,7 +124,8 @@
     serializeGitRepository,
   } from '~/composables/use-git-repository-credentials';
   import GitRepositoryForm from '~/pages/application/components/git-repository-form.vue';
-  import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
+  import ImageRegistryConfigForm from '~/pages/application/components/image-registry-config-form.vue';
+  import { createImageBuildConfig, serializeImageBuildConfig } from '~/pages/application/image-build-config';
   import { useSourceProvidersStore } from '~/stores/source-providers';
   import { useSpaceStore } from '~/stores/space';
 
@@ -158,7 +159,6 @@
 
   const buildConfigData = ref(props.modelValue);
   const gitRepositoryRef = ref<InstanceType<typeof GitRepositoryForm> | null>(null);
-  const passwordModified = defineModel<boolean>('passwordModified', { default: false });
   const prefix = computed(() => (props.validatePrefix ? `${props.validatePrefix}.` : ''));
 
   // 推荐版本号配置
@@ -181,19 +181,12 @@
         buildConfigData.value = cloneDeep(newVal);
       }
 
-      originalName.value = newVal.imageBuildConfig?.name ?? '';
-      originalUsername.value = newVal.imageBuildConfig?.username ?? '';
-      passwordModified.value = false;
+      // 只有编辑已保存的自定义凭证才允许复用密码，创建重试时不能把草稿当成原凭证。
+      const image = props.isEditMode ? newVal.imageBuildConfig : undefined;
+      originalName.value = image?.name ?? '';
+      originalUsername.value = image?.useWorkspaceCredential ? '' : (image?.username ?? '');
     },
     { immediate: true },
-  );
-
-  // 编辑时留空密码沿用原值；清除已有账号时必须显式提交空密码，才能同时清除旧凭证
-  watch(
-    () => buildConfigData.value.imageBuildConfig,
-    image => {
-      passwordModified.value = !!image && (!!image.password || (!!originalUsername.value && !image.username));
-    },
   );
 
   watch(buildConfigData, () => {
@@ -217,12 +210,7 @@
       };
     } else if (buildConfigData.value.sourceType === 'imageRegistry') {
       (buildConfigData.value as Partial<BuildConfigInput>).repoBuildConfig = undefined;
-      buildConfigData.value.imageBuildConfig = {
-        name: '',
-        username: '',
-        password: '',
-      };
-      passwordModified.value = false;
+      buildConfigData.value.imageBuildConfig = createImageBuildConfig();
     }
     tagConfig.value = cloneDeep(initialTagConfig);
   }
@@ -251,7 +239,10 @@
         sourceProviders.providers,
         gitRepositoryRef.value?.username,
       );
+    } else if (value.sourceType === 'imageRegistry' && value.imageBuildConfig) {
+      value.imageBuildConfig = serializeImageBuildConfig(value.imageBuildConfig, originalUsername.value);
     }
+
     return value;
   }
 

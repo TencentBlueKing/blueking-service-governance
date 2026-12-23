@@ -344,6 +344,10 @@ export interface ImageBuildConfigInput {
    */
   password?: string;
   /**
+   * 复用当前空间仓库凭证，不填时使用自定义凭证或匿名访问
+   */
+  useWorkspaceCredential?: boolean;
+  /**
    * 镜像仓库用户名
    */
   username?: string;
@@ -1153,6 +1157,10 @@ export interface ImageBuildConfigOutputObj {
    * 镜像名称
    */
   name?: string;
+  /**
+   * 是否复用空间仓库凭证
+   */
+  useWorkspaceCredential?: boolean;
   /**
    * 用户名
    */

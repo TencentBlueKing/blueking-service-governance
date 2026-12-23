@@ -18,7 +18,7 @@
 
 /**
  * 构建配置：来源切换与平台构建能力（关联 TEST_SCENARIOS_ROUTES.md S18）
- * V = 7：来源切换、流水线响应乱序、参数加载失败、能力禁用、能力晚到、切换 Dockerfile、单阶段构建。
+ * V = 8：来源切换、流水线响应乱序、参数加载失败、仓库重试、能力禁用、能力晚到、切换 Dockerfile、单阶段构建。
  * 使用 VTU 验证侧栏与子组件契约，表单校验、来源选择器及服务端请求打桩。
  */
 import { reactive } from 'vue';
@@ -29,7 +29,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CardRadio from '~/components/card-radio.vue';
 import PipelineSelector from '~/components/pipeline-selector.vue';
 import ImageModeSelect from '~/pages/application/components/image-mode-select.vue';
-import ImageRegistryFields from '~/pages/application/components/image-registry-fields.vue';
+import ImageRegistryConfigForm from '~/pages/application/components/image-registry-config-form.vue';
 import PipelineParamsForm from '~/pages/application/components/pipeline-params-form.vue';
 import EditBuilderConfig from '~/pages/application/detail/base-info/trpc/edit-builder-config.vue';
 import { useSourceProvidersStore } from '~/stores/source-providers';
@@ -105,6 +105,7 @@ async function openEditor(tagConfig?: TagConfigOutputObj) {
           template: '<div />',
           setup: () => ({ setData: vi.fn() }),
         },
+        WorkspaceRegistryStatus: false,
       },
       directives: { bkloading: {}, 'bk-tooltips': {} },
     },
@@ -172,6 +173,9 @@ describe('构建配置：切换来源', () => {
 
   it('当用户切换构建来源时，应只提交当前配置，切回镜像仓库后不恢复密码', async () => {
     state.runtime = { mods: { platformBuild: { supported: true } } };
+    const registry = { registry: 'registry.example.com/team', username: 'workspace-reader' };
+    const pending = Promise.withResolvers<{ imageRegistry: typeof registry }>();
+    mocks.getWorkspace.mockReturnValueOnce(pending.promise);
     const tagConfig = { type: 'semver' };
     const { wrapper, builderData, click } = await openEditor(tagConfig);
     // 保存失败时侧栏保持打开，允许切换来源重新提交
@@ -181,9 +185,20 @@ describe('构建配置：切换来源', () => {
       return mocks.updateBuildConfig.mock.lastCall?.[0];
     };
 
-    const image = { name: 'registry.example.com/team/app', username: 'reader', password: 'new' };
+    const image = {
+      name: 'registry.example.com/team/app',
+      useWorkspaceCredential: false,
+      username: 'reader',
+      password: 'new',
+    };
     await click('镜像仓库');
-    wrapper.getComponent(ImageRegistryFields).vm.$emit('update:modelValue', image);
+    const fields = wrapper.getComponent(ImageRegistryConfigForm);
+    expect(fields.props('registryState')).toMatchObject({ loading: true, data: null });
+    expect(fields.props('modelValue')).toEqual({ name: '', useWorkspaceCredential: true });
+    pending.resolve({ imageRegistry: registry });
+    await flushPromises();
+    expect(fields.props('registryState')).toMatchObject({ loading: false, data: registry });
+    fields.vm.$emit('update:modelValue', image);
     expect(await save()).toEqual({ appID: 'app-a', sourceType: 'imageRegistry', image, tagConfig: null });
 
     await click('流水线');
@@ -202,11 +217,29 @@ describe('构建配置：切换来源', () => {
     useSourceProvidersStore().loaded = true;
     await flushPromises();
     expect(wrapper.text()).not.toContain('源码仓库');
-    expect(wrapper.getComponent(ImageRegistryFields).props('modelValue')).toEqual({ ...image, password: '' });
+    expect(wrapper.getComponent(ImageRegistryConfigForm).props('modelValue')).toEqual({ ...image, password: '' });
+    expect(mocks.getWorkspace).toHaveBeenCalledOnce();
   });
 });
 
 describe('构建配置：平台通用构建能力', () => {
+  it('空间仓库查询失败时保留已存镜像，重试成功后再初始化选择器', async () => {
+    state.runtime = { mods: { platformBuild: { supported: true } } };
+    mocks.getWorkspace.mockRejectedValueOnce(new Error('load failed'));
+    const { wrapper, builderData, click, getButton } = await openEditor();
+    expect(wrapper.text()).toContain('镜像仓库加载失败');
+    expect(wrapper.findComponent(ImageModeSelect).exists()).toBe(false);
+    expect(getButton('保存').attributes('disabled')).toBeDefined();
+
+    mocks.getWorkspace.mockResolvedValueOnce({ imageRegistry: { registry: 'registry.example.com/team' } });
+    await click('重试');
+    expect(wrapper.getComponent(ImageModeSelect).props('repoInfo')?.repositoryAddress).toBe(
+      'registry.example.com/team',
+    );
+    expect(builderData).toEqual(platformConfig());
+    expect(getButton('保存').attributes('disabled')).toBeUndefined();
+  });
+
   it('不支持时保留禁用选项，打开侧栏不改写已有平台构建配置', async () => {
     state.runtime = { mods: { platformBuild: { supported: false } } };
     const { wrapper, builderData } = await openEditor();
