@@ -220,6 +220,11 @@ image:
 	commandIt("app dashboard create", func(s *compatSuite) {
 		id := s.createTempApp("compat-dash-create")
 		uid := s.firstDashboardUID()
+		if uid == "" {
+			// 空间监控项目未就绪（BkMonitorProjectID 为空）：接受服务端业务错误
+			s.acceptAPIError("app", "dashboard", "create", "--app", id, "--uid", "compat-no-dashboard")
+			return
+		}
 		out := s.mustOK("app", "dashboard", "create", "--app", id, "--uid", uid)
 		s.expectContains(out, "bound successfully")
 		s.mustOK("app", "dashboard", "delete", "--app", id, "--uid", uid)
@@ -227,6 +232,12 @@ image:
 	commandIt("app dashboard update", func(s *compatSuite) {
 		id := s.createTempApp("compat-dash-update")
 		uid := s.firstDashboardUID()
+		if uid == "" {
+			// 空间监控项目未就绪（BkMonitorProjectID 为空）：接受服务端业务错误
+			s.acceptAPIError("app", "dashboard", "update", "--app", id,
+				"--uid", "compat-no-dashboard", "--new-uid", "compat-no-dashboard-2")
+			return
+		}
 		s.mustOK("app", "dashboard", "create", "--app", id, "--uid", uid)
 		out := s.mustOK("app", "dashboard", "update", "--app", id, "--uid", uid, "--new-uid", uid)
 		s.expectContains(out, "updated successfully")
@@ -235,6 +246,11 @@ image:
 	commandIt("app dashboard delete", func(s *compatSuite) {
 		id := s.createTempApp("compat-dash-delete")
 		uid := s.firstDashboardUID()
+		if uid == "" {
+			// 空间监控项目未就绪（BkMonitorProjectID 为空）：接受服务端业务错误
+			s.acceptAPIError("app", "dashboard", "delete", "--app", id, "--uid", "compat-no-dashboard")
+			return
+		}
 		s.mustOK("app", "dashboard", "create", "--app", id, "--uid", uid)
 		out := s.mustOK("app", "dashboard", "delete", "--app", id, "--uid", uid)
 		s.expectContains(out, "unbound successfully")

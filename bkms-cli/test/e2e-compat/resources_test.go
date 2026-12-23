@@ -120,12 +120,14 @@ func lookupAppIDByName(listJSON, name string) string {
 }
 
 // firstDashboardUID 从 `workspace dashboard list -o json` 取第一个 uid。
+// 当空间监控项目未就绪（BkMonitorProjectID 为空）时服务端会返回业务错误，
+// 此时返回空串，由调用方降级为接受服务端响应。
 func (s *compatSuite) firstDashboardUID() string {
-	out := s.mustOK("workspace", "dashboard", "list", "-o", "json")
+	out := s.acceptAPIError("workspace", "dashboard", "list", "-o", "json")
 	re := regexp.MustCompile(`"uid"\s*:\s*"([^"]+)"`)
 	m := re.FindStringSubmatch(out)
 	if len(m) != 2 {
-		s.fatalf("no dashboard uid in output:\n%s", out)
+		return ""
 	}
 	return m[1]
 }
