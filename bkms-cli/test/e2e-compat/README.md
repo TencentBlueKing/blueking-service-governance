@@ -11,7 +11,7 @@
 - `e2e_test.go` — Ginkgo 套件入口、`BeforeSuite`（覆盖度校验、登录、共享临时 App）、`commandIt`
 - `env_test.go` — 环境变量读取、隔离 CLI 配置文件生成
 - `manifest_test.go` — 版本解析、增量清单累积
-- `suite_test.go` — `compatSuite`：CLI 执行与断言辅助（`mustOK` / `mustFail` / `acceptAPIError` 等）
+- `suite_test.go` — `compatSuite`：CLI 执行与严格断言辅助（`mustOK` / `expectAPIError` / `expectJSON*` 等）
 - `resources_test.go` — 临时资源（App / 环境 / envvar key / 短名称）的创建、命名与清理，各类 spec 模板
 - `scenarios_*_test.go` — 按命令域划分的场景：`app`、`appspec`（含 app-cfg-file）、`env`、`envvar`、`misc`（config / auth / version / update / workspace）
 - `testdata/` — appspec 等 YAML fixture
@@ -43,6 +43,16 @@ export BKMS_ENV_NAME=<env-name>
 # export BKMS_CLUSTER_ID=...
 ```
 
+## 断言原则
+
+本套件用于**检验当前 bkms-server API 对历史版本 CLI 是否仍然兼容**，不是让测试尽量通过：
+
+- 正向命令一律用 `mustOK` 断言成功，并校验输出结构或业务字段（JSON 用 `expectJSON*`，而非匹配 `[` / `null` / `{}` 等宽泛子串）；
+- 负向命令用 `expectAPIError(status, substr, ...)` 精确断言服务端 HTTP 状态码与错误文案；未知 5xx、认证失败、本地参数解析失败（`unknown flag` 等）都会判失败；
+- 已知历史版本与当前服务端不兼容的接口（例如旧版 `app deploy precheck` / `app publish history` 使用已移除的路径）**不做宽容接受**，直接暴露为失败；
+- 测试环境缺少前置条件时（如空间 `BkMonitorProjectID` 为空导致监控接口返回明确的前置条件错误、空间下没有可引用的组件实例、环境未加入 port-forward 白名单），使用显式 `Skip` 并输出原因，不计为通过；
+- 其余前置条件通过真实操作准备（如先 `app deploy create` 建立部署记录、先开启 dev-mode），而不是接受任意错误。
+
 ## 并发模型
 
 **版本之间按版本号从小到大串行（流水线循环），同一版本内全部场景可并行**。依据如下：
@@ -58,7 +68,7 @@ export BKMS_ENV_NAME=<env-name>
 | workspace / env 级环境变量 | `envvar * scoped/env` | 按 `workspace + scope + key` upsert（`envvars/store.go`），key 含唯一后缀 |
 | 共享 App 的应用级环境变量 | `envvar * app` | 按 key 原子 `$push` / `$set` / `$pull`（`appmodel/store.go`），key 含唯一后缀 |
 | `BKMS_APP_ID` 镜像快照 | `app image list/refresh/promote` | 刷新由 `TrySetRefreshing` 互斥、只 upsert 不删除快照（`image/snapshot/service.go`），场景接受 "already being refreshed" |
-| `BKMS_APP_ID` / `BKMS_ENV_NAME` 只读或失败型请求 | `app build/deploy/instance list`、`precheck`、`instance *`（伪实例） | 不修改服务端状态 |
+| `BKMS_APP_ID` / `BKMS_ENV_NAME` 只读或明确失败型请求 | `app build/deploy/instance list`、`precheck`、`instance *`（共享 App 的 admin 命令与伪实例） | 不修改服务端状态 |
 
 必须串行的只有：
 

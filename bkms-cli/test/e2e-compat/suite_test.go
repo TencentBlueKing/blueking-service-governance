@@ -20,6 +20,7 @@ package e2ecompat_test
 
 import (
 	cryptorand "crypto/rand"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -136,6 +137,11 @@ func (s *compatSuite) fatalf(format string, args ...any) {
 	Fail(fmt.Sprintf(format, args...), 1)
 }
 
+// skipf 显式跳过当前规格，表示测试环境缺少前置条件，不能据此判定兼容性。
+func (s *compatSuite) skipf(format string, args ...any) {
+	Skip(fmt.Sprintf(format, args...))
+}
+
 // mustOK 断言命令退出码为 0，返回输出。
 func (s *compatSuite) mustOK(args ...string) string {
 	out, err := s.run(args...)
@@ -144,21 +150,13 @@ func (s *compatSuite) mustOK(args ...string) string {
 	return out
 }
 
-// mustFail 断言命令退出码非 0，返回输出。
-func (s *compatSuite) mustFail(args ...string) string {
+// expectAPIError 断言命令失败，并且服务端返回了指定的 HTTP 状态码与业务错误文案。
+// 这是严格的负向断言：其他状态码（例如服务端 5xx 或认证失败）以及本地参数解析错误都会判定失败。
+func (s *compatSuite) expectAPIError(status int, substr string, args ...string) string {
 	out, err := s.run(args...)
 	ExpectWithOffset(1, err).To(HaveOccurred(),
-		"expected failure but succeeded: bkms-cli %s\noutput:\n%s", strings.Join(args, " "), out)
-	return out
-}
-
-// acceptAPIError 断言命令未因本地参数/未知命令失败：要么成功，要么返回了服务端响应（如 [400]/[404]/[500]）。
-// 用于依赖特定服务端状态或真实外部资源的写命令。
-func (s *compatSuite) acceptAPIError(args ...string) string {
-	out, err := s.run(args...)
-	if err == nil {
-		return out
-	}
+		"expected API error [%d], but command succeeded: bkms-cli %s\noutput:\n%s",
+		status, strings.Join(args, " "), out)
 	localFailureMarkers := []string{
 		"unknown command",
 		"unknown flag",
@@ -175,19 +173,58 @@ func (s *compatSuite) acceptAPIError(args ...string) string {
 				strings.Join(args, " "), out)
 		}
 	}
-	apiErrMarkers := []string{"[400]", "[401]", "[403]", "[404]", "[409]", "[500]", "not found"}
-	hasAPI := false
-	for _, m := range apiErrMarkers {
-		if strings.Contains(out, m) {
-			hasAPI = true
-			break
-		}
-	}
-	if !hasAPI {
-		s.fatalf("command failed without an API error response: bkms-cli %s\nerr: %v\noutput:\n%s",
-			strings.Join(args, " "), err, out)
+	ExpectWithOffset(1, out).To(ContainSubstring(fmt.Sprintf("[%d]", status)),
+		"expected API status [%d]: bkms-cli %s\nerr: %v\noutput:\n%s",
+		status, strings.Join(args, " "), err, out)
+	if substr != "" {
+		ExpectWithOffset(1, out).To(ContainSubstring(substr),
+			"expected API error to contain %q: bkms-cli %s\noutput:\n%s",
+			substr, strings.Join(args, " "), out)
 	}
 	return out
+}
+
+// expectJSON 断言输出为合法 JSON 并返回解析结果。
+func (s *compatSuite) expectJSON(out string) any {
+	var payload any
+	ExpectWithOffset(1, json.Unmarshal([]byte(strings.TrimSpace(out)), &payload)).To(Succeed(),
+		"expected valid JSON output, got:\n%s", out)
+	return payload
+}
+
+// expectJSONArray 断言输出为 JSON 数组并返回数组元素。
+func (s *compatSuite) expectJSONArray(out string) []any {
+	payload := s.expectJSON(out)
+	items, ok := payload.([]any)
+	ExpectWithOffset(1, ok).To(BeTrue(), "expected JSON array output, got:\n%s", out)
+	return items
+}
+
+// expectJSONArrayOrNull 断言输出为 JSON 数组或 null（服务端对空列表的两种合法表示）。
+func (s *compatSuite) expectJSONArrayOrNull(out string) {
+	payload := s.expectJSON(out)
+	if payload == nil {
+		return
+	}
+	_, ok := payload.([]any)
+	ExpectWithOffset(1, ok).To(BeTrue(), "expected JSON array or null output, got:\n%s", out)
+}
+
+// expectJSONObject 断言输出为 JSON 对象并返回该对象。
+func (s *compatSuite) expectJSONObject(out string) map[string]any {
+	payload := s.expectJSON(out)
+	obj, ok := payload.(map[string]any)
+	ExpectWithOffset(1, ok).To(BeTrue(), "expected JSON object output, got:\n%s", out)
+	return obj
+}
+
+// expectJSONObjectHasKey 断言输出为 JSON 对象且包含指定 key（值允许为 null）。
+func (s *compatSuite) expectJSONObjectHasKey(out, key string) {
+	payload := s.expectJSON(out)
+	obj, ok := payload.(map[string]any)
+	ExpectWithOffset(1, ok).To(BeTrue(), "expected JSON object output, got:\n%s", out)
+	_, exists := obj[key]
+	ExpectWithOffset(1, exists).To(BeTrue(), "expected JSON object to contain key %q, got:\n%s", key, out)
 }
 
 // writeFile 在临时工作目录写入 fixture 文件并返回路径。
@@ -202,18 +239,6 @@ func (s *compatSuite) writeFile(name, content string) string {
 // expectContains 断言输出包含子串。
 func (s *compatSuite) expectContains(out, sub string) {
 	ExpectWithOffset(1, out).To(ContainSubstring(sub))
-}
-
-// expectContainsAny 断言输出包含任一子串。
-func (s *compatSuite) expectContainsAny(out string, subs ...string) {
-	matched := false
-	for _, sub := range subs {
-		if strings.Contains(out, sub) {
-			matched = true
-			break
-		}
-	}
-	ExpectWithOffset(1, matched).To(BeTrue(), "output contains none of %v:\n%s", subs, out)
 }
 
 // scratchConfig 复制当前认证配置到独立文件，用于会修改配置的命令。

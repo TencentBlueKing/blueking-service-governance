@@ -23,6 +23,7 @@ import (
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
+	. "github.com/onsi/gomega"
 )
 
 var _ = Describe("app commands", func() {
@@ -54,26 +55,28 @@ var _ = Describe("app commands", func() {
 	})
 	commandIt("app build list", func(s *compatSuite) {
 		out := s.mustOK("app", "build", "list", "--app", s.cfg.AppID, "-o", "json")
-		s.expectContains(out, "[")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("app build create", func(s *compatSuite) {
 		id := s.createTempApp("compat-build-create")
-		// 临时 App 为 imageRegistry 镜像源，不支持 bkci 流水线构建；
-		// 真实调用服务端并接受服务端返回的业务错误，确保命令/参数/请求格式兼容。
-		s.acceptAPIError("app", "build", "create", "--app", id, "--branch", "main", "--image-tag", "compat-test")
+		// 临时 App 为 imageRegistry 镜像源，服务端不支持对该来源触发 bkci 流水线构建。
+		// 这是服务端对 imageRegistry 来源的明确契约（500 + unsupported source type），
+		// 精确断言状态码与文案，其他错误（404 路由不存在、400 参数不兼容等）都判失败。
+		s.expectAPIError(500,
+			"unsupported source type to execute bkci pipeline build: imageRegistry",
+			"app", "build", "create", "--app", id, "--branch", "main", "--image-tag", "compat-test")
 	})
 	commandIt("app component list", func(s *compatSuite) {
 		out := s.mustOK("app", "component", "list", "--app", s.cfg.AppID, "-o", "json")
-		s.expectContains(out, "[")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("app component create", func(s *compatSuite) {
 		id := s.createTempApp("compat-cmp-create")
 		name := s.shortName("cmp")
 		ref := s.firstWorkspaceComponentName()
 		if ref == "" {
-			// 工作空间下没有可引用的组件实例：服务端返回 404 component not found，接受该服务端响应
-			s.acceptAPIError("app", "component", "create", "--app", id, "--ref", "abc", "--name", name)
-			return
+			// 测试空间下没有可引用的组件实例，属于环境前置条件缺失，显式跳过而非接受错误
+			s.skipf("test environment precondition missing: workspace has no component instance to reference")
 		}
 		out := s.mustOK("app", "component", "create", "--app", id, "--ref", ref, "--name", name)
 		s.expectContains(out, "referenced successfully")
@@ -83,9 +86,7 @@ var _ = Describe("app commands", func() {
 		name := s.shortName("cmp")
 		ref := s.firstWorkspaceComponentName()
 		if ref == "" {
-			// 工作空间下没有可引用的组件实例：接受服务端业务错误响应
-			s.acceptAPIError("app", "component", "delete", "--app", id, "--name", name)
-			return
+			s.skipf("test environment precondition missing: workspace has no component instance to reference")
 		}
 		s.mustOK("app", "component", "create", "--app", id, "--ref", ref, "--name", name)
 		out := s.mustOK("app", "component", "delete", "--app", id, "--name", name)
@@ -93,7 +94,7 @@ var _ = Describe("app commands", func() {
 	})
 	commandIt("app deploy list", func(s *compatSuite) {
 		out := s.mustOK("app", "deploy", "list", "--app", s.cfg.AppID, "--env", s.cfg.EnvName, "-o", "json")
-		s.expectContains(out, "[")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("app deploy create", func(s *compatSuite) {
 		id := s.createTempApp("compat-deploy-create")
@@ -119,9 +120,15 @@ var _ = Describe("app commands", func() {
 		s.expectContains(out, "Deployment deleted")
 	})
 	commandIt("app deploy precheck", func(s *compatSuite) {
-		// 1.0.1-1.0.2 的 precheck 接口已被服务端移除（返回 404），
-		// 接受服务端响应以验证命令/参数兼容，不要求成功。
-		s.acceptAPIError("app", "deploy", "precheck", "--app", s.cfg.AppID, "--env", s.cfg.EnvName)
+		// 严格校验 precheck 接口仍可用：服务端必须返回 200 且响应是合法的预检查结果。
+		// precheck 未通过（退出码 1）是业务结果，不算兼容性问题；
+		// 但 404（旧接口被移除）等错误必须暴露为失败。
+		out, err := s.run("app", "deploy", "precheck", "--app", s.cfg.AppID, "--env", s.cfg.EnvName, "-o", "json")
+		if err != nil {
+			s.expectContains(out, "precheck failed")
+		}
+		s.expectJSONObjectHasKey(out, "passed")
+		s.expectJSONObjectHasKey(out, "undefinedVars")
 	})
 	commandIt("app env list", func(s *compatSuite) {
 		id := s.createTempApp("compat-env-list")
@@ -152,69 +159,91 @@ var _ = Describe("app commands", func() {
 	})
 	commandIt("app image list", func(s *compatSuite) {
 		out := s.mustOK("app", "image", "list", "--app", s.cfg.AppID, "-o", "json")
-		// 共享 App 可能尚未有镜像（输出 []），只要求是合法列表响应
-		s.expectContainsAny(out, "repository", "[")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("app image refresh", func(s *compatSuite) {
 		out := s.mustOK("app", "image", "refresh", "--app", s.cfg.AppID)
-		s.expectContainsAny(out, "Refreshed images", "already being refreshed")
+		// 服务端契约只允许两种成功结果：本次刷新完成，或已有刷新任务在进行中
+		if strings.Contains(out, "already being refreshed") {
+			s.expectContains(out, "Images of app")
+			return
+		}
+		s.expectContains(out, "Refreshed images of app")
 	})
 	commandIt("app image promote", func(s *compatSuite) {
-		// 不存在的 tag：真实调用 promote 接口并返回服务端 404/tag 校验失败
-		out := s.mustFail("app", "image", "promote", "--app", s.cfg.AppID, "--tag", "bkms-compat-not-exists")
-		s.expectContainsAny(out, "not found", "✗", "failed")
+		// 不存在的 tag：严格断言服务端 404 与明确的 not found 文案
+		out := s.expectAPIError(404, "not found",
+			"app", "image", "promote", "--app", s.cfg.AppID, "--tag", "bkms-compat-not-exists")
+		s.expectContains(out, "bkms-compat-not-exists")
 	})
 	commandIt("app instance list", func(s *compatSuite) {
-		// 共享 App 在目标环境可能尚未部署：服务端返回 404 deploy record not found，接受该服务端响应
-		out := s.acceptAPIError("app", "instance", "list", "--app", s.cfg.AppID, "--env", s.cfg.EnvName, "-o", "json")
-		s.expectContainsAny(out, "[", "deploy record not found", "[404]", "not found")
+		// 先创建部署记录，满足“已部署”前置条件后再断言实例列表返回成功
+		id := s.createTempApp("compat-inst-list")
+		s.mustOK("app", "deploy", "create", "--app", id, "--env", s.cfg.EnvName,
+			"-f", s.writeFile("deploy.yaml", "replicas: 1\nimageTag: 202612181517\n"))
+		out := s.mustOK("app", "instance", "list", "--app", id, "--env", s.cfg.EnvName, "-o", "json")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("app instance delete", func(s *compatSuite) {
 		id := s.createTempApp("compat-inst-delete")
-		// 临时 App 未部署：服务端返回 404 deploy record not found，接受服务端响应
-		s.acceptAPIError("app", "instance", "delete", "--app", id, "--env", s.cfg.EnvName,
+		// 未部署的临时 App：服务端契约是 404 deploy record not found
+		s.expectAPIError(404, "deploy record not found",
+			"app", "instance", "delete", "--app", id, "--env", s.cfg.EnvName,
 			"--instance-ids", "compat-bogus-instance", "--yes")
 	})
 	commandIt("app instance exec-admin-cmd", func(s *compatSuite) {
-		out := s.acceptAPIError("app", "instance", "exec-admin-cmd", "--app", s.cfg.AppID,
+		// 临时 trpc App 无实例：服务端明确返回 400 且说明该 App 不可用 admin 命令
+		s.expectAPIError(400, "tRPC admin commands are unavailable for this app",
+			"app", "instance", "exec-admin-cmd", "--app", s.appID,
 			"--env", s.cfg.EnvName, "--instance-ids", "compat-bogus-instance", "--method", "GET", "--url", "/")
-		if !strings.Contains(out, "not found") && !strings.Contains(out, "[400]") && !strings.Contains(out, "[500]") {
-			s.fatalf("unexpected exec-admin-cmd output:\n%s", out)
-		}
 	})
 	commandIt("app instance list-admin-cmds", func(s *compatSuite) {
-		out := s.acceptAPIError("app", "instance", "list-admin-cmds", "--app", s.cfg.AppID,
+		s.expectAPIError(400, "tRPC admin commands are unavailable for this app",
+			"app", "instance", "list-admin-cmds", "--app", s.appID,
 			"--env", s.cfg.EnvName, "--instance-ids", "compat-bogus-instance")
-		if !strings.Contains(out, "not found") && !strings.Contains(out, "[400]") && !strings.Contains(out, "[500]") {
-			s.fatalf("unexpected list-admin-cmds output:\n%s", out)
-		}
 	})
 	commandIt("app instance polaris", func(s *compatSuite) {
-		out := s.acceptAPIError("app", "instance", "polaris", "--app", s.cfg.AppID,
+		// 未部署的临时 App：服务端契约是 404 deploy record not found
+		id := s.createTempApp("compat-inst-polaris")
+		s.expectAPIError(404, "deploy record not found",
+			"app", "instance", "polaris", "--app", id,
 			"--env", s.cfg.EnvName, "--instance-ids", "compat-bogus-instance", "--weight", "100")
-		if !strings.Contains(out, "not found") && !strings.Contains(out, "[400]") && !strings.Contains(out, "[500]") {
-			s.fatalf("unexpected instance polaris output:\n%s", out)
-		}
 	})
 	commandIt("app instance port-forward", func(s *compatSuite) {
-		out := s.acceptAPIError("app", "instance", "port-forward", "18099:8080", "--app", s.cfg.AppID,
+		id := s.createTempApp("compat-inst-pf")
+		// 未部署的临时 App：服务端契约是 404 deploy record not found；
+		// 若测试环境未将本环境加入 port-forward 白名单，服务端会返回 403，属于环境前置条件缺失，显式跳过。
+		out, err := s.run("app", "instance", "port-forward", "18099:8080", "--app", id,
 			"--env", s.cfg.EnvName, "--instance", "compat-bogus-instance")
-		s.expectContainsAny(out, "not found", "not running")
+		ExpectWithOffset(1, err).To(HaveOccurred(),
+			"port-forward should not succeed for an undeployed app:\n%s", out)
+		if strings.Contains(out, "[403]") && strings.Contains(out, "no permission to use port-forward") {
+			s.skipf("test environment precondition missing: env %s is not in port-forward whitelist:\n%s",
+				s.cfg.EnvName, out)
+		}
+		s.expectContains(out, "[404]")
+		s.expectContains(out, "deploy record not found")
 	})
 	commandIt("app publish", func(s *compatSuite) {
 		id := s.createTempApp("compat-publish")
 		binFile := s.writeFile("publish-bin", "compat")
-		// 未开启 dev-mode 时服务端返回 400 development mode is not enabled，
-		// 真实调用覆盖命令、参数与请求格式。
-		s.acceptAPIError("app", "publish", "--app", id, "--env", s.cfg.EnvName, "--all", "-f", binFile)
+		// 先开启 dev-mode，使请求越过“未启用开发模式”的校验；
+		// 临时 App 未部署，服务端契约是 404 no deployment record found for this environment。
+		s.mustOK("app", "appspec", "dev-mode", "enable", "--app", id, "--env", s.cfg.EnvName)
+		s.expectAPIError(404, "no deployment record found for this environment",
+			"app", "publish", "--app", id, "--env", s.cfg.EnvName, "--all", "-f", binFile)
 	})
 	commandIt("app publish history", func(s *compatSuite) {
-		// 1.0.6 之前的 history 接口路径与当前服务端不一致（404），接受服务端响应。
-		s.acceptAPIError("app", "publish", "history", "--app", s.cfg.AppID, "--env", s.cfg.EnvName)
+		// 严格校验 history 接口：必须返回成功且是合法的发布记录列表；
+		// 旧版 CLI 若使用已移除的接口路径（404）应暴露为兼容性问题。
+		out := s.mustOK("app", "publish", "history", "--app", s.cfg.AppID, "--env", s.cfg.EnvName, "-o", "json")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("app publish restart", func(s *compatSuite) {
 		id := s.createTempApp("compat-publish-restart")
-		s.acceptAPIError("app", "publish", "restart", "--app", id, "--env", s.cfg.EnvName)
+		// 临时 App 未开启 dev-mode：服务端契约是 400 development mode is not enabled
+		s.expectAPIError(400, "development mode is not enabled",
+			"app", "publish", "restart", "--app", id, "--env", s.cfg.EnvName)
 	})
 	commandIt("app update build-config", func(s *compatSuite) {
 		id := s.createTempApp("compat-buildcfg")
@@ -229,16 +258,11 @@ image:
 	})
 	commandIt("app dashboard list", func(s *compatSuite) {
 		out := s.mustOK("app", "dashboard", "list", "--app", s.appID, "-o", "json")
-		s.expectContains(out, "[")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("app dashboard create", func(s *compatSuite) {
 		id := s.createTempApp("compat-dash-create")
 		uid := s.firstDashboardUID()
-		if uid == "" {
-			// 空间监控项目未就绪（BkMonitorProjectID 为空）：接受服务端业务错误
-			s.acceptAPIError("app", "dashboard", "create", "--app", id, "--uid", "compat-no-dashboard")
-			return
-		}
 		out := s.mustOK("app", "dashboard", "create", "--app", id, "--uid", uid)
 		s.expectContains(out, "bound successfully")
 		s.mustOK("app", "dashboard", "delete", "--app", id, "--uid", uid)
@@ -246,12 +270,6 @@ image:
 	commandIt("app dashboard update", func(s *compatSuite) {
 		id := s.createTempApp("compat-dash-update")
 		uid := s.firstDashboardUID()
-		if uid == "" {
-			// 空间监控项目未就绪（BkMonitorProjectID 为空）：接受服务端业务错误
-			s.acceptAPIError("app", "dashboard", "update", "--app", id,
-				"--uid", "compat-no-dashboard", "--new-uid", "compat-no-dashboard-2")
-			return
-		}
 		s.mustOK("app", "dashboard", "create", "--app", id, "--uid", uid)
 		out := s.mustOK("app", "dashboard", "update", "--app", id, "--uid", uid, "--new-uid", uid)
 		s.expectContains(out, "updated successfully")
@@ -260,18 +278,13 @@ image:
 	commandIt("app dashboard delete", func(s *compatSuite) {
 		id := s.createTempApp("compat-dash-delete")
 		uid := s.firstDashboardUID()
-		if uid == "" {
-			// 空间监控项目未就绪（BkMonitorProjectID 为空）：接受服务端业务错误
-			s.acceptAPIError("app", "dashboard", "delete", "--app", id, "--uid", "compat-no-dashboard")
-			return
-		}
 		s.mustOK("app", "dashboard", "create", "--app", id, "--uid", uid)
 		out := s.mustOK("app", "dashboard", "delete", "--app", id, "--uid", uid)
 		s.expectContains(out, "unbound successfully")
 	})
 	commandIt("app polaris list", func(s *compatSuite) {
 		out := s.mustOK("app", "polaris", "list", "--app", s.appID, "-o", "json")
-		s.expectContainsAny(out, "[", "null")
+		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("app polaris create", func(s *compatSuite) {
 		id := s.createTempApp("pol")
@@ -302,6 +315,7 @@ image:
 		w := s.mustOK("app", "polaris", "weight", "--app", id, "--config", name,
 			"--env", s.cfg.EnvName, "--weight", "100")
 		s.expectContains(w, "weight")
+		s.expectContains(w, "100")
 	})
 	commandIt("app polaris delete", func(s *compatSuite) {
 		id := s.createTempApp("pol")
