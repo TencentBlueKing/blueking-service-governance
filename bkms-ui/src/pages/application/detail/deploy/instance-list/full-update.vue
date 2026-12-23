@@ -228,16 +228,19 @@
       v-if="!showBuildLog"
       #footer
     >
-      <Button
-        v-bk-tooltips="{ content: permission.message, disabled: !operateDenied }"
+      <PermissionButton
         class="mr-[10px]"
-        :disabled="operateDenied"
         :loading="loading || (formModel.updateContent !== 'image' && autoScaleLoading)"
+        :permission="{
+          loading: permission.loading,
+          disabled: !permission.allowed,
+          tooltip: permission.message,
+        }"
         theme="primary"
         @click="handleDeploy"
       >
         {{ $t('部署') }}
-      </Button>
+      </PermissionButton>
       <Button
         :loading="loading"
         @click="handleClose"
@@ -307,7 +310,6 @@
   const deployDisabledReason = computed(() => getEnvDeployDisabledReason(trpcDeployStore.curEnvItem));
   const isFederationEnv = useIsFederationEnv(() => trpcDeployStore.curEnvItem);
   const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, trpcDeployStore.curEnvItem));
-  const operateDenied = computed(() => !permission.value.allowed);
   /** 「仅镜像（原地重启）」不可用的原因：联邦集群不支持该操作，灰度进行中原位重启会打断本次灰度。 */
   const inplaceRestartDisabledReason = computed(() => {
     if (isFederationEnv.value) return t('联邦集群不支持原地重启');

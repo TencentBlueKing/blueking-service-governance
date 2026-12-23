@@ -117,19 +117,22 @@
               </Button>
             </span>
             <span
-              v-bk-tooltips="{
-                content: operateDenied ? permission.message : $t('不可回滚到当前版本'),
-                disabled: !operateDenied && (!isLatestVersion(rowIndex) || !row.values),
-              }"
+              v-bk-tooltips="{ content: $t('不可回滚到当前版本'), disabled: !isLatestVersion(rowIndex) || !row.values }"
             >
-              <Button
-                :disabled="operateDenied || !row.values || isLatestVersion(rowIndex)"
+              <PermissionButton
+                :disabled="!row.values || isLatestVersion(rowIndex)"
+                :permission="{
+                  loading: permission.loading,
+                  disabled: !permission.allowed,
+                  tooltip: permission.message,
+                  ignorePermission: !envName,
+                }"
                 text
                 theme="primary"
                 @click.stop="showPreviewRollback(row)"
               >
                 {{ $t('回滚到此版本') }}
-              </Button>
+              </PermissionButton>
             </span>
           </div>
         </template>
@@ -203,7 +206,6 @@
   const appDetailStore = useAppDetail();
   const { getPermission } = useSpaceRolePermission();
   const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, props.envName));
-  const operateDenied = computed(() => Boolean(props.envName) && !permission.value.allowed);
 
   const searchValue = ref('');
   const debouncedSearch = useDebounce(searchValue, 300);

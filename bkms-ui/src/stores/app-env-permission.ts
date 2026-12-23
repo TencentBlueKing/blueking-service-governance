@@ -42,13 +42,18 @@ function toEnvNameSet(envs: EnvOutput[]) {
  * 若各自拉取会重复请求且状态不一致；收口到 store 后可共享 envList 缓存、
  * 复用同应用在途请求，并统一区分「加载中 / 无部署权限 / 接口失败」。
  *
- * envList 按应用缓存；可部署环境是权限结果，不缓存已完成结果，仅复用同应用的在途请求。
+ * envList 按应用缓存，失败不标记已加载以便重试。
+ *
+ * 可部署环境是权限结果，明确不跨加载缓存：每次调用都会重新请求并进入 loading 态。
+ * 请求期间保留旧集合仅用于避免已渲染按钮整页闪烁禁用，调用方必须通过 getPermission().loading
+ * 阻止操作，不能用旧结果放行；仅复用同应用在途请求。
  */
 export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
   const appID = ref('');
   const envList = ref<EnvOutput[]>([]);
   const envListLoaded = ref(false);
   const deployableEnvNames = ref<Set<string>>(new Set());
+  const hasDeployResult = ref(false);
 
   const deployLoadStatus = useLoadStatus();
   /** 两份数据独立维护请求序号：envList 可能命中缓存，deploy 每次重拉，互不影响过期判断 */
@@ -60,12 +65,14 @@ export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
 
   const deployableEnvsLoaded = deployLoadStatus.isLoaded;
   const deployableEnvsError = deployLoadStatus.isError;
+  const deployableEnvsLoading = deployLoadStatus.isLoading;
 
   function resetState(targetAppID: string) {
     appID.value = targetAppID;
     envList.value = [];
     envListLoaded.value = false;
     deployableEnvNames.value = new Set();
+    hasDeployResult.value = false;
   }
 
   /** 清空缓存和在途记录，并让旧请求的迟到响应全部失效 */
@@ -85,7 +92,7 @@ export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
     deployLoadStatus.reset();
   }
 
-  /** 实际请求环境列表：失败按空集合缓存，过期响应直接丢弃 */
+  /** 实际请求环境列表：失败不标记已加载，便于下次加载重试；过期响应直接丢弃 */
   async function requestEnvList(targetAppID: string, seq: number) {
     try {
       const list = await EnvService.listAppEnvs({ appID: targetAppID });
@@ -95,7 +102,7 @@ export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
     } catch {
       if (!envRequestGuard.isCurrent(seq)) return;
       envList.value = [];
-      envListLoaded.value = true;
+      envListLoaded.value = false;
     } finally {
       if (envRequestGuard.isCurrent(seq)) pendingEnv = null;
     }
@@ -122,10 +129,12 @@ export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
       /** 切换应用后迟到的旧响应直接丢弃，避免覆盖新应用状态 */
       if (!deployRequestGuard.isCurrent(seq)) return;
       deployableEnvNames.value = toEnvNameSet(list);
+      hasDeployResult.value = true;
       deployLoadStatus.succeed();
     } catch {
       if (!deployRequestGuard.isCurrent(seq)) return;
       deployableEnvNames.value = new Set();
+      hasDeployResult.value = false;
       deployLoadStatus.fail();
     } finally {
       if (deployRequestGuard.isCurrent(seq)) pendingDeploy = null;
@@ -135,12 +144,12 @@ export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
   /**
    * 可部署环境用于部署权限判定，失败时上层据此提示接口故障。
    * 每次加载都会重新请求，避免角色权限变更后仍沿用旧结果；仅同应用在途请求复用。
+   * 重新请求期间保留旧集合用于稳定展示，同时进入 loading，调用方必须按 loading 拦截操作。
    */
   async function loadDeployableEnvs(targetAppID: string) {
     if (pendingDeploy?.appID === targetAppID) return pendingDeploy.promise;
 
     const seq = deployRequestGuard.next();
-    deployableEnvNames.value = new Set();
     deployLoadStatus.start();
     const promise = requestDeployableEnvs(targetAppID, seq);
     pendingDeploy = { appID: targetAppID, promise };
@@ -165,7 +174,9 @@ export const useAppEnvPermissionStore = defineStore('appEnvPermission', () => {
     deployableEnvNames,
     deployableEnvsError,
     deployableEnvsLoaded,
+    deployableEnvsLoading,
     envList,
+    hasDeployResult,
     loadAppEnvPermission,
   };
 });

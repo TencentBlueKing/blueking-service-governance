@@ -255,9 +255,14 @@
         :data="memberRows"
         :pagination="memberPagination"
         :row-config="{ isHover: true, isCurrent: true }"
+        @page-limit-change="updateLimit"
+        @page-value-change="updateCurrent"
       >
         <template #empty>
-          <TableException type="empty" />
+          <TableException
+            :type="curExceptionType"
+            @refresh="fetchRoleMembers"
+          />
         </template>
         <TableColumn
           field="username"
@@ -313,6 +318,7 @@
   import UserDisplay from '~/components/user-display.vue';
   import { useLatestRequest } from '~/composables/use-latest-request';
   import usePersistentStorage from '~/composables/use-persistent-storage';
+  import useTableEmpty from '~/composables/use-table-empty';
   import { useSpaceStore } from '~/stores/space';
   import { useSpaceRolesStore } from '~/stores/space-roles';
   import { useUserNameStore } from '~/stores/user-name';
@@ -435,12 +441,16 @@
   /** 角色成员详情加载状态 */
   const memberLoading = ref(false);
   const memberRequestGuard = useLatestRequest();
+  /** 角色成员表无搜索过滤，仅需区分错误态与空态 */
+  const { clearErrorType, curExceptionType, setTypeToError } = useTableEmpty({ filters: () => null });
 
   const { usePagination } = usePersistentStorage();
   const {
     resetToFirstPage,
     tablePagination: memberPagination,
     updateCount,
+    updateCurrent,
+    updateLimit,
   } = usePagination({
     defaultLimit: 10,
     hideOnSinglePage: true,
@@ -476,9 +486,11 @@
     if (!workspaceID || !roleCode) {
       memberUsernames.value = [];
       memberLoading.value = false;
+      clearErrorType();
       return;
     }
     memberLoading.value = true;
+    clearErrorType();
     try {
       const usernames = await WorkspaceService.listWorkspaceRoleUsers({
         workspaceID,
@@ -491,6 +503,7 @@
       if (!memberRequestGuard.isCurrent(request)) return;
       console.error(error);
       memberUsernames.value = [];
+      setTypeToError();
     } finally {
       if (memberRequestGuard.isCurrent(request)) memberLoading.value = false;
     }

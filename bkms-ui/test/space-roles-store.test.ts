@@ -50,4 +50,24 @@ describe('space roles store', () => {
     await nextTick();
     expect(mocks.listWorkspaceRoles.mock.lastCall?.[0]).toEqual({ workspaceID: 'ws-b' });
   });
+
+  it('keeps loaded roles when a same-space refresh fails', async () => {
+    const spaceStore = useSpaceStore();
+    spaceStore.currentSpace = 'ws-a';
+    mocks.listWorkspaceRoles.mockResolvedValue({
+      data: [{ builtin: false, id: 'role-1', name: '角色 1', roleCode: 'role-1' }],
+      permissions: ['env.deploy'],
+    });
+    const store = useSpaceRolesStore();
+    await store.fetchRolesList('ws-a');
+    expect(store.roles).toHaveLength(1);
+    expect(store.hasLoaded).toBe(true);
+
+    mocks.listWorkspaceRoles.mockRejectedValueOnce(new Error('refresh failed'));
+    await store.fetchRolesList('ws-a');
+    expect(store.roles).toHaveLength(1);
+    expect(store.permissions).toEqual(['env.deploy']);
+    expect(store.hasLoaded).toBe(true);
+    expect(store.error).toBe(false);
+  });
 });

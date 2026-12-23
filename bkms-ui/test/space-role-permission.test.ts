@@ -18,17 +18,11 @@
 
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  availablePermissions,
-  builtinRolePermissions,
-  PERMISSION_KEY,
-  PERMISSION_LIST,
-} from '../src/common/permissions';
-import { canUseRolePermission, canViewApm, permissionHolders, rolesGranting } from '../src/common/permissions/rules';
+import { availablePermissions, PERMISSION_KEY } from '../src/common/permissions';
+import { canUseRolePermission, canViewApm, rolesGranting } from '../src/common/permissions/rules';
 
 import type { PermissionRole } from '../src/common/permissions/rules';
 
-const ALL_PERMISSION_KEYS = PERMISSION_LIST.map(item => item.key);
 const DEPLOY = 'env.deploy';
 
 function role(partial: Partial<PermissionRole> & { roleCode: string }): PermissionRole {
@@ -135,34 +129,6 @@ describe('space role permission', () => {
     expect(canUseRolePermission(roles, 'carol', DEPLOY, { appID: 'app-a', envName: '', envType: '' })).toBe(false);
   });
 
-  it('lists who can deploy an environment and which role grants it', () => {
-    const roles = [
-      role({
-        roleCode: 'developer',
-        name: '开发者',
-        members: ['carol', 'dave'],
-        envScope: { envs: [], envTypes: ['development'], mode: 'types' },
-      }),
-      role({
-        roleCode: 'prod-release',
-        name: '生产发布',
-        members: ['dave'],
-        envScope: { envs: [], envTypes: ['production'], mode: 'types' },
-      }),
-    ];
-    expect(permissionHolders(roles, DEPLOY, prod)).toEqual([{ roleNames: ['生产发布'], username: 'dave' }]);
-    expect(permissionHolders(roles, DEPLOY, dev)).toEqual([
-      { roleNames: ['开发者'], username: 'carol' },
-      { roleNames: ['开发者'], username: 'dave' },
-    ]);
-  });
-
-  it('keeps the builtin permission matrix in sync', () => {
-    expect(builtinRolePermissions('developer', ALL_PERMISSION_KEYS)).toContain(DEPLOY);
-    expect(builtinRolePermissions('operator', ALL_PERMISSION_KEYS)).not.toContain(DEPLOY);
-    expect(builtinRolePermissions('admin', ALL_PERMISSION_KEYS)).toContain('space.delete');
-  });
-
   it('lets observation data follow environments only, ignoring the app scope', () => {
     const appOnly = role({
       roleCode: 'app-only',
@@ -184,7 +150,8 @@ describe('space role permission', () => {
 
   it('grants observation data to every builtin role', () => {
     for (const code of ['admin', 'developer', 'sre', 'operator'] as const) {
-      expect(builtinRolePermissions(code, ALL_PERMISSION_KEYS)).toContain(PERMISSION_KEY.APP_OBSERVATION_VIEW);
+      const builtinRole = role({ roleCode: code, builtin: true, members: ['dave'], permissions: [] });
+      expect(canViewApm([builtinRole], 'dave', prod)).toBe(true);
     }
   });
 });

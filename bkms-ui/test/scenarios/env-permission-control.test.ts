@@ -2423,6 +2423,68 @@ describe('发布入口：部署与观测权限', () => {
     expect(calls.filter(call => call[0]?.perm === 'deploy')).toHaveLength(2);
   });
 
+  it('同应用重新加载可部署环境时应保留旧集合用于展示并进入 loading，不沿用旧结果放行', async () => {
+    setActivePinia(createPinia());
+    mocks.listAppEnvs.mockResolvedValue([{ id: 'env-prod', name: 'prod', type: 'production' }]);
+    const store = useAppEnvPermissionStore();
+    await store.loadAppEnvPermission('app-keep');
+    expect(store.deployableEnvsLoaded).toBe(true);
+    expect(store.deployableEnvNames.has('prod')).toBe(true);
+
+    let resolveDeploy: ((value: EnvOutput[]) => void) | undefined;
+    mocks.listAppEnvs.mockImplementation((params?: { perm?: string }) =>
+      params?.perm === 'deploy'
+        ? new Promise<EnvOutput[]>(resolve => {
+            resolveDeploy = resolve;
+          })
+        : Promise.resolve([]),
+    );
+    const promise = store.loadAppEnvPermission('app-keep');
+    expect(store.deployableEnvsLoaded).toBe(false);
+    expect(store.deployableEnvsLoading).toBe(true);
+    expect(store.deployableEnvNames.has('prod')).toBe(true);
+    resolveDeploy?.([{ id: 'env-test', name: 'test', type: 'test' }]);
+    await promise;
+    expect(store.deployableEnvsLoaded).toBe(true);
+    expect(store.deployableEnvsLoading).toBe(false);
+    expect(store.deployableEnvNames.has('prod')).toBe(false);
+    expect(store.deployableEnvNames.has('test')).toBe(true);
+  });
+
+  it('环境列表加载失败不应标记已加载，下一次加载应重试', async () => {
+    setActivePinia(createPinia());
+    let envAttempts = 0;
+    mocks.listAppEnvs.mockImplementation((params?: { perm?: string }) => {
+      if (params?.perm === 'deploy') return Promise.resolve([]);
+      envAttempts += 1;
+      if (envAttempts === 1) return Promise.reject(new Error('env list failed'));
+      return Promise.resolve([{ id: 'env-prod', name: 'prod', type: 'production' }]);
+    });
+    const store = useAppEnvPermissionStore();
+    await store.loadAppEnvPermission('app-env-retry');
+    expect(store.envList).toEqual([]);
+    expect(envAttempts).toBe(1);
+    await store.loadAppEnvPermission('app-env-retry');
+    expect(envAttempts).toBe(2);
+    expect(store.envList).toHaveLength(1);
+  });
+
+  it('角色列表加载失败时非部署权限也应提示权限加载失败', async () => {
+    setRoles([]);
+    mocks.listWorkspaceRoles.mockRejectedValueOnce(new Error('roles failed'));
+    const wrapper = mountPermissionHarness('app-roles-error-msg');
+    await flushPromises();
+    const api = wrapper.vm as unknown as {
+      getPermission: (permission: string, env: unknown) => { allowed: boolean; message: string };
+    };
+
+    expect(api.getPermission(PERMISSION_KEY.APP_OBSERVATION_VIEW, { name: 'test', type: 'test' })).toEqual({
+      allowed: false,
+      loading: false,
+      message: '权限加载失败，请重试',
+    });
+  });
+
   it('可部署环境接口失败时，应提示权限加载失败而不是无权限', async () => {
     setRoles([]);
     mocks.appDetail.appID = 'app-deploy-failed';
@@ -2437,6 +2499,7 @@ describe('发布入口：部署与观测权限', () => {
 
     expect(api.getPermission(PERMISSION_KEY.ENV_DEPLOY, { name: 'prod', type: 'production' })).toEqual({
       allowed: false,
+      loading: false,
       message: '权限加载失败，请重试',
     });
   });

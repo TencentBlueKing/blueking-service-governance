@@ -69,6 +69,7 @@ declare module 'vue' {
     OverflowCtrl: typeof import('./components/overflow-ctrl.vue')['default']
     OverflowTags: typeof import('./components/overflow-tags.vue')['default']
     PasswordInput: typeof import('./components/password-input.vue')['default']
+    PermissionButton: typeof import('./components/permission-button.vue')['default']
     PipelineSelector: typeof import('./components/pipeline-selector.vue')['default']
     README: typeof import('./components/README.md')['default']
     RepeatableInput: typeof import('./components/repeatable-input.vue')['default']

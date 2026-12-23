@@ -32,6 +32,12 @@ import type { PermissionRole, RoleTarget } from '~/common/permissions/rules';
 
 export type EnvOperateTarget = EnvOperateTargetObj | null | string | undefined;
 
+export interface PermissionResult {
+  allowed: boolean;
+  loading: boolean;
+  message: string;
+}
+
 interface EnvOperateTargetObj {
   displayName?: string;
   kind?: string;
@@ -58,6 +64,8 @@ export function useSpaceRolePermission() {
   const rolesLoading = computed(() => !spaceRolesStore.hasLoaded && !spaceRolesStore.error);
   /** 角色列表加载失败状态 */
   const rolesError = computed(() => spaceRolesStore.error);
+  /** 可部署环境权限加载中（每次加载都会重新拉取，期间不沿用旧权限结果） */
+  const deployLoading = computed(() => appEnvStore.deployableEnvsLoading);
 
   /** 特性环境换成来源环境的名字和类型再判定 */
   function toTarget(env: EnvOperateTarget): RoleTarget {
@@ -78,13 +86,17 @@ export function useSpaceRolePermission() {
     return envObj?.displayName || name || t('该环境');
   }
 
-  /** 部署权限：按后端 perm=deploy 返回的可部署环境集合判断 */
+  /**
+   * 部署权限：按后端 perm=deploy 返回的可部署环境集合判断。
+   * 后端特性环境鉴权走来源标准环境，且 perm=deploy 会按来源环境权限返回特性环境，
+   * 因此命中来源环境或特性环境自身都视为可部署，与后端判定保持一致。
+   */
   function canDeployEnv(env: EnvOperateTarget) {
     const target = toTarget(env);
     const directName = typeof env === 'string' ? env : env?.name || '';
     const deployableEnvNames = appEnvStore.deployableEnvNames;
-    const canDeploySourceEnv = Boolean(target.envName) && deployableEnvNames.has(target.envName);
-    const canDeployDirectEnv = Boolean(directName) && deployableEnvNames.has(directName);
+    const canDeploySourceEnv = Boolean(target.envName && deployableEnvNames.has(target.envName));
+    const canDeployDirectEnv = Boolean(directName && deployableEnvNames.has(directName));
     return canDeploySourceEnv || canDeployDirectEnv;
   }
 
@@ -98,18 +110,42 @@ export function useSpaceRolePermission() {
       : canUseRolePermission(roles, username, permission, target);
   }
 
-  /** 判定某个环境上的权限：部署走可部署环境集合，其余走角色权限 */
-  function getPermission(permission: string, env: EnvOperateTarget) {
-    const isDeploy = permission === PERMISSION_KEY.ENV_DEPLOY;
-    if (isDeploy) {
-      if (!appEnvStore.deployableEnvsLoaded) return { allowed: false, message: '' };
-      if (appEnvStore.deployableEnvsError) return { allowed: false, message: t('权限加载失败，请重试') };
-    } else if (!spaceRolesStore.hasLoaded) {
-      return { allowed: false, message: '' };
+  /** 部署权限：可部署环境集合可能正在刷新，刷新期间保留旧结果仅用于稳定展示，由 loading 标记阻止操作 */
+  function getDeployPermission(env: EnvOperateTarget): PermissionResult {
+    const loading = appEnvStore.deployableEnvsLoading;
+    const hasResult = appEnvStore.hasDeployResult;
+    if (loading) {
+      const allowed = hasResult ? canDeployEnv(env) : false;
+      return {
+        allowed,
+        loading: true,
+        message: allowed || !hasResult ? '' : deniedMessage(PERMISSION_KEY.ENV_DEPLOY, env),
+      };
     }
+    if (!appEnvStore.deployableEnvsLoaded) return { allowed: false, loading: true, message: '' };
+    if (appEnvStore.deployableEnvsError) {
+      return { allowed: false, loading: false, message: t('权限加载失败，请重试') };
+    }
+    const allowed = canDeployEnv(env);
+    return {
+      allowed,
+      loading: false,
+      message: allowed ? '' : deniedMessage(PERMISSION_KEY.ENV_DEPLOY, env),
+    };
+  }
 
-    const allowed = isDeploy ? canDeployEnv(env) : canUseRolePermissionByEnv(permission, env);
-    return { allowed, message: allowed ? '' : deniedMessage(permission, env) };
+  /** 判定某个环境上的权限：部署走可部署环境集合，其余走角色权限 */
+  function getPermission(permission: string, env: EnvOperateTarget): PermissionResult {
+    if (permission === PERMISSION_KEY.ENV_DEPLOY) return getDeployPermission(env);
+    if (!spaceRolesStore.hasLoaded) {
+      return {
+        allowed: false,
+        loading: !spaceRolesStore.error,
+        message: spaceRolesStore.error ? t('权限加载失败，请重试') : '',
+      };
+    }
+    const allowed = canUseRolePermissionByEnv(permission, env);
+    return { allowed, loading: false, message: allowed ? '' : deniedMessage(permission, env) };
   }
 
   function deniedMessage(permission: string, env: EnvOperateTarget) {
@@ -135,5 +171,5 @@ export function useSpaceRolePermission() {
     { immediate: true },
   );
 
-  return { getPermission, retryRoles, rolesError, rolesLoading };
+  return { deployLoading, getPermission, retryRoles, rolesError, rolesLoading };
 }

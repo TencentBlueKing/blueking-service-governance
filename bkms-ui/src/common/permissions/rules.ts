@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { type IRole, PERMISSION_KEY, PERMISSION_LIST } from './catalog';
+import { PERMISSION_KEY, PERMISSION_LIST } from './catalog';
 
 import type { RoleOutputObj, RoleResourceOutputObj } from '~/@types/v1/workspace';
 
@@ -50,14 +50,6 @@ export function availablePermissions(keys: string[]) {
     .filter((item): item is { key: string; operation: string; resource: string } => Boolean(item));
 }
 
-/** 内置角色的权限项，和上面的权限模型保持一致 */
-export function builtinRolePermissions(role: IRole, keys: string[]) {
-  return keys.filter(key => {
-    const item = PERMISSION_ITEM_MAP.get(key);
-    return Boolean(item && !item.displayOnly && item[role]);
-  });
-}
-
 /** 判断成员在指定目标上是否拥有某权限（取多角色并集） */
 export function canUseRolePermission(
   roles: PermissionRole[],
@@ -76,21 +68,6 @@ export function canViewApm(roles: PermissionRole[], username: string, target: Ro
       (role.builtin || role.permissions.includes(PERMISSION_KEY.APP_OBSERVATION_VIEW)) &&
       roleCoversEnv(role, target),
   );
-}
-
-/** 某个环境上谁有这个权限，以及权限来自哪些角色 */
-export function permissionHolders(roles: PermissionRole[], permission: string, target: RoleTarget) {
-  const holders = new Map<string, string[]>();
-  for (const role of roles) {
-    if (!role.permissions.includes(permission)) continue;
-    if (!roleCoversApp(role, target.appID) || !roleCoversEnv(role, target)) continue;
-    for (const username of role.members) {
-      const names = holders.get(username) || [];
-      names.push(role.name);
-      holders.set(username, names);
-    }
-  }
-  return [...holders].map(([username, roleNames]) => ({ roleNames, username }));
 }
 
 /** 应用范围：指定应用时按 apps[].id 判断 */

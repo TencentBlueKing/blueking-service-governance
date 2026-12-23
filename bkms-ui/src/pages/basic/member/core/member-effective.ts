@@ -16,16 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import {
-  type IRole,
-  ADMIN_ONLY_MEMBER_ROLE_KEY,
-  availablePermissions,
-  BUILTIN_ROLE,
-  BUILTIN_ROLE_CODES,
-  builtinRolePermissions,
-  PERMISSION_KEY,
-  PERMISSION_LIST,
-} from '~/common/permissions';
+import { ADMIN_ONLY_MEMBER_ROLE_KEY, availablePermissions, BUILTIN_ROLE, PERMISSION_LIST } from '~/common/permissions';
 
 import { PERMISSION_META_MAP } from './permission-meta';
 import {
@@ -145,7 +136,7 @@ export function computeMemberEffectivePermissions(
     dedupedRoles.push(role);
   }
 
-  const normalizedRoles = dedupedRoles.map(role => normalizeRole(role, allKnownKeys, envList));
+  const normalizedRoles = dedupedRoles.map(role => normalizeRole(role, envList));
   const hasAdminRole = normalizedRoles.some(role => role.builtin && role.ref.roleCode === BUILTIN_ROLE.ADMIN);
 
   const rolesByPerm = new Map<string, NormalizedRole[]>();
@@ -277,24 +268,23 @@ function envKeyOf(env: EffectiveResource): string {
   return env.id || env.name;
 }
 
-/** 判断 outer 环境范围是否覆盖 inner 环境范围 */
+/**
+ * 判断 outer 环境范围是否覆盖 inner 环境范围：
+ * 1. 按环境类型覆盖时不关心具体环境 id（类型范围天然包含该类型下的环境）；
+ * 2. 按指定环境覆盖时必须逐项命中同一个环境 id。
+ */
 function envScopeCovers(outer: MergedEnvScope, inner: MergedEnvScope, envList: EnvOutput[]): boolean {
   if (outer.mode === 'all') return true;
   if (inner.mode === 'all') return false;
 
   const outerTypes = new Set(outer.envTypes);
-  const outerEnvIds = new Set(outer.envs.map(env => env.id));
-  const outerEnvNames = new Set(outer.envs.map(env => env.name));
-
   const typesCovered = inner.envTypes.every(type => outerTypes.has(type));
   if (!typesCovered) return false;
 
   return inner.envs.every(env => {
     const type = resolveEnvType(env, envList);
     if (type && outerTypes.has(type)) return true;
-    if (outerEnvIds.has(env.id)) return true;
-    if (outerEnvNames.has(env.name)) return true;
-    return false;
+    return outer.envs.some(outerEnv => isSameEnv(outerEnv, env));
   });
 }
 
@@ -309,6 +299,11 @@ function envScopeSignature(scope: MergedEnvScope): string {
   const types = sortEnvTypes(scope.envTypes).join(',');
   const envs = [...new Set(scope.envs.map(envKeyOf))].sort().join(',');
   return `T:${types}|E:${envs}`;
+}
+
+/** 环境身份只认唯一 id；同名不同环境不能视为同一资源，id 为空时不匹配任何指定环境 */
+function isSameEnv(outer: EffectiveResource, inner: EffectiveResource) {
+  return Boolean(outer.id) && outer.id === inner.id;
 }
 
 /** 合并「应用 + 环境」权限的多个角色范围，并计算来源与被吸收角色 */
@@ -543,23 +538,12 @@ function mergeEnvScopes(
   };
 }
 
-/** 规范化单个角色：补齐内置角色权限、统一应用/环境范围结构 */
-function normalizeRole(role: EffectiveRole, allKnownKeys: string[], envList: EnvOutput[]): NormalizedRole {
-  const isBuiltinCode = role.builtin && BUILTIN_ROLE_CODES.includes(role.roleCode as IRole);
-  const rawKeys =
-    role.permissions.length > 0
-      ? role.permissions
-      : isBuiltinCode
-        ? builtinRolePermissions(role.roleCode as IRole, allKnownKeys)
-        : [];
-  const permissions = new Set(rawKeys);
+/** 规范化单个角色：统一应用/环境范围结构；权限取后端返回，管理员额外补前端展示用的成员管理权限 */
+function normalizeRole(role: EffectiveRole, envList: EnvOutput[]): NormalizedRole {
+  const permissions = new Set(role.permissions);
 
-  /** 内置角色按 rules.ts 逻辑默认具备观测查看；内置管理员具备独占的「成员与角色管理」 */
-  if (role.builtin) {
-    permissions.add(PERMISSION_KEY.APP_OBSERVATION_VIEW);
-    if (role.roleCode === BUILTIN_ROLE.ADMIN) {
-      permissions.add(ADMIN_ONLY_MEMBER_ROLE_KEY);
-    }
+  if (role.builtin && role.roleCode === BUILTIN_ROLE.ADMIN) {
+    permissions.add(ADMIN_ONLY_MEMBER_ROLE_KEY);
   }
 
   return {
@@ -577,7 +561,7 @@ function normalizeRole(role: EffectiveRole, allKnownKeys: string[], envList: Env
 
 /** 规范化角色的应用范围为合并结构 */
 function normalizeRoleAppScope(role: EffectiveRole): MergedAppScope {
-  if (role.builtin || role.appScope.mode === 'all') {
+  if (role.appScope.mode === 'all') {
     return { mode: 'all', apps: [] };
   }
   return {
@@ -588,7 +572,7 @@ function normalizeRoleAppScope(role: EffectiveRole): MergedAppScope {
 
 /** 规范化角色的环境范围为合并结构（全部 / 环境类型 / 指定环境） */
 function normalizeRoleEnvScope(role: EffectiveRole, envList: EnvOutput[]): MergedEnvScope {
-  if (role.builtin || role.envScope.mode === 'all') {
+  if (role.envScope.mode === 'all') {
     return { mode: 'all', envTypes: [], envs: [] };
   }
   if (role.envScope.mode === 'types') {

@@ -71,16 +71,20 @@
     </Form>
     <template #footer>
       <div class="flex justify-center">
-        <Button
-          v-bk-tooltips="{ content: permission.message, disabled: !operateDenied }"
+        <PermissionButton
           class="mr-[8px]"
-          :disabled="operateDenied || !currentEnvName || formData.confirmName !== currentEnvName"
+          :disabled="!currentEnvName || formData.confirmName !== currentEnvName"
           :loading="confirmLoading"
+          :permission="{
+            loading: permission.loading,
+            disabled: !permission.allowed,
+            tooltip: permission.message,
+          }"
           theme="danger"
           @click="handleRemoveDeploy"
         >
           {{ $t('删除') }}
-        </Button>
+        </PermissionButton>
         <Button
           :loading="confirmLoading"
           @click="handleClose"
@@ -114,7 +118,6 @@
   const appDetailStore = useAppDetail();
   const { getPermission } = useSpaceRolePermission();
   const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, trpcDeployStore.curEnvItem));
-  const operateDenied = computed(() => !permission.value.allowed);
   const confirmLoading = ref(false);
   const currentEnvName = computed(() => trpcDeployStore.curEnvItem?.name ?? '');
   const formData = ref({

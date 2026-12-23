@@ -40,8 +40,6 @@ export const ENV_LIST = {
 /** 仅前端静态展示的「成员与角色管理」权限，不对应后端可授权权限 */
 export const ADMIN_ONLY_MEMBER_ROLE_KEY = '__admin_only__.member_role_manage';
 
-export const BUILTIN_ROLE_CODES: IRole[] = Object.values(BUILTIN_ROLE);
-
 /** 权限 key 常量，避免各处以字面量散落维护 */
 export const PERMISSION_KEY = {
   SPACE_VIEW: 'space.view',

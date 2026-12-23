@@ -85,8 +85,8 @@ describe('computeMemberEffectivePermissions', () => {
       'app.create',
       'app.edit',
       'app.delete',
-      'app.observation.view',
       'env.deploy',
+      'app.observation.view',
     ]);
     expect(result.groups.find(group => group.id === 'env-manage')?.items.map(item => item.key)).toEqual([
       'env.view',
@@ -350,10 +350,43 @@ describe('computeMemberEffectivePermissions', () => {
     expect(appDeploy?.scopes[0]?.sourceRoles.map(r => r.name)).toEqual(['应用 A 发布', '应用 B 发布']);
   });
 
-  it('falls back to builtin role matrix when permissions array is empty and ignores unknown keys', () => {
-    const builtinOperator = makeRole({
-      roleCode: 'operator',
-      name: '运营者',
+  it('does not absorb roles whose env has the same display name but a different id', () => {
+    const allAppsRole = makeRole({
+      roleCode: 'r-all-apps',
+      name: '全部应用发布',
+      appScope: { mode: 'all', apps: [] },
+      envScope: {
+        mode: 'envs',
+        envTypes: [],
+        envs: [{ id: 'env-a', name: 'prod', type: 'production' }],
+      },
+      permissions: ['env.deploy'],
+    });
+    const appRole = makeRole({
+      roleCode: 'r-app-only',
+      name: '指定应用发布',
+      appScope: { mode: 'apps', apps: [{ id: 'app-x', name: '应用 X' }] },
+      envScope: {
+        mode: 'envs',
+        envTypes: [],
+        envs: [{ id: 'env-b', name: 'prod', type: 'production' }],
+      },
+      permissions: ['env.deploy'],
+    });
+
+    const result = computeMemberEffectivePermissions([allAppsRole, appRole], {
+      availablePermissionKeys: ALL_KEYS,
+    });
+
+    const deploy = findItem(result, 'env.deploy');
+    expect(deploy?.scopes).toHaveLength(2);
+    expect(deploy?.scopes.every(scope => scope.absorbedRoles.length === 0)).toBe(true);
+  });
+
+  it('uses backend permissions for builtin roles without local matrix fallback, and ignores unknown keys', () => {
+    const builtinAdmin = makeRole({
+      roleCode: 'admin',
+      name: '管理员',
       builtin: true,
       permissions: [],
     });
@@ -363,13 +396,41 @@ describe('computeMemberEffectivePermissions', () => {
       permissions: ['space.view', 'custom.audit'],
     });
 
-    const result = computeMemberEffectivePermissions([builtinOperator, customExtra], {
+    const result = computeMemberEffectivePermissions([builtinAdmin, customExtra], {
       availablePermissionKeys: ALL_KEYS,
     });
 
-    expect(findItem(result, 'app.observation.view')).toBeDefined();
+    expect(findItem(result, 'app.observation.view')).toBeUndefined();
+    expect(findItem(result, ADMIN_ONLY_MEMBER_ROLE_KEY)).toBeDefined();
+    expect(findItem(result, 'app.view')).toBeUndefined();
     expect(findItem(result, 'env.deploy')).toBeUndefined();
-    expect(result.groups.map(group => group.id)).toEqual(['app', 'env-manage', 'space-manage']);
     expect(findItem(result, 'custom.audit')).toBeUndefined();
+    expect(result.groups.map(group => group.id)).toEqual(['app', 'env-manage', 'space-manage']);
+  });
+
+  it('keeps backend scopes for builtin roles instead of forcing all scope', () => {
+    const builtinScoped = makeRole({
+      roleCode: 'operator',
+      name: '运营者',
+      builtin: true,
+      permissions: ['env.deploy'],
+      envScope: {
+        mode: 'envs',
+        envTypes: [],
+        envs: [{ id: 'env-prod', name: 'prod', type: 'production' }],
+      },
+    });
+
+    const result = computeMemberEffectivePermissions([builtinScoped], {
+      availablePermissionKeys: ALL_KEYS,
+    });
+
+    const deploy = findItem(result, 'env.deploy');
+    expect(deploy?.scopes).toHaveLength(1);
+    expect(deploy?.scopes[0]?.envScope).toEqual({
+      mode: 'restricted',
+      envTypes: [],
+      envs: [{ id: 'env-prod', name: 'prod', type: 'production' }],
+    });
   });
 });

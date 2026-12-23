@@ -82,16 +82,20 @@
       />
     </div>
     <template #footer>
-      <Button
-        v-bk-tooltips="{ content: permission.message, disabled: !operateDenied }"
+      <PermissionButton
         class="mr-[10px]"
-        :disabled="operateDenied"
         :loading="confirmLoading"
+        :permission="{
+          loading: permission.loading,
+          disabled: !permission.allowed,
+          tooltip: permission.message,
+          ignorePermission: !targetEnv?.name,
+        }"
         theme="primary"
         @click="handleSubmit"
       >
         {{ $t('部署') }}
-      </Button>
+      </PermissionButton>
       <Button
         :loading="confirmLoading"
         @click="handleClose"
@@ -166,7 +170,6 @@
     hasTargetSelector.value ? targetEnv.value?.type === 'production' : props.isProdEnv,
   );
   const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, targetEnv.value));
-  const operateDenied = computed(() => Boolean(targetEnv.value?.name) && !permission.value.allowed);
 
   /** 规范化目标环境的初始副本数，无有效正整数时统一使用 1。 */
   function getInitialReplicas(replicas?: number) {

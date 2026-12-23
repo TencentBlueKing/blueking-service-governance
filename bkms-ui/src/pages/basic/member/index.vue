@@ -727,7 +727,7 @@
     { immediate: true },
   );
 
-  /** 切视角时清空选中并回到默认：角色视角停在「全部」，成员视角不预选任何人 */
+  /** 切视角时清空选中并回到默认：角色视角停在「全部」，成员视角由 loadMembers 选中首个成员 */
   watch(perspective, value => {
     keyword.value = '';
     activeId.value = 'all';

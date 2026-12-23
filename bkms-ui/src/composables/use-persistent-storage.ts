@@ -186,9 +186,13 @@ export function usePersistentStorage() {
     /**
      * 更新数据总数
      * @param count 新的数据总数
+     *
+     * 数据量变化后当前页可能越界（如删除或筛选后停在空白页），这里统一把页码收回到有效范围。
      */
     const updateCount = (count: number) => {
       pagination.count = count;
+      const maxPage = Math.max(1, Math.ceil(count / (pagination.limit || 1)));
+      if (pagination.current > maxPage) pagination.current = maxPage;
     };
 
     /**

@@ -155,17 +155,20 @@
       >
         {{ $t('上一步') }}
       </Button>
-      <Button
+      <PermissionButton
         v-if="curView === 'preview'"
-        v-bk-tooltips="{ content: permission.message, disabled: !operateDenied }"
         class="mr-[10px]"
-        :disabled="operateDenied"
         :loading="confirmLoading"
+        :permission="{
+          loading: permission.loading,
+          disabled: !permission.allowed,
+          tooltip: permission.message,
+        }"
         theme="primary"
         @click="handleConfirm"
       >
         {{ textMap[deployType].deployBtn }}
-      </Button>
+      </PermissionButton>
       <Button @click="handleClose">
         {{ $t('取消') }}
       </Button>
@@ -216,7 +219,6 @@
   const { chartList, deployHistoryList } = useHelmDeploy();
   const { getPermission } = useSpaceRolePermission();
   const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, props.envItem));
-  const operateDenied = computed(() => !permission.value.allowed);
 
   interface ApiErrorResponse {
     error: Record<string, unknown>;

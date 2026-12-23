@@ -74,10 +74,13 @@ export const useSpaceRolesStore = defineStore('spaceRoles', () => {
       workspaceID.value = targetWorkspaceID;
     } catch {
       if (!requestGuard.isCurrent(seq)) return;
-      permissions.value = [];
-      roles.value = [];
-      hasLoaded.value = false;
-      error.value = true;
+      /** 同空间已有可用数据时保留旧数据，避免瞬时刷新失败导致全站权限按钮不可用 */
+      if (!hasLoaded.value || workspaceID.value !== targetWorkspaceID) {
+        permissions.value = [];
+        roles.value = [];
+        hasLoaded.value = false;
+        error.value = true;
+      }
       workspaceID.value = targetWorkspaceID;
     } finally {
       if (requestGuard.isCurrent(seq)) loading.value = false;

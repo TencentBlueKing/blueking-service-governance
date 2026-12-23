@@ -73,6 +73,8 @@
         :max-height="maxHeight"
         :pagination="tablePagination"
         :row-config="{ isHover: true, isCurrent: true }"
+        @page-limit-change="updateLimit"
+        @page-value-change="updateCurrent"
       >
         <template #empty>
           <TableException
@@ -282,7 +284,7 @@
   );
 
   const { usePagination } = usePersistentStorage();
-  const { resetToFirstPage, tablePagination, updateCount } = usePagination({
+  const { resetToFirstPage, tablePagination, updateCount, updateCurrent, updateLimit } = usePagination({
     defaultLimit: 10,
     hideOnSinglePage: true,
   });

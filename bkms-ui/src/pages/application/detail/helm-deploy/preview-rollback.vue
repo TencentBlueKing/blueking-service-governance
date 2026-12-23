@@ -71,16 +71,21 @@
     >
     </BkmsException>
     <template #footer>
-      <Button
-        v-bk-tooltips="{ content: permission.message, disabled: !operateDenied }"
+      <PermissionButton
         class="mr-[10px]"
-        :disabled="!previewData || operateDenied"
+        :disabled="!previewData"
         :loading="rollbackLoading"
+        :permission="{
+          loading: permission.loading,
+          disabled: !permission.allowed,
+          tooltip: permission.message,
+          ignorePermission: !envName,
+        }"
         theme="primary"
         @click="submit"
       >
         {{ $t('确定') }}
-      </Button>
+      </PermissionButton>
       <Button
         :disabled="rollbackLoading"
         @click="isShow = false"
@@ -131,7 +136,6 @@
   const appDetailStore = useAppDetail();
   const { getPermission } = useSpaceRolePermission();
   const permission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, props.envName));
-  const operateDenied = computed(() => Boolean(props.envName) && !permission.value.allowed);
 
   const loading = ref(false);
   const previewData = ref<null | PreviewHelmDeployOutput>(null);

@@ -210,16 +210,15 @@
           >
             <template #default="{ row }: { row: FeatureEnvRow }">
               <div class="flex items-center gap-[16px]">
-                <Button
+                <PermissionButton
                   v-if="row.canDeploy"
-                  v-bk-tooltips="{ content: row.deployDeniedTip, disabled: !row.deployDenied }"
-                  :disabled="row.deployDenied"
+                  :permission="{ disabled: row.deployDenied, loading: deployLoading, tooltip: row.deployDeniedTip }"
                   text
                   theme="primary"
                   @click="emit('deploy', row.env)"
                 >
                   {{ $t('部署') }}
-                </Button>
+                </PermissionButton>
                 <Button
                   text
                   theme="primary"
@@ -508,7 +507,7 @@
   const spaceStore = useSpaceStore();
   const { getDeployStatusInfo } = useDeployStatusMap();
   const { formatDateString } = useTime();
-  const { getPermission } = useSpaceRolePermission();
+  const { deployLoading, getPermission } = useSpaceRolePermission();
 
   // URL query 参数名：携带该参数时进入对应环境的环境变量配置视图。
   const ENV_VARS_QUERY = 'envVars';
@@ -669,6 +668,7 @@
     resetDestroyDialog();
   }
 
+  // 前端仅拦截明确不可销毁的状态，最终以后端校验为准。
   async function handleDestroyFeatureEnv() {
     const targetRow = destroyTargetRow.value;
     const valid = await destroyFormRef.value
@@ -745,7 +745,6 @@
     removeDeployInstanceCount.value = 0;
   }
 
-  // 前端仅拦截明确不可销毁的状态，最终以后端校验为准。
   function handleShowDestroyDialog(row: FeatureEnvRow) {
     if (row.destroyDisabled) return;
     destroyTargetRow.value = row;

@@ -123,18 +123,16 @@
           v-if="isDeployStatusVisible && !isMultiEnvMode"
           #right
         >
-          <Button
-            v-bk-tooltips="{
-              content: fullUpdateDisabledReason || curEnvPermission.message,
-              disabled: !fullUpdateDisabledReason && curEnvPermission.allowed,
-            }"
-            :disabled="Boolean(fullUpdateDisabledReason) || !curEnvPermission.allowed"
+          <PermissionButton
+            v-bk-tooltips="{ content: fullUpdateDisabledReason, disabled: !fullUpdateDisabledReason }"
+            :disabled="!!fullUpdateDisabledReason"
             :loading="precheckLoading"
+            :permission="curEnvButtonPermission"
             theme="primary"
             @click="handleShowFullUpdateDialog"
           >
             {{ $t('部署') }}
-          </Button>
+          </PermissionButton>
           <!-- 扩缩容 -->
           <ScaleInstance
             :before-open="fetchEffectiveDeploySpec"
@@ -155,17 +153,13 @@
               ]"
             ></i>
             <template #content>
-              <Button
-                v-bk-tooltips="{
-                  content: curEnvPermission.message,
-                  disabled: curEnvPermission.allowed,
-                }"
-                :disabled="!curEnvPermission.allowed"
+              <PermissionButton
+                :permission="curEnvButtonPermission"
                 text
                 @click="handleRemoveDeploy()"
               >
                 {{ $t('移除部署') }}
-              </Button>
+              </PermissionButton>
             </template>
           </Popover>
         </template>
@@ -330,6 +324,7 @@
                   :key="curEnv"
                   ref="instanceListRef"
                   :has-deploy-record="instanceListHasDeployRecord"
+                  :permission="curEnvButtonPermission"
                   @remove-deploy="handleRemoveDeploy"
                 />
               </div>
@@ -367,19 +362,17 @@
                     {{ $t('该环境尚未部署应用') }}
                   </div>
                 </template>
-                <Button
-                  v-bk-tooltips="{
-                    content: !curEnv ? '' : currentEnvDeployDisabledReason || curEnvPermission.message,
-                    disabled: !!curEnv && !currentEnvDeployDisabledReason && curEnvPermission.allowed,
-                  }"
+                <PermissionButton
+                  v-bk-tooltips="{ content: currentEnvDeployDisabledReason, disabled: !currentEnvDeployDisabledReason }"
                   class="mt-[8px]"
-                  :disabled="!curEnv || Boolean(currentEnvDeployDisabledReason) || !curEnvPermission.allowed"
+                  :disabled="!curEnv || !!currentEnvDeployDisabledReason"
                   :loading="precheckLoading"
+                  :permission="curEnvDeployPermission"
                   theme="primary"
                   @click="handleShowQuicklyDeploy"
                 >
                   {{ $t('立即部署') }}
-                </Button>
+                </PermissionButton>
               </BkmsException>
             </Skeleton>
           </div>
@@ -764,6 +757,15 @@
   );
 
   const curEnvPermission = computed(() => getPermission(PERMISSION_KEY.ENV_DEPLOY, trpcDeployStore.curEnvItem));
+  const curEnvButtonPermission = computed(() => ({
+    loading: curEnvPermission.value.loading,
+    disabled: !curEnvPermission.value.allowed,
+    tooltip: curEnvPermission.value.message,
+  }));
+  const curEnvDeployPermission = computed(() => ({
+    ...curEnvButtonPermission.value,
+    ignorePermission: !curEnv.value,
+  }));
 
   const isEnvSelectInline = ref(false);
 
