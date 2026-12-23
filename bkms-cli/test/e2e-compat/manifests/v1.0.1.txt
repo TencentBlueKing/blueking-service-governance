@@ -1,3 +1,4 @@
+# bkms-cli v1.0.1 基线命令清单（全部命令）
 app app-cfg-file delete-version
 app app-cfg-file edit
 app app-cfg-file list-versions
