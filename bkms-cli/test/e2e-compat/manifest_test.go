@@ -37,6 +37,14 @@ type version struct {
 	major, minor, patch int
 }
 
+// compatContext 保存树构建阶段即可确定的测试上下文。
+type compatContext struct {
+	cfg         *envConfig
+	ver         version
+	manifest    []string
+	manifestSet map[string]bool
+}
+
 // parseVersion 解析 "1.0.7" 形式的版本号。
 func parseVersion(raw string) (version, error) {
 	raw = strings.TrimPrefix(strings.TrimSpace(raw), "v")
@@ -59,21 +67,7 @@ func (v version) atLeast(major, minor, patch int) bool {
 	return v.patch >= patch
 }
 
-// compatContext 保存树构建阶段即可确定的测试上下文（版本、冻结命令清单）。
-type compatContext struct {
-	cfg         *envConfig
-	ver         version
-	manifest    []string
-	manifestSet map[string]bool
-}
-
-// hasCommand 判断当前版本冻结清单是否包含指定命令。
-func (c *compatContext) hasCommand(cmd string) bool {
-	return c.manifestSet[cmd]
-}
-
-// loadCompatContext 读取环境变量、校验二进制、解析被测版本并加载冻结命令清单。
-// 在 Ginkgo 树构建前调用，以便按清单动态注册 It。
+// loadCompatContext 在树构建前加载环境变量、被测版本与命令清单。
 func loadCompatContext() (*compatContext, error) {
 	cfg, err := loadEnvConfig()
 	if err != nil {
@@ -88,7 +82,7 @@ func loadCompatContext() (*compatContext, error) {
 	}
 	cfg.Bin = absBin
 
-	// 解析被测版本：优先 BKMS_CLI_VERSION，否则解析二进制 version 输出
+	// 版本优先取 BKMS_CLI_VERSION，否则解析 version 输出
 	verStr := cfg.Version
 	if verStr == "" {
 		out, runErr := runBinary(absBin, "version")
@@ -106,7 +100,7 @@ func loadCompatContext() (*compatContext, error) {
 		return nil, fmt.Errorf("parse version %q: %w", verStr, err)
 	}
 
-	// 每个版本都执行其完整冻结命令清单：由各版本增量文件按版本顺序累积组合而成
+	// 累积各版本增量清单
 	manifest, err := loadFullManifest(ver)
 	if err != nil {
 		return nil, err
@@ -126,32 +120,12 @@ func loadCompatContext() (*compatContext, error) {
 	return ctx, nil
 }
 
-// readManifestFile 读取 manifests 目录下的清单文件，忽略空行与 # 注释。
-func readManifestFile(name string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join("manifests", name))
-	if err != nil {
-		return nil, fmt.Errorf("read manifest %s: %w", name, err)
-	}
-	var cmds []string
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		cmds = append(cmds, line)
-	}
-	return cmds, nil
+// hasCommand 判断当前版本冻结清单是否包含指定命令。
+func (c *compatContext) hasCommand(cmd string) bool {
+	return c.manifestSet[cmd]
 }
 
-// runBinary 直接执行被测二进制（用于树构建阶段解析版本）。
-func runBinary(bin string, args ...string) (string, error) {
-	cmd := exec.Command(bin, args...) //nolint:gosec // 测试内固定执行被测二进制
-	out, err := cmd.CombinedOutput()
-	return string(out), err
-}
-
-// loadFullManifest 组合截至 ver（含）的完整命令清单：
-// manifests/v<版本>.txt 只记录该版本新增的命令，按版本号升序累积去重即得到完整清单。
+// loadFullManifest 按版本升序累积 manifests/v<版本>.txt，得到截至 ver 的完整清单。
 func loadFullManifest(ver version) ([]string, error) {
 	entries, err := os.ReadDir("manifests")
 	if err != nil {
@@ -193,4 +167,28 @@ func loadFullManifest(ver version) ([]string, error) {
 		}
 	}
 	return full, nil
+}
+
+// readManifestFile 读取 manifests 目录下的清单文件，忽略空行与 # 注释。
+func readManifestFile(name string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join("manifests", name))
+	if err != nil {
+		return nil, fmt.Errorf("read manifest %s: %w", name, err)
+	}
+	var cmds []string
+	for line := range strings.SplitSeq(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		cmds = append(cmds, line)
+	}
+	return cmds, nil
+}
+
+// runBinary 直接执行被测二进制（用于树构建阶段解析版本）。
+func runBinary(bin string, args ...string) (string, error) {
+	cmd := exec.Command(bin, args...) //nolint:gosec // 测试内固定执行被测二进制
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }

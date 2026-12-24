@@ -38,12 +38,22 @@ type envConfig struct {
 
 	// CLI 被测产物路径（必填）
 	Bin string `env:"BKMS_CLI_BIN,required"`
-	// Version 被测版本号（如 1.0.1）；未设置时从 `bkms-cli version` 输出解析
+	// Version 被测版本号；未设置时从 `bkms-cli version` 解析
 	Version string `env:"BKMS_CLI_VERSION"`
-	// ClusterID 创建临时环境时使用的集群 ID（可选）；未设置时从被测环境的 cluster 字段解析
+	// ClusterID 创建临时环境用的集群 ID（可选），未设置时从被测环境解析
 	ClusterID string `env:"BKMS_CLUSTER_ID"`
-	// PFRemotePort port-forward 场景的目标端口（可选），需为 BKMS_APP_ID 实例上实际监听的端口，默认 8080
+	// PFRemotePort port-forward 目标端口（可选），默认 80
 	PFRemotePort string `env:"BKMS_PF_REMOTE_PORT"`
+}
+
+// configFile 写入 CLI 配置的 yaml 结构。
+type configFile struct {
+	BkmsBaseURL string `yaml:"bkmsBaseUrl"`
+	Username    string `yaml:"username,omitempty"`
+	AccessToken string `yaml:"accessToken,omitempty"`
+	Defaults    struct {
+		WorkspaceID string `yaml:"workspaceID,omitempty"`
+	} `yaml:"defaults,omitempty"`
 }
 
 // loadEnvConfig 解析并校验必填环境变量。
@@ -76,7 +86,7 @@ func loadEnvConfig() (*envConfig, error) {
 		*f.dst = v
 	}
 	if cfg.PFRemotePort == "" {
-		cfg.PFRemotePort = "8080"
+		cfg.PFRemotePort = "80"
 	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("missing required env vars: %s", strings.Join(missing, ", "))
@@ -84,17 +94,7 @@ func loadEnvConfig() (*envConfig, error) {
 	return cfg, nil
 }
 
-// configFile 写入 CLI 配置的 yaml 结构（字段名与 bkms-cli 配置一致）。
-type configFile struct {
-	BkmsBaseURL string `yaml:"bkmsBaseUrl"`
-	Username    string `yaml:"username,omitempty"`
-	AccessToken string `yaml:"accessToken,omitempty"`
-	Defaults    struct {
-		WorkspaceID string `yaml:"workspaceID,omitempty"`
-	} `yaml:"defaults,omitempty"`
-}
-
-// writeConfig 生成隔离的 CLI 配置文件，避免污染 ~/.bkms。
+// writeConfig 生成隔离的 CLI 配置文件
 func writeConfig(workDir string, cfg *envConfig, authenticated bool) (string, error) {
 	c := &configFile{BkmsBaseURL: cfg.APIUrl}
 	if authenticated {

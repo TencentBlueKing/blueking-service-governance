@@ -69,7 +69,7 @@ var _ = Describe("app app-cfg-file / appspec commands", func() {
 		s.expectContains(out, "startCommand")
 	})
 	commandIt("app appspec annotations view", func(s *compatSuite) {
-		// 先写入配置再查看，断言返回的 JSON 确实包含写入的注解值
+		// 先写入再查看，校验写入的值
 		id := s.createTempApp("compat-ann-view")
 		s.mustOK("app", "appspec", "annotations", "edit", "--app", id,
 			"-f", fixturePath("annotations-annotations.yaml"))

@@ -61,9 +61,7 @@ var _ = Describe("app commands", func() {
 	})
 	commandIt("app build create", func(s *compatSuite) {
 		id := s.createTempApp("compat-build-create")
-		// 临时 App 为 imageRegistry 镜像源，服务端不支持对该来源触发 bkci 流水线构建。
-		// 这是服务端对 imageRegistry 来源的明确契约（500 + unsupported source type），
-		// 精确断言状态码与文案，其他错误（404 路由不存在、400 参数不兼容等）都判失败。
+		// imageRegistry 来源不支持触发 bkci 构建，服务端返回 500
 		s.expectAPIError(500,
 			"unsupported source type to execute bkci pipeline build: imageRegistry",
 			"app", "build", "create", "--app", id, "--branch", "main", "--image-tag", "compat-test")
@@ -77,7 +75,7 @@ var _ = Describe("app commands", func() {
 		name := s.shortName("cmp")
 		ref := s.firstWorkspaceComponentName()
 		if ref == "" {
-			// 测试空间下没有可引用的组件实例，属于环境前置条件缺失，显式跳过而非接受错误
+			// 空间下没有可引用的组件实例，Skip
 			s.skipf("test environment precondition missing: workspace has no component instance to reference")
 		}
 		out := s.mustOK("app", "component", "create", "--app", id, "--ref", ref, "--name", name)
@@ -122,19 +120,16 @@ var _ = Describe("app commands", func() {
 		s.expectContains(out, "Deployment deleted")
 	})
 	commandIt("app deploy precheck", func(s *compatSuite) {
-		// 严格校验 precheck 接口仍可用：服务端必须返回 200 且响应是合法的预检查结果。
-		// precheck 未通过（退出码 1）是业务结果，不算兼容性问题；
-		// 但 404（旧接口被移除）等错误必须暴露为失败。
+		// precheck 未通过（退出码 1）属于业务结果；接口错误（如 404）判失败。
 		out, err := s.run("app", "deploy", "precheck", "--app", s.cfg.AppID, "--env", s.cfg.EnvName, "-o", "json")
 		if err != nil {
 			s.expectContains(out, "precheck failed")
 		}
-		// 未通过时 JSON 之后还会追加错误行，只取其中的 JSON 对象做结构校验
+		// 未通过时 JSON 后会追加错误行，只取 JSON 部分
 		start, end := strings.Index(out, "{"), strings.LastIndex(out, "}")
 		ExpectWithOffset(1, start >= 0 && end > start).To(BeTrue(), "expected JSON object in output:\n%s", out)
 		obj := s.expectJSONObject(out[start : end+1])
-		// 各版本输出字段不同：1.0.3~1.0.7 直接输出服务端返回的 undefinedVars / missingRequiredClusterAddons，
-		// 之后的版本额外输出客户端推导的 passed。至少要有一组能证明服务端返回了预检查结果。
+		// 1.0.3~1.0.7 输出 undefinedVars / missingRequiredClusterAddons，之后版本还输出 passed
 		_, hasPassed := obj["passed"]
 		_, hasAddons := obj["missingRequiredClusterAddons"]
 		ExpectWithOffset(1, obj).To(HaveKey("undefinedVars"))
@@ -174,7 +169,7 @@ var _ = Describe("app commands", func() {
 	})
 	commandIt("app image refresh", func(s *compatSuite) {
 		out := s.mustOK("app", "image", "refresh", "--app", s.cfg.AppID)
-		// 服务端契约只允许两种成功结果：本次刷新完成，或已有刷新任务在进行中
+		// 刷新完成或已有刷新任务进行中，均为合法结果
 		if strings.Contains(out, "already being refreshed") {
 			s.expectContains(out, "Images of app")
 			return
@@ -182,13 +177,13 @@ var _ = Describe("app commands", func() {
 		s.expectContains(out, "Refreshed images of app")
 	})
 	commandIt("app image promote", func(s *compatSuite) {
-		// 不存在的 tag：严格断言服务端 404 与明确的 not found 文案
+		// 不存在的 tag：404
 		out := s.expectAPIError(404, "not found",
 			"app", "image", "promote", "--app", s.cfg.AppID, "--tag", "bkms-compat-not-exists")
 		s.expectContains(out, "bkms-compat-not-exists")
 	})
 	commandIt("app instance list", func(s *compatSuite) {
-		// 先创建部署记录，满足“已部署”前置条件后再断言实例列表返回成功
+		// 先部署，再查看实例列表
 		id := s.createTempApp("compat-inst-list")
 		s.mustOK("app", "deploy", "create", "--app", id, "--env", s.cfg.EnvName,
 			"-f", s.writeFile("deploy.yaml", "replicas: 1\nimageTag: 202612181517\n"))
@@ -197,13 +192,13 @@ var _ = Describe("app commands", func() {
 	})
 	commandIt("app instance delete", func(s *compatSuite) {
 		id := s.createTempApp("compat-inst-delete")
-		// 未部署的临时 App：服务端契约是 404 deploy record not found
+		// 未部署：404 deploy record not found
 		s.expectAPIError(404, "deploy record not found",
 			"app", "instance", "delete", "--app", id, "--env", s.cfg.EnvName,
 			"--instance-ids", "compat-bogus-instance", "--yes")
 	})
 	commandIt("app instance exec-admin-cmd", func(s *compatSuite) {
-		// 临时 trpc App 无实例：服务端明确返回 400 且说明该 App 不可用 admin 命令
+		// 无实例的 trpc App：400，admin 命令不可用
 		s.expectAPIError(400, "tRPC admin commands are unavailable for this app",
 			"app", "instance", "exec-admin-cmd", "--app", s.appID,
 			"--env", s.cfg.EnvName, "--instance-ids", "compat-bogus-instance", "--method", "GET", "--url", "/")
@@ -214,16 +209,14 @@ var _ = Describe("app commands", func() {
 			"--env", s.cfg.EnvName, "--instance-ids", "compat-bogus-instance")
 	})
 	commandIt("app instance polaris", func(s *compatSuite) {
-		// 未部署的临时 App：服务端契约是 404 deploy record not found
+		// 未部署：404 deploy record not found
 		id := s.createTempApp("compat-inst-polaris")
 		s.expectAPIError(404, "deploy record not found",
 			"app", "instance", "polaris", "--app", id,
 			"--env", s.cfg.EnvName, "--instance-ids", "compat-bogus-instance", "--weight", "100")
 	})
 	commandIt("app instance port-forward", func(s *compatSuite) {
-		// 真实建立隧道：CLI 依次调用实例列表（预检实例 Running）、connect 接口（预检权限，CLI 只把 403 视为失败），
-		// 本地有连接进来后才发起 WebSocket 隧道。因此必须对本地端口发起连接，才能覆盖服务端的
-		// 白名单校验、连接目标 Pod 与 WebSocket 升级。
+		// 需向本地端口发起连接才会建立隧道，从而覆盖白名单校验、Pod 连接与 WebSocket 升级。
 		instanceID := s.firstRunningInstance(s.cfg.AppID, s.cfg.EnvName)
 		localPort := s.freeLocalPort()
 		pf := s.startBackground("app", "instance", "port-forward",
@@ -235,7 +228,7 @@ var _ = Describe("app commands", func() {
 		ExpectWithOffset(1, err).NotTo(HaveOccurred(), "dial local port-forward listener:\n%s", pf.output())
 		DeferCleanup(func() { _ = conn.Close() })
 
-		// 隧道建立成功时 CLI 输出 "handling connection"；失败时输出 "port-forward connection failed" 及服务端错误
+		// 成功输出 handling connection，失败输出 port-forward connection failed
 		Eventually(pf.output, 30*time.Second, 200*time.Millisecond).Should(
 			Or(ContainSubstring("handling connection"), ContainSubstring("port-forward connection failed")))
 		ExpectWithOffset(1, pf.output()).NotTo(ContainSubstring("port-forward connection failed"))
@@ -244,21 +237,19 @@ var _ = Describe("app commands", func() {
 	commandIt("app publish", func(s *compatSuite) {
 		id := s.createTempApp("compat-publish")
 		binFile := s.writeFile("publish-bin", "compat")
-		// 先开启 dev-mode，使请求越过“未启用开发模式”的校验；
-		// 临时 App 未部署，服务端契约是 404 no deployment record found for this environment。
+		// 开启 dev-mode 后，未部署的 App 应返回 404
 		s.mustOK("app", "appspec", "dev-mode", "enable", "--app", id, "--env", s.cfg.EnvName)
 		s.expectAPIError(404, "no deployment record found for this environment",
 			"app", "publish", "--app", id, "--env", s.cfg.EnvName, "--all", "-f", binFile)
 	})
 	commandIt("app publish history", func(s *compatSuite) {
-		// 严格校验 history 接口：必须返回成功且是合法的发布记录列表；
-		// 旧版 CLI 若使用已移除的接口路径（404）应暴露为兼容性问题。
+		// 旧版 CLI 调用已移除的路径（404）即为兼容性问题
 		out := s.mustOK("app", "publish", "history", "--app", s.cfg.AppID, "--env", s.cfg.EnvName, "-o", "json")
 		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("app publish restart", func(s *compatSuite) {
 		id := s.createTempApp("compat-publish-restart")
-		// 临时 App 未开启 dev-mode：服务端契约是 400 development mode is not enabled
+		// 未开启 dev-mode：400
 		s.expectAPIError(400, "development mode is not enabled",
 			"app", "publish", "restart", "--app", id, "--env", s.cfg.EnvName)
 	})

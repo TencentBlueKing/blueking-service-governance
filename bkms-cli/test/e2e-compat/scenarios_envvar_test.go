@@ -49,7 +49,7 @@ var _ = Describe("envvar commands", func() {
 		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("envvar export scoped", func(s *compatSuite) {
-		// 先创建一个可识别的变量，再断言导出内容确实包含该 key
+		// 先创建变量，再校验导出内容
 		key := s.envVarKey("SCOPED_EXPORT")
 		s.mustOK("envvar", "create", "scoped", "--key", key, "--value", "exported")
 		DeferCleanup(func() { _, _ = s.rawRun(nil, "envvar", "delete", "scoped", "--key", key) })
