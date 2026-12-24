@@ -57,7 +57,7 @@ var _ = Describe("config / auth / version / update / workspace commands", func()
 		s.expectContains(out, s.ver.raw)
 	})
 	commandIt("update", func(s *compatSuite) {
-		// --check 只查询更新源，不安装；网络不可用时容忍失败，但不得是未知参数错误
+		// --check 只查询不安装；容忍网络失败，但不允许未知参数
 		out, err := s.run("update", "--check")
 		if err != nil {
 			if strings.Contains(out, "unknown flag") || strings.Contains(out, "unknown shorthand flag") {
@@ -91,8 +91,7 @@ var _ = Describe("config / auth / version / update / workspace commands", func()
 		s.expectJSONArrayOrNull(out)
 	})
 	commandIt("workspace dashboard list", func(s *compatSuite) {
-		// 监控项目未配置（BkMonitorProjectID 为空）属于测试环境前置条件缺失，显式 Skip；
-		// 其余任何错误或非法响应都按兼容性失败处理。
+		// 监控项目未配置则 Skip，其他错误判失败
 		out := s.requireMonitorReady("workspace", "dashboard", "list", "-o", "json")
 		items := s.expectJSONArray(out)
 		if len(items) == 0 {

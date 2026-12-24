@@ -96,10 +96,6 @@ e2e-script-test: e2e-build ## 构建 E2E 专用二进制并执行 testscript E2E
 
 ##@ 历史版本矩阵测试（test/e2e-compat）
 
-# 用法：
-#   make e2e-compat-test CLI_VERSION=1.0.7
-# 未设置 CLI_VERSION 时默认 1.0.7；也可预先设置 BKMS_CLI_BIN 跳过下载。
-# 同一版本内的场景互相独立，默认以 COMPAT_PROCS 个 ginkgo 进程并行执行；COMPAT_PROCS=1 即串行。
 CLI_VERSION ?= 1.0.7
 COMPAT_PROCS ?= 4
 COMPAT_RELEASE_DIR ?= $(shell pwd)/build/releases/$(CLI_VERSION)
