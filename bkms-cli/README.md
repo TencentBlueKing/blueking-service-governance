@@ -69,6 +69,7 @@ bkms-cli/
 │       ├── image/           # app image list / refresh / promote
 │       ├── deploy/          # app deploy list / create / update
 │       ├── instance/        # app instance list
+│       ├── gpa/             # app gpa get（自动扩缩容配置查询）
 │       └── publish/         # app publish（BCS 发布）
 ├── pkg/                     # 内部共享包
 │   ├── client/              # API 客户端（封装 HTTP 请求）

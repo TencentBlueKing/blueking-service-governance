@@ -258,6 +258,11 @@ type Client interface {
 	// UpdatePolarisConfigEnvWeight 更新北极星配置在指定环境下的全局默认权重（对该环境所有实例生效）
 	UpdatePolarisConfigEnvWeight(ctx context.Context, appID, configName, envName string, weight int32) error
 
+	// ---------- 自动扩缩容（GPA） ----------
+
+	// GetAppEnvGPAConfig 获取应用在指定环境的 GPA 配置（含运行状态），未配置时返回 ErrGPAConfigNotFound
+	GetAppEnvGPAConfig(ctx context.Context, appID, envName string) (*GPAConfig, error)
+
 	// ---------- 应用 / 空间组件 ----------
 
 	// ListWorkspaceComponents 获取工作空间组件列表
