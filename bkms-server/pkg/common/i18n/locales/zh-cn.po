@@ -2146,3 +2146,7 @@ msgstr "工作空间角色不存在"
 #: pkg/bkintegrations/handler/bkmonitor.go
 msgid "BK-Monitor rejected the operation: %s"
 msgstr "蓝鲸监控拒绝了操作：%s"
+
+#: pkg/extension/depservice/handler/redis.go
+msgid "Redis instance scope is invalid"
+msgstr "Redis 实例的可用范围无效"

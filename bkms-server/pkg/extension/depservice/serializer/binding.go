@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/model"
@@ -52,8 +53,10 @@ type CreateBindingInput struct {
 	Name string `json:"name" binding:"required,uri_slug"`
 	// 描述
 	Description string `json:"description"`
-	// 环境名 → 实例 ID；允许为空
+	// 环境名 → 实例 ID，优先于环境类型映射
 	EnvInstanceMap map[string]string `json:"envInstanceMap"`
+	// 环境类型 → 默认实例 ID，对该类型的现有和新增环境生效
+	EnvTypeInstanceMap map[string]string `json:"envTypeInstanceMap"`
 	// 环境变量模板；允许为空
 	EnvVars map[string]string `json:"envVars"`
 }
@@ -62,8 +65,10 @@ type CreateBindingInput struct {
 type UpdateBindingInput struct {
 	// 描述
 	Description string `json:"description"`
-	// 环境名 → 实例 ID；省略或空表示清空映射
+	// 环境名 → 实例 ID，优先于环境类型映射。省略或空表示清空
 	EnvInstanceMap map[string]string `json:"envInstanceMap"`
+	// 环境类型 → 默认实例 ID，对该类型的现有和新增环境生效。省略或空表示清空
+	EnvTypeInstanceMap map[string]string `json:"envTypeInstanceMap"`
 	// 环境变量模板；省略或空表示清空
 	EnvVars map[string]string `json:"envVars"`
 }
@@ -80,16 +85,17 @@ type ListBindingsOutput struct {
 
 // BindingOutputObj is the JSON representation of a service binding.
 type BindingOutputObj struct {
-	ID             string            `json:"id"`
-	Name           string            `json:"name"`
-	AppID          string            `json:"appID"`
-	WorkspaceID    string            `json:"workspaceID"`
-	ServiceName    string            `json:"serviceName"`
-	EnvInstanceMap map[string]string `json:"envInstanceMap"`
-	EnvVars        map[string]string `json:"envVars"`
-	Description    string            `json:"description"`
-	CreatedAt      string            `json:"createdAt"`
-	UpdatedAt      string            `json:"updatedAt"`
+	ID                 string            `json:"id"`
+	Name               string            `json:"name"`
+	AppID              string            `json:"appID"`
+	WorkspaceID        string            `json:"workspaceID"`
+	ServiceName        string            `json:"serviceName"`
+	EnvInstanceMap     map[string]string `json:"envInstanceMap"`
+	EnvTypeInstanceMap map[string]string `json:"envTypeInstanceMap"`
+	EnvVars            map[string]string `json:"envVars"`
+	Description        string            `json:"description"`
+	CreatedAt          string            `json:"createdAt"`
+	UpdatedAt          string            `json:"updatedAt"`
 }
 
 // FromModel converts a ServiceBinding to BindingOutputObj.
@@ -97,10 +103,7 @@ func (o *BindingOutputObj) FromModel(binding *model.ServiceBinding) *BindingOutp
 	if o == nil {
 		o = &BindingOutputObj{}
 	}
-	envMap := make(map[string]string, len(binding.EnvInstanceMap))
-	for envName, instID := range binding.EnvInstanceMap {
-		envMap[envName] = instID.Hex()
-	}
+	toHex := func(id bson.ObjectID, _ string) string { return id.Hex() }
 	envVars := binding.EnvVars
 	if envVars == nil {
 		envVars = map[string]string{}
@@ -111,7 +114,8 @@ func (o *BindingOutputObj) FromModel(binding *model.ServiceBinding) *BindingOutp
 	o.AppID = binding.AppID
 	o.WorkspaceID = binding.WorkspaceID
 	o.ServiceName = binding.ServiceName
-	o.EnvInstanceMap = envMap
+	o.EnvInstanceMap = lo.MapValues(binding.EnvInstanceMap, toHex)
+	o.EnvTypeInstanceMap = lo.MapValues(binding.EnvTypeInstanceMap, toHex)
 	o.EnvVars = envVars
 	o.Description = binding.Description
 	o.CreatedAt = binding.CreatedAt.UTC().Format(time.RFC3339)
@@ -119,18 +123,15 @@ func (o *BindingOutputObj) FromModel(binding *model.ServiceBinding) *BindingOutp
 	return o
 }
 
-// ParseEnvInstanceMap converts envName → hex instance ID into ObjectIDs.
+// ParseEnvInstanceMap converts IDs keyed by environment name or type into ObjectIDs.
 func ParseEnvInstanceMap(raw map[string]string) (map[string]bson.ObjectID, error) {
-	if len(raw) == 0 {
-		return map[string]bson.ObjectID{}, nil
-	}
 	result := make(map[string]bson.ObjectID, len(raw))
-	for envName, instID := range raw {
+	for key, instID := range raw {
 		objID, err := bson.ObjectIDFromHex(instID)
 		if err != nil {
-			return nil, errors.Errorf("invalid instance id %q for env %q", instID, envName)
+			return nil, errors.Wrapf(err, "invalid instance id %q for %q", instID, key)
 		}
-		result[envName] = objID
+		result[key] = objID
 	}
 	return result, nil
 }

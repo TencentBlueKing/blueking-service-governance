@@ -37,7 +37,7 @@ var (
 // ServiceBindingStore 服务绑定存储
 type ServiceBindingStore = store.GenericStore[ServiceBinding]
 
-// ServiceBindingMeta 服务绑定的存储元数据，写入完整文档前会校验字段并由 EnvInstanceMap 重建 InstanceIDs。
+// ServiceBindingMeta 服务绑定的存储元数据，写入完整文档前会校验字段并重建 InstanceIDs。
 //
 // 索引（由 golang-migrate 维护）：
 // - 唯一：appID + serviceName + name
@@ -95,14 +95,15 @@ func UpdateBinding(
 		return nil
 	}
 	updated := &ServiceBinding{
-		EnvInstanceMap: data.EnvInstanceMap,
-		EnvVars:        data.EnvVars,
-		Description:    data.Description,
+		EnvInstanceMap:     data.EnvInstanceMap,
+		EnvTypeInstanceMap: data.EnvTypeInstanceMap,
+		EnvVars:            data.EnvVars,
+		Description:        data.Description,
 	}
 	updated.SyncInstanceIDs()
 	err := bindings.Update(
 		ctx, updated,
-		store.UpdateSelected("envInstanceMap", "envVars", "instanceIDs", "description"),
+		store.UpdateSelected("envInstanceMap", "envTypeInstanceMap", "envVars", "instanceIDs", "description"),
 		ByBindingName(appID, serviceName, name),
 	)
 	if err != nil {

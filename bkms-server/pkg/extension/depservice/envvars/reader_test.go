@@ -97,6 +97,41 @@ var _ = Describe("Reader", func() {
 	}
 
 	Describe("ListEnvVarsForApp", func() {
+		It("matches new environments by type and gives named bindings precedence", func() {
+			shared := createInst(model.AvailableStatus, map[string]any{"REDIS_HOST": "shared"})
+			dedicated := createInst(model.AvailableStatus, map[string]any{"REDIS_HOST": "dedicated"})
+			pending := createInst(model.ProvisioningStatus, nil)
+			binding := &model.ServiceBinding{
+				Name: "cache", AppID: app.ID, WorkspaceID: app.ID, ServiceName: "redis",
+				EnvInstanceMap:     map[string]bson.ObjectID{"qa": dedicated, "pending": pending},
+				EnvTypeInstanceMap: map[string]bson.ObjectID{"development": shared, "test": shared},
+				EnvVars:            map[string]string{"REDIS_HOST": "${{env.REDIS_HOST}}"},
+			}
+			Expect(bindings.Create(ctx, binding)).To(Succeed())
+			Expect(binding.InstanceIDs).To(ConsistOf(shared, dedicated, pending))
+
+			for _, tc := range []struct{ name, typ, host string }{
+				{"new-dev", "development", "shared"},
+				{"new-test", "test", "shared"},
+				{"qa", "test", "dedicated"},
+				{"pending", "test", ""},
+				{"prod", "production", ""},
+			} {
+				list, err := reader.ListEnvVarsForApp(ctx, envmodel.Environment{Name: tc.name, Type: tc.typ}, app)
+				Expect(err).NotTo(HaveOccurred())
+				if tc.host == "" {
+					Expect(list.Vars).To(BeEmpty(), tc.name)
+				} else {
+					Expect(list.Vars).To(HaveLen(1), tc.name)
+					Expect(byKey(list)["REDIS_HOST"].Obj.Value).To(Equal(tc.host), tc.name)
+				}
+			}
+
+			conflicts, err := reader.ListAppVarsForConflicts(ctx, app.ID, app)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(byKey(conflicts)["REDIS_HOST"].Obj.Value).To(Equal("dedicated, shared"))
+		})
+
 		It("returns rendered vars only for the mapped environment", func() {
 			testID := createInst(model.AvailableStatus, map[string]any{"REDIS_HOST": "10.0.0.1"})
 			prodID := createInst(model.AvailableStatus, map[string]any{"REDIS_HOST": "10.0.0.2"})

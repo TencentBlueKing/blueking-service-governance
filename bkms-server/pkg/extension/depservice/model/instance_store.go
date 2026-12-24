@@ -48,20 +48,6 @@ var (
 // use a single instance of Validate, it caches struct info
 var validate = validator.New(validator.WithRequiredStructEnabled())
 
-func init() {
-	validate.RegisterStructValidation(validateServiceInstanceScope, ServiceInstance{})
-}
-
-func validateServiceInstanceScope(sl validator.StructLevel) {
-	inst, ok := sl.Current().Interface().(ServiceInstance)
-	if !ok {
-		return
-	}
-	if err := validateScope(inst.ScopeType, inst.ScopeValue); err != nil {
-		sl.ReportError(inst.ScopeValue, "ScopeValue", "scopeValue", "invalid_scope", err.Error())
-	}
-}
-
 // ServiceInstanceStore 依赖服务实例存储
 type ServiceInstanceStore = store.GenericStore[ServiceInstance]
 
@@ -84,7 +70,10 @@ var ServiceInstanceMeta = store.Meta[ServiceInstance]{
 }
 
 func validateServiceInstance(inst *ServiceInstance) error {
-	return errors.Wrap(validate.Struct(inst), "service instance validation failed")
+	if err := validate.Struct(inst); err != nil {
+		return errors.Wrap(err, "service instance validation failed")
+	}
+	return errors.Wrap(inst.normalizeScope(), "validate service instance scope")
 }
 
 // encodeInstanceSecrets 也会在只填写了部分字段的对象上执行（Update），此时未写入的字段的编码结果会被丢弃
@@ -130,8 +119,8 @@ type SvcInstQueryOptions struct {
 
 	// EnvName 当非空时(通常与 EnvType 一起填充), 过滤出对该环境可见的实例:
 	// - ScopeType=workspace 的实例
-	// - ScopeType=envType 且 ScopeValue=EnvType 的实例
-	// - ScopeType=env     且 ScopeValue=EnvName 的实例
+	// - ScopeType=envType 且作用域包含 EnvType 的实例
+	// - ScopeType=env     且作用域包含 EnvName 的实例
 	EnvName string
 	EnvType string
 
@@ -165,17 +154,12 @@ func (o *SvcInstQueryOptions) Cond() store.Opt {
 		scopeOr := []bson.M{
 			{"scopeType": ScopeTypeWorkspace},
 		}
+		// MongoDB 的等值查询会匹配数组元素。
 		if o.EnvType != "" {
-			scopeOr = append(scopeOr, bson.M{
-				"scopeType":  ScopeTypeEnvType,
-				"scopeValue": o.EnvType,
-			})
+			scopeOr = append(scopeOr, bson.M{"scopeType": ScopeTypeEnvType, "scopeValues": o.EnvType})
 		}
 		if o.EnvName != "" {
-			scopeOr = append(scopeOr, bson.M{
-				"scopeType":  ScopeTypeEnv,
-				"scopeValue": o.EnvName,
-			})
+			scopeOr = append(scopeOr, bson.M{"scopeType": ScopeTypeEnv, "scopeValues": o.EnvName})
 		}
 		filter["$or"] = scopeOr
 	}

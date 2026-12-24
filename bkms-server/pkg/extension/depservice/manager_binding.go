@@ -25,6 +25,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -39,27 +40,20 @@ func (m *ServiceManager) CreateServiceBinding(
 		return nil, errors.Wrap(err, "validate params")
 	}
 
-	envMap := params.EnvInstanceMap
-	if envMap == nil {
-		envMap = map[string]bson.ObjectID{}
-	}
-	envVars := params.EnvVars
-	if envVars == nil {
-		envVars = map[string]string{}
-	}
-
-	if err := m.validateEnvInstanceMap(ctx, params.AppID, params.WorkspaceID, params.ServiceName, envMap); err != nil {
-		return nil, err
+	if err := m.validateBindingTargets(ctx, params.AppID, params.WorkspaceID, params.ServiceName,
+		params.EnvInstanceMap, params.EnvTypeInstanceMap); err != nil {
+		return nil, errors.Wrap(err, "validate binding targets")
 	}
 
 	binding := &model.ServiceBinding{
-		Name:           params.Name,
-		AppID:          params.AppID,
-		WorkspaceID:    params.WorkspaceID,
-		ServiceName:    params.ServiceName,
-		EnvInstanceMap: envMap,
-		EnvVars:        envVars,
-		Description:    params.Description,
+		Name:               params.Name,
+		AppID:              params.AppID,
+		WorkspaceID:        params.WorkspaceID,
+		ServiceName:        params.ServiceName,
+		EnvInstanceMap:     params.EnvInstanceMap,
+		EnvTypeInstanceMap: params.EnvTypeInstanceMap,
+		EnvVars:            params.EnvVars,
+		Description:        params.Description,
 	}
 	if err := m.bindings.Create(ctx, binding); err != nil {
 		if errors.Is(err, model.ErrBindingNameExists) {
@@ -112,23 +106,16 @@ func (m *ServiceManager) UpdateServiceBinding(
 		return nil, errors.Wrap(err, "get service binding")
 	}
 
-	envMap := params.EnvInstanceMap
-	if envMap == nil {
-		envMap = map[string]bson.ObjectID{}
-	}
-	envVars := params.EnvVars
-	if envVars == nil {
-		envVars = map[string]string{}
-	}
-
-	if err = m.validateEnvInstanceMap(ctx, appID, existing.WorkspaceID, serviceName, envMap); err != nil {
-		return nil, err
+	if err = m.validateBindingTargets(ctx, appID, existing.WorkspaceID, serviceName,
+		params.EnvInstanceMap, params.EnvTypeInstanceMap); err != nil {
+		return nil, errors.Wrap(err, "validate binding targets")
 	}
 
 	if err = model.UpdateBinding(ctx, m.bindings, appID, serviceName, name, &model.ServiceBindingUpdateData{
-		EnvInstanceMap: envMap,
-		EnvVars:        envVars,
-		Description:    params.Description,
+		EnvInstanceMap:     params.EnvInstanceMap,
+		EnvTypeInstanceMap: params.EnvTypeInstanceMap,
+		EnvVars:            params.EnvVars,
+		Description:        params.Description,
 	}); err != nil {
 		return nil, errors.Wrap(err, "update service binding")
 	}
@@ -151,52 +138,60 @@ func (m *ServiceManager) listBindingsByInstance(
 	return bindings, nil
 }
 
-func (m *ServiceManager) validateEnvInstanceMap(
+// validateBindingTargets 批量校验绑定。类型映射也适用于将来新建的环境，因此实例必须覆盖整个类型。
+func (m *ServiceManager) validateBindingTargets(
 	ctx context.Context,
 	appID, workspaceID, serviceName string,
-	envMap map[string]bson.ObjectID,
+	byName, byType map[string]bson.ObjectID,
 ) error {
-	for envName, instID := range envMap {
-		if envName == "" {
-			return errors.Wrap(ErrInvalidArgument, "env name in envInstanceMap must not be empty")
+	ids := lo.UniqValues(byName, byType)
+	if len(ids) == 0 {
+		return nil
+	}
+	if lo.Contains(ids, bson.NilObjectID) {
+		return errors.Wrap(ErrInvalidArgument, "instance id must not be empty")
+	}
+	for envType := range byType {
+		if !env.IsValidEnvType(envType) {
+			return errors.Wrapf(ErrInvalidArgument, "invalid environment type %q", envType)
 		}
-		if instID.IsZero() {
-			return errors.Wrapf(ErrInvalidArgument, "instance id for env %q must not be empty", envName)
-		}
+	}
 
-		environment, err := m.envs.Get(ctx, envmodel.AppEnvByName(workspaceID, appID, envName))
+	envTypes := make(map[string]string, len(byName))
+	if len(byName) > 0 {
+		envs, err := m.envs.List(ctx, envmodel.InWorkspace(workspaceID), envmodel.AvailableToApp(appID),
+			store.Where("name", bson.M{"$in": lo.Keys(byName)}))
 		if err != nil {
-			if errors.Is(err, envmodel.ErrEnvNotFound) {
-				return errors.Wrapf(ErrInvalidArgument, "environment %q not found", envName)
-			}
-			return errors.Wrapf(err, "get environment %s", envName)
+			return errors.Wrapf(err, "list binding environments for app %s", appID)
 		}
-		envType := environment.Type
+		for _, environment := range envs {
+			envTypes[environment.Name] = environment.Type
+		}
+		for name := range byName {
+			if _, ok := envTypes[name]; !ok || name == "" {
+				return errors.Wrapf(ErrInvalidArgument, "environment %q not found", name)
+			}
+		}
+	}
 
-		inst, err := m.insts.Get(ctx, store.ByID(instID))
-		if err != nil {
-			if model.AsNotFoundError(err) {
-				return errors.Wrapf(ErrInvalidArgument, "service instance %s not found", instID.Hex())
-			}
-			return errors.Wrap(err, "get service instance")
+	insts, err := m.insts.List(ctx, model.InstancesByIDs(ids), store.Where("workspaceID", workspaceID),
+		store.Where("serviceName", serviceName))
+	if err != nil {
+		return errors.Wrapf(err, "list %s instances in workspace %s", serviceName, workspaceID)
+	}
+	byID := lo.KeyBy(lo.ToSlicePtr(insts), func(inst *model.ServiceInstance) bson.ObjectID { return inst.ID })
+	for name, id := range byName {
+		if inst := byID[id]; inst == nil || !inst.MatchesEnv(name, envTypes[name]) {
+			return errors.Wrapf(ErrInvalidArgument, "instance %s is not available in environment %q", id.Hex(), name)
 		}
-		if inst.WorkspaceID != workspaceID {
+	}
+	for envType, id := range byType {
+		if inst := byID[id]; inst == nil || !inst.MatchesEnv("", envType) {
 			return errors.Wrapf(
 				ErrInvalidArgument,
-				"instance %s does not belong to workspace %s",
-				instID.Hex(),
-				workspaceID,
-			)
-		}
-		if inst.ServiceName != serviceName {
-			return errors.Wrapf(ErrInvalidArgument, "instance %s is not a %s instance", instID.Hex(), serviceName)
-		}
-		if !inst.MatchesEnv(envName, envType) {
-			return errors.Wrapf(
-				ErrInvalidArgument,
-				"instance %s is not available in environment %q",
-				instID.Hex(),
-				envName,
+				"instance %s is not available for environment type %q",
+				id.Hex(),
+				envType,
 			)
 		}
 	}

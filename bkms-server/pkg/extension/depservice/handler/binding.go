@@ -66,19 +66,25 @@ func (h *Handler) CreateBinding(c *gin.Context) {
 		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment instance mapping is invalid"))
 		return
 	}
+	envTypeMap, err := serializer.ParseEnvInstanceMap(jsonInput.EnvTypeInstanceMap)
+	if err != nil {
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment instance mapping is invalid"))
+		return
+	}
 	if err = serializer.ValidateEnvVars(jsonInput.EnvVars); err != nil {
 		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment variables are invalid"))
 		return
 	}
 
 	binding, err := h.serviceManager().CreateServiceBinding(ctx, &depservice.CreateServiceBindingParams{
-		Name:           jsonInput.Name,
-		AppID:          app.ID,
-		WorkspaceID:    app.WorkspaceID,
-		ServiceName:    uriInput.ServiceName,
-		EnvInstanceMap: envMap,
-		EnvVars:        jsonInput.EnvVars,
-		Description:    jsonInput.Description,
+		Name:               jsonInput.Name,
+		AppID:              app.ID,
+		WorkspaceID:        app.WorkspaceID,
+		ServiceName:        uriInput.ServiceName,
+		EnvInstanceMap:     envMap,
+		EnvTypeInstanceMap: envTypeMap,
+		EnvVars:            jsonInput.EnvVars,
+		Description:        jsonInput.Description,
 	})
 	if err != nil {
 		bkerrs.AbortWithErr(c, mapManagerErr(err, "create service binding"))
@@ -205,6 +211,11 @@ func (h *Handler) UpdateBinding(c *gin.Context) {
 		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment instance mapping is invalid"))
 		return
 	}
+	envTypeMap, err := serializer.ParseEnvInstanceMap(jsonInput.EnvTypeInstanceMap)
+	if err != nil {
+		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment instance mapping is invalid"))
+		return
+	}
 	if err = serializer.ValidateEnvVars(jsonInput.EnvVars); err != nil {
 		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("environment variables are invalid"))
 		return
@@ -212,9 +223,10 @@ func (h *Handler) UpdateBinding(c *gin.Context) {
 
 	binding, err := h.serviceManager().UpdateServiceBinding(ctx, app.ID, uriInput.ServiceName, uriInput.Name,
 		&depservice.UpdateServiceBindingParams{
-			EnvInstanceMap: envMap,
-			EnvVars:        jsonInput.EnvVars,
-			Description:    jsonInput.Description,
+			EnvInstanceMap:     envMap,
+			EnvTypeInstanceMap: envTypeMap,
+			EnvVars:            jsonInput.EnvVars,
+			Description:        jsonInput.Description,
 		},
 	)
 	if err != nil {

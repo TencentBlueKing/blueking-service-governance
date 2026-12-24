@@ -82,8 +82,8 @@ type CreateRedisInstanceInput struct {
 	Name string `json:"name" binding:"required"`
 	// 作用域类型: workspace / envType / env
 	ScopeType string `json:"scopeType" binding:"required,oneof=workspace envType env"`
-	// 作用域值；workspace 时为空，envType 为环境类型，env 为环境名
-	ScopeValue string `json:"scopeValue"`
+	// 环境名（env）或环境类型（envType）列表，至少一项。workspace 时留空
+	ScopeValues []string `json:"scopeValues"`
 	// 描述
 	Description string `json:"description"`
 
@@ -241,8 +241,8 @@ type RedisInstanceOutputObj struct {
 	ProviderType string `json:"providerType"`
 	// 作用域类型
 	ScopeType string `json:"scopeType"`
-	// 作用域值
-	ScopeValue string `json:"scopeValue"`
+	// 作用域内的全部环境名或环境类型，workspace 时为空数组
+	ScopeValues []string `json:"scopeValues"`
 	// 工作空间 ID
 	WorkspaceID string `json:"workspaceID"`
 	// 引用该实例的应用 ID 列表（由绑定反查）
@@ -284,7 +284,7 @@ func (o *RedisInstanceOutputObj) FromModel(inst *model.ServiceInstance) *RedisIn
 	o.ServiceName = inst.ServiceName
 	o.ProviderType = inst.ProviderType
 	o.ScopeType = string(inst.ScopeType)
-	o.ScopeValue = inst.ScopeValue
+	o.ScopeValues = inst.ScopeValues
 	o.WorkspaceID = inst.WorkspaceID
 	o.UsedAppIDs = []string{}
 	o.Config = redisConfigFromMap(inst.Config)

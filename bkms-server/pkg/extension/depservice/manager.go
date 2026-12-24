@@ -82,7 +82,7 @@ func (m *ServiceManager) CreateServiceInstance(
 		PlanName:     params.PlanName,
 		ProviderType: plan.ProviderType,
 		ScopeType:    params.ScopeType,
-		ScopeValue:   params.ScopeValue,
+		ScopeValues:  params.ScopeValues,
 		WorkspaceID:  params.WorkspaceID,
 		Operator:     params.Operator,
 		Description:  params.Description,
