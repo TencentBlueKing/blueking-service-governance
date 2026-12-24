@@ -30,6 +30,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/capacity"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -268,6 +269,38 @@ func (m *WorkspaceClusterMgr) Remove(ctx context.Context, clusterID string) (*Wo
 	return wc, nil
 }
 
+// GetCapacity 返回空间内指定集群的资源使用情况及该空间内使用该集群的环境列表。
+// 集群不属于空间关联的 BCS 项目时返回 ErrClusterNotInProject。
+func (m *WorkspaceClusterMgr) GetCapacity(
+	ctx context.Context, capSvc *capacity.Service, bcsProjectID, bcsProjectCode, clusterID string,
+) (*ClusterCapacityResult, error) {
+	byID, err := projectClustersByID(ctx, bcsProjectID, []string{clusterID})
+	if err != nil {
+		return nil, err
+	}
+	bcsCluster := byID[clusterID]
+
+	envs, err := m.ListEnvs(ctx, clusterID)
+	if err != nil {
+		return nil, err
+	}
+
+	capOut, err := capSvc.GetClusterCapacity(ctx, capacity.ClusterMeta{
+		ClusterID:       bcsCluster.ID,
+		ProjectCode:     bcsProjectCode,
+		NetworkSettings: bcsCluster.NetworkSettings,
+	})
+	if err != nil {
+		return nil, errors.Wrapf(err, "get capacity for cluster %s in workspace %s", clusterID, m.workspaceID)
+	}
+	return &ClusterCapacityResult{
+		ClusterName: bcsCluster.Name,
+		ProjectCode: bcsProjectCode,
+		Capacity:    capOut,
+		Envs:        envs,
+	}, nil
+}
+
 // ListEnvs 返回空间内使用该集群的环境（含特性环境），按创建时间排序
 func (m *WorkspaceClusterMgr) ListEnvs(ctx context.Context, clusterID string) ([]ClusterEnv, error) {
 	grouped, err := m.envsByCluster(ctx, store.Where("cluster.clusterID", clusterID))
@@ -310,7 +343,7 @@ func (m *WorkspaceClusterMgr) envsByCluster(ctx context.Context, opts ...store.O
 	envs, err := m.envs.List(ctx, append([]store.Opt{
 		envmodel.InWorkspace(m.workspaceID),
 		store.Asc("createdAt"),
-		store.SelectFields("name", "displayName", "cluster"),
+		store.SelectFields("name", "displayName", "type", "cluster"),
 	}, opts...)...)
 	if err != nil {
 		return nil, errors.Wrapf(err, "list envs of workspace %s", m.workspaceID)
@@ -325,6 +358,7 @@ func (m *WorkspaceClusterMgr) envsByCluster(ctx context.Context, opts ...store.O
 			ID:          e.ID.Hex(),
 			Name:        e.Name,
 			DisplayName: e.DisplayName,
+			Type:        e.Type,
 		})
 	}
 	return grouped, nil

@@ -79,6 +79,14 @@ type Project struct {
 	IsOffline bool
 }
 
+// ClusterNetworkSettings BCS 集群网络配置（对应 clustermanager 的 networkSettings）
+type ClusterNetworkSettings struct {
+	// MaxServiceNum 集群允许的最大 Service 数量
+	MaxServiceNum uint32
+	// ServiceIPv4CIDR 集群 Service IPv4 网段，如 172.16.0.0/16
+	ServiceIPv4CIDR string
+}
+
 // Cluster BCS 集群信息
 type Cluster struct {
 	// ID 集群 id, 如: BCS-K8S-40001
@@ -98,6 +106,40 @@ type Cluster struct {
 
 	// Status 集群状态, 如: RUNNING
 	Status string
+
+	// NetworkSettings 集群网络配置
+	NetworkSettings ClusterNetworkSettings
+}
+
+// MonitorSample bcs-monitor PromQL Instant Query 单条向量采样结果
+type MonitorSample struct {
+	Metric map[string]string
+	Value  float64
+}
+
+// MonitorError 保留监控接口返回的状态，供调用方分类处理。Detail 仅用于日志。
+type MonitorError struct {
+	StatusCode int
+	ErrorType  string
+	Detail     string
+}
+
+func (e *MonitorError) Error() string {
+	return fmt.Sprintf("bcs monitor query failed: HTTP %d, type=%s, detail=%s", e.StatusCode, e.ErrorType, e.Detail)
+}
+
+// monitorQueryResp bcs-monitor Prometheus Instant Query 响应结构
+type monitorQueryResp struct {
+	Status    string `json:"status"`
+	ErrorType string `json:"errorType"`
+	Error     string `json:"error"`
+	Data      struct {
+		ResultType string `json:"resultType"`
+		Result     []struct {
+			Metric map[string]string `json:"metric"`
+			Value  []any             `json:"value"`
+		} `json:"result"`
+	} `json:"data"`
 }
 
 // Namespace BCS 集群的命名空间信息

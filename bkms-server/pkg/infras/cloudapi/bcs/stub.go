@@ -59,6 +59,10 @@ var stubClusters = []Cluster{
 		IsShared:    false,
 		Description: "本地开发用 stub 集群",
 		Status:      "RUNNING",
+		NetworkSettings: ClusterNetworkSettings{
+			MaxServiceNum:   4096,
+			ServiceIPv4CIDR: "172.16.0.0/20",
+		},
 	},
 }
 
@@ -160,4 +164,10 @@ func (s *StubApiClient) ListUserTokens(ctx context.Context) ([]UserToken, error)
 	return []UserToken{
 		{Token: "stub-bcs-token-for-local-dev", Status: 1, ExpiredAt: nil},
 	}, nil
+}
+
+// MonitorQuery 模拟执行 bcs-monitor PromQL 查询
+func (s *StubApiClient) MonitorQuery(ctx context.Context, projectCode, promql string) ([]MonitorSample, error) {
+	log.Infof(ctx, "Stub: MonitorQuery request: projectCode=%s, promql=%s", projectCode, promql)
+	return nil, nil
 }

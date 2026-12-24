@@ -26,6 +26,7 @@ import (
 
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/capacity"
 )
 
 // WorkspaceURIInput 空间路径参数
@@ -201,6 +202,8 @@ type WorkspaceClusterEnvOutput struct {
 	Name string `json:"name"`
 	// 环境展示名称
 	DisplayName string `json:"displayName"`
+	// 环境分类：development / test / staging / production
+	Type string `json:"type"`
 }
 
 // NewWorkspaceClusterOutput 由空间集群构造输出，token 为 nil 表示 Token 记录缺失。
@@ -214,6 +217,7 @@ func NewWorkspaceClusterOutput(
 			ID:          env.ID,
 			Name:        env.Name,
 			DisplayName: env.DisplayName,
+			Type:        env.Type,
 		})
 	}
 	out := &WorkspaceClusterOutput{
@@ -265,3 +269,81 @@ type WorkspaceClusterResponse struct {
 
 // ClusterEmptyResponse 无数据的响应，集群 Token 与空间集群的接口共用
 type ClusterEmptyResponse struct{}
+
+// ResourceUsageOutput 单项资源使用情况（CPU 单位为核，内存单位为 GiB，Service IP 单位为个）
+type ResourceUsageOutput struct {
+	// 可分配总量
+	Total float64 `json:"total"`
+	// CPU/内存为 Requests 之和，Service IP 为已分配数
+	Used float64 `json:"used"`
+	// 实际使用量，仅 CPU/内存有值
+	Actual *float64 `json:"actual,omitempty"`
+}
+
+// ClusterBoundEnvOutput 绑定到该集群的环境信息
+type ClusterBoundEnvOutput struct {
+	WorkspaceID    string `json:"workspaceID"`
+	WorkspaceName  string `json:"workspaceName"`
+	EnvID          string `json:"envID"`
+	EnvName        string `json:"envName"`
+	EnvDisplayName string `json:"envDisplayName"`
+	// 环境分类：development / test / staging / production
+	Type string `json:"type,omitempty"`
+}
+
+// ClusterCapacityOutput 单个集群的资源使用情况输出
+type ClusterCapacityOutput struct {
+	ClusterID   string                  `json:"clusterID"`
+	ClusterName string                  `json:"clusterName"`
+	ProjectCode string                  `json:"projectCode"`
+	CPU         ResourceUsageOutput     `json:"cpu"`
+	Memory      ResourceUsageOutput     `json:"memory"`
+	ServiceIP   ResourceUsageOutput     `json:"serviceIP"`
+	Envs        []ClusterBoundEnvOutput `json:"envs,omitempty"`
+	UpdatedAt   string                  `json:"updatedAt,omitempty"`
+}
+
+// NewClusterCapacityOutput 由空间集群资源使用情况结果构造输出
+func NewClusterCapacityOutput(
+	workspaceID, workspaceName string, res *cluster.ClusterCapacityResult,
+) *ClusterCapacityOutput {
+	envs := make([]ClusterBoundEnvOutput, 0, len(res.Envs))
+	for _, env := range res.Envs {
+		envs = append(envs, ClusterBoundEnvOutput{
+			WorkspaceID:    workspaceID,
+			WorkspaceName:  workspaceName,
+			EnvID:          env.ID,
+			EnvName:        env.Name,
+			EnvDisplayName: env.DisplayName,
+			Type:           env.Type,
+		})
+	}
+	c := res.Capacity
+	var updatedAt string
+	if !c.UpdatedAt.IsZero() {
+		updatedAt = c.UpdatedAt.Format(time.RFC3339)
+	}
+	return &ClusterCapacityOutput{
+		ClusterID:   c.ClusterID,
+		ClusterName: res.ClusterName,
+		ProjectCode: res.ProjectCode,
+		CPU:         toResourceUsageOutput(c.CPU),
+		Memory:      toResourceUsageOutput(c.Memory),
+		ServiceIP:   toResourceUsageOutput(c.ServiceIP),
+		Envs:        envs,
+		UpdatedAt:   updatedAt,
+	}
+}
+
+func toResourceUsageOutput(u capacity.ResourceUsage) ResourceUsageOutput {
+	return ResourceUsageOutput{
+		Total:  u.Total,
+		Used:   u.Used,
+		Actual: u.Actual,
+	}
+}
+
+// ClusterCapacityResponse 单个集群资源使用情况的响应
+type ClusterCapacityResponse struct {
+	Data *ClusterCapacityOutput `json:"data"`
+}

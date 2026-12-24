@@ -55,6 +55,7 @@ import (
 	envhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/capacity"
 	wsclusterhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/handler"
 	workspacehandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/handler"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy"
@@ -103,6 +104,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin"
 	adminhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin/handler"
+
 	platmgtruntimeimage "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/runtimeimage"
 	platmgtruntimeimageh "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/runtimeimage/handler"
 	platmgtworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/workspace"
@@ -249,8 +251,11 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 		),
 	)
 	clusteraddon.Register(v1, clusteraddonhandler.New(storereg.G()))
+	clusterCapacitySvc := capacity.NewService()
+	wsClusterHandler := wsclusterhandler.New(storereg.G(), clusterCapacitySvc)
+	cluster.RegisterCapacity(v1, wsClusterHandler)
 	if cfg.BCS.UseWorkspaceClusterTokens() {
-		cluster.Register(v1, wsclusterhandler.New(storereg.G()))
+		cluster.Register(v1, wsClusterHandler)
 	}
 	polaris.Register(v1, polarishandler.New(storereg.G()))
 	if cfg.Polaris.AllowWorkspaceAccessPoints {

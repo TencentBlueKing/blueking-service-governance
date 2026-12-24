@@ -23,6 +23,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
+	"strconv"
 	"time"
 
 	"github.com/TencentBlueKing/bk-apigateway-sdks/core/bkapi"
@@ -64,6 +66,8 @@ type Client interface {
 	) (string, error)
 	// ListUserTokens 获取用户的 BCS Token 列表
 	ListUserTokens(ctx context.Context) ([]UserToken, error)
+	// MonitorQuery 执行 bcs-monitor PromQL Instant Query（POST /v4/monitor/query/api/v1/query）
+	MonitorQuery(ctx context.Context, projectCode, promql string) ([]MonitorSample, error)
 }
 
 // ApiClient api client
@@ -270,6 +274,10 @@ func (c *ApiClient) ListClustersByProject(ctx context.Context, projectID string)
 					IsShared:    mapx.GetBool(v, "is_shared"),
 					Description: mapx.GetStr(v, "description"),
 					Status:      mapx.GetStr(v, "status"),
+					NetworkSettings: ClusterNetworkSettings{
+						MaxServiceNum:   cast.ToUint32(mapx.Get(v, "networkSettings.maxServiceNum", 0)),
+						ServiceIPv4CIDR: mapx.GetStr(v, "networkSettings.serviceIPv4CIDR"),
+					},
 				},
 			)
 		}
@@ -402,6 +410,71 @@ func (c *ApiClient) ListUserTokens(ctx context.Context) ([]UserToken, error) {
 		}
 	}
 	return tokens, nil
+}
+
+// MonitorQuery 执行 bcs-monitor PromQL Instant Query（POST /v4/monitor/query/api/v1/query）
+func (c *ApiClient) MonitorQuery(ctx context.Context, projectCode, promql string) ([]MonitorSample, error) {
+	op := c.NewOperation(
+		bkapi.OperationConfig{
+			Name:   "query",
+			Method: "POST",
+			Path:   "/v4/monitor/query/api/v1/query",
+		},
+		bkapi.OptFormBodyProvider(),
+		bkapi.OptSetRequestHeader("X-Tenant-Project-Code", projectCode),
+		bkapi.OptSetRequestBody(map[string][]string{"query": {promql}}),
+	)
+
+	resp, err := c.handleMonitorOperation(ctx, op)
+	if err != nil {
+		return nil, errors.Wrapf(err, "bcs monitor query (project=%s)", projectCode)
+	}
+
+	samples := make([]MonitorSample, 0, len(resp.Data.Result))
+	for _, item := range resp.Data.Result {
+		if len(item.Value) < 2 {
+			continue
+		}
+		val, err := strconv.ParseFloat(cast.ToString(item.Value[1]), 64)
+		if err != nil || math.IsNaN(val) || math.IsInf(val, 0) {
+			continue
+		}
+		samples = append(samples, MonitorSample{
+			Metric: item.Metric,
+			Value:  val,
+		})
+	}
+	return samples, nil
+}
+
+// handleMonitorOperation 发起 bcs-monitor 查询请求并校验 Prometheus 响应格式
+func (c *ApiClient) handleMonitorOperation(
+	ctx context.Context, apiOperation define.Operation,
+) (result *monitorQueryResp, err error) {
+	started := time.Now()
+	defer metrics.ClientRequest("bcs", apiOperation.FullName(), started, &err)
+
+	ctx, span := apm.StartClientSpan(ctx, "bcs", apiOperation.FullName())
+	var out monitorQueryResp
+	resp, err := apiOperation.SetContext(ctx).SetResult(&out).Request()
+	defer apm.EndClientSpan(span, resp, &err)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if !httpresp.IsSuccess(resp) {
+		errMsg, _ := io.ReadAll(resp.Body)
+		return nil, &MonitorError{
+			StatusCode: resp.StatusCode,
+			ErrorType:  out.ErrorType,
+			Detail:     lo.CoalesceOrEmpty(out.Error, string(errMsg)),
+		}
+	}
+	if out.Status != "success" {
+		return nil, &MonitorError{StatusCode: resp.StatusCode, ErrorType: out.ErrorType, Detail: out.Error}
+	}
+	return &out, nil
 }
 
 func parseProject(data map[string]any) (*Project, error) {
