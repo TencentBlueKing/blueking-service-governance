@@ -299,7 +299,7 @@
 <script setup lang="ts">
   import { computed, onMounted, reactive, ref } from 'vue';
 
-  import { Input, Message, PopConfirm } from 'bkui-vue';
+  import { Button, Input, Message, PopConfirm } from 'bkui-vue';
   import { Copy, Share } from 'bkui-vue/lib/icon';
   import { cloneDeep } from 'lodash-es';
   import { useI18n } from 'vue-i18n';
