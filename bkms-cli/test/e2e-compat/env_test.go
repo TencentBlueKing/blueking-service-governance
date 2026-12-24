@@ -42,6 +42,8 @@ type envConfig struct {
 	Version string `env:"BKMS_CLI_VERSION"`
 	// ClusterID 创建临时环境时使用的集群 ID（可选）；未设置时从被测环境的 cluster 字段解析
 	ClusterID string `env:"BKMS_CLUSTER_ID"`
+	// PFRemotePort port-forward 场景的目标端口（可选），需为 BKMS_APP_ID 实例上实际监听的端口，默认 8080
+	PFRemotePort string `env:"BKMS_PF_REMOTE_PORT"`
 }
 
 // loadEnvConfig 解析并校验必填环境变量。
@@ -60,17 +62,21 @@ func loadEnvConfig() (*envConfig, error) {
 		{"BKMS_CLI_BIN", &cfg.Bin},
 		{"BKMS_CLI_VERSION", &cfg.Version},
 		{"BKMS_CLUSTER_ID", &cfg.ClusterID},
+		{"BKMS_PF_REMOTE_PORT", &cfg.PFRemotePort},
 	}
 	var missing []string
 	for _, f := range fields {
 		v := strings.TrimSpace(os.Getenv(f.key))
 		if v == "" {
-			if f.key == "BKMS_CLI_VERSION" || f.key == "BKMS_CLUSTER_ID" {
+			if f.key == "BKMS_CLI_VERSION" || f.key == "BKMS_CLUSTER_ID" || f.key == "BKMS_PF_REMOTE_PORT" {
 				continue
 			}
 			missing = append(missing, f.key)
 		}
 		*f.dst = v
+	}
+	if cfg.PFRemotePort == "" {
+		cfg.PFRemotePort = "8080"
 	}
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("missing required env vars: %s", strings.Join(missing, ", "))

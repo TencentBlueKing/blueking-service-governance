@@ -20,7 +20,9 @@ package e2ecompat_test
 
 import (
 	"fmt"
+	"net"
 	"strings"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -127,8 +129,17 @@ var _ = Describe("app commands", func() {
 		if err != nil {
 			s.expectContains(out, "precheck failed")
 		}
-		s.expectJSONObjectHasKey(out, "passed")
-		s.expectJSONObjectHasKey(out, "undefinedVars")
+		// 未通过时 JSON 之后还会追加错误行，只取其中的 JSON 对象做结构校验
+		start, end := strings.Index(out, "{"), strings.LastIndex(out, "}")
+		ExpectWithOffset(1, start >= 0 && end > start).To(BeTrue(), "expected JSON object in output:\n%s", out)
+		obj := s.expectJSONObject(out[start : end+1])
+		// 各版本输出字段不同：1.0.3~1.0.7 直接输出服务端返回的 undefinedVars / missingRequiredClusterAddons，
+		// 之后的版本额外输出客户端推导的 passed。至少要有一组能证明服务端返回了预检查结果。
+		_, hasPassed := obj["passed"]
+		_, hasAddons := obj["missingRequiredClusterAddons"]
+		ExpectWithOffset(1, obj).To(HaveKey("undefinedVars"))
+		ExpectWithOffset(1, hasPassed || hasAddons).To(BeTrue(),
+			"expected precheck result to contain passed or missingRequiredClusterAddons:\n%s", out)
 	})
 	commandIt("app env list", func(s *compatSuite) {
 		id := s.createTempApp("compat-env-list")
@@ -210,19 +221,25 @@ var _ = Describe("app commands", func() {
 			"--env", s.cfg.EnvName, "--instance-ids", "compat-bogus-instance", "--weight", "100")
 	})
 	commandIt("app instance port-forward", func(s *compatSuite) {
-		id := s.createTempApp("compat-inst-pf")
-		// 未部署的临时 App：服务端契约是 404 deploy record not found；
-		// 若测试环境未将本环境加入 port-forward 白名单，服务端会返回 403，属于环境前置条件缺失，显式跳过。
-		out, err := s.run("app", "instance", "port-forward", "18099:8080", "--app", id,
-			"--env", s.cfg.EnvName, "--instance", "compat-bogus-instance")
-		ExpectWithOffset(1, err).To(HaveOccurred(),
-			"port-forward should not succeed for an undeployed app:\n%s", out)
-		if strings.Contains(out, "[403]") && strings.Contains(out, "no permission to use port-forward") {
-			s.skipf("test environment precondition missing: env %s is not in port-forward whitelist:\n%s",
-				s.cfg.EnvName, out)
-		}
-		s.expectContains(out, "[404]")
-		s.expectContains(out, "deploy record not found")
+		// 真实建立隧道：CLI 依次调用实例列表（预检实例 Running）、connect 接口（预检权限，CLI 只把 403 视为失败），
+		// 本地有连接进来后才发起 WebSocket 隧道。因此必须对本地端口发起连接，才能覆盖服务端的
+		// 白名单校验、连接目标 Pod 与 WebSocket 升级。
+		instanceID := s.firstRunningInstance(s.cfg.AppID, s.cfg.EnvName)
+		localPort := s.freeLocalPort()
+		pf := s.startBackground("app", "instance", "port-forward",
+			fmt.Sprintf("%d:%s", localPort, s.cfg.PFRemotePort),
+			"--app", s.cfg.AppID, "--env", s.cfg.EnvName, "--instance", instanceID)
+		pf.waitFor("forwarding established", time.Minute)
+
+		conn, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", localPort), 5*time.Second)
+		ExpectWithOffset(1, err).NotTo(HaveOccurred(), "dial local port-forward listener:\n%s", pf.output())
+		DeferCleanup(func() { _ = conn.Close() })
+
+		// 隧道建立成功时 CLI 输出 "handling connection"；失败时输出 "port-forward connection failed" 及服务端错误
+		Eventually(pf.output, 30*time.Second, 200*time.Millisecond).Should(
+			Or(ContainSubstring("handling connection"), ContainSubstring("port-forward connection failed")))
+		ExpectWithOffset(1, pf.output()).NotTo(ContainSubstring("port-forward connection failed"))
+		ExpectWithOffset(1, pf.output()).To(ContainSubstring("handling connection"))
 	})
 	commandIt("app publish", func(s *compatSuite) {
 		id := s.createTempApp("compat-publish")

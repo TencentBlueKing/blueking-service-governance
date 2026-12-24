@@ -26,6 +26,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -116,6 +117,96 @@ func (s *compatSuite) rawRun(extraEnv []string, args ...string) (string, error) 
 		_ = cmd.Process.Kill()
 		<-done
 		return out.String(), fmt.Errorf("command timed out after %s", ctxTimeout)
+	}
+}
+
+// syncBuffer 并发安全的输出缓冲，供后台进程写入、测试读取。
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// bgProc 后台运行的 bkms-cli 进程（用于 port-forward 等长驻命令）。
+type bgProc struct {
+	s    *compatSuite
+	args []string
+	cmd  *exec.Cmd
+	out  *syncBuffer
+	done chan struct{}
+}
+
+// startBackground 在后台启动 bkms-cli 命令，并注册清理（结束进程）。
+func (s *compatSuite) startBackground(args ...string) *bgProc {
+	p := &bgProc{s: s, args: args, out: &syncBuffer{}, done: make(chan struct{})}
+	p.cmd = exec.Command(s.cfg.Bin, args...) //nolint:gosec // 测试内固定执行被测二进制
+	p.cmd.Env = s.env()
+	p.cmd.Dir = s.workDir
+	p.cmd.Stdout = p.out
+	p.cmd.Stderr = p.out
+	if err := p.cmd.Start(); err != nil {
+		s.fatalf("start background command bkms-cli %s: %v", strings.Join(args, " "), err)
+	}
+	go func() {
+		_ = p.cmd.Wait()
+		close(p.done)
+	}()
+	DeferCleanup(p.stop)
+	return p
+}
+
+// output 返回进程当前的合并输出。
+func (p *bgProc) output() string {
+	return p.out.String()
+}
+
+// waitFor 等待输出中出现指定子串；进程提前退出或超时都判失败。
+func (p *bgProc) waitFor(substr string, timeout time.Duration) {
+	deadline := time.After(timeout)
+	tick := time.NewTicker(200 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		if strings.Contains(p.output(), substr) {
+			return
+		}
+		select {
+		case <-p.done:
+			if strings.Contains(p.output(), substr) {
+				return
+			}
+			p.s.fatalf("bkms-cli %s exited before printing %q:\n%s", strings.Join(p.args, " "), substr, p.output())
+		case <-deadline:
+			p.s.fatalf("timed out after %s waiting for %q: bkms-cli %s\noutput:\n%s",
+				timeout, substr, strings.Join(p.args, " "), p.output())
+		case <-tick.C:
+		}
+	}
+}
+
+// stop 先发送中断信号让进程正常退出，超时后强制结束。
+func (p *bgProc) stop() {
+	select {
+	case <-p.done:
+		return
+	default:
+	}
+	_ = p.cmd.Process.Signal(os.Interrupt)
+	select {
+	case <-p.done:
+	case <-time.After(5 * time.Second):
+		_ = p.cmd.Process.Kill()
+		<-p.done
 	}
 }
 
@@ -216,15 +307,6 @@ func (s *compatSuite) expectJSONObject(out string) map[string]any {
 	obj, ok := payload.(map[string]any)
 	ExpectWithOffset(1, ok).To(BeTrue(), "expected JSON object output, got:\n%s", out)
 	return obj
-}
-
-// expectJSONObjectHasKey 断言输出为 JSON 对象且包含指定 key（值允许为 null）。
-func (s *compatSuite) expectJSONObjectHasKey(out, key string) {
-	payload := s.expectJSON(out)
-	obj, ok := payload.(map[string]any)
-	ExpectWithOffset(1, ok).To(BeTrue(), "expected JSON object output, got:\n%s", out)
-	_, exists := obj[key]
-	ExpectWithOffset(1, exists).To(BeTrue(), "expected JSON object to contain key %q, got:\n%s", key, out)
 }
 
 // writeFile 在临时工作目录写入 fixture 文件并返回路径。

@@ -21,6 +21,7 @@ package e2ecompat_test
 import (
 	"encoding/json"
 	"fmt"
+	"net"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -255,6 +256,42 @@ func extractPolarisName(out string) string {
 		return m[1]
 	}
 	return ""
+}
+
+// firstRunningInstance 返回 app 在 env 下第一个 Running 状态的实例 ID。
+// 应用未部署或没有 Running 实例属于测试环境前置条件缺失，显式 Skip；其余失败按真实失败处理。
+func (s *compatSuite) firstRunningInstance(appID, envName string) string {
+	args := []string{"app", "instance", "list", "--app", appID, "--env", envName, "-o", "json"}
+	out, err := s.run(args...)
+	if err != nil {
+		if strings.Contains(out, "[404]") && strings.Contains(out, "deploy record not found") {
+			s.skipf("test environment precondition missing: app %s is not deployed in env %s:\n%s",
+				appID, envName, out)
+		}
+		s.fatalf("command failed: bkms-cli %s\nerr: %v\noutput:\n%s", strings.Join(args, " "), err, out)
+	}
+	for _, item := range s.expectJSONArray(out) {
+		inst, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if id, _ := inst["id"].(string); id != "" && inst["status"] == "Running" {
+			return id
+		}
+	}
+	s.skipf("test environment precondition missing: app %s has no Running instance in env %s:\n%s",
+		appID, envName, out)
+	return ""
+}
+
+// freeLocalPort 返回一个当前空闲的本地 TCP 端口。
+func (s *compatSuite) freeLocalPort() int {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		s.fatalf("allocate free local port: %v", err)
+	}
+	defer ln.Close()
+	return ln.Addr().(*net.TCPAddr).Port
 }
 
 // firstWorkspaceComponentName 从 `workspace component list -o json` 取第一个组件实例名。

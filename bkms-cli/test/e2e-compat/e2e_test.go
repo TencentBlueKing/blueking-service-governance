@@ -38,7 +38,7 @@ import (
 
 func TestCompat(t *testing.T) {
 	RegisterFailHandler(Fail)
-	RunSpecs(t, "bkms-cli 历史版本兼容性 E2E Suite")
+	RunSpecs(t, "bkms-cli 历史版本矩阵测试 Suite")
 }
 
 var (
