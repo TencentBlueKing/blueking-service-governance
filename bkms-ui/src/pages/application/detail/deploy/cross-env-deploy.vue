@@ -20,7 +20,7 @@
   <Sideslider
     v-model:is-show="isShow"
     :before-close="beforeClose"
-    width="640"
+    width="960"
     @closed="handleClosed"
   >
     <template #header>
@@ -32,7 +32,7 @@
         <span class="bkms-text-secondary">{{ $t('已选 {0} 个环境', [form.envNames.length]) }}</span>
       </DividerHeader>
     </template>
-    <div class="px-[24px] pt-[18px] pb-[24px]">
+    <div class="px-[24px] pt-[18px] pb-[16px]">
       <template v-if="result">
         <p class="mb-[12px] text-[12px] leading-[20px] bkms-text-secondary">
           {{ $t('实例列表中的部署状态会稍后更新，以下为本次发起结果') }}
@@ -133,6 +133,7 @@
         >
           <Radio.Group
             v-model="form.updateContent"
+            class="flex"
             :disabled="submitting"
           >
             <Radio label="full">{{ $t('镜像+配置') }}</Radio>
@@ -141,7 +142,7 @@
           </Radio.Group>
           <Alert
             v-if="form.updateContent !== 'full'"
-            class="mt-[16px]"
+            class="mt-[16px] !leading-[20px]"
             :closable="false"
             theme="info"
           >
@@ -169,6 +170,7 @@
           />
         </Form.FormItem>
         <Form.FormItem
+          class="!mb-0"
           :label="$t('目标环境')"
           property="envNames"
           required
@@ -200,7 +202,7 @@
           </div>
           <Alert
             v-if="blockedRows.length || warningRows.length"
-            class="mb-[16px]"
+            class="mb-[16px] !leading-[20px]"
             :closable="false"
             :theme="blockedRows.length ? 'danger' : 'warning'"
           >

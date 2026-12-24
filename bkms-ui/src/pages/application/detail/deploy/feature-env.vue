@@ -61,7 +61,10 @@
       </MsHeader>
 
       <div class="flex-1 min-h-0 p-[24px] flex flex-col gap-[16px] overflow-hidden">
-        <Alert theme="info">
+        <Alert
+          class="feature-env-tips"
+          theme="info"
+        >
           <div class="text-[12px] leading-[20px]">
             <div>1. {{ $t('特性环境只属于当前应用，其他应用无法使用。来源环境仅为创建时快照，之后互不影响。') }}</div>
             <div>2. {{ $t('新建特性环境时可选择是否复制来源环境的自定义环境变量，创建后也可在列表中单独配置。') }}</div>
@@ -828,6 +831,16 @@
 </script>
 
 <style lang="postcss" scoped>
+  /* 三行提示覆盖全局 Alert 的垂直居中，让图标与首行对齐 */
+  .feature-env-tips :deep(.bk-alert-wraper) {
+    align-items: flex-start;
+  }
+
+  /* 图标 16px，首行行高 20px，下移 2px 后和第一行垂直居中 */
+  .feature-env-tips :deep(.bk-alert-icon-info) {
+    margin-top: 2px;
+  }
+
   :deep(.bk-modal-body) {
     .bk-modal-header {
       .bk-dialog-header {

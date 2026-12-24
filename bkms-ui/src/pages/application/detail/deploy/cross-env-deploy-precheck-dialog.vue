@@ -66,12 +66,12 @@
       </span>
     </template>
     <div
-      class="flex max-h-[60vh] overflow-hidden"
-      :class="{ 'h-[340px] border bkms-line-default': problemRows.length > 1 }"
+      class="precheck-panel flex overflow-hidden"
+      :class="{ 'is-multi border bkms-line-default': problemRows.length > 1 }"
     >
       <div
         v-if="problemRows.length > 1"
-        class="w-[232px] shrink-0 overflow-y-auto border-r bkms-line-default bkms-bg-page"
+        class="min-h-0 w-[232px] shrink-0 overflow-y-auto border-r bkms-line-default bkms-bg-page"
       >
         <template
           v-for="group in groups"
@@ -86,8 +86,12 @@
           <button
             v-for="row in group.rows"
             :key="row.env.name"
-            class="flex w-full items-center gap-[6px] border-l-[3px] border-transparent px-[12px] py-[8px] text-left text-[12px] hover:bkms-bg-hover"
-            :class="{ 'bkms-bg-card bkms-text-brand !border-l-bkms-brand-2 font-bold': activeName === row.env.name }"
+            class="flex w-full cursor-pointer items-center gap-[6px] border-l-[3px] border-transparent px-[12px] py-[8px] text-left text-[12px]"
+            :class="
+              activeName === row.env.name
+                ? 'bkms-bg-card bkms-text-brand !border-l-bkms-brand-2 font-bold'
+                : 'hover:bg-bkms-neutral-6'
+            "
             @click="activeName = row.env.name || ''"
           >
             <i
@@ -113,7 +117,7 @@
         </template>
       </div>
       <div
-        class="min-w-0 flex-1 overflow-y-auto"
+        class="min-h-0 min-w-0 flex-1 overflow-y-auto"
         :class="{ 'p-[16px]': problemRows.length > 1 }"
       >
         <template v-if="activeRow">
@@ -142,6 +146,7 @@
             </div>
             <Button
               v-if="activeIsBlocked"
+              class="text-[12px]"
               :disabled="busy"
               text
               theme="primary"
@@ -519,3 +524,22 @@
     if (!rows.some(row => row.env.name === activeName.value)) activeName.value = rows[0]?.env.name || '';
   });
 </script>
+
+<style scoped lang="postcss">
+  /* 内容高度随问题列表自适应，最小 480px，整体不超过视口 80% */
+  :deep(.bk-dialog-content) {
+    max-height: calc(80vh - 135px);
+  }
+
+  .precheck-panel {
+    max-height: calc(80vh - 135px);
+  }
+
+  .precheck-panel.is-multi {
+    min-height: min(480px, calc(80vh - 135px));
+  }
+
+  :deep(.bk-dialog-footer) {
+    border-top-color: var(--bkms-neutral-6);
+  }
+</style>
