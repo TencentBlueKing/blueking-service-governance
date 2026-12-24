@@ -345,6 +345,7 @@
               <MultiEnvInstanceTable
                 v-else
                 ref="multiEnvInstanceTableRef"
+                :deploy-statuses="deployStatusList"
                 :requestable-env-names="requestableMultiEnvNames"
                 @remove-deploy="handleRemoveDeploy"
               />
@@ -1091,6 +1092,23 @@
    *  由此更新 curReleaseName 从而刷新实例列表数据
    */
   const { start, stop, timer } = useInterval(handleGetLatestDeployStatus, 5000); // 轮询
+
+  // 多环境共享选择器已有的状态列表，避免各表格分别请求，且不依赖单环境轮询是否已停止。
+  const { start: startMultiEnvStatusPolling, stop: stopMultiEnvStatusPolling } = useInterval(async () => {
+    await envSelectPanelRef.value?.refreshDeployStatuses?.();
+  }, 5000);
+
+  watch(
+    [isMultiEnvMode, activeTab, isFeatureEnvPage],
+    ([isMulti, tab, isFeaturePage]) => {
+      if (isMulti && tab === TAB_NAMES.instance && !isFeaturePage) {
+        startMultiEnvStatusPolling();
+      } else {
+        stopMultiEnvStatusPolling();
+      }
+    },
+    { immediate: true },
+  );
 
   /** 同步单环境选择到页面状态和部署 Store，并触发当前环境数据重新加载。 */
   function handleEnvChange(env?: EnvOutput) {

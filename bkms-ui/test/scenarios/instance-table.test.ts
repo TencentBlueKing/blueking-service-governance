@@ -261,6 +261,40 @@ async function renderTable(data: AppInstanceOutputObj[]) {
   });
 }
 
+describe('多环境实例列表：环境部署状态', () => {
+  it('空实例列表也展示环境部署状态，状态更新及折叠后仍保留展示', async () => {
+    const { container, rerender } = await renderTable([]);
+    await rerender({
+      deployStatus: 'deploying',
+      envDisplayName: '生产环境',
+      envType: 'production',
+      mode: 'multiEnv',
+      showEnvHeader: true,
+    });
+    const header = container.querySelector<HTMLElement>('.env-header')!;
+    expect(header).toHaveTextContent('生产环境');
+    expect(header).toHaveTextContent('生产');
+    expect(header).toHaveTextContent('部署中');
+
+    await fireEvent.click(header);
+    expect(screen.queryByTestId('table-stub')).not.toBeInTheDocument();
+    await rerender({ deployStatus: 'deployed' });
+    expect(header).toHaveTextContent('已部署');
+    expect(header).not.toHaveTextContent('部署中');
+    await rerender({ deployStatus: 'failed' });
+    expect(header).toHaveTextContent('部署失败');
+    await rerender({ deployStatus: 'uninstalled' });
+    expect(header).toHaveTextContent('已卸载');
+  });
+
+  it('单环境仍不展示环境标题栏及其部署状态', async () => {
+    const { container, rerender } = await renderTable([]);
+    await rerender({ deployStatus: 'deployed' });
+    expect(container.querySelector('.env-header')).toBeNull();
+    expect(screen.queryByText('已部署')).not.toBeInTheDocument();
+  });
+});
+
 describe('实例列表：热更新列', () => {
   it('成功记录展示已更新状态和完整详情字段', async () => {
     await renderTable([

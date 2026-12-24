@@ -20,7 +20,7 @@
  * 多环境部署：验证请求契约、异步预检、结果保留和仅失败目标重试。
  * 业务 composable 与侧栏真实运行；接口、环境/镜像选择器及离开确认打桩。
  */
-import { defineComponent, nextTick, ref } from 'vue';
+import { defineComponent, h, nextTick, ref } from 'vue';
 import type { Component } from 'vue';
 
 import userEvent from '@testing-library/user-event';
@@ -30,13 +30,31 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CrossEnvDeploy from '~/pages/application/detail/deploy/cross-env-deploy.vue';
 import { useCrossEnvDeploy } from '~/pages/application/detail/deploy/use-cross-env-deploy';
 
-import { i18nGlobalMocks, I18nTStub } from '../helpers/mock-i18n';
+import { i18nGlobalMocks } from '../helpers/mock-i18n';
 import { installVxeShims } from '../helpers/mock-table';
 
 import type { CheckCrossEnvDeployRequest, CreateCrossEnvDeployRequest } from '~/@types/v1/deploy';
 import type { EnvOutput } from '~/@types/v1/env';
 
 /* eslint-disable vue/one-component-per-file */
+
+// 保留翻译插槽中的数字节点，便于验证预检数量文案及其颜色。
+const I18nTSlotsStub = defineComponent({
+  props: {
+    keypath: { type: String, default: '' },
+    tag: { type: String, default: 'span' },
+  },
+  setup(props, { slots }) {
+    return () =>
+      h(
+        props.tag,
+        props.keypath.split(/(\{\d+\})/).map(part => {
+          const index = /^\{(\d+)\}$/.exec(part)?.[1];
+          return index === undefined ? part : slots.default?.()[Number(index)];
+        }),
+      );
+  },
+});
 
 const mocks = vi.hoisted(() => ({
   check: vi.fn(),
@@ -178,7 +196,7 @@ function mountSidebar(names = ['dev', 'test'], envSelectPanel?: Component) {
     },
     global: {
       mocks: i18nGlobalMocks,
-      components: { 'i18n-t': I18nTStub },
+      components: { 'i18n-t': I18nTSlotsStub },
       directives: { 'bk-tooltips': {} },
       stubs: envSelectPanel ? { EnvSelectPanel: envSelectPanel } : {},
     },
@@ -402,7 +420,9 @@ describe('多环境部署侧栏', () => {
     );
     mountSidebar(['dev', 'test'], envSelectPanel);
     await readySidebar();
-    expect(screen.getByText('2 个环境存在未定义环境变量')).toBeInTheDocument();
+    const warningAlert = screen.getByText('个环境存在未定义环境变量').closest('.bk-alert');
+    expect(warningAlert).toHaveClass('bk-alert-warning');
+    expect(warningAlert).toHaveTextContent('2 个环境存在未定义环境变量');
     const before = {
       check: mocks.check.mock.calls.length,
       resources: mocks.resources.mock.calls.map(call => call[0].envName),
@@ -418,8 +438,8 @@ describe('多环境部署侧栏', () => {
     expect(mocks.resources.mock.calls.map(call => call[0].envName)).toEqual([...before.resources, 'prod']);
     expect(mocks.scaler.mock.calls.map(call => call[0].envName)).toEqual([...before.scaler, 'prod']);
     expect(mocks.config.mock.calls.map(call => call[0])).toEqual([...before.config, 'prod']);
-    expect(screen.getByText('2 个环境存在未定义环境变量')).toBeInTheDocument();
-    expect(screen.getAllByText('环境变量未定义 (2)')).toHaveLength(2);
+    expect(screen.getByText('个环境存在未定义环境变量')).toHaveTextContent('2 个环境存在未定义环境变量');
+    expect(screen.getAllByRole('button', { name: '环境变量未定义 (2)' })).toHaveLength(2);
     await waitFor(() => expect(screen.getByRole('button', { name: '部署' })).toBeEnabled());
   });
 
@@ -429,14 +449,14 @@ describe('多环境部署侧栏', () => {
     );
     mountSidebar(['dev', 'test']);
     await readySidebar();
-    expect(screen.getByText('环境变量未定义 (2)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '环境变量未定义 (2)' })).toBeInTheDocument();
     const before = [mocks.check, mocks.resources, mocks.scaler, mocks.config].map(mock => mock.mock.calls.length);
     const removeButtons = screen.getAllByRole('button', { name: '移除' });
     await userEvent.click(removeButtons[1]);
     await flushPromises();
     expect(screen.queryByRole('button', { name: '设置环境 测试环境 的实例数' })).not.toBeInTheDocument();
     expect(screen.getByText('已选 1 个环境')).toBeInTheDocument();
-    expect(screen.getByText('环境变量未定义 (2)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '环境变量未定义 (2)' })).toBeInTheDocument();
     expect([mocks.check, mocks.resources, mocks.scaler, mocks.config].map(mock => mock.mock.calls.length)).toEqual(
       before,
     );
@@ -733,13 +753,30 @@ describe('多环境部署侧栏', () => {
 
   it('多目标预检展示统计、分组和问题数，切换目标后显示对应问题', async () => {
     mocks.config.mockImplementation(async (name: string) =>
-      name === 'dev' ? { unsupportedComponents: ['redis'] } : { undefinedVars: [{ key: 'TOKEN' }] },
+      name === 'dev'
+        ? { unsupportedComponents: ['redis'], undefinedVars: [{ key: 'DEV_TOKEN' }] }
+        : name === 'test'
+          ? { undefinedVars: [{ key: 'TOKEN' }] }
+          : {},
     );
-    mountSidebar();
+    mountSidebar(['dev', 'test', 'prod']);
     await readySidebar(false);
+    const blockedAlert = screen.getByText('个环境无法部署').closest('.bk-alert');
+    expect(blockedAlert).toHaveClass('bk-alert-danger');
+    expect(blockedAlert).toHaveTextContent('1 个环境无法部署，1 个环境存在未定义环境变量');
+    const blockedRow = screen.getByRole('button', { name: '沿用来源环境不支持组件' }).closest('tr')!;
+    expect(within(blockedRow).getByText('+1')).toBeInTheDocument();
+    expect(within(blockedRow).queryByRole('button', { name: '环境变量未定义 (1)' })).not.toBeInTheDocument();
+    await userEvent.click(within(blockedRow).getByRole('button', { name: '沿用来源环境不支持组件' }));
+    expect(await screen.findByText('DEV_TOKEN')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
     await userEvent.click(screen.getByRole('button', { name: '查看详情' }));
     expect(await screen.findByText('部署预检发现 2 个环境存在问题')).toBeInTheDocument();
-    expect(screen.getByText('共检查 2 个环境 · 阻断 1 个 · 警告 1 个')).toBeInTheDocument();
+    const summary = screen.getByText(/共检查 3 个环境/);
+    expect(summary).toHaveTextContent('共检查 3 个环境 · 阻断 1 个 · 警告 1 个 · 通过 1 个');
+    expect(summary.querySelector('.text-bkms-danger-2')).toHaveTextContent('1');
+    expect(summary.querySelector('.text-bkms-warning-2')).toHaveTextContent('1');
+    expect(summary.querySelector('.text-bkms-success-2')).toHaveTextContent('1');
     expect(screen.getByText('阻断环境 (1)')).toBeInTheDocument();
     expect(screen.getByText('警告环境 (1)')).toBeInTheDocument();
     const target = screen.getByRole('button', { name: '测试环境 测试 1' });

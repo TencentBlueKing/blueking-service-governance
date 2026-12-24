@@ -24,6 +24,7 @@
     <!-- 隐藏的测量容器，用于获取每个 item 的真实宽度 -->
     <div
       ref="measureRef"
+      aria-hidden="true"
       class="flex items-center gap-[4px] absolute invisible pointer-events-none whitespace-nowrap"
     >
       <span

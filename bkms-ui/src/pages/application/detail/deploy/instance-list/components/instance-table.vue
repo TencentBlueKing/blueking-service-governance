@@ -49,6 +49,17 @@
         :enabled="isAutoScaleEnabled"
         :status="autoScaleStatus"
       />
+      <span
+        aria-hidden="true"
+        class="h-[12px] w-[1px] shrink-0 bg-bkms-neutral-5"
+      ></span>
+      <span class="flex items-center text-[12px] bkms-text-body">
+        <StatusDotIcon
+          :icon="envDeployStatus.icon"
+          :size="12"
+        />
+        {{ envDeployStatus.text || '--' }}
+      </span>
     </div>
 
     <!-- Table 主体：折叠时卸载以节省渲染与刷新 -->
@@ -738,6 +749,7 @@
   import StatusDotIcon from '~/components/status-dot-icon.vue';
   import StatusIcon from '~/components/status-icon.vue';
   import TableException from '~/components/table-exception.vue';
+  import { useDeployStatusMap } from '~/composables/use-deploy-status';
   import { useEnvDevMode } from '~/composables/use-env-dev-mode';
   import { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import { useGPAConfigPolling } from '~/composables/use-gpa-config-polling';
@@ -779,6 +791,7 @@
   interface Props {
     /** 外部传入数据（单环境模式），提供后跳过内部 loadInstances */
     data?: AppInstanceOutputObj[];
+    deployStatus?: string;
     envDisplayName?: string;
     envKind?: string;
     envName: string;
@@ -796,6 +809,7 @@
   }
 
   const props = withDefaults(defineProps<Props>(), {
+    deployStatus: '',
     envDisplayName: '',
     envKind: '',
     envType: '',
@@ -820,6 +834,8 @@
   const featuresStore = useFrontendFeaturesStore();
   const tableRef = ref();
   const { isEnglish } = useLanguage();
+  const { getDeployStatusInfo } = useDeployStatusMap();
+  const envDeployStatus = computed(() => getDeployStatusInfo(appDetailStore.appType || null, props.deployStatus));
 
   const { getResourceText, getResourceTips } = useResourceSpecDisplay();
 
@@ -1352,6 +1368,23 @@
     :deep(.instance-actions-col .vxe-cell) {
       padding-right: 8px !important;
       padding-left: 8px !important;
+    }
+
+    /* 横向滚动时固定列表头高度未跟随主表，勾选列会叠出两条底边线 */
+    :deep(.vxe-table--fixed-left-wrapper .vxe-table--header),
+    :deep(.vxe-table--fixed-right-wrapper .vxe-table--header),
+    :deep(.vxe-table--fixed-left-wrapper .vxe-header--row),
+    :deep(.vxe-table--fixed-right-wrapper .vxe-header--row),
+    :deep(.vxe-table--fixed-left-wrapper .vxe-header--column),
+    :deep(.vxe-table--fixed-right-wrapper .vxe-header--column) {
+      height: 100%;
+    }
+
+    :deep(.vxe-table--fixed-left-wrapper .vxe-header--column .vxe-cell),
+    :deep(.vxe-table--fixed-right-wrapper .vxe-header--column .vxe-cell) {
+      display: flex;
+      align-items: center;
+      height: 100%;
     }
 
     :deep(.bk-table) {

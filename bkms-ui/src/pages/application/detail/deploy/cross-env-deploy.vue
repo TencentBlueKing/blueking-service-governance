@@ -197,59 +197,76 @@
                 </Button>
               </template>
             </EnvSelectPanel>
-            <div
-              v-if="blockedRows.length || warningRows.length"
-              class="flex items-center gap-[10px] text-[12px] leading-[20px]"
-            >
-              <span>
-                <span
-                  v-if="blockedRows.length"
-                  class="text-bkms-danger-2"
-                  >{{ $t('{0} 个环境无法部署，请移除或处理后再部署', [blockedRows.length]) }}</span
-                >
-                <span
-                  v-else-if="warningRows.length"
-                  class="text-bkms-warning-2"
-                  >{{ $t('{0} 个环境存在未定义环境变量', [warningRows.length]) }}</span
-                >
-              </span>
-              <Button
-                v-if="form.updateContent !== 'image'"
-                text
-                theme="primary"
-                @click="showPrecheck(false)"
-                >{{ $t('查看详情') }}</Button
-              >
-              <Button
-                v-if="blockedRows.length"
-                :disabled="submitting"
-                text
-                theme="primary"
-                @click="removeBlocked"
-                >{{ $t('一键移除') }}</Button
-              >
-            </div>
           </div>
+          <Alert
+            v-if="blockedRows.length || warningRows.length"
+            class="mb-[16px]"
+            :closable="false"
+            :theme="blockedRows.length ? 'danger' : 'warning'"
+          >
+            <template #title>
+              <div class="flex items-center justify-between gap-[12px] text-[12px] leading-[20px]">
+                <span class="bkms-text-body">
+                  <i18n-t
+                    v-if="blockedRows.length"
+                    keypath="{0} 个环境无法部署"
+                    tag="span"
+                  >
+                    <span class="font-bold text-bkms-danger-2">{{ blockedRows.length }}</span>
+                  </i18n-t>
+                  <span v-if="blockedRows.length && warningRows.length">{{ $t('，') }}</span>
+                  <i18n-t
+                    v-if="warningRows.length"
+                    keypath="{0} 个环境存在未定义环境变量"
+                    tag="span"
+                  >
+                    <span class="font-bold text-bkms-warning-2">{{ warningRows.length }}</span>
+                  </i18n-t>
+                </span>
+                <div class="flex shrink-0 items-center gap-[12px]">
+                  <Button
+                    v-if="form.updateContent !== 'image'"
+                    text
+                    theme="primary"
+                    @click="showPrecheck(false)"
+                    >{{ $t('查看详情') }}</Button
+                  >
+                  <Button
+                    v-if="blockedRows.length"
+                    :disabled="submitting"
+                    text
+                    theme="primary"
+                    @click="removeBlocked"
+                    >{{ $t('一键移除') }}</Button
+                  >
+                </div>
+              </div>
+            </template>
+          </Alert>
           <Table
             :data="rows"
-            :row-height="52"
+            :show-overflow="false"
           >
             <TableColumn
               :label="$t('环境')"
               :min-width="300"
             >
               <template #default="{ row }">
-                <div class="flex flex-wrap items-center gap-[6px]">
-                  <span :class="{ 'bkms-text-disabled': blockingReasons(row).length }">{{
-                    row.env.displayName || row.env.name
-                  }}</span>
+                <div class="flex min-h-[36px] items-center gap-[6px] whitespace-nowrap">
+                  <span
+                    class="max-w-[35%] shrink-0 truncate"
+                    :class="{ 'bkms-text-disabled': blockingReasons(row).length }"
+                    >{{ row.env.displayName || row.env.name }}</span
+                  >
                   <Tag
+                    class="shrink-0"
                     :class="envTypeTagClassMap[row.env.type || '']"
                     size="small"
                     >{{ envTypeMap[row.env.type || '']?.name }}</Tag
                   >
                   <Tag
                     v-if="row.env.kind === 'feature'"
+                    class="shrink-0"
                     size="small"
                     >{{ $t('特性') }}</Tag
                   >
@@ -258,36 +275,67 @@
                     class="bkms-text-secondary"
                     >{{ $t('预检中...') }}</span
                   >
-                  <template v-else>
-                    <template
-                      v-for="reason in blockingReasons(row)"
-                      :key="reason"
-                    >
+                  <MoreTag
+                    v-else-if="precheckIssues(row).length"
+                    class="min-w-0 flex-1"
+                    :data="precheckIssues(row)"
+                  >
+                    <template #default="{ item }">
                       <span
                         v-if="form.updateContent === 'image'"
-                        class="text-bkms-danger-2"
-                        >{{ reason }}</span
+                        class="inline-flex min-w-0 items-center gap-[4px] text-bkms-danger-2"
                       >
+                        <i class="bkms-icon bkms-icon-close-circle-shape shrink-0" />
+                        <span class="truncate">{{ item.text }}</span>
+                      </span>
                       <Button
                         v-else
-                        class="!text-bkms-danger-2"
+                        class="!h-auto min-w-0"
+                        :class="item.blocked ? '!text-bkms-danger-2' : '!text-bkms-warning-2'"
                         text
                         @click="showPrecheck(false, row.env.name)"
                       >
-                        <Close class="mr-[4px]" />{{ reason }}
+                        <span class="flex min-w-0 items-center gap-[4px]">
+                          <i
+                            class="bkms-icon shrink-0"
+                            :class="item.blocked ? 'bkms-icon-close-circle-shape' : 'bkms-icon-triangle-warning'"
+                          />
+                          <span class="truncate">{{ item.text }}</span>
+                        </span>
                       </Button>
                     </template>
-                    <Button
-                      v-if="row.config.undefinedVars?.length"
-                      class="!text-bkms-warning-2"
-                      text
-                      @click="showPrecheck(false, row.env.name)"
-                    >
-                      <i class="bkms-icon bkms-icon-triangle-warning mr-[4px]" />{{
-                        $t('环境变量未定义 ({0})', [row.config.undefinedVars.length])
-                      }}
-                    </Button>
-                  </template>
+                    <template #more-content>
+                      <div class="flex max-w-[420px] flex-col items-start gap-[8px] text-[12px] leading-[20px]">
+                        <template
+                          v-for="item in precheckIssues(row)"
+                          :key="item.text"
+                        >
+                          <span
+                            v-if="form.updateContent === 'image'"
+                            class="text-bkms-danger-2"
+                            >{{ item.text }}</span
+                          >
+                          <Button
+                            v-else
+                            class="!h-auto max-w-full"
+                            :class="item.blocked ? '!text-bkms-danger-2' : '!text-bkms-warning-2'"
+                            text
+                            @click="showPrecheck(false, row.env.name)"
+                          >
+                            <span class="flex items-start gap-[4px] leading-[20px]">
+                              <i
+                                class="bkms-icon inline-flex h-[20px] shrink-0 items-center"
+                                :class="item.blocked ? 'bkms-icon-close-circle-shape' : 'bkms-icon-triangle-warning'"
+                              />
+                              <span class="whitespace-normal break-words text-left leading-[20px]">{{
+                                item.text
+                              }}</span>
+                            </span>
+                          </Button>
+                        </template>
+                      </div>
+                    </template>
+                  </MoreTag>
                 </div>
               </template>
             </TableColumn>
@@ -471,6 +519,7 @@
   import { Close, Copy, EditLine, Success } from 'bkui-vue/lib/icon';
   import { copyText } from '~/common/util';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
+  import MoreTag from '~/components/more-tag.vue';
   import { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import ImageSelect from '~/pages/application/components/image-select.vue';
@@ -480,6 +529,7 @@
   import CrossEnvDeployPrecheckDialog from './cross-env-deploy-precheck-dialog.vue';
   import { useCrossEnvDeploy } from './use-cross-env-deploy';
 
+  import type { CrossEnvDeployRow } from './use-cross-env-deploy';
   import type { CrossEnvDeployOutputObj, GinError } from '~/@types/v1/deploy';
   import type { EnvOutput } from '~/@types/v1/env';
 
@@ -606,6 +656,17 @@
       return;
     }
     await confirmSubmit();
+  }
+  function precheckIssues(row: CrossEnvDeployRow) {
+    // 阻断提示排在变量警告前，空间不足时优先展示阻断原因。
+    const issues = blockingReasons(row).map(text => ({ blocked: true, text }));
+    if (row.config.undefinedVars?.length) {
+      issues.push({
+        blocked: false,
+        text: window.i18n.t('环境变量未定义 ({0})', [row.config.undefinedVars.length]),
+      });
+    }
+    return issues;
   }
   function removeBlocked() {
     removeTargets(blockedRows.value.map(row => row.env.name!));

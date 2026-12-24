@@ -34,8 +34,36 @@
       <span
         v-if="targetCount > 1 && !busy"
         class="ml-[12px] text-[12px] bkms-text-secondary"
-        >{{ checkSummary }}</span
       >
+        {{ $t('共检查 {0} 个环境', [targetCount]) }}
+        <template v-if="blockedRows.length">
+          ·
+          <i18n-t
+            keypath="阻断 {0} 个"
+            tag="span"
+          >
+            <span class="text-bkms-danger-2">{{ blockedRows.length }}</span>
+          </i18n-t>
+        </template>
+        <template v-if="warningRows.length">
+          ·
+          <i18n-t
+            keypath="警告 {0} 个"
+            tag="span"
+          >
+            <span class="text-bkms-warning-2">{{ warningRows.length }}</span>
+          </i18n-t>
+        </template>
+        <template v-if="targetCount > problemRows.length">
+          ·
+          <i18n-t
+            keypath="通过 {0} 个"
+            tag="span"
+          >
+            <span class="text-bkms-success-2">{{ targetCount - problemRows.length }}</span>
+          </i18n-t>
+        </template>
+      </span>
     </template>
     <div
       class="flex max-h-[60vh] overflow-hidden"
@@ -407,16 +435,6 @@
     { label: window.i18n.t('阻断环境 ({0})', [props.blockedRows.length]), rows: props.blockedRows, blocked: true },
     { label: window.i18n.t('警告环境 ({0})', [props.warningRows.length]), rows: props.warningRows, blocked: false },
   ]);
-  const checkSummary = computed(() =>
-    [
-      window.i18n.t('共检查 {0} 个环境', [props.targetCount]),
-      ...(props.blockedRows.length ? [window.i18n.t('阻断 {0} 个', [props.blockedRows.length])] : []),
-      ...(props.warningRows.length ? [window.i18n.t('警告 {0} 个', [props.warningRows.length])] : []),
-      ...(props.targetCount > problemRows.value.length
-        ? [window.i18n.t('通过 {0} 个', [props.targetCount - problemRows.value.length])]
-        : []),
-    ].join(' · '),
-  );
   const allowContinue = computed(() => props.confirm && !openedWithBlocker.value && props.warningRows.length > 0);
   // 弹窗标题统计问题类型，跨环境出现的同类问题只计一次。
   const problemCount = computed(() => {

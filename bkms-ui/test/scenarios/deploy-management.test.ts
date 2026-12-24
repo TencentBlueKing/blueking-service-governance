@@ -27,16 +27,27 @@
 import { render, waitFor, within } from '@testing-library/vue';
 import { createPinia } from 'pinia';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useRoute } from 'vue-router';
 
 const harness = vi.hoisted(() => ({
   appType: 'trpc' as string,
+  envMode: 'single' as 'multi' | 'single',
   listFeatureEnvs: vi.fn().mockResolvedValue([]),
+  refreshDeployStatuses: vi.fn().mockResolvedValue(true),
 }));
 
 /** 轻量标记组件：避免拉起真实子树的编译与请求 */
-const markStub = async (name: string) => {
+const markStub = async (name: string, exposed = {}) => {
   const { defineComponent } = await import('vue');
-  return { default: defineComponent({ name, template: `<div data-testid="${name}"></div>` }) };
+  return {
+    default: defineComponent({
+      name,
+      setup(_, { expose }) {
+        expose(exposed);
+      },
+      template: `<div data-testid="${name}"></div>`,
+    }),
+  };
 };
 
 import { i18nGlobalMocks, I18nTStub } from '../helpers/mock-i18n';
@@ -45,7 +56,7 @@ vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockF
 vi.mock('vue-router', async () => {
   const { createRouterMock } = await import('../helpers/mock-router');
   return createRouterMock({
-    route: { path: '/ws-1/app/app-a/detail/deploy', name: 'deploy', params: { space: 'ws-1' } },
+    route: { path: '/ws-1/app/app-a/detail/deploy', name: 'deploy', params: { space: 'ws-1', name: 'app-a' } },
   });
 });
 
@@ -91,7 +102,7 @@ vi.mock('~/stores/deploy-env', () => ({
     updateCurrentEnv: vi.fn(),
     updateSelectedEnvs: vi.fn(),
     updateEnvList: vi.fn(),
-    getAppEnvSelection: () => null,
+    getAppEnvSelection: () => ({ mode: harness.envMode, selectedEnvs: [] }),
     updateAppEnvSelection: vi.fn(),
     clearCurrentEnv: vi.fn(),
   }),
@@ -114,7 +125,9 @@ vi.mock('~/pages/application/detail/deploy/use-deploy-precheck', async () => {
 });
 
 // 与入口显隐无关的重型子树全部 stub，缩短 transform / 挂载时间
-vi.mock('~/components/env-select-panel/env-select-panel.vue', () => markStub('EnvSelectPanelStub'));
+vi.mock('~/components/env-select-panel/env-select-panel.vue', () =>
+  markStub('EnvSelectPanelStub', { refreshDeployStatuses: harness.refreshDeployStatuses }),
+);
 vi.mock('~/pages/application/detail/deploy/overview/deploy-overview.vue', () => markStub('DeployOverviewStub'));
 vi.mock('~/pages/application/detail/deploy/deploy-history.vue', () => markStub('DeployHistoryStub'));
 vi.mock('~/pages/application/detail/deploy/quickly-deploy.vue', () => markStub('QuicklyDeployStub'));
@@ -134,6 +147,8 @@ vi.mock('~/pages/application/detail/components/view-build-log/index.vue', () => 
 beforeEach(() => {
   vi.clearAllMocks();
   harness.appType = 'trpc';
+  harness.envMode = 'single';
+  useRoute().query = {};
   harness.listFeatureEnvs.mockResolvedValue([]);
 });
 
@@ -174,4 +189,36 @@ describe('部署管理：特性环境入口按应用类型分发', () => {
     await waitFor(() => expect(view.getByText('部署管理')).toBeInTheDocument(), { timeout: 5_000 });
     expect(view.queryByText(/应用关联的特性环境/)).not.toBeInTheDocument();
   }, 60_000);
+});
+
+describe('多环境实例列表：部署状态刷新', () => {
+  it('不依赖单环境选择刷新状态，离开页面后停止刷新', async () => {
+    vi.useFakeTimers();
+    harness.envMode = 'multi';
+    useRoute().query.activeTab = 'instance';
+    const { unmount } = await renderPage();
+    try {
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(harness.refreshDeployStatuses).toHaveBeenCalledTimes(1);
+      unmount();
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(harness.refreshDeployStatuses).toHaveBeenCalledTimes(1);
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
+  it('单环境实例页不增加多环境状态请求', async () => {
+    vi.useFakeTimers();
+    useRoute().query.activeTab = 'instance';
+    const { unmount } = await renderPage();
+    try {
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(harness.refreshDeployStatuses).not.toHaveBeenCalled();
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
 });
