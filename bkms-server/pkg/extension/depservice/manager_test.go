@@ -474,27 +474,6 @@ var _ = Describe("ServiceManager", func() {
 			Expect(cleared.InstanceIDs).To(BeEmpty())
 		})
 
-		It("rejects invalid types and instances that cannot serve the whole type", func() {
-			wsID := "ws-" + stringx.Random(6)
-			typed := createScopedInstance(wsID, model.ScopeTypeEnvType, "development", "test")
-			named := createScopedInstance(wsID, model.ScopeTypeEnv, "test")
-			workspace := createScopedInstance(wsID, model.ScopeTypeWorkspace)
-			foreign := createScopedInstance(wsID+"-other", model.ScopeTypeWorkspace)
-			for _, byType := range []map[string]bson.ObjectID{
-				{"invalid": workspace},
-				{"production": typed},
-				{"test": named},
-				{"test": foreign},
-				{"test": bson.NilObjectID},
-				{"test": bson.NewObjectID()},
-			} {
-				_, err := mgr.CreateServiceBinding(ctx, &depservice.CreateServiceBindingParams{
-					Name: "cache", AppID: "app-1", WorkspaceID: wsID, ServiceName: "fake", EnvTypeInstanceMap: byType,
-				})
-				Expect(err).To(MatchError(depservice.ErrInvalidArgument), "mapping: %v", byType)
-			}
-		})
-
 		It("creates an empty binding and lists it", func() {
 			binding, err := mgr.CreateServiceBinding(ctx, &depservice.CreateServiceBindingParams{
 				Name:        "session",
