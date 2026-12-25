@@ -58,31 +58,23 @@ func NewService() *Service {
 	}
 }
 
-// GetClusterCapacity 查询单个集群的资源使用情况（CPU、内存、Service IP），结果在 Redis 中缓存 60 秒。
+// GetClusterCapacity 查询集群的 CPU、内存和 Service IP 容量。
 func (s *Service) GetClusterCapacity(ctx context.Context, meta ClusterMeta) (*ClusterCapacity, error) {
 	var result ClusterCapacity
-	err := s.loadMetrics(ctx, "capacity:"+meta.ClusterID, &result, func(ctx context.Context) (any, error) {
-		samples, err := s.queryMonitorBatch(ctx, meta, clusterQueries(meta.ClusterID))
-		if err != nil {
-			return nil, err
-		}
-		// CPU、内存应返回数值样本，空向量不等于零；Service 数量为零时 count 可返回空向量。
-		for name, values := range samples {
-			if name != "service_ip_used" && len(values) == 0 {
-				return nil, &MetricError{Name: name, Err: errors.New("no samples")}
-			}
-		}
-		return clusterMetrics(meta.ClusterID, samples), nil
+	// 共享集群可关联多个项目。概览和监控查询都携带项目身份，缓存也按项目隔离。
+	key := "capacity:" + meta.ProjectCode + ":" + meta.ClusterID
+	err := s.loadMetrics(ctx, key, &result, func(ctx context.Context) (any, error) {
+		return s.queryClusterCapacity(ctx, meta)
 	})
 	if err != nil {
 		return nil, errors.Wrapf(err, "load capacity for cluster %s", meta.ClusterID)
 	}
-	// 网络配置来自当前项目，不能用上一次调用方的配置覆盖。
+	// 只缓存监控结果。即使命中缓存，也按本次集群列表中的网络配置计算 Service IP 总量。
 	result.ServiceIP.Total = CalcMaxServiceIPs(meta.NetworkSettings)
 	return &result, nil
 }
 
-// loadMetrics 按物理集群共享指标。Once 合并同一键的并发查询，并为每个调用方单独解码结果。
+// loadMetrics 通过 Once 合并同一键的并发查询，并为每个调用方单独解码结果。
 func (s *Service) loadMetrics(
 	ctx context.Context, key string, dest any, fetch func(context.Context) (any, error),
 ) error {
@@ -92,19 +84,27 @@ func (s *Service) loadMetrics(
 	return s.cache.Once(queryCtx, cache.NewStringKey(key), dest, defaultCacheTTL, fetch)
 }
 
-// CalcMaxServiceIPs 计算集群 Service IP 总数：优先取 MaxServiceNum，否则按 ServiceIPv4CIDR 掩码换算 2^(32-mask)。
+// CalcMaxServiceIPs 优先使用项目集群列表中的 MaxServiceNum，无法确定上限时返回 0。
+// 校验集群归属时已取得网络配置，但 BCS 项目集群列表不补算上限。为避免逐集群查询详情，
+// 缺少 MaxServiceNum 时，本地采用与 BCS 集群详情接口相同的 CIDR 换算逻辑：
+// 根据 ServiceIPv4CIDR 计算 IPv4 地址总数 2^(32-前缀长度)。参见 BCS v1.31.0-alpha.133：
+// https://github.com/TencentBlueKing/bk-bcs/blob/v1.31.0-alpha.133/bcs-services/bcs-cluster-manager/internal/actions/cluster/get.go#L67-L71
+// https://github.com/TencentBlueKing/bk-bcs/blob/v1.31.0-alpha.133/bcs-services/bcs-cluster-manager/internal/utils/cidr.go#L155-L158
 func CalcMaxServiceIPs(netSettings bcs.ClusterNetworkSettings) float64 {
+	// 与 BCS 详情接口不同，这里不使用 CIDR 覆盖已有配置。虚拟集群的配置值不一定是实际生效的配额。
 	if netSettings.MaxServiceNum > 0 {
 		return float64(netSettings.MaxServiceNum)
 	}
 	_, ipNet, err := net.ParseCIDR(netSettings.ServiceIPv4CIDR)
-	if err != nil || ipNet.IP.To4() == nil {
+	if err != nil {
 		return 0
 	}
 	ones, bits := ipNet.Mask.Size()
-	if bits != 32 || ones <= 0 || ones > 32 {
+	// 仅接受 IPv4 网段；/0 不作为有效的 Service 地址池配置。
+	if bits != 32 || ones == 0 {
 		return 0
 	}
+	// 与 BCS 一样统计整个网段的地址数，不扣减网络地址和广播地址。
 	return math.Exp2(float64(bits - ones))
 }
 

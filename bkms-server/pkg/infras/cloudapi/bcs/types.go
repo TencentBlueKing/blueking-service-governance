@@ -128,6 +128,37 @@ func (e *MonitorError) Error() string {
 	return fmt.Sprintf("bcs monitor query failed: HTTP %d, type=%s, detail=%s", e.StatusCode, e.ErrorType, e.Detail)
 }
 
+// clusterOverviewResp 对应 bk-bcs 的 cluster_overview 接口，数值字段以字符串返回。
+type clusterOverviewResp struct {
+	Code    *int   `json:"code"`
+	Message string `json:"message"`
+	Data    struct {
+		CPU struct {
+			Total   string `json:"total"`
+			Request string `json:"request"`
+			Used    string `json:"used"`
+		} `json:"cpu_usage"`
+		Memory struct {
+			Total   string `json:"total_bytes"`
+			Request string `json:"request_bytes"`
+			Used    string `json:"used_bytes"`
+		} `json:"memory_usage"`
+	} `json:"data"`
+}
+
+// ClusterOverview 集群概览中的 CPU（核）和内存（字节）。
+type ClusterOverview struct {
+	CPU         OverviewUsage
+	MemoryBytes OverviewUsage
+}
+
+// OverviewUsage 保留 BCS 的语义，Request 是申请量，Used 是实际使用量。
+type OverviewUsage struct {
+	Total   float64
+	Request float64
+	Used    float64
+}
+
 // monitorQueryResp bcs-monitor Prometheus Instant Query 响应结构
 type monitorQueryResp struct {
 	Status    string `json:"status"`

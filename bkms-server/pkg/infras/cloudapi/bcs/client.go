@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -66,6 +67,8 @@ type Client interface {
 	) (string, error)
 	// ListUserTokens 获取用户的 BCS Token 列表
 	ListUserTokens(ctx context.Context) ([]UserToken, error)
+	// GetClusterOverview 从 bk-bcs 获取集群概览。
+	GetClusterOverview(ctx context.Context, projectCode, clusterID string) (*ClusterOverview, error)
 	// MonitorQuery 执行 bcs-monitor PromQL Instant Query（POST /v4/monitor/query/api/v1/query）
 	MonitorQuery(ctx context.Context, projectCode, promql string) ([]MonitorSample, error)
 }
@@ -73,7 +76,8 @@ type Client interface {
 // ApiClient api client
 type ApiClient struct {
 	define.BkApiClient
-	user auth.User
+	user     auth.User
+	userMode bool
 }
 
 // ClientOption 用于配置 BCS API 客户端的可选参数
@@ -100,18 +104,19 @@ func New(user auth.User, opts ...ClientOption) (Client, error) {
 		opt = opts[0]
 	}
 
-	authorization := buildAuthorization(user, opt.UserMode)
-	clientOptions := buildClientOptions(user, opt.UserMode, authorization)
+	client, err := newGateway("bcs-api-gateway", user, opt.UserMode)
+	if err != nil {
+		return nil, errors.Wrap(err, "init bcs-api-gateway")
+	}
+	return &ApiClient{BkApiClient: client, user: user, userMode: opt.UserMode}, nil
+}
 
-	client, err := bkapi.NewBkApiClient("bcs-api-gateway", bkapi.ClientConfig{
+func newGateway(name string, user auth.User, userMode bool) (define.BkApiClient, error) {
+	return bkapi.NewBkApiClient(name, bkapi.ClientConfig{
 		BkApiUrlTmpl:  config.G.BkPlatUrls.BkApiUrlTmpl,
 		Stage:         config.G.BkApiStages.BCS,
-		ClientOptions: clientOptions,
+		ClientOptions: buildClientOptions(user, userMode, buildAuthorization(user, userMode)),
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &ApiClient{client, user}, nil
 }
 
 // buildAuthorization 构造 x-bkapi-authorization 头的 JSON 值
@@ -412,8 +417,82 @@ func (c *ApiClient) ListUserTokens(ctx context.Context) ([]UserToken, error) {
 	return tokens, nil
 }
 
+// GetClusterOverview 获取集群概览中的 CPU 和内存指标。
+func (c *ApiClient) GetClusterOverview(
+	ctx context.Context, projectCode, clusterID string,
+) (result *ClusterOverview, err error) {
+	// 概览走 bk-bcs，PromQL 查询仍走 bcs-api-gateway。两个请求可能并发执行，不能替换原客户端。
+	gateway, err := newGateway("bk-bcs", c.user, c.userMode)
+	if err != nil {
+		return nil, errors.Wrap(err, "init bk-bcs")
+	}
+	op := gateway.NewOperation(bkapi.OperationConfig{
+		Name:   "cluster_overview",
+		Method: "GET",
+		Path: fmt.Sprintf("/monitor/api/metrics/projects/%s/clusters/%s/overview",
+			url.PathEscape(projectCode), url.PathEscape(clusterID)),
+	})
+	defer metrics.ClientRequest("bcs", op.FullName(), time.Now(), &err)
+	ctx, span := apm.StartClientSpan(ctx, "bcs", op.FullName())
+	var out clusterOverviewResp
+	resp, err := op.SetContext(ctx).SetResult(&out).Request()
+	defer apm.EndClientSpan(span, resp, &err)
+	if err != nil {
+		return nil, errors.Wrap(err, "request cluster overview")
+	}
+	defer resp.Body.Close()
+	// 保留 HTTP 状态码，供平台侧区分权限不足、网关超时等错误；HTTP 成功后还需校验业务码。
+	if !httpresp.IsSuccess(resp) {
+		return nil, &MonitorError{StatusCode: resp.StatusCode, Detail: out.Message}
+	}
+	return out.parse()
+}
+
+func (r *clusterOverviewResp) parse() (*ClusterOverview, error) {
+	// BCS 概览成功时 result 也可能为 false，以显式返回的业务码为准。
+	if r.Code == nil {
+		return nil, errors.New("missing cluster overview code")
+	}
+	if *r.Code != 0 {
+		return nil, &apiError{Code: *r.Code, Message: r.Message}
+	}
+	// 这里只解析数值，保留 BCS 原始单位（核、字节），由调用方按展示需求换算。
+	cpu, err := parseOverviewUsage(r.Data.CPU.Total, r.Data.CPU.Request, r.Data.CPU.Used)
+	if err != nil {
+		return nil, errors.Wrap(err, "parse cpu_usage")
+	}
+	memory, err := parseOverviewUsage(r.Data.Memory.Total, r.Data.Memory.Request, r.Data.Memory.Used)
+	if err != nil {
+		return nil, errors.Wrap(err, "parse memory_usage")
+	}
+	return &ClusterOverview{CPU: cpu, MemoryBytes: memory}, nil
+}
+
+// parseOverviewUsage 区分缺失值和真实的零用量，避免缓存不完整的概览。
+func parseOverviewUsage(total, request, used string) (OverviewUsage, error) {
+	// ParseFloat 也能成功解析 NaN 和 Inf，但它们不是有效的资源用量，且无法写入 JSON 缓存。
+	parse := func(raw string) (float64, bool) {
+		value, err := strconv.ParseFloat(raw, 64)
+		return value, err == nil && !math.IsNaN(value) && !math.IsInf(value, 0)
+	}
+	capacity, ok := parse(total)
+	if !ok {
+		return OverviewUsage{}, errors.New("missing or invalid total")
+	}
+	requested, ok := parse(request)
+	if !ok {
+		return OverviewUsage{}, errors.New("missing or invalid request")
+	}
+	actual, ok := parse(used)
+	if !ok {
+		return OverviewUsage{}, errors.New("missing or invalid used")
+	}
+	return OverviewUsage{Total: capacity, Request: requested, Used: actual}, nil
+}
+
 // MonitorQuery 执行 bcs-monitor PromQL Instant Query（POST /v4/monitor/query/api/v1/query）
 func (c *ApiClient) MonitorQuery(ctx context.Context, projectCode, promql string) ([]MonitorSample, error) {
+	// 与概览接口把项目 Code 放在路径中不同，PromQL 接口通过请求头传递项目身份。
 	op := c.NewOperation(
 		bkapi.OperationConfig{
 			Name:   "query",
@@ -430,6 +509,7 @@ func (c *ApiClient) MonitorQuery(ctx context.Context, projectCode, promql string
 		return nil, errors.Wrapf(err, "bcs monitor query (project=%s)", projectCode)
 	}
 
+	// 即时查询的 value 格式为 [时间戳, 数值字符串]，保留有效样本的标签供调用方分组。
 	samples := make([]MonitorSample, 0, len(resp.Data.Result))
 	for _, item := range resp.Data.Result {
 		if len(item.Value) < 2 {

@@ -53,8 +53,6 @@ type ClusterCapacity struct {
 	UpdatedAt time.Time     `json:"updatedAt"`
 }
 
-type metricSamples map[string][]bcs.MonitorSample
-
 // MetricError 将失败指标与原始错误分开，避免把上游响应直接展示给用户。
 type MetricError struct {
 	Name string
