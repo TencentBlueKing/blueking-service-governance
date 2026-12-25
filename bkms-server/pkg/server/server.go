@@ -249,8 +249,10 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 		),
 	)
 	clusteraddon.Register(v1, clusteraddonhandler.New(storereg.G()))
+	wsClusterHandler := wsclusterhandler.New(storereg.G())
+	cluster.RegisterCapacity(v1, wsClusterHandler)
 	if cfg.BCS.UseWorkspaceClusterTokens() {
-		cluster.Register(v1, wsclusterhandler.New(storereg.G()))
+		cluster.Register(v1, wsClusterHandler)
 	}
 	polaris.Register(v1, polarishandler.New(storereg.G()))
 	if cfg.Polaris.AllowWorkspaceAccessPoints {

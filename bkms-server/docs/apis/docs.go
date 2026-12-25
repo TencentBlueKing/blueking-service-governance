@@ -9395,6 +9395,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "按构建配置 ID 筛选",
+                        "name": "buildConfigID",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "分页参数：页码，从 1 开始",
                         "name": "page",
@@ -12513,6 +12519,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "搜索关键字",
                         "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "按构建配置 ID 筛选",
+                        "name": "buildConfigID",
                         "in": "query"
                     },
                     {
@@ -20982,6 +20994,57 @@ const docTemplate = `{
                 }
             }
         },
+        "/workspaces/{workspaceID}/clusters/{clusterID}/capacity": {
+            "get": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "返回集群的 CPU、内存（总量 / Requests 装箱量 / 实际使用量）与 Service IP 使用情况，及本空间绑定该集群的环境列表",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workspace-clusters"
+                ],
+                "summary": "获取空间下指定集群的资源使用情况",
+                "operationId": "GetWorkspaceClusterCapacity",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "工作空间 ID",
+                        "name": "workspaceID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "集群 ID",
+                        "name": "clusterID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.ClusterCapacityResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/workspaces/{workspaceID}/clusters/{clusterID}/cluster-addons": {
             "get": {
                 "security": [
@@ -27539,6 +27602,14 @@ const docTemplate = `{
         "serializer.AppImageOutputObj": {
             "type": "object",
             "properties": {
+                "buildConfigID": {
+                    "description": "产出该镜像的构建配置 ID；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "产出该镜像的构建配置名称；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
                 "builtAt": {
                     "description": "镜像构建时间",
                     "type": "string"
@@ -29851,6 +29922,30 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ClusterBoundEnvOutput": {
+            "type": "object",
+            "properties": {
+                "envDisplayName": {
+                    "type": "string"
+                },
+                "envID": {
+                    "type": "string"
+                },
+                "envName": {
+                    "type": "string"
+                },
+                "type": {
+                    "description": "环境分类：development / test / staging / production",
+                    "type": "string"
+                },
+                "workspaceID": {
+                    "type": "string"
+                },
+                "workspaceName": {
+                    "type": "string"
+                }
+            }
+        },
         "serializer.ClusterCandidateListResponse": {
             "type": "object",
             "properties": {
@@ -29896,6 +29991,46 @@ const docTemplate = `{
                 "type": {
                     "description": "集群类型，如 virtual（虚拟）、single（独立）",
                     "type": "string"
+                }
+            }
+        },
+        "serializer.ClusterCapacityOutput": {
+            "type": "object",
+            "properties": {
+                "clusterID": {
+                    "type": "string"
+                },
+                "clusterName": {
+                    "type": "string"
+                },
+                "cpu": {
+                    "$ref": "#/definitions/serializer.ResourceUsageOutput"
+                },
+                "envs": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.ClusterBoundEnvOutput"
+                    }
+                },
+                "memory": {
+                    "$ref": "#/definitions/serializer.ResourceUsageOutput"
+                },
+                "projectCode": {
+                    "type": "string"
+                },
+                "serviceIP": {
+                    "$ref": "#/definitions/serializer.ServiceIPUsageOutput"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "serializer.ClusterCapacityResponse": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.ClusterCapacityOutput"
                 }
             }
         },
@@ -32309,6 +32444,14 @@ const docTemplate = `{
         "serializer.DeployableImageTagOutputObj": {
             "type": "object",
             "properties": {
+                "buildConfigID": {
+                    "description": "产出该镜像的构建配置 ID；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "产出该镜像的构建配置名称；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
                 "builtAt": {
                     "description": "镜像构建时间",
                     "type": "string"
@@ -39633,6 +39776,23 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.ResourceUsageOutput": {
+            "type": "object",
+            "properties": {
+                "requests": {
+                    "description": "资源申请量之和",
+                    "type": "number"
+                },
+                "total": {
+                    "description": "可分配总量",
+                    "type": "number"
+                },
+                "used": {
+                    "description": "实际使用量",
+                    "type": "number"
+                }
+            }
+        },
         "serializer.ResourcesRuleInput": {
             "type": "object",
             "required": [
@@ -40298,6 +40458,19 @@ const docTemplate = `{
                 "version": {
                     "description": "格式化版本字符串（格式：major.minor.patch）",
                     "type": "string"
+                }
+            }
+        },
+        "serializer.ServiceIPUsageOutput": {
+            "type": "object",
+            "properties": {
+                "total": {
+                    "description": "BCS 网络配置容量，0 表示未知，不保证是实际生效的配额",
+                    "type": "number"
+                },
+                "used": {
+                    "description": "已分配 ClusterIP 的 Service 数量",
+                    "type": "number"
                 }
             }
         },
@@ -42466,6 +42639,10 @@ const docTemplate = `{
                 },
                 "name": {
                     "description": "环境名称",
+                    "type": "string"
+                },
+                "type": {
+                    "description": "环境分类：development / test / staging / production",
                     "type": "string"
                 }
             }

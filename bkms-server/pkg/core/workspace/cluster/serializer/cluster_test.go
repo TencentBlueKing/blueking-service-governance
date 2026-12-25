@@ -25,8 +25,28 @@ import (
 	. "github.com/onsi/gomega"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/capacity"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/serializer"
 )
+
+var _ = Describe("NewClusterCapacityOutput", func() {
+	It("distinguishes requests from usage and omits requests for Service IP", func() {
+		metrics := &capacity.ClusterCapacity{
+			CPU:    capacity.ResourceUsage{Total: 8, Requests: 4, Used: 2},
+			Memory: capacity.ResourceUsage{Total: 16, Used: 1},
+		}
+		metrics.ServiceIP.Used = 5
+		out := slz.NewClusterCapacityOutput("ws", "demo", &cluster.ClusterCapacityResult{Capacity: metrics})
+		body, err := json.Marshal(out)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(body).To(MatchJSON(`{
+			"clusterID":"","clusterName":"","projectCode":"",
+			"cpu":{"total":8,"requests":4,"used":2},
+			"memory":{"total":16,"requests":0,"used":1},
+			"serviceIP":{"total":0,"used":5}
+		}`))
+	})
+})
 
 var _ = Describe("NewWorkspaceClusterOutput", func() {
 	wc := &cluster.WorkspaceCluster{ClusterID: "BCS-K8S-00001", ClusterName: "dedicated-1"}

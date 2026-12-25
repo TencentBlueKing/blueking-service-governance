@@ -19,6 +19,7 @@
 package cluster
 
 import (
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/capacity"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 )
 
@@ -45,6 +46,16 @@ type ClusterEnv struct {
 	Name string
 	// DisplayName 环境展示名称
 	DisplayName string
+	// Type 环境分类：development / test / staging / production
+	Type string
+}
+
+// ClusterCapacityResult 空间侧单个集群的资源使用情况及该空间内绑定到该集群的环境
+type ClusterCapacityResult struct {
+	ClusterName string
+	ProjectCode string
+	Capacity    *capacity.ClusterCapacity
+	Envs        []ClusterEnv
 }
 
 // WorkspaceClusterListResult 空间已接入的集群

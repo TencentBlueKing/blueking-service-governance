@@ -35,14 +35,17 @@ import (
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 )
 
-var _ cluster.Handler = (*Handler)(nil)
+var (
+	_ cluster.Handler         = (*Handler)(nil)
+	_ cluster.CapacityHandler = (*Handler)(nil)
+)
 
 // Handler 处理集群 Token 与空间集群 API 请求
 type Handler struct {
 	registry *storereg.Registry
 }
 
-// New 创建 Handler
+// New 创建空间集群 Handler。
 func New(registry *storereg.Registry) *Handler {
 	return &Handler{registry: registry}
 }
@@ -520,6 +523,46 @@ func (h *Handler) RemoveCluster(c *gin.Context) {
 		audit.WithWorkspaceID(uri.WorkspaceID),
 	)
 	ginutils.OK(c, slz.ClusterEmptyResponse{})
+}
+
+// GetClusterCapacity 获取空间下指定集群的资源使用情况。
+//
+//	@ID				GetWorkspaceClusterCapacity
+//	@Summary		获取空间下指定集群的资源使用情况
+//	@Description	返回集群的 CPU、内存（总量 / Requests 装箱量 / 实际使用量）与 Service IP 使用情况，及本空间绑定该集群的环境列表
+//	@Tags			workspace-clusters
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			workspaceID	path		string	true	"工作空间 ID"
+//	@Param			clusterID	path		string	true	"集群 ID"
+//	@Success		200			{object}	slz.ClusterCapacityResponse
+//	@Failure		400			{object}	bkerrs.GinErrorOutput
+//	@Router			/workspaces/{workspaceID}/clusters/{clusterID}/capacity [get]
+func (h *Handler) GetClusterCapacity(c *gin.Context) {
+	var uri slz.ClusterURIInput
+	if err := ginutils.BindURI(c, &uri); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	ctx := c.Request.Context()
+	ws, err := perm.ValidateWorkspaceByID(ctx, h.registry, uri.WorkspaceID, perm.TypeView)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	res, err := h.clusterMgr(uri.WorkspaceID).GetCapacity(
+		ctx, ws.BkSystems.BkBCSProjectID, ws.BkSystems.BkBCSProjectCode, uri.ClusterID,
+	)
+	if err != nil {
+		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace cluster capacity"),
+			clusterapierrs.ClusterNotInProject)
+		return
+	}
+	ginutils.OK(c, slz.ClusterCapacityResponse{
+		Data: slz.NewClusterCapacityOutput(ws.ID, ws.DisplayName, res),
+	})
 }
 
 // auditTokenCreated 记录新建 Token 的审计，包括接入集群或更换 Token 时随之新建的 Token

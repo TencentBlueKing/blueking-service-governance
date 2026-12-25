@@ -22,6 +22,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 
 	"github.com/TencentBlueKing/gopkg/stringx"
 	. "github.com/bytedance/mockey"
@@ -364,5 +367,166 @@ var _ = Describe("BCS API Client", func() {
 			Expect(err).To(BeNil())
 			Expect(tokens).To(BeEmpty())
 		})
+	})
+
+	It("list clusters by project parses networkSettings", func() {
+		PatchConvey("test", GinkgoT(), func() {
+			resultJson := `{"data": [{
+				"clusterID": "BCS-K8S-001",
+				"clusterName": "prod-cluster",
+				"clusterType": "single",
+				"engineType": "k8s",
+				"status": "RUNNING",
+				"networkSettings": {
+					"maxServiceNum": 4096,
+					"serviceIPv4CIDR": "172.16.0.0/20"
+				}
+			}]}`
+			result := make(map[string]any)
+			Expect(json.Unmarshal([]byte(resultJson), &result)).To(BeNil())
+			Mock((*ApiClient).handleOperation).Return(result, nil).Build()
+
+			clusters, err := cli.ListClustersByProject(ctx, "proj-1")
+			Expect(err).To(BeNil())
+			Expect(clusters).To(HaveLen(1))
+			Expect(clusters[0].NetworkSettings).To(Equal(ClusterNetworkSettings{
+				MaxServiceNum:   4096,
+				ServiceIPv4CIDR: "172.16.0.0/20",
+			}))
+		})
+	})
+
+	Describe("GetClusterOverview", func() {
+		query := func(status int, body string) (*ClusterOverview, error) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				defer GinkgoRecover()
+				Expect(r.Method).To(Equal(http.MethodGet))
+				Expect(r.URL.Path).To(Equal("/prod/monitor/api/metrics/projects/demo/clusters/BCS-K8S-1/overview"))
+				Expect(r.Header.Get("X-Bcs-Username")).To(Equal("admin"))
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(body))
+			}))
+			defer srv.Close()
+			config.G.BkPlatUrls.BkApiUrlTmpl = srv.URL
+			config.G.BkApiStages.BCS = "prod"
+			client, err := New(auth.NewUserByID("admin"))
+			Expect(err).NotTo(HaveOccurred())
+			return client.GetClusterOverview(ctx, "demo", "BCS-K8S-1")
+		}
+
+		const validOverview = `{"code":0,"result":false,"data":{
+				"cpu_usage":{"total":"8.125","request":"2","used":"0"},
+				"memory_usage":{"total_bytes":"1024","request_bytes":"256","used_bytes":"128"}
+			}}`
+
+		It("accepts code zero with result false and preserves numeric zero", func() {
+			got, err := query(200, validOverview)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.CPU.Total).To(Equal(8.125))
+			Expect(got.CPU.Request).To(Equal(2.0))
+			Expect(got.CPU.Used).To(BeZero())
+			Expect(got.MemoryBytes).To(Equal(OverviewUsage{Total: 1024, Request: 256, Used: 128}))
+		})
+
+		DescribeTable("rejects a single invalid overview field", func(resource, field, value string) {
+			var response struct {
+				Code int                          `json:"code"`
+				Data map[string]map[string]string `json:"data"`
+			}
+			Expect(json.Unmarshal([]byte(validOverview), &response)).To(Succeed())
+			response.Data[resource][field] = value
+			body, err := json.Marshal(response)
+			Expect(err).NotTo(HaveOccurred())
+			_, err = query(200, string(body))
+			Expect(err).To(MatchError(ContainSubstring(resource)))
+			Expect(err).To(MatchError(ContainSubstring("missing or invalid " + strings.TrimSuffix(field, "_bytes"))))
+		},
+			Entry("empty CPU request", "cpu_usage", "request", ""),
+			Entry("non-numeric CPU total", "cpu_usage", "total", "invalid"),
+			Entry("non-finite CPU usage", "cpu_usage", "used", "NaN"),
+			Entry("empty memory total", "memory_usage", "total_bytes", ""),
+			Entry("infinite memory request", "memory_usage", "request_bytes", "+Inf"),
+			Entry("invalid memory usage", "memory_usage", "used_bytes", "invalid"),
+		)
+
+		It("rejects HTTP failures, business errors and incomplete responses", func() {
+			_, err := query(403, `{"code":403}`)
+			var failure *MonitorError
+			Expect(errors.As(err, &failure)).To(BeTrue())
+			Expect(failure.StatusCode).To(Equal(403))
+			for _, body := range []string{
+				`{"code":1,"message":"failed"}`, `{"code":0,"data":null}`, `{"data":{}}`,
+			} {
+				_, err = query(200, body)
+				Expect(err).To(HaveOccurred())
+			}
+		})
+	})
+
+	It("preserves monitor HTTP status for error classification", func() {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"status":"error","error":"denied"}`))
+		}))
+		defer srv.Close()
+		config.G.BkPlatUrls.BkApiUrlTmpl = srv.URL
+		config.G.BkApiStages.BCS = "prod"
+		client, err := New(auth.NewUserByID("admin"))
+		Expect(err).NotTo(HaveOccurred())
+		_, err = client.MonitorQuery(ctx, "demo", "up")
+		var failure *MonitorError
+		Expect(errors.As(err, &failure)).To(BeTrue())
+		Expect(failure.StatusCode).To(Equal(http.StatusForbidden))
+	})
+
+	It("monitor query sends form-encoded promql with project code header and parses samples", func() {
+		var gotProjectCode, gotContentType, gotQuery string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			Expect(r.Method).To(Equal(http.MethodPost))
+			Expect(r.URL.Path).To(Equal("/prod/v4/monitor/query/api/v1/query"))
+			gotProjectCode = r.Header.Get("X-Tenant-Project-Code")
+			gotContentType = r.Header.Get("Content-Type")
+			Expect(r.ParseForm()).To(Succeed())
+			gotQuery = r.PostForm.Get("query")
+
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"status": "success",
+				"data": {
+					"resultType": "vector",
+					"result": [
+						{"metric": {"namespace": "ns-a", "phase": "Running"}, "value": [1798018907.631, "12"]},
+						{"metric": {"namespace": "ns-b", "phase": "Failed"}, "value": [1798018907.631, "NaN"]},
+						{"value": [1798018907.631]},
+						{"value": [1798018907.631, "invalid"]},
+						{"value": [1798018907.631, "+Inf"]}
+					]
+				}
+			}`))
+		}))
+		defer srv.Close()
+
+		config.G = &config.Config{
+			BkApp:       config.BkAppConfig{Code: "bkms", Secret: "secret"},
+			BkPlatUrls:  config.BkPlatUrlsConfig{BkApiUrlTmpl: srv.URL},
+			BkApiStages: config.BkApiStagesConfig{BCS: "prod"},
+		}
+		client, err := New(auth.NewUserByID("admin"))
+		Expect(err).To(BeNil())
+
+		samples, err := client.MonitorQuery(
+			ctx,
+			"bkms-demo",
+			`count by (namespace, phase) (kube_pod_status_phase == 1)`,
+		)
+		Expect(err).To(BeNil())
+		Expect(gotProjectCode).To(Equal("bkms-demo"))
+		Expect(gotContentType).To(ContainSubstring("application/x-www-form-urlencoded"))
+		Expect(gotQuery).To(Equal(`count by (namespace, phase) (kube_pod_status_phase == 1)`))
+		Expect(samples).To(HaveLen(1))
+		Expect(samples[0].Metric["namespace"]).To(Equal("ns-a"))
+		Expect(samples[0].Value).To(Equal(12.0))
 	})
 })

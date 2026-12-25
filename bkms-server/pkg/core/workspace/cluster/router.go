@@ -61,3 +61,13 @@ func Register(rg *gin.RouterGroup, h Handler) {
 	// 移除集群
 	rg.DELETE("/workspaces/:workspaceID/clusters/:clusterID", h.RemoveCluster)
 }
+
+// CapacityHandler 包含空间侧集群资源使用情况查询路由所需的视图方法
+type CapacityHandler interface {
+	GetClusterCapacity(c *gin.Context)
+}
+
+// RegisterCapacity 注册空间侧集群资源使用情况路由（不依赖 clusterTokenSource 开关，始终可用）
+func RegisterCapacity(rg *gin.RouterGroup, h CapacityHandler) {
+	rg.GET("/workspaces/:workspaceID/clusters/:clusterID/capacity", h.GetClusterCapacity)
+}

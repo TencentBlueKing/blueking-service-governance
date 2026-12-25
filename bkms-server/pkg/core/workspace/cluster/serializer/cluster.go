@@ -201,6 +201,8 @@ type WorkspaceClusterEnvOutput struct {
 	Name string `json:"name"`
 	// 环境展示名称
 	DisplayName string `json:"displayName"`
+	// 环境分类：development / test / staging / production
+	Type string `json:"type"`
 }
 
 // NewWorkspaceClusterOutput 由空间集群构造输出，token 为 nil 表示 Token 记录缺失。
@@ -214,6 +216,7 @@ func NewWorkspaceClusterOutput(
 			ID:          env.ID,
 			Name:        env.Name,
 			DisplayName: env.DisplayName,
+			Type:        env.Type,
 		})
 	}
 	out := &WorkspaceClusterOutput{
@@ -265,3 +268,81 @@ type WorkspaceClusterResponse struct {
 
 // ClusterEmptyResponse 无数据的响应，集群 Token 与空间集群的接口共用
 type ClusterEmptyResponse struct{}
+
+// ResourceUsageOutput CPU（核）或内存（GiB）的资源使用情况。
+type ResourceUsageOutput struct {
+	// 可分配总量
+	Total float64 `json:"total"`
+	// 资源申请量之和
+	Requests float64 `json:"requests"`
+	// 实际使用量
+	Used float64 `json:"used"`
+}
+
+// ServiceIPUsageOutput Service IP 使用情况（单位：个）。
+type ServiceIPUsageOutput struct {
+	// BCS 网络配置容量，0 表示未知，不保证是实际生效的配额
+	Total float64 `json:"total"`
+	// 已分配 ClusterIP 的 Service 数量
+	Used float64 `json:"used"`
+}
+
+// ClusterBoundEnvOutput 绑定到该集群的环境信息
+type ClusterBoundEnvOutput struct {
+	WorkspaceID    string `json:"workspaceID"`
+	WorkspaceName  string `json:"workspaceName"`
+	EnvID          string `json:"envID"`
+	EnvName        string `json:"envName"`
+	EnvDisplayName string `json:"envDisplayName"`
+	// 环境分类：development / test / staging / production
+	Type string `json:"type,omitempty"`
+}
+
+// ClusterCapacityOutput 单个集群的资源使用情况输出
+type ClusterCapacityOutput struct {
+	ClusterID   string                  `json:"clusterID"`
+	ClusterName string                  `json:"clusterName"`
+	ProjectCode string                  `json:"projectCode"`
+	CPU         ResourceUsageOutput     `json:"cpu"`
+	Memory      ResourceUsageOutput     `json:"memory"`
+	ServiceIP   ServiceIPUsageOutput    `json:"serviceIP"`
+	Envs        []ClusterBoundEnvOutput `json:"envs,omitempty"`
+	UpdatedAt   string                  `json:"updatedAt,omitempty"`
+}
+
+// NewClusterCapacityOutput 由空间集群资源使用情况结果构造输出
+func NewClusterCapacityOutput(
+	workspaceID, workspaceName string, res *cluster.ClusterCapacityResult,
+) *ClusterCapacityOutput {
+	envs := make([]ClusterBoundEnvOutput, 0, len(res.Envs))
+	for _, env := range res.Envs {
+		envs = append(envs, ClusterBoundEnvOutput{
+			WorkspaceID:    workspaceID,
+			WorkspaceName:  workspaceName,
+			EnvID:          env.ID,
+			EnvName:        env.Name,
+			EnvDisplayName: env.DisplayName,
+			Type:           env.Type,
+		})
+	}
+	c := res.Capacity
+	var updatedAt string
+	if !c.UpdatedAt.IsZero() {
+		updatedAt = c.UpdatedAt.Format(time.RFC3339)
+	}
+	return &ClusterCapacityOutput{
+		ClusterID:   c.ClusterID,
+		ClusterName: res.ClusterName,
+		ProjectCode: res.ProjectCode,
+		CPU:         ResourceUsageOutput(c.CPU),
+		Memory:      ResourceUsageOutput(c.Memory),
+		ServiceIP:   ServiceIPUsageOutput(c.ServiceIP),
+		Envs:        envs,
+		UpdatedAt:   updatedAt,
+	}
+}
+
+// ClusterCapacityResponse 单个集群资源使用情况的响应
+type ClusterCapacityResponse struct {
+	Data *ClusterCapacityOutput `json:"data"`
+}
