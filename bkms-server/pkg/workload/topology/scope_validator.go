@@ -35,15 +35,21 @@ const maxOwnerRefDepth = 2
 // ScopeValidator 节点 ID 范围校验器
 // 验证请求的节点 ID 是否属于当前资源范围，防止越权访问
 type ScopeValidator struct {
-	staticSet  map[string]bool
-	clusterCfg *cluster.Config
+	staticSet           map[string]bool
+	staticByKindAndName map[string]bool
+	clusterCfg          *cluster.Config
 }
 
 // NewScopeValidator 创建 ScopeValidator 实例
 func NewScopeValidator(scope *ResourceSnapshot, clusterCfg *cluster.Config) *ScopeValidator {
+	byKindAndName := make(map[string]bool, len(scope.Resources))
+	for _, entry := range scope.Resources {
+		byKindAndName[entry.Kind+"/"+entry.Name] = true
+	}
 	return &ScopeValidator{
-		staticSet:  buildStaticResourceSet(scope.Resources),
-		clusterCfg: clusterCfg,
+		staticSet:           buildStaticResourceSet(scope.Resources),
+		staticByKindAndName: byKindAndName,
+		clusterCfg:          clusterCfg,
 	}
 }
 
@@ -54,6 +60,13 @@ func (v *ScopeValidator) Validate(ctx context.Context, kind, namespace, name str
 	key := ResourceKey(kind, namespace, name)
 	if v.staticSet[key] {
 		return nil
+	}
+
+	// 集群级资源不属于任何命名空间；请求空 namespace 且集群 schema 确认非 Namespaced 时，按 kind/name 匹配。
+	if namespace == "" && v.staticByKindAndName[kind+"/"+name] && v.clusterCfg != nil {
+		if res, err := discovery.GetK8sResource(v.clusterCfg, kind, ""); err == nil && !res.Namespaced {
+			return nil
+		}
 	}
 
 	// 非动态 kind 且不在静态集合中，直接拒绝
@@ -96,10 +109,14 @@ func (v *ScopeValidator) traceOwnerRefChain(ctx context.Context, kind, namespace
 			return nil
 		}
 
-		// 如果 owner 也是动态 kind，继续递归追溯
+		// 如果 owner 也是动态 kind，继续递归追溯；仅忽略未命中类错误，集群/权限等真实故障向上传播
 		if potentiallyDynamicKinds[ref.Kind] {
-			if err := v.traceOwnerRefChain(ctx, ref.Kind, namespace, ref.Name, depth+1); err == nil {
+			err := v.traceOwnerRefChain(ctx, ref.Kind, namespace, ref.Name, depth+1)
+			if err == nil {
 				return nil
+			}
+			if !errors.Is(err, ErrNodeNotInSnapshot) && !errors.Is(err, k8sclient.ErrResourceNotFound) {
+				return errors.Wrapf(err, "trace owner %s", formatResourceRef(ref.Kind, namespace, ref.Name))
 			}
 		}
 	}

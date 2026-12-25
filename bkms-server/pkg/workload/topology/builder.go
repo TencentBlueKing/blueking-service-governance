@@ -59,19 +59,19 @@ func (b *Builder) Build(ctx context.Context, snapshot *ResourceSnapshot) (*Graph
 		return nil, errors.New("resource snapshot is nil")
 	}
 
-	// 1. 并发获取 K8s 集群实时状态（仅 snapshot 中记录的静态资源）
+	// 1. 并发获取 K8s 集群实时状态（仅 snapshot 中记录的静态资源），并按集群 schema 归一化集群级资源命名空间
 	clusterCfg, err := cluster.NewConfigForWorkspace(ctx, snapshot.WorkspaceID, snapshot.ClusterID)
 	if err != nil {
 		return nil, errors.Wrap(err, "build cluster config")
 	}
-	clusterResources, fetchWarnings := b.fetchClusterResources(ctx, clusterCfg, snapshot.Resources)
+	clusterResources, staticEntries, fetchWarnings := b.fetchClusterResources(ctx, clusterCfg, snapshot.Resources)
 
 	// 2. 实时发现动态子资源（RS/Job/Pod），这些资源不固化到 snapshot 中，每次查询时实时获取
 	allEntries, dynamicWarnings := b.discoverDynamicResources(
 		ctx,
 		clusterCfg,
 		snapshot.Namespace,
-		snapshot.Resources,
+		staticEntries,
 		clusterResources,
 	)
 	fetchWarnings = append(fetchWarnings, dynamicWarnings...)
@@ -80,7 +80,7 @@ func (b *Builder) Build(ctx context.Context, snapshot *ResourceSnapshot) (*Graph
 	// 持久化的 Relations 中涉及 Pod/RS/Job 的精确关系（volume_mount、env_ref）
 	// 可能因 Pod 滚动更新而过期，需用实时数据刷新
 	realtimeRelations := NewRelationCollector(clusterResources).Collect()
-	mergedRelations := mergeExtensionRelations(snapshot.Relations, realtimeRelations, snapshot.Resources)
+	mergedRelations := mergeExtensionRelations(snapshot.Relations, realtimeRelations, staticEntries)
 
 	// 4. 构建节点列表
 	nodes, nodeIDSet := b.buildNodes(allEntries, clusterResources, clusterCfg.IsFederation())
@@ -341,46 +341,58 @@ func extractLabelSelector(obj *unstructured.Unstructured) string {
 
 // ======================== 阶段 2：并发获取集群资源 ========================
 
-// fetchClusterResources 并发获取集群中各资源的实时状态
-// 返回资源对象映射（key: "kind/namespace/name"）和获取时的警告列表
+// fetchClusterResources 并发获取集群中各资源的实时状态。
+// 返回资源对象映射、按集群实际作用域处理的资源条目副本和查询警告。
 func (b *Builder) fetchClusterResources(
 	ctx context.Context,
 	clusterCfg *cluster.Config,
 	entries []ResourceEntry,
-) (map[string]*unstructured.Unstructured, []string) {
+) (map[string]*unstructured.Unstructured, []ResourceEntry, []string) {
 	resources := make(map[string]*unstructured.Unstructured)
+	// entries 与原始快照共享底层数组，在副本上清空集群级资源的 Namespace，避免改动快照。
+	normalizedEntries := make([]ResourceEntry, len(entries))
+	copy(normalizedEntries, entries)
 	var warnings []string
 	var mu sync.Mutex
 
 	errGroup, gCtx := errgroup.WithContext(ctx)
 	errGroup.SetLimit(MaxConcurrentK8sRequests)
 
-	for _, entry := range entries {
+	for idx := range normalizedEntries {
 		errGroup.Go(func() error {
-			resGVR, gvrErr := discovery.GetGroupVersionResource(clusterCfg, entry.Kind, "")
+			entry := normalizedEntries[idx]
+			res, gvrErr := discovery.GetK8sResource(clusterCfg, entry.Kind, "")
 			if gvrErr != nil {
 				mu.Lock()
 				warnings = append(warnings, fmt.Sprintf(
-					"cannot resolve GVR for kind %s (%s/%s), skipping: %v",
-					entry.Kind, entry.Namespace, entry.Name, gvrErr,
+					"cannot resolve GVR for %s, skipping: %v",
+					formatResourceRef(entry.Kind, entry.Namespace, entry.Name), gvrErr,
 				))
 				mu.Unlock()
 				return nil
 			}
 
-			cli := k8sclient.NewWithGVR(clusterCfg, *resGVR)
-			obj, err := cli.Get(gCtx, entry.Namespace, entry.Name, metav1.GetOptions{})
+			// 集群级资源不属于任何命名空间，查询资源和构建节点时都使用空 Namespace。
+			queryNS := lo.Ternary(res.Namespaced, entry.Namespace, "")
+			if !res.Namespaced && entry.Namespace != "" {
+				mu.Lock()
+				normalizedEntries[idx].Namespace = ""
+				mu.Unlock()
+			}
+
+			cli := k8sclient.NewWithGVR(clusterCfg, res.GVR)
+			obj, err := cli.Get(gCtx, queryNS, entry.Name, metav1.GetOptions{})
 			if err != nil {
 				mu.Lock()
 				warnings = append(warnings, fmt.Sprintf(
-					"resource %s/%s/%s not found in cluster: %v",
-					entry.Kind, entry.Namespace, entry.Name, err,
+					"resource %s not found in cluster: %v",
+					formatResourceRef(entry.Kind, queryNS, entry.Name), err,
 				))
 				mu.Unlock()
 				return nil
 			}
 
-			key := ResourceKey(entry.Kind, entry.Namespace, entry.Name)
+			key := ResourceKey(entry.Kind, queryNS, entry.Name)
 			mu.Lock()
 			resources[key] = obj
 			mu.Unlock()
@@ -393,7 +405,7 @@ func (b *Builder) fetchClusterResources(
 		warnings = append(warnings, fmt.Sprintf("cluster resource fetch error: %v", err))
 	}
 
-	return resources, warnings
+	return resources, normalizedEntries, warnings
 }
 
 // ======================== 阶段 3：构建节点 ========================

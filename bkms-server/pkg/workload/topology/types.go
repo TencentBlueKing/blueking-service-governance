@@ -377,3 +377,14 @@ func EncodeEdgeID(
 	plaintext := fmt.Sprintf("%s->%s:%s", sourceNodePlain, targetNodePlain, relation)
 	return base64.RawURLEncoding.EncodeToString([]byte(plaintext))
 }
+
+// ======================== 日志/错误格式化辅助函数 ========================
+
+// formatResourceRef 将资源标识格式化为便于日志与错误阅读的文本：
+// 命名空间资源输出 "Kind/namespace/name"，集群级资源（namespace 为空）输出 "Kind/name"。
+func formatResourceRef(kind, namespace, name string) string {
+	if namespace == "" {
+		return fmt.Sprintf("%s/%s", kind, name)
+	}
+	return fmt.Sprintf("%s/%s/%s", kind, namespace, name)
+}
