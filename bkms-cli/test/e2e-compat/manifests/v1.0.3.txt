@@ -1,0 +1,9 @@
+# bkms-cli v1.0.3 新增命令（继承 v1.0.2 的全部命令）
+app dashboard create
+app dashboard delete
+app dashboard list
+app dashboard update
+app env create
+app env delete
+app env list
+workspace dashboard list

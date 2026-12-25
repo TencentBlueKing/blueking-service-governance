@@ -4,6 +4,7 @@
 exec $BKMS_CLI_BIN app list
 stdout .
 
-# app list 指定不存在的 workspace 返回 null（服务端返回空数据）
-exec $BKMS_CLI_BIN app list --workspace nonexistent-workspace-xyz
-stdout 'null'
+# app list 指定不存在的 workspace 返回 404
+! exec $BKMS_CLI_BIN app list --workspace nonexistent-workspace-xyz
+stderr '\[404\]'
+stderr 'workspace nonexistent-workspace-xyz not found'

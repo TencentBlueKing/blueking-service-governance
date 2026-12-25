@@ -37,6 +37,27 @@ func customCmds() map[string]func(ts *testscript.TestScript, neg bool, args []st
 		"jsonhas":     cmdJSONHas,
 		"jsonfield":   cmdJSONField,
 		"outputequal": cmdOutputEqual,
+		"logintoken":  cmdLoginToken,
+	}
+}
+
+// cmdLoginToken 用 BKMS_TOKEN 执行 login --access-token：logintoken
+// token 从测试进程环境读取，不进入脚本变量，避免出现在失败日志中。
+func cmdLoginToken(ts *testscript.TestScript, neg bool, args []string) {
+	if len(args) != 0 {
+		ts.Fatalf("logintoken: no arguments expected")
+	}
+	token := os.Getenv("BKMS_TOKEN")
+	if token == "" {
+		ts.Fatalf("logintoken: BKMS_TOKEN is not set")
+	}
+
+	err := ts.Exec(ts.Getenv("BKMS_CLI_BIN"), "login", "--access-token", token)
+	if neg && err == nil {
+		ts.Fatalf("logintoken: unexpected success")
+	}
+	if !neg && err != nil {
+		ts.Fatalf("logintoken: %v", err)
 	}
 }
 

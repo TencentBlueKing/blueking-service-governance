@@ -1,0 +1,3 @@
+# bkms-cli v1.0.7 新增命令（继承 v1.0.6 的全部命令）
+app image promote
+app image refresh

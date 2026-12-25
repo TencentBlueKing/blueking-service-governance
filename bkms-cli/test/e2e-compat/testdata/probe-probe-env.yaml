@@ -1,0 +1,21 @@
+liveness:
+  handler:
+    type: EXEC
+    shCommand: cat /tmp/healthy
+  periodSeconds: 10
+readiness:
+  handler:
+    type: HTTP
+    url: /healthz
+    port: 18090
+  initialDelaySeconds: 10
+  periodSeconds: 5
+  timeoutSeconds: 3
+  successThreshold: 1
+  failureThreshold: 3
+startup:
+  handler:
+    type: TCP
+    port: 18090
+  failureThreshold: 30
+  periodSeconds: 10
