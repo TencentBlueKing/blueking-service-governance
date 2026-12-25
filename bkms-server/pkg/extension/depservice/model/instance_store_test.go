@@ -45,7 +45,7 @@ var _ = Describe("Service instance store", func() {
 	var initConfig map[string]any
 	var initCreds map[string]any
 
-	newInstance := func(scopeType ScopeType, scopeValue string) *ServiceInstance {
+	newInstance := func(scopeType ScopeType, scopeValues ...string) *ServiceInstance {
 		return &ServiceInstance{
 			Name:         "test-name" + stringx.Random(6),
 			WorkspaceID:  "test-workspace-id" + stringx.Random(6),
@@ -53,7 +53,7 @@ var _ = Describe("Service instance store", func() {
 			PlanName:     "test-plan-name" + stringx.Random(6),
 			ProviderType: "test-provider-type",
 			ScopeType:    scopeType,
-			ScopeValue:   scopeValue,
+			ScopeValues:  scopeValues,
 			Operator:     "test-operator" + stringx.Random(6),
 		}
 	}
@@ -122,17 +122,16 @@ var _ = Describe("Service instance store", func() {
 			Expect(insts.Create(ctx, &dup)).To(MatchError(ErrInstanceNameExists))
 		})
 
-		It("rejects workspace scope with non-empty scopeValue", func() {
-			Expect(insts.Create(ctx, newInstance(ScopeTypeWorkspace, "should-be-empty"))).NotTo(Succeed())
-		})
-
-		It("rejects envType scope with invalid scopeValue", func() {
-			Expect(insts.Create(ctx, newInstance(ScopeTypeEnvType, "invalid-env-type"))).NotTo(Succeed())
-		})
-
-		It("rejects unknown scopeType", func() {
-			Expect(insts.Create(ctx, newInstance("unknown", "whatever"))).NotTo(Succeed())
-		})
+		DescribeTable("rejects invalid scope values", func(scope ScopeType, values []string) {
+			Expect(insts.Create(ctx, newInstance(scope, values...))).To(MatchError(ErrInvalidScope))
+		},
+			Entry("unknown scope", ScopeType("unknown"), []string{"dev"}),
+			Entry("workspace with values", ScopeTypeWorkspace, []string{"dev"}),
+			Entry("empty environment list", ScopeTypeEnv, []string{}),
+			Entry("blank environment name", ScopeTypeEnv, []string{"dev", " "}),
+			Entry("empty type list", ScopeTypeEnvType, []string{}),
+			Entry("one invalid type", ScopeTypeEnvType, []string{"test", "prod"}),
+		)
 
 		It("reports a missing instance as not found", func() {
 			_, err := insts.Get(ctx, store.ByID(bson.NewObjectID()))
@@ -231,7 +230,7 @@ var _ = Describe("Service instance store", func() {
 		var otherWorkspaceInst, envTypeInst *ServiceInstance
 
 		BeforeEach(func() {
-			otherWorkspaceInst = newInstance(ScopeTypeWorkspace, "")
+			otherWorkspaceInst = newInstance(ScopeTypeWorkspace)
 			otherWorkspaceInst.ServiceName = initInst.ServiceName
 			Expect(insts.Create(ctx, otherWorkspaceInst)).To(Succeed())
 
@@ -274,10 +273,33 @@ var _ = Describe("Service instance store", func() {
 		It("matches env scope and envType scope by env", func() {
 			ids := listIDs(&SvcInstQueryOptions{
 				WorkspaceID: initInst.WorkspaceID,
-				EnvName:     initInst.ScopeValue,
+				EnvName:     initInst.ScopeValues[0],
 				EnvType:     "test",
 			})
 			Expect(ids).To(ConsistOf(initInst.ID, envTypeInst.ID))
+		})
+
+		It("matches any selected environment or type in both queries and binding checks", func() {
+			ws := "multi-" + stringx.Random(6)
+			named := newInstance(ScopeTypeEnv, "dev", "qa", "dev")
+			named.WorkspaceID = ws
+			typed := newInstance(ScopeTypeEnvType, "development", "test")
+			typed.WorkspaceID = ws
+			Expect(insts.Create(ctx, named)).To(Succeed())
+			Expect(insts.Create(ctx, typed)).To(Succeed())
+			named, typed = getInst(named.ID), getInst(typed.ID)
+			Expect(named.ScopeValues).To(Equal([]string{"dev", "qa"}))
+			Expect(typed.ScopeValues).To(Equal([]string{"development", "test"}))
+			for name, typ := range map[string]string{"dev": "development", "qa": "test"} {
+				Expect(named.MatchesEnv(name, typ)).To(BeTrue())
+				Expect(typed.MatchesEnv(name, typ)).To(BeTrue())
+				Expect(listIDs(&SvcInstQueryOptions{WorkspaceID: ws, EnvName: name, EnvType: typ})).
+					To(ConsistOf(named.ID, typed.ID))
+			}
+			Expect(named.MatchesEnv("test", "production")).To(BeFalse())
+			Expect(typed.MatchesEnv("test", "production")).To(BeFalse())
+			Expect(listIDs(&SvcInstQueryOptions{WorkspaceID: ws, EnvName: "test", EnvType: "production"})).
+				To(BeEmpty())
 		})
 
 		It("matches only envType scope when env name does not match", func() {

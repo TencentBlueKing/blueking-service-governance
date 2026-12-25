@@ -27,8 +27,12 @@ import (
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.uber.org/fx"
+	"go.uber.org/fx/fxtest"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/model"
@@ -391,6 +395,85 @@ var _ = Describe("ServiceManager", func() {
 	})
 
 	Context("ServiceBinding", func() {
+		createScopedInstance := func(wsID string, scope model.ScopeType, values ...string) bson.ObjectID {
+			id, err := mgr.CreateServiceInstance(ctx, &depservice.CreateServiceInstanceParams{
+				Name:        "inst-" + stringx.Random(6),
+				ServiceName: "fake",
+				PlanName:    planName,
+				ScopeType:   scope,
+				ScopeValues: values,
+				WorkspaceID: wsID,
+				Operator:    "tester",
+				Params:      fakeProvisionParams{},
+			})
+			Expect(err).NotTo(HaveOccurred())
+			return id
+		}
+
+		It("shares an instance across selected environments and rejects an out-of-scope update", func() {
+			var svc *env.EnvService
+			diApp := fxtest.New(GinkgoT(), env.FxModule, fx.Populate(&svc))
+			diApp.RequireStart()
+			DeferCleanup(diApp.RequireStop)
+			wsID := "ws-" + stringx.Random(6)
+			first := dbfactory.Env(ctx, svc, wsID)
+			second := dbfactory.Env(ctx, svc, wsID)
+			other := dbfactory.Env(ctx, svc, wsID)
+			id := createScopedInstance(wsID, model.ScopeTypeEnv, first.Name, second.Name)
+			byName := map[string]bson.ObjectID{first.Name: id, second.Name: id}
+			binding, err := mgr.CreateServiceBinding(ctx, &depservice.CreateServiceBindingParams{
+				Name: "cache", AppID: "app-1", WorkspaceID: wsID, ServiceName: "fake", EnvInstanceMap: byName,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(binding.InstanceIDs).To(Equal([]bson.ObjectID{id}))
+
+			_, err = mgr.UpdateServiceBinding(ctx, "app-1", "fake", "cache", &depservice.UpdateServiceBindingParams{
+				EnvInstanceMap: map[string]bson.ObjectID{first.Name: id, other.Name: id},
+			})
+			Expect(err).To(MatchError(depservice.ErrInvalidArgument))
+			stored, err := mgr.GetServiceBinding(ctx, "app-1", "fake", "cache")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(stored.EnvInstanceMap).To(Equal(byName))
+		})
+
+		It("binds types before environments exist and maintains references on replacement", func() {
+			wsID := "ws-" + stringx.Random(6)
+			id := createScopedInstance(wsID, model.ScopeTypeEnvType, "development", "test")
+			byType := map[string]bson.ObjectID{"development": id, "test": id}
+			binding, err := mgr.CreateServiceBinding(ctx, &depservice.CreateServiceBindingParams{
+				Name: "cache", AppID: "app-1", WorkspaceID: wsID, ServiceName: "fake", EnvTypeInstanceMap: byType,
+			})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(binding.InstanceIDs).To(Equal([]bson.ObjectID{id}))
+			Expect(mgr.DeleteServiceInstance(ctx, id)).To(MatchError(depservice.ErrInvalidArgument))
+
+			other := createScopedInstance(wsID, model.ScopeTypeWorkspace)
+			updated, err := mgr.UpdateServiceBinding(
+				ctx,
+				"app-1",
+				"fake",
+				"cache",
+				&depservice.UpdateServiceBindingParams{
+					EnvTypeInstanceMap: map[string]bson.ObjectID{"test": other, "staging": other},
+				},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(updated.EnvTypeInstanceMap).To(Equal(map[string]bson.ObjectID{"test": other, "staging": other}))
+			Expect(updated.InstanceIDs).To(Equal([]bson.ObjectID{other}))
+			Expect(mgr.DeleteServiceInstance(ctx, id)).To(Succeed())
+
+			cleared, err := mgr.UpdateServiceBinding(
+				ctx,
+				"app-1",
+				"fake",
+				"cache",
+				&depservice.UpdateServiceBindingParams{},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(cleared.EnvTypeInstanceMap).To(BeEmpty())
+			Expect(cleared.InstanceIDs).To(BeEmpty())
+		})
+
 		It("creates an empty binding and lists it", func() {
 			binding, err := mgr.CreateServiceBinding(ctx, &depservice.CreateServiceBindingParams{
 				Name:        "session",

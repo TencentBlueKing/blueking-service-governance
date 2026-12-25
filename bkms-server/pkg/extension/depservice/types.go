@@ -37,11 +37,8 @@ type CreateServiceInstanceParams struct {
 
 	ScopeType   model.ScopeType `validate:"required"`
 	WorkspaceID string          `validate:"required"`
-	// ScopeValue 作用域值:
-	// - 当 ScopeType 为 workspace 时，固定为空字符串
-	// - 当 ScopeType 为 envType 时，可选值为 development、test、staging 或 production
-	// - 当 ScopeType 为 env 时，值为具体的环境名称
-	ScopeValue  string
+	// ScopeValues 环境名或环境类型列表，workspace 时为空。
+	ScopeValues []string
 	Description string
 
 	Operator string `validate:"required"`
@@ -78,18 +75,20 @@ type ListServiceInstancesParams struct {
 
 // CreateServiceBindingParams 创建应用侧绑定的参数。
 type CreateServiceBindingParams struct {
-	Name           string `validate:"required"`
-	AppID          string `validate:"required"`
-	WorkspaceID    string `validate:"required"`
-	ServiceName    string `validate:"required"`
-	EnvInstanceMap map[string]bson.ObjectID
-	EnvVars        map[string]string
-	Description    string
+	Name               string `validate:"required"`
+	AppID              string `validate:"required"`
+	WorkspaceID        string `validate:"required"`
+	ServiceName        string `validate:"required"`
+	EnvInstanceMap     map[string]bson.ObjectID
+	EnvTypeInstanceMap map[string]bson.ObjectID
+	EnvVars            map[string]string
+	Description        string
 }
 
-// UpdateServiceBindingParams 更新绑定的参数。EnvInstanceMap / EnvVars 为全量替换。
+// UpdateServiceBindingParams 全量替换绑定的环境映射、环境变量和描述。
 type UpdateServiceBindingParams struct {
-	EnvInstanceMap map[string]bson.ObjectID
-	EnvVars        map[string]string
-	Description    string
+	EnvInstanceMap     map[string]bson.ObjectID
+	EnvTypeInstanceMap map[string]bson.ObjectID
+	EnvVars            map[string]string
+	Description        string
 }

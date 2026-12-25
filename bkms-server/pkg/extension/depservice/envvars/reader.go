@@ -62,7 +62,7 @@ func (r *Reader) ListEnvVarsForApp(
 	if app == nil {
 		return envvartypes.EnvVariableRichList{}, nil
 	}
-	return r.collectFromBindings(ctx, app.ID, environment.Name)
+	return r.collectFromBindings(ctx, app.ID, environment)
 }
 
 // ListAppVarsForConflicts 返回应用下全部绑定声明的环境变量 key，用于应用级冲突检测。
@@ -108,7 +108,8 @@ func (r *Reader) instancesByID(
 // collectFromBindings 按指定环境从绑定产出实际注入的变量。
 func (r *Reader) collectFromBindings(
 	ctx context.Context,
-	appID, envName string,
+	appID string,
+	environment envmodel.Environment,
 ) (envvartypes.EnvVariableRichList, error) {
 	result := envvartypes.EnvVariableRichList{Vars: make([]envvartypes.EnvVariableRichItem, 0)}
 
@@ -118,8 +119,8 @@ func (r *Reader) collectFromBindings(
 	}
 
 	instIDs := lo.FilterMap(bindings, func(b *model.ServiceBinding, _ int) (bson.ObjectID, bool) {
-		instID, ok := b.EnvInstanceMap[envName]
-		return instID, ok && !instID.IsZero()
+		instID := b.InstanceIDForEnv(environment.Name, environment.Type)
+		return instID, !instID.IsZero()
 	})
 	insts, err := r.instancesByID(ctx, instIDs)
 	if err != nil {
@@ -127,8 +128,8 @@ func (r *Reader) collectFromBindings(
 	}
 
 	for _, binding := range bindings {
-		instID, ok := binding.EnvInstanceMap[envName]
-		if !ok || instID.IsZero() {
+		instID := binding.InstanceIDForEnv(environment.Name, environment.Type)
+		if instID.IsZero() {
 			continue
 		}
 		inst, ok := insts[instID]
@@ -136,7 +137,7 @@ func (r *Reader) collectFromBindings(
 			log.Warnf(ctx, "instance %s for binding %s not found", instID.Hex(), binding.Name)
 			continue
 		}
-		if inst.Status != model.AvailableStatus {
+		if inst.Status != model.AvailableStatus || !inst.MatchesEnv(environment.Name, environment.Type) {
 			continue
 		}
 
@@ -163,7 +164,7 @@ func (r *Reader) collectBindingKeysForConflicts(
 	}
 
 	instIDs := lo.Filter(lo.FlatMap(bindings, func(b *model.ServiceBinding, _ int) []bson.ObjectID {
-		return lo.Values(b.EnvInstanceMap)
+		return b.InstanceIDs
 	}), func(id bson.ObjectID, _ int) bool {
 		return !id.IsZero()
 	})
@@ -208,16 +209,10 @@ func (r *Reader) renderBindingValuesAcrossInstances(
 	insts map[bson.ObjectID]*model.ServiceInstance,
 ) map[string][]string {
 	valuesByKey := make(map[string][]string, len(binding.EnvVars))
-	seenInst := make(map[bson.ObjectID]struct{}, len(binding.EnvInstanceMap))
-
-	for _, instID := range binding.EnvInstanceMap {
+	for _, instID := range binding.InstanceIDs {
 		if instID.IsZero() {
 			continue
 		}
-		if _, seen := seenInst[instID]; seen {
-			continue
-		}
-		seenInst[instID] = struct{}{}
 
 		inst, ok := insts[instID]
 		if !ok {

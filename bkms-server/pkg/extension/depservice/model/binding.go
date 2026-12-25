@@ -45,11 +45,13 @@ type ServiceBinding struct {
 
 	// EnvInstanceMap 环境名 → 实例 ID。允许为空（先建绑定再选实例）。
 	EnvInstanceMap map[string]bson.ObjectID `bson:"envInstanceMap"`
+	// EnvTypeInstanceMap 环境类型 → 默认实例 ID，按环境名指定的实例优先。
+	EnvTypeInstanceMap map[string]bson.ObjectID `bson:"envTypeInstanceMap"`
 	// EnvVars 渲染环境变量模板,
 	// 模板引用「当前环境命中的那台实例」的 Credentials。
 	EnvVars map[string]string `bson:"envVars"`
 
-	// InstanceIDs 由 EnvInstanceMap 派生，仅用于按实例反查，不对外暴露。
+	// InstanceIDs 两种映射引用的全部实例，去重后用于反查和变量冲突检查。
 	InstanceIDs []bson.ObjectID `bson:"instanceIDs"`
 
 	Description string `bson:"description"`
@@ -60,9 +62,10 @@ type ServiceBinding struct {
 
 // ServiceBindingUpdateData 全量更新绑定的可写字段。
 type ServiceBindingUpdateData struct {
-	EnvInstanceMap map[string]bson.ObjectID
-	EnvVars        map[string]string
-	Description    string
+	EnvInstanceMap     map[string]bson.ObjectID
+	EnvTypeInstanceMap map[string]bson.ObjectID
+	EnvVars            map[string]string
+	Description        string
 }
 
 // BindingQueryOptions 绑定列表查询条件
@@ -73,7 +76,15 @@ type BindingQueryOptions struct {
 	InstanceID  bson.ObjectID
 }
 
-// SyncInstanceIDs 根据 EnvInstanceMap 重建 InstanceIDs。
+// InstanceIDForEnv 优先选取环境名对应的实例，未指定时按环境类型匹配。
+func (b *ServiceBinding) InstanceIDForEnv(envName, envType string) bson.ObjectID {
+	if id, ok := b.EnvInstanceMap[envName]; ok {
+		return id
+	}
+	return b.EnvTypeInstanceMap[envType]
+}
+
+// SyncInstanceIDs 根据环境名和环境类型映射重建 InstanceIDs。
 func (b *ServiceBinding) SyncInstanceIDs() {
 	if b.EnvInstanceMap == nil {
 		b.EnvInstanceMap = map[string]bson.ObjectID{}
@@ -81,5 +92,8 @@ func (b *ServiceBinding) SyncInstanceIDs() {
 	if b.EnvVars == nil {
 		b.EnvVars = map[string]string{}
 	}
-	b.InstanceIDs = lo.Uniq(lo.Values(b.EnvInstanceMap))
+	if b.EnvTypeInstanceMap == nil {
+		b.EnvTypeInstanceMap = map[string]bson.ObjectID{}
+	}
+	b.InstanceIDs = lo.UniqValues(b.EnvInstanceMap, b.EnvTypeInstanceMap)
 }

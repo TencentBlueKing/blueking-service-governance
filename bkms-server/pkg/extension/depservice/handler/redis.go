@@ -95,7 +95,7 @@ func (h *Handler) CreateRedisInstance(c *gin.Context) {
 		ServiceName: provider.ServiceNameRedis,
 		PlanName:    redisPlanName,
 		ScopeType:   model.ScopeType(jsonInput.ScopeType),
-		ScopeValue:  jsonInput.ScopeValue,
+		ScopeValues: jsonInput.ScopeValues,
 		WorkspaceID: uriInput.WorkspaceID,
 		Description: jsonInput.Description,
 		Operator:    auth.MustGetUser(ctx).ID,
@@ -302,6 +302,11 @@ func mapManagerErr(err error, message string) error {
 }
 
 var managerErrRules = bkerrs.Rules(
+	bkerrs.WhenIs(
+		model.ErrInvalidScope,
+		bkerrs.ErrCodeInvalidRequest,
+		i18n.Msg("Redis instance scope is invalid"),
+	),
 	func(err error) *bkerrs.Error {
 		if !model.AsNotFoundError(err) {
 			return nil

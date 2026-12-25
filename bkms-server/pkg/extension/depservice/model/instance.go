@@ -20,9 +20,12 @@ package model
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
@@ -73,12 +76,9 @@ type ServiceInstance struct {
 
 	// ScopeType 表示实例的可见范围类型
 	ScopeType ScopeType `bson:"scopeType" validate:"required"`
-	// ScopeValue 作用域值:
-	// - 当 ScopeType 为 workspace 时，固定为空字符串
-	// - 当 ScopeType 为 envType 时，可选值为 development、test、staging 或 production
-	// - 当 ScopeType 为 env 时，值为具体的环境名称
-	ScopeValue  string `bson:"scopeValue"`
-	WorkspaceID string `bson:"workspaceID" validate:"required"`
+	// ScopeValues 同一作用域下的环境名或环境类型，workspace 时为空。
+	ScopeValues []string `bson:"scopeValues"`
+	WorkspaceID string   `bson:"workspaceID" validate:"required"`
 
 	// Config 服务实例的配置(如实例规格大小, 区域, 集群名等非敏感数据)
 	Config map[string]any `bson:"config"`
@@ -96,27 +96,32 @@ type ServiceInstance struct {
 	UpdatedAt time.Time `bson:"updatedAt"`
 }
 
-// validateScope 校验 ScopeType 与 ScopeValue 的组合是否合法
-func validateScope(scopeType ScopeType, scopeValue string) error {
-	switch scopeType {
+// ErrInvalidScope 实例的作用域类型与取值不匹配。
+var ErrInvalidScope = errors.New("invalid service instance scope")
+
+// normalizeScope 检查每个作用域值并去重。
+func (i *ServiceInstance) normalizeScope() error {
+	switch i.ScopeType {
 	case ScopeTypeWorkspace:
-		if scopeValue != "" {
-			return errors.Errorf("scopeValue must be empty when scopeType is %s", scopeType)
+		if len(i.ScopeValues) != 0 {
+			return errors.Wrap(ErrInvalidScope, "workspace scope must not specify values")
 		}
-	case ScopeTypeEnvType:
-		if !env.IsValidEnvType(scopeValue) {
-			return errors.Errorf(
-				"scopeValue %q is not a valid env type when scopeType is %s",
-				scopeValue, scopeType,
-			)
+	case ScopeTypeEnvType, ScopeTypeEnv:
+		if len(i.ScopeValues) == 0 {
+			return errors.Wrapf(ErrInvalidScope, "%s scope requires at least one value", i.ScopeType)
 		}
-	case ScopeTypeEnv:
-		if scopeValue == "" {
-			return errors.Errorf("scopeValue must not be empty when scopeType is %s", scopeType)
+		for _, value := range i.ScopeValues {
+			if i.ScopeType == ScopeTypeEnvType && !env.IsValidEnvType(value) {
+				return errors.Wrapf(ErrInvalidScope, "invalid environment type %q", value)
+			}
+			if value == "" || strings.TrimSpace(value) != value {
+				return errors.Wrapf(ErrInvalidScope, "invalid environment name %q", value)
+			}
 		}
 	default:
-		return errors.Errorf("unknown scopeType: %s", scopeType)
+		return errors.Wrapf(ErrInvalidScope, "unknown scopeType %q", i.ScopeType)
 	}
+	i.ScopeValues = lo.Uniq(i.ScopeValues)
 	return nil
 }
 
@@ -126,9 +131,9 @@ func (i *ServiceInstance) MatchesEnv(envName, envType string) bool {
 	case ScopeTypeWorkspace:
 		return true
 	case ScopeTypeEnvType:
-		return i.ScopeValue == envType
+		return slices.Contains(i.ScopeValues, envType)
 	case ScopeTypeEnv:
-		return i.ScopeValue == envName
+		return slices.Contains(i.ScopeValues, envName)
 	default:
 		return false
 	}

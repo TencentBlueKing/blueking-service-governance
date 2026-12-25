@@ -28899,6 +28899,12 @@ const docTemplate = `{
                         "type": "string"
                     }
                 },
+                "envTypeInstanceMap": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
                 "envVars": {
                     "type": "object",
                     "additionalProperties": {
@@ -31031,7 +31037,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "envInstanceMap": {
-                    "description": "环境名 → 实例 ID；允许为空",
+                    "description": "环境名 → 实例 ID，优先于环境类型映射",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "envTypeInstanceMap": {
+                    "description": "环境类型 → 默认实例 ID，对该类型的现有和新增环境生效",
                     "type": "object",
                     "additionalProperties": {
                         "type": "string"
@@ -31604,9 +31617,12 @@ const docTemplate = `{
                         "env"
                     ]
                 },
-                "scopeValue": {
-                    "description": "作用域值；workspace 时为空，envType 为环境类型，env 为环境名",
-                    "type": "string"
+                "scopeValues": {
+                    "description": "环境名（env）或环境类型（envType）列表，至少一项。workspace 时留空",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -39002,9 +39018,12 @@ const docTemplate = `{
                     "description": "作用域类型",
                     "type": "string"
                 },
-                "scopeValue": {
-                    "description": "作用域值",
-                    "type": "string"
+                "scopeValues": {
+                    "description": "作用域内的全部环境名或环境类型，workspace 时为空数组",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "serviceName": {
                     "description": "服务名",
@@ -41723,7 +41742,14 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "envInstanceMap": {
-                    "description": "环境名 → 实例 ID；省略或空表示清空映射",
+                    "description": "环境名 → 实例 ID，优先于环境类型映射。省略或空表示清空",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "envTypeInstanceMap": {
+                    "description": "环境类型 → 默认实例 ID，对该类型的现有和新增环境生效。省略或空表示清空",
                     "type": "object",
                     "additionalProperties": {
                         "type": "string"
