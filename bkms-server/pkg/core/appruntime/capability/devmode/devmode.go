@@ -72,21 +72,31 @@ func (p Props) Public() any {
 	}{p.WorkPath, p.MountPath}
 }
 
-// Spec 开发模式：tRPC、TAF 支持。是否开启、当前环境是否允许，由 devmode 模块在运行时判断。
+// Spec 开发模式。是否开启、当前环境是否允许，由 devmode 模块在运行时判断。
 var Spec = runtimemod.Spec[Props]{
 	ID: runtimemod.ModDevMode,
-	Resolve: runtimemod.ByFramework(map[string]Props{
-		appruntime.FrameworkTRPC: {
-			ScriptSet:  ScriptSetTRPC,
-			WorkPath:   TrpcWorkPath,
-			MountPath:  TrpcMountPath,
-			BinaryPath: TrpcBinaryPath,
-		},
+	Resolve: func(framework, language string) runtimemod.Mod[Props] {
+		switch framework {
+		case appruntime.FrameworkTRPC:
+			// tRPC 脚本依赖替换可执行文件，不适用于 Python；未记录语言的旧应用仍沿用原行为。
+			if language == appruntime.LanguagePython {
+				return runtimemod.Unsupported[Props]()
+			}
 
-		appruntime.FrameworkTAF: {
-			ScriptSet: ScriptSetTAF,
-			WorkPath:  TafWorkPath,
-			MountPath: TafMountPath,
-		},
-	}),
+			return runtimemod.Supported(Props{
+				ScriptSet:  ScriptSetTRPC,
+				WorkPath:   TrpcWorkPath,
+				MountPath:  TrpcMountPath,
+				BinaryPath: TrpcBinaryPath,
+			})
+		case appruntime.FrameworkTAF:
+			return runtimemod.Supported(Props{
+				ScriptSet: ScriptSetTAF,
+				WorkPath:  TafWorkPath,
+				MountPath: TafMountPath,
+			})
+		default:
+			return runtimemod.Unsupported[Props]()
+		}
+	},
 }

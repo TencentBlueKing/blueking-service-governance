@@ -11,7 +11,7 @@ server:
   data_path: /usr/local/trpc/data/
   filter:
     - recovery # 拦截框架创建的业务处理协程 panic
-    - opentelemetry #启用optl插件
+    - opentelemetry # 启用optl插件
   service:
     - name: trpc.${BKMS_ENV_NAME}.${BKMS_APP_NAME}.Greeter # trpc服务，业务需要修改
       ip: ${BKMS_POD_IP}

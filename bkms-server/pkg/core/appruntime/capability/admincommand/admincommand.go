@@ -53,7 +53,7 @@ const (
 
 // trpcAdminLayouts 各语言下 admin 地址的写法。
 //
-// tRPC 的 admin 命令目前只对 go、cpp 开放，其余语言的布局只登记、尚未实际使用
+// 只有框架目录中开放的语言才能使用对应布局。
 var trpcAdminLayouts = map[string]TrpcConfigLayout{
 	appruntime.LanguageGo:     TrpcLayoutNested,
 	appruntime.LanguagePython: TrpcLayoutNested,

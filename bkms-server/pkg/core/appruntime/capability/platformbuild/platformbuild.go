@@ -45,7 +45,7 @@ func (p Props) Public() any {
 }
 
 // Spec 平台构建：由平台生成 Dockerfile 并构建镜像。
-// tRPC、blank 的 go，以及 blank 的 python 支持。tRPC 不开放 python。
+// 支持 tRPC 和 blank 的 Go、Python 应用。
 var Spec = runtimemod.Spec[Props]{
 	ID: runtimemod.ModPlatformBuild,
 	Resolve: func(framework, language string) runtimemod.Mod[Props] {
@@ -57,11 +57,6 @@ var Spec = runtimemod.Spec[Props]{
 		case appruntime.LanguageGo:
 			return runtimemod.Supported(Props{DockerfileLanguage: appruntime.LanguageGo, RequiresBuilderImage: true})
 		case appruntime.LanguagePython:
-			// python 只作为通用应用开放，tRPC 不提供该语言的平台构建
-			if framework != appruntime.FrameworkBlank {
-				return runtimemod.Unsupported[Props]()
-			}
-
 			return runtimemod.Supported(Props{
 				DockerfileLanguage:   appruntime.LanguagePython,
 				RequiresBuilderImage: false,
