@@ -252,9 +252,9 @@ var _ = Describe("Service", func() {
 			nodeID := EncodeNodeID(k8skind.CM, "default", "my-cm")
 
 			mockey.PatchConvey("get-detail-ok", GinkgoT(), func() {
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "", Version: "v1", Resource: "configmaps"}, nil,
-				).Build()
+				mockey.Mock(discovery.GetK8sResource).Return(&discovery.K8sResource{
+					GVR: schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}, Namespaced: true,
+				}, nil).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(&unstructured.Unstructured{
 					Object: map[string]any{
@@ -320,8 +320,15 @@ var _ = Describe("Service", func() {
 			nodeID := EncodeNodeID("CustomResource", "default", "my-cr")
 
 			mockey.PatchConvey("custom-kind-detail", GinkgoT(), func() {
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "custom.io", Version: "v1", Resource: "customresources"}, nil,
+				mockey.Mock(discovery.GetK8sResource).Return(
+					&discovery.K8sResource{
+						GVR: schema.GroupVersionResource{
+							Group:    "custom.io",
+							Version:  "v1",
+							Resource: "customresources",
+						},
+						Namespaced: true,
+					}, nil,
 				).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(&unstructured.Unstructured{
@@ -526,9 +533,13 @@ var _ = Describe("Service", func() {
 			nodeID := EncodeNodeID(k8skind.Deploy, "default", "my-deploy")
 
 			mockey.PatchConvey("get-manifest-raw", GinkgoT(), func() {
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}, nil,
-				).Build()
+				mockey.Mock(discovery.GetK8sResource).Return(&discovery.K8sResource{
+					GVR: schema.GroupVersionResource{
+						Group:    "apps",
+						Version:  "v1",
+						Resource: "deployments",
+					}, Namespaced: true,
+				}, nil).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(&unstructured.Unstructured{
 					Object: map[string]any{
@@ -575,9 +586,13 @@ var _ = Describe("Service", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			mockey.PatchConvey("get-manifest-mask-sensitive-env-vars", GinkgoT(), func() {
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}, nil,
-				).Build()
+				mockey.Mock(discovery.GetK8sResource).Return(&discovery.K8sResource{
+					GVR: schema.GroupVersionResource{
+						Group:    "apps",
+						Version:  "v1",
+						Resource: "deployments",
+					}, Namespaced: true,
+				}, nil).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(&unstructured.Unstructured{
 					Object: map[string]any{
@@ -655,9 +670,9 @@ var _ = Describe("Service", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			mockey.PatchConvey("get-manifest-mask-sensitive-configmap-data", GinkgoT(), func() {
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "", Version: "v1", Resource: "configmaps"}, nil,
-				).Build()
+				mockey.Mock(discovery.GetK8sResource).Return(&discovery.K8sResource{
+					GVR: schema.GroupVersionResource{Version: "v1", Resource: "configmaps"}, Namespaced: true,
+				}, nil).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(&unstructured.Unstructured{
 					Object: map[string]any{
@@ -710,9 +725,13 @@ var _ = Describe("Service", func() {
 			Expect(err).NotTo(HaveOccurred())
 
 			mockey.PatchConvey("get-manifest-mask-sensitive-env-var-empty-value", GinkgoT(), func() {
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}, nil,
-				).Build()
+				mockey.Mock(discovery.GetK8sResource).Return(&discovery.K8sResource{
+					GVR: schema.GroupVersionResource{
+						Group:    "apps",
+						Version:  "v1",
+						Resource: "deployments",
+					}, Namespaced: true,
+				}, nil).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(&unstructured.Unstructured{
 					Object: map[string]any{
@@ -769,9 +788,9 @@ var _ = Describe("Service", func() {
 			nodeID := EncodeNodeID(k8skind.Secret, "default", "my-secret")
 
 			mockey.PatchConvey("get-manifest-secret", GinkgoT(), func() {
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "", Version: "v1", Resource: "secrets"}, nil,
-				).Build()
+				mockey.Mock(discovery.GetK8sResource).Return(&discovery.K8sResource{
+					GVR: schema.GroupVersionResource{Version: "v1", Resource: "secrets"}, Namespaced: true,
+				}, nil).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(&unstructured.Unstructured{
 					Object: map[string]any{
@@ -809,9 +828,13 @@ var _ = Describe("Service", func() {
 			nodeID := EncodeNodeID(k8skind.Deploy, "default", "my-deploy")
 
 			mockey.PatchConvey("get-manifest-not-found", GinkgoT(), func() {
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}, nil,
-				).Build()
+				mockey.Mock(discovery.GetK8sResource).Return(&discovery.K8sResource{
+					GVR: schema.GroupVersionResource{
+						Group:    "apps",
+						Version:  "v1",
+						Resource: "deployments",
+					}, Namespaced: true,
+				}, nil).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(nil, errors.New("not found")).Build()
 

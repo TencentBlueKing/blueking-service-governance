@@ -204,6 +204,7 @@
 
   // 状态改变时，重置资源过滤为全选并同步更新可见节点
   watch(status, () => {
+    isAllKindsSelected.value = true;
     visibleResourceKinds.value = [...allKinds.value];
     syncVisibleNodeIds();
   });
@@ -263,6 +264,7 @@
   /** 恢复默认：状态改为全部，资源过滤全选 */
   function resetFilters() {
     status.value = 'all';
+    isAllKindsSelected.value = true;
     visibleResourceKinds.value = [...allKinds.value];
     visibleNodeIds.value = [];
   }
@@ -270,26 +272,31 @@
   /** 点击资源分类列表中的资源，更新可见节点列表 */
   const allKinds = computed(() => categorizedNodes.value.flatMap(g => g.kinds.map(k => k.kind)));
   const visibleResourceKinds = ref<string[]>([]);
+  /** 显式记录当前是否处于 Kind 全选态，避免 30s 轮询新增异常 Kind 时因数组长度变化而漏滤 */
+  const isAllKindsSelected = ref(true);
 
-  // 首次加载数据时默认全选
-  const initialized = ref(false);
   watch(
-    allKinds,
-    kinds => {
-      if (!initialized.value && kinds.length > 0) {
-        initialized.value = true;
-        visibleResourceKinds.value = [...kinds];
+    () => props.nodes,
+    () => {
+      if (isAllKindsSelected.value) {
+        visibleResourceKinds.value = [...allKinds.value];
+      } else {
+        const validSet = new Set(allKinds.value);
+        visibleResourceKinds.value = visibleResourceKinds.value.filter(k => validSet.has(k));
+      }
+      if (status.value !== 'all' || !isAllKindsSelected.value) {
+        syncVisibleNodeIds();
       }
     },
     { immediate: true },
   );
+
   /** 根据当前状态和资源过滤，同步可见节点列表 */
   function syncVisibleNodeIds() {
-    const isAllSelected = visibleResourceKinds.value.length === allKinds.value.length;
-    if (isAllSelected && status.value === 'all') {
+    if (isAllKindsSelected.value && status.value === 'all') {
       // 全部状态 + 全部资源选中 = 不过滤
       visibleNodeIds.value = [];
-    } else if (isAllSelected) {
+    } else if (isAllKindsSelected.value) {
       // 非全部状态 + 全部资源选中 = 仅按状态过滤
       visibleNodeIds.value = nodesForCategoryList.value.map(node => node.id);
     } else {
@@ -308,6 +315,12 @@
     } else {
       visibleResourceKinds.value.push(resource.kind);
     }
+    isAllKindsSelected.value =
+      allKinds.value.length > 0 && allKinds.value.every(kind => visibleResourceKinds.value.includes(kind));
     syncVisibleNodeIds();
   }
+
+  defineExpose({
+    resetFilters,
+  });
 </script>

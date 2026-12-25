@@ -172,10 +172,10 @@ export const HEALTHY_KEYWORDS = [
   'completed',
   'succeeded',
 ];
-export const WARNING_KEYWORDS = ['deployed', 'warning', 'pending', 'progressing', 'syncing', 'applying'];
+export const WARNING_KEYWORDS = ['deployed', 'warning', 'pending', 'progressing', 'syncing', 'applying', 'suspended'];
 export const ERROR_KEYWORDS = [
   'degraded',
-  'notFound',
+  'notfound',
   'failed',
   'error',
   'crashloopbackoff',
@@ -367,4 +367,24 @@ export const KIND_CATEGORY_MAP: Record<string, ResourceCategory> = Object.fromEn
 /** 根据 kind 获取所属类别，未匹配归入 unknown */
 export function getKindCategory(kind: string): ResourceCategory {
   return KIND_CATEGORY_MAP[kind] ?? 'unknown';
+}
+
+/** 判断节点是否部署在非环境默认命名空间 */
+export function isEscapedNamespace(node: Pick<TopologyNode, 'kind' | 'namespace'>, envNamespace?: string): boolean {
+  return Boolean(node.namespace && envNamespace && node.namespace !== envNamespace && node.kind !== 'App');
+}
+
+/** 统一判断节点是否命中搜索关键词（名称、Kind、Kind 简称、命名空间、状态） */
+export function matchesTopologyNode(node: TopologyNode, keyword: string): boolean {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return true;
+  const kind = node.kind ?? '';
+  const shortKind = KIND_SHORT_MAP[kind] ?? '';
+  return (
+    (node.name ?? '').toLowerCase().includes(kw) ||
+    kind.toLowerCase().includes(kw) ||
+    shortKind.toLowerCase().includes(kw) ||
+    (node.namespace ?? '').toLowerCase().includes(kw) ||
+    (node.status ?? '').toLowerCase().includes(kw)
+  );
 }

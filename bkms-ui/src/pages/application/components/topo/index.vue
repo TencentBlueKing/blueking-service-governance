@@ -30,22 +30,76 @@
         class="h-[48px] py-[8px] px-[16px] shrink-0 bkms-bg-card shadow-[0_2px_4px_0_var(--bkms-shadow-hover)]"
       >
         <template #left>
-          <!-- <Tab
-            v-model:active="activeTab"
-            :tabs="tabs"
-          /> -->
+          <div class="inline-flex items-center p-[2px] rounded-bkms-base bg-bkms-neutral-6">
+            <button
+              v-for="tab in tabs"
+              :key="tab.name"
+              :class="[
+                'inline-flex items-center gap-[6px] h-[28px] px-[12px] text-[12px] rounded-bkms-field border-0 cursor-pointer transition-colors',
+                activeTab === tab.name
+                  ? 'bkms-bg-card bkms-text-brand font-500 shadow-[0_1px_2px_0_var(--bkms-shadow-card)]'
+                  : 'bg-transparent bkms-text-secondary hover:bkms-text-title',
+              ]"
+              type="button"
+              @click="activeTab = tab.name"
+            >
+              <i :class="[tab.icon, 'text-[14px]']"></i>
+              <span>{{ tab.label }}</span>
+            </button>
+          </div>
         </template>
         <template #right>
           <div class="flex items-center gap-[8px]">
+            <!-- 多异常循环步进定位 -->
+            <div
+              v-if="errorNodes.length > 0"
+              class="inline-flex items-center h-[32px] rounded-bkms-field border border-bkms-danger-4 bg-bkms-danger-soft text-bkms-danger-3 text-[12px] shrink-0"
+            >
+              <template v-if="errorNodes.length > 1 && errorLocateActive">
+                <button
+                  class="flex items-center justify-center w-[24px] h-full border-0 bg-transparent text-bkms-danger-3 hover:bg-bkms-danger-5 cursor-pointer"
+                  :title="$t('上一个')"
+                  type="button"
+                  @click="navigatePrevError"
+                >
+                  <i class="bkms-icon bkms-icon-angle-left text-[14px]" />
+                </button>
+                <button
+                  class="flex items-center gap-[6px] h-full px-[6px] border-0 bg-transparent text-bkms-danger-3 font-500 tabular-nums cursor-pointer"
+                  type="button"
+                  @click="navigateNextError"
+                >
+                  <span class="size-[7px] rounded-bkms-full bg-bkms-danger-2 shrink-0"></span>
+                  <span>{{ $t('异常') }} {{ currentErrorIndex + 1 }} / {{ errorNodes.length }}</span>
+                </button>
+                <button
+                  class="flex items-center justify-center w-[24px] h-full border-0 bg-transparent text-bkms-danger-3 hover:bg-bkms-danger-5 cursor-pointer"
+                  :title="$t('下一个')"
+                  type="button"
+                  @click="navigateNextError"
+                >
+                  <i class="bkms-icon bkms-icon-angle-right text-[14px]" />
+                </button>
+              </template>
+              <button
+                v-else
+                class="flex items-center gap-[6px] h-full px-[10px] border-0 bg-transparent text-bkms-danger-3 font-500 tabular-nums cursor-pointer"
+                type="button"
+                @click="handleLocateFirstError"
+              >
+                <span class="size-[7px] rounded-bkms-full bg-bkms-danger-2 shrink-0"></span>
+                <span>{{ $t('定位异常') }} ({{ errorNodes.length }})</span>
+              </button>
+            </div>
             <TopologySearch
-              class="min-w-[560px]"
+              ref="searchRef"
+              class="min-w-[420px]"
+              :env-namespace="envNamespace"
               :nodes="searchableNodes"
               @locate="handleLocateNode"
+              @update:keyword="handleSearchKeywordChange"
               @update:selected-ids="handleSearchSelect"
             />
-            <!-- <Button class="!min-w-[32px] px-[8px]">
-              <i class="bkms-icon bkms-icon-setting-line text-[16px]"></i>
-            </Button> -->
           </div>
         </template>
       </FlexRow>
@@ -71,15 +125,18 @@
       >
         <template #aside>
           <TopologyStatistics
+            ref="statisticsRef"
             v-model:visible-node-ids="visibleNodeIds"
             :nodes="nodes"
           />
         </template>
         <template #main>
           <ResourceTopology
-            v-if="activeTab === 'topo'"
+            v-show="activeTab === 'topo'"
             class="h-full"
             :edges="edges"
+            :env-namespace="envNamespace"
+            :focus-seq="focusSeq"
             :focused-node-id="focusedNodeId"
             :nodes="nodes"
             :selected-node-ids="selectedNodeIds"
@@ -88,8 +145,14 @@
             @node-click="handleNodeDblClick"
           />
           <ResourceList
-            v-else-if="activeTab === 'list'"
+            v-if="activeTab === 'list'"
+            :env-namespace="envNamespace"
+            :keyword="searchKeyword"
             :nodes="nodes"
+            :show-only-node-ids="visibleNodeIds"
+            @clear-filter="handleClearAllFilters"
+            @locate="handleLocateFromList"
+            @view-detail="handleShowResourceDetail"
           />
         </template>
       </ResizeLayout>
@@ -106,7 +169,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+  import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 
   import { useIntervalFn } from '@vueuse/core';
   import { ResizeLayout } from 'bkui-vue';
@@ -116,6 +179,7 @@
   import Skeleton from '~/components/skeleton/skeleton.vue';
   import { useAppDetail } from '~/stores/app-detail';
 
+  import { getTopologyNodeStatus } from './constants';
   import NodeDetailSidebar from './node-detail-sidebar.vue';
   import ResourceList from './resource-list.vue';
   import ResourceTopology from './resource-topology.vue';
@@ -142,23 +206,26 @@
   const hasLoaded = ref(false);
   const nodes = computed(() => resourceData.value?.nodes ?? []);
   const edges = computed(() => resourceData.value?.edges ?? []);
+  const envNamespace = computed(() => resourceData.value?.metadata?.namespace ?? '');
 
-  const _tabs = [
+  const tabs = computed(() => [
     {
       label: t('拓扑模式'),
-      name: 'topo',
+      name: 'topo' as const,
       icon: 'bkms-icon bkms-icon-jiegou-shuxing',
     },
     {
       label: t('列表模式'),
-      name: 'list',
+      name: 'list' as const,
       icon: 'bkms-icon bkms-icon-shitu-liebiao-2',
-      disabled: true,
     },
-  ];
-  const activeTab = ref<(typeof _tabs)[number]['name']>('topo');
+  ]);
+  const activeTab = ref<'list' | 'topo'>('topo');
 
   const visibleNodeIds = ref<string[]>([]);
+  const searchKeyword = ref('');
+  const statisticsRef = ref<InstanceType<typeof TopologyStatistics>>();
+  const searchRef = ref<InstanceType<typeof TopologySearch>>();
 
   /** 搜索组件可用的节点（受左侧过滤影响） */
   const searchableNodes = computed(() => {
@@ -167,9 +234,49 @@
     return nodes.value.filter(n => idSet.has(n.id));
   });
 
-  // 搜索节点
+  /** 当前可见范围内的异常节点（排除 App 根并稳定排序，避免 30s 轮询并发顺序变化导致步进跳重） */
+  const errorNodes = computed(() =>
+    searchableNodes.value
+      .filter(n => n.kind !== 'App' && getTopologyNodeStatus(n) === 'error')
+      .sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+  );
+
+  // 搜索 / 异常步进定位状态
   const selectedNodeIds = ref<string[]>([]);
   const focusedNodeId = ref('');
+  const focusSeq = ref(0);
+  const errorLocateActive = ref(false);
+  const currentErrorIndex = ref(0);
+
+  watch(errorNodes, list => {
+    if (list.length === 0) {
+      if (errorLocateActive.value) {
+        selectedNodeIds.value = [];
+        focusedNodeId.value = '';
+      }
+      errorLocateActive.value = false;
+      currentErrorIndex.value = 0;
+      return;
+    }
+    if (!errorLocateActive.value) return;
+    // 仅当异常 ID 集合实际变化时更新 selectedNodeIds，避免 30s 轮询无变化时重复触发画布更新
+    const nextIds = list.map(n => n.id);
+    if (
+      nextIds.length !== selectedNodeIds.value.length ||
+      nextIds.some((id, idx) => id !== selectedNodeIds.value[idx])
+    ) {
+      selectedNodeIds.value = nextIds;
+    }
+    const matchedIdx = list.findIndex(n => n.id === focusedNodeId.value);
+    if (matchedIdx >= 0) {
+      currentErrorIndex.value = matchedIdx;
+    } else {
+      currentErrorIndex.value = 0;
+      if (activeTab.value === 'topo') {
+        focusedNodeId.value = list[0].id;
+      }
+    }
+  });
 
   /** 递增的请求序号，只有最新一次请求的结果允许写入 resourceData */
   let latestRequestId = 0;
@@ -180,6 +287,28 @@
   function abortPendingRequest() {
     pendingController?.abort();
     pendingController = null;
+  }
+
+  /** 在拓扑模式下聚焦到指定异常索引，并高亮所有异常节点 */
+  async function focusErrorAt(index: number) {
+    const list = errorNodes.value;
+    if (list.length === 0) return;
+    if (activeTab.value !== 'topo') {
+      activeTab.value = 'topo';
+      await nextTick();
+    }
+    const normalized = ((index % list.length) + list.length) % list.length;
+    currentErrorIndex.value = normalized;
+    errorLocateActive.value = true;
+    selectedNodeIds.value = list.map(n => n.id);
+    focusedNodeId.value = list[normalized].id;
+    focusSeq.value += 1;
+  }
+
+  function handleClearAllFilters() {
+    statisticsRef.value?.resetFilters();
+    searchRef.value?.clear();
+    searchKeyword.value = '';
   }
 
   /**
@@ -234,13 +363,46 @@
     }
   }
 
-  function handleLocateNode(nodeId: string) {
+  function handleLocateFirstError() {
+    focusErrorAt(0);
+  }
+
+  /** 从列表模式跳转回拓扑模式并居中聚焦到该节点 */
+  async function handleLocateFromList(nodeId: string) {
+    errorLocateActive.value = false;
+    activeTab.value = 'topo';
+    await nextTick();
+    selectedNodeIds.value = [nodeId];
     focusedNodeId.value = nodeId;
+    focusSeq.value += 1;
+  }
+
+  async function handleLocateNode(nodeId: string) {
+    errorLocateActive.value = false;
+    if (activeTab.value !== 'topo') {
+      activeTab.value = 'topo';
+      await nextTick();
+    }
+    focusedNodeId.value = nodeId;
+    focusSeq.value += 1;
+  }
+
+  function handleSearchKeywordChange(keyword: string) {
+    searchKeyword.value = keyword;
   }
 
   function handleSearchSelect(ids: string[]) {
+    errorLocateActive.value = false;
     selectedNodeIds.value = ids;
     if (ids.length === 0) focusedNodeId.value = '';
+  }
+
+  function navigateNextError() {
+    focusErrorAt(currentErrorIndex.value + 1);
+  }
+
+  function navigatePrevError() {
+    focusErrorAt(currentErrorIndex.value - 1);
   }
 
   /** 显示资源详情 */
@@ -270,6 +432,9 @@
     selectedNodeIds.value = [];
     focusedNodeId.value = '';
     visibleNodeIds.value = [];
+    searchKeyword.value = '';
+    errorLocateActive.value = false;
+    currentErrorIndex.value = 0;
     hasLoaded.value = false;
     resourceData.value = undefined;
   }

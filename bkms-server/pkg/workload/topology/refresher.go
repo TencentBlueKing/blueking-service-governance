@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"golang.org/x/sync/errgroup"
 	"helm.sh/helm/v3/pkg/storage/driver"
@@ -272,28 +273,39 @@ func (r *Refresher) supplementFromCluster(
 	g, gCtx := errgroup.WithContext(ctx)
 	g.SetLimit(MaxConcurrentK8sRequests)
 
-	for _, entry := range entries {
+	for idx := range entries {
 		g.Go(func() error {
-			resGVR, gvrErr := discovery.GetGroupVersionResource(clusterCfg, entry.Kind, "")
+			entry := entries[idx]
+			res, gvrErr := discovery.GetK8sResource(clusterCfg, entry.Kind, "")
 			if gvrErr != nil {
 				log.Warnf(ctx, "topology refresher: cannot resolve GVR for kind %s, skipping: %v", entry.Kind, gvrErr)
 				return nil
 			}
 
-			cli := k8sclient.NewWithGVR(clusterCfg, *resGVR)
-			obj, err := cli.Get(gCtx, entry.Namespace, entry.Name, metav1.GetOptions{})
+			// 集群级资源不属于任何命名空间，查询和写回快照时统一使用空 Namespace。
+			queryNS := entry.Namespace
+			if !res.Namespaced {
+				queryNS = ""
+				mu.Lock()
+				entries[idx].Namespace = ""
+				mu.Unlock()
+			}
+
+			cli := k8sclient.NewWithGVR(clusterCfg, res.GVR)
+			obj, err := cli.Get(gCtx, queryNS, entry.Name, metav1.GetOptions{})
 			if err != nil {
+				resRef := formatResourceRef(entry.Kind, queryNS, entry.Name)
 				if errors.Is(err, k8sclient.ErrResourceNotFound) {
 					log.Warnf(
-						ctx, "topology refresher: resource %s/%s/%s not found in cluster, skipping",
-						entry.Kind, entry.Namespace, entry.Name,
+						ctx, "topology refresher: resource %s not found in cluster, skipping",
+						resRef,
 					)
 					return nil
 				}
-				return errors.Wrapf(err, "get %s/%s/%s from cluster", entry.Kind, entry.Namespace, entry.Name)
+				return errors.Wrapf(err, "get %s from cluster", resRef)
 			}
 
-			key := ResourceKey(entry.Kind, entry.Namespace, entry.Name)
+			key := ResourceKey(entry.Kind, queryNS, entry.Name)
 			mu.Lock()
 			clusterResources[key] = obj
 			mu.Unlock()
@@ -372,9 +384,10 @@ func (r *Refresher) supplementOwnerRefChain(
 		return nil
 	}
 
-	// 有中间层的工作负载（Deploy -> RS，CJ -> Job）：补充中间层资源到 clusterResources
-	// 从工作负载对象提取 labelSelector，用于缩小 List 查询范围
-	workloadKey := ResourceKey(workloadEntry.Kind, namespace, workloadEntry.Name)
+	// 有中间层的工作负载（Deploy -> RS，CJ -> Job）：补充中间层资源到 clusterResources。
+	// Helm Chart 中工作负载可能显式部署在非环境命名空间，必须优先使用工作负载自身命名空间。
+	workloadNamespace := lo.Ternary(workloadEntry.Namespace == "", namespace, workloadEntry.Namespace)
+	workloadKey := ResourceKey(workloadEntry.Kind, workloadNamespace, workloadEntry.Name)
 	mu.Lock()
 	workloadObj := clusterResources[workloadKey]
 	mu.Unlock()
@@ -390,9 +403,9 @@ func (r *Refresher) supplementOwnerRefChain(
 		return errors.Wrapf(gvrErr, "resolve %s GVR", spec.childKind)
 	}
 	childCli := k8sclient.NewWithGVR(clusterCfg, *childGVR)
-	childList, err := childCli.List(ctx, namespace, metav1.ListOptions{LabelSelector: labelSelector})
+	childList, err := childCli.List(ctx, workloadNamespace, metav1.ListOptions{LabelSelector: labelSelector})
 	if err != nil {
-		return errors.Wrapf(err, "list %s in namespace %s", spec.childKind, namespace)
+		return errors.Wrapf(err, "list %s in namespace %s", spec.childKind, workloadNamespace)
 	}
 
 	for i := range childList.Items {

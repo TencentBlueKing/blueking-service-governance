@@ -67,8 +67,15 @@
           >
             {{ data.data?.name }}
           </div>
-          <div class="text-[12px] text-bkms-navy-4 leading-[20px]">
-            {{ KIND_SHORT_MAP[data.data?.kind || ''] ?? data.data?.kind }}
+          <div class="flex items-center gap-[4px] text-[12px] text-bkms-navy-4 leading-[20px] min-w-0">
+            <span class="shrink-0">{{ KIND_SHORT_MAP[data.data?.kind || ''] ?? data.data?.kind }}</span>
+            <span
+              v-if="showEscapedNamespace"
+              class="px-[4px] text-[10px] leading-[16px] rounded-bkms-field bkms-bg-brand-soft bkms-text-brand truncate"
+              :title="data.data?.namespace"
+            >
+              {{ data.data?.namespace }}
+            </span>
           </div>
         </div>
         <Popover
@@ -138,6 +145,7 @@
 
   import {
     EDGE_LENGTH,
+    isEscapedNamespace,
     KIND_ICON_MAP,
     KIND_SHORT_MAP,
     MINIMAP_NODE_MAX,
@@ -161,12 +169,15 @@
         // https://g6.antv.antgroup.com/manual/element/state
         states?: string[];
       };
+      /** 环境默认命名空间（用于标识跨命名空间部署的节点） */
+      envNamespace?: string;
       // 节点总数
       nodeCount: number;
       /** 超采样缩放因子，默认取 constants 中定义的值 */
       scaleFactor?: number;
     }>(),
     {
+      envNamespace: '',
       scaleFactor: NODE_SCALE_FACTOR,
     },
   );
@@ -184,10 +195,13 @@
     () => STATUS_CONFIG[props.data.data?.nodeStatus ?? normalizeStatus(props.data.data?.status ?? 'unknown')],
   );
 
+  const showEscapedNamespace = computed(() => isEscapedNamespace(props.data.data ?? {}, props.envNamespace));
+
   const nodeStyle = computed(() => ({
     background: statusConfig.value.bgColor,
     width: `${NODE_WIDTH}px`,
     height: `${NODE_HEIGHT}px`,
+    opacity: props.data.states?.includes('dimmed') ? 0.32 : 1,
     outline:
       props.data.data?.kind === 'App'
         ? ''

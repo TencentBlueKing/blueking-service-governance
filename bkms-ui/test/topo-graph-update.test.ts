@@ -164,8 +164,15 @@ const g6 = vi.hoisted(() => {
     }
     off() {}
     on() {}
+    /** 对齐真实 G6 5.0.50：删除不存在的边会直接抛 TypeError（若先删节点级联删边再删边即触发） */
     removeEdgeData(ids: string[]) {
       this.calls.push('removeEdgeData');
+      const existing = new Set(this.edges.map(edge => edge.id));
+      for (const id of ids) {
+        if (!existing.has(id)) {
+          throw new TypeError(`Cannot destructure property 'data' of 'data' as it is undefined (missing edge ${id})`);
+        }
+      }
       const set = new Set(ids);
       this.edges = this.edges.filter(edge => !set.has(edge.id));
     }
@@ -434,5 +441,26 @@ describe('拓扑图增量更新：draw/layout 时点的数据自洽性', () => {
       graph.calls.filter(call => call === 'layout'),
       '数据无变化时不应触发布局',
     ).toHaveLength(0);
+  });
+
+  it('左侧筛选过滤时自动收紧重排为单根连通紧凑子图，取消筛选后恢复全量', async () => {
+    const wrapper = await mountTopology();
+    const graph = g6.graphs.at(-1)!;
+
+    graph.calls.length = 0;
+    // 只保留 Pod（跳过中间层 Service/Deployment），应自动挂接到 App 根节点保持单根连通
+    await wrapper.setProps({ showOnlyNodeIds: ['pod-a-1', 'pod-a-2'] });
+    await flush();
+
+    expect(graph.nodes.map(node => node.id).sort()).toEqual(['app-1', 'pod-a-1', 'pod-a-2']);
+    expect(graph.calls.filter(call => call === 'draw')).toHaveLength(1);
+    expect(graph.calls.filter(call => call === 'layout')).toHaveLength(1);
+    expectLayoutsConsistent(graph.snapshots);
+
+    // 清空筛选后恢复全部 5 个节点
+    await wrapper.setProps({ showOnlyNodeIds: [] });
+    await flush();
+    expect(graph.nodes).toHaveLength(5);
+    expectLayoutsConsistent(graph.snapshots);
   });
 });

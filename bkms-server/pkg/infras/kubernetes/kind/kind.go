@@ -86,10 +86,41 @@ const (
 const (
 	// SA ...
 	SA = "ServiceAccount"
+	// Role ...
+	Role = "Role"
+	// RoleBinding ...
+	RoleBinding = "RoleBinding"
 	// ClusterRole ...
 	ClusterRole = "ClusterRole"
 	// ClusterRoleBinding ...
 	ClusterRoleBinding = "ClusterRoleBinding"
+)
+
+// --- Admission / Policy / Cluster ---
+
+const (
+	// MutatingWebhookConfiguration ...
+	MutatingWebhookConfiguration = "MutatingWebhookConfiguration"
+	// ValidatingWebhookConfiguration ...
+	ValidatingWebhookConfiguration = "ValidatingWebhookConfiguration"
+	// ValidatingAdmissionPolicy ...
+	ValidatingAdmissionPolicy = "ValidatingAdmissionPolicy"
+	// ValidatingAdmissionPolicyBinding ...
+	ValidatingAdmissionPolicyBinding = "ValidatingAdmissionPolicyBinding"
+	// IngressClass ...
+	IngressClass = "IngressClass"
+	// PC ...
+	PC = "PriorityClass"
+	// RuntimeClass ...
+	RuntimeClass = "RuntimeClass"
+	// Netpol ...
+	Netpol = "NetworkPolicy"
+	// Limits ...
+	Limits = "LimitRange"
+	// Quota ...
+	Quota = "ResourceQuota"
+	// PDB ...
+	PDB = "PodDisruptionBudget"
 )
 
 // --- Autoscaling ---
@@ -110,10 +141,14 @@ const (
 	CObj = "CustomObject"
 )
 
-// IsClusterScoped 判断给定的 Kubernetes 资源 Kind 是否为集群级别资源（不需要 Namespace）
+// IsClusterScoped 判断给定的 Kubernetes 资源 Kind 是否为集群级别资源（不需要 Namespace）。
+// 该静态映射用于离线解析 Manifest 等无集群连接场景的兜底；有集群连接时优先以 discovery 返回的 Namespaced 为准。
 func IsClusterScoped(kindName string) bool {
 	switch kindName {
-	case Node, NS, PV, SC, ClusterRole, ClusterRoleBinding, CRD:
+	case Node, NS, PV, SC, ClusterRole, ClusterRoleBinding, CRD,
+		MutatingWebhookConfiguration, ValidatingWebhookConfiguration,
+		ValidatingAdmissionPolicy, ValidatingAdmissionPolicyBinding,
+		IngressClass, PC, RuntimeClass:
 		return true
 	default:
 		return false

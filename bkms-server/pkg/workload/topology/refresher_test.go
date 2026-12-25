@@ -221,6 +221,45 @@ var _ = Describe("supplementOwnerRefChain", func() {
 				}
 			})
 		})
+		It("should supplement ReplicaSet from the workload namespace when it differs from env namespace", func() {
+			mockey.PatchConvey("deploy in escaped namespace", GinkgoT(), func() {
+				const escapedNS = "kruise-system"
+				clusterResources[ResourceKey(k8skind.Deploy, escapedNS, "kruise")] = &unstructured.Unstructured{
+					Object: map[string]any{"metadata": map[string]any{"name": "kruise", "namespace": escapedNS}},
+				}
+				mockey.Mock(discovery.GetGroupVersionResource).Return(
+					&schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "replicasets"}, nil,
+				).Build()
+				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
+
+				var listedNS string
+				mockey.Mock((*k8sclient.Client).List).To(func(
+					_ *k8sclient.Client, _ context.Context, ns string, _ metav1.ListOptions,
+				) (*unstructured.UnstructuredList, error) {
+					listedNS = ns
+					return &unstructured.UnstructuredList{Items: []unstructured.Unstructured{{Object: map[string]any{
+						"metadata": map[string]any{
+							"name": "kruise-rs", "namespace": escapedNS,
+							"ownerReferences": []any{map[string]any{"kind": k8skind.Deploy, "name": "kruise"}},
+						},
+						"spec": map[string]any{"replicas": int64(1)},
+					}}}}, nil
+				}).Build()
+
+				entry := ResourceEntry{Kind: k8skind.Deploy, Namespace: escapedNS, Name: "kruise"}
+				err := refresher.supplementOwnerRefChain(
+					ctx,
+					cluster.NewConfig("test-cluster"),
+					"env-ns",
+					entry,
+					clusterResources,
+					&mu,
+				)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(listedNS).To(Equal(escapedNS))
+				Expect(clusterResources).To(HaveKey(ResourceKey(k8skind.RS, escapedNS, "kruise-rs")))
+			})
+		})
 	})
 
 	Describe("CronJob scenario", func() {
@@ -361,8 +400,11 @@ var _ = Describe("Refresher", func() {
 			mockey.PatchConvey("all-declared-resources-exist", GinkgoT(), func() {
 				cfg := &cluster.Config{ClusterID: "test-cluster"}
 				mockey.Mock(cluster.NewConfig).Return(cfg).Build()
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "", Version: "v1", Resource: "configmaps"}, nil,
+				mockey.Mock(discovery.GetK8sResource).Return(
+					&discovery.K8sResource{
+						GVR:        schema.GroupVersionResource{Group: "", Version: "v1", Resource: "configmaps"},
+						Namespaced: true,
+					}, nil,
 				).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).Return(&unstructured.Unstructured{Object: map[string]any{
@@ -405,8 +447,11 @@ var _ = Describe("Refresher", func() {
 			mockey.PatchConvey("appmodel-keeps-missing-declared-resources", GinkgoT(), func() {
 				cfg := &cluster.Config{ClusterID: "test-cluster"}
 				mockey.Mock(cluster.NewConfig).Return(cfg).Build()
-				mockey.Mock(discovery.GetGroupVersionResource).Return(
-					&schema.GroupVersionResource{Group: "", Version: "v1", Resource: "configmaps"}, nil,
+				mockey.Mock(discovery.GetK8sResource).Return(
+					&discovery.K8sResource{
+						GVR:        schema.GroupVersionResource{Group: "", Version: "v1", Resource: "configmaps"},
+						Namespaced: true,
+					}, nil,
 				).Build()
 				mockey.Mock(k8sclient.NewWithGVR).Return(&k8sclient.Client{}).Build()
 				mockey.Mock((*k8sclient.Client).Get).To(func(
