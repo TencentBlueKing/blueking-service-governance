@@ -23,15 +23,9 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
-
-	infrasredis "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/redis"
 )
 
 func TestCapacity(t *testing.T) {
 	RegisterFailHandler(Fail)
 	RunSpecs(t, "Cluster Capacity Suite")
 }
-
-var _ = BeforeSuite(func() {
-	infrasredis.InitClientForTest()
-})

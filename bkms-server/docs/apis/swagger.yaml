@@ -2063,6 +2063,12 @@ definitions:
     type: object
   serializer.AppImageOutputObj:
     properties:
+      buildConfigID:
+        description: 产出该镜像的构建配置 ID；非平台构建或无法关联时为空
+        type: string
+      buildConfigName:
+        description: 产出该镜像的构建配置名称；非平台构建或无法关联时为空
+        type: string
       builtAt:
         description: 镜像构建时间
         type: string
@@ -3616,6 +3622,22 @@ definitions:
       name:
         type: string
     type: object
+  serializer.ClusterBoundEnvOutput:
+    properties:
+      envDisplayName:
+        type: string
+      envID:
+        type: string
+      envName:
+        type: string
+      type:
+        description: 环境分类：development / test / staging / production
+        type: string
+      workspaceID:
+        type: string
+      workspaceName:
+        type: string
+    type: object
   serializer.ClusterCandidateListResponse:
     properties:
       data:
@@ -3649,6 +3671,32 @@ definitions:
       type:
         description: 集群类型，如 virtual（虚拟）、single（独立）
         type: string
+    type: object
+  serializer.ClusterCapacityOutput:
+    properties:
+      clusterID:
+        type: string
+      clusterName:
+        type: string
+      cpu:
+        $ref: '#/definitions/serializer.ResourceUsageOutput'
+      envs:
+        items:
+          $ref: '#/definitions/serializer.ClusterBoundEnvOutput'
+        type: array
+      memory:
+        $ref: '#/definitions/serializer.ResourceUsageOutput'
+      projectCode:
+        type: string
+      serviceIP:
+        $ref: '#/definitions/serializer.ServiceIPUsageOutput'
+      updatedAt:
+        type: string
+    type: object
+  serializer.ClusterCapacityResponse:
+    properties:
+      data:
+        $ref: '#/definitions/serializer.ClusterCapacityOutput'
     type: object
   serializer.ClusterCheckOutput:
     properties:
@@ -5339,6 +5387,12 @@ definitions:
     type: object
   serializer.DeployableImageTagOutputObj:
     properties:
+      buildConfigID:
+        description: 产出该镜像的构建配置 ID；非平台构建或无法关联时为空
+        type: string
+      buildConfigName:
+        description: 产出该镜像的构建配置名称；非平台构建或无法关联时为空
+        type: string
       builtAt:
         description: 镜像构建时间
         type: string
@@ -10372,6 +10426,18 @@ definitions:
           type: string
         type: array
     type: object
+  serializer.ResourceUsageOutput:
+    properties:
+      requests:
+        description: 资源申请量之和
+        type: number
+      total:
+        description: 可分配总量
+        type: number
+      used:
+        description: 实际使用量
+        type: number
+    type: object
   serializer.ResourcesRuleInput:
     properties:
       envTypes:
@@ -10826,6 +10892,15 @@ definitions:
       version:
         description: 格式化版本字符串（格式：major.minor.patch）
         type: string
+    type: object
+  serializer.ServiceIPUsageOutput:
+    properties:
+      total:
+        description: BCS 网络配置容量，0 表示未知，不保证是实际生效的配额
+        type: number
+      used:
+        description: 已分配 ClusterIP 的 Service 数量
+        type: number
     type: object
   serializer.ServicePortInput:
     properties:
@@ -12316,6 +12391,9 @@ definitions:
         type: string
       name:
         description: 环境名称
+        type: string
+      type:
+        description: 环境分类：development / test / staging / production
         type: string
     type: object
   serializer.WorkspaceClusterListResponse:
@@ -18595,6 +18673,10 @@ paths:
         in: query
         name: keyword
         type: string
+      - description: 按构建配置 ID 筛选
+        in: query
+        name: buildConfigID
+        type: string
       - description: 分页参数：页码，从 1 开始
         in: query
         name: page
@@ -20598,6 +20680,10 @@ paths:
       - description: 搜索关键字
         in: query
         name: keyword
+        type: string
+      - description: 按构建配置 ID 筛选
+        in: query
+        name: buildConfigID
         type: string
       - description: 分页参数：页码，从 1 开始
         in: query
@@ -25904,6 +25990,38 @@ paths:
       - BkUserInfo: []
       - BkUserCredential: []
       summary: 移除集群
+      tags:
+      - workspace-clusters
+  /workspaces/{workspaceID}/clusters/{clusterID}/capacity:
+    get:
+      description: 返回集群的 CPU、内存（总量 / Requests 装箱量 / 实际使用量）与 Service IP 使用情况，及本空间绑定该集群的环境列表
+      operationId: GetWorkspaceClusterCapacity
+      parameters:
+      - description: 工作空间 ID
+        in: path
+        name: workspaceID
+        required: true
+        type: string
+      - description: 集群 ID
+        in: path
+        name: clusterID
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/serializer.ClusterCapacityResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/bkerrs.GinErrorOutput'
+      security:
+      - BkUserInfo: []
+      - BkUserCredential: []
+      summary: 获取空间下指定集群的资源使用情况
       tags:
       - workspace-clusters
   /workspaces/{workspaceID}/clusters/{clusterID}/cluster-addons:

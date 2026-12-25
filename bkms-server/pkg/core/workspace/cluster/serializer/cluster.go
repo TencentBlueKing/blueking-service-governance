@@ -26,7 +26,6 @@ import (
 
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/capacity"
 )
 
 // WorkspaceURIInput 空间路径参数
@@ -270,14 +269,22 @@ type WorkspaceClusterResponse struct {
 // ClusterEmptyResponse 无数据的响应，集群 Token 与空间集群的接口共用
 type ClusterEmptyResponse struct{}
 
-// ResourceUsageOutput 单项资源使用情况（CPU 单位为核，内存单位为 GiB，Service IP 单位为个）
+// ResourceUsageOutput CPU（核）或内存（GiB）的资源使用情况。
 type ResourceUsageOutput struct {
 	// 可分配总量
 	Total float64 `json:"total"`
-	// CPU/内存为 Requests 之和，Service IP 为已分配数
+	// 资源申请量之和
+	Requests float64 `json:"requests"`
+	// 实际使用量
 	Used float64 `json:"used"`
-	// 实际使用量，仅 CPU/内存有值
-	Actual *float64 `json:"actual,omitempty"`
+}
+
+// ServiceIPUsageOutput Service IP 使用情况（单位：个）。
+type ServiceIPUsageOutput struct {
+	// BCS 网络配置容量，0 表示未知，不保证是实际生效的配额
+	Total float64 `json:"total"`
+	// 已分配 ClusterIP 的 Service 数量
+	Used float64 `json:"used"`
 }
 
 // ClusterBoundEnvOutput 绑定到该集群的环境信息
@@ -298,7 +305,7 @@ type ClusterCapacityOutput struct {
 	ProjectCode string                  `json:"projectCode"`
 	CPU         ResourceUsageOutput     `json:"cpu"`
 	Memory      ResourceUsageOutput     `json:"memory"`
-	ServiceIP   ResourceUsageOutput     `json:"serviceIP"`
+	ServiceIP   ServiceIPUsageOutput    `json:"serviceIP"`
 	Envs        []ClusterBoundEnvOutput `json:"envs,omitempty"`
 	UpdatedAt   string                  `json:"updatedAt,omitempty"`
 }
@@ -327,19 +334,11 @@ func NewClusterCapacityOutput(
 		ClusterID:   c.ClusterID,
 		ClusterName: res.ClusterName,
 		ProjectCode: res.ProjectCode,
-		CPU:         toResourceUsageOutput(c.CPU),
-		Memory:      toResourceUsageOutput(c.Memory),
-		ServiceIP:   toResourceUsageOutput(c.ServiceIP),
+		CPU:         ResourceUsageOutput(c.CPU),
+		Memory:      ResourceUsageOutput(c.Memory),
+		ServiceIP:   ServiceIPUsageOutput(c.ServiceIP),
 		Envs:        envs,
 		UpdatedAt:   updatedAt,
-	}
-}
-
-func toResourceUsageOutput(u capacity.ResourceUsage) ResourceUsageOutput {
-	return ResourceUsageOutput{
-		Total:  u.Total,
-		Used:   u.Used,
-		Actual: u.Actual,
 	}
 }
 

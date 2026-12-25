@@ -28,7 +28,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	clusterapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/apierrs"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/capacity"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
@@ -43,13 +42,12 @@ var (
 
 // Handler 处理集群 Token 与空间集群 API 请求
 type Handler struct {
-	registry    *storereg.Registry
-	capacitySvc *capacity.Service
+	registry *storereg.Registry
 }
 
-// New 创建 Handler，复用空间与平台共用的集群资源查询服务。
-func New(registry *storereg.Registry, capSvc *capacity.Service) *Handler {
-	return &Handler{registry: registry, capacitySvc: capSvc}
+// New 创建空间集群 Handler。
+func New(registry *storereg.Registry) *Handler {
+	return &Handler{registry: registry}
 }
 
 // tokenRefRules 映射 Token 引用（tokenID 或新 Token）不合法的错误
@@ -555,7 +553,7 @@ func (h *Handler) GetClusterCapacity(c *gin.Context) {
 	}
 
 	res, err := h.clusterMgr(uri.WorkspaceID).GetCapacity(
-		ctx, h.capacitySvc, ws.BkSystems.BkBCSProjectID, ws.BkSystems.BkBCSProjectCode, uri.ClusterID,
+		ctx, ws.BkSystems.BkBCSProjectID, ws.BkSystems.BkBCSProjectCode, uri.ClusterID,
 	)
 	if err != nil {
 		bkerrs.AbortWithErr(c, errors.Wrap(err, "get workspace cluster capacity"),

@@ -468,9 +468,9 @@ func (r *clusterOverviewResp) parse() (*ClusterOverview, error) {
 	return &ClusterOverview{CPU: cpu, MemoryBytes: memory}, nil
 }
 
-// parseOverviewUsage 区分缺失值和真实的零用量，避免缓存不完整的概览。
+// parseOverviewUsage 区分缺失值和真实的零用量，避免返回不完整的概览。
 func parseOverviewUsage(total, request, used string) (OverviewUsage, error) {
-	// ParseFloat 也能成功解析 NaN 和 Inf，但它们不是有效的资源用量，且无法写入 JSON 缓存。
+	// ParseFloat 也能成功解析 NaN 和 Inf，但它们不是有效的资源用量。
 	parse := func(raw string) (float64, bool) {
 		value, err := strconv.ParseFloat(raw, 64)
 		return value, err == nil && !math.IsNaN(value) && !math.IsInf(value, 0)
@@ -523,6 +523,11 @@ func (c *ApiClient) MonitorQuery(ctx context.Context, projectCode, promql string
 			Metric: item.Metric,
 			Value:  val,
 		})
+	}
+	// 按查询汇总被跳过的异常样本，避免大批量结果逐条刷屏。
+	if skipped := len(resp.Data.Result) - len(samples); skipped > 0 {
+		log.Warnf(ctx, "BCS monitor query skipped invalid samples (skipped=%d, total=%d, project=%s)",
+			skipped, len(resp.Data.Result), projectCode)
 	}
 	return samples, nil
 }

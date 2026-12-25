@@ -272,7 +272,7 @@ func (m *WorkspaceClusterMgr) Remove(ctx context.Context, clusterID string) (*Wo
 // GetCapacity 返回空间内指定集群的资源使用情况及该空间内使用该集群的环境列表。
 // 集群不属于空间关联的 BCS 项目时返回 ErrClusterNotInProject。
 func (m *WorkspaceClusterMgr) GetCapacity(
-	ctx context.Context, capSvc *capacity.Service, bcsProjectID, bcsProjectCode, clusterID string,
+	ctx context.Context, bcsProjectID, bcsProjectCode, clusterID string,
 ) (*ClusterCapacityResult, error) {
 	byID, err := projectClustersByID(ctx, bcsProjectID, []string{clusterID})
 	if err != nil {
@@ -285,7 +285,7 @@ func (m *WorkspaceClusterMgr) GetCapacity(
 		return nil, err
 	}
 
-	capOut, err := capSvc.GetClusterCapacity(ctx, capacity.ClusterMeta{
+	capOut, err := capacity.GetClusterCapacity(ctx, capacity.ClusterMeta{
 		ClusterID:       bcsCluster.ID,
 		ProjectCode:     bcsProjectCode,
 		NetworkSettings: bcsCluster.NetworkSettings,

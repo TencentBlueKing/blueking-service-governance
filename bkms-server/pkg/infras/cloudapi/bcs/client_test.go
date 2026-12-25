@@ -498,7 +498,10 @@ var _ = Describe("BCS API Client", func() {
 					"resultType": "vector",
 					"result": [
 						{"metric": {"namespace": "ns-a", "phase": "Running"}, "value": [1798018907.631, "12"]},
-						{"metric": {"namespace": "ns-b", "phase": "Failed"}, "value": [1798018907.631, "NaN"]}
+						{"metric": {"namespace": "ns-b", "phase": "Failed"}, "value": [1798018907.631, "NaN"]},
+						{"value": [1798018907.631]},
+						{"value": [1798018907.631, "invalid"]},
+						{"value": [1798018907.631, "+Inf"]}
 					]
 				}
 			}`))

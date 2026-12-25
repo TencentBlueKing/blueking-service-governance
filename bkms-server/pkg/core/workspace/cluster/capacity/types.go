@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package capacity 提供集群资源使用情况的查询与缓存能力。
+// Package capacity 提供集群资源使用情况查询。
 package capacity
 
 import (
@@ -26,15 +26,19 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 )
 
-// ResourceUsage 单项资源使用情况。
-// CPU 单位为核，内存单位为 GiB，Service IP 单位为个。
+// ResourceUsage CPU（核）或内存（GiB）的容量、申请量和实际使用量。
 type ResourceUsage struct {
-	// Total 可分配总量
-	Total float64 `json:"total"`
-	// Used CPU/内存为 Requests 之和，Service IP 为已分配数
-	Used float64 `json:"used"`
-	// Actual 实际使用量，仅 CPU/内存有值
-	Actual *float64 `json:"actual,omitempty"`
+	Total    float64
+	Requests float64
+	Used     float64
+}
+
+// ServiceIPUsage Service IP 没有资源申请量，只统计配置容量和已分配数量。
+type ServiceIPUsage struct {
+	// Total 来自 BCS 网络配置，0 表示未知，不保证是实际生效的配额。
+	Total float64
+	// Used 已分配 ClusterIP 的 Service 数量。
+	Used float64
 }
 
 // ClusterMeta 查询集群资源指标所需的元数据
@@ -46,11 +50,11 @@ type ClusterMeta struct {
 
 // ClusterCapacity 单个集群的资源使用情况
 type ClusterCapacity struct {
-	ClusterID string        `json:"clusterID"`
-	CPU       ResourceUsage `json:"cpu"`
-	Memory    ResourceUsage `json:"memory"`
-	ServiceIP ResourceUsage `json:"serviceIP"`
-	UpdatedAt time.Time     `json:"updatedAt"`
+	ClusterID string
+	CPU       ResourceUsage
+	Memory    ResourceUsage
+	ServiceIP ServiceIPUsage
+	UpdatedAt time.Time
 }
 
 // MetricError 将失败指标与原始错误分开，避免把上游响应直接展示给用户。

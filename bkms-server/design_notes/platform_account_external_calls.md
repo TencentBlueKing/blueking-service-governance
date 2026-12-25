@@ -88,7 +88,7 @@ platformAccount:
 | 蓝盾 | 查询代码库分支/标签 | `bkintegrations/handler/bkci.go` → `infras/sourcectl/controllers/bkci_git.go` | 入口校验空间查看权限 |
 | BCS | 实例事件 / 拓扑节点事件 | `workload/instance/handler/event.go`、`workload/topology/service.go` | 集群/命名空间/项目取自部署或环境记录 |
 | BCS | 部署总览集群名称 / 空间可用集群 | `deploy/overview/cluster_names.go`、`core/workspace/cluster/bcs_clusters.go` | 应用凭证 + 虚拟账号用户名，项目取自空间记录 |
-| BCS | 集群概览与 Service IP 使用量 | `core/workspace/cluster/capacity/monitor.go` | 使用目标租户虚拟账号访问 `bk-bcs` 和 `bcs-api-gateway`，项目 Code 取自空间记录 |
+| BCS | 集群概览与 Service IP 使用量 | `core/workspace/cluster/capacity/cluster.go`、`core/workspace/cluster/capacity/service_ip.go` | 使用目标租户虚拟账号访问 `bk-bcs` 和 `bcs-api-gateway`，项目 Code 取自空间记录 |
 
 ### 4.2 有意保持本人身份的关键例外
 

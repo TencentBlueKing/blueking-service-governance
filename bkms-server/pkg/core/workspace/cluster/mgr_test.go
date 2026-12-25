@@ -540,6 +540,14 @@ var _ = Describe("Workspace cluster", func() {
 	})
 
 	Describe("WorkspaceClusterMgr.Remove and List", func() {
+		expectedEnv := func(env *envmodel.Environment) cluster.ClusterEnv {
+			return cluster.ClusterEnv{
+				ID:          env.ID.Hex(),
+				Name:        env.Name,
+				DisplayName: env.DisplayName,
+				Type:        env.Type,
+			}
+		}
 		createEnvOn := func(clusterID string) *envmodel.Environment {
 			return dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
 				WorkspaceID: workspaceID,
@@ -565,8 +573,7 @@ var _ = Describe("Workspace cluster", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Clusters).To(HaveLen(2))
 			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
-				{ID: first.ID.Hex(), Name: first.Name, DisplayName: first.DisplayName},
-				{ID: second.ID.Hex(), Name: second.Name, DisplayName: second.DisplayName},
+				expectedEnv(first), expectedEnv(second),
 			}))
 			Expect(result.Envs).NotTo(HaveKey("BCS-K8S-00002"))
 			Expect(result.Tokens).To(HaveLen(1))
@@ -579,7 +586,7 @@ var _ = Describe("Workspace cluster", func() {
 			result := mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001", "BCS-K8S-00002")
 
 			Expect(result.Envs).To(Equal(map[string][]cluster.ClusterEnv{
-				"BCS-K8S-00001": {{ID: env.ID.Hex(), Name: env.Name, DisplayName: env.DisplayName}},
+				"BCS-K8S-00001": {expectedEnv(env)},
 			}))
 		})
 
@@ -592,9 +599,7 @@ var _ = Describe("Workspace cluster", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Clusters).To(ConsistOf(HaveField("ClusterID", "BCS-K8S-00001")))
-			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
-				{ID: env.ID.Hex(), Name: env.Name, DisplayName: env.DisplayName},
-			}))
+			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{expectedEnv(env)}))
 
 			upperID := strings.ToUpper(first.Token.ID.Hex())
 			result, err = clusterMgr.List(ctx, upperID)
@@ -617,9 +622,7 @@ var _ = Describe("Workspace cluster", func() {
 
 			Expect(err).NotTo(HaveOccurred())
 			Expect(result.Envs["BCS-K8S-00001"]).To(Equal([]cluster.ClusterEnv{
-				{ID: feature.ID.Hex(), Name: feature.Name, DisplayName: feature.DisplayName},
-				{ID: other.ID.Hex(), Name: other.Name, DisplayName: other.DisplayName},
-				{ID: source.ID.Hex(), Name: source.Name, DisplayName: source.DisplayName},
+				expectedEnv(feature), expectedEnv(other), expectedEnv(source),
 			}))
 		})
 
@@ -636,9 +639,7 @@ var _ = Describe("Workspace cluster", func() {
 			envs, err := clusterMgr.ListEnvs(ctx, "BCS-K8S-00001")
 
 			Expect(err).NotTo(HaveOccurred())
-			Expect(envs).To(Equal([]cluster.ClusterEnv{
-				{ID: env.ID.Hex(), Name: env.Name, DisplayName: env.DisplayName},
-			}))
+			Expect(envs).To(Equal([]cluster.ClusterEnv{expectedEnv(env)}))
 		})
 
 		It("should return an empty list when no env uses the cluster", func() {
