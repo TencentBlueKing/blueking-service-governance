@@ -2,32 +2,27 @@
 
 `bkms-cli app gpa` 用于查看应用在指定环境的 GPA（General Pod Autoscaler，自动扩缩容）配置及其在集群中的运行状态。每个应用在每个环境下最多有一份 GPA 配置。当前仅提供只读的 `get` 子命令；创建、修改、启停、删除请在平台页面操作。
 
-GPA 支持两种扩缩容模式，可同时配置：
-
-- 指标模式（`metrics`）：按 CPU / 内存平均使用率阈值在 `minReplicas` 和 `maxReplicas` 之间自动扩缩。
-- 定时模式（`timeRanges`）：按 Crontab 表达式在命中时间段时将副本数调整为 `desiredReplicas`。
-
 ## 常用场景
 
 查看某环境的 GPA 配置与当前状态。默认以表格展示扁平化摘要，`METRICS` 形如 `cpu:70%, memory:80%`，`TIME RANGES` 形如 `0 9 * * 1-5 => 3; 0 22 * * * => 1 (disabled)`。当运行状态存在异常信息时，表格下方会额外输出 `Status message: ...`。
 
 ```bash
-bkms-cli app gpa get --app my-app --env prod
+bkms-cli app gpa get --app my-app --env test
 ```
 
 需要完整字段（规则备注、`status.statusMessage`、创建/更新时间等）或用于脚本处理时，使用结构化输出。
 
 ```bash
-bkms-cli app gpa get --app my-app --env prod -o json
-bkms-cli app gpa get --app my-app --env prod -o yaml
+bkms-cli app gpa get --app my-app --env test -o json
+bkms-cli app gpa get --app my-app --env test -o yaml
 ```
 
 用 jq 表达式提取关键字段，例如判断扩缩容是否正常、当前副本数是多少。
 
 ```bash
-bkms-cli app gpa get --app my-app --env prod -o 'jq=.status.phase'
-bkms-cli app gpa get --app my-app --env prod -o 'jq=.status.currentReplicas'
-bkms-cli app gpa get --app my-app --env prod -o 'jq=[.timeRanges[] | select(.enabled) | .schedule]'
+bkms-cli app gpa get --app my-app --env test -o 'jq=.status.phase'
+bkms-cli app gpa get --app my-app --env test -o 'jq=.status.currentReplicas'
+bkms-cli app gpa get --app my-app --env test -o 'jq=[.timeRanges[] | select(.enabled) | .schedule]'
 ```
 
 ## get

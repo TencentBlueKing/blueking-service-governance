@@ -30,10 +30,23 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/client"
 )
 
-// Get 获取应用在指定环境的 GPA 配置，未配置时返回 (nil, nil)。
-//
-// 服务端在环境不存在与未配置 GPA 时均返回 404，因此仅在 404 时额外校验环境是否存在，
-// 避免把环境名拼写错误误报为“未配置”。
+// ConfigTableRow 用于 table 展示的扁平结构体，将 GPAConfig 中的嵌套字段平级展开。
+type ConfigTableRow struct {
+	Name            string `json:"name" yaml:"name"`
+	Enabled         bool   `json:"enabled" yaml:"enabled"`
+	MinReplicas     int32  `json:"min" yaml:"min"`
+	MaxReplicas     int32  `json:"max" yaml:"max"`
+	ComputeByLimits bool   `json:"computeByLimits" yaml:"computeByLimits"`
+	Phase           string `json:"phase" yaml:"phase"`
+	// 运行状态字段用字符串表示，CR 不存在时留空而非显示 0
+	CurrentReplicas string `json:"current" yaml:"current"`
+	DesiredReplicas string `json:"desired" yaml:"desired"`
+	LastScaleTime   string `json:"lastScaleTime" yaml:"lastScaleTime"`
+	Metrics         string `json:"metrics" yaml:"metrics"`
+	TimeRanges      string `json:"timeRanges" yaml:"timeRanges"`
+}
+
+// Get 获取应用在指定环境的 GPA 配置，未配置时返回
 func Get(ctx context.Context, cli client.Client, appID, envName string) (*client.GPAConfig, error) {
 	cfg, err := cli.GetAppEnvGPAConfig(ctx, appID, envName)
 	if err == nil {
@@ -53,22 +66,6 @@ func Get(ctx context.Context, cli client.Client, appID, envName string) (*client
 		}
 	}
 	return nil, errors.Errorf("environment %q not found for app %q", envName, appID)
-}
-
-// ConfigTableRow 用于 table 展示的扁平结构体，将 GPAConfig 中的嵌套字段平级展开。
-type ConfigTableRow struct {
-	Name            string `json:"name" yaml:"name"`
-	Enabled         bool   `json:"enabled" yaml:"enabled"`
-	MinReplicas     int32  `json:"min" yaml:"min"`
-	MaxReplicas     int32  `json:"max" yaml:"max"`
-	ComputeByLimits bool   `json:"computeByLimits" yaml:"computeByLimits"`
-	Phase           string `json:"phase" yaml:"phase"`
-	// 运行状态字段用字符串表示，CR 不存在时留空而非显示 0
-	CurrentReplicas string `json:"current" yaml:"current"`
-	DesiredReplicas string `json:"desired" yaml:"desired"`
-	LastScaleTime   string `json:"lastScaleTime" yaml:"lastScaleTime"`
-	Metrics         string `json:"metrics" yaml:"metrics"`
-	TimeRanges      string `json:"timeRanges" yaml:"timeRanges"`
 }
 
 // ToTableRow 将 GPAConfig 转换为 table 展示行。
