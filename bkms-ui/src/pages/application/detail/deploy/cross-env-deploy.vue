@@ -517,7 +517,7 @@
 
   import { Table, TableColumn } from '@blueking/table';
   import { until } from '@vueuse/core';
-  import { Alert, Button, Form, Input, Popover, Radio, Sideslider, Tag } from 'bkui-vue';
+  import { Alert, Button, Form, Input, Message, Popover, Radio, Sideslider, Tag } from 'bkui-vue';
   import { Close, Copy, EditLine, Success } from 'bkui-vue/lib/icon';
   import { copyText } from '~/common/util';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
@@ -532,11 +532,11 @@
   import { useCrossEnvDeploy } from './use-cross-env-deploy';
 
   import type { CrossEnvDeployRow } from './use-cross-env-deploy';
-  import type { CrossEnvDeployOutputObj, GinError } from '~/@types/v1/deploy';
+  import type { GinError } from '~/@types/v1/deploy';
   import type { EnvOutput } from '~/@types/v1/env';
 
   const props = defineProps<{ envList: EnvOutput[]; initialEnvNames: string[] }>();
-  const emit = defineEmits<{ submitted: [result: CrossEnvDeployOutputObj] }>();
+  const emit = defineEmits<{ deployed: [envNames: string[]] }>();
   const isShow = defineModel<boolean>('isShow', { default: false });
   const appDetailStore = useAppDetail();
   const availableEnvs = ref<EnvOutput[]>([]);
@@ -548,6 +548,7 @@
     checking,
     form,
     getReplicas,
+    hasSuccessfulSubmission,
     imageEnv,
     refreshPrecheck,
     removeTargets,
@@ -556,6 +557,7 @@
     retryFailed,
     rows,
     submit,
+    submittedEnvNames,
     submitting,
     validatingImage,
     warningRows,
@@ -607,9 +609,12 @@
     isShowPrecheck.value = false;
     try {
       const response = await submit();
-      if (response) {
-        forceCleanDirtyTag();
-        emit('submitted', response);
+      if (!response) return;
+      forceCleanDirtyTag();
+      // 当前提交（含重试）全部成功时直接关闭，仍由关闭逻辑统一同步本次完整目标。
+      if (!failedResults.value.length) {
+        Message({ theme: 'success', message: window.i18n.t('操作成功') });
+        isShow.value = false;
       }
     } catch (error) {
       console.warn(error);
@@ -687,7 +692,11 @@
   watch(
     isShow,
     show => {
-      if (!show) return;
+      if (!show) {
+        // 本次操作（含重试）只要有成功发起的部署，关闭时统一同步实际提交过的目标。
+        if (hasSuccessfulSubmission.value) emit('deployed', [...submittedEnvNames.value]);
+        return;
+      }
       isEnvPanelOpen.value = false;
       availableEnvs.value = [...props.envList];
       // 打开时初始化不算用户修改，后续编辑仍沿用现有离开确认。

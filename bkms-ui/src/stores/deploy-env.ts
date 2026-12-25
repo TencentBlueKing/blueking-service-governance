@@ -27,6 +27,8 @@ import { useSpaceStore } from './space';
 import type { EnvOutputObj } from '~/@types/env';
 
 interface AppEnvSelection {
+  /** 单选环境与多选列表分别保存，切换模式时互不覆盖。 */
+  currentEnv?: string;
   mode: 'multi' | 'single';
   selectedEnvs: string[];
   updatedAt: number;
@@ -64,12 +66,16 @@ export const useDeployEnvStore = defineStore('deploy-env', () => {
     return appEnvSelections.value[scopeKey];
   }
 
-  function updateAppEnvSelection(scopeKey: string, payload: Partial<Pick<AppEnvSelection, 'mode' | 'selectedEnvs'>>) {
+  function updateAppEnvSelection(
+    scopeKey: string,
+    payload: Partial<Pick<AppEnvSelection, 'currentEnv' | 'mode' | 'selectedEnvs'>>,
+  ) {
     if (!scopeKey) return;
     const current = appEnvSelections.value[scopeKey];
     const nextSelections = {
       ...appEnvSelections.value,
       [scopeKey]: {
+        currentEnv: payload.currentEnv ?? current?.currentEnv ?? '',
         mode: payload.mode ?? current?.mode ?? 'single',
         selectedEnvs: payload.selectedEnvs ?? current?.selectedEnvs ?? [],
         updatedAt: Date.now(),

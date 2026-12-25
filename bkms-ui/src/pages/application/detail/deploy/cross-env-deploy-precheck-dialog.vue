@@ -378,12 +378,7 @@
             v-if="blockedRows.length"
             :disabled="busy"
             theme="primary"
-            @click="
-              emit(
-                'remove',
-                blockedRows.map(row => row.env.name!),
-              )
-            "
+            @click="removeBlocked"
           >
             {{ $t('一键移除阻断环境 ({0})', [blockedRows.length]) }}
           </Button>
@@ -433,14 +428,21 @@
   const activeName = ref('');
   const openedWithBlocker = ref(false);
   const collapsed = reactive<Record<string, boolean>>({});
-  const problemRows = computed(() => [...props.blockedRows, ...props.warningRows]);
+  // 一键移除后先关弹窗；关闭动画期间冻结展示，避免闪出剩余警告内容。
+  const frozenBlockedRows = ref<CrossEnvDeployRow[]>();
+  const frozenWarningRows = ref<CrossEnvDeployRow[]>();
+  const frozenTargetCount = ref<number>();
+  const blockedRows = computed(() => frozenBlockedRows.value ?? props.blockedRows);
+  const warningRows = computed(() => frozenWarningRows.value ?? props.warningRows);
+  const targetCount = computed(() => frozenTargetCount.value ?? props.targetCount);
+  const problemRows = computed(() => [...blockedRows.value, ...warningRows.value]);
   const activeRow = computed(() => problemRows.value.find(row => row.env.name === activeName.value));
-  const activeIsBlocked = computed(() => props.blockedRows.some(row => row.env.name === activeName.value));
+  const activeIsBlocked = computed(() => blockedRows.value.some(row => row.env.name === activeName.value));
   const groups = computed(() => [
-    { label: window.i18n.t('阻断环境 ({0})', [props.blockedRows.length]), rows: props.blockedRows, blocked: true },
-    { label: window.i18n.t('警告环境 ({0})', [props.warningRows.length]), rows: props.warningRows, blocked: false },
+    { label: window.i18n.t('阻断环境 ({0})', [blockedRows.value.length]), rows: blockedRows.value, blocked: true },
+    { label: window.i18n.t('警告环境 ({0})', [warningRows.value.length]), rows: warningRows.value, blocked: false },
   ]);
-  const allowContinue = computed(() => props.confirm && !openedWithBlocker.value && props.warningRows.length > 0);
+  const allowContinue = computed(() => props.confirm && !openedWithBlocker.value && warningRows.value.length > 0);
   // 弹窗标题统计问题类型，跨环境出现的同类问题只计一次。
   const problemCount = computed(() => {
     const kinds = new Set<string>();
@@ -498,6 +500,15 @@
   function openLocation(location: Parameters<typeof router.resolve>[0]) {
     window.open(router.resolve(location).href, '_blank');
   }
+  function removeBlocked() {
+    const envNames = props.blockedRows.map(row => row.env.name!);
+    frozenBlockedRows.value = props.blockedRows;
+    frozenWarningRows.value = props.warningRows;
+    frozenTargetCount.value = props.targetCount;
+    // 先关闭弹窗，再移除阻断环境，避免剩余警告内容先渲染出来。
+    isShow.value = false;
+    emit('remove', envNames);
+  }
   function rowProblemCount(row: CrossEnvDeployRow) {
     // 环境列表同样按类型计数，同类问题中的多条明细不增加类别数量。
     return [
@@ -514,13 +525,16 @@
 
   watch(isShow, show => {
     if (!show) return;
+    frozenBlockedRows.value = undefined;
+    frozenWarningRows.value = undefined;
+    frozenTargetCount.value = undefined;
     // 本轮出现过阻断问题时，移除或修复后需回到表单重新发起部署，避免跳过表单校验。
     openedWithBlocker.value = props.blockedRows.length > 0;
     activeName.value = props.initialEnvName || problemRows.value[0]?.env.name || '';
     Object.keys(collapsed).forEach(key => delete collapsed[key]);
   });
   watch(problemRows, rows => {
-    if (props.blockedRows.length) openedWithBlocker.value = true;
+    if (blockedRows.value.length) openedWithBlocker.value = true;
     if (!rows.some(row => row.env.name === activeName.value)) activeName.value = rows[0]?.env.name || '';
   });
 </script>

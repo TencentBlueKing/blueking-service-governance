@@ -913,13 +913,10 @@
     mode.value = newMode;
     emits('update:mode', newMode);
     if (newMode === 'multi') {
-      // 单选 → 多选：将当前值转为数组
-      const currentVal = props.modelValue;
-      emitMultiEnvChange(currentVal ? [currentVal] : []);
+      // 保留多选列表；尚无多选记录时才使用当前单选环境。
+      emitMultiEnvChange(props.modelValues?.length ? props.modelValues : props.modelValue ? [props.modelValue] : []);
     } else {
-      // 多选 → 单选：取第一项
-      const firstVal = props.modelValues?.[0] || '';
-      handleEnvChange(firstVal);
+      handleEnvChange(props.modelValue || props.modelValues?.[0] || '');
     }
   }
 
@@ -1058,7 +1055,8 @@
     () => props.multiSelectable,
     val => {
       if (!val && mode.value !== 'single') {
-        handleModeChange('single');
+        mode.value = 'single';
+        initializeSingleSelection();
       }
     },
     { immediate: true },

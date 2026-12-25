@@ -52,7 +52,7 @@ export function useGoDeployEnv() {
       deployEnvStore.updateCurrentEnv(envName);
       deployEnvStore.updateAppEnvSelection(buildEnvSelectionScopeKey(space, appDetailStore.app), {
         mode: 'single',
-        selectedEnvs: [envName],
+        currentEnv: envName,
       });
     }
     return space;

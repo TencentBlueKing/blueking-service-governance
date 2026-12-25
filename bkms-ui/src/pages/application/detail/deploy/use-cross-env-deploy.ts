@@ -74,6 +74,9 @@ export function useCrossEnvDeploy(options: {
   const submitting = ref(false);
   const validatingImage = ref(false);
   const result = ref<CrossEnvDeployOutputObj>();
+  // 重试会缩减表单目标，关闭侧栏时仍需同步本次操作实际提交过的全部环境。
+  const submittedEnvNames = ref<string[]>([]);
+  const hasSuccessfulSubmission = ref(false);
   // 预检与镜像资格校验独立失效，只接收当前轮次且侧栏仍打开时返回的结果。
   let checkRun = 0;
   let imageRun = 0;
@@ -157,6 +160,8 @@ export function useCrossEnvDeploy(options: {
     rowMap.value = {};
     imageEnv.value = undefined;
     result.value = undefined;
+    submittedEnvNames.value = [];
+    hasSuccessfulSubmission.value = false;
     checking.value = false;
     validatingImage.value = false;
     Object.assign(form, { envNames: [...envNames], imageTag: '', replicas: {}, updateContent: 'full' });
@@ -286,18 +291,21 @@ export function useCrossEnvDeploy(options: {
     const appID = appDetailStore.appID;
     try {
       // 切换更新方式保留表单值，但仅提交当前方式需要的字段；自动扩缩容不提交实例数。
+      const targets = rows.value.map(row => ({
+        envName: row.env.name!,
+        ...(form.updateContent === 'image' || row.scaler?.enabled ? {} : { replicas: getReplicas(row) }),
+      }));
+      submittedEnvNames.value = [...new Set([...submittedEnvNames.value, ...targets.map(target => target.envName)])];
       const response = await DeployService.createCrossEnvDeploy({
         appID,
         updateContent: form.updateContent,
         ...(form.updateContent === 'config' ? {} : { imageTag: form.imageTag }),
-        targets: rows.value.map(row => ({
-          envName: row.env.name!,
-          ...(form.updateContent === 'image' || row.scaler?.enabled ? {} : { replicas: getReplicas(row) }),
-        })),
+        targets,
       });
       if (appID !== appDetailStore.appID || !options.active()) return;
       // 此处是部署发起结果，Pod 的后续部署状态仍由实例列表更新。
       result.value = response;
+      hasSuccessfulSubmission.value ||= !!response.results?.some(item => item.success);
       return response;
     } finally {
       submitting.value = false;
@@ -396,6 +404,7 @@ export function useCrossEnvDeploy(options: {
     checking,
     form,
     getReplicas,
+    hasSuccessfulSubmission,
     imageEnv,
     refreshPrecheck,
     removeTargets,
@@ -404,6 +413,7 @@ export function useCrossEnvDeploy(options: {
     retryFailed,
     rows,
     submit,
+    submittedEnvNames,
     submitting,
     validatingImage,
     warningRows,

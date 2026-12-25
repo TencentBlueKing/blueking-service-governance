@@ -90,7 +90,7 @@
                 @update:item="handleEnvChange"
                 @update:items="handleEnvsChange"
                 @update:loading="envListLoading = $event"
-                @update:mode="isMultiEnvMode = $event === 'multi'"
+                @update:mode="handleEnvModeChange"
               />
             </Teleport>
             <!-- 部署状态 -->
@@ -412,7 +412,7 @@
       v-model:is-show="isShowCrossEnvDeploy"
       :env-list="envList"
       :initial-env-names="crossEnvInitialNames"
-      @submitted="handleCrossEnvDeploySubmitted"
+      @deployed="handleCrossEnvDeployed"
     />
     <!-- 移除部署 -->
     <RemoveDeploy
@@ -520,7 +520,6 @@
 
   import type { DeployOverviewDeployTarget } from './overview/use-deploy-overview';
   import type { AppDeployedEnvOutputObj } from '~/@types/v1/app';
-  import type { CrossEnvDeployOutputObj } from '~/@types/v1/deploy';
   import type { TabItem } from '~/components/tab-header.vue';
   import type {
     BuildAlertTheme,
@@ -685,7 +684,14 @@
   const isShowRemoveDeploy = ref(false);
   const FEATURE_ENV_PAGE_QUERY = 'feature-envs';
   const isFeatureEnvPage = computed(() => canManageFeatureEnvs.value && route.query.view === FEATURE_ENV_PAGE_QUERY);
-  const isMultiEnvMode = ref(initialEnvSelection.value?.mode === 'multi');
+  // 单环境 Tab 只限制当前展示模式，不改写用户在多环境 Tab 中选择的模式。
+  const preferredEnvMode = ref<'multi' | 'single'>(initialEnvSelection.value?.mode || 'single');
+  const isMultiEnvMode = computed({
+    get: () => isEnvMultiSelectable.value && preferredEnvMode.value === 'multi',
+    set: value => {
+      preferredEnvMode.value = value ? 'multi' : 'single';
+    },
+  });
   // 入口按选择模式展示，多环境模式仅选一个目标时也使用多环境部署流程。
   const isCrossEnvDeployVisible = computed(
     () => activeTab.value === 'instance' && isMultiEnvMode.value && isAppModelAppType(appDetailStore.appType),
@@ -694,8 +700,9 @@
   const crossEnvInitialNames = ref<string[]>([]);
   const multiEnvInstanceTableRef = ref<InstanceType<typeof MultiEnvInstanceTable>>();
 
-  async function handleCrossEnvDeploySubmitted(result: CrossEnvDeployOutputObj) {
-    if (!result.results?.some(item => item.success)) return;
+  async function handleCrossEnvDeployed(envNames: string[]) {
+    // 侧栏关闭且本次操作有成功发起的部署时，同步全部部署目标（含失败环境）。
+    curEnvs.value = [...envNames];
     await refreshEnvSelectPanel();
     await nextTick();
     multiEnvInstanceTableRef.value?.handleRefreshAll();
@@ -730,6 +737,8 @@
     },
   });
   const activeTab = fields.activeTab;
+  /** 仅部署总览、实例列表支持多环境；其余 Tab 关闭多选入口。 */
+  const isEnvMultiSelectable = computed(() => !SINGLE_ENV_TABS.includes(activeTab.value));
 
   // 兼容旧链接：部署环境属于页面状态，不在 URL 中保留。
   watch(
@@ -795,9 +804,6 @@
     resetBatchReleaseForSwitch();
   });
 
-  /** 仅部署总览、实例列表支持多环境；其余 Tab 关闭多选入口 */
-  const isEnvMultiSelectable = computed(() => !SINGLE_ENV_TABS.includes(activeTab.value));
-
   /** 这些 Tab 只需要环境选择器，选择器下沉到页面自己的筛选行 */
   const INLINE_ENV_SELECT_TABS = ['event', 'history'];
   const isTopBarVisible = computed(
@@ -844,18 +850,19 @@
     isRestoringEnvSelection.value = true;
     const selection = envStore.getAppEnvSelection(envSelectionScopeKey.value);
     const targetName = routeEnvName.value;
-    const selectedEnvs = targetName ? [targetName] : [...(selection?.selectedEnvs || [])];
+    const selectedEnvs = [...(selection?.selectedEnvs || [])];
     curEnvs.value = selectedEnvs;
-    isMultiEnvMode.value = targetName ? false : selection?.mode === 'multi';
-    if (!isMultiEnvMode.value) {
-      envStore.updateCurrentEnv(selectedEnvs[0] || '');
-    }
+    preferredEnvMode.value = targetName ? 'single' : selection?.mode || 'single';
+    // 旧单选缓存的环境保存在 selectedEnvs 中；恢复后分别记忆单选值与多选列表。
+    const currentEnv =
+      targetName || selection?.currentEnv || (selection?.mode === 'single' ? selectedEnvs[0] || '' : '');
+    envStore.updateCurrentEnv(currentEnv);
     envStore.updateSelectedEnvs(curEnvs.value);
     if (targetName) {
       // 先将路由指定环境写入缓存，再清理 URL；新标签页首次加载和后续手动选择均可正确恢复。
       envStore.updateAppEnvSelection(envSelectionScopeKey.value, {
         mode: 'single',
-        selectedEnvs,
+        currentEnv,
       });
     }
     nextTick(() => {
@@ -883,12 +890,13 @@
   );
 
   watch(
-    [curEnvs, isMultiEnvMode],
-    ([envs, isMulti]) => {
+    [curEnvs, curEnv, preferredEnvMode],
+    ([envs, currentEnv, mode]) => {
       envStore.updateSelectedEnvs(envs);
       if (isRestoringEnvSelection.value || !envSelectionScopeKey.value) return;
       envStore.updateAppEnvSelection(envSelectionScopeKey.value, {
-        mode: isMulti ? 'multi' : 'single',
+        mode,
+        currentEnv,
         selectedEnvs: envs,
       });
     },
@@ -1112,7 +1120,6 @@
 
   /** 同步单环境选择到页面状态和部署 Store，并触发当前环境数据重新加载。 */
   function handleEnvChange(env?: EnvOutput) {
-    curEnvs.value = env?.name ? [env.name] : [];
     // 环境选择器 refresh 后会重抛当前环境；先取旧环境名再更新 Store，环境未变化时
     // 保留最新部署状态与实例快照，只有真正切换环境（或清空选择）才允许重置。
     const prevEnvName = trpcDeployStore.curEnvItem?.name;
@@ -1120,6 +1127,10 @@
     if (!shouldResetDeployStatusOnEnvChange(env, prevEnvName)) return;
     latestDeployStatus.value = null;
     initLoading.value = true;
+  }
+
+  function handleEnvModeChange(mode: 'multi' | 'single') {
+    if (isEnvMultiSelectable.value) preferredEnvMode.value = mode;
   }
 
   /** 将多选环境名称同步到共享 Store，供多环境实例表格请求数据。 */
@@ -1206,7 +1217,6 @@
     const env = envList.value.find(item => item.name === envName);
     if (!env) return;
     isMultiEnvMode.value = false;
-    curEnvs.value = [envName];
     envStore.updateCurrentEnv(envName);
     trpcDeployStore.updateCurEnvItem(env);
     latestDeployStatus.value = null;
@@ -1258,7 +1268,6 @@
     // 发布详情只在单环境实例列表中渲染：退出多环境并把当前环境对齐到部署目标。
     isMultiEnvMode.value = false;
     envStore.updateCurrentEnv(targetEnvName);
-    curEnvs.value = [targetEnvName];
     // activeTab 由 URL 派生，必须等 replace 完成后再刷新状态，否则仍按总览页直接返回。
     if (activeTab.value !== TAB_NAMES.instance) {
       await router.replace({ query: { ...route.query, activeTab: TAB_NAMES.instance } });
@@ -1363,7 +1372,6 @@
       if (isFeatureEnvPage.value) await leaveFeatureEnvPage();
       // 先写入目标环境再重建选择器，实例页和后续部署侧栏都选中刚创建的特性环境。
       isMultiEnvMode.value = false;
-      curEnvs.value = [env.name];
       envStore.updateCurrentEnv(env.name);
       trpcDeployStore.updateCurEnvItem(env);
       activeTab.value = TAB_NAMES.instance;

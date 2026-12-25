@@ -63,7 +63,8 @@ const mocks = vi.hoisted(() => ({
   scaler: vi.fn(),
   config: vi.fn(),
   images: vi.fn(),
-  submitted: vi.fn(),
+  message: vi.fn(),
+  deployed: vi.fn(),
   close: vi.fn(),
   updateCurrentEnv: vi.fn(),
   app: { appID: 'app-a', appType: 'trpc', app: 'demo-app' },
@@ -73,6 +74,10 @@ const mocks = vi.hoisted(() => ({
     { name: 'prod', displayName: '生产环境', type: 'production', status: 'Ready' },
     { name: 'fed', displayName: '联邦环境', type: 'test', status: 'Ready', cluster: { isFederation: true } },
   ] as EnvOutput[],
+}));
+vi.mock('bkui-vue', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  Message: mocks.message,
 }));
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
 vi.mock('vue-router', async () =>
@@ -138,6 +143,7 @@ installVxeShims();
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.deployed.mockReset();
   mocks.app.appID = 'app-a';
   Object.assign(window, { i18n: { t: i18nGlobalMocks.$t } });
   mocks.check.mockImplementation(async ({ envNames, updateContent }: CheckCrossEnvDeployRequest) => ({
@@ -186,13 +192,16 @@ async function mountFlow(names = ['dev', 'test']) {
   return { flow, active };
 }
 function mountSidebar(names = ['dev', 'test'], envSelectPanel?: Component) {
-  return render(CrossEnvDeploy, {
+  const view = render(CrossEnvDeploy, {
     props: {
       isShow: true,
       initialEnvNames: names,
       envList: mocks.envs,
-      onSubmitted: mocks.submitted,
-      'onUpdate:isShow': mocks.close,
+      onDeployed: mocks.deployed,
+      'onUpdate:isShow': (show: boolean) => {
+        mocks.close(show);
+        void view.rerender({ isShow: show });
+      },
     },
     global: {
       mocks: i18nGlobalMocks,
@@ -201,6 +210,7 @@ function mountSidebar(names = ['dev', 'test'], envSelectPanel?: Component) {
       stubs: envSelectPanel ? { EnvSelectPanel: envSelectPanel } : {},
     },
   });
+  return view;
 }
 async function readySidebar(canDeploy = true) {
   await flushPromises();
@@ -564,20 +574,210 @@ describe('多环境部署侧栏', () => {
     ]);
   });
 
-  it('提交复用已完成的预检结果，保留成功结果，完成只关闭侧栏', async () => {
+  it('提交复用预检，全部成功自动关闭、提示操作成功并同步全部目标', async () => {
     mountSidebar();
     await readySidebar();
     const before = [mocks.check, mocks.resources, mocks.scaler, mocks.config].map(mock => mock.mock.calls.length);
     await userEvent.click(screen.getByRole('button', { name: '部署' }));
-    expect(await screen.findByText('成功 2 个，失败 0 个')).toBeInTheDocument();
-    expect(screen.getByText('实例列表中的部署状态会稍后更新，以下为本次发起结果')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
+    expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
+    expect(screen.queryByRole('button', { name: '完成' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重试失败环境' })).not.toBeInTheDocument();
-    expect(mocks.submitted).toHaveBeenCalledTimes(1);
     expect([mocks.check, mocks.resources, mocks.scaler, mocks.config].map(mock => mock.mock.calls.length)).toEqual(
       before,
     );
+    expect(mocks.deployed).toHaveBeenCalledExactlyOnceWith(['dev', 'test']);
+  });
+
+  it.each(['success', 'partial', 'failed', 'cancel'] as const)(
+    '外部 A/B/C 在抽屉改为 A/B/D 后，按 %s 结果处理关闭、提示与同步',
+    async outcome => {
+      // dev/test/prod 对应 A/B/C，fed 对应 D；联邦环境使用相等的 Requests/Limits 通过现有预检。
+      let externalEnvNames = ['dev', 'test', 'prod'];
+      mocks.deployed.mockImplementation((names: string[]) => {
+        externalEnvNames = [...names];
+      });
+      mocks.create.mockImplementation(async ({ targets }: CreateCrossEnvDeployRequest) => {
+        const results = targets.map(target => ({
+          envName: target.envName,
+          success: outcome === 'success' || (outcome === 'partial' && target.envName === 'dev'),
+          error: { message: '下发失败' },
+        }));
+        return {
+          results,
+          successCount: results.filter(item => item.success).length,
+          failedCount: results.filter(item => !item.success).length,
+        };
+      });
+      mountSidebar(externalEnvNames);
+      await readySidebar();
+      await userEvent.click(screen.getByRole('checkbox', { name: '添加生产环境' }));
+      await userEvent.click(screen.getByRole('checkbox', { name: '添加联邦环境' }));
+      await readySidebar();
+      expect(externalEnvNames).toEqual(['dev', 'test', 'prod']);
+
+      if (outcome === 'cancel') {
+        await userEvent.click(screen.getByRole('button', { name: '取消' }));
+        expect(mocks.create).not.toHaveBeenCalled();
+      } else {
+        await userEvent.click(screen.getByRole('button', { name: '部署' }));
+        expect(mocks.create.mock.calls[0][0].targets.map((target: { envName: string }) => target.envName)).toEqual([
+          'dev',
+          'test',
+          'fed',
+        ]);
+        if (outcome !== 'success') {
+          expect(await screen.findByRole('button', { name: '重试失败环境' })).toBeEnabled();
+          expect(screen.getByText('实例列表中的部署状态会稍后更新，以下为本次发起结果')).toBeInTheDocument();
+          expect(mocks.close).not.toHaveBeenCalled();
+          expect(mocks.message).not.toHaveBeenCalled();
+          expect(externalEnvNames).toEqual(['dev', 'test', 'prod']);
+          await userEvent.click(screen.getByRole('button', { name: '完成' }));
+        }
+      }
+      await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
+      expect(screen.queryByRole('button', { name: '部署' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '重试失败环境' })).not.toBeInTheDocument();
+      if (outcome === 'success' || outcome === 'partial') {
+        expect(mocks.deployed).toHaveBeenCalledExactlyOnceWith(['dev', 'test', 'fed']);
+        expect(externalEnvNames).toEqual(['dev', 'test', 'fed']);
+      } else {
+        expect(mocks.deployed).not.toHaveBeenCalled();
+        expect(externalEnvNames).toEqual(['dev', 'test', 'prod']);
+      }
+      if (outcome === 'success') {
+        expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
+      } else expect(mocks.message).not.toHaveBeenCalled();
+    },
+  );
+
+  it('侧栏增删环境不修改外部选择，未部署便关闭不触发同步，再次打开重新继承', async () => {
+    const initialEnvNames = ['dev', 'test'];
+    const view = mountSidebar(initialEnvNames);
+    await readySidebar();
+    await userEvent.click(screen.getByRole('checkbox', { name: '添加开发环境' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: '添加生产环境' }));
+    await readySidebar();
+    expect(initialEnvNames).toEqual(['dev', 'test']);
+    expect(mocks.deployed).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: '取消' }));
+    await view.rerender({ isShow: false });
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.deployed).not.toHaveBeenCalled();
+
+    await view.rerender({ isShow: true });
+    await readySidebar();
+    expect(screen.getByRole('checkbox', { name: '添加开发环境' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '添加测试环境' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '添加生产环境' })).not.toBeChecked();
+  });
+
+  it('首次及重试全部发起失败时关闭侧栏，不同步目标', async () => {
+    mocks.create.mockResolvedValue({
+      successCount: 0,
+      failedCount: 2,
+      results: ['dev', 'test'].map(envName => ({ envName, success: false, error: { message: '下发失败' } })),
+    });
+    const view = mountSidebar();
+    await readySidebar();
+    await userEvent.click(screen.getByRole('button', { name: '部署' }));
+    await screen.findByText('成功 0 个，失败 2 个');
+    await userEvent.click(screen.getByRole('button', { name: '重试失败环境' }));
+    await readySidebar();
+    await userEvent.click(screen.getByRole('button', { name: '部署' }));
+    await screen.findByText('成功 0 个，失败 2 个');
     await userEvent.click(screen.getByRole('button', { name: '完成' }));
-    expect(mocks.close).toHaveBeenCalledWith(false);
+    await view.rerender({ isShow: false });
+    expect(mocks.deployed).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('整请求异常后关闭只在后续提交成功时同步，保留失败目标（后续成功=%s）', async succeeds => {
+    mocks.create.mockRejectedValueOnce(new Error('整请求失败'));
+    const view = mountSidebar();
+    await readySidebar();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await userEvent.click(screen.getByRole('button', { name: '部署' }));
+      await waitFor(() => expect(warning).toHaveBeenCalled());
+      expect(mocks.deployed).not.toHaveBeenCalled();
+      if (succeeds) {
+        await userEvent.click(screen.getByRole('checkbox', { name: '添加开发环境' }));
+        await readySidebar();
+        await userEvent.click(screen.getByRole('button', { name: '部署' }));
+        await waitFor(() => expect(mocks.close).toHaveBeenCalledWith(false));
+        expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
+      } else {
+        await userEvent.click(screen.getByRole('button', { name: '取消' }));
+      }
+      await view.rerender({ isShow: false });
+      if (succeeds) expect(mocks.deployed).toHaveBeenCalledExactlyOnceWith(['dev', 'test']);
+      else expect(mocks.deployed).not.toHaveBeenCalled();
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
+  it.each([false, true])('重试期间保留累计成功记录和全部已提交目标（重试成功=%s）', async retrySucceeds => {
+    mocks.create
+      .mockResolvedValueOnce({
+        successCount: retrySucceeds ? 0 : 1,
+        failedCount: retrySucceeds ? 2 : 1,
+        results: [
+          { envName: 'dev', success: !retrySucceeds, error: { message: '下发失败' } },
+          { envName: 'test', success: false, error: { message: '下发失败' } },
+        ],
+      })
+      .mockImplementationOnce(async ({ targets }: CreateCrossEnvDeployRequest) => ({
+        successCount: retrySucceeds ? targets.length : 0,
+        failedCount: retrySucceeds ? 0 : targets.length,
+        results: targets.map(target => ({ envName: target.envName, success: retrySucceeds })),
+      }));
+    const view = mountSidebar();
+    await readySidebar();
+    await userEvent.click(screen.getByRole('button', { name: '部署' }));
+    await userEvent.click(await screen.findByRole('button', { name: '重试失败环境' }));
+    await readySidebar();
+    await userEvent.click(screen.getByRole('checkbox', { name: '添加生产环境' }));
+    await readySidebar();
+    await userEvent.click(screen.getByRole('button', { name: '部署' }));
+    if (retrySucceeds) {
+      await waitFor(() => expect(mocks.close).toHaveBeenCalledWith(false));
+      expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
+    } else {
+      await screen.findByRole('button', { name: '完成' });
+      expect(mocks.deployed).not.toHaveBeenCalled();
+      expect(mocks.close).not.toHaveBeenCalled();
+      expect(mocks.message).not.toHaveBeenCalled();
+      await userEvent.click(screen.getByRole('button', { name: '完成' }));
+    }
+    expect(mocks.deployed).toHaveBeenCalledExactlyOnceWith(['dev', 'test', 'prod']);
+
+    await view.rerender({ isShow: true });
+    await readySidebar();
+    await userEvent.click(screen.getByRole('button', { name: '取消' }));
+    await view.rerender({ isShow: false });
+    expect(mocks.deployed).toHaveBeenCalledTimes(1);
+  });
+
+  it('部分成功后进入重试但未再提交，关闭仍同步原部署目标，排除未提交的编辑', async () => {
+    mocks.create.mockResolvedValueOnce({
+      successCount: 1,
+      failedCount: 1,
+      results: [
+        { envName: 'dev', success: true },
+        { envName: 'test', success: false, error: { message: '下发失败' } },
+      ],
+    });
+    const view = mountSidebar();
+    await readySidebar();
+    await userEvent.click(screen.getByRole('button', { name: '部署' }));
+    await userEvent.click(await screen.findByRole('button', { name: '重试失败环境' }));
+    await readySidebar();
+    await userEvent.click(screen.getByRole('checkbox', { name: '添加生产环境' }));
+    await readySidebar();
+    await userEvent.click(screen.getByRole('button', { name: '取消' }));
+    await view.rerender({ isShow: false });
+    expect(mocks.deployed).toHaveBeenCalledExactlyOnceWith(['dev', 'test']);
   });
 
   it.each([false, true])('部分/全部失败保留原因，重试仅保留失败目标（全部失败=%s）', async allFailed => {
@@ -608,6 +808,9 @@ describe('多环境部署侧栏', () => {
     expect(mocks.create.mock.calls[1][0].targets.map((target: { envName: string }) => target.envName)).toEqual(
       allFailed ? ['dev', 'test'] : ['test'],
     );
+    await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
+    expect(mocks.deployed).toHaveBeenCalledExactlyOnceWith(['dev', 'test']);
+    expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
   });
 
   it('部署提交期间显示 loading 并禁用重复点击，不再发起前置预检', async () => {
@@ -631,7 +834,8 @@ describe('多环境部署侧栏', () => {
       before,
     );
     resolveDeploy({ successCount: 1, failedCount: 0, results: [{ envName: 'dev', success: true }] });
-    expect(await screen.findByText('成功 1 个，失败 0 个')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
+    expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
   });
 
   it('首次打开的配置预检完成前保持 loading 和禁用，结束后恢复', async () => {
@@ -848,7 +1052,7 @@ describe('多环境部署侧栏', () => {
     expect(prematureTitle).toBe(false);
   });
 
-  it('移除阻断后详情仍为查看状态，不自动继续部署', async () => {
+  it('一键移除阻断环境后关闭预检弹窗，不自动继续部署', async () => {
     mocks.config.mockImplementation(async (name: string) =>
       name === 'dev' ? { unsupportedComponents: ['redis'] } : { undefinedVars: [{ key: 'TOKEN' }] },
     );
@@ -857,11 +1061,12 @@ describe('多环境部署侧栏', () => {
     expect(screen.getByRole('button', { name: '部署' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: '查看详情' }));
     await userEvent.click(await screen.findByRole('button', { name: '一键移除阻断环境 (1)' }));
-    await flushPromises();
+    expect(screen.queryByText('TOKEN')).not.toBeInTheDocument();
+    expect(screen.queryByText('部署预检发现 1 类问题')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText(/部署预检发现/)).not.toBeVisible());
     expect(screen.queryByRole('button', { name: /仍然部署/ })).not.toBeInTheDocument();
     expect(mocks.create).not.toHaveBeenCalled();
-    expect(await screen.findByText('TOKEN')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    expect(screen.getByText('个环境存在未定义环境变量')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: '镜像 Tag' })).toHaveValue('promoted');
   });
 
@@ -878,7 +1083,8 @@ describe('多环境部署侧栏', () => {
       expect(mocks.close).not.toHaveBeenCalled();
       expect(screen.queryByRole('button', { name: '完成' })).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: '部署' }));
-      expect(await screen.findByText('成功 1 个，失败 0 个')).toBeInTheDocument();
+      await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
+      expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
     } finally {
       warning.mockRestore();
     }
