@@ -34,6 +34,7 @@ bkms-cli app gpa get --app my-app --env test -o 'jq=[.timeRanges[] | select(.ena
 - 未配置 GPA：默认/table 模式输出 `GPA is not configured for app <app> in env <env>`；`-o json/yaml/jq` 输出 `null`。两种情况均正常退出（exit 0），脚本中可用 `-o json` 并判断是否为 `null`。
 - 环境不存在：报错退出，提示 `environment "<env>" not found for app "<app>"`。
 - 已配置但已关闭（`enabled=false`）或集群中尚未生成 GPA 资源：`status` 为 `null`，表格中 `PHASE`、`CURRENT`、`DESIRED`、`LAST SCALE TIME` 为空。
+- Pod 刚拉起时（如刚部署、扩容或重启）指标尚未采集到，`phase` 会短暂显示为 `Paused`，`statusMessage` 提示指标获取失败。属正常过渡，稍候重新查询即可；若持续 `Paused`，再排查指标采集问题。
 
 ### 返回字段
 
@@ -47,7 +48,6 @@ bkms-cli app gpa get --app my-app --env test -o 'jq=[.timeRanges[] | select(.ena
 | `computeByLimits` | true 时使用率以 limits 为基准计算，false 时以 requests 为基准 |
 | `enabled` | 是否启用；false 时对工作负载不生效 |
 | `createdAt` / `updatedAt` | 创建 / 更新时间 |
-| `status` | 集群运行状态，可能为 `null` |
 | `status.currentReplicas` / `status.desiredReplicas` | 当前 / 期望副本数 |
 | `status.lastScaleTime` | 上次扩缩容时间（可能为空） |
 | `status.phase` | 健康状态，见下表 |
