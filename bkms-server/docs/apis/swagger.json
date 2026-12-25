@@ -26210,6 +26210,14 @@
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_app_serializer.AppDeployedEnvOutputObj": {
             "type": "object",
             "properties": {
+                "batchRelease": {
+                    "description": "分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.BatchReleaseSummaryObj"
+                        }
+                    ]
+                },
                 "deployStatus": {
                     "description": "部署状态",
                     "type": "string"
@@ -27422,6 +27430,14 @@
                     "allOf": [
                         {
                             "$ref": "#/definitions/serializer.DeployOverviewAutoscalingObj"
+                        }
+                    ]
+                },
+                "batchRelease": {
+                    "description": "默认泳道进行中的分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.BatchReleaseSummaryObj"
                         }
                     ]
                 },
@@ -28905,6 +28921,23 @@
                 "workloadUpdateRevision": {
                     "description": "新版本：工作负载 status.updateRevision，实例 workloadRevision 与之相等即为新版本实例；尚未读到工作负载时为空",
                     "type": "string"
+                }
+            }
+        },
+        "serializer.BatchReleaseSummaryObj": {
+            "type": "object",
+            "properties": {
+                "batchPhase": {
+                    "description": "当前批次状态：pending / updating / timed-paused / manual-paused / completed",
+                    "type": "string"
+                },
+                "currentBatchIndex": {
+                    "description": "当前批次序号，从 0 开始，-1 表示回滚，尚未进入批次或全部批次已走完时为 null",
+                    "type": "integer"
+                },
+                "totalBatches": {
+                    "description": "发起部署时的策略快照中的批次总数",
+                    "type": "integer"
                 }
             }
         },

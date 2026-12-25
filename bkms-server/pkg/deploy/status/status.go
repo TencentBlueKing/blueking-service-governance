@@ -33,6 +33,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/helm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/trafficmanager"
 )
@@ -47,6 +48,25 @@ var (
 	ErrUnsupportedAppType = errors.New("unsupported app type")
 )
 
+// BatchReleaseSummary 进行中的分批发布摘要，使用部署轮询任务写入的进度和下发时的策略快照。
+type BatchReleaseSummary struct {
+	CurrentBatchIndex *int64
+	TotalBatches      int
+	BatchPhase        batchrelease.BatchPhase
+}
+
+func batchReleaseSummary(record *appmodel.Record) *BatchReleaseSummary {
+	if !record.IsBatchReleasing() {
+		return nil
+	}
+	progress := lo.FromPtrOr(record.BatchProgress, appmodel.BatchProgress{BatchPhase: batchrelease.BatchPhasePending})
+	return &BatchReleaseSummary{
+		CurrentBatchIndex: progress.CurrentBatchIndex,
+		TotalBatches:      record.BatchCount(),
+		BatchPhase:        progress.BatchPhase,
+	}
+}
+
 // AppDeployStatus 应用在某一环境下的某一泳道上的部署状态
 type AppDeployStatus struct {
 	EnvID           string
@@ -59,14 +79,16 @@ type AppDeployStatus struct {
 	AppType         string
 	TrafficLaneName string
 	DeployStatus    string
+	BatchRelease    *BatchReleaseSummary
 	ImageTag        string
 }
 
 // LatestDeployStatus is the latest deploy status for one app+env+lane, including start time.
 type LatestDeployStatus struct {
-	Status    string
-	ImageTag  string
-	StartedAt time.Time
+	Status       string
+	BatchRelease *BatchReleaseSummary
+	ImageTag     string
+	StartedAt    time.Time
 }
 
 // DeployStatusService 应用部署状态查询
@@ -344,6 +366,7 @@ func buildDeployStatuses(
 			AppType:         appType,
 			TrafficLaneName: laneName,
 			DeployStatus:    deployStatus.Status,
+			BatchRelease:    deployStatus.BatchRelease,
 			ImageTag:        deployStatus.ImageTag,
 		})
 	}
@@ -610,39 +633,18 @@ func selectLatestStatus(
 	if buildRecord == nil && deployRecord == nil {
 		return nil
 	}
-	if deployRecord == nil {
-		return &LatestDeployStatus{
-			Status:    buildRecord.Status,
-			ImageTag:  buildRecord.ImageTag,
-			StartedAt: buildRecord.StartedAt,
-		}
+	// 即使有更新的构建记录，进行中的分批发布仍以最新部署记录为准。
+	latest := &LatestDeployStatus{BatchRelease: batchReleaseSummary(deployRecord)}
+	// 构建与部署关联时优先用构建状态，否则取创建时间较晚的记录。
+	if buildRecord != nil && (deployRecord == nil ||
+		buildRecord.DeployID == deployRecord.ID.Hex() || !buildRecord.CreatedAt.Before(deployRecord.CreatedAt)) {
+		latest.Status = buildRecord.Status
+		latest.ImageTag = buildRecord.ImageTag
+		latest.StartedAt = buildRecord.StartedAt
+	} else {
+		latest.Status = string(deployRecord.Status)
+		latest.ImageTag = deployRecord.ImageTag
+		latest.StartedAt = deployRecord.StartedAt
 	}
-	if buildRecord == nil {
-		return &LatestDeployStatus{
-			Status:    string(deployRecord.Status),
-			ImageTag:  deployRecord.ImageTag,
-			StartedAt: deployRecord.StartedAt,
-		}
-	}
-	// 如果构建部署记录的 DeployID 与应用模型部署记录的 ID 关联，说明该构建部署对应的就是这条应用模型部署，直接返回构建部署状态。
-	if buildRecord.DeployID != "" && buildRecord.DeployID == deployRecord.ID.Hex() {
-		return &LatestDeployStatus{
-			Status:    buildRecord.Status,
-			ImageTag:  buildRecord.ImageTag,
-			StartedAt: buildRecord.StartedAt,
-		}
-	}
-	// 否则根据创建时间选择最新的状态，避免构建部署记录和应用模型部署记录不一致时返回过时的状态。
-	if buildRecord.CreatedAt.Before(deployRecord.CreatedAt) {
-		return &LatestDeployStatus{
-			Status:    string(deployRecord.Status),
-			ImageTag:  deployRecord.ImageTag,
-			StartedAt: deployRecord.StartedAt,
-		}
-	}
-	return &LatestDeployStatus{
-		Status:    buildRecord.Status,
-		ImageTag:  buildRecord.ImageTag,
-		StartedAt: buildRecord.StartedAt,
-	}
+	return latest
 }

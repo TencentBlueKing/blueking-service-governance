@@ -38,6 +38,32 @@ import (
 )
 
 var _ = Describe("App deploy status serializers", func() {
+	DescribeTable("serializes the same batch release summary in deploy statuses and overview",
+		func(summary *deploystatus.BatchReleaseSummary, expected string) {
+			rows := []any{
+				new(serializer.AppDeployedEnvOutputObj).FromModel(deploystatus.AppDeployStatus{BatchRelease: summary}),
+				new(serializer.AppDeployOverviewEnvObj).FromModel(overview.EnvRow{BatchRelease: summary}),
+			}
+			for _, row := range rows {
+				data, err := json.Marshal(row)
+				Expect(err).NotTo(HaveOccurred())
+				var fields map[string]json.RawMessage
+				Expect(json.Unmarshal(data, &fields)).To(Succeed())
+				Expect(fields).To(HaveKeyWithValue("batchRelease", MatchJSON(expected)))
+			}
+		},
+		Entry("without an ongoing batch release", nil, "null"),
+		Entry("before the first batch", &deploystatus.BatchReleaseSummary{
+			TotalBatches: 5, BatchPhase: "pending",
+		}, `{"currentBatchIndex":null,"totalBatches":5,"batchPhase":"pending"}`),
+		Entry("during the first batch", &deploystatus.BatchReleaseSummary{
+			CurrentBatchIndex: lo.ToPtr(int64(0)), TotalBatches: 5, BatchPhase: "updating",
+		}, `{"currentBatchIndex":0,"totalBatches":5,"batchPhase":"updating"}`),
+		Entry("during rollback", &deploystatus.BatchReleaseSummary{
+			CurrentBatchIndex: lo.ToPtr(int64(-1)), TotalBatches: 5, BatchPhase: "updating",
+		}, `{"currentBatchIndex":-1,"totalBatches":5,"batchPhase":"updating"}`),
+	)
+
 	It("maps deploy status rows to output objects", func() {
 		output := new(serializer.AppDeployedEnvOutputObj).FromModel(deploystatus.AppDeployStatus{
 			EnvID:           "env-id",

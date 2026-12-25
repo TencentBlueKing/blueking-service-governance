@@ -466,6 +466,29 @@ type UpdateAppModelSpecInput struct {
 // App deploy status API serializers
 // -----------------------------------------------------------------------------
 
+// BatchReleaseSummaryObj is the recorded progress of an ongoing batch release.
+type BatchReleaseSummaryObj struct {
+	// 当前批次序号，从 0 开始，-1 表示回滚，尚未进入批次或全部批次已走完时为 null
+	CurrentBatchIndex *int64 `json:"currentBatchIndex"`
+	// 发起部署时的策略快照中的批次总数
+	TotalBatches int `json:"totalBatches"`
+	// 当前批次状态：pending / updating / timed-paused / manual-paused / completed
+	BatchPhase string `json:"batchPhase"`
+}
+
+// FromModel converts the batch release summary to its API representation.
+func (o *BatchReleaseSummaryObj) FromModel(summary *deploystatus.BatchReleaseSummary) *BatchReleaseSummaryObj {
+	if summary == nil {
+		return nil
+	}
+	*o = BatchReleaseSummaryObj{
+		CurrentBatchIndex: summary.CurrentBatchIndex,
+		TotalBatches:      summary.TotalBatches,
+		BatchPhase:        string(summary.BatchPhase),
+	}
+	return o
+}
+
 // AppDeployedEnvOutputObj is the JSON representation of an app's deployment status in one env or traffic lane.
 // 结果可能来自标准环境，或来自当前应用拥有的特性环境。
 type AppDeployedEnvOutputObj struct {
@@ -483,6 +506,8 @@ type AppDeployedEnvOutputObj struct {
 	TrafficLaneName string `json:"trafficLaneName"`
 	// 部署状态
 	DeployStatus string `json:"deployStatus"`
+	// 分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null
+	BatchRelease *BatchReleaseSummaryObj `json:"batchRelease"`
 	// 部署的镜像 Tag
 	ImageTag string `json:"imageTag"`
 }
@@ -497,6 +522,7 @@ func (o *AppDeployedEnvOutputObj) FromModel(row deploystatus.AppDeployStatus) *A
 		Kind:            row.EnvKind,
 		TrafficLaneName: row.TrafficLaneName,
 		DeployStatus:    row.DeployStatus,
+		BatchRelease:    new(BatchReleaseSummaryObj).FromModel(row.BatchRelease),
 		ImageTag:        row.ImageTag,
 	}
 	return o
@@ -679,6 +705,8 @@ type AppDeployOverviewEnvObj struct {
 	EnvKind string `json:"envKind"`
 	// 部署状态（原始枚举）
 	DeployStatus string `json:"deployStatus"`
+	// 默认泳道进行中的分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null
+	BatchRelease *BatchReleaseSummaryObj `json:"batchRelease"`
 	// 部署的镜像 Tag；无部署记录时为空字符串
 	ImageTag string `json:"imageTag"`
 	// 环境绑定的业务集群信息
@@ -702,6 +730,7 @@ func (o *AppDeployOverviewEnvObj) FromModel(row overview.EnvRow) *AppDeployOverv
 		EnvType:             row.EnvType,
 		EnvKind:             row.EnvKind,
 		DeployStatus:        row.DeployStatus,
+		BatchRelease:        new(BatchReleaseSummaryObj).FromModel(row.BatchRelease),
 		ImageTag:            row.ImageTag,
 		Cluster:             new(DeployOverviewClusterObj).FromModel(row.Cluster),
 		Instances:           new(DeployOverviewInstancesObj).FromModel(row.Instances),
