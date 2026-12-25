@@ -287,38 +287,6 @@ var _ = Describe("Lifecycle", func() {
 			Expect(defs[0].MountDir).To(Equal("/opt/trpc/conf"))
 		})
 
-		It("updates unmigrated legacy type=trpc apps uniformly without overwriting TrpcConfig", func() {
-			legacyApp := &bkmsapp.Application{
-				ID:          "legacy-trpc-" + stringx.Random(6),
-				WorkspaceID: workspace.ID,
-				Name:        "legacy-trpc-" + stringx.Random(6),
-				Type:        bkmsapp.AppTypeTRPC,
-				TrpcSpec:    &bkmsapp.TrpcSpec{Language: appruntime.LanguageGo},
-				Creator:     "tester",
-			}
-			Expect(store.Of(db, bkmsapp.AppMeta).Create(ctx, legacyApp)).To(Succeed())
-			Expect(appmodel.CreateAppModel(ctx, db, &appmodel.AppModel{
-				AppID: legacyApp.ID,
-				Workload: appmodel.Workload{
-					Type:    appmodel.WorkloadTypeTrpc,
-					Command: []string{"./old"},
-					TrpcConfig: appmodel.TrpcConfig{
-						Language:    appruntime.LanguageGo,
-						FileContent: "preserved-content",
-					},
-				},
-			})).To(Succeed())
-
-			_, updated, err := svc.UpdateSpecCompat(ctx, legacyApp, &lifecycle.SpecCompatParams{
-				Framework: appruntime.FrameworkTRPC,
-				Command:   []string{"./new"},
-				Language:  appruntime.LanguageGo,
-			})
-			Expect(err).NotTo(HaveOccurred())
-			Expect(updated.Workload.Command).To(Equal([]string{"./new"}))
-			Expect(updated.Workload.TrpcConfig.FileContent).To(Equal("preserved-content"))
-		})
-
 		It("rejects language changes and framework mismatches", func() {
 			app := newApp(appruntime.FrameworkTRPC, appruntime.LanguageGo)
 			Expect(svc.Create(ctx, app, &lifecycle.CreateParams{

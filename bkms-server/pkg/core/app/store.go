@@ -76,24 +76,9 @@ func ByName(workspaceID, name string) store.Opt {
 	return store.Combine(InWorkspace(workspaceID), store.Where("name", name))
 }
 
-// OfAppModelTypes 匹配 AppModel 管理的应用，与 appruntime.IsAppModelType 一致（含旧 trpc / taf 与 bkmsApp）
+// OfAppModelTypes 匹配 AppModel 管理的应用（type=bkmsApp）
 func OfAppModelTypes() store.Opt {
-	return store.Where("type", bson.M{"$in": bson.A{
-		appruntime.AppTypeTRPC, appruntime.AppTypeTAF, appruntime.AppTypeBKMSApp, //nolint:staticcheck // 桥接期查询兼容旧 type
-	}})
-}
-
-// OfType 按应用类型匹配，如 AppTypeTRPC、AppTypeHelm。
-// type=trpc/taf 同时匹配 framework 对应的 type=bkmsApp 应用
-func OfType(appType string) store.Opt {
-	query := appruntime.ListTypeQuery(appType)
-	if !query.Expand {
-		return store.Where("type", query.ExactType)
-	}
-	return store.Where("$or", bson.A{
-		bson.M{"type": query.LegacyType},
-		bson.M{"type": appruntime.AppTypeBKMSApp, "framework": query.Framework},
-	})
+	return store.Where("type", appruntime.AppTypeBKMSApp)
 }
 
 // CreateApp 创建应用。与已有应用冲突时返回的错误满足 errors.Is(err, ErrAppAlreadyExists)，

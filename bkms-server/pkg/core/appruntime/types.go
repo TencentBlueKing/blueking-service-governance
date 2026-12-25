@@ -65,67 +65,22 @@ const (
 	FrameworkConfigVersionV1 = 1
 )
 
-// Stack is the normalized management type plus tech stack.
+// Stack is the management type plus tech stack.
 type Stack struct {
-	// Type is helm, agones or bkmsApp. Legacy trpc/taf persistences normalize to bkmsApp.
+	// Type is helm, agones or bkmsApp.
 	Type string
 	// Framework is trpc, taf or blank. Empty for Helm/Agones.
 	Framework string
-	// Language is go, cpp, nodejs or python. Empty when incomplete and not guessed.
+	// Language is go, cpp, nodejs or python. Empty for Helm/Agones.
 	Language string
 }
 
-// Snapshot is the compatibility DTO for persisted tech-stack fields.
-// Callers assemble it from Application and AppModel; this package does not load storage.
-type Snapshot struct {
-	AppID string
-
-	AppType   string
-	Language  string
-	Framework string
-
-	TrpcSpecLanguage   string
-	WorkloadType       string
-	TrpcConfigLanguage string
-
-	HasTrpcConfig bool
-	HasTafConfig  bool
-
-	TrpcFileName string
-	TrpcFilePath string
-	TafFileName  string
-	TafFilePath  string
-
-	HasTrpcFileContent bool
-	HasTafFileContent  bool
-
-	FrameworkConfig        map[string]any
-	FrameworkConfigVersion int
-
-	// AppModelMissing is set by scanners when an AppModel-managed app has no AppModel row.
-	AppModelMissing bool
-}
-
 // IsAppModelType reports whether appType is managed by AppModel.
-// During the bridge period this includes legacy trpc/taf and bkmsApp.
 func IsAppModelType(appType string) bool {
-	return appType == AppTypeTRPC || appType == AppTypeTAF || appType == AppTypeBKMSApp
+	return appType == AppTypeBKMSApp
 }
 
 // IsHelmBasedType reports whether appType is a Helm chart based management style.
 func IsHelmBasedType(appType string) bool {
 	return appType == AppTypeHelm || appType == AppTypeAgones
-}
-
-// FrameworkFromLegacyType projects an old Application.Type onto a framework name.
-// Non trpc/taf types return empty.
-func FrameworkFromLegacyType(appType string) string {
-	switch appType {
-	case AppTypeTRPC:
-		return FrameworkTRPC
-	case AppTypeTAF:
-		return FrameworkTAF
-	default:
-		return ""
-	}
 }

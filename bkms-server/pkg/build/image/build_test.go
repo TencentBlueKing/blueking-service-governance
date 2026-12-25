@@ -73,8 +73,9 @@ var _ = Describe("Build Functions", func() {
 			ID:          "test-app-id",
 			Name:        "bkms-server",
 			WorkspaceID: "ws-" + stringx.Random(8),
-			Type:        bkmsapp.AppTypeTRPC,
-			TrpcSpec:    &bkmsapp.TrpcSpec{Language: appmodel.LanguageGo},
+			Type:        bkmsapp.AppTypeBKMSApp,
+			Framework:   appruntime.FrameworkTRPC,
+			Language:    appmodel.LanguageGo,
 		}
 
 		// 创建测试配置对象（代码仓库类型）
@@ -378,8 +379,8 @@ var _ = Describe("Build Functions", func() {
 			}))
 		})
 
-		It("should return error when app trpc spec is missing", func() {
-			testApp.TrpcSpec = nil
+		It("should return error when app language is missing", func() {
+			testApp.Language = ""
 			testCfg.CodeRepo.ImageBuildMode = ImageBuildModePlatform
 			testCfg.CodeRepo.PlatformBuildConfig = &PlatformBuildConfig{
 				BuilderImage: "golang:1.24",
@@ -389,7 +390,7 @@ var _ = Describe("Build Functions", func() {
 			params, err := genPlatformBuildParams(testCfg.CodeRepo, testApp)
 
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("platformBuild: incomplete_language"))
+			Expect(err.Error()).To(ContainSubstring("platformBuild: invalid_stack"))
 			Expect(params).To(BeNil())
 		})
 	})
@@ -525,7 +526,6 @@ var _ = Describe("Build Functions", func() {
 			testApp.Type = bkmsapp.AppTypeBKMSApp
 			testApp.Framework = appruntime.FrameworkBlank
 			testApp.Language = appruntime.LanguagePython
-			testApp.TrpcSpec = nil
 			testCfg.CodeRepo.Dockerfile = ""
 			testCfg.CodeRepo.ImageBuildMode = ImageBuildModePlatform
 			testCfg.CodeRepo.PlatformBuildConfig = &PlatformBuildConfig{
@@ -587,8 +587,8 @@ var _ = Describe("Build Functions", func() {
 			Expect(params[pipelineparam.DockerfileStartCommand]).To(Equal(""))
 		})
 
-		It("should return error when platform build app trpc spec is missing", func() {
-			testApp.TrpcSpec = nil
+		It("should return error when platform build app framework is missing", func() {
+			testApp.Framework = ""
 			testCfg.CodeRepo.ImageBuildMode = ImageBuildModePlatform
 			testCfg.CodeRepo.PlatformBuildConfig = &PlatformBuildConfig{
 				BuilderImage: "golang:1.24",
@@ -598,11 +598,11 @@ var _ = Describe("Build Functions", func() {
 			_, err := genPipelineBuildParams(ctx, testutil.NewDB(GinkgoT()), testApp, testCfg, rev, imageTag)
 
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("platformBuild: incomplete_language"))
+			Expect(err.Error()).To(ContainSubstring("platformBuild: invalid_stack"))
 		})
 
 		It("should return error when platform build app language is empty", func() {
-			testApp.TrpcSpec.Language = ""
+			testApp.Language = ""
 			testCfg.CodeRepo.ImageBuildMode = ImageBuildModePlatform
 			testCfg.CodeRepo.PlatformBuildConfig = &PlatformBuildConfig{
 				BuilderImage: "golang:1.24",
@@ -612,7 +612,7 @@ var _ = Describe("Build Functions", func() {
 			_, err := genPipelineBuildParams(ctx, testutil.NewDB(GinkgoT()), testApp, testCfg, rev, imageTag)
 
 			Expect(err).To(HaveOccurred())
-			Expect(err.Error()).To(ContainSubstring("platformBuild: incomplete_language"))
+			Expect(err.Error()).To(ContainSubstring("platformBuild: invalid_stack"))
 		})
 
 		It("should return error when CodeRepo is nil", func() {

@@ -60,24 +60,3 @@ func DecodeStrict[T any](cfg map[string]any, version, expectedVersion int) (T, e
 	}
 	return dest, nil
 }
-
-// FileMetaToMap copies fileName/filePath into a new map. Empty values are omitted.
-func FileMetaToMap(fileName, filePath string) map[string]any {
-	out := map[string]any{}
-	if fileName != "" {
-		out["fileName"] = fileName
-	}
-	if filePath != "" {
-		out["filePath"] = filePath
-	}
-	return out
-}
-
-func fileMetaFromMap(cfg map[string]any) (fileName, filePath string) {
-	if cfg == nil {
-		return "", ""
-	}
-	fileName, _ = cfg["fileName"].(string)
-	filePath, _ = cfg["filePath"].(string)
-	return fileName, filePath
-}

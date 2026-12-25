@@ -53,10 +53,6 @@ func supportedGroups() []Group {
 func ResolveGroup(framework, language string) (Group, appcfg.FileFormat, error) {
 	group := Group{Framework: framework, Language: language}
 	stack := appruntime.Stack{Type: appruntime.AppTypeBKMSApp, Framework: framework, Language: language}
-	// mods.Resolve 为兼容存量应用允许缺语言，模板必须落到具体语言，先做严格校验。
-	if err := appruntime.ValidateStack(stack); err != nil {
-		return group, "", errors.Wrapf(ErrGroupUnsupported, "framework %q language %q: %v", framework, language, err)
-	}
 	set, err := mods.Resolve(stack)
 	if err != nil {
 		return group, "", errors.Wrapf(ErrGroupUnsupported, "framework %q language %q: %v", framework, language, err)

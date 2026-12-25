@@ -415,14 +415,16 @@ func newAppModelTagDeletionFixture(
 	envSvc *bkmsenv.EnvService,
 	db *mongo.Database,
 ) *tagDeletionFixture {
-	// AppModel 场景复用同一份返回结构，仅把应用类型切为 TRPC。
+	// AppModel 场景复用同一份返回结构，仅把应用类型切为 bkmsApp。
 	workspace := dbfactory.Workspace(ctx, workspaceStore)
 	appName := "test-app-" + stringx.Random(6)
 	app := &bkmsapp.Application{
 		ID:          appName + stringx.Random(6),
 		Name:        appName,
 		WorkspaceID: workspace.ID,
-		Type:        bkmsapp.AppTypeTRPC,
+		Type:        bkmsapp.AppTypeBKMSApp,
+		Framework:   "trpc",
+		Language:    "go",
 	}
 	Expect(appStore.Create(ctx, app)).To(Succeed())
 

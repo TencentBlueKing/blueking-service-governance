@@ -121,9 +121,9 @@ var _ = Describe("FrameworkPolicy", func() {
 	})
 
 	Describe("InitializeEnvConfigMode", func() {
-		It("should initialize overwrite strategy for trpc framework", func() {
+		It("should initialize overwrite strategy for bkmsApp framework", func() {
 			mode := &appcfg.EnvConfigMode{}
-			policy.InitializeEnvConfigMode(mode, appcfg.CreateCfgFileParams{AppType: "trpc"})
+			policy.InitializeEnvConfigMode(mode, appcfg.CreateCfgFileParams{AppType: "bkmsApp"})
 			Expect(mode.EnvContentStrategy).To(Equal(appcfg.EnvContentStrategyOverwrite))
 		})
 
@@ -351,7 +351,7 @@ var _ = Describe("PlainPolicy", func() {
 	Describe("InitializeEnvConfigMode", func() {
 		It("should not write persisted strategy for plain config", func() {
 			mode := &appcfg.EnvConfigMode{}
-			policy.InitializeEnvConfigMode(mode, appcfg.CreateCfgFileParams{AppType: "trpc"})
+			policy.InitializeEnvConfigMode(mode, appcfg.CreateCfgFileParams{AppType: "bkmsApp"})
 			Expect(mode.EnvContentStrategy).To(BeEmpty())
 		})
 	})

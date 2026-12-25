@@ -64,8 +64,9 @@ var _ = Describe("Service build validation", func() {
 			ID:          "test-app",
 			Name:        "test-app",
 			WorkspaceID: "test-workspace",
-			Type:        bkmsapp.AppTypeTRPC,
-			TrpcSpec:    &bkmsapp.TrpcSpec{Language: appmodel.LanguageGo},
+			Type:        bkmsapp.AppTypeBKMSApp,
+			Framework:   appruntime.FrameworkTRPC,
+			Language:    appmodel.LanguageGo,
 		}
 		cfg = &imagebuild.AppBuildConfig{
 			SourceType: imagebuild.SourceTypeCodeRepository,
@@ -104,7 +105,7 @@ var _ = Describe("Service build validation", func() {
 	})
 
 	It("should reject platform generated Dockerfile build for TRPC cpp applications", func() {
-		app.TrpcSpec.Language = appmodel.LanguageCpp
+		app.Language = appmodel.LanguageCpp
 
 		err := buildService.validateBeforeBuild(ctx, app, cfg)
 
@@ -115,7 +116,6 @@ var _ = Describe("Service build validation", func() {
 		app.Type = bkmsapp.AppTypeBKMSApp
 		app.Framework = appruntime.FrameworkBlank
 		app.Language = appruntime.LanguagePython
-		app.TrpcSpec = nil
 		cfg.CodeRepo.PlatformBuildConfig.BuilderImage = ""
 		cfg.CodeRepo.PlatformBuildConfig.RunnerImage = "python:3.12"
 		// 带上自定义镜像判定器，确认空构建镜像不会在凭证判定时被当成非法引用解析
@@ -129,8 +129,8 @@ var _ = Describe("Service build validation", func() {
 	})
 
 	It("should reject platform generated Dockerfile build for non-TRPC app types", func() {
-		app.Type = bkmsapp.AppTypeTAF
-		app.TrpcSpec = nil
+		app.Framework = appruntime.FrameworkTAF
+		app.Language = appruntime.LanguageCpp
 
 		err := buildService.validateBeforeBuild(ctx, app, cfg)
 
@@ -254,7 +254,9 @@ var _ = Describe("Service build revision check", func() {
 			ID:          "test-app-" + stringx.Random(6),
 			Name:        "test-app",
 			WorkspaceID: "test-workspace",
-			Type:        bkmsapp.AppTypeTRPC,
+			Type:        bkmsapp.AppTypeBKMSApp,
+			Framework:   appruntime.FrameworkTRPC,
+			Language:    appmodel.LanguageGo,
 		}
 		buildService = &Service{db: db}
 
@@ -327,7 +329,9 @@ var _ = Describe("Service build config selection", func() {
 			ID:          "test-app-" + stringx.Random(6),
 			Name:        "test-app",
 			WorkspaceID: "test-workspace",
-			Type:        bkmsapp.AppTypeTRPC,
+			Type:        bkmsapp.AppTypeBKMSApp,
+			Framework:   appruntime.FrameworkTRPC,
+			Language:    appmodel.LanguageGo,
 		}
 		otherAppID = "other-app-" + stringx.Random(6)
 		buildService = &Service{db: db}
