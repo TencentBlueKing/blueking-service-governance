@@ -66,7 +66,6 @@
         :data="isEnvRequestable(envName) ? undefined : []"
         :deploy-status="getEnvDeployStatus(envName)"
         :env-display-name="getEnvDisplayName(envName)"
-        :env-kind="getEnvKind(envName)"
         :env-name="envName"
         :env-type="getEnvType(envName)"
         :instance-source-mode="getEnvInstanceSourceMode(envName)"
@@ -158,11 +157,6 @@
   /** 多环境实例数据源：联邦环境回退轮询，其它环境继续使用 Watch。 */
   function getEnvInstanceSourceMode(envName: string): InstanceListSourceMode {
     return resolveInstanceSourceMode(isEnvFederation(envName));
-  }
-
-  function getEnvKind(envName: string): string {
-    const envItem = envStore.envList?.find(e => e.name === envName);
-    return envItem?.kind || '';
   }
 
   // 获取环境类型，用于渲染环境标签样式。

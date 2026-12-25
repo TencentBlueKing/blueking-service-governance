@@ -33,12 +33,6 @@
       />
       <span class="font-medium bkms-text-title">{{ envDisplayName }}</span>
       <Tag
-        v-if="isFeatureEnv"
-        class="bg-bkms-cyan-6 text-bkms-cyan-2"
-      >
-        {{ $t('特性') }}
-      </Tag>
-      <Tag
         v-if="envType && envTypeMap[envType]"
         :class="envTypeTagClassMap[envType]"
       >
@@ -793,7 +787,6 @@
     data?: AppInstanceOutputObj[];
     deployStatus?: string;
     envDisplayName?: string;
-    envKind?: string;
     envName: string;
     envType?: string;
     /** 列筛选项数据 */
@@ -811,7 +804,6 @@
   const props = withDefaults(defineProps<Props>(), {
     deployStatus: '',
     envDisplayName: '',
-    envKind: '',
     envType: '',
     isFederation: false,
     mode: 'multiEnv',
@@ -937,6 +929,12 @@
     hoveredNetworkRowKey.value = null;
   }
 
+  function hasDynamicWeight(polarisInfos: AppInstanceOutputObj['polarisInfos']) {
+    return polarisInfos?.some(
+      info => info.staticWeight !== undefined && info.staticWeight !== '' && info.staticWeight !== info.weight,
+    );
+  }
+
   function isNetworkCellOverflow(cell: HTMLElement) {
     return Array.from(cell.querySelectorAll<HTMLElement>('.network-hover-copy .text-ov')).some(
       valueCell =>
@@ -958,15 +956,6 @@
     if (refreshTooltip && changed) {
       cell.dispatchEvent(new MouseEvent(nextKey ? 'mouseenter' : 'mouseleave'));
     }
-  }
-
-  // 特性环境
-  const isFeatureEnv = computed(() => props.envKind === 'feature');
-
-  function hasDynamicWeight(polarisInfos: AppInstanceOutputObj['polarisInfos']) {
-    return polarisInfos?.some(
-      info => info.staticWeight !== undefined && info.staticWeight !== '' && info.staticWeight !== info.weight,
-    );
   }
 
   // 折叠状态
