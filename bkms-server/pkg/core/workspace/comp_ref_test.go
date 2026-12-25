@@ -76,8 +76,8 @@ var _ = Describe("ComponentRefResolver", func() {
 	})
 
 	It("collects references from every AppModel app, including taf and blank", func() {
-		trpcApp := newRefApp(bkmsapp.AppTypeTRPC, "", "")
-		tafApp := newRefApp(bkmsapp.AppTypeTAF, "", "")
+		trpcApp := newRefApp(bkmsapp.AppTypeBKMSApp, "trpc", "go")
+		tafApp := newRefApp(bkmsapp.AppTypeBKMSApp, "taf", "cpp")
 		blankApp := newRefApp(bkmsapp.AppTypeBKMSApp, "blank", "python")
 
 		refs, err := bkmsworkspace.NewComponentRefResolver(db).BuildRefMap(ctx, workspaceID)

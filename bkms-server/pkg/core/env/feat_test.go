@@ -125,7 +125,11 @@ var _ = Describe("FeatureEnvService", func() {
 	})
 
 	It("initializes the feature environment AppSpec from matching workspace rules", func() {
-		app := dbfactory.ApplicationWithOpts(ctx, appStore, &dbfactory.ApplicationOpts{Type: bkmsapp.AppTypeTRPC})
+		app := dbfactory.ApplicationWithOpts(
+			ctx,
+			appStore,
+			&dbfactory.ApplicationOpts{Type: bkmsapp.AppTypeBKMSApp, Framework: "trpc", Language: "go"},
+		)
 		sourceEnv := dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
 			WorkspaceID: app.WorkspaceID,
 			Type:        "development",
@@ -159,7 +163,11 @@ var _ = Describe("FeatureEnvService", func() {
 	})
 
 	It("writes no AppSpec for a feature environment without matching rules", func() {
-		app := dbfactory.ApplicationWithOpts(ctx, appStore, &dbfactory.ApplicationOpts{Type: bkmsapp.AppTypeTRPC})
+		app := dbfactory.ApplicationWithOpts(
+			ctx,
+			appStore,
+			&dbfactory.ApplicationOpts{Type: bkmsapp.AppTypeBKMSApp, Framework: "trpc", Language: "go"},
+		)
 		sourceEnv := dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
 			WorkspaceID: app.WorkspaceID,
 			Type:        "development",
@@ -182,7 +190,11 @@ var _ = Describe("FeatureEnvService", func() {
 	})
 
 	It("cleans up the environment when AppSpec initialization fails", func() {
-		app := dbfactory.ApplicationWithOpts(ctx, appStore, &dbfactory.ApplicationOpts{Type: bkmsapp.AppTypeTRPC})
+		app := dbfactory.ApplicationWithOpts(
+			ctx,
+			appStore,
+			&dbfactory.ApplicationOpts{Type: bkmsapp.AppTypeBKMSApp, Framework: "trpc", Language: "go"},
+		)
 		sourceEnv := dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
 			WorkspaceID: app.WorkspaceID,
 			Type:        "development",

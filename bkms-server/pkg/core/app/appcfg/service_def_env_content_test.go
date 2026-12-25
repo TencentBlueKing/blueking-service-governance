@@ -153,7 +153,7 @@ var _ = Describe("AppCfgFileDefService — Env Content", func() {
 				Content:           &content,
 				Creator:           "tester",
 				ConfigKind:        appcfg.ConfigKindFramework,
-				AppType:           "trpc",
+				AppType:           "bkmsApp",
 			})
 			Expect(err).NotTo(HaveOccurred())
 

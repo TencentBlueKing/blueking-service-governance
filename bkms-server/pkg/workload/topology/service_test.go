@@ -95,7 +95,9 @@ var _ = Describe("Service", func() {
 			ID:          "test-app",
 			WorkspaceID: "test-workspace",
 			Name:        "test-app",
-			Type:        bkmsapp.AppTypeTRPC,
+			Type:        bkmsapp.AppTypeBKMSApp,
+			Framework:   "trpc",
+			Language:    "go",
 		}
 		testEnv = &envmodel.Environment{
 			ID:          bson.NewObjectID(),

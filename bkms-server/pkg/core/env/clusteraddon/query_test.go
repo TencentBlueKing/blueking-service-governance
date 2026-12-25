@@ -270,11 +270,12 @@ var _ = Describe("Query", func() {
 			func(app *bkmsapp.Application, expected []string) {
 				Expect(clusteraddon.AddonAppTypesOf(app)).To(Equal(expected))
 			},
-			Entry("legacy trpc", &bkmsapp.Application{Type: bkmsapp.AppTypeTRPC}, []string{"bkmsApp", "trpc"}),
-			Entry("legacy taf", &bkmsapp.Application{Type: bkmsapp.AppTypeTAF}, []string{"bkmsApp", "taf"}),
 			Entry("bkmsApp with trpc framework",
 				&bkmsapp.Application{Type: bkmsapp.AppTypeBKMSApp, Framework: "trpc", Language: "go"},
 				[]string{"bkmsApp", "trpc"}),
+			Entry("bkmsApp with taf framework",
+				&bkmsapp.Application{Type: bkmsapp.AppTypeBKMSApp, Framework: "taf", Language: "cpp"},
+				[]string{"bkmsApp", "taf"}),
 			Entry("bkmsApp with blank framework",
 				&bkmsapp.Application{Type: bkmsapp.AppTypeBKMSApp, Framework: "blank", Language: "go"},
 				[]string{"bkmsApp", "blank"}),

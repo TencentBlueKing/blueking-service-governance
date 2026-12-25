@@ -294,28 +294,39 @@ patches:
 			}
 
 			DescribeTable("should pick the strategy by the framework of the app",
-				func(appType, framework, expected string) {
+				func(appType, framework, language, expected string) {
 					app := &bkmsapp.Application{
 						ID:          appID,
 						Name:        appID,
 						WorkspaceID: "test-ws",
 						Type:        appType,
 						Framework:   framework,
+						Language:    language,
 					}
 					Expect(testutil.NewStore(GinkgoT(), bkmsapp.AppMeta).Create(ctx, app)).To(Succeed())
 
 					expectYAMLEqual(compile(), expected)
 				},
-				Entry("legacy trpc app", appruntime.AppTypeTRPC, "", "a: null\nb: null\nc: 2"),
-				Entry("legacy taf app", appruntime.AppTypeTAF, "", "a: null\nb: null\nc: 2"),
-				Entry("bkmsApp with trpc framework",
-					appruntime.AppTypeBKMSApp, appruntime.FrameworkTRPC, "a: null\nb: null\nc: 2"),
-				Entry("bkmsApp with taf framework",
-					appruntime.AppTypeBKMSApp, appruntime.FrameworkTAF, "a: null\nb: null\nc: 2"),
-				Entry("bkmsApp with blank framework", appruntime.AppTypeBKMSApp, appruntime.FrameworkBlank, "c: 2"),
-				Entry("helm app", appruntime.AppTypeHelm, "", "c: 2"),
-				Entry("agones app", appruntime.AppTypeAgones, "", "c: 2"),
-				Entry("app with a conflicting stack", appruntime.AppTypeTRPC, appruntime.FrameworkTAF, "c: 2"),
+				Entry(
+					"bkmsApp with trpc framework",
+					appruntime.AppTypeBKMSApp,
+					appruntime.FrameworkTRPC,
+					appruntime.LanguageGo,
+					"a: null\nb: null\nc: 2",
+				),
+				Entry(
+					"bkmsApp with taf framework",
+					appruntime.AppTypeBKMSApp,
+					appruntime.FrameworkTAF,
+					appruntime.LanguageCpp,
+					"a: null\nb: null\nc: 2",
+				),
+				Entry("bkmsApp with blank framework",
+					appruntime.AppTypeBKMSApp, appruntime.FrameworkBlank, appruntime.LanguageGo, "c: 2"),
+				Entry("helm app", appruntime.AppTypeHelm, "", "", "c: 2"),
+				Entry("agones app", appruntime.AppTypeAgones, "", "", "c: 2"),
+				Entry("app with an invalid stack",
+					appruntime.AppTypeBKMSApp, appruntime.FrameworkTAF, appruntime.LanguageGo, "c: 2"),
 			)
 
 			It("should use the strategic merge when the app does not exist", func() {

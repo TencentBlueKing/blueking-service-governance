@@ -81,7 +81,12 @@ var _ = Describe("NewLogManager", func() {
 		_, err := NewLogManager(
 			testutil.NewDefaultTenantContext(),
 			testutil.NewDB(GinkgoT()),
-			&bkmsapp.Application{ID: "app-" + stringx.Random(6), Type: bkmsapp.AppTypeTRPC},
+			&bkmsapp.Application{
+				ID:        "app-" + stringx.Random(6),
+				Type:      bkmsapp.AppTypeBKMSApp,
+				Framework: "trpc",
+				Language:  "go",
+			},
 			&envmodel.Environment{
 				Name: "t",
 				Cluster: envmodel.BizCluster{
@@ -101,7 +106,12 @@ var _ = Describe("NewLogManager", func() {
 	It("rejects appmodel deploy records without label selectors", func() {
 		ctx := testutil.NewDefaultTenantContext()
 		db := testutil.NewDB(GinkgoT())
-		app := &bkmsapp.Application{ID: "app-" + stringx.Random(6), Type: bkmsapp.AppTypeTRPC}
+		app := &bkmsapp.Application{
+			ID:        "app-" + stringx.Random(6),
+			Type:      bkmsapp.AppTypeBKMSApp,
+			Framework: "trpc",
+			Language:  "go",
+		}
 		env := &envmodel.Environment{
 			Name: "test",
 			Cluster: envmodel.BizCluster{

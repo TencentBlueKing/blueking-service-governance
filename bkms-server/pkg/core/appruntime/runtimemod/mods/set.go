@@ -67,17 +67,21 @@ type Set struct {
 // 只读 Application 自身的字段，不加载 AppModel。技术栈非法时记录告警日志，
 // 返回全部能力不支持（原因为 invalid_stack）的结果；执行器调用 Require 时会得到能力错误。
 func Of(app *bkmsapp.Application) Set {
-	stack, err := appruntime.CapabilityStack(app.RuntimeSnapshot())
-	if err != nil {
+	stack := appruntime.Stack{
+		Type:      app.Type,
+		Framework: app.Framework,
+		Language:  app.Language,
+	}
+	if err := appruntime.ValidateStack(stack); err != nil {
 		log.WarnNoContextf("resolve tech stack of app %s failed, all runtime mods are unsupported: %v", app.ID, err)
 		return invalid(appruntime.Stack{Type: app.Type})
 	}
 	return resolve(stack)
 }
 
-// Resolve 按已规范化的技术栈得出全部能力，用于调用方已自行取得技术栈的场景。
+// Resolve 按技术栈得出全部能力，用于调用方已自行构造技术栈的场景。
 func Resolve(stack appruntime.Stack) (Set, error) {
-	if err := appruntime.ValidateCapabilityStack(stack); err != nil {
+	if err := appruntime.ValidateStack(stack); err != nil {
 		return Set{}, errors.Wrap(err, "resolve runtime mods")
 	}
 	return resolve(stack), nil

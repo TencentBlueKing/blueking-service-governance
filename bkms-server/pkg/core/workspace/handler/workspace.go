@@ -505,8 +505,8 @@ func buildWorkspaceOverviewApps(
 			Type:        ad.Type,
 			DisplayName: ad.DisplayName,
 			Creator:     ad.Creator,
-			Language:    ad.DisplayLanguage(),
-			Framework:   ad.DisplayFramework(),
+			Language:    ad.Language,
+			Framework:   ad.Framework,
 			DeployedEnvs: lo.Map(deployStatusMap[ad.ID], func(
 				row deploystatus.AppDeployStatus, _ int,
 			) *serializer.AppDeployedEnvOutputObj {
