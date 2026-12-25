@@ -167,7 +167,7 @@ func injectEnv(env *testscript.Env, cfg *envConfig, binPath, cfgPath string) {
 	env.Setenv("BKMS_CLI_CONFIG", cfgPath)
 	env.Setenv("BKMS_API_URL", cfg.APIUrl)
 	env.Setenv("BKMS_USERNAME", cfg.Username)
-	env.Setenv("BKMS_TOKEN", cfg.Token)
+	// BKMS_TOKEN 不注入：testscript 失败时会打印全部脚本变量，脚本需要 token 时用 logintoken 命令
 	env.Setenv("BKMS_WORKSPACE_ID", cfg.WorkspaceID)
 	env.Setenv("BKMS_APP_ID", cfg.AppID)
 	env.Setenv("BKMS_ENV_NAME", cfg.EnvName)
@@ -215,7 +215,7 @@ func loginAndSetWorkspace(binPath, cfgPath string, cfg *envConfig) error {
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("setup cmd %s: %w\noutput: %s",
-				strings.Join(args, " "), err, out)
+				strings.ReplaceAll(strings.Join(args, " "), cfg.Token, "******"), err, out)
 		}
 		return nil
 	}

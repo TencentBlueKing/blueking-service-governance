@@ -36,7 +36,7 @@ Setup 注入（testscript 默认只传 `PATH`）：
 
 - `$BKMS_CLI_BIN` — CLI 路径，所有 `exec` 用它
 - `$BKMS_CLI_CONFIG` — 隔离的配置文件，不污染 `~/.bkms`
-- `$BKMS_*` — `.env` 各项原样透传
+- `$BKMS_*` — `.env` 各项原样透传，`BKMS_TOKEN` 除外（失败日志会打印全部脚本变量），需要时用 `logintoken`
 - `$UNIQUE` — 每脚本独享时间戳，用于无冲突资源名
 - `$APP_SPEC` — 含唯一 app 名的 spec 文件路径
 
@@ -52,6 +52,7 @@ Setup 注入（testscript 默认只传 `PATH`）：
 - `jsonfield <path>=<value>` — 字段值（按 `%v` 格式化）匹配，支持 `!`；值含空格时整个参数加单引号
 - `outputequal <cli args...>` — 分别以 `-o yaml`、`-o json` 执行同一条命令，断言两者语义等价；
   有输出的非零退出（如 precheck 未通过）照常比较；执行后 stdout 为 JSON，可继续接 `jsonhas` / `jsonfield`
+- `logintoken` — 用 `BKMS_TOKEN` 执行 `login --access-token`，token 不进入脚本变量，支持 `!`
 
 `<path>` 为点分路径：对象按键、数组按下标，如 `preStop.exec.shCommand`、`0.name`。
 回读断言优先校验嵌套字段（如 `liveness.probeHandler.type=HTTP`），只校验顶层或 `stdout .`
