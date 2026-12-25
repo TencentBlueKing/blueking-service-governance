@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -338,14 +339,15 @@ func (s *Service) resolveAndValidateNode(
 func (s *Service) getClusterObject(
 	ctx context.Context, clusterCfg *cluster.Config, kind, namespace, name string,
 ) (*unstructured.Unstructured, error) {
-	resGVR, err := discovery.GetGroupVersionResource(clusterCfg, kind, "")
+	res, err := discovery.GetK8sResource(clusterCfg, kind, "")
 	if err != nil {
-		return nil, errors.Wrapf(err, "resolve GVR for %s", kind)
+		return nil, errors.Wrapf(err, "get k8s resource for %s", kind)
 	}
-	cli := k8sclient.NewWithGVR(clusterCfg, *resGVR)
-	obj, err := cli.Get(ctx, namespace, name, metav1.GetOptions{})
+	queryNS := lo.Ternary(res.Namespaced, namespace, "")
+	cli := k8sclient.NewWithGVR(clusterCfg, res.GVR)
+	obj, err := cli.Get(ctx, queryNS, name, metav1.GetOptions{})
 	if err != nil {
-		return nil, errors.Wrapf(err, "get %s/%s/%s from cluster", kind, namespace, name)
+		return nil, errors.Wrapf(err, "get %s from cluster", formatResourceRef(kind, queryNS, name))
 	}
 	return obj, nil
 }

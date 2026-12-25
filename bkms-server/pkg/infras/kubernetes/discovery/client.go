@@ -30,7 +30,6 @@ import (
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/version"
 	"k8s.io/client-go/discovery"
 	"k8s.io/client-go/kubernetes/scheme"
@@ -243,8 +242,8 @@ func (c *RedisCacheClient) ClearCache(ctx context.Context) error {
 	return c.setCacheLock(ctx)
 }
 
-// getResWithGroupVersion 根据指定的 Group, Version 获取对应资源信息
-func (c *RedisCacheClient) getResWithGroupVersion(kind, groupVersion string) (*schema.GroupVersionResource, error) {
+// getResWithGroupVersion 根据指定的 Group, Version 获取对应资源元信息（含 GVR 与 Namespaced）
+func (c *RedisCacheClient) getResWithGroupVersion(kind, groupVersion string) (*K8sResource, error) {
 	all, err := c.ServerResourcesForGroupVersion(groupVersion)
 	if err != nil {
 		// 指定的 group/version 在集群中未注册时，apiserver 返回 NotFound，
@@ -257,26 +256,26 @@ func (c *RedisCacheClient) getResWithGroupVersion(kind, groupVersion string) (*s
 	}
 
 	// 逐个检查出第一个同名资源，作为结果返回
-	gvr, err := filterResByKind(kind, []*metav1.APIResourceList{all})
+	res, err := filterResByKind(kind, []*metav1.APIResourceList{all})
 	if err != nil {
 		return nil, errors.Wrapf(err, "find %s in cluster %s, group %s", kind, c.clusterID, groupVersion)
 	}
 
-	return gvr, nil
+	return res, nil
 }
 
-// getPreferredResource 获取指定资源当前集群 Preferred 版本
-func (c *RedisCacheClient) getPreferredResource(kind string) (*schema.GroupVersionResource, error) {
+// getPreferredResource 获取指定资源当前集群 Preferred 版本的元信息（含 GVR 与 Namespaced）
+func (c *RedisCacheClient) getPreferredResource(kind string) (*K8sResource, error) {
 	all, err := c.ServerPreferredResources()
 	if err != nil {
 		return nil, err
 	}
 	// 逐个检查出第一个同名资源，作为 Preferred 结果返回
-	gvr, err := filterResByKind(kind, all)
+	res, err := filterResByKind(kind, all)
 	if err != nil {
 		return nil, errors.Wrapf(err, "find %s in cluster %s", kind, c.clusterID)
 	}
-	return gvr, nil
+	return res, nil
 }
 
 // readCache 读缓存逻辑

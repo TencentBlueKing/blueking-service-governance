@@ -3313,3 +3313,7 @@ BSCP: BSCP
 '权限加载失败，请重试': 'Failed to load permissions. Please retry.'
 '角色权限加载失败': 'Failed to load role permissions'
 '请稍后重试，或联系空间管理员': 'Please retry later or contact a space admin'
+'搜索资源名称、类型或命名空间': 'Search resource name, kind, or namespace'
+'定位异常': 'Locate Abnormal'
+'在拓扑中定位': 'Locate in Topology'
+'集群级': 'Cluster-scoped'

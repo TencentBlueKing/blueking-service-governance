@@ -172,12 +172,15 @@ var _ = Describe("Integration - HelmRelease Topology", func() {
 		m1 := mockey.Mock(cluster.NewConfig).Return(&cluster.Config{}).Build()
 		mockers = append(mockers, m1)
 
-		// mock discovery.GetGroupVersionResource：根据 kind 返回静态 GVR
-		m2 := mockey.Mock(discovery.GetGroupVersionResource).To(func(
+		// mock discovery.GetK8sResource：根据 kind 返回静态 GVR 与 Namespaced
+		m2 := mockey.Mock(discovery.GetK8sResource).To(func(
 			_ *cluster.Config, kind, _ string,
-		) (*schema.GroupVersionResource, error) {
+		) (*discovery.K8sResource, error) {
 			if gvr, ok := gvrMapping[kind]; ok {
-				return &gvr, nil
+				return &discovery.K8sResource{
+					GVR:        gvr,
+					Namespaced: !k8skind.IsClusterScoped(kind),
+				}, nil
 			}
 			return nil, errors.Errorf("unknown kind: %s", kind)
 		}).Build()

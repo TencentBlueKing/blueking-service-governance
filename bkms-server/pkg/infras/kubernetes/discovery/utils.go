@@ -32,8 +32,8 @@ import (
 // ErrKindNotFound 目标资源类型（Kind）在集群中未注册。
 var ErrKindNotFound = errors.New("kind not found in cluster")
 
-// filterResByKind 根据 kind 过滤出对应的资源信息
-func filterResByKind(kind string, allRes []*metav1.APIResourceList) (*schema.GroupVersionResource, error) {
+// filterResByKind 根据 kind 过滤出对应的资源元信息（含 GVR 与 Namespaced）
+func filterResByKind(kind string, allRes []*metav1.APIResourceList) (*K8sResource, error) {
 	for _, apiResList := range allRes {
 		for _, res := range apiResList.APIResources {
 			if res.Kind == kind {
@@ -42,7 +42,10 @@ func filterResByKind(kind string, allRes []*metav1.APIResourceList) (*schema.Gro
 				if strings.Contains(apiResList.GroupVersion, "/") {
 					group, ver, _ = strings.Cut(apiResList.GroupVersion, "/")
 				}
-				return &schema.GroupVersionResource{Group: group, Version: ver, Resource: res.Name}, nil
+				return &K8sResource{
+					GVR:        schema.GroupVersionResource{Group: group, Version: ver, Resource: res.Name},
+					Namespaced: res.Namespaced,
+				}, nil
 			}
 		}
 	}

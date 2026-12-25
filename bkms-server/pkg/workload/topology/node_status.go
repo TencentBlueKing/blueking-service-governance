@@ -25,19 +25,25 @@ import (
 	k8sstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status"
 	gpastatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/autoscaler/gpa"
 	hpastatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/autoscaler/hpa"
+	crdstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/custom/crd"
+	genericstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/generic"
 	ingstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/network/ingress"
 	polarisstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/network/polaris"
+	pvstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/storage/pv"
+	pvcstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/storage/pvc"
+	cronjobstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload/cronjob"
 	dsstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload/daemonset"
 	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload/deployment"
 	gamedeploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload/gamedeployment"
 	gamestsstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload/gamestatefulset"
+	jobstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload/job"
 	podstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload/pod"
 	rsstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload/replicaset"
 	stsstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload/statefulset"
 )
 
-// getResourceStatus 计算资源的综合状态评估结果
-// 根据 kind 调度到对应的 status parser 进行解析，返回包含 Code 和 Message 的 k8sstatus.Result
+// getResourceStatus 计算资源的综合状态评估结果。
+// 采用三层判定：专属 parser -> 通用 status.conditions/phase 推导 -> 无 status 声明式资源默认 Healthy。
 func getResourceStatus(kind string, obj *unstructured.Unstructured, isFederation bool) *k8sstatus.Result {
 	if obj == nil {
 		return &k8sstatus.Result{Code: k8sstatus.Unknown}
@@ -46,7 +52,7 @@ func getResourceStatus(kind string, obj *unstructured.Unstructured, isFederation
 	manifest := obj.Object
 
 	switch kind {
-	// 工作负载类资源：调用专属 parser
+	// 第 1 层：复杂生命周期资源走专属 parser
 	case k8skind.Deploy:
 		if isFederation {
 			return deploystatus.ParseForFederation(manifest)
@@ -72,6 +78,10 @@ func getResourceStatus(kind string, obj *unstructured.Unstructured, isFederation
 		return podstatus.NewParser(manifest).Parse()
 	case k8skind.RS:
 		return rsstatus.Parse(manifest)
+	case k8skind.Job:
+		return jobstatus.Parse(manifest)
+	case k8skind.CJ:
+		return cronjobstatus.Parse(manifest)
 
 	// 自动扩缩容类资源
 	case k8skind.HPA:
@@ -85,11 +95,20 @@ func getResourceStatus(kind string, obj *unstructured.Unstructured, isFederation
 	case k8skind.PolarisCfg:
 		return polarisstatus.Parse(manifest)
 
-	// 稳态资源：始终健康
+	// 存储与定义类带状态资源
+	case k8skind.PVC:
+		return pvcstatus.Parse(manifest)
+	case k8skind.PV:
+		return pvstatus.Parse(manifest)
+	case k8skind.CRD:
+		return crdstatus.Parse(manifest)
+
+	// 已知稳态资源（例如 Service 可能带空的 status.loadBalancer，避免落入非空非标 status 误判）
 	case k8skind.SVC, k8skind.CM, k8skind.Secret, k8skind.SA, k8skind.NS:
 		return &k8sstatus.Result{Code: k8sstatus.Healthy}
 
 	default:
-		return &k8sstatus.Result{Code: k8sstatus.Unknown}
+		// 第 2/3 层：按通用 status 规范推导，适配高版本 K8s 新资源、RBAC/Webhook 及第三方 CR
+		return genericstatus.Parse(manifest)
 	}
 }

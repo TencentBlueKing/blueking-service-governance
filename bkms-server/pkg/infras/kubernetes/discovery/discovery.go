@@ -36,19 +36,18 @@ func GetServerVersion(cfg *cluster.Config) (*version.Info, error) {
 	return cli.ServerVersion()
 }
 
-// GetGroupVersionResource 根据配置，名称等信息，获取指定资源对应的 GroupVersionResource
-// 若指定 GroupVersion，则在对应的 Group 中寻找资源信息，否则获取 preferred version
-// 包含刷新缓存逻辑，若首次从缓存中找不到对应资源，会刷新缓存再次查询，若还是找不到，则返回错误
-func GetGroupVersionResource(
+// GetK8sResource 根据配置、Kind 和可选 GroupVersion 获取集群资源元信息（含 GVR 与 Namespaced）。
+// 若首次从缓存中找不到对应资源，会刷新缓存再次查询。
+func GetK8sResource(
 	cfg *cluster.Config, kind, groupVersion string,
-) (*schema.GroupVersionResource, error) {
+) (*K8sResource, error) {
 	cli, err := NewRedisCacheClient(cfg)
 	if err != nil {
 		return nil, errors.Wrapf(err, "new redis cache client for cluster %s", cfg.ClusterID)
 	}
 
 	// 定义获取资源的函数
-	getResource := func() (*schema.GroupVersionResource, error) {
+	getResource := func() (*K8sResource, error) {
 		if len(groupVersion) != 0 {
 			return cli.getResWithGroupVersion(kind, groupVersion)
 		}
@@ -67,10 +66,24 @@ func GetGroupVersionResource(
 	// 第二次尝试获取资源
 	res, err = getResource()
 	if err != nil {
-		return nil, errors.Wrapf(err, "get group version resource")
+		return nil, errors.Wrapf(err, "get k8s resource for %s", kind)
 	}
 
 	return res, nil
+}
+
+// GetGroupVersionResource 根据配置，名称等信息，获取指定资源对应的 GroupVersionResource
+// 若指定 GroupVersion，则在对应的 Group 中寻找资源信息，否则获取 preferred version
+// 包含刷新缓存逻辑，若首次从缓存中找不到对应资源，会刷新缓存再次查询，若还是找不到，则返回错误
+func GetGroupVersionResource(
+	cfg *cluster.Config, kind, groupVersion string,
+) (*schema.GroupVersionResource, error) {
+	res, err := GetK8sResource(cfg, kind, groupVersion)
+	if err != nil {
+		return nil, errors.Wrapf(err, "get group version resource")
+	}
+
+	return &res.GVR, nil
 }
 
 // GetResPreferredVersion 获取某类资源在集群中的 Preferred 版本
