@@ -212,7 +212,11 @@ const passthroughComponent = (name: string) => ({
 vi.mock('~/components/hover-copy.vue', () => ({ default: passthroughComponent('HoverCopy') }));
 vi.mock('~/components/middle-ellipsis.vue', () => ({ default: passthroughComponent('MiddleEllipsis') }));
 vi.mock('~/components/status-dot-icon.vue', () => ({
-  default: { name: 'StatusDotIcon', template: '<i data-testid="publish-status-dot" />' },
+  default: {
+    name: 'StatusDotIcon',
+    props: ['icon'],
+    template: '<i data-testid="publish-status-dot" :data-icon="icon" />',
+  },
 }));
 vi.mock('~/components/status-icon.vue', () => ({ default: passthroughComponent('StatusIcon') }));
 vi.mock('~/components/table-exception.vue', () => ({ default: passthroughComponent('TableException') }));
@@ -222,7 +226,11 @@ vi.mock('~/pages/application/detail/components/auto-scale-tag.vue', () => ({
 vi.mock('~/pages/application/detail/deploy/instance-list/components/instance-group-filter.vue', () => ({
   default: passthroughComponent('InstanceGroupFilter'),
 }));
-vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
+vi.mock('vue-i18n', async () => {
+  const { i18nGlobalMocks, i18nMockFactory } = await import('../helpers/mock-i18n');
+  const original = await i18nMockFactory();
+  return { ...original, useI18n: () => ({ ...original.useI18n(), t: i18nGlobalMocks.$t }) };
+});
 
 beforeAll(async () => {
   (window as Window & { i18n?: { t: (value: string) => string } }).i18n = { t: (value: string) => value };
@@ -262,6 +270,40 @@ async function renderTable(data: AppInstanceOutputObj[]) {
 }
 
 describe('多环境实例列表：环境部署状态', () => {
+  it.each([
+    ['', '未部署'],
+    ['uninstalled', '已卸载'],
+  ])('后台状态为 %s 时展示 %s 和灰色状态点', async (deployStatus, text) => {
+    const { container, rerender } = await renderTable([]);
+    await rerender({ deployStatus, mode: 'multiEnv', showEnvHeader: true });
+    const header = within(container.querySelector<HTMLElement>('.env-header')!);
+    expect(header.getByText(text)).toBeInTheDocument();
+    expect(header.queryByText('--')).not.toBeInTheDocument();
+    expect(header.getByTestId('publish-status-dot')).toHaveAttribute('data-icon', 'status-unknown');
+  });
+
+  it('分批部署展示灰度状态及批次，批次未知时只展示灰度发布中，结束后恢复普通状态', async () => {
+    const { container, rerender } = await renderTable([]);
+    await rerender({
+      deployStatus: 'deploying',
+      canaryProgress: { currentBatch: 2, totalBatches: 5 },
+      mode: 'multiEnv',
+      showEnvHeader: true,
+    });
+    const header = container.querySelector<HTMLElement>('.env-header')!;
+    expect(header).toHaveTextContent('灰度发布中 · 第 2/5 批');
+    expect(header).not.toHaveTextContent('部署中');
+    await fireEvent.click(header);
+    await rerender({ canaryProgress: { currentBatch: 3, totalBatches: 5 } });
+    expect(header).toHaveTextContent('灰度发布中 · 第 3/5 批');
+    await rerender({ canaryProgress: { currentBatch: null, totalBatches: 5 } });
+    expect(header).toHaveTextContent('灰度发布中');
+    expect(header).not.toHaveTextContent('批');
+    await rerender({ canaryProgress: null, deployStatus: 'deployed' });
+    expect(header).toHaveTextContent('已部署');
+    expect(header).not.toHaveTextContent('灰度发布中');
+  });
+
   it('空实例列表也展示环境部署状态，状态更新及折叠后仍保留展示', async () => {
     const { container, rerender } = await renderTable([]);
     await rerender({

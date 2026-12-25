@@ -70,7 +70,9 @@ export function useCrossEnvDeploy(options: {
     updateContent: 'full',
   });
   const rowMap = ref<Record<string, CrossEnvDeployRow>>({});
-  const checking = ref(false);
+  // 同一轮增量预检可以并行，所有请求完成后才解除提交限制。
+  const pendingPrechecks = ref(0);
+  const checking = computed(() => pendingPrechecks.value > 0);
   const submitting = ref(false);
   const validatingImage = ref(false);
   const result = ref<CrossEnvDeployOutputObj>();
@@ -85,7 +87,6 @@ export function useCrossEnvDeploy(options: {
   let precheckedAppID = '';
   let precheckedMode: '' | UpdateMode = '';
   let precheckedEnvNames = new Set<string>();
-  let wasSelectingEnvs = false;
 
   const rows = computed(() =>
     form.envNames.map(name => rowMap.value[name]).filter((row): row is CrossEnvDeployRow => !!row),
@@ -156,23 +157,27 @@ export function useCrossEnvDeploy(options: {
     precheckedAppID = '';
     precheckedMode = '';
     precheckedEnvNames = new Set();
-    wasSelectingEnvs = false;
     rowMap.value = {};
     imageEnv.value = undefined;
     result.value = undefined;
     submittedEnvNames.value = [];
     hasSuccessfulSubmission.value = false;
-    checking.value = false;
+    pendingPrechecks.value = 0;
     validatingImage.value = false;
     Object.assign(form, { envNames: [...envNames], imageTag: '', replicas: {}, updateContent: 'full' });
     syncRows();
   }
 
   async function runPrecheck(pendingNames?: string[]): Promise<boolean> {
-    const run = ++checkRun;
+    const incremental = Array.isArray(pendingNames);
+    // 增量请求沿用当前轮次，保留已有目标尚未完成的预检。
+    if (!incremental) {
+      checkRun += 1;
+      pendingPrechecks.value = 0;
+    }
+    const run = checkRun;
     const appID = appDetailStore.appID;
     const mode = form.updateContent;
-    const incremental = Array.isArray(pendingNames);
     syncRows();
     pruneRemovedTargets();
     const targets = incremental ? rows.value.filter(row => pendingNames.includes(row.env.name!)) : [...rows.value];
@@ -186,7 +191,6 @@ export function useCrossEnvDeploy(options: {
       precheckedEnvNames = new Set(form.envNames);
     }
     const isCurrent = () => run === checkRun && appID === appDetailStore.appID && options.active();
-    checking.value = targets.length > 0;
     for (const row of targets) {
       row.loading = true;
       row.error = undefined;
@@ -194,10 +198,8 @@ export function useCrossEnvDeploy(options: {
       row.mismatches = [];
       row.check = undefined;
     }
-    if (!targets.length) {
-      checking.value = false;
-      return false;
-    }
+    if (!targets.length) return false;
+    pendingPrechecks.value += 1;
 
     try {
       const checks = await DeployService.checkCrossEnvDeploy({
@@ -256,7 +258,7 @@ export function useCrossEnvDeploy(options: {
       }
       return false;
     } finally {
-      if (isCurrent()) checking.value = false;
+      if (isCurrent()) pendingPrechecks.value -= 1;
     }
   }
 
@@ -368,8 +370,6 @@ export function useCrossEnvDeploy(options: {
     ],
     () => {
       const selecting = !!options.selectingEnvs?.();
-      const panelJustClosed = wasSelectingEnvs && !selecting;
-      wasSelectingEnvs = selecting;
       if (options.active() && !result.value) {
         syncRows();
         // 勾选时只同步目标展示；关闭面板后仅预检新增环境，未变化目标复用已有结果。
@@ -382,13 +382,12 @@ export function useCrossEnvDeploy(options: {
         const pending = pendingEnvNames();
         if (!pending.length) {
           syncImageEnv();
-          if (panelJustClosed) checking.value = false;
           return;
         }
         void runPrecheck(pending);
       } else {
         checkRun += 1;
-        checking.value = false;
+        pendingPrechecks.value = 0;
       }
     },
   );

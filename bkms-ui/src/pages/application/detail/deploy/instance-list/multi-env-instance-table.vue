@@ -63,6 +63,7 @@
         v-for="envName in selectedEnvs"
         :key="envName"
         :ref="el => setEnvTableRef(envName, el)"
+        :canary-progress="canaryProgressByEnv[envName] || null"
         :data="isEnvRequestable(envName) ? undefined : []"
         :deploy-status="getEnvDeployStatus(envName)"
         :env-display-name="getEnvDisplayName(envName)"
@@ -95,21 +96,26 @@
   import { computed, ref, watch } from 'vue';
 
   import { AppInstanceOutputObj } from '~/@types/v1/instance';
+  import { DeployService } from '~/api/modules/v1';
+  import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
   import { PERMISSION_KEY } from '~/common/permissions';
   import Layout from '~/components/skeleton/skeleton-layout';
   import Skeleton from '~/components/skeleton/skeleton.vue';
   import TableException from '~/components/table-exception.vue';
+  import { isAppModelAppType } from '~/composables/app-type';
   import { isFederationEnv } from '~/composables/use-is-federation-env';
   import { useSpaceRolePermission } from '~/composables/use-space-role-permission';
   import { useAppDetail } from '~/stores/app-detail';
   import { useDeployEnvStore } from '~/stores/deploy-env';
 
+  import { toCanaryProgress } from '../overview/use-deploy-overview';
   import InstanceActionsHost from './components/instance-actions-host.vue';
   import InstanceBatchToolbar from './components/instance-batch-toolbar.vue';
   import InstanceTable from './components/instance-table.vue';
   import { resolveInstanceSourceMode } from './composables/instance-watch-utils';
   import { useInstanceListController } from './composables/use-instance-list-controller';
 
+  import type { DeployOverviewCanaryProgress } from '../overview/use-deploy-overview';
   import type {
     InstanceDataLoadedPayload,
     InstanceListSourceMode,
@@ -147,6 +153,39 @@
     // 实例表格展示默认泳道，不能被同环境下其他泳道的状态覆盖。
     return props.deployStatuses.find(item => item.name === envName && !item.trafficLaneName)?.deployStatus || '';
   }
+
+  const canaryProgressByEnv = ref<Record<string, DeployOverviewCanaryProgress | null>>({});
+  watch(
+    [() => appDetailStore.appID, () => appDetailStore.appType, selectedEnvs, () => props.deployStatuses],
+    async ([appID, appType], [previousAppID], onCleanup) => {
+      let canceled = false;
+      onCleanup(() => {
+        canceled = true;
+      });
+      const envNames =
+        appID && isAppModelAppType(appType)
+          ? selectedEnvs.value.filter(envName => getEnvDeployStatus(envName) === APP_DEPLOY_STATUS.DEPLOYING)
+          : [];
+      // 随已有部署状态轮询补查批次；仅部署中的环境保留上一轮进度，避免回查时文案闪烁。
+      canaryProgressByEnv.value = Object.fromEntries(
+        envNames.map(envName => [
+          envName,
+          appID === previousAppID ? (canaryProgressByEnv.value[envName] ?? null) : null,
+        ]),
+      );
+      await Promise.all(
+        envNames.map(async envName => {
+          const progress = await DeployService.getBatchReleaseProgress(
+            { appID, envName },
+            { interceptorErr: false },
+          ).catch(() => null);
+          if (canceled) return;
+          canaryProgressByEnv.value[envName] = toCanaryProgress(progress ?? null);
+        }),
+      );
+    },
+    { immediate: true, deep: true },
+  );
 
   // 获取环境展示名称，优先使用环境中心返回的 displayName。
   function getEnvDisplayName(envName: string): string {

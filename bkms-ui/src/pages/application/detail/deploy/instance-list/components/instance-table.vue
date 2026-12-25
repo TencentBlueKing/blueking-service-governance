@@ -736,7 +736,9 @@
   import { Table, TableColumn } from '@blueking/table';
   import { Button, Checkbox, Dropdown, Popover, Tag } from 'bkui-vue';
   import { AngleDownLine, Copy, RightShape } from 'bkui-vue/lib/icon';
+  import { useI18n } from 'vue-i18n';
   import { AppInstanceOutputObj } from '~/@types/v1/instance';
+  import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
   import { copyText, formatTimeByTimezone } from '~/common/util';
   import HoverCopy from '~/components/hover-copy.vue';
   import MiddleEllipsis from '~/components/middle-ellipsis.vue';
@@ -772,6 +774,7 @@
   } from '../instance-utils';
   import InstanceGroupFilter, { type FilterGroup } from './instance-group-filter.vue';
 
+  import type { DeployOverviewCanaryProgress } from '../../overview/use-deploy-overview';
   import type {
     InstanceDataLoadedPayload,
     InstanceListSourceMode,
@@ -783,6 +786,7 @@
   import type { FilterItem } from '~/components/custom-filter.vue';
 
   interface Props {
+    canaryProgress?: DeployOverviewCanaryProgress | null;
     /** 外部传入数据（单环境模式），提供后跳过内部 loadInstances */
     data?: AppInstanceOutputObj[];
     deployStatus?: string;
@@ -802,6 +806,7 @@
   }
 
   const props = withDefaults(defineProps<Props>(), {
+    canaryProgress: null,
     deployStatus: '',
     envDisplayName: '',
     envType: '',
@@ -826,8 +831,26 @@
   const featuresStore = useFrontendFeaturesStore();
   const tableRef = ref();
   const { isEnglish } = useLanguage();
+  const { t } = useI18n();
   const { getDeployStatusInfo } = useDeployStatusMap();
-  const envDeployStatus = computed(() => getDeployStatusInfo(appDetailStore.appType || null, props.deployStatus));
+  const envDeployStatus = computed(() => {
+    const progress = props.canaryProgress;
+    if (progress) {
+      return {
+        icon: 'loading',
+        text:
+          progress.currentBatch != null
+            ? t('灰度发布中 · 第 {0}/{1} 批', [progress.currentBatch, progress.totalBatches])
+            : t('灰度发布中'),
+      };
+    }
+    // 后台空状态表示尚无部署记录；已卸载保留后台状态文案，两者均使用灰色状态点。
+    if (!props.deployStatus) return { icon: 'status-unknown', text: t('未部署') };
+    const statusInfo = getDeployStatusInfo(appDetailStore.appType || null, props.deployStatus);
+    return props.deployStatus === APP_DEPLOY_STATUS.UNINSTALLED
+      ? { ...statusInfo, icon: 'status-unknown' }
+      : statusInfo;
+  });
 
   const { getResourceText, getResourceTips } = useResourceSpecDisplay();
 

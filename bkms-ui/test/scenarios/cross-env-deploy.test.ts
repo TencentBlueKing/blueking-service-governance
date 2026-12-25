@@ -331,12 +331,85 @@ describe('多环境部署契约', () => {
     expect(flow.blockedRows.value).toHaveLength(0);
   });
 
-  it('迟到的旧模式预检不覆盖当前模式，也不调用旧配置检查', async () => {
+  it.each([true, false])('新增目标时保留未完成的预检，全部完成后才允许部署（新增先完成=%s）', async addedFirst => {
+    let resolveInitial!: (value: unknown) => void;
+    let resolveAdded!: (value: unknown) => void;
+    mocks.check.mockImplementation(
+      ({ envNames }: CheckCrossEnvDeployRequest) =>
+        new Promise(resolve => {
+          if (envNames.includes('dev')) resolveInitial = resolve;
+          else resolveAdded = resolve;
+        }),
+    );
+    let flow!: ReturnType<typeof useCrossEnvDeploy>;
+    const selectingEnvs = ref(false);
+    render(
+      defineComponent({
+        setup() {
+          flow = useCrossEnvDeploy({
+            active: () => true,
+            getEnvs: () => mocks.envs,
+            selectingEnvs: () => selectingEnvs.value,
+          });
+          flow.reset(['dev', 'test']);
+          return {};
+        },
+        template: '<div />',
+      }),
+    );
+    await nextTick();
+    selectingEnvs.value = true;
+    await nextTick();
+    flow.form.envNames.push('prod');
+    await nextTick();
+    expect(mocks.check).toHaveBeenCalledTimes(1);
+    selectingEnvs.value = false;
+    await nextTick();
+    expect(mocks.check).toHaveBeenCalledTimes(2);
+    expect(mocks.check).toHaveBeenLastCalledWith({ appID: 'app-a', updateContent: 'full', envNames: ['prod'] });
+
+    const initialResult = { results: ['dev', 'test'].map(envName => ({ envName, deployable: true })) };
+    const addedResult = { results: [{ envName: 'prod', deployable: true }] };
+    if (addedFirst) resolveAdded(addedResult);
+    else resolveInitial(initialResult);
+    await flushPromises();
+    expect(flow.checking.value).toBe(true);
+    flow.form.imageTag = 'promoted';
+    await flow.submit();
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    if (addedFirst) resolveInitial(initialResult);
+    else resolveAdded(addedResult);
+    await settle(flow);
+    expect(flow.rows.value.every(row => !row.loading && row.initialized)).toBe(true);
+    expect(flow.rows.value.map(row => flow.getReplicas(row))).toEqual([2, 4, 4]);
+    expect(mocks.check).toHaveBeenCalledTimes(2);
+    await flow.submit();
+    expect(mocks.create).toHaveBeenCalledWith({
+      appID: 'app-a',
+      updateContent: 'full',
+      imageTag: 'promoted',
+      targets: [
+        { envName: 'dev', replicas: 2 },
+        { envName: 'test', replicas: 4 },
+        { envName: 'prod', replicas: 4 },
+      ],
+    });
+  });
+
+  it.each([true, false])('旧模式预检不覆盖当前模式及其进行中状态（旧模式先完成=%s）', async oldFirst => {
     let resolve!: (value: unknown) => void;
+    let resolveCurrent!: (value: unknown) => void;
     mocks.check.mockImplementationOnce(
       () =>
         new Promise(done => {
           resolve = done;
+        }),
+    );
+    mocks.check.mockImplementationOnce(
+      () =>
+        new Promise(done => {
+          resolveCurrent = done;
         }),
     );
     let flow!: ReturnType<typeof useCrossEnvDeploy>;
@@ -352,9 +425,22 @@ describe('多环境部署契约', () => {
     );
     await nextTick();
     flow.form.updateContent = 'image';
-    await settle(flow);
-    resolve({ results: [{ envName: 'dev', deployable: false, error: { message: '旧结果' } }] });
+    await nextTick();
+    const oldResult = { results: [{ envName: 'dev', deployable: false, error: { message: '旧结果' } }] };
+    const currentResult = { results: [{ envName: 'dev', deployable: true }] };
+    if (oldFirst) {
+      resolve(oldResult);
+      await flushPromises();
+      expect(flow.checking.value).toBe(true);
+      resolveCurrent(currentResult);
+      await settle(flow);
+    } else {
+      resolveCurrent(currentResult);
+      await settle(flow);
+      resolve(oldResult);
+    }
     await flushPromises();
+    expect(flow.checking.value).toBe(false);
     expect(flow.blockedRows.value).toHaveLength(0);
     expect(mocks.config).not.toHaveBeenCalled();
   });
@@ -855,6 +941,49 @@ describe('多环境部署侧栏', () => {
     await waitFor(() => expect(deployButton).toBeEnabled());
     expect(deployButton).not.toHaveClass('is-loading');
     expect(mocks.create).not.toHaveBeenCalled();
+  });
+
+  it('切换更新方式的预检完成前，关闭未改选的环境面板仍禁止提交并保留警告确认', async () => {
+    const envSelectPanel = defineComponent({
+      emits: ['visibility-change'],
+      template: `<div>
+        <div @click="$emit('visibility-change', true)"><slot name="trigger" /></div>
+        <button @click="$emit('visibility-change', false)">关闭环境面板</button>
+      </div>`,
+    });
+    mountSidebar(['dev'], envSelectPanel);
+    await readySidebar();
+    let resolveConfig!: (value: unknown) => void;
+    mocks.config.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveConfig = resolve;
+        }),
+    );
+    await userEvent.click(screen.getByRole('radio', { name: '仅配置' }));
+    await waitFor(() => expect(mocks.config).toHaveBeenCalledTimes(2));
+    const deployButton = screen.getByRole('button', { name: '部署' });
+    expect(deployButton).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: '添加环境' }));
+    await userEvent.click(screen.getByRole('button', { name: '关闭环境面板' }));
+    expect(deployButton).toBeDisabled();
+    expect(deployButton).toHaveClass('is-loading');
+    await userEvent.click(deployButton);
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    resolveConfig({ undefinedVars: [{ key: 'TOKEN' }] });
+    await waitFor(() => expect(deployButton).toBeEnabled());
+    await userEvent.click(deployButton);
+    const confirmButton = await screen.findByRole('button', { name: '仍然部署 (1)' });
+    expect(mocks.create).not.toHaveBeenCalled();
+    await userEvent.click(confirmButton);
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({
+        appID: 'app-a',
+        updateContent: 'config',
+        targets: [{ envName: 'dev', replicas: 2 }],
+      }),
+    );
   });
 
   it('仅警告提交需确认，查看详情不能直接部署', async () => {
