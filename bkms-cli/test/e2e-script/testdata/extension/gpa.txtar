@@ -1,0 +1,28 @@
+# app gpa 子命令
+# 测试环境不保证已配置 GPA：未配置时可读模式输出提示、结构化模式输出 null，均正常退出。
+
+# get 正常退出
+exec $BKMS_CLI_BIN app gpa get --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+stdout .
+
+exec $BKMS_CLI_BIN app gpa get --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+stdout .
+
+# -o json 与 -o yaml 输出等价
+outputequal app gpa get --app $BKMS_APP_ID --env $BKMS_ENV_NAME
+
+# get 环境不存在时报错，而非误报为未配置
+! exec $BKMS_CLI_BIN app gpa get --app $BKMS_APP_ID --env e2e-gpa-nonexistent-env
+stderr 'environment "e2e-gpa-nonexistent-env" not found'
+
+# get 缺 --app
+! exec $BKMS_CLI_BIN app gpa get --env $BKMS_ENV_NAME
+stderr 'required flag\(s\) "app" not set'
+
+# get 缺 --env
+! exec $BKMS_CLI_BIN app gpa get --app $BKMS_APP_ID
+stderr 'required flag\(s\) "env" not set'
+
+# get 空白 --env
+! exec $BKMS_CLI_BIN app gpa get --app $BKMS_APP_ID --env ' '
+stderr '--env must not be empty'
