@@ -28,6 +28,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	. "github.com/onsi/gomega/gstruct"
+	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"go.uber.org/fx"
@@ -42,6 +43,8 @@ import (
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy"
 	. "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/trafficmanager"
 )
@@ -420,6 +423,55 @@ var _ = Describe("DeployStatusService", func() {
 				Expect(envmodel.AddApp(ctx, db, envDev.ID, trpcApp.ID)).To(Succeed())
 				envStaging = reloadEnv(ctx, envStore, envStaging.ID)
 				envDev = reloadEnv(ctx, envStore, envDev.ID)
+			})
+
+			It("keeps the batch progress on its own lane even when a newer build supplies the status", func() {
+				mockListTrafficLanesReturn([]*trafficmanager.TrafficLane{{LaneName: "lane-x"}}, nil)
+				dbfactory.AppModelDeployRecord(ctx, db, trpcApp, envDev, &dbfactory.AppModelDeployRecordOpts{
+					Status: appmodeldeploy.StatusDeploying,
+				})
+				records := testutil.NewStore(GinkgoT(), appmodeldeploy.RecordMeta)
+				Expect(records.Create(ctx, &appmodeldeploy.Record{
+					WorkspaceID:     workspaceID,
+					AppID:           trpcApp.ID,
+					EnvName:         envDev.Name,
+					TrafficLaneName: "lane-x",
+					Status:          appmodeldeploy.StatusDeploying,
+					ReleaseMode:     appmodeldeploy.ReleaseModeCanary,
+					ReleaseStrategy: &appmodeldeploy.ReleaseStrategySnapshot{
+						Batches: []releasestrategy.Batch{{Target: "10%"}, {Target: "100%"}},
+					},
+					BatchProgress: &appmodeldeploy.BatchProgress{
+						CurrentBatchIndex: lo.ToPtr(int64(0)),
+						BatchPhase:        batchrelease.BatchPhaseManualPaused,
+					},
+				})).To(Succeed())
+				dbfactory.BuildAutoDeployRecord(ctx, db, trpcApp, envDev, &dbfactory.BuildAutoDeployRecordOpts{
+					TrafficLaneName: "lane-x",
+					Stage:           autodeploy.StageBuild,
+					Status:          "running",
+				})
+
+				out, err := svc.ListForAppsInWorkspace(ctx, workspaceID, apps)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(out[trpcApp.ID]).To(ContainElements(
+					MatchFields(IgnoreExtras, Fields{
+						"EnvName":         Equal(envDev.Name),
+						"TrafficLaneName": Equal(""),
+						"DeployStatus":    Equal("deploying"),
+						"BatchRelease":    BeNil(),
+					}),
+					MatchFields(IgnoreExtras, Fields{
+						"EnvName":         Equal(envDev.Name),
+						"TrafficLaneName": Equal("lane-x"),
+						"DeployStatus":    Equal("running"),
+						"BatchRelease": Equal(&BatchReleaseSummary{
+							CurrentBatchIndex: lo.ToPtr(int64(0)),
+							TotalBatches:      2,
+							BatchPhase:        batchrelease.BatchPhaseManualPaused,
+						}),
+					}),
+				))
 			})
 
 			It("should aggregate deploy statuses across envs and lanes", func() {

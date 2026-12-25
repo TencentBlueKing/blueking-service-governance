@@ -1108,6 +1108,10 @@ definitions:
     type: object
   github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_app_serializer.AppDeployedEnvOutputObj:
     properties:
+      batchRelease:
+        allOf:
+        - $ref: '#/definitions/serializer.BatchReleaseSummaryObj'
+        description: 分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null
       deployStatus:
         description: 部署状态
         type: string
@@ -1952,6 +1956,10 @@ definitions:
         allOf:
         - $ref: '#/definitions/serializer.DeployOverviewAutoscalingObj'
         description: 自动扩缩容配置摘要，可选：无 GPA 配置时为 null
+      batchRelease:
+        allOf:
+        - $ref: '#/definitions/serializer.BatchReleaseSummaryObj'
+        description: 默认泳道进行中的分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null
       cluster:
         allOf:
         - $ref: '#/definitions/serializer.DeployOverviewClusterObj'
@@ -2063,6 +2071,12 @@ definitions:
     type: object
   serializer.AppImageOutputObj:
     properties:
+      buildConfigID:
+        description: 产出该镜像的构建配置 ID；非平台构建或无法关联时为空
+        type: string
+      buildConfigName:
+        description: 产出该镜像的构建配置名称；非平台构建或无法关联时为空
+        type: string
       builtAt:
         description: 镜像构建时间
         type: string
@@ -2944,6 +2958,18 @@ definitions:
       workloadUpdateRevision:
         description: 新版本：工作负载 status.updateRevision，实例 workloadRevision 与之相等即为新版本实例；尚未读到工作负载时为空
         type: string
+    type: object
+  serializer.BatchReleaseSummaryObj:
+    properties:
+      batchPhase:
+        description: 当前批次状态：pending / updating / timed-paused / manual-paused / completed
+        type: string
+      currentBatchIndex:
+        description: 当前批次序号，从 0 开始，-1 表示回滚，尚未进入批次或全部批次已走完时为 null
+        type: integer
+      totalBatches:
+        description: 发起部署时的策略快照中的批次总数
+        type: integer
     type: object
   serializer.BgEnvVarOutputObj:
     properties:
@@ -5339,6 +5365,12 @@ definitions:
     type: object
   serializer.DeployableImageTagOutputObj:
     properties:
+      buildConfigID:
+        description: 产出该镜像的构建配置 ID；非平台构建或无法关联时为空
+        type: string
+      buildConfigName:
+        description: 产出该镜像的构建配置名称；非平台构建或无法关联时为空
+        type: string
       builtAt:
         description: 镜像构建时间
         type: string
@@ -18595,6 +18627,10 @@ paths:
         in: query
         name: keyword
         type: string
+      - description: 按构建配置 ID 筛选
+        in: query
+        name: buildConfigID
+        type: string
       - description: 分页参数：页码，从 1 开始
         in: query
         name: page
@@ -20598,6 +20634,10 @@ paths:
       - description: 搜索关键字
         in: query
         name: keyword
+        type: string
+      - description: 按构建配置 ID 筛选
+        in: query
+        name: buildConfigID
         type: string
       - description: 分页参数：页码，从 1 开始
         in: query

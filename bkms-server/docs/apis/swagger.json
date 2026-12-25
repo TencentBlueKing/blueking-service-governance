@@ -9392,6 +9392,12 @@
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "按构建配置 ID 筛选",
+                        "name": "buildConfigID",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "分页参数：页码，从 1 开始",
                         "name": "page",
@@ -12510,6 +12516,12 @@
                         "type": "string",
                         "description": "搜索关键字",
                         "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "按构建配置 ID 筛选",
+                        "name": "buildConfigID",
                         "in": "query"
                     },
                     {
@@ -26147,6 +26159,14 @@
         "github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_core_app_serializer.AppDeployedEnvOutputObj": {
             "type": "object",
             "properties": {
+                "batchRelease": {
+                    "description": "分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.BatchReleaseSummaryObj"
+                        }
+                    ]
+                },
                 "deployStatus": {
                     "description": "部署状态",
                     "type": "string"
@@ -27362,6 +27382,14 @@
                         }
                     ]
                 },
+                "batchRelease": {
+                    "description": "默认泳道进行中的分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.BatchReleaseSummaryObj"
+                        }
+                    ]
+                },
                 "cluster": {
                     "description": "环境绑定的业务集群信息",
                     "allOf": [
@@ -27536,6 +27564,14 @@
         "serializer.AppImageOutputObj": {
             "type": "object",
             "properties": {
+                "buildConfigID": {
+                    "description": "产出该镜像的构建配置 ID；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "产出该镜像的构建配置名称；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
                 "builtAt": {
                     "description": "镜像构建时间",
                     "type": "string"
@@ -28834,6 +28870,23 @@
                 "workloadUpdateRevision": {
                     "description": "新版本：工作负载 status.updateRevision，实例 workloadRevision 与之相等即为新版本实例；尚未读到工作负载时为空",
                     "type": "string"
+                }
+            }
+        },
+        "serializer.BatchReleaseSummaryObj": {
+            "type": "object",
+            "properties": {
+                "batchPhase": {
+                    "description": "当前批次状态：pending / updating / timed-paused / manual-paused / completed",
+                    "type": "string"
+                },
+                "currentBatchIndex": {
+                    "description": "当前批次序号，从 0 开始，-1 表示回滚，尚未进入批次或全部批次已走完时为 null",
+                    "type": "integer"
+                },
+                "totalBatches": {
+                    "description": "发起部署时的策略快照中的批次总数",
+                    "type": "integer"
                 }
             }
         },
@@ -32306,6 +32359,14 @@
         "serializer.DeployableImageTagOutputObj": {
             "type": "object",
             "properties": {
+                "buildConfigID": {
+                    "description": "产出该镜像的构建配置 ID；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "产出该镜像的构建配置名称；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
                 "builtAt": {
                     "description": "镜像构建时间",
                     "type": "string"

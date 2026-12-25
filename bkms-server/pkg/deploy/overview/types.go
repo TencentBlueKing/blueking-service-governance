@@ -19,7 +19,11 @@
 // Package overview 聚合应用在各环境下的部署总览数据。
 package overview
 
-import "time"
+import (
+	"time"
+
+	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
+)
 
 // InstanceCounts 单环境实例数。EnvRow.Instances 为 nil 表示不可用（缺 workload 或集群错误）。
 type InstanceCounts struct {
@@ -112,6 +116,8 @@ type EnvRow struct {
 	EnvKind string
 	// DeployStatus 部署状态原始枚举；无部署记录时为 deploystatus.StatusUnknown 即 "Unknown"
 	DeployStatus string
+	// BatchRelease 默认泳道进行中的分批发布摘要，无进行中的分批发布时为 nil
+	BatchRelease *deploystatus.BatchReleaseSummary
 	// ImageTag 最近一次部署的镜像 Tag；无部署记录时为空字符串
 	ImageTag string
 	// Cluster 环境绑定的集群信息
