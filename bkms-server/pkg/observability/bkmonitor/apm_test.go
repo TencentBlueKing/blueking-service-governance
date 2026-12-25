@@ -52,7 +52,9 @@ plugins:
     galileo:
       ocp_addr: "http://ocp.example.com"
 `
-			serviceName, err := bkmonitor.GetApmServiceName(&app.Application{Type: app.AppTypeTRPC}, content, nil)
+			serviceName, err := bkmonitor.GetApmServiceName(
+				&app.Application{Type: app.AppTypeBKMSApp, Framework: "trpc", Language: "go"}, content, nil,
+			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(serviceName).To(Equal("myapp.myserver"))
 		})
@@ -67,7 +69,9 @@ plugins:
 		</server>
 	</application>
 </taf>`
-			serviceName, err := bkmonitor.GetApmServiceName(&app.Application{Type: app.AppTypeTAF}, content, nil)
+			serviceName, err := bkmonitor.GetApmServiceName(
+				&app.Application{Type: app.AppTypeBKMSApp, Framework: "taf", Language: "cpp"}, content, nil,
+			)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(serviceName).To(Equal("MyApp.MyServer"))
 		})

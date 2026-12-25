@@ -278,7 +278,12 @@ var _ = Describe("Unsupported stack", func() {
 	})
 
 	It("should return props for a trpc app", func() {
-		props, err := devmode.RequireProps(&bkmsapp.Application{ID: "trpc-app", Type: bkmsapp.AppTypeTRPC})
+		props, err := devmode.RequireProps(&bkmsapp.Application{
+			ID:        "trpc-app",
+			Type:      bkmsapp.AppTypeBKMSApp,
+			Framework: "trpc",
+			Language:  "go",
+		})
 		Expect(err).NotTo(HaveOccurred())
 		Expect(props.WorkPath).To(Equal(devmodecap.TrpcWorkPath))
 	})

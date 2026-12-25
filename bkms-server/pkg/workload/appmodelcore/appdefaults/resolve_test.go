@@ -185,7 +185,7 @@ var _ = Describe("Application default resolution", func() {
 
 	It("ResolveForEnv applies resources rules for the environment type", func() {
 		Expect(ruleStore.Create(ctx, resourcesRule(workspace.ID, "production"))).To(Succeed())
-		app := resolveForEnvApp("app-resolve-one", bkmsapp.AppTypeTRPC)
+		app := resolveForEnvApp("app-resolve-one", "trpc", "go")
 		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-1", "production")
 
 		spec, err := appdefaults.ResolveForEnv(ctx, db, app, env)
@@ -202,7 +202,7 @@ var _ = Describe("Application default resolution", func() {
 
 	It("ResolveForEnv applies devMode rule for stacks with devMode capability", func() {
 		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "development", true))).To(Succeed())
-		app := resolveForEnvApp("app-resolve-dev-mode", bkmsapp.AppTypeTRPC)
+		app := resolveForEnvApp("app-resolve-dev-mode", "trpc", "go")
 		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-2", "development")
 
 		spec, err := appdefaults.ResolveForEnv(ctx, db, app, env)
@@ -214,7 +214,7 @@ var _ = Describe("Application default resolution", func() {
 	It("ResolveForEnv drops devMode for stacks without a script set", func() {
 		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "development", true))).To(Succeed())
 		// 空技术栈应用没有开发模式能力，命中 devMode 规则时该 section 会被丢弃。
-		app := resolveForEnvApp("app-resolve-blank", "")
+		app := resolveForEnvApp("app-resolve-blank", "blank", "go")
 		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-3", "development")
 
 		spec, err := appdefaults.ResolveForEnv(ctx, db, app, env)
@@ -224,7 +224,7 @@ var _ = Describe("Application default resolution", func() {
 
 	It("ResolveForEnv returns nil when no rule matches the environment type", func() {
 		Expect(ruleStore.Create(ctx, resourcesRule(workspace.ID, "production"))).To(Succeed())
-		app := resolveForEnvApp("app-resolve-none", bkmsapp.AppTypeTRPC)
+		app := resolveForEnvApp("app-resolve-none", "trpc", "go")
 		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-4", "test")
 
 		spec, err := appdefaults.ResolveForEnv(ctx, db, app, env)
@@ -233,7 +233,7 @@ var _ = Describe("Application default resolution", func() {
 	})
 
 	It("ResolveForEnv returns nil without any rules", func() {
-		app := resolveForEnvApp("app-resolve-empty", bkmsapp.AppTypeTRPC)
+		app := resolveForEnvApp("app-resolve-empty", "trpc", "go")
 		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-5", "test")
 
 		spec, err := appdefaults.ResolveForEnv(ctx, db, app, env)
@@ -245,7 +245,7 @@ var _ = Describe("Application default resolution", func() {
 		Expect(ruleStore.Create(ctx, resourcesRule(workspace.ID, "staging"))).To(Succeed())
 		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "staging", true))).To(Succeed())
 		Expect(ruleStore.Create(ctx, tkeRouteEniRule(workspace.ID, true, "staging"))).To(Succeed())
-		app := resolveForEnvApp("app-resolve-combined", bkmsapp.AppTypeTAF)
+		app := resolveForEnvApp("app-resolve-combined", "taf", "cpp")
 		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-6", "staging")
 
 		spec, err := appdefaults.ResolveForEnv(ctx, db, app, env)
@@ -259,7 +259,7 @@ var _ = Describe("Application default resolution", func() {
 	It("ResolveForEnv keeps tkeRouteEni for stacks without devMode capability", func() {
 		Expect(ruleStore.Create(ctx, devModeRule(workspace.ID, "development", true))).To(Succeed())
 		Expect(ruleStore.Create(ctx, tkeRouteEniRule(workspace.ID, false, "development"))).To(Succeed())
-		app := resolveForEnvApp("app-resolve-blank-vpc", "")
+		app := resolveForEnvApp("app-resolve-blank-vpc", "blank", "go")
 		env := resolveForEnvEnv(workspace.ID, app.ID, "feat-app-7", "development")
 
 		spec, err := appdefaults.ResolveForEnv(ctx, db, app, env)
@@ -271,8 +271,13 @@ var _ = Describe("Application default resolution", func() {
 	})
 })
 
-func resolveForEnvApp(appID, appType string) *bkmsapp.Application {
-	return &bkmsapp.Application{ID: appID, Type: appType}
+func resolveForEnvApp(appID, framework, language string) *bkmsapp.Application {
+	return &bkmsapp.Application{
+		ID:        appID,
+		Type:      bkmsapp.AppTypeBKMSApp,
+		Framework: framework,
+		Language:  language,
+	}
 }
 
 func resolveForEnvEnv(workspaceID, ownerAppID, name, envType string) *envmodel.Environment {

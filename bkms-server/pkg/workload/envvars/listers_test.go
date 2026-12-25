@@ -132,8 +132,10 @@ var _ = Describe("ListBuiltinVars", func() {
 
 	It("should append app-related built-in vars when app is provided", func() {
 		app := &bkmsapp.Application{
-			Name: "demo-app",
-			Type: bkmsapp.AppTypeTRPC,
+			Name:      "demo-app",
+			Type:      bkmsapp.AppTypeBKMSApp,
+			Framework: "trpc",
+			Language:  "go",
 		}
 
 		builtinVars, err := envvars.ListBuiltinVars(ctx, db, environment, app, nil)
@@ -160,14 +162,14 @@ var _ = Describe("ListBuiltinVars", func() {
 			_, ok := envVarByKey(builtinVars)[envvars.EnvVarNameContainerName]
 			Expect(ok).To(Equal(expected))
 		},
-		Entry("legacy taf", bkmsapp.AppTypeTAF, "", true),
+		Entry("bkmsApp with taf framework", bkmsapp.AppTypeBKMSApp, "taf", true),
 		Entry("bkmsApp with trpc framework", bkmsapp.AppTypeBKMSApp, "trpc", true),
 		Entry("bkmsApp with blank framework", bkmsapp.AppTypeBKMSApp, "blank", true),
 		Entry("helm", bkmsapp.AppTypeHelm, "", false),
 	)
 
 	It("should append resource limit built-in vars when app model is provided", func() {
-		app := &bkmsapp.Application{Name: "demo-app", Type: bkmsapp.AppTypeTRPC}
+		app := &bkmsapp.Application{Name: "demo-app", Type: bkmsapp.AppTypeBKMSApp, Framework: "trpc", Language: "go"}
 		am := &appmodel.AppModel{Workload: appmodel.Workload{
 			Resources: map[string]string{"cpu": "100m-200m", "memory": "2048Mi"},
 		}}

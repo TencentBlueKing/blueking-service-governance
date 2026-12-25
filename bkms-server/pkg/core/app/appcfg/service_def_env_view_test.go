@@ -62,7 +62,7 @@ var _ = Describe("AppCfgFileDefService — Env View", func() {
 				Content:           &content,
 				Creator:           "tester",
 				ConfigKind:        appcfg.ConfigKindFramework,
-				AppType:           "trpc",
+				AppType:           "bkmsApp",
 			})
 			Expect(err).NotTo(HaveOccurred())
 			def, err := f.DefStore.GetByID(f.Ctx, result.Def.ID)

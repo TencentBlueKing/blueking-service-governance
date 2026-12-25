@@ -66,8 +66,6 @@ var Spec = runtimemod.Spec[Props]{
 				DockerfileLanguage:   appruntime.LanguagePython,
 				RequiresBuilderImage: false,
 			})
-		case "":
-			return runtimemod.Incomplete[Props]()
 		default:
 			return runtimemod.Unsupported[Props]()
 		}

@@ -179,47 +179,6 @@ type BCSRepoConfig struct {
 	ChartName   string `json:"chartName" bson:"chartName"`
 }
 
-// DisplayLanguage returns the list-safe language without reading AppModel.
-func (a *Application) DisplayLanguage() string {
-	language, _ := a.displayStack()
-	return language
-}
-
-// DisplayFramework returns the list-safe framework without reading AppModel.
-func (a *Application) DisplayFramework() string {
-	_, framework := a.displayStack()
-	return framework
-}
-
-// RuntimeSnapshot copies Application-level tech-stack fields into a compatibility DTO.
-func (a *Application) RuntimeSnapshot() appruntime.Snapshot {
-	if a == nil {
-		return appruntime.Snapshot{}
-	}
-	trpcSpecLanguage := ""
-	if a.TrpcSpec != nil {
-		trpcSpecLanguage = a.TrpcSpec.Language
-	}
-	return appruntime.Snapshot{
-		AppID:            a.ID,
-		AppType:          a.Type,
-		Language:         a.Language,
-		Framework:        a.Framework,
-		TrpcSpecLanguage: trpcSpecLanguage,
-	}
-}
-
-func (a *Application) displayStack() (language, framework string) {
-	if a == nil {
-		return "", ""
-	}
-	trpcSpecLanguage := ""
-	if a.TrpcSpec != nil {
-		trpcSpecLanguage = a.TrpcSpec.Language
-	}
-	return appruntime.ProjectDisplay(a.Type, a.Language, a.Framework, trpcSpecLanguage)
-}
-
 // SetUserPass 设置 HelmRepoConfig 的 username 和 password，值为空时用 existingConfig 的值
 // 设置完成后自动校验 Username 和 Password 的合法性
 func (h *HelmRepoConfig) SetUserPass(existingConfig *HelmRepoConfig, username, password *string) error {

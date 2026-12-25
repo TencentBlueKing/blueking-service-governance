@@ -181,7 +181,7 @@ var _ = Describe("validateScopedEnvVarEditPerm", func() {
 
 var _ = Describe("ensureAppSupportsDefinedEnvVars", func() {
 	It("allows app model types", func() {
-		err := ensureAppSupportsDefinedEnvVars(&bkmsapp.Application{Type: bkmsapp.AppTypeTRPC})
+		err := ensureAppSupportsDefinedEnvVars(&bkmsapp.Application{Type: bkmsapp.AppTypeBKMSApp})
 		Expect(err).NotTo(HaveOccurred())
 	})
 

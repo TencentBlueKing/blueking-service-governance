@@ -46,7 +46,6 @@ import (
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/runtimemigrate"
 )
 
 var _ = Describe("Legacy app API soft transition", func() {
@@ -158,13 +157,19 @@ var _ = Describe("Legacy app API soft transition", func() {
 			Expect(savedModel.Workload.Args).To(Equal([]string{"-conf", "/etc/trpc/trpc_go.yaml"}))
 			Expect(savedModel.Workload.TrpcConfig).To(Equal(appmodel.TrpcConfig{}))
 
-			report, err := runtimemigrate.NewVerifier(db).Verify(
-				ctx, runtimemigrate.ScopeFilter{AppIDs: []string{appID}}, nil,
+			Expect(appruntime.ValidateStack(appruntime.Stack{
+				Type:      savedApp.Type,
+				Framework: savedApp.Framework,
+				Language:  savedApp.Language,
+			})).To(Succeed())
+			defs, err := appcfg.ListDefsByApp(
+				ctx, store.Of(db, appcfg.AppConfigFileDefMeta), appID,
+				appcfg.DefFilterConfigKind(appcfg.ConfigKindFramework),
 			)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(report.Passed).To(BeTrue())
-			Expect(report.RemainingLegacyApps).To(Equal(0))
-			Expect(report.VerifiedBKMSApps).To(Equal(1))
+			Expect(defs).To(HaveLen(1))
+			Expect(defs[0].Name).To(Equal("trpc_go.yaml"))
+			Expect(defs[0].MountDir).To(Equal("/etc/trpc"))
 
 			// GET /apps/:appID 应兼容回填 appModelSpec.trpcSpec（语言 + 框架 def 文件名/路径/内容）
 			detail := getAppDetail(appID)
@@ -246,13 +251,19 @@ var _ = Describe("Legacy app API soft transition", func() {
 			Expect(savedModel.Workload.ShCommand).To(Equal("./start.sh"))
 			Expect(savedModel.Workload.TafConfig).To(Equal(appmodel.TafConfig{}))
 
-			report, err := runtimemigrate.NewVerifier(db).Verify(
-				ctx, runtimemigrate.ScopeFilter{AppIDs: []string{appID}}, nil,
+			Expect(appruntime.ValidateStack(appruntime.Stack{
+				Type:      savedApp.Type,
+				Framework: savedApp.Framework,
+				Language:  savedApp.Language,
+			})).To(Succeed())
+			defs, err := appcfg.ListDefsByApp(
+				ctx, store.Of(db, appcfg.AppConfigFileDefMeta), appID,
+				appcfg.DefFilterConfigKind(appcfg.ConfigKindFramework),
 			)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(report.Passed).To(BeTrue())
-			Expect(report.RemainingLegacyApps).To(Equal(0))
-			Expect(report.VerifiedBKMSApps).To(Equal(1))
+			Expect(defs).To(HaveLen(1))
+			Expect(defs[0].Name).To(Equal("taf.conf"))
+			Expect(defs[0].MountDir).To(Equal("/etc/taf"))
 
 			// GET /apps/:appID 应兼容回填 appModelSpec.tafSpec（框架 def 文件名/路径/内容）
 			detail := getAppDetail(appID)

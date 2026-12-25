@@ -60,11 +60,8 @@ const (
 	ReasonUnsupportedAppType ReasonCode = "unsupported_app_type"
 	// ReasonUnsupportedStack 该框架（或框架与语言的组合）不支持此能力。
 	ReasonUnsupportedStack ReasonCode = "unsupported_stack"
-	// ReasonInvalidStack 应用的技术栈数据非法（如类型与框架冲突、语言冲突），所有能力都不支持。
+	// ReasonInvalidStack 应用的技术栈数据非法，所有能力都不支持。
 	ReasonInvalidStack ReasonCode = "invalid_stack"
-	// ReasonIncompleteLanguage 能否支持取决于语言，但应用未记录语言。
-	// BRIDGE-ONLY：只有存量应用会缺少语言，回填后删除。
-	ReasonIncompleteLanguage ReasonCode = "incomplete_language"
 )
 
 // ErrModUnsupported 能力不支持时，Mod.Require 返回此错误。
@@ -134,12 +131,7 @@ func Unsupported[P Props]() Mod[P] {
 	return Mod[P]{ReasonCode: ReasonUnsupportedStack}
 }
 
-// Incomplete 构造语言缺失、无法判断的结果。
-func Incomplete[P Props]() Mod[P] {
-	return Mod[P]{ReasonCode: ReasonIncompleteLanguage}
-}
-
-// ByFramework 按框架查表：表中有的框架支持，与语言无关，语言为空也支持。
+// ByFramework 按框架查表：表中有的框架支持，与语言无关。
 func ByFramework[P Props](table map[string]P) func(framework, language string) Mod[P] {
 	return func(framework, _ string) Mod[P] {
 		props, ok := table[framework]
@@ -150,12 +142,9 @@ func ByFramework[P Props](table map[string]P) func(framework, language string) M
 	}
 }
 
-// ByLanguage 按语言查表：表中有的语言支持，与框架无关。语言为空时无法判断，返回 Incomplete。
+// ByLanguage 按语言查表：表中有的语言支持，与框架无关。
 func ByLanguage[P Props](table map[string]P) func(framework, language string) Mod[P] {
 	return func(_, language string) Mod[P] {
-		if language == "" {
-			return Incomplete[P]()
-		}
 		props, ok := table[language]
 		if !ok {
 			return Unsupported[P]()

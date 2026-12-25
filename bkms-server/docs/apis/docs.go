@@ -9395,6 +9395,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "string",
+                        "description": "按构建配置 ID 筛选",
+                        "name": "buildConfigID",
+                        "in": "query"
+                    },
+                    {
                         "type": "integer",
                         "description": "分页参数：页码，从 1 开始",
                         "name": "page",
@@ -12513,6 +12519,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "搜索关键字",
                         "name": "keyword",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "按构建配置 ID 筛选",
+                        "name": "buildConfigID",
                         "in": "query"
                     },
                     {
@@ -26717,14 +26729,12 @@ const docTemplate = `{
             "enum": [
                 "unsupported_app_type",
                 "unsupported_stack",
-                "invalid_stack",
-                "incomplete_language"
+                "invalid_stack"
             ],
             "x-enum-varnames": [
                 "ReasonUnsupportedAppType",
                 "ReasonUnsupportedStack",
-                "ReasonInvalidStack",
-                "ReasonIncompleteLanguage"
+                "ReasonInvalidStack"
             ]
         },
         "serializer.AccessPointClustersInput": {
@@ -27451,7 +27461,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "framework": {
-                    "description": "框架（兼容投影：优先 Application.Framework，否则由旧 type 推导）",
+                    "description": "框架",
                     "type": "string"
                 },
                 "helmSpec": {
@@ -27467,7 +27477,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "language": {
-                    "description": "编程语言（兼容投影：优先 Application.Language，否则 TrpcSpec）",
+                    "description": "编程语言",
                     "type": "string"
                 },
                 "name": {
@@ -27539,6 +27549,14 @@ const docTemplate = `{
         "serializer.AppImageOutputObj": {
             "type": "object",
             "properties": {
+                "buildConfigID": {
+                    "description": "产出该镜像的构建配置 ID；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "产出该镜像的构建配置名称；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
                 "builtAt": {
                     "description": "镜像构建时间",
                     "type": "string"
@@ -32293,6 +32311,14 @@ const docTemplate = `{
         "serializer.DeployableImageTagOutputObj": {
             "type": "object",
             "properties": {
+                "buildConfigID": {
+                    "description": "产出该镜像的构建配置 ID；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "产出该镜像的构建配置名称；非平台构建或无法关联时为空",
+                    "type": "string"
+                },
                 "builtAt": {
                     "description": "镜像构建时间",
                     "type": "string"

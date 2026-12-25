@@ -35,7 +35,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil/dbfactory"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/crypto"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/component"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appmodel"
@@ -105,19 +104,6 @@ var _ = Describe("AppModel store", func() {
 				// The driver must not widen stored integers into float64 on read back.
 				Expect(got.Workload.FrameworkConfig["retries"]).NotTo(BeAssignableToTypeOf(float64(0)))
 				Expect(fmt.Sprint(got.Workload.FrameworkConfig["retries"])).To(Equal("3"))
-
-				snap := got.Workload.RuntimeSnapshot(appruntime.Snapshot{
-					AppID:            app.ID,
-					AppType:          appruntime.AppTypeTRPC,
-					TrpcSpecLanguage: appruntime.LanguageGo,
-				})
-				report := appruntime.Inspect(snap)
-				Expect(report.Blocking()).To(BeFalse())
-				Expect(report.Stack).To(Equal(appruntime.Stack{
-					Type:      appruntime.AppTypeBKMSApp,
-					Framework: appruntime.FrameworkTRPC,
-					Language:  appruntime.LanguageGo,
-				}))
 			})
 
 			It("encrypts sensitive env vars at rest but returns plaintext on read", func() {

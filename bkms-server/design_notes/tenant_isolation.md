@@ -235,7 +235,7 @@ DetailSyncTask = taskq.NewTaskType[ImageDetailSyncArgs](name, handle, opts...).G
   领域函数需要让调用方选择租户范围时，参数写成 `scope ...store.TenantOpt` 并用 `store.ScopeOpts` 转换，
   而不是开放 `opts ...store.Opt`：调用方改不了函数的过滤、投影等语义，租户范围藏进 `Combine` 也会在编译期失败。
 - 运维命令（`cmd/migration/*`）：`refresh_workspace_bkmonitor_perms`、`backfill_default_alert_strategies`、
-  `bind_bscp_project`、`list_bscp_projects`、`app_bscpcfg_mgr`、`repair_trpc_taf_framework_defs`；
+  `bind_bscp_project`、`list_bscp_projects`、`app_bscpcfg_mgr`；
   以及 `cmd/portforward_whitelist.go`（经 `platmgt/portforward` 服务）。
 
 跨租户查出资源后，要调用不接受租户选项、只从 ctx 取租户的函数（如 perm 管理器），
@@ -243,7 +243,7 @@ DetailSyncTask = taskq.NewTaskType[ImageDetailSyncArgs](name, handle, opts...).G
 `tenantID` 只能取自已查出的文档，不能取自请求参数。
 使用点：`platmgt/workspace/admin`（GetRoleStatus / GrantAdmin / RevokeAdmin / 过期回收）、
 `platmgt/workspace/imageregistry`、`cmd/migration` 的 `app_bscpcfg_mgr`、`backfill_default_alert_strategies`、
-`repair_trpc_taf_framework_defs`、`refresh_workspace_bkmonitor_perms`，以及 appspec 迁移器。
+`refresh_workspace_bkmonitor_perms`，以及 appspec 迁移器。
 
 谁有权跨租户由路由上的 `RequirePlatformRole` 决定；哪次查询跨租户由调用点的 `TenantAll()` 决定，store 不做权限判断。
 
