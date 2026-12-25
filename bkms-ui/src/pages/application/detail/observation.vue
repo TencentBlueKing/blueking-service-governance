@@ -110,6 +110,7 @@
           </div>
         </template>
         <Button
+          v-if="apmGuideUrl"
           theme="primary"
           @click="handleViewApmGuide"
         >
@@ -299,6 +300,9 @@
       return `${import.meta.env.BK_DOC_URL}${DOC_LINKS.APM_GUIDE_TAF}`;
     }
     const language = appDetailStore.appDetail?.language;
+    // tRPC-Python 暂无独立接入指引，不引导用户按 Go 配置。
+    if (language === 'python') return '';
+
     const docPath = language === 'cpp' ? DOC_LINKS.APM_GUIDE_TRPC_CPP : DOC_LINKS.APM_GUIDE_TRPC_GO;
     return `${import.meta.env.BK_DOC_URL}${docPath}`;
   });

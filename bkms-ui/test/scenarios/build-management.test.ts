@@ -142,6 +142,7 @@ describe('构建管理：构建入口按镜像来源分发', () => {
       ...(savedWorkspace ? { useWorkspaceCredential: true } : {}),
     };
     harness.fetchAppDetail.mockResolvedValue({
+      ...(isHelm ? { type: 'helm' } : { type: 'bkmsApp', framework: 'trpc', language: 'python' }),
       buildConfig: { sourceType: 'imageRegistry', imageBuildConfig: image },
     });
     const infoOptions = {
@@ -161,6 +162,8 @@ describe('构建管理：构建入口按镜像来源分发', () => {
     };
     render(info as never, infoOptions as never);
     expect(await screen.findByText(image.name)).toBeVisible();
+    if (!isHelm) expect(screen.getByText('tRPC · Python')).toBeVisible();
+
     expect(screen.getByText(savedWorkspace ? '空间仓库凭证' : '自定义凭证')).toBeVisible();
     expect(!!screen.queryByText(image.username)).toBe(!savedWorkspace);
     expect(screen.getByText('镜像仓库')).toBeVisible();

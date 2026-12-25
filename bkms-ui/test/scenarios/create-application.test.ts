@@ -135,6 +135,7 @@ vi.mock('~/pages/application/template/taf/app-config.vue', () => ({
 const combinations = [
   ['trpc', 'go'],
   ['trpc', 'cpp'],
+  ['trpc', 'python'],
   ['taf', 'cpp'],
   ['blank', 'go'],
   ['blank', 'python'],
@@ -143,7 +144,7 @@ const combinations = [
 function definitions() {
   return {
     frameworks: [
-      { name: 'trpc', supportedLanguages: ['go', 'cpp'] },
+      { name: 'trpc', supportedLanguages: ['cpp', 'go', 'python'] },
       { name: 'taf', supportedLanguages: ['cpp'] },
       { name: 'blank', supportedLanguages: ['go', 'cpp', 'python', 'nodejs'] },
     ],
@@ -154,7 +155,10 @@ function definitions() {
       schemaVersion: 1,
       mods: {
         frameworkFile: { supported: framework !== 'blank', props: { format: framework === 'taf' ? 'taf' : 'yaml' } },
-        platformBuild: { supported: framework === 'trpc' && language === 'go' },
+        platformBuild: {
+          supported: language === 'go' || language === 'python',
+          props: { requiresBuilderImage: language !== 'python' },
+        },
       },
     })),
   };
@@ -236,8 +240,9 @@ describe('创建应用模板', () => {
     renderPage(TemplateSelect);
     expect(screen.getByText('框架应用')).toBeVisible();
     expect(screen.getByText('通用应用')).toBeVisible();
-    await waitFor(() => expect(screen.getByRole('button', { name: /Python/ })).toBeEnabled());
-    await userEvent.click(screen.getByRole('button', { name: /Python/ }));
+    const python = screen.getByRole('button', { name: /Python.*AI/ });
+    await waitFor(() => expect(python).toBeEnabled());
+    await userEvent.click(python);
     await userEvent.click(screen.getByRole('button', { name: '下一步' }));
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'createBKMSAppTemplateApp',
@@ -260,18 +265,20 @@ describe('创建应用模板', () => {
     const pinia = createPinia();
     const appStore = useAppStore(pinia);
     renderPage(TemplateSelect, pinia);
-    const pythonCard = screen.getByRole('button', { name: /Python/ });
+    const pythonCard = screen.getByRole('button', { name: /Python.*AI/ });
     await waitFor(() => expect(pythonCard).toBeEnabled());
     await userEvent.click(pythonCard);
 
-    await userEvent.click(screen.getByRole('button', { name: 'C++' }));
-    expect(appStore.lastAppTemplateID).toBe('trpc:cpp');
+    const languages = within(screen.getByRole('group', { name: 'tRPC' }));
+    expect(languages.getAllByRole('button').map(button => button.textContent)).toEqual(['Go', 'C++', 'Python']);
+    await userEvent.click(languages.getByRole('button', { name: 'Python' }));
+    expect(appStore.lastAppTemplateID).toBe('trpc:python');
     expect(screen.getByRole('button', { name: /tRPC/ })).toHaveAttribute('aria-pressed', 'true');
     expect(pythonCard).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(screen.getByRole('button', { name: '下一步' }));
     expect(mocks.push).toHaveBeenCalledWith({
       name: 'createBKMSAppTemplateApp',
-      query: { framework: 'trpc', language: 'cpp' },
+      query: { framework: 'trpc', language: 'python' },
     });
 
     const tafCard = screen.getByRole('button', { name: /TAF/ });
@@ -334,6 +341,12 @@ describe('统一平台托管创建向导', () => {
       expect(payload.buildConfig.repoBuildConfig).not.toHaveProperty('platformBuildConfig');
     } else {
       expect(payload.frameworkConfigFile.content).toBe(framework === 'taf' ? '<taf />' : 'server: demo');
+      if (framework === 'trpc' && language === 'python') {
+        expect(payload.frameworkConfigFile).toMatchObject({
+          name: 'trpc_python.yaml',
+          mountDir: '/usr/local/trpc/bin/',
+        });
+      }
     }
     await userEvent.click(screen.getByRole('button', { name: '查看应用' }));
     expect(mocks.push).toHaveBeenCalledWith({

@@ -21,7 +21,7 @@ import { APP_FRAMEWORKS } from '~/common/app-types';
 import type { TemplateOutputObj } from '~/@types/v1/framework-config-templates';
 
 /** 框架配置模板支持的语言（tRPC 按语言区分，TAF 固定 cpp）。 */
-export const TEMPLATE_LANGUAGES = ['go', 'cpp'] as const;
+export const TEMPLATE_LANGUAGES = ['go', 'cpp', 'python'] as const;
 
 export type TemplateLanguage = (typeof TEMPLATE_LANGUAGES)[number];
 
@@ -29,6 +29,7 @@ export type TemplateLanguage = (typeof TEMPLATE_LANGUAGES)[number];
 export const TEMPLATE_LANGUAGE_LABELS: Record<TemplateLanguage, string> = {
   cpp: 'C++',
   go: 'Go',
+  python: 'Python',
 };
 
 /** 模板来源：平台内置 / 空间自定义。 */
@@ -70,14 +71,14 @@ export function defaultTemplateLanguage(appType: FrameworkAppType): TemplateLang
 
 /**
  * TemplateOutputObj → 页面记录的统一映射：
- * 语言收窄为 go/cpp（非法值回退到传入的 fallback）、builtin → source。
+ * 语言收窄为模板支持的语言（非法值回退到传入的 fallback）、builtin → source。
  * 列表页与模板编辑器共用，避免映射逻辑分散漂移。
  */
 export function normalizeTemplate(
   template: TemplateOutputObj,
   languageFallback: '' | TemplateLanguage = '',
 ): FrameworkTemplateRecord {
-  const language = template.language === 'go' || template.language === 'cpp' ? template.language : languageFallback;
+  const language = TEMPLATE_LANGUAGES.find(item => item === template.language) ?? languageFallback;
   return {
     appType: template.framework === APP_FRAMEWORKS.TAF ? 'taf' : 'trpc',
     createdAt: template.createdAt || '',

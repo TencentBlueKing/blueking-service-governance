@@ -196,7 +196,7 @@
   const detailLoadFailed = ref(false);
   let syncingForm = false;
   let templateSyncSeq = 0;
-  type FormLanguage = '' | 'cpp' | 'go';
+  type FormLanguage = FrameworkTemplate['language'];
 
   interface FormModel {
     appType: FrameworkAppType;

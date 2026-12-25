@@ -61,7 +61,9 @@
                 <span>{{ $t('语言') }}</span>
                 <div
                   v-if="getFrameworkLanguages(item.id).length > 1"
+                  :aria-label="item.label"
                   class="framework-language-options"
+                  role="group"
                 >
                   <button
                     v-for="language in getFrameworkLanguages(item.id)"
@@ -182,13 +184,13 @@
   const remembered = legacySelections[appStore.lastAppTemplateID] || appStore.lastAppTemplateID || 'trpc:go';
   const [framework, initialLanguage] = remembered.split(':');
   const selected = ref({ framework, language: initialLanguage || '' });
-  const languageOrder: Record<string, number> = { go: 0, cpp: 1 };
+  const languageOrder: Record<string, number> = { go: 0, cpp: 1, python: 2 };
   function getFrameworkLanguages(framework: string) {
     return (
       definitions.value?.frameworks
         ?.find(item => item.name === framework)
         ?.supportedLanguages?.filter(language => findRuntime(definitions.value, framework, language))
-        .sort((left, right) => (languageOrder[left] ?? 2) - (languageOrder[right] ?? 2)) || []
+        .sort((left, right) => (languageOrder[left] ?? 3) - (languageOrder[right] ?? 3)) || []
     );
   }
   const isHelmLike = computed(() => isHelmLikeAppType(selected.value.framework));
@@ -309,11 +311,11 @@
   }
 
   .framework-languages {
-    @apply mt-[8px] flex items-center gap-[8px] text-[12px] leading-[22px] bkms-text-body;
+    @apply mt-[8px] flex flex-wrap items-center gap-[8px] text-[12px] leading-[22px] bkms-text-body;
   }
 
   .framework-language-options {
-    @apply relative inline-flex pointer-events-auto;
+    @apply relative inline-flex flex-wrap gap-y-[4px] pointer-events-auto;
   }
 
   .framework-language-option {

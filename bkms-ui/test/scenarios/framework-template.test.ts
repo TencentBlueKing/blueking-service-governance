@@ -238,21 +238,34 @@ describe('框架配置模板：新建与默认模板', () => {
     expect(screen.getByDisplayValue('config.conf')).toBeDisabled();
   });
 
-  it('完整填写 tRPC 模板后确认应提交模板数据', async () => {
-    render(FrameworkTemplateEditor, { props: editorProps });
+  it.each(['go', 'python'])('新建 tRPC %s 模板时锁定文件名并提交对应语言的配置', async language => {
+    const python = normalizeTemplate({
+      builtin: true,
+      framework: 'trpc',
+      language: 'python',
+      fileName: 'trpc_python.yaml',
+      content: 'global:\n  namespace: Development',
+    });
+    render(FrameworkTemplateEditor, { props: { ...editorProps, templates: [python] } });
 
     // 表单初始化（加载平台模板）期间禁用输入，先等待初始化完成
     await waitFor(() => expect(screen.getByDisplayValue('trpc_go.yaml')).toBeInTheDocument());
+    if (language === 'python') {
+      await userEvent.selectOptions(screen.getByRole('combobox'), 'Python');
+      await waitFor(() => expect(screen.getByDisplayValue('trpc_python.yaml')).toBeDisabled());
+    } else {
+      await userEvent.type(screen.getByTestId('ms-editor'), 'global:\n  namespace: Development');
+    }
+
     await userEvent.type(screen.getByPlaceholderText('请输入模板名称'), 'tRPC 基础模板');
-    await userEvent.type(screen.getByTestId('ms-editor'), 'global:\n  namespace: Development');
     await userEvent.click(screen.getByText('确定'));
 
     expect(apiMocks.create).toHaveBeenCalledWith(
       expect.objectContaining({
         content: 'global:\n  namespace: Development',
-        fileName: 'trpc_go.yaml',
+        fileName: `trpc_${language}.yaml`,
         framework: 'trpc',
-        language: 'go',
+        language,
         name: 'tRPC 基础模板',
       }),
     );

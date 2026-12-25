@@ -215,8 +215,13 @@ beforeEach(() => {
 });
 
 describe('配置模板选择', () => {
-  it('进入时优先选择默认模板，同时把平台内置模板排在前面', async () => {
-    await renderTemplateSelect([{ ...templates.customA, isDefault: true }, templates.builtin]);
+  it.each(['go', 'python'])('按 tRPC %s 加载空间默认模板，同时把平台内置模板排在前面', async language => {
+    const builtin = { ...templates.builtin, id: `builtin-trpc-${language}`, fileName: `trpc_${language}.yaml` };
+    await renderTemplateSelect([{ ...templates.customA, isDefault: true }, builtin], 'trpc', language);
+    expect(mocks.listTemplates).toHaveBeenCalledWith(
+      { workspaceID: 'workspace-1', framework: 'trpc', language },
+      expect.objectContaining({ id: expect.any(String) }),
+    );
 
     const select = screen.getByRole('combobox', { name: '配置模板' });
     expect(select).toHaveValue('custom-a');

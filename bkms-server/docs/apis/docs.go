@@ -22226,7 +22226,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "语言：go、cpp",
+                        "description": "语言：go、cpp、python",
                         "name": "language",
                         "in": "query"
                     }
@@ -31011,7 +31011,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "language": {
-                    "description": "语言：go、cpp、nodejs、python，须为框架支持的语言（nodejs、python 仅 blank 支持）",
+                    "description": "语言：go、cpp、nodejs、python，须为框架支持的语言（nodejs 仅 blank 支持，python 支持 blank 与 trpc）",
                     "type": "string"
                 },
                 "name": {
@@ -31711,7 +31711,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "language": {
-                    "description": "语言：go、cpp",
+                    "description": "语言：go、cpp、python",
                     "type": "string"
                 },
                 "name": {
@@ -41356,7 +41356,8 @@ const docTemplate = `{
                     "type": "string",
                     "enum": [
                         "go",
-                        "cpp"
+                        "cpp",
+                        "python"
                     ]
                 }
             }
