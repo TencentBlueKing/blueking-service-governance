@@ -360,8 +360,9 @@
                       :disabled="checking || submitting || !rows.some(row => !row.scaler?.enabled)"
                       text
                       theme="primary"
-                      ><EditLine
-                    /></Button>
+                    >
+                      <i class="bkms-icon bkms-icon-bulk-edit"></i>
+                    </Button>
                     <template #content>
                       <div class="w-[296px] p-[4px]">
                         <div class="mb-[16px] text-[16px] bkms-text-title">{{ $t('批量设置实例数量') }}</div>
