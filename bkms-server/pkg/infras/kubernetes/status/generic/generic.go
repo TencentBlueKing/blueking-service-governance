@@ -111,6 +111,15 @@ func Parse(manifest map[string]any) *k8sstatus.Result {
 	return &k8sstatus.Result{Code: k8sstatus.Unknown}
 }
 
+// conditionSignals 汇总一轮 conditions 扫描得到的判定线索。
+type conditionSignals struct {
+	hasPositiveTrue   bool
+	hasStalePositive  bool
+	positiveFalseCond map[string]any
+	reconcilingCond   map[string]any
+	progressingCond   map[string]any
+}
+
 // parseConditions 从标准 metav1.Condition 列表中推导综合状态；无有效条件时返回 nil。
 func parseConditions(manifest map[string]any, metadataGen int64, genLagging bool) *k8sstatus.Result {
 	rawConditions := mapx.GetList(manifest, "status.conditions")
@@ -118,12 +127,16 @@ func parseConditions(manifest map[string]any, metadataGen int64, genLagging bool
 		return nil
 	}
 
-	var hasPositiveTrue bool
-	var hasStalePositive bool
-	var positiveFalseCond map[string]any
-	var reconcilingCond map[string]any
-	var progressingCond map[string]any
+	signals, degraded := scanConditions(rawConditions, metadataGen)
+	if degraded != nil {
+		return degraded
+	}
+	return resolveConditionSignals(signals, genLagging)
+}
 
+// scanConditions 扫描 conditions：负面条件直接返回 Degraded，其余线索留给后续汇总。
+func scanConditions(rawConditions []any, metadataGen int64) (conditionSignals, *k8sstatus.Result) {
+	var signals conditionSignals
 	for _, item := range rawConditions {
 		cond, ok := item.(map[string]any)
 		if !ok {
@@ -135,61 +148,67 @@ func parseConditions(manifest map[string]any, metadataGen int64, genLagging bool
 
 		// 负面条件优先短路，直接标记 Degraded
 		if negativeConditionTypes[condType] && condStatus == "True" {
-			return &k8sstatus.Result{
+			return signals, &k8sstatus.Result{
 				Code:    k8sstatus.Degraded,
 				Message: combineMessage(mapx.GetStr(cond, "reason"), mapx.GetStr(cond, "message")),
 			}
 		}
 
-		if condType == "Reconciling" && condStatus == "True" && reconcilingCond == nil {
-			reconcilingCond = cond
-		} else if progressingConditionTypes[condType] && condStatus == "True" && progressingCond == nil {
-			progressingCond = cond
+		if condType == "Reconciling" && condStatus == "True" && signals.reconcilingCond == nil {
+			signals.reconcilingCond = cond
+		} else if progressingConditionTypes[condType] && condStatus == "True" && signals.progressingCond == nil {
+			signals.progressingCond = cond
 		}
 
-		if positiveConditionTypes[condType] {
-			condObservedGen := mapx.GetInt64(cond, "observedGeneration")
-			// 正向条件自带 observedGeneration 且落后于当前代次时，无论 True/False 都属于过期结论
-			if metadataGen > 0 && condObservedGen > 0 && condObservedGen < metadataGen {
-				hasStalePositive = true
-				continue
-			}
+		if !positiveConditionTypes[condType] {
+			continue
+		}
 
-			switch condStatus {
-			case "True":
-				hasPositiveTrue = true
-			case "False":
-				if positiveFalseCond == nil {
-					positiveFalseCond = cond
-				}
+		condObservedGen := mapx.GetInt64(cond, "observedGeneration")
+		// 正向条件自带 observedGeneration 且落后于当前代次时，无论 True/False 都属于过期结论
+		if metadataGen > 0 && condObservedGen > 0 && condObservedGen < metadataGen {
+			signals.hasStalePositive = true
+			continue
+		}
+
+		switch condStatus {
+		case "True":
+			signals.hasPositiveTrue = true
+		case "False":
+			if signals.positiveFalseCond == nil {
+				signals.positiveFalseCond = cond
 			}
 		}
 	}
+	return signals, nil
+}
 
-	if positiveFalseCond != nil {
+// resolveConditionSignals 按既有优先级把扫描线索收敛成综合状态。
+func resolveConditionSignals(signals conditionSignals, genLagging bool) *k8sstatus.Result {
+	if signals.positiveFalseCond != nil {
 		msg := combineMessage(
-			mapx.GetStr(positiveFalseCond, "reason"),
-			mapx.GetStr(positiveFalseCond, "message"),
+			mapx.GetStr(signals.positiveFalseCond, "reason"),
+			mapx.GetStr(signals.positiveFalseCond, "message"),
 		)
 		// 同时存在 Reconciling/Progressing=True 或代次滞后说明仍在收敛，归为 Progressing
-		if reconcilingCond != nil || progressingCond != nil || genLagging {
+		if signals.reconcilingCond != nil || signals.progressingCond != nil || genLagging {
 			return &k8sstatus.Result{Code: k8sstatus.Progressing, Message: msg}
 		}
 		return &k8sstatus.Result{Code: k8sstatus.Degraded, Message: msg}
 	}
 
 	// 明确的 Reconciling=True 表示控制器正在调谐，优先于旧的就绪态
-	if reconcilingCond != nil {
+	if signals.reconcilingCond != nil {
 		return &k8sstatus.Result{
 			Code: k8sstatus.Progressing,
 			Message: combineMessage(
-				mapx.GetStr(reconcilingCond, "reason"),
-				mapx.GetStr(reconcilingCond, "message"),
+				mapx.GetStr(signals.reconcilingCond, "reason"),
+				mapx.GetStr(signals.reconcilingCond, "message"),
 			),
 		}
 	}
 
-	if genLagging || hasStalePositive {
+	if genLagging || signals.hasStalePositive {
 		return &k8sstatus.Result{
 			Code:    k8sstatus.Progressing,
 			Message: "observedGeneration has not caught up with metadata.generation",
@@ -197,16 +216,16 @@ func parseConditions(manifest map[string]any, metadataGen int64, genLagging bool
 	}
 
 	// 部分 Deployment 风格 CR 稳态时同时保持 Available=True 与 Progressing=True，此处不应误报为进行中
-	if hasPositiveTrue {
+	if signals.hasPositiveTrue {
 		return &k8sstatus.Result{Code: k8sstatus.Healthy}
 	}
 
-	if progressingCond != nil {
+	if signals.progressingCond != nil {
 		return &k8sstatus.Result{
 			Code: k8sstatus.Progressing,
 			Message: combineMessage(
-				mapx.GetStr(progressingCond, "reason"),
-				mapx.GetStr(progressingCond, "message"),
+				mapx.GetStr(signals.progressingCond, "reason"),
+				mapx.GetStr(signals.progressingCond, "message"),
 			),
 		}
 	}
