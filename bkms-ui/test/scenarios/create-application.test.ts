@@ -117,9 +117,10 @@ vi.mock('~/pages/application/template/bkms-app/param-config.vue', () => ({
 }));
 vi.mock('~/pages/application/template/trpc/app-config.vue', () => ({
   default: defineComponent({
-    setup(_, { expose }) {
+    props: { content: { type: String, default: '' } },
+    setup(props, { expose }) {
       expose({ validate: () => mocks.appValidate(), getValue: () => mocks.appValue() });
-      return () => h('div', { 'data-testid': 'framework-config' });
+      return () => h('div', { 'data-content': props.content, 'data-testid': 'framework-config' });
     },
   }),
 }));
@@ -329,6 +330,10 @@ describe('统一平台托管创建向导', () => {
 
   it.each(combinations)('%s + %s使用新创建请求，结果跳转真实类型', async (framework, language) => {
     await openCreateStep(framework, language);
+    if (framework === 'trpc') {
+      // 框架配置内容等后端模板返回后再写入，创建页不再预填前端 Go 模板。
+      expect(screen.getByTestId('framework-config')).toHaveAttribute('data-content', '');
+    }
     await userEvent.click(screen.getByRole('button', { name: '创建' }));
     expect(await screen.findByText(/应用创建成功/)).toBeVisible();
     const payload = mocks.create.mock.calls[0][0];

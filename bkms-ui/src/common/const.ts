@@ -84,6 +84,8 @@ export const DOC_LINKS = {
   APM_GUIDE_TRPC_GO: '/p/4013675212',
   // APM 观测配置指引 - tRPC C++
   APM_GUIDE_TRPC_CPP: '/p/4015427850',
+  // APM 观测配置指引 - tRPC Python
+  APM_GUIDE_TRPC_PYTHON: '/p/4013675223',
   // APM 观测配置指引 - TAF
   APM_GUIDE_TAF: '/p/4013675229',
   // APM 观测配置指引 - 通用语言
