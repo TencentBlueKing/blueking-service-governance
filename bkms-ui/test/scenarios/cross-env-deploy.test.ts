@@ -1219,12 +1219,66 @@ describe('多环境部署侧栏', () => {
     }
   });
 
+  it.each(['请求失败', '资格阻断'])('仅镜像预检%s后可从详情重新预检，保留镜像并继续部署', async failure => {
+    mountSidebar(['dev']);
+    await readySidebar();
+    const configCalls = [mocks.resources, mocks.scaler, mocks.config].map(mock => mock.mock.calls.length);
+    const errorMessage = '目标环境预检暂时失败';
+    if (failure === '请求失败') {
+      mocks.check.mockRejectedValueOnce(new Error(errorMessage));
+    } else {
+      mocks.check.mockResolvedValueOnce({
+        results: [{ envName: 'dev', deployable: false, error: { message: errorMessage } }],
+      });
+    }
+    await userEvent.click(screen.getByRole('radio', { name: '仅镜像（原地重启）' }));
+    await flushPromises();
+    const deployButton = screen.getByRole('button', { name: '部署' });
+    expect(deployButton).toBeDisabled();
+    expect(screen.getByRole('textbox', { name: '镜像 Tag' })).toHaveValue('promoted');
+    await userEvent.click(screen.getByRole('button', { name: '查看详情' }));
+    const recheckButton = await screen.findByRole('button', { name: '重新预检' });
+    expect(screen.queryByRole('button', { name: /仍然部署/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('环境变量未定义')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '批量设置实例数量' })).not.toBeInTheDocument();
+
+    let resolveCheck!: (value: unknown) => void;
+    mocks.check.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveCheck = resolve;
+        }),
+    );
+    await userEvent.click(recheckButton);
+    expect(mocks.check).toHaveBeenLastCalledWith({ appID: 'app-a', envNames: ['dev'], updateContent: 'image' });
+    expect(deployButton).toBeDisabled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    resolveCheck({ results: [{ envName: 'dev', deployable: true }] });
+    await screen.findByText('预检通过');
+    await waitFor(() => expect(deployButton).toBeEnabled());
+    expect(screen.getByRole('textbox', { name: '镜像 Tag' })).toHaveValue('promoted');
+    expect([mocks.resources, mocks.scaler, mocks.config].map(mock => mock.mock.calls.length)).toEqual(configCalls);
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+    await userEvent.click(deployButton);
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledWith({
+        appID: 'app-a',
+        updateContent: 'image',
+        imageTag: 'promoted',
+        targets: [{ envName: 'dev' }],
+      }),
+    );
+  });
+
   it('仅镜像隐藏实例数及配置预检入口，只提交镜像和环境', async () => {
     mountSidebar(['dev']);
     await readySidebar();
     await userEvent.click(screen.getByRole('radio', { name: '仅镜像（原地重启）' }));
     await flushPromises();
     const checks = mocks.config.mock.calls.length;
+    expect(screen.queryByRole('button', { name: '查看详情' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '批量设置实例数量' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: '镜像 Tag' })).toHaveValue('promoted');
     await userEvent.click(screen.getByRole('button', { name: '部署' }));

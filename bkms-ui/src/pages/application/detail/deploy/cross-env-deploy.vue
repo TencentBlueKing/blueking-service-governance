@@ -227,7 +227,6 @@
                 </span>
                 <div class="flex shrink-0 items-center gap-[12px]">
                   <Button
-                    v-if="form.updateContent !== 'image'"
                     text
                     theme="primary"
                     @click="showPrecheck(false)"
