@@ -66,6 +66,18 @@ var _ = Describe("Cluster error formatting", func() {
 		})
 		Expect(missingTenant.ErrorMessage).To(Equal("无法从集群关联的空间确定查询所需的租户"))
 
+		missingProject := NewClusterCapacityOutput(zh, overview.ClusterCapacityItem{
+			ClusterID: "BCS-K8S-003",
+			Errors:    overview.ClusterErrors{MetadataErr: overview.ErrClusterProjectNotFound},
+		})
+		Expect(missingProject.ErrorMessage).To(Equal("集群关联的空间未绑定 BCS 项目"))
+
+		missingAccount := NewClusterCapacityOutput(zh, overview.ClusterCapacityItem{
+			ClusterID: "BCS-K8S-004",
+			Errors:    overview.ClusterErrors{CapacityErr: overview.ErrClusterAccountNotFound},
+		})
+		Expect(missingAccount.ErrorMessage).To(Equal("集群所属租户未配置平台虚拟账号"))
+
 		noServiceIP := NewClusterCapacityOutput(zh, overview.ClusterCapacityItem{
 			ClusterID: "BCS-K8S-002",
 		})

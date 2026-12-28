@@ -88,6 +88,12 @@ func (f *fakeBCSClient) MonitorQuery(ctx context.Context, projectCode, promql st
 	return f.onQuery(projectCode, promql)
 }
 
+func cleanupOverviewCollections() {
+	Expect(testutil.CleanupCollection("workspaces")).To(Succeed())
+	Expect(testutil.CleanupCollection("environments")).To(Succeed())
+	Expect(testutil.CleanupCollection("applications")).To(Succeed())
+}
+
 var _ = Describe("PlatOverviewService", Ordered, ContinueOnFailure, func() {
 	BeforeAll(func() {
 		Expect(testutil.SetUpGlobalDatabase()).To(Succeed())
@@ -112,6 +118,9 @@ var _ = Describe("PlatOverviewService", Ordered, ContinueOnFailure, func() {
 		appStore = testutil.NewStore(GinkgoT(), bkmsapp.AppMeta)
 		envStore = testutil.NewStore(GinkgoT(), envmodel.EnvMeta)
 
+		// 平台总览按全库计数，必须清掉其他套件留下的空间、环境和应用。
+		cleanupOverviewCollections()
+
 		diApp = fxtest.New(
 			GinkgoT(),
 			FxModule,
@@ -121,6 +130,7 @@ var _ = Describe("PlatOverviewService", Ordered, ContinueOnFailure, func() {
 	})
 
 	AfterEach(func() {
+		cleanupOverviewCollections()
 		if diApp != nil {
 			diApp.RequireStop()
 		}
@@ -244,7 +254,7 @@ var _ = Describe("PlatOverviewService", Ordered, ContinueOnFailure, func() {
 						return []bcs.MonitorSample{
 							{Metric: map[string]string{"namespace": "ns-b"}, Value: 3},
 						}, nil
-					case strings.Contains(promql, "kube_pod_status_phase"):
+					case strings.Contains(promql, "count by (namespace, phase)"):
 						if strings.Contains(promql, "BCS-K8S-001") {
 							return []bcs.MonitorSample{
 								{Metric: map[string]string{"namespace": "ns-shared", "phase": "Running"}, Value: 4},
@@ -294,7 +304,12 @@ var _ = Describe("PlatOverviewService", Ordered, ContinueOnFailure, func() {
 					}
 				},
 			}
-			mockey.Mock(platformaccount.MustGetCaller).Return(auth.NewUserByID("admin")).Build()
+			mockey.Mock(platformaccount.Get).To(func(ctx context.Context) (auth.User, bool) {
+				if id, ok := tenant.GetTenantID(ctx); ok && id != "" {
+					return auth.NewUserByID("pa-" + id), true
+				}
+				return auth.User{}, false
+			}).Build()
 			mockey.Mock(bcs.New).Return(bcs.Client(fake), nil).Build()
 
 			stats, err := service.GetStatistics(platCtx)
@@ -388,14 +403,14 @@ var _ = Describe("PlatOverviewService", Ordered, ContinueOnFailure, func() {
 			Expect(list.Statistics.CPU.Total).To(Equal(100.0))
 			caps = list.Results
 			Expect(errors.Is(caps[0].Errors.CapacityErr, context.DeadlineExceeded)).To(BeTrue())
-			Expect(caps[1].Errors.HasError()).To(BeFalse())
+			Expect(hasClusterError(caps[1].Errors)).To(BeFalse())
 			_, err = service.GetClusterCapacity(platCtx, "BCS-K8S-001")
 			Expect(errors.Is(err, context.DeadlineExceeded)).To(BeTrue())
 
 			// 空间只记录本空间用到的指标错误，不受未绑定该集群的空间影响。
 			normal := fake.onQuery
 			fake.onQuery = func(projectCode, query string) ([]bcs.MonitorSample, error) {
-				if projectCode == "proj-a" && strings.Contains(query, "kube_pod_status_phase") {
+				if projectCode == "proj-a" && strings.Contains(query, "count by (namespace, phase)") {
 					return nil, &bcs.MonitorError{StatusCode: 403, Detail: "private upstream detail"}
 				}
 				return normal(projectCode, query)

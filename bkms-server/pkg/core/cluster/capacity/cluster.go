@@ -57,8 +57,8 @@ func GetClusterCapacity(ctx context.Context, meta ClusterMeta) (*ClusterCapacity
 		if err != nil {
 			return &MetricError{Name: MetricClusterOverview, Err: err}
 		}
-		result.CPU = overviewUsage(overview.CPU, 1)
-		result.Memory = overviewUsage(overview.MemoryBytes, bytesPerGiB)
+		result.CPU = convertOverviewUsage(overview.CPU, 1)
+		result.Memory = convertOverviewUsage(overview.MemoryBytes, bytesPerGiB)
 		return nil
 	})
 	// Service IP 失败不取消概览查询；若概览失败则丢弃整个结果。
@@ -83,13 +83,13 @@ func GetClusterCapacity(ctx context.Context, meta ClusterMeta) (*ClusterCapacity
 	return result, nil
 }
 
-// overviewUsage 将 BCS 概览转换为 BKMS 的资源用量。
-func overviewUsage(usage bcs.OverviewUsage, unit float64) ResourceUsage {
+// convertOverviewUsage 将 BCS 概览转换为 BKMS 的资源用量（按 divisor 换算单位后保留 2 位小数）。
+func convertOverviewUsage(usage bcs.OverviewUsage, divisor float64) ResourceUsage {
 	// CPU 保留核数，内存先换算为 GiB 再舍入。
 	return ResourceUsage{
-		Total:    Round2(usage.Total / unit),
-		Requests: Round2(usage.Request / unit),
-		Used:     Round2(usage.Used / unit),
+		Total:    Round2(usage.Total / divisor),
+		Requests: Round2(usage.Request / divisor),
+		Used:     Round2(usage.Used / divisor),
 	}
 }
 

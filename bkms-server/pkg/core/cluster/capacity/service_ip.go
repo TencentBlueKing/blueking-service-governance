@@ -20,7 +20,6 @@ package capacity
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"net"
 
@@ -56,12 +55,7 @@ func CalcMaxServiceIPs(netSettings bcs.ClusterNetworkSettings) float64 {
 
 // fetchServiceIPUsage 查询已分配 ClusterIP 的 Service 数量。
 func fetchServiceIPUsage(ctx context.Context, client bcs.Client, meta ClusterMeta) (float64, error) {
-	// 排除无 IP 的 ExternalName 和 ClusterIP 为 None 的 Headless Service。
-	query := fmt.Sprintf(
-		`count(kube_service_info{cluster_id=%q, provider="BK_MONITOR", cluster_ip!="", cluster_ip!="None"})`,
-		meta.ClusterID,
-	)
-	samples, err := client.MonitorQuery(ctx, meta.ProjectCode, query)
+	samples, err := client.MonitorQuery(ctx, meta.ProjectCode, serviceIPQuery(meta.ClusterID))
 	if err != nil {
 		return 0, errors.Wrap(err, "query Service IP count")
 	}

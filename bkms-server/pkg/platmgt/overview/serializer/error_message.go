@@ -20,8 +20,6 @@ package serializer
 
 import (
 	"context"
-	"net"
-	"net/http"
 	"strings"
 
 	"github.com/pkg/errors"
@@ -29,7 +27,6 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/cluster/capacity"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/overview"
 )
 
@@ -38,51 +35,21 @@ func formatClusterErrors(ctx context.Context, errs overview.ClusterErrors) strin
 	if errors.Is(errs.MetadataErr, overview.ErrClusterTenantNotFound) {
 		return i18n.T(ctx, "cannot determine tenant from cluster workspace bindings")
 	}
+	if errors.Is(errs.MetadataErr, overview.ErrClusterAccountNotFound) ||
+		errors.Is(errs.CapacityErr, overview.ErrClusterAccountNotFound) ||
+		errors.Is(errs.NamespaceErr, overview.ErrClusterAccountNotFound) {
+		return i18n.T(ctx, "platform account is not configured for cluster tenant")
+	}
+	var metadataMsg string
+	if errors.Is(errs.MetadataErr, overview.ErrClusterProjectNotFound) {
+		metadataMsg = i18n.T(ctx, "cluster workspace is not bound to a BCS project")
+	} else {
+		metadataMsg = capacity.FormatQueryError(ctx, errs.MetadataErr, i18n.T(ctx, "cluster metadata"))
+	}
 	messages := []string{
-		queryErrorMessage(ctx, errs.MetadataErr, i18n.T(ctx, "cluster metadata")),
-		queryErrorMessage(ctx, errs.CapacityErr, i18n.T(ctx, "cluster resource metrics")),
-		queryErrorMessage(ctx, errs.NamespaceErr, i18n.T(ctx, "namespace metrics")),
+		metadataMsg,
+		capacity.FormatQueryError(ctx, errs.CapacityErr, i18n.T(ctx, "cluster resource metrics")),
+		capacity.FormatQueryError(ctx, errs.NamespaceErr, i18n.T(ctx, "namespace metrics")),
 	}
 	return strings.Join(lo.Uniq(lo.Compact(messages)), "; ")
-}
-
-func queryErrorMessage(ctx context.Context, err error, target string) string {
-	if err == nil {
-		return ""
-	}
-	var metric *capacity.MetricError
-	if errors.As(err, &metric) {
-		switch metric.Name {
-		case capacity.MetricClusterOverview:
-			target = i18n.T(ctx, "cluster resource metrics")
-		case capacity.MetricServiceIPUsed:
-			target = i18n.T(ctx, "Service IP usage")
-		case capacity.MetricPodStatusPhase, capacity.MetricPodStatusReady:
-			target = i18n.T(ctx, "namespace pod counts")
-		case capacity.MetricCPURequests:
-			target = i18n.T(ctx, "namespace CPU requests")
-		case capacity.MetricCPULimits:
-			target = i18n.T(ctx, "namespace CPU limits")
-		case capacity.MetricMemoryRequests:
-			target = i18n.T(ctx, "namespace memory requests")
-		case capacity.MetricMemoryLimits:
-			target = i18n.T(ctx, "namespace memory limits")
-		}
-	}
-	var networkErr net.Error
-	var monitorErr *bcs.MonitorError
-	switch {
-	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &networkErr) && networkErr.Timeout():
-		return i18n.T(ctx, "query for %s timed out", target)
-	case errors.As(err, &monitorErr):
-		switch {
-		case monitorErr.StatusCode == http.StatusForbidden || monitorErr.StatusCode == http.StatusUnauthorized:
-			return i18n.T(ctx, "permission denied when querying %s", target)
-		case monitorErr.ErrorType == "timeout" || monitorErr.StatusCode == http.StatusGatewayTimeout || monitorErr.StatusCode == http.StatusRequestTimeout:
-			return i18n.T(ctx, "query for %s timed out", target)
-		case monitorErr.StatusCode == http.StatusServiceUnavailable || monitorErr.StatusCode == http.StatusBadGateway:
-			return i18n.T(ctx, "failed to query %s: monitoring service unavailable", target)
-		}
-	}
-	return i18n.T(ctx, "failed to query %s", target)
 }

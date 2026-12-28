@@ -75,7 +75,7 @@ func (h *GinHandler) GetStatistics(c *gin.Context) {
 //	@Security	BkUserCredential
 //	@Success	200	{object}	serializer.ClusterCapacityListResponse
 //	@Failure	400	{object}	bkerrs.GinErrorOutput
-//	@Router		/plat-mgt/clusters/capacity [get]
+//	@Router		/plat-mgt/cluster-capacities [get]
 func (h *GinHandler) ListClusterCapacities(c *gin.Context) {
 	ctx := c.Request.Context()
 	list, err := h.svc.ListClusterCapacities(ctx)
@@ -97,7 +97,7 @@ func (h *GinHandler) ListClusterCapacities(c *gin.Context) {
 //	@Param		clusterID	path		string	true	"集群 ID"
 //	@Success	200			{object}	serializer.ClusterCapacityResponse
 //	@Failure	400			{object}	bkerrs.GinErrorOutput
-//	@Router		/plat-mgt/clusters/{clusterID}/capacity [get]
+//	@Router		/plat-mgt/cluster-capacities/{clusterID} [get]
 func (h *GinHandler) GetClusterCapacity(c *gin.Context) {
 	var path serializer.ClusterPath
 	if err := ginutils.BindURI(c, &path); err != nil {
@@ -129,7 +129,7 @@ func (h *GinHandler) GetClusterCapacity(c *gin.Context) {
 //	@Security	BkUserCredential
 //	@Success	200	{object}	serializer.WorkspaceResourceUsageListResponse
 //	@Failure	400	{object}	bkerrs.GinErrorOutput
-//	@Router		/plat-mgt/workspaces/resource-usage [get]
+//	@Router		/plat-mgt/workspaces/resource-usages [get]
 func (h *GinHandler) ListWorkspaceResourceUsages(c *gin.Context) {
 	ctx := c.Request.Context()
 	list, err := h.svc.ListWorkspaceResourceUsages(ctx)

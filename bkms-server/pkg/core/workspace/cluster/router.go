@@ -70,6 +70,6 @@ type CapacityHandler interface {
 
 // RegisterCapacity 注册空间侧集群资源使用情况路由（不依赖 clusterTokenSource 开关，始终可用）
 func RegisterCapacity(rg *gin.RouterGroup, h CapacityHandler) {
-	rg.GET("/workspaces/:workspaceID/clusters/capacity", h.ListClusterCapacities)
-	rg.GET("/workspaces/:workspaceID/clusters/:clusterID/capacity", h.GetClusterCapacity)
+	rg.GET("/workspaces/:workspaceID/cluster-capacities", h.ListClusterCapacities)
+	rg.GET("/workspaces/:workspaceID/cluster-capacities/:clusterID", h.GetClusterCapacity)
 }

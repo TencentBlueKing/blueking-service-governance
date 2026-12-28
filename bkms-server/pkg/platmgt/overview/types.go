@@ -33,6 +33,12 @@ var ErrClusterNotFound = errors.New("bound cluster not found")
 // ErrClusterTenantNotFound 无法从集群绑定的任何空间确定查询 BCS 所需的租户。
 var ErrClusterTenantNotFound = errors.New("cluster tenant not found")
 
+// ErrClusterProjectNotFound 集群绑定的空间未关联 BCS 项目，无法查询集群元数据。
+var ErrClusterProjectNotFound = errors.New("cluster BCS project not found")
+
+// ErrClusterAccountNotFound 目标租户未配置平台虚拟账号，且跨租户场景不允许回退为当前操作者身份。
+var ErrClusterAccountNotFound = errors.New("cluster tenant platform account not found")
+
 // errClusterMissingInBCS 集群已被环境绑定，但在关联的 BCS 项目下未查到对应集群元数据。
 var errClusterMissingInBCS = errors.New("cluster metadata not found in BCS project")
 
@@ -41,11 +47,6 @@ type ClusterErrors struct {
 	MetadataErr  error
 	CapacityErr  error
 	NamespaceErr error
-}
-
-// HasError 报告集群是否存在任一查询错误。
-func (e ClusterErrors) HasError() bool {
-	return e.MetadataErr != nil || e.CapacityErr != nil || e.NamespaceErr != nil
 }
 
 // FailedCluster 统计数据不完整的集群及其查询错误。

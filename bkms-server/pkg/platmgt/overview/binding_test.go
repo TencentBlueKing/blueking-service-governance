@@ -20,6 +20,7 @@ package overview
 
 import (
 	"context"
+	"sync"
 
 	"github.com/bytedance/mockey"
 	. "github.com/onsi/ginkgo/v2"
@@ -84,7 +85,12 @@ var _ = Describe("Cluster bindings", func() {
 				"pa": {{ID: "shared", Name: "A"}, {ID: "other", Name: "wrong"}},
 				"pb": {{ID: "shared", Name: "wrong"}, {ID: "other", Name: "B"}},
 			}}
-			mockey.Mock(platformaccount.MustGetCaller).Return(auth.NewUserByID("admin")).Build()
+			mockey.Mock(platformaccount.Get).To(func(ctx context.Context) (auth.User, bool) {
+				if id, ok := tenant.GetTenantID(ctx); ok && id != "" {
+					return auth.NewUserByID("pa-" + id), true
+				}
+				return auth.User{}, false
+			}).Build()
 			mockey.Mock(bcs.New).Return(bcs.Client(fake), nil).Build()
 			loadClusterMetadata(context.Background(), clusters)
 			Expect(clusters).To(HaveLen(2))
@@ -111,7 +117,18 @@ var _ = Describe("Cluster bindings", func() {
 		loadNamespaceUsages(ctx, clusters)
 		Expect(clusters[0].toCapacityItem().Errors.MetadataErr).To(MatchError(ErrClusterTenantNotFound))
 		Expect(clusters[0].toCapacityItem().TenantIDs).To(Equal([]string{}))
-		Expect(clusters[0].errors().HasError()).To(BeTrue())
+		Expect(hasClusterError(clusters[0].errors())).To(BeTrue())
+	})
+
+	It("marks workspaces without BCS project ID as ErrClusterProjectNotFound", func() {
+		envs := []envmodel.Environment{
+			{WorkspaceID: "a", Cluster: envmodel.BizCluster{ClusterID: "no-project-cluster"}},
+		}
+		clusters := collectBoundClusters(context.Background(), envs, []workspace.Workspace{
+			{ID: "a", TenantID: "ta"},
+		})
+		loadClusterMetadata(context.Background(), clusters)
+		Expect(clusters[0].metadataErr).To(MatchError(ErrClusterProjectNotFound))
 	})
 
 	It("marks usage incomplete when the bound workspace has no tenant ID", func() {
@@ -139,11 +156,96 @@ var _ = Describe("Cluster bindings", func() {
 				},
 			})
 			fake := &fakeBCSClient{clustersByProject: map[string][]bcs.Cluster{"pa": {}}}
-			mockey.Mock(platformaccount.MustGetCaller).Return(auth.NewUserByID("admin")).Build()
+			mockey.Mock(platformaccount.Get).To(func(ctx context.Context) (auth.User, bool) {
+				if id, ok := tenant.GetTenantID(ctx); ok && id != "" {
+					return auth.NewUserByID("pa-" + id), true
+				}
+				return auth.User{}, false
+			}).Build()
 			mockey.Mock(bcs.New).Return(bcs.Client(fake), nil).Build()
 			loadClusterMetadata(context.Background(), clusters)
 			Expect(clusters[0].metadataErr).To(MatchError(errClusterMissingInBCS))
 			Expect(clusters[0].metadataErr).NotTo(MatchError(ErrClusterNotFound))
+		})
+	})
+
+	It("resolves target tenant platform account and rejects cross-tenant fallback to caller", func() {
+		mockey.PatchConvey("cross-tenant identity isolation", GinkgoT(), func() {
+			var callersMu sync.Mutex
+			var bcsCallers []string
+			fake := &fakeBCSClient{
+				clustersByProject: map[string][]bcs.Cluster{
+					"pa": {{ID: "c-configured", Name: "Configured"}},
+					"pb": {{ID: "c-missing-account", Name: "MissingAccount"}},
+					"pc": {{ID: "c-same-tenant", Name: "SameTenant"}},
+				},
+				onQuery: func(_, _ string) ([]bcs.MonitorSample, error) { return nil, nil },
+			}
+			mockey.Mock(platformaccount.Get).To(func(ctx context.Context) (auth.User, bool) {
+				if id, ok := tenant.GetTenantID(ctx); ok && id == "tenant-a" {
+					return auth.NewUserByID("pa-tenant-a"), true
+				}
+				return auth.User{}, false
+			}).Build()
+			mockey.Mock(bcs.New).To(func(user auth.User, _ ...bcs.ClientOption) (bcs.Client, error) {
+				callersMu.Lock()
+				bcsCallers = append(bcsCallers, user.ID)
+				callersMu.Unlock()
+				return fake, nil
+			}).Build()
+
+			callerCtx := auth.WithUser(
+				tenant.WithTenantID(context.Background(), "tenant-caller"),
+				auth.NewUserByID("admin"),
+			)
+			clusters := collectBoundClusters(callerCtx, []envmodel.Environment{
+				{WorkspaceID: "ws-a", Cluster: envmodel.BizCluster{ClusterID: "c-configured"}},
+				{WorkspaceID: "ws-b", Cluster: envmodel.BizCluster{ClusterID: "c-missing-account"}},
+				{WorkspaceID: "ws-c", Cluster: envmodel.BizCluster{ClusterID: "c-same-tenant"}},
+			}, []workspace.Workspace{
+				{
+					ID:        "ws-a",
+					TenantID:  "tenant-a",
+					BkSystems: workspace.BkSystems{BkBCSProjectID: "pa", BkBCSProjectCode: "code-a"},
+				},
+				{
+					ID:        "ws-b",
+					TenantID:  "tenant-b",
+					BkSystems: workspace.BkSystems{BkBCSProjectID: "pb", BkBCSProjectCode: "code-b"},
+				},
+				{
+					ID:        "ws-c",
+					TenantID:  "tenant-caller",
+					BkSystems: workspace.BkSystems{BkBCSProjectID: "pc", BkBCSProjectCode: "code-c"},
+				},
+			})
+
+			loadClusterMetadata(callerCtx, clusters)
+			loadClusterCapacities(callerCtx, clusters)
+			loadNamespaceUsages(callerCtx, clusters)
+
+			byID := make(map[string]*clusterBinding, len(clusters))
+			for _, c := range clusters {
+				byID[c.meta.ClusterID] = c
+			}
+			// 1. 目标租户已配置虚拟账号：使用该租户虚拟账号查询成功。
+			Expect(byID["c-configured"].metadataErr).NotTo(HaveOccurred())
+			Expect(byID["c-configured"].capacityErr).NotTo(HaveOccurred())
+			Expect(byID["c-configured"].namespaceErr).NotTo(HaveOccurred())
+			// 2. 跨租户且目标租户未配置虚拟账号：拒绝回退管理员身份，三类查询均记录 ErrClusterAccountNotFound。
+			Expect(byID["c-missing-account"].metadataErr).To(MatchError(ErrClusterAccountNotFound))
+			Expect(byID["c-missing-account"].capacityErr).To(MatchError(ErrClusterAccountNotFound))
+			Expect(byID["c-missing-account"].namespaceErr).To(MatchError(ErrClusterAccountNotFound))
+			// 3. 同租户且未配置虚拟账号：允许回退当前登录用户（兼容单租户部署）。
+			Expect(byID["c-same-tenant"].metadataErr).NotTo(HaveOccurred())
+			Expect(byID["c-same-tenant"].capacityErr).NotTo(HaveOccurred())
+			Expect(byID["c-same-tenant"].namespaceErr).NotTo(HaveOccurred())
+
+			Expect(bcsCallers).To(ContainElement("pa-tenant-a"))
+			Expect(bcsCallers).To(ContainElement("admin"))
+			// 仅 2 个有效集群发起了元数据 + 容量 + 命名空间请求，跨租户缺账号集群未发起任何 BCS 调用。
+			Expect(fake.listCalls.Load()).To(Equal(int32(2)))
+			Expect(fake.overviewCalls.Load()).To(Equal(int32(2)))
 		})
 	})
 
@@ -156,3 +258,7 @@ var _ = Describe("Cluster bindings", func() {
 		Expect(seen.add("a", "")).To(BeFalse())
 	})
 })
+
+func hasClusterError(e ClusterErrors) bool {
+	return e.MetadataErr != nil || e.CapacityErr != nil || e.NamespaceErr != nil
+}

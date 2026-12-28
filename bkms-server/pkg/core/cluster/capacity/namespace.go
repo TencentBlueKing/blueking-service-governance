@@ -20,7 +20,6 @@ package capacity
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"sync"
 
@@ -32,12 +31,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/platformaccount"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 )
-
-type namespaceMetricQuery struct {
-	name         string
-	promql       string
-	requirePhase bool
-}
 
 // GetClusterNamespaceUsages 查询单个集群内按命名空间聚合的 Pod 实例数与 CPU/内存 Requests & Limits。
 func GetClusterNamespaceUsages(
@@ -51,58 +44,6 @@ func GetClusterNamespaceUsages(
 		return nil, errors.Wrapf(err, "load namespace usages for cluster %s", meta.ClusterID)
 	}
 	return aggregateNamespaceUsages(samples), nil
-}
-
-// namespaceQueries 构造按命名空间聚合的 6 项监控查询：Pod 阶段与就绪数，以及容器 CPU/内存的 Requests & Limits。
-func namespaceQueries(clusterID string) []namespaceMetricQuery {
-	return []namespaceMetricQuery{
-		{
-			name: MetricPodStatusPhase,
-			promql: fmt.Sprintf(
-				`count by (namespace, phase) (kube_pod_status_phase{cluster_id=%q, provider="BK_MONITOR"} == 1)`,
-				clusterID,
-			),
-			requirePhase: true,
-		},
-		{
-			name: MetricPodStatusReady,
-			// 与部署总览 IsReady 口径一致：通过 phase=Running 与 Ready condition=true 的 pod 级交集统计健康运行实例，
-			// 排除处于 Running 阶段但容器未就绪（如探针失败、CrashLoopBackOff）的异常 Pod。
-			promql: fmt.Sprintf(
-				`count by (namespace) (kube_pod_status_phase{cluster_id=%q, provider="BK_MONITOR", phase="Running"} == 1 and on(namespace, pod) kube_pod_status_ready{cluster_id=%q, provider="BK_MONITOR", condition="true"} == 1)`,
-				clusterID,
-				clusterID,
-			),
-		},
-		{
-			name: MetricCPURequests,
-			promql: fmt.Sprintf(
-				`sum by (namespace) (kube_pod_container_resource_requests_cpu_cores{cluster_id=%q, provider="BK_MONITOR"})`,
-				clusterID,
-			),
-		},
-		{
-			name: MetricCPULimits,
-			promql: fmt.Sprintf(
-				`sum by (namespace) (kube_pod_container_resource_limits_cpu_cores{cluster_id=%q, provider="BK_MONITOR"})`,
-				clusterID,
-			),
-		},
-		{
-			name: MetricMemoryRequests,
-			promql: fmt.Sprintf(
-				`sum by (namespace) (kube_pod_container_resource_requests_memory_bytes{cluster_id=%q, provider="BK_MONITOR"})`,
-				clusterID,
-			),
-		},
-		{
-			name: MetricMemoryLimits,
-			promql: fmt.Sprintf(
-				`sum by (namespace) (kube_pod_container_resource_limits_memory_bytes{cluster_id=%q, provider="BK_MONITOR"})`,
-				clusterID,
-			),
-		},
-	}
 }
 
 // aggregateNamespaceUsages 将单集群的监控采样按命名空间聚合为实例数与资源用量。

@@ -2214,3 +2214,11 @@ msgstr "无权限查询%s"
 #: pkg/platmgt/overview/error_message.go
 msgid "failed to query %s: monitoring service unavailable"
 msgstr "查询%s失败，监控服务不可用"
+
+#: pkg/platmgt/overview/serializer/error_message.go
+msgid "cluster workspace is not bound to a BCS project"
+msgstr "集群关联的空间未绑定 BCS 项目"
+
+#: pkg/platmgt/overview/serializer/error_message.go
+msgid "platform account is not configured for cluster tenant"
+msgstr "集群所属租户未配置平台虚拟账号"

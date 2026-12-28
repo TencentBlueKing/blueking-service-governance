@@ -32,7 +32,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/cluster/capacity"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	bkmsworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/tenant"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
 
@@ -187,8 +186,12 @@ func (s *Service) GetClusterCapacity(ctx context.Context, clusterID string) (*Cl
 	if c.metadataErr != nil {
 		return nil, errors.Wrapf(c.metadataErr, "load metadata for cluster %s", clusterID)
 	}
-	// 切换到目标集群所属租户，使下游 BCS 监控查询解析该租户的平台虚拟账号与 X-Bk-Tenant-Id。
-	c.capacity, c.capacityErr = capacity.GetClusterCapacity(tenant.WithTenantID(ctx, c.project.tenantID), c.meta)
+	// 校验并切换到目标集群所属租户的查询身份，避免跨租户回退为管理员身份。
+	callCtx, err := contextForTenant(ctx, c.project.tenantID)
+	if err != nil {
+		return nil, errors.Wrapf(err, "resolve caller for cluster %s", clusterID)
+	}
+	c.capacity, c.capacityErr = capacity.GetClusterCapacity(callCtx, c.meta)
 	if c.capacity == nil {
 		return nil, errors.Wrapf(c.capacityErr, "get capacity for cluster %s", clusterID)
 	}
@@ -235,7 +238,6 @@ func aggregateWorkspaceUsages(
 		}
 		byWS[ws.ID] = &items[i]
 	}
-
 	// 环境数按环境逐个统计；每个空间内资源用量按（集群 ID，命名空间）去重，不能按环境重复累加。
 	seenByWS := make(map[string]namespaceSet, len(workspaces))
 	seenGlobal := make(namespaceSet, len(envs))

@@ -537,7 +537,7 @@ func (h *Handler) RemoveCluster(c *gin.Context) {
 //	@Param			workspaceID	path		string	true	"工作空间 ID"
 //	@Success		200			{object}	slz.WorkspaceClusterCapacityListResponse
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Router			/workspaces/{workspaceID}/clusters/capacity [get]
+//	@Router			/workspaces/{workspaceID}/cluster-capacities [get]
 func (h *Handler) ListClusterCapacities(c *gin.Context) {
 	var uri slz.WorkspaceURIInput
 	if err := ginutils.BindURI(c, &uri); err != nil {
@@ -571,7 +571,7 @@ func (h *Handler) ListClusterCapacities(c *gin.Context) {
 //	@Param			clusterID	path		string	true	"集群 ID"
 //	@Success		200			{object}	slz.ClusterCapacityResponse
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Router			/workspaces/{workspaceID}/clusters/{clusterID}/capacity [get]
+//	@Router			/workspaces/{workspaceID}/cluster-capacities/{clusterID} [get]
 func (h *Handler) GetClusterCapacity(c *gin.Context) {
 	var uri slz.ClusterURIInput
 	if err := ginutils.BindURI(c, &uri); err != nil {

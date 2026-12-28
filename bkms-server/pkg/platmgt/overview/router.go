@@ -39,9 +39,9 @@ func Register(rg *gin.RouterGroup, h Handler, middleware gin.HandlerFunc) {
 	// 平台基础资源数量统计
 	group.GET("/statistics", h.GetStatistics)
 	// 平台绑定集群的资源使用情况列表
-	group.GET("/clusters/capacity", h.ListClusterCapacities)
+	group.GET("/cluster-capacities", h.ListClusterCapacities)
 	// 平台单个绑定集群的资源使用情况详情
-	group.GET("/clusters/:clusterID/capacity", h.GetClusterCapacity)
+	group.GET("/cluster-capacities/:clusterID", h.GetClusterCapacity)
 	// 各空间的应用总数与资源申请量列表
-	group.GET("/workspaces/resource-usage", h.ListWorkspaceResourceUsages)
+	group.GET("/workspaces/resource-usages", h.ListWorkspaceResourceUsages)
 }

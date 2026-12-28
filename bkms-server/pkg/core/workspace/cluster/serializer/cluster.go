@@ -23,7 +23,6 @@ package serializer
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
@@ -368,15 +367,11 @@ func NewWorkspaceClusterCapacityListResponse(
 	ctx context.Context, workspaceID, workspaceName string, items []cluster.ClusterCapacityResult,
 ) WorkspaceClusterCapacityListResponse {
 	data := make([]WorkspaceClusterCapacityItem, len(items))
-	for i := range items {
-		item := &items[i]
-		data[i].ClusterCapacityOutput = NewClusterCapacityOutput(workspaceID, workspaceName, item)
-		var metric *capacity.MetricError
+	for i, item := range items {
+		data[i].ClusterCapacityOutput = NewClusterCapacityOutput(workspaceID, workspaceName, &item)
 		switch {
-		case errors.As(item.Err, &metric) && metric.Name == capacity.MetricServiceIPUsed:
-			data[i].ErrorMessage = i18n.T(ctx, "failed to query %s", i18n.T(ctx, "Service IP usage"))
 		case item.Err != nil:
-			data[i].ErrorMessage = i18n.T(ctx, "failed to query %s", i18n.T(ctx, "cluster resource metrics"))
+			data[i].ErrorMessage = capacity.FormatQueryError(ctx, item.Err, i18n.T(ctx, "cluster resource metrics"))
 		case item.Capacity.ServiceIP.Total == 0:
 			data[i].ErrorMessage = i18n.T(ctx, "Service IP capacity is unavailable")
 		}

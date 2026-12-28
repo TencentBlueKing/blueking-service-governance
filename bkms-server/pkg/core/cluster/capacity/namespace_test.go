@@ -46,8 +46,7 @@ var _ = Describe("Namespace Capacity", func() {
 						return nil, context.DeadlineExceeded
 					}
 					labels := map[string]string{"namespace": "demo"}
-					if strings.Contains(query, "kube_pod_status_phase") &&
-						!strings.Contains(query, "kube_pod_status_ready") {
+					if strings.Contains(query, "count by (namespace, phase)") {
 						labels["phase"] = "Running"
 					}
 					return []bcs.MonitorSample{{Metric: labels, Value: 2}}, nil
@@ -82,7 +81,7 @@ var _ = Describe("Namespace Capacity", func() {
 								// 两次采样间 Pod 状态变化，Ready 数超过 phase 查询中的 Running 数。
 								{Metric: map[string]string{"namespace": "ns-c"}, Value: 4},
 							}, nil
-						case strings.Contains(promql, "kube_pod_status_phase"):
+						case strings.Contains(promql, "count by (namespace, phase)"):
 							return []bcs.MonitorSample{
 								{Metric: map[string]string{"namespace": "ns-a", "phase": "Running"}, Value: 5},
 								{Metric: map[string]string{"namespace": "ns-a", "phase": "Failed"}, Value: 2},
@@ -95,19 +94,27 @@ var _ = Describe("Namespace Capacity", func() {
 								{Metric: map[string]string{"phase": "Running"}, Value: 2},
 							}, nil
 						case strings.Contains(promql, "requests_cpu_cores"):
+							defer GinkgoRecover()
+							Expect(promql).To(ContainSubstring(`phase=~"Pending|Running"`))
 							return []bcs.MonitorSample{
 								{Metric: map[string]string{"namespace": "ns-a"}, Value: 4.5},
 								{Metric: map[string]string{}, Value: 9},
 							}, nil
 						case strings.Contains(promql, "limits_cpu_cores"):
+							defer GinkgoRecover()
+							Expect(promql).To(ContainSubstring(`phase=~"Pending|Running"`))
 							return []bcs.MonitorSample{
 								{Metric: map[string]string{"namespace": "ns-a"}, Value: 8.0},
 							}, nil
 						case strings.Contains(promql, "requests_memory_bytes"):
+							defer GinkgoRecover()
+							Expect(promql).To(ContainSubstring(`phase=~"Pending|Running"`))
 							return []bcs.MonitorSample{
 								{Metric: map[string]string{"namespace": "ns-a"}, Value: 16 * 1024 * 1024 * 1024},
 							}, nil
 						case strings.Contains(promql, "limits_memory_bytes"):
+							defer GinkgoRecover()
+							Expect(promql).To(ContainSubstring(`phase=~"Pending|Running"`))
 							return []bcs.MonitorSample{
 								{Metric: map[string]string{"namespace": "ns-a"}, Value: 32 * 1024 * 1024 * 1024},
 							}, nil
