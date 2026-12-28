@@ -31,12 +31,15 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/test/e2e-compat/internal/manifest"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/test/internal/e2eutil"
 )
 
 // compatSuite 测试上下文与辅助方法。
 type compatSuite struct {
 	cfg      *envConfig
-	ver      version
+	ver      manifest.Version
 	cfgPath  string
 	workDir  string
 	unique   string
@@ -85,34 +88,21 @@ func newSuite(ctx *compatContext) (*compatSuite, error) {
 		manifest: ctx.manifest,
 	}
 
-	cfgPath, err := writeConfig(workDir, ctx.cfg, false)
-	if err != nil {
+	s.cfgPath = filepath.Join(workDir, "bkms-compat-config.yaml")
+	if err = e2eutil.WriteConfig(s.cfgPath, &ctx.cfg.Env, false); err != nil {
 		_ = os.RemoveAll(workDir)
-		return nil, fmt.Errorf("write config: %w", err)
+		return nil, err
 	}
-	s.cfgPath = cfgPath
-	if out, runErr := s.run("login", "--access-token", ctx.cfg.Token); runErr != nil {
+	if err = e2eutil.Login(ctx.cfg.Bin, s.cfgPath, &ctx.cfg.Env); err != nil {
 		_ = os.RemoveAll(workDir)
-		return nil, fmt.Errorf("login failed: %w\noutput:\n%s", runErr, out)
-	}
-	if out, runErr := s.run("workspace", "set", ctx.cfg.WorkspaceID); runErr != nil {
-		_ = os.RemoveAll(workDir)
-		return nil, fmt.Errorf("workspace set failed: %w\noutput:\n%s", runErr, out)
+		return nil, err
 	}
 	return s, nil
 }
 
 // env 构造带隔离配置文件的子进程环境
 func (s *compatSuite) env(extra ...string) []string {
-	base := make([]string, 0, len(os.Environ())+1)
-	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "BKMS_CLI_CONFIG=") {
-			continue
-		}
-		base = append(base, kv)
-	}
-	base = append(base, "BKMS_CLI_CONFIG="+s.cfgPath)
-	return append(base, extra...)
+	return e2eutil.CommandEnv(s.cfgPath, extra...)
 }
 
 // rawRun 执行 bkms-cli 命令并返回合并输出与错误。

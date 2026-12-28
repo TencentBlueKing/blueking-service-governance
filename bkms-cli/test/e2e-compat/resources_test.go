@@ -41,7 +41,7 @@ func (s *compatSuite) prepareShared() {
 
 // appSpec 返回 App 创建 spec：1.0.7 起用 framework 字段，之前用 trpcSpec。
 func (s *compatSuite) appSpec(name string) string {
-	if s.ver.atLeast(1, 0, 7) {
+	if s.ver.AtLeast(1, 0, 7) {
 		return fmt.Sprintf(`name: %s
 framework: trpc
 language: go

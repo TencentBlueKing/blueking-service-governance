@@ -81,7 +81,9 @@ bkms-cli/
 │   ├── version/             # 版本信息（ldflags 注入，Go 构建信息兜底）
 │   └── utils/               # 工具函数（命令行、控制台、环境变量、输出格式化、路径）
 └── test/
-    └── e2e/                 # E2E 功能测试（详见 test/e2e/README.md）
+    ├── e2e-script/          # 当前版本 E2E 功能测试（详见 test/e2e-script/README.md）
+    ├── e2e-compat/          # 历史版本矩阵测试（详见 test/e2e-compat/README.md）
+    └── internal/e2eutil/    # 两套 E2E 共用的环境加载、隔离配置与登录
 ```
 
 ### 添加新子命令
@@ -113,7 +115,8 @@ bkms-cli/
 | `make fmt` | 代码格式化（golangci-lint） |
 | `make lint` | 代码检查（golangci-lint） |
 | `make test` | 运行单元测试（Ginkgo） |
-| `make e2e-go-test` | 构建 E2E 专用二进制并运行 E2E 测试 |
+| `make e2e-script-test` | 构建 E2E 专用二进制并运行 E2E 功能测试 |
+| `make e2e-compat-test CLI_VERSION=1.0.7` | 用指定历史版本 CLI 运行历史版本矩阵测试 |
 
 ### 构建
 
@@ -182,11 +185,28 @@ go install github.com/vektra/mockery/v3@v3.7.1
 mockery --config .mockery.yml
 ```
 
-**E2E 功能测试：**
+#### E2E 测试
+
+两套 E2E 都用真实 CLI 二进制调用测试环境 API，不做 mock，但验证的目标不同：
+
+| | E2E 功能测试（`test/e2e-script`） | 历史版本矩阵测试（`test/e2e-compat`） |
+|---|---|---|
+| 验证什么 | 当前 CLI 的功能是否正确 | 服务端 API 对已发布的旧版 CLI 是否仍然兼容 |
+| 被测二进制 | 当前源码构建的 `bkms-cli-e2e` | GitHub Release 的历史版本（v1.0.1 起，仅 linux/amd64） |
+| 用例范围 | 当前版本的命令、参数与输出 | 每个版本只测该版本已有的命令，由 `manifests/` 清单控制 |
+| 断言依据 | 当前版本 CLI 的输出格式和行为 | 服务端的接口契约：状态码、错误文案、写入后读回是否一致 |
+| 失败说明 | CLI 或服务端存在功能缺陷 | 服务端 API 变更导致旧 CLI 不可用，或旧 CLI 自身的缺陷被暴露 |
+| 框架与执行 | testscript（txtar 脚本），脚本间串行 | Ginkgo，版本之间串行，同一版本内多进程并行 |
+| 运行 | `make e2e-script-test` | `make e2e-compat-test CLI_VERSION=<版本>` |
+
+两套用例覆盖的命令大量重叠，但不能互相替代：用旧版 CLI 运行 e2e-script，会因参数、输出等 CLI 自身的演进大量失败，掩盖真正的 API 兼容问题；矩阵测试只关注服务端契约，不验证当前 CLI 的新功能。因此两套用例分开维护，只在 `test/internal/e2eutil` 中共用底层工具。
 
 ```shell
-# 需要先设置环境变量（BKMS_API_URL / BKMS_USERNAME / BKMS_TOKEN 等）
-make e2e-go-test
+# 需先准备 test/e2e-script/.env（BKMS_API_URL / BKMS_USERNAME / BKMS_TOKEN 等）
+make e2e-script-test
+
+# 需先准备 test/e2e-compat/.env，自动下载并校验对应版本的 Release 产物
+make e2e-compat-test CLI_VERSION=1.0.7
 ```
 
-E2E 测试会自动构建 `bkms-cli-e2e` 专用二进制（避免覆盖正式构建产物），详细说明见 [test/e2e/README.md](test/e2e/README.md)。
+e2e-script 会自动构建 `bkms-cli-e2e` 专用二进制（避免覆盖正式构建产物）。详细说明见 [test/e2e-script/README.md](test/e2e-script/README.md) 与 [test/e2e-compat/README.md](test/e2e-compat/README.md)。

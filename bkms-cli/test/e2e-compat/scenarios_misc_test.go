@@ -54,7 +54,7 @@ var _ = Describe("config / auth / version / update / workspace commands", func()
 	})
 	commandIt("version", func(s *compatSuite) {
 		out := s.mustOK("version")
-		s.expectContains(out, s.ver.raw)
+		s.expectContains(out, s.ver.Raw)
 	})
 	commandIt("update", func(s *compatSuite) {
 		// --check 只查询不安装；容忍网络失败，但不允许未知参数

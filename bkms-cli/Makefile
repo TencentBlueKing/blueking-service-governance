@@ -63,8 +63,8 @@ tidy: ## 执行 go mod tidy
 	go mod tidy
 
 .PHONY: test
-test: ginkgo ## 执行 ginkgo 单元测试
-	$(GINKGO) --cover --coverprofile cover.out ./pkg/... ./cmd/...
+test: ginkgo ## 执行 ginkgo 单元测试（含 E2E 辅助包，不含 E2E 用例本身）
+	$(GINKGO) --cover --coverprofile cover.out ./pkg/... ./cmd/... ./test/internal/... ./test/e2e-compat/internal/...
 
 .PHONY: fmt
 fmt: install-golangci-lint  ## 执行代码格式化
@@ -95,6 +95,7 @@ e2e-script-test: e2e-build ## 构建 E2E 专用二进制并执行 testscript E2E
 	fi
 
 ##@ 历史版本矩阵测试（test/e2e-compat）
+# 用法、清单维护与兼容性现状见 test/e2e-compat/README.md
 
 CLI_VERSION ?= 1.0.7
 COMPAT_PROCS ?= 4

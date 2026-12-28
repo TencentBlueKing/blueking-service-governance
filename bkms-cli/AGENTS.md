@@ -22,6 +22,7 @@ the user to install them. ALWAYS prefer using `rg` rather than `find` or `grep`.
 * Business logic and shared packages live under `pkg/`.
 * Unit tests are placed in each package's directory using Ginkgo + Gomega, following Go conventions.
 * E2E tests live in `test/e2e-script/` and exercise the built CLI binary directly via testscript txtar scripts.
+* Historical-version compatibility (matrix) tests live in `test/e2e-compat/` and run released CLI binaries against the current server.
 * When writing unit tests, refer to `pkg/config/config_test.go` for guidance on test structure, temporary config setup, and usage of Ginkgo/Gomega.
 
 ### Adding a new subcommand
@@ -73,6 +74,15 @@ the user to install them. ALWAYS prefer using `rg` rather than `find` or `grep`.
 * Scripts live under `testdata/<domain>/`, one test function per domain (`app/` → `TestApp`, etc.).
 * Run all: `make e2e-script-test`. Run one domain: `go test -run TestApp ./test/e2e-script/`
 * **See `test/e2e-script/README.md`** for the full reference: directory layout, injected variables, custom commands, txtar/quoting gotchas, and how to add tests. Read it before writing or debugging E2E scripts.
+
+### Historical-version matrix tests
+
+* `test/e2e-compat/` uses **Ginkgo** to run GitHub Release binaries (v1.0.1+, linux/amd64) against the current bkms-server. It checks server API compatibility with released CLIs, not current CLI features.
+* The goal is to expose API compatibility problems. Never relax an assertion just to make a case pass; only change a case when the test itself is wrong.
+* Run one version: `make e2e-compat-test CLI_VERSION=1.0.7`. Versions must run one by one in ascending order.
+* After a CLI release, add `manifests/vX.Y.Z.txt` (new commands; `-<command>` for removed ones) and scenarios for new commands.
+* **See `test/e2e-compat/README.md`** for the maintenance steps and the current compatibility status.
+* Shared E2E helpers (env loading, isolated config, login) live in `test/internal/e2eutil/`; e2e-script and e2e-compat both use them.
 
 ## Common workflows
 

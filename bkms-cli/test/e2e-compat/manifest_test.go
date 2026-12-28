@@ -24,47 +24,19 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
-	"strings"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/test/e2e-compat/internal/manifest"
 )
 
 // versionRegexp 匹配 `bkms-cli version` 的输出。
 var versionRegexp = regexp.MustCompile(`(?m)^Version:\s*(\S+)\s*$`)
 
-// version 语义化版本号，仅比较 major.minor.patch。
-type version struct {
-	raw                 string
-	major, minor, patch int
-}
-
 // compatContext 保存树构建阶段即可确定的测试上下文。
 type compatContext struct {
 	cfg         *envConfig
-	ver         version
+	ver         manifest.Version
 	manifest    []string
 	manifestSet map[string]bool
-}
-
-// parseVersion 解析 "1.0.7" 形式的版本号。
-func parseVersion(raw string) (version, error) {
-	raw = strings.TrimPrefix(strings.TrimSpace(raw), "v")
-	v := version{raw: raw}
-	n, err := fmt.Sscanf(raw, "%d.%d.%d", &v.major, &v.minor, &v.patch)
-	if err != nil || n != 3 {
-		return v, fmt.Errorf("invalid version %q", raw)
-	}
-	return v, nil
-}
-
-// atLeast 判断当前版本是否 >= major.minor.patch。
-func (v version) atLeast(major, minor, patch int) bool {
-	if v.major != major {
-		return v.major > major
-	}
-	if v.minor != minor {
-		return v.minor > minor
-	}
-	return v.patch >= patch
 }
 
 // loadCompatContext 在树构建前加载环境变量、被测版本与命令清单。
@@ -95,26 +67,26 @@ func loadCompatContext() (*compatContext, error) {
 		}
 		verStr = m[1]
 	}
-	ver, err := parseVersion(verStr)
+	ver, err := manifest.ParseVersion(verStr)
 	if err != nil {
 		return nil, fmt.Errorf("parse version %q: %w", verStr, err)
 	}
 
 	// 累积各版本增量清单
-	manifest, err := loadFullManifest(ver)
+	cmds, err := manifest.Load("manifests", ver)
 	if err != nil {
 		return nil, err
 	}
-	if len(manifest) == 0 {
-		return nil, fmt.Errorf("manifest for v%s is empty", ver.raw)
+	if len(cmds) == 0 {
+		return nil, fmt.Errorf("manifest for v%s is empty", ver.Raw)
 	}
 	ctx := &compatContext{
 		cfg:         cfg,
 		ver:         ver,
-		manifest:    manifest,
-		manifestSet: make(map[string]bool, len(manifest)),
+		manifest:    cmds,
+		manifestSet: make(map[string]bool, len(cmds)),
 	}
-	for _, cmd := range manifest {
+	for _, cmd := range cmds {
 		ctx.manifestSet[cmd] = true
 	}
 	return ctx, nil
@@ -123,67 +95,6 @@ func loadCompatContext() (*compatContext, error) {
 // hasCommand 判断当前版本冻结清单是否包含指定命令。
 func (c *compatContext) hasCommand(cmd string) bool {
 	return c.manifestSet[cmd]
-}
-
-// loadFullManifest 按版本升序累积 manifests/v<版本>.txt，得到截至 ver 的完整清单。
-func loadFullManifest(ver version) ([]string, error) {
-	entries, err := os.ReadDir("manifests")
-	if err != nil {
-		return nil, fmt.Errorf("read manifests dir: %w", err)
-	}
-	var versions []version
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasPrefix(name, "v") || !strings.HasSuffix(name, ".txt") {
-			continue
-		}
-		v, parseErr := parseVersion(strings.TrimSuffix(name, ".txt"))
-		if parseErr != nil {
-			return nil, fmt.Errorf("invalid manifest file name %s: %w", name, parseErr)
-		}
-		if ver.atLeast(v.major, v.minor, v.patch) {
-			versions = append(versions, v)
-		}
-	}
-	sort.Slice(versions, func(i, j int) bool {
-		return !versions[i].atLeast(versions[j].major, versions[j].minor, versions[j].patch)
-	})
-	if len(versions) == 0 || versions[len(versions)-1].raw != ver.raw {
-		return nil, fmt.Errorf("manifest v%s.txt not found", ver.raw)
-	}
-
-	var full []string
-	seen := make(map[string]bool)
-	for _, v := range versions {
-		delta, readErr := readManifestFile(fmt.Sprintf("v%s.txt", v.raw))
-		if readErr != nil {
-			return nil, readErr
-		}
-		for _, cmd := range delta {
-			if !seen[cmd] {
-				seen[cmd] = true
-				full = append(full, cmd)
-			}
-		}
-	}
-	return full, nil
-}
-
-// readManifestFile 读取 manifests 目录下的清单文件，忽略空行与 # 注释。
-func readManifestFile(name string) ([]string, error) {
-	data, err := os.ReadFile(filepath.Join("manifests", name))
-	if err != nil {
-		return nil, fmt.Errorf("read manifest %s: %w", name, err)
-	}
-	var cmds []string
-	for line := range strings.SplitSeq(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		cmds = append(cmds, line)
-	}
-	return cmds, nil
 }
 
 // runBinary 直接执行被测二进制（用于树构建阶段解析版本）。

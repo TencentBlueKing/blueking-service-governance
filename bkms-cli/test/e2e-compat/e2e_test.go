@@ -49,7 +49,7 @@ var _ = BeforeSuite(func() {
 	}
 	Expect(missing).To(BeEmpty(),
 		"manifest v%s has commands without test scenarios: %s",
-		compatCtx.ver.raw, strings.Join(missing, ", "))
+		compatCtx.ver.Raw, strings.Join(missing, ", "))
 
 	var err error
 	compatBase, err = newSuite(compatCtx)
@@ -59,7 +59,7 @@ var _ = BeforeSuite(func() {
 	compatBase.prepareShared()
 
 	GinkgoWriter.Printf("testing bkms-cli v%s with %d commands\n",
-		compatCtx.ver.raw, len(compatCtx.manifest))
+		compatCtx.ver.Raw, len(compatCtx.manifest))
 })
 
 var _ = AfterSuite(func() {

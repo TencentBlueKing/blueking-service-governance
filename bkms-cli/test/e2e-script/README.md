@@ -25,7 +25,7 @@ go test -run 'TestApp/crud' ./test/e2e-script/
 `base/` → `TestBase`、`deploy/`、`envvar/`、`extension/`、`rollout/`（分批发布与 rollout 策略，只读查询和提交前
 即失败的场景，不会真正发起 rollout）、`unauth/`（未认证场景，配置不含 token）。
 
-Go 侧：`e2e_test.go`（入口）、`setup.go`（环境变量注入 + 登录）、`cmds.go`（自定义命令）。
+Go 侧：`e2e_test.go`（入口）、`setup.go`（环境变量注入 + 登录，底层复用 `test/internal/e2eutil`）、`cmds.go`（自定义命令）。
 
 新增脚本：直接在领域目录下建 `.txtar`。新增领域：`Params.Dir` 不递归，需在
 `e2e_test.go` 加一行 `func TestFoo(t *testing.T) { runDomain(t, "foo", setup) }`。
