@@ -18,13 +18,13 @@
 /**
  * 场景级测试：环境级别权限控制（ROUTES 未收录，本头即场景说明；任务书 docs/TEST-BRIEF-140591776.md）
  *
- * V = 19（判定节点 18 + 基本路径）
+ * V = 18（判定节点 17 + 基本路径）
  * 路径：① 非管理员新建禁用 ② 角色搜索空态 ③ 内置角色克隆预填副本名/范围/权限且不带成员
  *       ④ 重名校验 ⑤ 勾部署不自动勾编辑应用 ⑥ 权限行独立 ⑦ 指定应用+观测告警
  *       ⑧ 内置角色更多菜单只留克隆 ⑨ 自定义角色两行说明 ⑩ 范围选项说明常驻
  *       ⑪ 按环境类型分类 Tag 与查看态 ⑫ 有成员改范围合并提示 ⑬ 移除成员按角色/按空间文案差异
  *       ⑭ 多角色并集放行与范围外拦截 ⑮ 特性环境按来源环境判定 ⑯ 无观测权限不加载 iframe
- *       ⑰ 环境列表可部署的人有/无人 ⑱ 新增成员先选角色只读预览 ⑲ 只有内置角色时不预选角色
+ *       ⑰ 新增成员先选角色只读预览 ⑱ 只有内置角色时不预选角色
  * stub/mock：API 全量 vi.mock；bkui 仅 Message/InfoBox 命令式 API 替换，其余真实渲染；
  *            Table/TableColumn 用共享 stub（vxe 在 jsdom 不渲染行）；UserSelector/EnvGroupSelector/
  *            PermissionMatrix/MonitorIframe 为非验证对象契约 stub；
@@ -34,7 +34,7 @@
  *            Sideslider/Dialog 的 Teleport 内容在 jsdom 不落地，克隆草稿与重名规则改断言组件 setup 契约；
  *            pinia 在每个用例内 createPinia + setActivePinia；角色 store 逐用例复位。
  * backlog：
- *   - 顶层 permissions 接口、env-deployers 接口、roleCode 等待后端契约，当前按源码现状固化断言；
+ *   - 顶层 permissions 接口、roleCode 等待后端契约，当前按源码现状固化断言；
  *   - 重名文案由 bkui Form.validate 展示，jsdom 下 Teleport 表单不可达，当前直接驱动 nameRules 校验器。
  * 变异验证：M1 克隆带上成员 → 1 例红（克隆回显）；M2 恢复自动勾 app.edit → 2 例红（关键参数）；
  *           M3 唯一角色判定恒 false → 1 例红（确认流程）；三处均精确还原并复跑 22/22 全绿。
@@ -86,7 +86,6 @@ const mocks = vi.hoisted(() => ({
   removeWorkspaceUser: vi.fn(),
   addWorkspaceRoleUser: vi.fn(),
   removeWorkspaceRoleUser: vi.fn(),
-  listWorkspaceEnvDeployers: vi.fn(),
   listWorkspaceRoleUsers: vi.fn(),
   listWorkspaceUsers: vi.fn(),
   getEnvApm: vi.fn(),
@@ -184,7 +183,6 @@ vi.mock('~/api/modules/v1/workspace', () => ({
     deleteRoleOutputObj: mocks.deleteRoleOutputObj,
     deleteWorkspaceRole: mocks.deleteRoleOutputObj,
     getWorkspace: mocks.getWorkspace,
-    listWorkspaceEnvDeployers: mocks.listWorkspaceEnvDeployers,
     listWorkspaceRoleUsers: mocks.listWorkspaceRoleUsers,
     listWorkspaceRoles: mocks.listWorkspaceRoles,
     listWorkspaceUsers: mocks.listWorkspaceUsers,
@@ -447,7 +445,6 @@ beforeEach(() => {
   mocks.listApps.mockResolvedValue([]);
   mocks.listEnvs.mockResolvedValue([]);
   mocks.listAppEnvs.mockResolvedValue([]);
-  mocks.listWorkspaceEnvDeployers.mockResolvedValue([]);
   mocks.updateRoleOutputObj.mockResolvedValue({});
   mocks.createRoleOutputObj.mockResolvedValue({});
   mocks.deleteRoleOutputObj.mockResolvedValue({});
@@ -457,7 +454,6 @@ beforeEach(() => {
   mocks.listWorkspaceRoleUsers.mockResolvedValue([]);
   mocks.listWorkspaceUsers.mockResolvedValue([]);
   mocks.listWorkspaceRoles.mockResolvedValue({ data: [], permissions: PERMISSION_LIST.map(item => item.key) });
-  mocks.listWorkspaceEnvDeployers.mockResolvedValue([]);
   mocks.getEnvApm.mockResolvedValue(null);
   mocks.getServiceName.mockResolvedValue({ serviceName: '' });
   mocks.getApmWorkspace.mockResolvedValue({ bkSystems: { bkMonitorProjectID: '123' } });
@@ -2659,102 +2655,12 @@ describe('发布入口：部署与观测权限', () => {
   });
 });
 
-describe('环境列表：可部署的人', () => {
-  it('当环境没有任何角色覆盖时，应在可部署的人列显示无人可部署', async () => {
-    const devOnly = role({
-      envScope: { envs: [], envTypes: ['development'], mode: 'types' },
-      roleCode: 'developer',
-      members: ['alice'],
-    });
-    setRoles([devOnly]);
+describe('环境列表', () => {
+  it('加载环境列表时应按查看权限请求环境数据', async () => {
     mocks.listEnvs.mockResolvedValue([{ id: 'env-prod', name: 'prod', displayName: '生产', type: 'production' }]);
-    mocks.listWorkspaceEnvDeployers.mockResolvedValue([{ deployers: [], envID: 'env-prod', envName: 'prod' }]);
-    const wrapper = mount(EnvList, { global: globalConfig() });
+    mount(EnvList, { global: globalConfig() });
     await flushPromises();
 
-    expect(textOf(wrapper)).toContain('无人可部署');
-  });
-
-  it('当环境有多个角色覆盖时，应列出部署人并聚合角色来源提示', async () => {
-    const dev = role({
-      envScope: { envs: [], envTypes: ['test'], mode: 'types' },
-      roleCode: 'developer',
-      members: ['alice'],
-      name: '开发者',
-    });
-    const test = role({
-      envScope: { envs: [], envTypes: ['test'], mode: 'types' },
-      roleCode: 'test-role',
-      members: ['alice'],
-      name: '测试发布',
-    });
-    setRoles([dev, test]);
-    mocks.listEnvs.mockResolvedValue([{ id: 'env-test', name: 'test', displayName: '测试', type: 'test' }]);
-    mocks.listWorkspaceEnvDeployers.mockResolvedValue([
-      {
-        deployers: [
-          {
-            allApps: true,
-            apps: [],
-            roles: [
-              { builtin: true, id: 'developer', name: '开发者', roleCode: 'developer' },
-              { builtin: false, id: 'test-role', name: '测试发布', roleCode: 'test-role' },
-            ],
-            username: 'alice',
-          },
-        ],
-        envID: 'env-test',
-        envName: 'test',
-      },
-    ]);
-    const wrapper = mount(EnvList, { global: globalConfig() });
-    await flushPromises();
-
-    expect(textOf(wrapper)).toContain('alice');
-    expect(textOf(wrapper)).not.toContain('无人可部署');
-    const deployer = rootOf(wrapper).querySelector('[data-tooltip="alice（开发者、测试发布）"]');
-    expect(deployer?.textContent).toBe('alice');
-  });
-
-  it('当 env-deployers 未返回某个环境时，应降级为无人可部署而不是渲染报错', async () => {
-    const dev = role({
-      envScope: { envs: [], envTypes: ['test'], mode: 'types' },
-      roleCode: 'developer',
-      members: ['alice'],
-    });
-    setRoles([dev]);
-    mocks.listEnvs.mockResolvedValue([{ id: 'env-new', name: 'new-env', displayName: '新环境', type: 'test' }]);
-    mocks.listWorkspaceEnvDeployers.mockResolvedValue([]);
-    const wrapper = mount(EnvList, { global: globalConfig() });
-    await flushPromises();
-
-    expect(textOf(wrapper)).toContain('无人可部署');
-  });
-
-  it('当 env-deployers 接口失败时，环境列表仍应正常渲染且不残留旧映射', async () => {
-    mocks.listEnvs.mockResolvedValue([{ id: 'env-prod', name: 'prod', displayName: '生产', type: 'production' }]);
-    mocks.listWorkspaceEnvDeployers.mockRejectedValue(new Error('listWorkspaceEnvDeployers failed'));
-    const wrapper = mount(EnvList, { global: globalConfig() });
-    await flushPromises();
-
-    expect(textOf(wrapper)).toContain('--');
-    expect(textOf(wrapper)).not.toContain('无人可部署');
-  });
-
-  it('环境列表与可部署的人接口应并行请求', async () => {
-    let resolveEnvs: ((value: EnvOutput[]) => void) | undefined;
-    mocks.listEnvs.mockReturnValue(
-      new Promise<EnvOutput[]>(resolve => {
-        resolveEnvs = resolve;
-      }),
-    );
-    mocks.listWorkspaceEnvDeployers.mockResolvedValue([]);
-    const wrapper = mount(EnvList, { global: globalConfig() });
-    await flushPromises();
-
-    expect(mocks.listWorkspaceEnvDeployers).toHaveBeenCalledTimes(1);
-    resolveEnvs?.([{ id: 'env-prod', name: 'prod', displayName: '生产', type: 'production' }]);
-    await flushPromises();
-    expect(textOf(wrapper)).toContain('无人可部署');
+    expect(mocks.listEnvs).toHaveBeenCalledWith({ perm: 'view', workspaceID: 'ws-1' }, { validateCode: false });
   });
 });
