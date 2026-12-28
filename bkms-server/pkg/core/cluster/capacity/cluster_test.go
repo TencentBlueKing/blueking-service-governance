@@ -27,7 +27,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/capacity"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/cluster/capacity"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/platformaccount"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
@@ -112,7 +112,7 @@ var _ = Describe("Cluster Capacity", func() {
 				_, err := capacity.GetClusterCapacity(ctx, meta)
 				Expect(err).To(MatchError(context.DeadlineExceeded))
 				_, err = capacity.GetClusterCapacity(ctx, meta)
-				Expect(err).To(MatchError(ContainSubstring("service_ip_used")))
+				Expect(err).To(MatchError(ContainSubstring(capacity.MetricServiceIPUsed)))
 				got, err := capacity.GetClusterCapacity(ctx, meta)
 				Expect(err).NotTo(HaveOccurred())
 				Expect(got.ServiceIP.Used).To(BeZero())
@@ -141,7 +141,7 @@ var _ = Describe("Cluster Capacity", func() {
 				mockey.Mock(bcs.New).Return(bcs.Client(fake), nil).Build()
 				meta := capacity.ClusterMeta{ClusterID: "shared", ProjectCode: "a"}
 				first, err := capacity.GetClusterCapacity(ctx, meta)
-				Expect(err).To(MatchError(ContainSubstring("cluster_overview")))
+				Expect(err).To(MatchError(ContainSubstring(capacity.MetricClusterOverview)))
 				Expect(first).To(BeNil())
 
 				fail.Store(false)
