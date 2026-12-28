@@ -141,6 +141,27 @@ var _ = Describe("Test polaris provider", func() {
 		})
 	})
 
+	DescribeTable("identifies duplicate services in create responses",
+		func(status int, body string, duplicate bool) {
+			gock.New(testURL).Post("/naming/v1/services").Reply(status).BodyString(body)
+
+			_, err := p.CreateInstance(ctx, "test-inst", nil, &CreateParams{
+				PolarisName:      "orders",
+				PolarisNamespace: "Test",
+			})
+			Expect(err).To(HaveOccurred())
+			var exists *ServiceAlreadyExistsError
+			Expect(errors.As(err, &exists)).To(Equal(duplicate))
+		},
+		Entry("uses the code regardless of language", 400, `{"code":400201,"info":"资源已存在"}`, true),
+		Entry("checks the single item in a batch", 400, `{"responses":[{"code":400201}]}`, true),
+		Entry("accepts the exact message without a code", 409, `{"info":"existed resource"}`, true),
+		Entry("respects a different code", 400, `{"code":400120,"info":"existed resource"}`, false),
+		Entry("ignores unrelated conflicts", 409, `{"info":"another conflict"}`, false),
+		Entry("ignores malformed JSON", 400, `{"code":400201`, false),
+		Entry("preserves server failures", 500, `{"code":400201,"info":"existed resource"}`, false),
+	)
+
 	It("test create missing required params", func() {
 		mockey.PatchConvey("test", GinkgoT(), func() {
 			_, err := p.CreateInstance(
@@ -658,6 +679,8 @@ var _ = Describe("Test polaris provider", func() {
 					ctx, "test-inst-id", &types.ServicePlanConfig{Config: apConfig}, createParams(),
 				)
 				Expect(err).To(HaveOccurred())
+				var exists *ServiceAlreadyExistsError
+				Expect(errors.As(err, &exists)).To(BeTrue())
 				Expect(err.Error()).To(ContainSubstring("code 400201"))
 				Expect(err.Error()).To(ContainSubstring(strings.Repeat("x", maxUntrustedInfoLen) + "..."))
 				Expect(err.Error()).NotTo(ContainSubstring(strings.Repeat("x", maxUntrustedInfoLen+1)))
