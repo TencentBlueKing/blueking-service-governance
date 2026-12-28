@@ -86,10 +86,12 @@ var _ = Describe("Environment APIs", func() {
 	})
 
 	DescribeTable("creates a feature environment using the backend contract",
-		func(code int) {
+		func(code int, copyEnvVars bool, nsType string) {
 			status = code
 			response = `{"data":{"id":"created-id","name":"feat-1","kind":"feature","cluster":{"namespace":"feat-ns"}}}`
-			body := CreateFeatureEnvBody{SourceEnvID: "source-id", DisplayName: "Feature"}
+			body := CreateFeatureEnvBody{
+				SourceEnvID: "source-id", DisplayName: "Feature", CopyEnvVars: copyEnvVars, NsType: nsType,
+			}
 			env, err := cli.CreateFeatureEnv(context.Background(), "app-1", body)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(requestMethod).To(Equal(http.MethodPost))
@@ -98,9 +100,39 @@ var _ = Describe("Environment APIs", func() {
 			Expect(env.Name).To(Equal("feat-1"))
 			Expect(env.Cluster.Namespace).To(Equal("feat-ns"))
 		},
-		Entry("OK", http.StatusOK),
-		Entry("Created", http.StatusCreated),
+		Entry("OK", http.StatusOK, false, FeatureEnvNsTypeIndependent),
+		Entry("Created", http.StatusCreated, false, FeatureEnvNsTypeIndependent),
+		Entry("copying env vars", http.StatusCreated, true, FeatureEnvNsTypeIndependent),
+		Entry("sharing the source namespace", http.StatusCreated, true, FeatureEnvNsTypeShared),
 	)
+
+	It("decodes cluster flags and namespace sharing of the created environment", func() {
+		response = `{"data":{"id":"created-id","name":"feat-1","kind":"feature",
+   "cluster":{"namespace":"src-ns","isFederation":true,"isShared":true},"nsSharing":{"resPrefix":"f1a2"}}}`
+		env, err := cli.CreateFeatureEnv(context.Background(), "app-1", CreateFeatureEnvBody{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(env.Cluster.IsFederation).To(BeTrue())
+		Expect(env.Cluster.IsShared).To(BeTrue())
+		Expect(env.NsSharing).To(Equal(&EnvNsSharing{ResPrefix: "f1a2"}))
+	})
+
+	It("omits copyEnvVars from the request body when copying is not requested", func() {
+		var raw map[string]any
+		rawServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer GinkgoRecover()
+			Expect(json.NewDecoder(r.Body).Decode(&raw)).To(Succeed())
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"data":{"id":"created-id"}}`))
+		}))
+		defer rawServer.Close()
+		rawCli := &SvcBasedClient{cli: resty.New().SetBaseURL(rawServer.URL)}
+
+		_, err := rawCli.CreateFeatureEnv(
+			context.Background(), "app-1", CreateFeatureEnvBody{SourceEnvID: "source-id", DisplayName: "Feature"},
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(raw).NotTo(HaveKey("copyEnvVars"))
+	})
 
 	DescribeTable("deletes the resolved environment through the shared environment endpoint",
 		func(code int) {

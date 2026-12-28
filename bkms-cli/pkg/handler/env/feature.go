@@ -60,7 +60,11 @@ func ResolveFeatureEnv(ctx context.Context, cli client.Client, appID, nameOrID s
 
 // CreateFeatureEnv 在应用可用环境中按名称或 ID 解析源标准环境，然后创建特性环境。
 // 调用方负责参数规范化和必填校验，此处校验来源类型，完整业务规则由服务端校验。
-func CreateFeatureEnv(ctx context.Context, cli client.Client, appID, source, displayName string) (*client.Env, error) {
+// cloneEnvVars 为 true 时由服务端将来源环境的自定义环境变量克隆到新环境。
+// 命名空间类型按来源环境所在集群自动选择，见 featureEnvNsType。
+func CreateFeatureEnv(
+	ctx context.Context, cli client.Client, appID, source, displayName string, cloneEnvVars bool,
+) (*client.Env, error) {
 	envs, err := cli.ListAppEnvs(ctx, appID)
 	if err != nil {
 		return nil, errors.Wrap(err, "list app envs")
@@ -77,10 +81,24 @@ func CreateFeatureEnv(ctx context.Context, cli client.Client, appID, source, dis
 
 	// 创建接口使用源环境 ID，后续部署命令使用返回的环境 Name。
 	created, err := cli.CreateFeatureEnv(ctx, appID, client.CreateFeatureEnvBody{
-		SourceEnvID: sourceEnv.ID, DisplayName: displayName,
+		SourceEnvID: sourceEnv.ID,
+		DisplayName: displayName,
+		CopyEnvVars: cloneEnvVars,
+		NsType:      featureEnvNsType(sourceEnv),
 	})
 	if err != nil {
 		return nil, errors.Wrap(err, "create feature env")
 	}
 	return created, nil
+}
+
+// featureEnvNsType 按来源环境所在集群选择特性环境的命名空间类型：
+//   - 联邦集群：与控制台一致，不支持独立创建，沿用来源环境的命名空间；
+//   - 共享集群（空间接入的集群 Token 无权新建命名空间）：服务端拒绝独立创建，沿用来源环境的命名空间；
+//   - 其余情况新建独立命名空间，与服务端未传 nsType 时的默认值一致。
+func featureEnvNsType(source client.Env) string {
+	if source.Cluster != nil && (source.Cluster.IsFederation || source.Cluster.IsShared) {
+		return client.FeatureEnvNsTypeShared
+	}
+	return client.FeatureEnvNsTypeIndependent
 }
