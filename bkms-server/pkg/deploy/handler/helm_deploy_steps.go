@@ -138,7 +138,8 @@ func (h *Handler) execHelmAppDeploySteps(
 		h.registry.AppDepsVarReader,
 		h.registry.PolarisVarReader,
 	)
-	release, err := helmdeploy.UpgradeOrInstallHelmChart(
+	startedAt := time.Now()
+	release, deployErr := helmdeploy.UpgradeOrInstallHelmChart(
 		ctx,
 		h.registry.DB,
 		envVarsReader,
@@ -149,8 +150,8 @@ func (h *Handler) execHelmAppDeploySteps(
 		valuesFileID,
 		imageTag,
 	)
-	if err != nil {
-		return "", errors.Wrapf(err, "deploy chart for %s", deployInfo)
+	if deployErr != nil && release == nil {
+		return "", errors.Wrapf(deployErr, "deploy chart for %s", deployInfo)
 	}
 
 	// 5. 创建部署记录
@@ -175,8 +176,23 @@ func (h *Handler) execHelmAppDeploySteps(
 		CreatedAt:       timeNow,
 		UpdatedAt:       timeNow,
 	}
+
+	// Helm 已经写入失败版本，即使请求取消也要保存失败记录。
+	if deployErr != nil {
+		record.Status = helm.StatusFailed
+		record.Message = "Failed to deploy Helm release " + release.Name + " revision " + release.Revision
+		record.StartedAt = startedAt
+		record.EndedAt = timeNow
+		ctx = context.WithoutCancel(ctx)
+	}
+
 	if err := h.helmRecords().Create(ctx, &record); err != nil {
 		return "", errors.Wrapf(err, "create deploy record for %s", deployInfo)
+	}
+
+	// 记录已落库，但部署失败时仍要返回原错误，让调用方释放锁并跳过轮询。
+	if deployErr != nil {
+		return record.ID.Hex(), errors.Wrapf(deployErr, "deploy chart for %s", deployInfo)
 	}
 
 	return record.ID.Hex(), nil

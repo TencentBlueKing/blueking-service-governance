@@ -147,7 +147,7 @@ func PreviewHelmRelease(
 	return result, nil
 }
 
-// UpgradeOrInstallHelmChart 更新/安装 Helm Chart
+// UpgradeOrInstallHelmChart 更新或安装 Helm Chart，已写入集群的失败版本同时返回部署结果和错误。
 func UpgradeOrInstallHelmChart(
 	ctx context.Context,
 	db *mongo.Database,
@@ -210,8 +210,23 @@ func UpgradeOrInstallHelmChart(
 	// 注意：Helm SDK 的 Upgrade.Install 标志只是信息性的，并不会在 release 不存在时自动执行 install，
 	// 因此需要先判断 release 是否存在，不存在时使用 Install，存在时使用 Upgrade
 	rel, err := RunHelmRelease(cfg, spec.ReleaseName, spec.Namespace, chart, valuesMap, false, postRenderer)
-	if err != nil {
-		return nil, errors.Wrapf(err, "upgrade or install release %s", spec.ReleaseName)
+	return spec.buildDeployResult(cfg, rel, chartVersion, err)
+}
+
+func (spec *ReleaseSpec) buildDeployResult(
+	cfg *action.Configuration, rel *release.Release, chartVersion string, deployErr error,
+) (*DeployResult, error) {
+	if deployErr != nil {
+		deployErr = errors.Wrapf(deployErr, "upgrade or install release %s", spec.ReleaseName)
+		if rel == nil || rel.Info.Status != helm.StatusFailed {
+			return nil, deployErr
+		}
+
+		// 模板渲染失败也可能返回 Release，只记录 Helm 实际保存的本次失败版本。
+		stored, err := cfg.Releases.Get(spec.ReleaseName, rel.Version)
+		if err != nil || stored.Info.Status != helm.StatusFailed {
+			return nil, deployErr
+		}
 	}
 
 	return &DeployResult{
@@ -223,7 +238,7 @@ func UpgradeOrInstallHelmChart(
 		Status:       rel.Info.Status.String(),
 		Chart:        spec.ChartName,
 		ChartVersion: chartVersion,
-	}, nil
+	}, deployErr
 }
 
 // ListHelmReleases 获取 Helm Release 历史
