@@ -40,6 +40,7 @@
     "@blueking/monitor-vue3-components": "1.0.7-beta.1",
     "@blueking/notice-component": "^2.0.8",
     "@blueking/platform-config": "^1.0.5",
+    "@blueking/rum-web": "0.1.6",
     "@blueking/table": "0.0.1-beta.42",
     "@blueking/task-log": "0.0.14",
     "@blueking/xss-filter": "^0.0.5",

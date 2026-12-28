@@ -1,0 +1,29 @@
+{
+  "skill_name": "bk-rum-web",
+  "evals": [
+    {
+      "id": 0,
+      "name": "vue3-integration",
+      "prompt": "我们是一个 Vue3 + vue-router 的后台管理系统，想接入蓝鲸 RUM 做前端监控。collector 地址是 https://rum.example.com，token 放在 window.__RUM_TOKEN__。帮我写接入代码：要能追踪 SPA 路由切换、检测白屏（挂载点 #app），生产环境按 20% 采样，并且把 URL 里的 token 参数脱敏。",
+      "expected_output": "给出使用 @blueking/rum-web 的 BkRumWeb 接入代码：application/transport(endpoint+token)、session.sampleRate=0.2、tracking.blankScreen.rootSelector='#app'、privacy.redactUrl 脱敏 token、通过 tracking.view.getUrlTemplate 自动追踪或 manual + await start() + startView() 对接 vue-router。API/配置项名称需与 SDK 实际一致。",
+      "files": [],
+      "assertions": []
+    },
+    {
+      "id": 1,
+      "name": "local-no-data-troubleshoot",
+      "prompt": "我按文档接了 bk-rum，本地起了 collector 在 4318，但 Network 里没看到 /rum 请求，reportCustomEvent 也没上报，debug 我也开了。可能是什么问题？怎么排查？",
+      "expected_output": "排障应覆盖：session.sampleRate 是会话级确定性采样，未命中时手动事件静默丢弃（建议调试设 sampleRate:1）；enabled/Consent/有效 View 是否正常；建议 transport.processor:'simple'；检查 collector、endpoint 与 Network 中 /v1/rum。",
+      "files": [],
+      "assertions": []
+    },
+    {
+      "id": 2,
+      "name": "instrumentation-vs-plugin-httpbody",
+      "prompt": "配置里有 instrumentations 和 plugins 两块，fetch、error 这些好像两边都能配？它们到底有什么区别？另外我想采集接口报错时的请求/响应 body 来排查问题，该怎么配、要注意什么？",
+      "expected_output": "正确区分内置 tracking、RUM Plugin 与额外 OTel Instrumentation；指出当前 request 是 SDK 自有 Fetch/XHR patch，生成 <METHOD> <url.template> CLIENT Span，不使用官方 Fetch/XHR instrumentation；说明 excludedUrls、allowedTracingUrls、request.beforeSend；SDK 不读取或上报 HTTP Body。",
+      "files": [],
+      "assertions": []
+    }
+  ]
+}

@@ -72,6 +72,9 @@ const apiPrefix = import.meta.env.BK_API_PREFIX;
 | `BK_API_URL_TMPL`           | 蓝鲸 API 网关模板 `{api_name}`     | `vite.config.mts` proxy      |
 | `BK_REPO_URL`               | 代码库数据源地址                   | `vite.config.mts` proxy      |
 | `BK_GOLANG_PROXY_URL`       | Go 代理地址                        | 运行时                       |
+| `BK_RUM_APP_NAME`           | 蓝鲸 RUM 应用名（`application.name`） | 运行时（`src/common/rum.ts`） |
+| `BK_RUM_ENDPOINT`           | 蓝鲸 RUM Collector 根地址（不带 `/v1/rum`） | 运行时（`src/common/rum.ts`） |
+| `BK_RUM_TOKEN`              | 蓝鲸 RUM 上报 Token                | 运行时（`src/common/rum.ts`） |
 
 ### 3.2 当前限制
 
