@@ -29,6 +29,7 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 	"helm.sh/helm/v3/pkg/action"
 	helmrelease "helm.sh/helm/v3/pkg/release"
+	"helm.sh/helm/v3/pkg/storage"
 	"helm.sh/helm/v3/pkg/storage/driver"
 
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
@@ -46,6 +47,27 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/helmcore/arrangement"
 	bkmsreg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/registry"
 )
+
+var _ = Describe("ReleaseSpec.buildDeployResult", func() {
+	It("only returns a failed revision saved by Helm and preserves the deployment error", func() {
+		cfg := &action.Configuration{Releases: storage.Init(driver.NewMemory())}
+		spec := &ReleaseSpec{ReleaseName: "demo"}
+		rel := &helmrelease.Release{
+			Name: spec.ReleaseName, Version: 2, Info: &helmrelease.Info{Status: bkmshelm.StatusFailed},
+		}
+		cause := errors.New("install failed")
+
+		result, err := spec.buildDeployResult(cfg, rel, "1.0.0", cause)
+		Expect(err).To(MatchError(cause))
+		Expect(result).To(BeNil())
+
+		Expect(cfg.Releases.Create(rel)).To(Succeed())
+		result, err = spec.buildDeployResult(cfg, rel, "1.0.0", cause)
+		Expect(err).To(MatchError(cause))
+		Expect(result.Revision).To(Equal("2"))
+		Expect(result.Status).To(Equal("failed"))
+	})
+})
 
 var _ = Describe("genHelmReleaseSpec", func() {
 	var (

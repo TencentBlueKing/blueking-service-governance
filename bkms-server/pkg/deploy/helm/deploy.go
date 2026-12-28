@@ -147,7 +147,7 @@ func PreviewHelmRelease(
 	return result, nil
 }
 
-// UpgradeOrInstallHelmChart 更新/安装 Helm Chart
+// UpgradeOrInstallHelmChart 更新或安装 Helm Chart，已写入集群的失败版本同时返回部署结果和错误。
 func UpgradeOrInstallHelmChart(
 	ctx context.Context,
 	db *mongo.Database,
@@ -210,10 +210,30 @@ func UpgradeOrInstallHelmChart(
 	// 注意：Helm SDK 的 Upgrade.Install 标志只是信息性的，并不会在 release 不存在时自动执行 install，
 	// 因此需要先判断 release 是否存在，不存在时使用 Install，存在时使用 Upgrade
 	rel, err := RunHelmRelease(cfg, spec.ReleaseName, spec.Namespace, chart, valuesMap, false, postRenderer)
-	if err != nil {
-		return nil, errors.Wrapf(err, "upgrade or install release %s", spec.ReleaseName)
+	return spec.buildDeployResult(cfg, rel, chartVersion, err)
+}
+
+// buildDeployResult 把 Helm SDK 的返回值转成部署结果。
+// 成功时返回结果；失败时只有 Helm 已经把本次 failed 版本写入存储，才同时返回结果和错误，
+// 调用方据此补部署记录。集群里没有留下这次版本时返回 nil，页面保持未部署。
+func (spec *ReleaseSpec) buildDeployResult(
+	cfg *action.Configuration, rel *release.Release, chartVersion string, deployErr error,
+) (*DeployResult, error) {
+	if deployErr != nil {
+		deployErr = errors.Wrapf(deployErr, "upgrade or install release %s", spec.ReleaseName)
+		// Helm 没给出 Release，或失败发生在写入存储之前。例如 Create 失败时状态仍是 pending-install。
+		if rel == nil || rel.Info.Status != helm.StatusFailed {
+			return nil, deployErr
+		}
+
+		// install 模板渲染失败也会返回 failed Release，但不会写入存储，revision 仍是 1，不能拿来记部署记录。
+		stored, err := cfg.Releases.Get(spec.ReleaseName, rel.Version)
+		if err != nil || stored.Info.Status != helm.StatusFailed {
+			return nil, deployErr
+		}
 	}
 
+	// 成功，或失败但本次 failed 版本已经落库。失败时仍把原错误带回给调用方。
 	return &DeployResult{
 		ProjectCode:  spec.ProjectCode,
 		ClusterID:    spec.ClusterID,
@@ -223,7 +243,7 @@ func UpgradeOrInstallHelmChart(
 		Status:       rel.Info.Status.String(),
 		Chart:        spec.ChartName,
 		ChartVersion: chartVersion,
-	}, nil
+	}, deployErr
 }
 
 // ListHelmReleases 获取 Helm Release 历史
