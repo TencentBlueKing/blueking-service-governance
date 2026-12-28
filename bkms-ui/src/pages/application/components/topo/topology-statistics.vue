@@ -79,7 +79,16 @@
         :key="item.id"
         class="mt-[4px]"
       >
-        <div class="flex items-center h-[40px] px-[10px] bkms-text-title font-bold">
+        <div class="flex items-center gap-[8px] h-[40px] px-[10px] bkms-text-title font-bold">
+          <component
+            :is="item.icon"
+            v-if="item.icon"
+            class="category-icon w-[16px] h-[16px] shrink-0"
+          />
+          <span
+            v-else
+            class="w-[16px] h-[16px] shrink-0"
+          ></span>
           {{ $t(item.label) }}
         </div>
 
@@ -94,33 +103,13 @@
           @click="toggleResourceNodes(resource)"
         >
           <template #left>
-            <template v-if="KIND_ICON_ASIDE_MAP[resource.kind]">
-              <component
-                :is="KIND_ICON_ASIDE_MAP[resource.kind]"
-                :class="[
-                  'w-[16px] h-[16px]',
-                  visibleResourceKinds.includes(resource.kind) ? '' : 'bkms-text-secondary',
-                ]"
-              />
-              <span
-                class="max-w-[150px] ellipsis"
-                :title="pluralize(resource.kind)"
-                >{{ pluralize(resource.kind) }}</span
-              >
-            </template>
-            <template v-else>
-              <span
-                :class="[
-                  'bkms-icon bkms-icon-space-basic text-[16px]',
-                  visibleResourceKinds.includes(resource.kind) ? '' : 'bkms-text-secondary',
-                ]"
-              ></span>
-              <span
-                class="max-w-[150px] ellipsis"
-                :title="resource.kind"
-                >{{ resource.kind }}</span
-              >
-            </template>
+            <!-- 子项用圆点占住分类图标那一列，名称仍和分类标题对齐 -->
+            <span class="w-[16px] shrink-0 text-center leading-none">·</span>
+            <span
+              class="max-w-[150px] ellipsis"
+              :title="pluralize(resource.kind)"
+              >{{ pluralize(resource.kind) }}</span
+            >
           </template>
           <template #right>
             <span
@@ -153,7 +142,6 @@
   };
 
   import { getKindCategory, getTopologyNodeStatus, RESOURCE_CATEGORIES } from './constants';
-  import { KIND_ICON_ASIDE_MAP } from './constants';
   import TopologyStatusIcon from './topology-status-icon.vue';
   import { type CategoryGroup, type NodeStatus, type StatusCounts, KindGroup, TOPO_NODE_STATUS_ORDER } from './types';
 
@@ -324,3 +312,11 @@
     resetFilters,
   });
 </script>
+
+<style scoped>
+  .category-icon,
+  .category-icon :deep(svg) {
+    width: 16px;
+    height: 16px;
+  }
+</style>

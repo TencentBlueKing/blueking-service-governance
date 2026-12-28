@@ -40,16 +40,7 @@
           show-overflow="tooltip"
         >
           <template #default="{ row }">
-            <div class="flex items-center gap-[8px] min-w-0">
-              <component
-                :is="KIND_ICON_ASIDE_MAP[row.kind]"
-                v-if="KIND_ICON_ASIDE_MAP[row.kind]"
-                class="w-[16px] h-[16px] shrink-0"
-              />
-              <span
-                v-else
-                class="bkms-icon bkms-icon-space-basic text-[16px] shrink-0 bkms-text-secondary"
-              ></span>
+            <div class="flex items-center min-w-0">
               <Button
                 class="truncate"
                 text
@@ -148,7 +139,7 @@
   import TableException from '~/components/table-exception.vue';
   import { useElementHeight } from '~/composables/use-element-height';
 
-  import { getTopologyNodeStatus, isEscapedNamespace, KIND_ICON_ASIDE_MAP, matchesTopologyNode } from './constants';
+  import { getTopologyNodeStatus, isEscapedNamespace, matchesTopologyNode } from './constants';
   import TopologyStatusIcon from './topology-status-icon.vue';
 
   import type { NodeStatus, TopoNodeData } from './types';

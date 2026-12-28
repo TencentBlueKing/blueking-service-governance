@@ -18,36 +18,14 @@
 
 import type { Component } from 'vue';
 
-import cRoleIcon2 from '~/assets/k8s-icons-2/c-role.svg';
-import cmIcon2 from '~/assets/k8s-icons-2/cm.svg';
-import crbIcon2 from '~/assets/k8s-icons-2/crb.svg';
-import crdIcon2 from '~/assets/k8s-icons-2/crd.svg';
-import cronjobIcon2 from '~/assets/k8s-icons-2/cronjob.svg';
-import deployIcon2 from '~/assets/k8s-icons-2/deploy.svg';
-import dsIcon2 from '~/assets/k8s-icons-2/ds.svg';
-import epIcon2 from '~/assets/k8s-icons-2/ep.svg';
-import groupIcon2 from '~/assets/k8s-icons-2/group.svg';
-import hpaIcon2 from '~/assets/k8s-icons-2/hpa.svg';
-import ingIcon2 from '~/assets/k8s-icons-2/ing.svg';
-import jobIcon2 from '~/assets/k8s-icons-2/job.svg';
-import limitsIcon2 from '~/assets/k8s-icons-2/limits.svg';
-import netpolIcon2 from '~/assets/k8s-icons-2/netpol.svg';
-import nsIcon2 from '~/assets/k8s-icons-2/ns.svg';
-import podIcon2 from '~/assets/k8s-icons-2/pod.svg';
-import pspIcon2 from '~/assets/k8s-icons-2/psp.svg';
-import pvIcon2 from '~/assets/k8s-icons-2/pv.svg';
-import pvcIcon2 from '~/assets/k8s-icons-2/pvc.svg';
-import quotaIcon2 from '~/assets/k8s-icons-2/quota.svg';
-import rbIcon2 from '~/assets/k8s-icons-2/rb.svg';
-import roleIcon2 from '~/assets/k8s-icons-2/role.svg';
-import rsIcon2 from '~/assets/k8s-icons-2/rs.svg';
-import saIcon2 from '~/assets/k8s-icons-2/sa.svg';
-import scIcon2 from '~/assets/k8s-icons-2/sc.svg';
-import secretIcon2 from '~/assets/k8s-icons-2/secret.svg';
-import stsIcon2 from '~/assets/k8s-icons-2/sts.svg';
-import svcIcon2 from '~/assets/k8s-icons-2/svc.svg';
-import userIcon2 from '~/assets/k8s-icons-2/user.svg';
-import volIcon2 from '~/assets/k8s-icons-2/vol.svg';
+import configCategoryIcon from '~/assets/category-icons/config.svg';
+import crdCategoryIcon from '~/assets/category-icons/crd.svg';
+import gameCrdCategoryIcon from '~/assets/category-icons/game-crd.svg';
+import hpaCategoryIcon from '~/assets/category-icons/hpa.svg';
+import networkCategoryIcon from '~/assets/category-icons/network.svg';
+import rbacCategoryIcon from '~/assets/category-icons/rbac.svg';
+import storageCategoryIcon from '~/assets/category-icons/storage.svg';
+import workloadCategoryIcon from '~/assets/category-icons/workload.svg';
 import cRoleIcon from '~/assets/k8s-icons/c-role.svg';
 import cmIcon from '~/assets/k8s-icons/cm.svg';
 import crbIcon from '~/assets/k8s-icons/crb.svg';
@@ -120,45 +98,6 @@ export const KIND_ICON_MAP: Record<string, Component> = {
   HookTemplate: deployIcon,
   GameDeployment: deployIcon,
   GameStatefulSet: dsIcon,
-};
-
-/** K8s 资源 Kind 到 SVG 图标组件的映射 */
-export const KIND_ICON_ASIDE_MAP: Record<string, Component> = {
-  ClusterRole: cRoleIcon2,
-  ConfigMap: cmIcon2,
-  ClusterRoleBinding: crbIcon2,
-  CustomResourceDefinition: crdIcon2,
-  CronJob: cronjobIcon2,
-  Deployment: deployIcon2,
-  DaemonSet: dsIcon2,
-  Endpoints: epIcon2,
-  Group: groupIcon2,
-  HorizontalPodAutoscaler: hpaIcon2,
-  Ingress: ingIcon2,
-  Job: jobIcon2,
-  LimitRange: limitsIcon2,
-  NetworkPolicy: netpolIcon2,
-  Namespace: nsIcon2,
-  PolarisConfig: pcIcon,
-  Pod: podIcon2,
-  PodSecurityPolicy: pspIcon2,
-  PersistentVolume: pvIcon2,
-  PersistentVolumeClaim: pvcIcon2,
-  ResourceQuota: quotaIcon2,
-  RoleBinding: rbIcon2,
-  Role: roleIcon2,
-  ReplicaSet: rsIcon2,
-  ServiceAccount: saIcon2,
-  StorageClass: scIcon2,
-  Secret: secretIcon2,
-  StatefulSet: stsIcon2,
-  Service: svcIcon2,
-  User: userIcon2,
-  Volume: volIcon2,
-  Helm: deployIcon2,
-  HookTemplate: deployIcon2,
-  GameDeployment: deployIcon2,
-  GameStatefulSet: dsIcon2,
 };
 
 // 状态映射
@@ -317,7 +256,7 @@ export type ResourceCategory =
   'config' | 'crd' | 'hpa' | 'network' | 'rbac' | 'storage' | 'tkex-crd' | 'unknown' | 'workload';
 
 export interface ResourceCategoryMeta {
-  icon: string;
+  icon: Component;
   id: ResourceCategory;
   kinds: Set<string>;
   label: string;
@@ -344,19 +283,19 @@ const HPA_KINDS = new Set(['HorizontalPodAutoscaler', 'GeneralPodAutoscaler']);
 // CRD
 const CRD_KINDS = new Set(['CustomResourceDefinition']);
 
-// 游戏场景CRD
+// 游戏场景 CRD
 const TKEX_CRD_KINDS = new Set(['GameDeployment', 'GameStatefulSet', 'HookTemplate']);
 
 /** 资源分类元信息，按展示顺序排列 */
 export const RESOURCE_CATEGORIES: ResourceCategoryMeta[] = [
-  { id: 'workload', label: '工作负载', icon: 'icon-apps', kinds: WORKLOAD_KINDS },
-  { id: 'network', label: '网络', icon: 'icon-wangluoguanli', kinds: NETWORK_KINDS },
-  { id: 'config', label: '配置', icon: 'icon-peizhiguanli', kinds: CONFIG_KINDS },
-  { id: 'storage', label: '存储', icon: 'icon-data', kinds: STORAGE_KINDS },
-  { id: 'rbac', label: 'RBAC', icon: 'icon-lock-shape', kinds: RBAC_KINDS },
-  { id: 'hpa', label: 'HPA', icon: 'icon-hpa', kinds: HPA_KINDS },
-  { id: 'crd', label: 'CRD', icon: 'icon-crd', kinds: CRD_KINDS },
-  { id: 'tkex-crd', label: '游戏场景CRD', icon: 'icon-crd', kinds: TKEX_CRD_KINDS },
+  { id: 'workload', label: '工作负载', icon: workloadCategoryIcon, kinds: WORKLOAD_KINDS },
+  { id: 'network', label: '网络', icon: networkCategoryIcon, kinds: NETWORK_KINDS },
+  { id: 'config', label: '配置', icon: configCategoryIcon, kinds: CONFIG_KINDS },
+  { id: 'storage', label: '存储', icon: storageCategoryIcon, kinds: STORAGE_KINDS },
+  { id: 'rbac', label: 'RBAC', icon: rbacCategoryIcon, kinds: RBAC_KINDS },
+  { id: 'hpa', label: 'HPA', icon: hpaCategoryIcon, kinds: HPA_KINDS },
+  { id: 'crd', label: 'CRD', icon: crdCategoryIcon, kinds: CRD_KINDS },
+  { id: 'tkex-crd', label: '游戏场景 CRD', icon: gameCrdCategoryIcon, kinds: TKEX_CRD_KINDS },
 ];
 
 /** Kind -> 资源类别 快速查表 */

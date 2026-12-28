@@ -109,15 +109,6 @@
                 :size="10"
                 :type="getTopologyNodeStatus(node)"
               />
-              <component
-                :is="KIND_ICON_ASIDE_MAP[node.kind]"
-                v-if="KIND_ICON_ASIDE_MAP[node.kind]"
-                class="w-[16px] h-[16px] shrink-0"
-              />
-              <span
-                v-else
-                class="bkms-icon bkms-icon-space-basic text-[16px] shrink-0"
-              ></span>
               <span
                 class="truncate"
                 :title="node.name"
@@ -159,13 +150,7 @@
   import { TopologyNodeOutputObj } from '~/@types/v1/topology';
   import useImeEnterGuard from '~/composables/use-ime-enter';
 
-  import {
-    getTopologyNodeStatus,
-    isEscapedNamespace,
-    KIND_ICON_ASIDE_MAP,
-    KIND_SHORT_MAP,
-    matchesTopologyNode,
-  } from './constants';
+  import { getTopologyNodeStatus, isEscapedNamespace, KIND_SHORT_MAP, matchesTopologyNode } from './constants';
   import TopologyStatusIcon from './topology-status-icon.vue';
 
   /** 搜索场景中使用的节点类型（id/name/kind 保证存在） */
