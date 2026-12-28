@@ -378,6 +378,20 @@ var _ = Describe("Build Functions", func() {
 			}))
 		})
 
+		It("passes python language and empty builder image for trpc python platform build", func() {
+			app := &bkmsapp.Application{
+				Type: bkmsapp.AppTypeBKMSApp, Framework: appruntime.FrameworkTRPC, Language: appruntime.LanguagePython,
+			}
+			testCfg.CodeRepo.ImageBuildMode = ImageBuildModePlatform
+			testCfg.CodeRepo.PlatformBuildConfig = &PlatformBuildConfig{RunnerImage: "python:3.12"}
+
+			params, err := genPlatformBuildParams(testCfg.CodeRepo, app)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(params[pipelineparam.DockerfileLanguage]).To(Equal(appruntime.LanguagePython))
+			Expect(params[pipelineparam.DockerfileBuilderImage]).To(Equal(""))
+			Expect(params[pipelineparam.DockerfileRunnerImage]).To(Equal("python:3.12"))
+		})
+
 		It("should return error when app trpc spec is missing", func() {
 			testApp.TrpcSpec = nil
 			testCfg.CodeRepo.ImageBuildMode = ImageBuildModePlatform

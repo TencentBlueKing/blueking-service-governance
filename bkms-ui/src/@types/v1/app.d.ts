@@ -268,7 +268,7 @@ export interface CreateBKMSAppInput {
    */
   id: string;
   /**
-   * 语言：go、cpp、nodejs、python，须为框架支持的语言（nodejs、python 仅 blank 支持）
+   * 语言：go、cpp、nodejs、python，须为框架支持的语言（nodejs 仅 blank 支持，python 支持 blank 与 trpc）
    */
   language: string;
   /**
@@ -662,7 +662,7 @@ export interface TrpcSpecInput {
   /**
    * 编程语言
    */
-  language: "go" | "cpp";
+  language: "go" | "cpp" | "python";
 }
 
 export interface AppInfoOutputObj {

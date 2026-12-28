@@ -33,7 +33,7 @@
 5. **把旧 Workload.Type、隐式 tRPC 默认值、存量配置和客户端纳入迁移。** 单纯替换 AppType 常量会漏掉真实的渲染分派与产品入口。
 6. **新 API 发布与旧 API 删除分为两个阶段。** 已确认采用分阶段兼容迁移：先兼容读写，再迁移调用方与数据，满足退出条件后删除旧入口。具体兼容窗口与各发布批次在阶段 0 确定。
 
-本期保留 Helm/Agones 现有模型与行为。BKMSApp 成为新建默认类型，不意味着所有应用类型都改用 AppModel。`language` 目前表示 Go/C++/Node.js/Python 技术栈（Node.js、Python 仅 blank 支持），不承载语言版本、ABI、构建镜像、CPU 架构等信息。
+本期保留 Helm/Agones 现有模型与行为。BKMSApp 成为新建默认类型，不意味着所有应用类型都改用 AppModel。`language` 目前表示 Go/C++/Node.js/Python 技术栈（Node.js 仅 blank 支持，Python 支持 blank 和 trpc），不承载语言版本、ABI、构建镜像、CPU 架构等信息。
 
 实施顺序概览：
 
@@ -119,13 +119,13 @@ type Workload struct {
 
 | framework | 首期 languages | 说明 |
 | --- | --- | --- |
-| trpc | go、cpp | 当前创建 API 已支持 |
+| trpc | go、cpp、python | Python 与 Go 共用框架能力，使用独立的 `trpc_python.yaml` 模板 |
 | taf | cpp（待存量核对） | 现有 TAF 模型没有 language，不能仅凭代码证明线上全为 C++；迁移前核对样本及产品约束 |
 | blank | go、cpp、nodejs、python | 新能力目标；先支持用户提供镜像/已有可用构建路径，再逐项开放框架无关特性。nodejs、python 于 M5 + M6 加入 |
 
-TAF 若有 Go 存量，不静默标为 cpp：补齐 taf+go 的测试与声明，或将该批记录列为待处理。管理命令代码中出现的 java/node/python 分支不代表 tRPC 支持这些语言；nodejs、python 只对 blank 开放，java 不在目录中。
+TAF 若有 Go 存量，不静默标为 cpp：补齐 taf+go 的测试与声明，或将该批记录列为待处理。管理命令代码中登记的 java、nodejs 布局不代表 tRPC 支持这些语言；nodejs 只对 blank 开放，java 不在目录中。
 
-框架和语言组合合法不代表支持全部功能。比如 blank+go 合法，首期仍不自动支持平台 Dockerfile 构建。
+框架和语言组合合法不代表支持全部功能。比如 trpc+python 支持平台生成 Dockerfile，但不支持依赖替换可执行文件的开发模式。
 
 ### 3.3 map 解码与配置内容边界
 
@@ -201,8 +201,8 @@ flowchart LR
 | Mod ID | 支持条件 | props 职责 |
 | --- | --- | --- |
 | `frameworkFile` | trpc、taf | 配置文件格式；blank 不创建伪框架文件 |
-| `devMode` | trpc、taf | 脚本集、工作目录、挂载目录、二进制目录 |
-| `platformBuild` | trpc+go | 生成器策略、Dockerfile 语言；不限制其他既有构建模式 |
+| `devMode` | trpc（不含 python）、taf | 脚本集、工作目录、挂载目录、二进制目录 |
+| `platformBuild` | trpc+go、trpc+python、blank+go、blank+python | 生成器策略、Dockerfile 语言；不限制其他既有构建模式 |
 | `adminCommand` | trpc、taf | 协议、配置键布局（按语言） |
 | `apmServiceName` | trpc、taf | 配置解析器；不等于整个监控功能只支持这些应用 |
 | `polarisServiceCheck` | trpc | 无参数；仅指基于 tRPC 配置的服务名校验 |

@@ -93,7 +93,7 @@
                   >
                     <template #label>
                       <span class="bkms-text-title leading-[20px] text-[14px] font-bold ml-[6px]">
-                        {{ $t(getAppDisplayLabel(getAppDisplayKind(appData || { type: appType }))) }}
+                        {{ appTypeLabel }}
                       </span>
                     </template>
                   </TypeIcon>
@@ -478,6 +478,7 @@
   import { get, isEmpty } from 'lodash-es';
   import { useI18n } from 'vue-i18n';
   import { AppDetailOutputObj } from '~/@types/v1/app';
+  import { APP_FRAMEWORKS } from '~/common/app-types';
   import { copyText } from '~/common/util';
   import Layout from '~/components/skeleton/skeleton-layout';
   import ToggleCard from '~/components/toggle-card.vue';
@@ -525,6 +526,13 @@
   const tagConfigDisplayText = computed(() => getTagConfigDisplayText(appData.value?.buildConfig?.tagConfig, t));
   const requiresBuilderImage = computed(() => isPlatformBuilderImageRequired(appDetailStore.runtime));
   const effectiveLanguage = computed(() => appData.value?.language || appDetailStore.runtime?.language || '');
+  const appTypeLabel = computed(() => {
+    const kind = getAppDisplayKind(appData.value || { type: appType.value });
+    const label = t(getAppDisplayLabel(kind));
+    if (kind !== APP_FRAMEWORKS.TRPC || !effectiveLanguage.value) return label;
+
+    return `${label} · ${getAppDisplayLabel(effectiveLanguage.value)}`;
+  });
   const platformArtifactDirText = computed(() =>
     formatArtifactDirDisplay(
       t,

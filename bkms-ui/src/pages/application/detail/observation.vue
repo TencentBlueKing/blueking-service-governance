@@ -110,6 +110,7 @@
           </div>
         </template>
         <Button
+          v-if="apmGuideUrl"
           theme="primary"
           @click="handleViewApmGuide"
         >
@@ -289,6 +290,18 @@
     }
   });
 
+  // tRPC 按语言选接入指引；未识别语言沿用 Go 文档。
+  function getTrpcApmGuidePath(language?: string) {
+    switch (language) {
+      case 'python':
+        return DOC_LINKS.APM_GUIDE_TRPC_PYTHON;
+      case 'cpp':
+        return DOC_LINKS.APM_GUIDE_TRPC_CPP;
+      default:
+        return DOC_LINKS.APM_GUIDE_TRPC_GO;
+    }
+  }
+
   // APM 配置指引文档链接
   const apmGuideUrl = computed(() => {
     const framework = appDetailStore.appDetail?.framework;
@@ -298,9 +311,7 @@
     if (framework === 'taf') {
       return `${import.meta.env.BK_DOC_URL}${DOC_LINKS.APM_GUIDE_TAF}`;
     }
-    const language = appDetailStore.appDetail?.language;
-    const docPath = language === 'cpp' ? DOC_LINKS.APM_GUIDE_TRPC_CPP : DOC_LINKS.APM_GUIDE_TRPC_GO;
-    return `${import.meta.env.BK_DOC_URL}${docPath}`;
+    return `${import.meta.env.BK_DOC_URL}${getTrpcApmGuidePath(appDetailStore.appDetail?.language)}`;
   });
 
   /** iframe 内部状态变化：记录当前视图并同步观测参数，供新标签打开、刷新和分享。 */

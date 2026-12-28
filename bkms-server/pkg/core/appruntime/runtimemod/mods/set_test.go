@@ -120,6 +120,23 @@ var _ = Describe("Resolve", func() {
 		Expect(set.PlatformBuild.ReasonCode).To(Equal(runtimemod.ReasonUnsupportedStack))
 	})
 
+	It("shares trpc+go capabilities except devMode for trpc+python", func() {
+		set := mustResolve(appruntime.FrameworkTRPC, appruntime.LanguagePython)
+		Expect(set.AdminCommand.Props.ConfigLayout).To(Equal(admincommand.TrpcLayoutNested))
+		Expect(set.DevMode.Supported).To(BeFalse())
+		Expect(set.PlatformBuild.Supported).To(BeTrue())
+		Expect(set.PlatformBuild.Props.DockerfileLanguage).To(Equal(appruntime.LanguagePython))
+		Expect(set.PlatformBuild.Props.RequiresBuilderImage).To(BeFalse())
+
+		got := set.Public().Mods
+		want := mustResolve(appruntime.FrameworkTRPC, appruntime.LanguageGo).Public().Mods
+		for _, id := range []runtimemod.ModID{runtimemod.ModDevMode, runtimemod.ModPlatformBuild} {
+			delete(got, id)
+			delete(want, id)
+		}
+		Expect(got).To(Equal(want))
+	})
+
 	It("reports a missing language separately from an unsupported stack", func() {
 		trpcNoLanguage := mustResolve(appruntime.FrameworkTRPC, "")
 		Expect(trpcNoLanguage.PlatformBuild.ReasonCode).To(Equal(runtimemod.ReasonIncompleteLanguage))
@@ -146,24 +163,18 @@ var _ = Describe("Resolve", func() {
 	})
 
 	It("registers admin layouts for out-of-catalog languages while keeping them unreachable", func() {
-		Expect(admincommand.Spec.Resolve(appruntime.FrameworkTRPC, appruntime.LanguagePython).Props.ConfigLayout).
-			To(Equal(admincommand.TrpcLayoutNested))
 		Expect(admincommand.Spec.Resolve(appruntime.FrameworkTRPC, appruntime.LanguageNodeJS).Props.ConfigLayout).
 			To(Equal(admincommand.TrpcLayoutFlat))
 		Expect(admincommand.Spec.Resolve(appruntime.FrameworkTRPC, appruntime.LanguageJava).Props.ConfigLayout).
 			To(Equal(admincommand.TrpcLayoutNestedPrefixed))
 
-		// java 不在语言目录中；nodejs、python 只对 blank 开放，tRPC 组合不合法
+		// java 不在语言目录中；nodejs 只对 blank 开放，tRPC 组合不合法
 		_, err := mods.Resolve(appruntime.Stack{
 			Type: appruntime.AppTypeBKMSApp, Framework: appruntime.FrameworkTRPC, Language: appruntime.LanguageJava,
 		})
 		Expect(errors.Is(err, appruntime.ErrUnknownLanguage)).To(BeTrue())
 		_, err = mods.Resolve(appruntime.Stack{
 			Type: appruntime.AppTypeBKMSApp, Framework: appruntime.FrameworkTRPC, Language: appruntime.LanguageNodeJS,
-		})
-		Expect(errors.Is(err, appruntime.ErrInvalidCombination)).To(BeTrue())
-		_, err = mods.Resolve(appruntime.Stack{
-			Type: appruntime.AppTypeBKMSApp, Framework: appruntime.FrameworkTRPC, Language: appruntime.LanguagePython,
 		})
 		Expect(errors.Is(err, appruntime.ErrInvalidCombination)).To(BeTrue())
 	})
@@ -355,7 +366,7 @@ var _ = Describe("Matrix", func() {
 			combinations = append(combinations, view.Framework+"+"+view.Language)
 		}
 		Expect(combinations).To(Equal([]string{
-			"blank+cpp", "blank+go", "blank+nodejs", "blank+python", "taf+cpp", "trpc+cpp", "trpc+go",
+			"blank+cpp", "blank+go", "blank+nodejs", "blank+python", "taf+cpp", "trpc+cpp", "trpc+go", "trpc+python",
 		}))
 	})
 

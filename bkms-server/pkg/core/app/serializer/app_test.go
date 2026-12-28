@@ -537,12 +537,10 @@ var _ = Describe("App serializers", func() {
 		Expect(output.TafSpec).To(BeNil())
 	})
 
-	It("rejects python language in TrpcSpecInput", func() {
-		err := binding.Validator.ValidateStruct(serializer.TrpcSpecInput{
-			Language: "python",
-		})
-		Expect(err).To(HaveOccurred())
-		Expect(err.Error()).To(ContainSubstring("failed on the 'oneof' tag"))
+	It("accepts python but rejects nodejs in TrpcSpecInput", func() {
+		Expect(binding.Validator.ValidateStruct(serializer.TrpcSpecInput{Language: "python"})).To(Succeed())
+		Expect(binding.Validator.ValidateStruct(serializer.TrpcSpecInput{Language: "nodejs"})).
+			To(MatchError(ContainSubstring("failed on the 'oneof' tag")))
 	})
 
 	DescribeTable(

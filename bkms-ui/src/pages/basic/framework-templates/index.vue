@@ -345,7 +345,7 @@
   const appType = ref<FrameworkAppType>(APP_FRAMEWORKS.TRPC);
   const keyword = ref('');
   const loading = ref(false);
-  // 分组 key：tRPC 按语言分组（go/cpp），TAF 单组 all
+  // tRPC 按语言独立排序和分页，TAF 只有 all 组。
   const groupKeys = ['all', ...TEMPLATE_LANGUAGES] as const;
   const sortOrdersByGroup = reactive<Record<string, SortOrder>>(Object.fromEntries(groupKeys.map(key => [key, null])));
   const sortConfig = { remote: true, trigger: 'cell' as const };

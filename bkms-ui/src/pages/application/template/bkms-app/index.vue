@@ -191,7 +191,6 @@
   import Result, { type IResultData } from '../../result.vue';
   import TafAppConfig from '../taf/app-config.vue';
   import TrpcAppConfig from '../trpc/app-config.vue';
-  import trpcTemplate from '../trpc/trpc-go-template.yaml?raw';
   import ParamConfig from './param-config.vue';
   import {
     type BKMSAppForm,
@@ -275,7 +274,6 @@
   function createCurrentAppForm() {
     const currentForm = createBKMSAppForm(workspaceID.value, framework.value, language.value);
     currentForm.buildConfig.repoBuildConfig.type = '';
-    if (framework.value === APP_FRAMEWORKS.TRPC) currentForm.frameworkConfigFile.content = trpcTemplate;
     if (sourceProviders.unavailable) currentForm.buildConfig.sourceType = 'pipeline';
     return currentForm;
   }

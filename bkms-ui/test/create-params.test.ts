@@ -274,6 +274,27 @@ describe('平台通用构建产物目录与 Python 单阶段表单联动', () =>
     wrapper.unmount();
   });
 
+  it('tRPC Python 支持平台构建时按单阶段展示运行镜像，不要求构建镜像', async () => {
+    const form = reactive(createBKMSAppForm('ws-1', 'trpc', 'python'));
+    form.buildConfig.repoBuildConfig.imageBuildMode = 'platform';
+    form.buildConfig.repoBuildConfig.platformBuildConfig.runnerImage = 'python:3.12';
+    const wrapper = shallowMount(ParamConfig, {
+      props: { form, platformBuildSupported: true, requiresBuilderImage: false },
+      global: {
+        plugins: [createPinia(), i18nPlugin],
+        mocks: i18nGlobalMocks,
+        renderStubDefaultSlot: true,
+        directives: { bkloading: {}, 'bk-xss-html': {} },
+      },
+    });
+
+    expect(wrapper.findComponent(CardRadio).props('options')).toEqual(
+      expect.arrayContaining([expect.objectContaining({ value: 'platform', disabled: false })]),
+    );
+    expect(wrapper.findAllComponents(ImageModeSelect).map(item => item.props('type'))).toEqual(['runner']);
+    wrapper.unmount();
+  });
+
   it('Go 与 Python 切换时保留已填产物目录，更新 placeholder 并按单阶段显隐构建镜像与复制示例', async () => {
     const form = reactive(createBKMSAppForm('ws-1', 'blank', 'go'));
     form.name = 'demo';
