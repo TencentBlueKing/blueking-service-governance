@@ -56,6 +56,37 @@ func (f *fakeMonitorBCS) MonitorQuery(ctx context.Context, projectCode, promql s
 var _ = Describe("Cluster Capacity", func() {
 	ctx := context.Background()
 
+	Describe("Partial capacity", func() {
+		It("keeps CPU and memory when the Service IP query fails", func() {
+			mockey.PatchConvey("overview query", GinkgoT(), func() {
+				var overviewCalls, monitorCalls atomic.Int32
+				fake := &fakeMonitorBCS{
+					onOverview: func(_, _ string) (*bcs.ClusterOverview, error) {
+						overviewCalls.Add(1)
+						return &bcs.ClusterOverview{
+							CPU:         bcs.OverviewUsage{Total: 8, Request: 4, Used: 2},
+							MemoryBytes: bcs.OverviewUsage{Total: 16 << 30, Request: 8 << 30, Used: 4 << 30},
+						}, nil
+					},
+					onQuery: func(_, _ string) ([]bcs.MonitorSample, error) {
+						monitorCalls.Add(1)
+						return nil, context.DeadlineExceeded
+					},
+				}
+				mockey.Mock(platformaccount.MustGetCaller).Return(auth.NewUserByID("admin")).Build()
+				mockey.Mock(bcs.New).Return(bcs.Client(fake), nil).Build()
+				meta := capacity.ClusterMeta{ClusterID: "overview", ProjectCode: "demo"}
+				resources, err := capacity.GetClusterCapacity(ctx, meta)
+				Expect(err).To(MatchError(context.DeadlineExceeded))
+				Expect(resources).NotTo(BeNil())
+				Expect(resources.CPU).To(Equal(capacity.ResourceUsage{Total: 8, Requests: 4, Used: 2}))
+				Expect(resources.Memory).To(Equal(capacity.ResourceUsage{Total: 16, Requests: 8, Used: 4}))
+				Expect(overviewCalls.Load()).To(Equal(int32(1)))
+				Expect(monitorCalls.Load()).To(Equal(int32(1)))
+			})
+		})
+	})
+
 	Describe("CalcMaxServiceIPs", func() {
 		ipv4 := netip.IPv4Unspecified()
 		host := ipv4.Next()

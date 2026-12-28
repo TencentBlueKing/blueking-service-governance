@@ -56,6 +56,8 @@ type ClusterCapacityResult struct {
 	ProjectCode string
 	Capacity    *capacity.ClusterCapacity
 	Envs        []ClusterEnv
+	// Err 仅批量查询时保留。概览失败时仅返回集群 ID，Service IP 失败时保留 CPU 和内存。
+	Err error
 }
 
 // WorkspaceClusterListResult 空间已接入的集群

@@ -16,7 +16,7 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-// Package capacity 提供集群资源使用情况查询。
+// Package capacity 提供集群资源使用情况与命名空间级资源用量查询。
 package capacity
 
 import (
@@ -57,10 +57,35 @@ type ClusterCapacity struct {
 	UpdatedAt time.Time
 }
 
+// NamespaceUsage 单个集群内某一命名空间的实例数与资源申请量。
+type NamespaceUsage struct {
+	// InstanceCount 非 Succeeded 阶段的 Pod 总数（因监控未采集 kube_pod_status_reason，暂包含未清理的 Evicted Pod）。
+	InstanceCount int
+	// RunningInstanceCount 健康运行中的 Pod 数（phase=Running 且 Ready=true，与部署总览 IsReady 口径一致）。
+	RunningInstanceCount int
+	// AbnormalInstanceCount 异常 Pod 数，等于 InstanceCount - RunningInstanceCount（含
+	// Pending、Failed、Unknown 及 Running 但未 Ready）。
+	AbnormalInstanceCount int
+	// PendingInstanceCount phase=Pending 的 Pod 数（属于 AbnormalInstanceCount 的子集，单独保留供细粒度展示）。
+	PendingInstanceCount int
+	CPURequestCores      float64
+	CPULimitCores        float64
+	MemoryRequestGiB     float64
+	MemoryLimitGiB       float64
+}
+
+type metricSamples map[string][]bcs.MonitorSample
+
 // 监控指标名称常量，供 MetricError 与上层错误提示映射共用。
 const (
 	MetricClusterOverview = "cluster_overview"
 	MetricServiceIPUsed   = "service_ip_used"
+	MetricPodStatusPhase  = "pod_status_phase"
+	MetricPodStatusReady  = "pod_status_ready"
+	MetricCPURequests     = "cpu_requests"
+	MetricCPULimits       = "cpu_limits"
+	MetricMemoryRequests  = "memory_requests"
+	MetricMemoryLimits    = "memory_limits"
 )
 
 // MetricError 将失败指标与原始错误分开，避免把上游响应直接展示给用户。

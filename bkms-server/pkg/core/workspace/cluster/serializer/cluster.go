@@ -22,8 +22,12 @@
 package serializer
 
 import (
+	"context"
+	"errors"
 	"time"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/cluster/capacity"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 )
@@ -345,4 +349,37 @@ func NewClusterCapacityOutput(
 // ClusterCapacityResponse 单个集群资源使用情况的响应
 type ClusterCapacityResponse struct {
 	Data *ClusterCapacityOutput `json:"data"`
+}
+
+// WorkspaceClusterCapacityItem 空间集群列表项，单集群失败时仍保留基本信息和环境。
+type WorkspaceClusterCapacityItem struct {
+	*ClusterCapacityOutput
+	// 仅 Service IP 查询失败或上限未知时，CPU 和内存仍可用。
+	ErrorMessage string `json:"errorMessage,omitempty"`
+}
+
+// WorkspaceClusterCapacityListResponse 空间可用集群的资源水位。
+type WorkspaceClusterCapacityListResponse struct {
+	Data []WorkspaceClusterCapacityItem `json:"data"`
+}
+
+// NewWorkspaceClusterCapacityListResponse 仅返回本地化提示，不暴露上游响应或查询语句。
+func NewWorkspaceClusterCapacityListResponse(
+	ctx context.Context, workspaceID, workspaceName string, items []cluster.ClusterCapacityResult,
+) WorkspaceClusterCapacityListResponse {
+	data := make([]WorkspaceClusterCapacityItem, len(items))
+	for i := range items {
+		item := &items[i]
+		data[i].ClusterCapacityOutput = NewClusterCapacityOutput(workspaceID, workspaceName, item)
+		var metric *capacity.MetricError
+		switch {
+		case errors.As(item.Err, &metric) && metric.Name == capacity.MetricServiceIPUsed:
+			data[i].ErrorMessage = i18n.T(ctx, "failed to query %s", i18n.T(ctx, "Service IP usage"))
+		case item.Err != nil:
+			data[i].ErrorMessage = i18n.T(ctx, "failed to query %s", i18n.T(ctx, "cluster resource metrics"))
+		case item.Capacity.ServiceIP.Total == 0:
+			data[i].ErrorMessage = i18n.T(ctx, "Service IP capacity is unavailable")
+		}
+	}
+	return WorkspaceClusterCapacityListResponse{Data: data}
 }
