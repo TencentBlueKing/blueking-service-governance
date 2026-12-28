@@ -75,7 +75,7 @@
         {{ $t('特性环境使用独立的配置文件、环境变量，不继承来源环境的配置。') }}
       </p>
       <div
-        class="mb-[28px] w-full max-w-[480px] rounded-bkms-card bkms-bg-page px-[16px] py-[12px] text-left text-[14px] leading-[22px]"
+        class="mb-[28px] w-full max-w-[480px] rounded-bkms-card bkms-bg-page px-[16px] py-[12px] text-left text-[14px] leading-[28px]"
       >
         <div>
           <span class="bkms-text-body">{{ $t('环境展示名称') }}：</span>
@@ -94,6 +94,12 @@
         <div>
           <span class="bkms-text-body">{{ $t('来源环境') }}：</span>
           <span class="bkms-text-title">{{ createdContext?.sourceEnvDisplayName || '--' }}</span>
+        </div>
+        <div>
+          <span class="bkms-text-body">{{ $t('环境变量') }}：</span>
+          <span class="bkms-text-title">
+            {{ createdContext?.copyEnvVars ? $t('已复制来源环境') : $t('未复制') }}
+          </span>
         </div>
       </div>
       <div>
@@ -233,6 +239,12 @@
           >
             {{ $t('命名空间') }}：{{ namespaceTypeText }}
           </span>
+          <span
+            v-if="!showAdvancedSettings"
+            class="ml-[8px] text-[12px] bkms-text-secondary"
+          >
+            | {{ envVarCopyText }}
+          </span>
         </div>
         <div
           v-if="showAdvancedSettings"
@@ -335,8 +347,57 @@
               </div>
             </div>
           </Radio.Group>
+          <div class="my-[14px] border-t border-solid bkms-line-light"></div>
+          <div class="mb-[8px] text-[12px] bkms-text-title">{{ $t('复制环境变量') }}</div>
+          <div class="flex items-center gap-[8px]">
+            <Switcher
+              v-model="copyEnvVars"
+              v-bk-tooltips="{
+                content: $t('来源环境暂无自定义变量'),
+                disabled: !sourceEnvVarsEmpty,
+                placement: 'top',
+              }"
+              :aria-checked="copyEnvVars"
+              :aria-disabled="sourceEnvVarsEmpty"
+              :aria-label="$t('复制环境变量')"
+              class="shrink-0"
+              :disabled="sourceEnvVarsEmpty"
+              role="switch"
+              size="small"
+              theme="primary"
+            />
+            <span class="min-w-0 flex-1 text-[12px] leading-[20px] bkms-text-body">
+              <span>{{ sourceEnvVarsHint }}</span>
+              <Button
+                v-if="envVarsLoadState === 'error'"
+                class="ml-[6px] !h-auto align-baseline !text-[12px]"
+                text
+                theme="primary"
+                @click="loadSourceEnvVars"
+              >
+                {{ $t('重新获取') }}
+              </Button>
+              <Button
+                v-if="!sourceEnvVarsEmpty"
+                class="ml-[6px] !h-auto align-baseline !text-[12px]"
+                text
+                theme="primary"
+                @click="showSourceEnvVars = true"
+              >
+                {{ $t('查看变量') }}
+              </Button>
+            </span>
+          </div>
         </div>
       </Form>
+
+      <Alert
+        v-if="createError"
+        class="mt-[16px]"
+        role="alert"
+        theme="error"
+        :title="createError"
+      />
 
       <div class="mt-[32px]">
         <Button
@@ -356,6 +417,15 @@
         </Button>
       </div>
     </div>
+    <SourceEnvVarsDialog
+      v-if="isShow && !createdEnv"
+      v-model:is-show="showSourceEnvVars"
+      :load-state="envVarsLoadState"
+      :source-env-display-name="sourceEnv?.displayName || sourceEnv?.name || ''"
+      :source-env-id="formModel.sourceEnvID"
+      :variables="sourceEnvVars"
+      @retry="loadSourceEnvVars"
+    />
   </Sideslider>
 </template>
 
@@ -363,21 +433,27 @@
   import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue';
 
   import { useEventListener, useMounted } from '@vueuse/core';
-  import { Alert, Button, Checkbox, Dropdown, Form, Input, Message, Radio, Sideslider } from 'bkui-vue';
+  import { Alert, Button, Checkbox, Dropdown, Form, Input, Message, Radio, Sideslider, Switcher } from 'bkui-vue';
   import { AngleDownLine, Error, Success } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';
   import { ComponentOutputObj } from '~/@types/v1/app';
   import { EnvOutput, NsType } from '~/@types/v1/env';
-  import { AppService, EnvService } from '~/api/modules/v1';
+  import { AppService, EnvService, EnvvarsService } from '~/api/modules/v1';
+  import { appendTraceId } from '~/api/trace-id';
   import { BKMS_REGEX } from '~/common/const';
   import { ENV_LIST } from '~/common/permissions';
+  import { showApiErrorMessage } from '~/common/util';
   import DividerHeader from '~/components/divider-header.vue';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
   import { isFederationEnv } from '~/composables/use-is-federation-env';
   import useLeaveConfirm from '~/composables/use-leave-confirm';
   import { useAppDetail } from '~/stores/app-detail';
   import { useTrpcDeployStore } from '~/stores/trpc-deploy';
+
+  import SourceEnvVarsDialog from './components/source-env-vars-dialog.vue';
+
+  import type { ScopedEnvVarOutputObj } from '~/@types/v1/envvars';
 
   const isShow = defineModel<boolean>('isShow');
   const emits = defineEmits<{
@@ -400,6 +476,11 @@
   const showAdvancedSettings = ref(false);
   const appComponents = ref<ComponentOutputObj[]>([]);
   const componentLoadState = ref<'error' | 'loading' | 'ready'>('loading');
+  const sourceEnvVars = ref<ScopedEnvVarOutputObj[]>([]);
+  const envVarsLoadState = ref<'error' | 'loading' | 'ready'>('loading');
+  const showSourceEnvVars = ref(false);
+  const createError = ref('');
+  let envVarsRequestSequence = 0;
   let componentRequestSequence = 0;
   let sliderSession = 0;
   let componentSignature = '';
@@ -407,6 +488,7 @@
   // 有值即代表已创建成功，侧栏切换到引导态
   const createdEnv = ref<EnvOutput>();
   const createdContext = ref<{
+    copyEnvVars: boolean;
     hasComponentRisk: boolean;
     isFederation: boolean;
     nsType: NsType;
@@ -414,11 +496,13 @@
   }>();
   // 表单数据：展示名称、来源环境和命名空间选择，统一参与未保存修改检测。
   const formModel = reactive<{
+    copyEnvVars: boolean;
     displayName: string;
     nsType: NsType;
     riskAcknowledged: boolean;
     sourceEnvID: string;
   }>({
+    copyEnvVars: false,
     displayName: '',
     sourceEnvID: '',
     nsType: 'independent',
@@ -432,6 +516,32 @@
     envList.value.filter(env => env.id && env.status !== 'NotReady' && (env.kind || 'standard') === 'standard'),
   );
   const sourceEnv = computed(() => availableEnvList.value.find(env => env.id === formModel.sourceEnvID));
+  const sourceEnvVarsEmpty = computed(() => envVarsLoadState.value === 'ready' && sourceEnvVars.value.length === 0);
+  // 保留本次表单的用户偏好；只有确认为空的来源强制关闭，查询状态不改变偏好。
+  const copyEnvVars = computed({
+    get: () => formModel.copyEnvVars && !sourceEnvVarsEmpty.value,
+    set: (value: boolean) => {
+      formModel.copyEnvVars = value;
+    },
+  });
+  const sourceSensitiveCount = computed(() => sourceEnvVars.value.filter(variable => variable.isSensitive).length);
+  const envVarCopyText = computed(() => {
+    if (!copyEnvVars.value) return t('环境变量：不复制');
+    return envVarsLoadState.value === 'ready'
+      ? t('环境变量：复制来源环境（共 {0} 个）', [sourceEnvVars.value.length])
+      : t('环境变量：复制来源环境');
+  });
+  const sourceEnvVarsHint = computed(() => {
+    if (envVarsLoadState.value !== 'ready') return t('仅复制来源环境的自定义变量，内置与公共变量默认生效。');
+    if (sourceEnvVarsEmpty.value) return t('来源环境暂无自定义变量，内置与公共变量默认生效。');
+    if (sourceSensitiveCount.value === 0) {
+      return t('仅复制来源环境的 {0} 个自定义变量，内置与公共变量默认生效。', [sourceEnvVars.value.length]);
+    }
+    return t('仅复制来源环境的 {0} 个自定义变量（含 {1} 个敏感），内置与公共变量默认生效。', [
+      sourceEnvVars.value.length,
+      sourceSensitiveCount.value,
+    ]);
+  });
   const isSourceFederationEnv = computed(() => isFederationEnv(sourceEnv.value));
   const hasComponents = computed(() => appComponents.value.length > 0);
   const requiresComponentRiskConfirmation = computed(() => hasComponents.value && formModel.nsType === 'shared');
@@ -576,6 +686,7 @@
   function handleInitForm() {
     preferredNsType = 'independent';
     withPausedWatch(() => {
+      formModel.copyEnvVars = false;
       formModel.sourceEnvID = '';
       formModel.displayName = '';
       formModel.nsType = 'independent';
@@ -619,6 +730,7 @@
     if (!appID || !sourceEnv.value) return;
 
     confirmLoading.value = true;
+    createError.value = '';
     try {
       const valid = await formRef.value?.validate().catch(() => false);
       if (!valid || appID !== appDetailStore.appID || session !== sliderSession || !isShow.value || !sourceEnv.value) {
@@ -629,17 +741,22 @@
       if (cannotCreate.value) return;
 
       const context = {
+        copyEnvVars: copyEnvVars.value,
         hasComponentRisk: requiresComponentRiskConfirmation.value,
         isFederation: isSourceFederationEnv.value,
         nsType: formModel.nsType,
         sourceEnvDisplayName: sourceEnv.value.displayName || sourceEnv.value.name || '',
       };
-      const env = await EnvService.createFeatureEnv({
-        appID,
-        displayName: formModel.displayName,
-        sourceEnvID: formModel.sourceEnvID,
-        nsType: formModel.nsType,
-      });
+      const env = await EnvService.createFeatureEnv(
+        {
+          appID,
+          copyEnvVars: context.copyEnvVars,
+          displayName: formModel.displayName,
+          sourceEnvID: formModel.sourceEnvID,
+          nsType: formModel.nsType,
+        },
+        { interceptorErr: false, needStatus: true },
+      );
       if (!isMounted.value || appID !== appDetailStore.appID) return;
       if (!env?.name) {
         Message({
@@ -656,11 +773,56 @@
       }
       emits('created', env);
     } catch (err) {
-      console.error(err);
+      if (!isMounted.value || appID !== appDetailStore.appID || session !== sliderSession || !isShow.value) return;
+      const apiError = err as { error?: { message?: string; traceId?: string }; status?: number; traceId?: string };
+      if (apiError?.status === 409) {
+        createError.value = appendTraceId(
+          apiError.error?.message || t('创建环境失败，请重试。'),
+          apiError.traceId || apiError.error?.traceId,
+        );
+      } else {
+        showApiErrorMessage(err);
+      }
     } finally {
       if (session === sliderSession) confirmLoading.value = false;
     }
   }
+
+  // 预览失败不阻断创建；只使用当前应用、当前来源与本次侧栏会话的结果。
+  async function loadSourceEnvVars() {
+    const sequence = ++envVarsRequestSequence;
+    const session = sliderSession;
+    const appID = appDetailStore.appID;
+    const envID = formModel.sourceEnvID;
+    sourceEnvVars.value = [];
+    envVarsLoadState.value = 'loading';
+    if (!isShow.value || createdEnv.value || !envID) return;
+    const isCurrent = () =>
+      sequence === envVarsRequestSequence &&
+      session === sliderSession &&
+      appID === appDetailStore.appID &&
+      envID === formModel.sourceEnvID &&
+      isShow.value &&
+      !createdEnv.value;
+    try {
+      const variables = await EnvvarsService.listDetailedEnvScopedEnvVars({ envID }, { interceptorErr: false });
+      if (!isCurrent()) return;
+      sourceEnvVars.value = variables.flatMap(({ scopedEnvVar }) =>
+        scopedEnvVar ? [{ ...scopedEnvVar, value: scopedEnvVar.isSensitive ? undefined : scopedEnvVar.value }] : [],
+      );
+      envVarsLoadState.value = 'ready';
+    } catch {
+      if (isCurrent()) envVarsLoadState.value = 'error';
+    }
+  }
+
+  watch(
+    () => formModel.sourceEnvID,
+    () => {
+      void loadSourceEnvVars();
+    },
+    { flush: 'sync' },
+  );
 
   // 组件配置列表与配置页保持一致；请求失败不能当作没有组件放行。
   async function loadAppComponents() {
@@ -709,6 +871,7 @@
   onScopeDispose(() => {
     sliderSession++;
     componentRequestSequence++;
+    envVarsRequestSequence++;
   });
 
   // 侧栏与应用切换均使旧请求失效，选择器加载完成后再初始化来源环境。
@@ -717,6 +880,11 @@
     ([visible]) => {
       sliderSession++;
       componentRequestSequence++;
+      envVarsRequestSequence++;
+      sourceEnvVars.value = [];
+      envVarsLoadState.value = 'loading';
+      showSourceEnvVars.value = false;
+      createError.value = '';
       refreshComponentsOnReturn = false;
       confirmLoading.value = false;
       if (!visible) return;
