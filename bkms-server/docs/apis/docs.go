@@ -26788,14 +26788,12 @@ const docTemplate = `{
             "enum": [
                 "unsupported_app_type",
                 "unsupported_stack",
-                "invalid_stack",
-                "incomplete_language"
+                "invalid_stack"
             ],
             "x-enum-varnames": [
                 "ReasonUnsupportedAppType",
                 "ReasonUnsupportedStack",
-                "ReasonInvalidStack",
-                "ReasonIncompleteLanguage"
+                "ReasonInvalidStack"
             ]
         },
         "serializer.AccessPointClustersInput": {
@@ -27530,7 +27528,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "framework": {
-                    "description": "框架（兼容投影：优先 Application.Framework，否则由旧 type 推导）",
+                    "description": "框架",
                     "type": "string"
                 },
                 "helmSpec": {
@@ -27546,7 +27544,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "language": {
-                    "description": "编程语言（兼容投影：优先 Application.Language，否则 TrpcSpec）",
+                    "description": "编程语言",
                     "type": "string"
                 },
                 "name": {

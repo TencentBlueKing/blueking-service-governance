@@ -86,7 +86,9 @@ var _ = Describe("CollectConfigWarnings", func() {
 			ID:          testAppID,
 			Name:        testAppID,
 			WorkspaceID: "test-ws",
-			Type:        bkmsapp.AppTypeTRPC,
+			Type:        bkmsapp.AppTypeBKMSApp,
+			Framework:   "trpc",
+			Language:    "go",
 		})
 		Expect(err).NotTo(HaveOccurred())
 		err = appmodel.CreateAppModel(ctx, db, &appmodel.AppModel{

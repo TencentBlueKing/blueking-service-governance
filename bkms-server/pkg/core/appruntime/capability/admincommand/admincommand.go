@@ -84,9 +84,6 @@ var Spec = runtimemod.Spec[Props]{
 			return runtimemod.Supported(Props{Protocol: ProtocolTAF})
 
 		case appruntime.FrameworkTRPC:
-			if language == "" {
-				return runtimemod.Incomplete[Props]()
-			}
 			layout, ok := trpcAdminLayouts[language]
 			if !ok {
 				return runtimemod.Unsupported[Props]()

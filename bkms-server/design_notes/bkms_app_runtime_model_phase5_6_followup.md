@@ -1,6 +1,6 @@
 # BKMSApp 运行时模型迁移：M8 执行与 M9 分阶段收口计划
 
-状态：M0–M7 已合并主干，M8 迁移工具 `bkms-server app_runtime_migrate`（`scan` / `backup` / `backfill` / `verify` / `restore`）及配套单测已完成。本文规划接下来的 4 个执行阶段，供后续会话直接承接推进。
+状态：M0–M8 与 M9b 已完成；线上数据已全部回填为 `bkmsApp`，一次性迁移工具（`app_runtime_migrate`、`repair_trpc_taf_framework_defs`）及 `BRIDGE-ONLY` 存量读取兼容代码已移除。旧版 CLI 的 API 兼容层（旧路由软过渡、`legacy_cli_compat.go`、`AppTypeTRPC`/`AppTypeTAF` 常量与旧模型字段）暂保留至 M9c。
 
 ## 背景与拆分原则
 
@@ -12,11 +12,11 @@
 
 ---
 
-## 阶段一（M8 执行与验收）：存量数据回填
+## 阶段一（M8 执行与验收）：存量数据回填 ✅ 已完成
 
 **目标**：完成各环境存量 `trpc` / `taf` 数据向 `bkmsApp` 的安全回填，验收通过后将线上活跃数据收敛为纯 `bkmsApp`。
 
-> 迁移工具位置：`cmd/migration/app_runtime_migrate.go`、`pkg/workload/appmodelcore/runtimemigrate/`。  
+> 原迁移工具位置（已完成使命并移除）：`cmd/migration/app_runtime_migrate.go`、`cmd/migration/repair_trpc_taf_framework_defs.go`、`pkg/workload/appmodelcore/runtimemigrate/`。  
 > 若计划在生产回填前先堵住旧 CLI 继续写入 `type=trpc/taf`，可先上线**阶段三 §1（软过渡适配）**，再执行生产全量回填，避免回填窗口期内新产生旧类型记录。
 
 ### 任务清单
@@ -130,14 +130,12 @@
    * `pkg/core/app/`：删除 `PUT /apps/:appID/trpc-spec`、`PUT /apps/:appID/taf-spec`、`app_trpc.go` / `app_taf.go`；`POST /workspaces/:workspaceID/apps` 移除 `trpc`/`taf` 分支。
    * `pkg/deploy/`：删除 `/trpc-deploys*`、`/taf-deploys*` 路由及 `trpc_deploy.go` / `taf_deploy.go`。
    * `pkg/build/autodeploy/`：删除 `/trpc-build-deploys`、`/taf-build-deploys`。
-2. **删除 `BRIDGE-ONLY` 兼容代码与旧常量**
-   * 全局检索并删除所有 `BRIDGE-ONLY` 标记代码（`pkg/core/appruntime/{errors,stack,catalog,capability,listquery,types}.go`、`pkg/core/appruntime/runtimemod/mod.go`、`pkg/core/app/app.go`）。
-   * 删除 `AppTypeTRPC`、`AppTypeTAF` 常量、双源归一化逻辑与列表查询的旧类型展开。
+2. **删除残留旧常量**（`BRIDGE-ONLY` 存量读取兼容已提前清理）
+   * 删除 `AppTypeTRPC`、`AppTypeTAF` 常量（当前仅旧路由与 `legacy_cli_compat.go` 使用）。
 3. **删除 Go 模型旧字段并清理数据库历史字段**
    * 代码删除：`Application.TrpcSpec`、`Workload.Type`、`Workload.TrpcConfig`、`Workload.TafConfig`（删除前确认 `pkg/core/render/migrate/draft.go` 等历史 `fileContent` 迁移代码已无使用方）。
    * 数据库清理：编写分批、可审计的一次性清理命令/脚本，对 `applications` 执行 `$unset: { trpcSpec: "" }`，对 `app_models` 执行 `$unset: { "workload.type": "", "workload.trpcConfig": "", "workload.tafConfig": "" }`。
-4. **下线一次性迁移工具并刷新契约与测试**
-   * 删除 `cmd/migration/app_runtime_migrate.go` 与 `pkg/workload/appmodelcore/runtimemigrate/`。
+4. **刷新契约与测试**（一次性迁移工具 `app_runtime_migrate` / `runtimemigrate` / `repair_trpc_taf_framework_defs` 已移除）
    * 重新生成 Swagger（`make apidocs`）与前端生成类型（`bkms-ui`: `pnpm gen:api:v1`）。
    * 清理 Bruno 用例中对旧路由的引用，确保全部走 `bkmsApp` 新契约。
 5. **清理 `bkms-cli` 旧类型兼容分支**

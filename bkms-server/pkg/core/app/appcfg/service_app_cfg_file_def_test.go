@@ -134,7 +134,7 @@ var _ = Describe("AppCfgFileDefService — Create / Update / Delete", func() {
 				Content:           &content,
 				Creator:           "tester",
 				ConfigKind:        appcfg.ConfigKindFramework,
-				AppType:           "trpc",
+				AppType:           "bkmsApp",
 			})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(base.Def.EnvConfigMode.EnvContentStrategy).To(Equal(appcfg.EnvContentStrategyOverwrite))
@@ -150,7 +150,7 @@ var _ = Describe("AppCfgFileDefService — Create / Update / Delete", func() {
 				Creator:             "tester",
 				Description:         "env create",
 				ConfigKind:          appcfg.ConfigKindFramework,
-				AppType:             "trpc",
+				AppType:             "bkmsApp",
 			})
 			Expect(err).NotTo(HaveOccurred())
 			Expect(created.Type).To(Equal(appcfg.AppConfigFileTypeNormal))
@@ -252,7 +252,6 @@ var _ = Describe("AppCfgFileDefService — Create / Update / Delete", func() {
 			Expect(err).NotTo(HaveOccurred())
 			Expect(defs).To(HaveLen(2))
 		},
-			Entry("trpc apps allow only one framework def", "trpc", "default", true),
 			Entry("bkmsApp apps allow only one framework def", "bkmsApp", "app-model.yaml", true),
 			Entry("helm apps allow multiple framework defs", "helm", "values.yaml", false),
 		)
@@ -398,13 +397,19 @@ var _ = Describe("AppCfgFileDefService — Create / Update / Delete", func() {
 				Expect(result.Def.EnvConfigMode.EnvContentStrategy).To(Equal(want))
 			},
 			Entry(
-				"trpc uses overwrite",
-				"trpc",
+				"bkmsApp yaml uses overwrite",
+				"bkmsApp",
 				"trpc_go.yaml",
 				appcfg.FileFormatYAML,
 				appcfg.EnvContentStrategyOverwrite,
 			),
-			Entry("taf uses overwrite", "taf", "taf.conf", appcfg.FileFormatTAF, appcfg.EnvContentStrategyOverwrite),
+			Entry(
+				"bkmsApp taf uses overwrite",
+				"bkmsApp",
+				"taf.conf",
+				appcfg.FileFormatTAF,
+				appcfg.EnvContentStrategyOverwrite,
+			),
 			Entry("helm uses overlay", "helm", "default", appcfg.FileFormatYAML, appcfg.EnvContentStrategyOverlay),
 			Entry(
 				"empty app type defaults to overlay",
@@ -779,7 +784,7 @@ var _ = Describe("AppCfgFileDefService — Create / Update / Delete", func() {
 				Content:           &content,
 				Creator:           "tester",
 				ConfigKind:        appcfg.ConfigKindFramework,
-				AppType:           "trpc",
+				AppType:           "bkmsApp",
 			})
 			Expect(err).NotTo(HaveOccurred())
 

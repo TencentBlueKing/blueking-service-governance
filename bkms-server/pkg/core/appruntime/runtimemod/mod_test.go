@@ -59,9 +59,9 @@ var _ = Describe("ByLanguage", func() {
 		}),
 	}
 
-	It("reports a missing language as incomplete instead of unsupported", func() {
+	It("reports an empty language as unsupported", func() {
 		mod := byLanguage.ResolveStack(bkmsStack(appruntime.FrameworkTRPC, ""))
-		Expect(mod.ReasonCode).To(Equal(runtimemod.ReasonIncompleteLanguage))
+		Expect(mod.ReasonCode).To(Equal(runtimemod.ReasonUnsupportedStack))
 	})
 
 	It("supports a declared language and rejects others", func() {

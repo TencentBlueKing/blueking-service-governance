@@ -31,8 +31,8 @@ var _ = Describe("Management type", func() {
 			Expect(appruntime.IsAppModelType(appType)).To(Equal(expected))
 		},
 		Entry("bkmsApp", appruntime.AppTypeBKMSApp, true),
-		Entry("legacy trpc", appruntime.AppTypeTRPC, true),
-		Entry("legacy taf", appruntime.AppTypeTAF, true),
+		Entry("legacy trpc", appruntime.AppTypeTRPC, false),
+		Entry("legacy taf", appruntime.AppTypeTAF, false),
 		Entry("helm", appruntime.AppTypeHelm, false),
 		Entry("agones", appruntime.AppTypeAgones, false),
 		Entry("empty", "", false),

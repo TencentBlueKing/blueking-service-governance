@@ -22,8 +22,8 @@
 | M4.5 | 框架协议实现拆到 `appmodelcore/framework/*`，能力包移到 `core/appruntime/capability`（纯移动） | 3A、3D | 2 | ✅ #311 |
 | M5 + M6 | 新 API 上线（只写新字段），blank 后端闭环；旧 API 不变 | 3B、3F、4（服务端） | 2 | 🚧 |
 | M7 | 前端接入，切换响应 type | 4（客户端） | 3 | ⬜ |
-| M8 | 存量回填，切换主读写 | 5 | 4 | ⬜ |
-| M9 | 下线旧接口，删除旧模型与兼容代码 | 6 | 5 | ⬜ |
+| M8 | 存量回填，切换主读写 | 5 | 4 | ✅ |
+| M9 | 下线旧接口，删除旧模型与兼容代码 | 6 | 5 | 🚧 |
 
 CLI 的双识别与升级由用户跟进，需在 M7 切换 type 前发布：识别 `type=bkmsApp` 及 `framework` / `language`，部署、构建部署改用 `bkmsapp-deploys` / `build-deploys`。与前端接入同期安排。
 
@@ -151,7 +151,7 @@ CLI 的双识别与升级由用户跟进，需在 M7 切换 type 前发布：识
 
 ## M8 存量回填
 
-状态：迁移工具已实现（`bkms-server app_runtime_migrate`，含 `scan` / `backup` / `backfill` / `verify` / `restore` 五个子命令及单元测试，原 `scan_app_runtime_model` 已移除），待按计划执行生产回填。详细执行与后续收口计划见 [M8 执行与 M9 分阶段收口计划](./bkms_app_runtime_model_phase5_6_followup.md)。
+状态：✅ 已完成生产全量回填并下线迁移工具（`bkms-server app_runtime_migrate`、`repair_trpc_taf_framework_defs` 与 `BRIDGE-ONLY` 存量读取兼容已移除）。详细收口计划见 [M8 执行与 M9 分阶段收口计划](./bkms_app_runtime_model_phase5_6_followup.md)。
 
 **范围：** 按总体方案 §6 执行回填与主读写切换，交付模块化 Go CLI 子命令 `app_runtime_migrate`：
 
