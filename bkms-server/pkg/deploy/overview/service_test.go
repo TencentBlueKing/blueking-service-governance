@@ -41,6 +41,9 @@ import (
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/batchrelease"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/releasestrategy"
+	deploystatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/status"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/gpa"
 	k8sclient "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/client"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/cluster"
@@ -175,6 +178,48 @@ var _ = Describe("overview.Service", func() {
 			Expect(result.Envs[0].Cluster.ClusterType).To(Equal(tracked.Cluster.ClusterType))
 			Expect(result.Envs[0].LastDeployStartedAt).NotTo(BeNil())
 			Expect(result.Envs[0].Instances).To(BeNil())
+		})
+
+		It("reports stored batch progress only while the default lane is releasing", func() {
+			trpcApp := newTrpcApp()
+			env := dbfactory.Env(ctx, envSvc, trpcApp.WorkspaceID)
+			Expect(envmodel.AddApp(ctx, db, env.ID, trpcApp.ID)).To(Succeed())
+			record := &appmodeldeploy.Record{
+				WorkspaceID: trpcApp.WorkspaceID,
+				AppID:       trpcApp.ID,
+				EnvName:     env.Name,
+				Status:      appmodeldeploy.StatusDeploying,
+				ReleaseMode: appmodeldeploy.ReleaseModeCanary,
+				ReleaseStrategy: &appmodeldeploy.ReleaseStrategySnapshot{
+					Batches: []releasestrategy.Batch{{Target: "10%"}, {Target: "50%"}, {Target: "100%"}},
+				},
+			}
+			Expect(appModelDeployRecordStore.Create(ctx, record)).To(Succeed())
+
+			getSummary := func() *deploystatus.BatchReleaseSummary {
+				result, err := svc.GetOverview(ctx, trpcApp, nil)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(result.Envs).To(HaveLen(1))
+				return result.Envs[0].BatchRelease
+			}
+			Expect(getSummary()).To(Equal(&deploystatus.BatchReleaseSummary{
+				TotalBatches: 3,
+				BatchPhase:   batchrelease.BatchPhasePending,
+			}))
+
+			Expect(appmodeldeploy.UpdateBatchProgress(ctx, db, record.ID.Hex(), &appmodeldeploy.BatchProgress{
+				CurrentBatchIndex: lo.ToPtr(int64(1)),
+				BatchPhase:        batchrelease.BatchPhaseUpdating,
+			})).To(Succeed())
+			Expect(getSummary()).To(Equal(&deploystatus.BatchReleaseSummary{
+				CurrentBatchIndex: lo.ToPtr(int64(1)),
+				TotalBatches:      3,
+				BatchPhase:        batchrelease.BatchPhaseUpdating,
+			}))
+
+			record.Status = appmodeldeploy.StatusRolledBack
+			Expect(appmodeldeploy.UpdateRecord(ctx, db, record)).To(Succeed())
+			Expect(getSummary()).To(BeNil())
 		})
 
 		It("includes owned feature envs only when AppIDs contains the app", func() {

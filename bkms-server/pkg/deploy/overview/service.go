@@ -242,6 +242,7 @@ func assembleEnvRows(sources *envRowSources) ([]EnvRow, []deployRecordForEnv) {
 		}
 		if latest := sources.statusesByEnv[env.Name]; latest != nil {
 			row.DeployStatus = latest.Status
+			row.BatchRelease = latest.BatchRelease
 			row.ImageTag = latest.ImageTag
 			if !latest.StartedAt.IsZero() {
 				row.LastDeployStartedAt = lo.ToPtr(latest.StartedAt)
