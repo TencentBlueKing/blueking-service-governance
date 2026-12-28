@@ -57,6 +57,12 @@ type ClusterCapacity struct {
 	UpdatedAt time.Time
 }
 
+// 监控指标名称常量，供 MetricError 与上层错误提示映射共用。
+const (
+	MetricClusterOverview = "cluster_overview"
+	MetricServiceIPUsed   = "service_ip_used"
+)
+
 // MetricError 将失败指标与原始错误分开，避免把上游响应直接展示给用户。
 type MetricError struct {
 	Name string

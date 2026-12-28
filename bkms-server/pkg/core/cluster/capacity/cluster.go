@@ -56,7 +56,7 @@ func GetClusterCapacity(ctx context.Context, meta ClusterMeta) (*ClusterCapacity
 	group.Go(func() error {
 		data, err := client.GetClusterOverview(queryCtx, meta.ProjectCode, meta.ClusterID)
 		if err != nil {
-			return &MetricError{Name: "cluster_overview", Err: err}
+			return &MetricError{Name: MetricClusterOverview, Err: err}
 		}
 		overview = data
 		return nil
@@ -64,7 +64,7 @@ func GetClusterCapacity(ctx context.Context, meta ClusterMeta) (*ClusterCapacity
 	group.Go(func() error {
 		used, err := fetchServiceIPUsage(queryCtx, client, meta)
 		if err != nil {
-			return &MetricError{Name: "service_ip_used", Err: err}
+			return &MetricError{Name: MetricServiceIPUsed, Err: err}
 		}
 		serviceIPUsed = used
 		return nil
