@@ -55,9 +55,9 @@ const Y_INTERSECT_PADDING = 4;
  * 计算避开所有可见节点的辅助边路径（面向 LR 缩进树布局）。
  *
  * - 同行（Y 差值小于阈值）：走上方 U 型避障通道（按底边降序扫描障碍避免顺序依赖）。
- * - 跨行（包含同列上下与跨列斜向）：走跨越区间最右节点外侧的竖直通道；
- *   若源或目标所在行的右侧还有同行子节点（dropCap: false 场景），先经行间空隙绕出再汇入右侧通道，
- *   确保水平段与竖直段均不穿透中间节点卡片。
+ * - 同列且上下之间没有其他节点：直接竖直接到对端，不再绕到右侧。
+ * - 其余跨行：走竖直通道。源或目标右侧被挡住时，先进入行间空隙再转向；
+ *   通道宽度只按这段竖直行程上真正挡路的节点计算，避免把已经离开的同行节点继续算进去。
  */
 export function computeAuxiliaryEdgePath(
   source: NodeRect,
@@ -109,39 +109,58 @@ export function computeAuxiliaryEdgePath(
     );
   }
 
-  // 情况 2：跨行节点 -> 走跨越区间内最右节点外侧的竖直通道
+  const goingDown = targetCenterY > sourceCenterY;
+
+  // 同列且中间没有挡路节点时，竖线比绕到右侧更短，也避免多条边在右侧叠成平行折线
+  if (canUseVerticalCorridor(source, target, allVisibleNodes)) {
+    const exitY = goingDown ? source.y + source.height : source.y;
+    const enterY = goingDown ? target.y : target.y + target.height;
+    return buildRoundedOrthogonalPath(
+      [
+        [sourceCenterX, exitY],
+        [targetCenterX, enterY],
+      ],
+      radius,
+    );
+  }
+
+  // 情况 2：跨行节点 -> 走竖直通道。通道宽度按实际竖直行程上挡路的节点计算。
   const startRightX = source.x + source.width;
   const endRightX = target.x + target.width;
-  const spanTop = Math.min(source.y, target.y) - Y_INTERSECT_PADDING;
-  const spanBottom = Math.max(source.y + source.height, target.y + target.height) + Y_INTERSECT_PADDING;
+
+  const sourceBlocked = hasRightBlockerInRow(source, Number.POSITIVE_INFINITY, allVisibleNodes);
+  const targetBlocked = hasRightBlockerInRow(target, Number.POSITIVE_INFINITY, allVisibleNodes);
+  const sourceGapY = goingDown ? source.y + source.height + rowGapOffset : source.y - rowGapOffset;
+  const targetGapY = goingDown ? target.y - rowGapOffset : target.y + target.height + rowGapOffset;
+  const verticalTop = sourceBlocked ? sourceGapY : sourceCenterY;
+  const verticalBottom = targetBlocked ? targetGapY : targetCenterY;
 
   let maxRight = Math.max(startRightX, endRightX);
+  const runTop = Math.min(verticalTop, verticalBottom) - Y_INTERSECT_PADDING;
+  const runBottom = Math.max(verticalTop, verticalBottom) + Y_INTERSECT_PADDING;
   for (const node of allVisibleNodes) {
+    if (isEndpoint(node, source) || isEndpoint(node, target)) continue;
     const nodeBottom = node.y + node.height;
-    if (nodeBottom >= spanTop && node.y <= spanBottom) {
+    if (nodeBottom >= runTop && node.y <= runBottom) {
       maxRight = Math.max(maxRight, node.x + node.width);
     }
   }
-
   const channelX = maxRight + channelPadding + laneIndex * laneGap;
-  const goingDown = targetCenterY > sourceCenterY;
 
   const points: Array<[number, number]> = [];
 
   // 源端出线：若同行右侧存在节点（如 Deploy 右侧紧挨 RS），走面向目标一侧的行间空隙绕出
-  if (hasRightBlockerInRow(source, channelX, allVisibleNodes)) {
+  if (sourceBlocked) {
     const exitEdgeY = goingDown ? source.y + source.height : source.y;
-    const gapY = goingDown ? exitEdgeY + rowGapOffset : exitEdgeY - rowGapOffset;
-    points.push([sourceCenterX, exitEdgeY], [sourceCenterX, gapY], [channelX, gapY]);
+    points.push([sourceCenterX, exitEdgeY], [sourceCenterX, sourceGapY], [channelX, sourceGapY]);
   } else {
     points.push([startRightX, sourceCenterY], [channelX, sourceCenterY]);
   }
 
   // 目标端入线：若同行右侧存在节点，经行间空隙折入目标上下边中点
-  if (hasRightBlockerInRow(target, channelX, allVisibleNodes)) {
+  if (targetBlocked) {
     const enterEdgeY = goingDown ? target.y : target.y + target.height;
-    const gapY = goingDown ? enterEdgeY - rowGapOffset : enterEdgeY + rowGapOffset;
-    points.push([channelX, gapY], [targetCenterX, gapY], [targetCenterX, enterEdgeY]);
+    points.push([channelX, targetGapY], [targetCenterX, targetGapY], [targetCenterX, enterEdgeY]);
   } else {
     points.push([channelX, targetCenterY], [endRightX, targetCenterY]);
   }
@@ -199,6 +218,26 @@ function buildRoundedOrthogonalPath(points: Array<[number, number]>, radius: num
   return path;
 }
 
+/** 同列且中心对齐，并且两端之间的竖向走廊没有其他节点 */
+function canUseVerticalCorridor(source: NodeRect, target: NodeRect, allVisibleNodes: NodeRect[]): boolean {
+  const sourceCenterX = source.x + source.width / 2;
+  const targetCenterX = target.x + target.width / 2;
+  if (Math.abs(sourceCenterX - targetCenterX) > DEFAULT_PARALLEL_THRESHOLD) return false;
+
+  const goingDown = target.y + target.height / 2 > source.y + source.height / 2;
+  const top = goingDown ? source.y + source.height : target.y + target.height;
+  const bottom = goingDown ? target.y : source.y;
+  if (bottom - top <= 0) return false;
+
+  for (const node of allVisibleNodes) {
+    if (isEndpoint(node, source) || isEndpoint(node, target)) continue;
+    const hitsX = sourceCenterX > node.x && sourceCenterX < node.x + node.width;
+    const hitsY = bottom > node.y && top < node.y + node.height;
+    if (hitsX && hitsY) return false;
+  }
+  return true;
+}
+
 /** 检查指定节点的同行右侧（到 channelX 之前）是否存在其他节点阻挡水平连线 */
 function hasRightBlockerInRow(endpoint: NodeRect, channelX: number, allVisibleNodes: NodeRect[]): boolean {
   const rightEdge = endpoint.x + endpoint.width;
@@ -211,4 +250,9 @@ function hasRightBlockerInRow(endpoint: NodeRect, channelX: number, allVisibleNo
     if (blocksX && blocksY) return true;
   }
   return false;
+}
+
+function isEndpoint(node: NodeRect, endpoint: NodeRect): boolean {
+  if (endpoint.id && node.id === endpoint.id) return true;
+  return node.x === endpoint.x && node.y === endpoint.y;
 }

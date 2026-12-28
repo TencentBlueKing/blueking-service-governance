@@ -59,6 +59,25 @@ describe('辅助边避障路径与状态归一化', () => {
     expect(maxX(p1)).toBeGreaterThan(maxX(p0));
   });
 
+  it('同列且中间无节点时竖直接入，下方还有同列节点时通道不再绕过右侧 Pod', () => {
+    const [deploy, pod, cm, extra] = [
+      rect('deploy', 340, 0),
+      rect('pod', 680, 0),
+      rect('cm', 340, 72),
+      rect('extra', 340, 144),
+    ];
+    const all = [deploy, pod, cm, extra];
+    const maxX = (p: PathArray) => Math.max(...p.map(c => Number(c.at(-2))));
+
+    const direct = computeAuxiliaryEdgePath(deploy, cm, all);
+    expectNoCollision(direct, [pod]);
+    expect(maxX(direct)).toBeLessThan(pod.x);
+
+    const around = computeAuxiliaryEdgePath(deploy, extra, all);
+    expectNoCollision(around, [pod, cm]);
+    expect(maxX(around)).toBeLessThan(pod.x);
+  });
+
   it('同行 U 型避障不依赖障碍顺序，且多通道 laneIndex=1 不穿透上一行卡片', () => {
     const [upper, left, mid, right] = [rect('u', 340, 0), rect('a', 0, 84), rect('m', 340, 76), rect('b', 680, 84)];
     const p = computeAuxiliaryEdgePath(left, right, [upper, left, mid, right], { laneIndex: 1 });
