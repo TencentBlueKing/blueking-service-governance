@@ -113,23 +113,16 @@
         <TableColumn
           fixed="right"
           :label="$t('操作')"
-          :width="220"
+          :width="260"
         >
           <template #default="{ row }">
             <div class="flex items-center gap-[16px] min-h-[22px]">
               <Button
                 text
                 theme="primary"
-                @click="emit('view-detail', 'overview', toTopoNodeData(row))"
-              >
-                {{ $t('概览') }}
-              </Button>
-              <Button
-                text
-                theme="primary"
                 @click="emit('view-detail', 'yaml', toTopoNodeData(row))"
               >
-                YAML
+                {{ $t('查看 YAML') }}
               </Button>
               <Button
                 text
