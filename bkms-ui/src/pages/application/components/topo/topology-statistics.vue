@@ -93,11 +93,9 @@
             class="w-[16px] h-[16px] shrink-0"
           ></span>
           <span class="flex-1 min-w-0 ellipsis">{{ $t(item.label) }}</span>
-          <AngleDownFill
-            class="text-bkms-navy-5 shrink-0 transition-transform"
+          <AngleDownLine
+            class="text-[12px] bkms-text-secondary shrink-0 transition-transform"
             :class="isCategoryExpanded(item.id) ? '' : '-rotate-90'"
-            :height="16"
-            :width="16"
           />
         </div>
 
@@ -140,7 +138,7 @@
   import { computed, ref, watch } from 'vue';
 
   import { Button, Select } from 'bkui-vue';
-  import { AngleDownFill } from 'bkui-vue/lib/icon';
+  import { AngleDownFill, AngleDownLine } from 'bkui-vue/lib/icon';
   import pluralize from 'pluralize';
   import { useI18n } from 'vue-i18n';
   import { TopologyNodeOutputObj } from '~/@types/v1/topology';
