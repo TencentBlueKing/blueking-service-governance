@@ -251,10 +251,12 @@
   /**
    * @group deploy
    * @layer scale
-   * @note 多环境部署需求指定色，仅用于结果图标，不更改既有主题色阶
+   * @note 多环境部署需求指定色，仅用于结果图标和预检弹窗，不更改既有主题色阶
    */
   --bkms-deploy-warning-icon: #FF9C01;
   --bkms-deploy-warning-icon-bg: #FFE8C3;
+  --bkms-deploy-precheck-active: #E1ECFF;
+  --bkms-deploy-precheck-arrow: #979BA5;
 
   /* @endgroup */
 

@@ -1205,9 +1205,9 @@ describe('多环境部署侧栏', () => {
   it('多目标预检展示统计、分组和问题数，切换目标后显示对应问题', async () => {
     mocks.config.mockImplementation(async (name: string) =>
       name === 'dev'
-        ? { unsupportedComponents: ['redis'], undefinedVars: [{ key: 'DEV_TOKEN' }] }
+        ? { unsupportedComponents: ['redis', 'mysql', 'etcd'], undefinedVars: [{ key: 'DEV_TOKEN' }] }
         : name === 'test'
-          ? { undefinedVars: [{ key: 'TOKEN' }] }
+          ? { undefinedVars: [{ key: 'TOKEN' }, { key: 'REGION' }] }
           : {},
     );
     mountSidebar(['dev', 'test', 'prod']);
@@ -1230,9 +1230,19 @@ describe('多环境部署侧栏', () => {
     expect(summary.querySelector('.text-bkms-success-2')).toHaveTextContent('1');
     expect(screen.getByText('阻断环境 (1)')).toBeInTheDocument();
     expect(screen.getByText('警告环境 (1)')).toBeInTheDocument();
-    const target = screen.getByRole('button', { name: '测试环境 测试 1' });
+    expect(screen.getByRole('button', { name: '开发环境 开发 3' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /仍然部署/ })).not.toBeInTheDocument();
+    const target = screen.getByRole('button', { name: '测试环境 测试 2' });
     await userEvent.click(target);
     expect(await screen.findByText('TOKEN')).toBeInTheDocument();
+    expect(screen.getByText('REGION')).toBeInTheDocument();
+    const warningCard = screen.getByRole('button', { name: '环境变量未定义 2 个变量' });
+    expect(warningCard).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(warningCard);
+    expect(warningCard).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('TOKEN')).not.toBeVisible();
+    await userEvent.click(warningCard);
+    expect(screen.getByText('TOKEN')).toBeVisible();
     expect(screen.queryByText('redis')).not.toBeInTheDocument();
   });
 
@@ -1299,21 +1309,28 @@ describe('多环境部署侧栏', () => {
     expect(prematureTitle).toBe(false);
   });
 
-  it('一键移除阻断环境后关闭预检弹窗，不自动继续部署', async () => {
+  it('一键移除阻断环境后保留预检弹窗，隐藏移除按钮且不自动继续部署', async () => {
     mocks.config.mockImplementation(async (name: string) =>
       name === 'dev' ? { unsupportedComponents: ['redis'] } : { undefinedVars: [{ key: 'TOKEN' }] },
     );
-    mountSidebar();
+    mountSidebar(['dev', 'test', 'prod']);
     await readySidebar(false);
     expect(screen.getByRole('button', { name: '部署' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: '查看详情' }));
+    expect(await screen.findByText('部署预检发现 3 个环境存在问题')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('button', { name: '一键移除阻断环境 (1)' }));
-    expect(screen.queryByText('TOKEN')).not.toBeInTheDocument();
-    expect(screen.queryByText('部署预检发现 1 类问题')).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText(/部署预检发现/)).not.toBeVisible());
+    expect(await screen.findByText('TOKEN')).toBeInTheDocument();
+    expect(screen.getByText('部署预检发现 2 个环境存在问题')).toBeInTheDocument();
+    expect(screen.getByText('警告环境 (2)')).toBeInTheDocument();
+    expect(screen.queryByText('阻断环境 (1)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /一键移除阻断环境/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '重新预检' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '关闭' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /仍然部署/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('沿用来源环境不支持组件')).not.toBeInTheDocument();
     expect(mocks.create).not.toHaveBeenCalled();
     expect(screen.getByText('个环境存在未定义环境变量')).toBeInTheDocument();
+    expect(screen.queryByText('个环境无法部署')).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: '镜像 Tag' })).toHaveValue('promoted');
   });
 
