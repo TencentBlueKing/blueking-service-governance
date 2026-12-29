@@ -23,6 +23,7 @@ import crdCategoryIcon from '~/assets/category-icons/crd.svg';
 import gameCrdCategoryIcon from '~/assets/category-icons/game-crd.svg';
 import hpaCategoryIcon from '~/assets/category-icons/hpa.svg';
 import networkCategoryIcon from '~/assets/category-icons/network.svg';
+import otherCategoryIcon from '~/assets/category-icons/other.svg';
 import rbacCategoryIcon from '~/assets/category-icons/rbac.svg';
 import storageCategoryIcon from '~/assets/category-icons/storage.svg';
 import workloadCategoryIcon from '~/assets/category-icons/workload.svg';
@@ -297,6 +298,9 @@ export const RESOURCE_CATEGORIES: ResourceCategoryMeta[] = [
   { id: 'crd', label: 'CRD', icon: crdCategoryIcon, kinds: CRD_KINDS },
   { id: 'tkex-crd', label: '游戏场景 CRD', icon: gameCrdCategoryIcon, kinds: TKEX_CRD_KINDS },
 ];
+
+/** 未归入固定分类的 Kind 用圆圈三点，避免和游戏场景 CRD 的立方体撞形 */
+export const UNKNOWN_CATEGORY_ICON = otherCategoryIcon;
 
 /** Kind -> 资源类别 快速查表 */
 export const KIND_CATEGORY_MAP: Record<string, ResourceCategory> = Object.fromEntries(

@@ -79,7 +79,10 @@
         :key="item.id"
         class="mt-[4px]"
       >
-        <div class="flex items-center gap-[8px] h-[40px] px-[10px] bkms-text-title font-bold">
+        <div
+          class="flex items-center gap-[8px] h-[40px] px-[10px] bkms-text-title font-bold cursor-pointer select-none hover:bkms-bg-page"
+          @click="toggleCategory(item.id)"
+        >
           <component
             :is="item.icon"
             v-if="item.icon"
@@ -89,11 +92,18 @@
             v-else
             class="w-[16px] h-[16px] shrink-0"
           ></span>
-          {{ $t(item.label) }}
+          <span class="flex-1 min-w-0 ellipsis">{{ $t(item.label) }}</span>
+          <AngleDownFill
+            class="text-bkms-navy-5 shrink-0 transition-transform"
+            :class="isCategoryExpanded(item.id) ? '' : '-rotate-90'"
+            :height="16"
+            :width="16"
+          />
         </div>
 
         <FlexRow
           v-for="resource in item.kinds"
+          v-show="isCategoryExpanded(item.id)"
           :key="resource.kind"
           class="h-[32px] px-[10px] bkms-text-secondary hover:bkms-bg-page cursor-pointer"
           :class="{
@@ -141,7 +151,13 @@
     kind: string;
   };
 
-  import { getKindCategory, getTopologyNodeStatus, RESOURCE_CATEGORIES } from './constants';
+  import {
+    type ResourceCategory,
+    getKindCategory,
+    getTopologyNodeStatus,
+    RESOURCE_CATEGORIES,
+    UNKNOWN_CATEGORY_ICON,
+  } from './constants';
   import TopologyStatusIcon from './topology-status-icon.vue';
   import { type CategoryGroup, type NodeStatus, type StatusCounts, KindGroup, TOPO_NODE_STATUS_ORDER } from './types';
 
@@ -240,6 +256,7 @@
 
     if (unknownKindGroups.length > 0) {
       ordered.push({
+        icon: UNKNOWN_CATEGORY_ICON,
         id: 'unknown',
         kinds: sortKindGroups([...unknownKindGroups]),
         label: unknownLabel,
@@ -295,6 +312,20 @@
       // 过滤结果为空时传入占位 ID，避免空数组被视为"不过滤"
       visibleNodeIds.value = filtered.length > 0 ? filtered : ['__none__'];
     }
+  }
+
+  /** 分类默认展开；折叠只收起菜单，不改当前资源筛选 */
+  const collapsedCategoryIds = ref(new Set<ResourceCategory>());
+
+  function isCategoryExpanded(id: ResourceCategory) {
+    return !collapsedCategoryIds.value.has(id);
+  }
+
+  function toggleCategory(id: ResourceCategory) {
+    const next = new Set(collapsedCategoryIds.value);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    collapsedCategoryIds.value = next;
   }
 
   function toggleResourceNodes(resource: KindGroup) {
