@@ -458,6 +458,56 @@ describe('多环境部署契约', () => {
 });
 
 describe('多环境部署侧栏', () => {
+  it('未选择镜像时仅配置部署兼容 autoscaler 404，并提交各环境实例数', async () => {
+    mocks.scaler.mockRejectedValue(Object.assign(new Error('Not Found'), { status: 404 }));
+    mountSidebar();
+    await flushPromises();
+    expect(screen.getByRole('textbox', { name: '镜像 Tag' })).toHaveValue('');
+    await userEvent.click(screen.getByRole('radio', { name: '仅配置' }));
+    const deployButton = screen.getByRole('button', { name: '部署' });
+    await waitFor(() => expect(deployButton).toBeEnabled());
+    expect(screen.queryByRole('textbox', { name: '镜像 Tag' })).not.toBeInTheDocument();
+    for (const envName of ['dev', 'test']) {
+      expect(mocks.scaler).toHaveBeenCalledWith({ appID: 'app-a', envName }, { interceptorErr: false });
+    }
+    await userEvent.click(deployButton);
+    await waitFor(() =>
+      expect(mocks.create).toHaveBeenCalledExactlyOnceWith({
+        appID: 'app-a',
+        updateContent: 'config',
+        targets: [
+          { envName: 'dev', replicas: 2 },
+          { envName: 'test', replicas: 4 },
+        ],
+      }),
+    );
+    await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
+    expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
+    expect(mocks.deployed).toHaveBeenCalledExactlyOnceWith(['dev', 'test']);
+  });
+
+  it.each(['镜像+配置', '仅镜像（原地重启）'])('仅配置切回%s后校验空镜像，并保留已填镜像', async mode => {
+    mountSidebar();
+    await flushPromises();
+    await userEvent.click(screen.getByRole('radio', { name: '仅配置' }));
+    const deployButton = screen.getByRole('button', { name: '部署' });
+    await waitFor(() => expect(deployButton).toBeEnabled());
+    await userEvent.click(screen.getByRole('radio', { name: mode }));
+    await waitFor(() => expect(deployButton).toBeEnabled());
+    const imageInput = screen.getByRole('textbox', { name: '镜像 Tag' });
+    expect(imageInput).toHaveValue('');
+    await userEvent.click(deployButton);
+    await waitFor(() => expect(imageInput.closest('.bk-form-item')).toHaveClass('is-error'));
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    await fireEvent.update(imageInput, 'promoted');
+    await userEvent.click(screen.getByRole('radio', { name: '仅配置' }));
+    await waitFor(() => expect(deployButton).toBeEnabled());
+    await userEvent.click(screen.getByRole('radio', { name: mode }));
+    await waitFor(() => expect(deployButton).toBeEnabled());
+    expect(screen.getByRole('textbox', { name: '镜像 Tag' })).toHaveValue('promoted');
+  });
+
   it('已选多个环境时打开添加环境面板，未改选中便关闭不重新预检', async () => {
     const { default: envSelectPanel } = await vi.importActual<{ default: Component }>(
       '~/components/env-select-panel/env-select-panel.vue',
