@@ -63,6 +63,7 @@ const mocks = vi.hoisted(() => ({
   scaler: vi.fn(),
   config: vi.fn(),
   images: vi.fn(),
+  copy: vi.fn(),
   message: vi.fn(),
   deployed: vi.fn(),
   close: vi.fn(),
@@ -80,6 +81,10 @@ vi.mock('bkui-vue', async importOriginal => ({
   Message: mocks.message,
 }));
 vi.mock('vue-i18n', async () => (await import('../helpers/mock-i18n')).i18nMockFactory());
+vi.mock('~/common/util', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  copyText: mocks.copy,
+}));
 vi.mock('vue-router', async () =>
   (await import('../helpers/mock-router')).createRouterMock({ route: { params: { space: 'ws-1' } } }),
 );
@@ -717,7 +722,7 @@ describe('多环境部署侧栏', () => {
     await userEvent.click(screen.getByRole('button', { name: '部署' }));
     await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
     expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
-    expect(screen.queryByRole('button', { name: '完成' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '关闭' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '重试失败环境' })).not.toBeInTheDocument();
     expect([mocks.check, mocks.resources, mocks.scaler, mocks.config].map(mock => mock.mock.calls.length)).toEqual(
       before,
@@ -764,11 +769,11 @@ describe('多环境部署侧栏', () => {
         ]);
         if (outcome !== 'success') {
           expect(await screen.findByRole('button', { name: '重试失败环境' })).toBeEnabled();
-          expect(screen.getByText('实例列表中的部署状态会稍后更新，以下为本次发起结果')).toBeInTheDocument();
+          expect(screen.getByRole('heading')).toBeInTheDocument();
           expect(mocks.close).not.toHaveBeenCalled();
           expect(mocks.message).not.toHaveBeenCalled();
           expect(externalEnvNames).toEqual(['dev', 'test', 'prod']);
-          await userEvent.click(screen.getByRole('button', { name: '完成' }));
+          await userEvent.click(screen.getByRole('button', { name: '关闭' }));
         }
       }
       await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
@@ -817,12 +822,12 @@ describe('多环境部署侧栏', () => {
     const view = mountSidebar();
     await readySidebar();
     await userEvent.click(screen.getByRole('button', { name: '部署' }));
-    await screen.findByText('成功 0 个，失败 2 个');
+    await screen.findByText('共 2 个环境发起失败，请检查原因后重试');
     await userEvent.click(screen.getByRole('button', { name: '重试失败环境' }));
     await readySidebar();
     await userEvent.click(screen.getByRole('button', { name: '部署' }));
-    await screen.findByText('成功 0 个，失败 2 个');
-    await userEvent.click(screen.getByRole('button', { name: '完成' }));
+    await screen.findByText('共 2 个环境发起失败，请检查原因后重试');
+    await userEvent.click(screen.getByRole('button', { name: '关闭' }));
     await view.rerender({ isShow: false });
     expect(mocks.deployed).not.toHaveBeenCalled();
   });
@@ -880,11 +885,11 @@ describe('多环境部署侧栏', () => {
       await waitFor(() => expect(mocks.close).toHaveBeenCalledWith(false));
       expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
     } else {
-      await screen.findByRole('button', { name: '完成' });
+      await screen.findByRole('button', { name: '关闭' });
       expect(mocks.deployed).not.toHaveBeenCalled();
       expect(mocks.close).not.toHaveBeenCalled();
       expect(mocks.message).not.toHaveBeenCalled();
-      await userEvent.click(screen.getByRole('button', { name: '完成' }));
+      await userEvent.click(screen.getByRole('button', { name: '关闭' }));
     }
     expect(mocks.deployed).toHaveBeenCalledExactlyOnceWith(['dev', 'test', 'prod']);
 
@@ -935,6 +940,36 @@ describe('多环境部署侧栏', () => {
     await userEvent.click(screen.getByRole('button', { name: '部署' }));
     expect(await screen.findByText('集群不可用')).toBeInTheDocument();
     expect(screen.getByText('节点资源不足')).toBeInTheDocument();
+    await userEvent.click(within(screen.getByText('集群不可用').parentElement!).getByRole('button', { name: '复制' }));
+    expect(mocks.copy).toHaveBeenLastCalledWith('集群不可用\n节点资源不足');
+    if (allFailed) {
+      await userEvent.click(
+        within(screen.getByText('资源下发失败').parentElement!).getByRole('button', { name: '复制' }),
+      );
+      expect(mocks.copy).toHaveBeenLastCalledWith('资源下发失败');
+    }
+    expect(screen.getByRole('heading')).toHaveTextContent(
+      allFailed ? '共 2 个环境发起失败，请检查原因后重试' : '1 个环境已发起部署，1 个环境发起失败',
+    );
+    expect(screen.queryByText('报错信息')).not.toBeInTheDocument();
+    expect(screen.queryByText('实例列表中的部署状态会稍后更新，以下为本次发起结果')).not.toBeInTheDocument();
+    const failedGroup = screen.getByRole('button', { name: allFailed ? '失败 2 个' : '失败 1 个' });
+    await userEvent.click(failedGroup);
+    expect(screen.getByText('集群不可用')).not.toBeVisible();
+    expect(screen.getByRole('button', { name: '重试失败环境' })).toBeVisible();
+    if (allFailed) {
+      expect(screen.queryByRole('button', { name: /成功 .* 个/ })).not.toBeInTheDocument();
+    } else {
+      const successGroup = screen.getByRole('button', { name: '成功 1 个' });
+      expect(successGroup).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.click(successGroup);
+      expect(screen.getByText('开发环境')).not.toBeVisible();
+      expect(failedGroup).toHaveAttribute('aria-expanded', 'false');
+      await userEvent.click(successGroup);
+      expect(screen.getByText('开发环境')).toBeVisible();
+    }
+    await userEvent.click(failedGroup);
+    expect(screen.getByText('集群不可用')).toBeVisible();
     expect(mocks.close).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('button', { name: '重试失败环境' }));
     await waitFor(() => expect(screen.getByRole('button', { name: '部署' })).toBeEnabled());
@@ -972,6 +1007,39 @@ describe('多环境部署侧栏', () => {
     resolveDeploy({ successCount: 1, failedCount: 0, results: [{ envName: 'dev', success: true }] });
     await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
     expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
+  });
+
+  it('结果底栏随窗口可用高度切换，放大后恢复跟随内容', async () => {
+    mocks.create.mockResolvedValueOnce({
+      successCount: 0,
+      failedCount: 1,
+      results: [{ envName: 'dev', success: false, error: { message: '集群不可用' } }],
+    });
+    mountSidebar(['dev']);
+    await readySidebar();
+    await userEvent.click(screen.getByRole('button', { name: '部署' }));
+    const heading = await screen.findByRole('heading');
+    const content = heading.parentElement!.parentElement!;
+    const slider = content.closest('.bk-sideslider')!;
+    const measure = vi.spyOn(content, 'getBoundingClientRect').mockReturnValue({
+      ...content.getBoundingClientRect(),
+      height: 500,
+    });
+    const originalHeight = window.innerHeight;
+    try {
+      Object.assign(window, { innerHeight: 700 });
+      await fireEvent.resize(window);
+      expect(slider).not.toHaveClass('result-scrollable');
+      Object.assign(window, { innerHeight: 600 });
+      await fireEvent.resize(window);
+      expect(slider).toHaveClass('result-scrollable');
+      Object.assign(window, { innerHeight: 700 });
+      await fireEvent.resize(window);
+      expect(slider).not.toHaveClass('result-scrollable');
+    } finally {
+      Object.assign(window, { innerHeight: originalHeight });
+      measure.mockRestore();
+    }
   });
 
   it('首次打开的配置预检完成前保持 loading 和禁用，结束后恢复', async () => {
@@ -1260,7 +1328,7 @@ describe('多环境部署侧栏', () => {
       await flushPromises();
       expect(screen.getByRole('textbox', { name: '镜像 Tag' })).toHaveValue('promoted');
       expect(mocks.close).not.toHaveBeenCalled();
-      expect(screen.queryByRole('button', { name: '完成' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: '关闭' })).not.toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: '部署' }));
       await waitFor(() => expect(mocks.close).toHaveBeenCalledExactlyOnceWith(false));
       expect(mocks.message).toHaveBeenCalledExactlyOnceWith({ theme: 'success', message: '操作成功' });
