@@ -113,6 +113,7 @@
       "bkui-vue@2.0.2-beta.97": "patches/bkui-vue@2.0.2-beta.97.patch"
     },
     "overrides": {
+      "@opentelemetry/api": "1.9.1",
       "brace-expansion": "2.1.0",
       "defu": "6.1.7",
       "flatted": "3.4.2",

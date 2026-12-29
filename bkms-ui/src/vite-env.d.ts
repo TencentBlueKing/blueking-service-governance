@@ -39,6 +39,7 @@ interface ImportMetaEnv {
   readonly BK_POLARIS_URL: string;
   readonly BK_RUM_APP_NAME: string;
   readonly BK_RUM_ENDPOINT: string;
+  readonly BK_RUM_ENVIRONMENT: string;
   readonly BK_RUM_TOKEN: string;
   readonly BK_SITE_URL: string;
   readonly BK_STATIC_URL: string;
