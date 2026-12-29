@@ -85,7 +85,7 @@ export function useCrossEnvDeploy(options: {
   // 记录已预检范围，环境增减时复用未变化目标的结果。
   let precheckScopeValid = false;
   let precheckedAppID = '';
-  let precheckedMode: '' | UpdateMode = '';
+  let precheckedMode: undefined | UpdateMode;
   let precheckedEnvNames = new Set<string>();
 
   const rows = computed(() =>
@@ -155,7 +155,7 @@ export function useCrossEnvDeploy(options: {
     imageRun += 1;
     precheckScopeValid = false;
     precheckedAppID = '';
-    precheckedMode = '';
+    precheckedMode = undefined;
     precheckedEnvNames = new Set();
     rowMap.value = {};
     imageEnv.value = undefined;
