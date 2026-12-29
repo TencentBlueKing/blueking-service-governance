@@ -1086,6 +1086,7 @@
     refresh,
     refreshEnvList: handleGetEnvList,
     refreshDeployStatuses: getDeployStatuses,
+    show: () => popoverRef.value?.show(),
   });
 </script>
 

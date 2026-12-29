@@ -107,8 +107,9 @@
             />
             <span class="flex min-w-0 flex-1 items-center gap-[6px]">
               <span class="truncate">{{ row.env.displayName || row.env.name }}</span>
+              <!-- bkui Tag 默认阻止点击冒泡，让点击直接落到外层按钮 -->
               <Tag
-                :class="['shrink-0', envTypeTagClassMap[row.env.type || '']]"
+                :class="['pointer-events-none shrink-0', envTypeTagClassMap[row.env.type || '']]"
                 size="small"
                 >{{ envTypeMap[row.env.type || '']?.name }}</Tag
               >
@@ -182,11 +183,12 @@
           <section
             v-for="mismatch in activeRow.mismatches"
             :key="mismatch.key"
-            class="mb-[16px] overflow-hidden rounded-bkms-overlay border border-bkms-danger-4"
+            class="mb-[16px] rounded-bkms-overlay border border-bkms-danger-4"
           >
             <button
               :aria-expanded="!collapsed[mismatch.key]"
-              class="flex w-full items-center justify-between gap-[8px] bkms-bg-danger px-[12px] py-[8px] text-left text-[14px] font-bold leading-[22px] text-bkms-danger-2"
+              class="flex w-full items-center justify-between gap-[8px] bkms-bg-danger px-[12px] py-[8px] text-left text-[12px] font-bold leading-[20px] text-bkms-danger-2"
+              :class="collapsed[mismatch.key] ? 'rounded-bkms-overlay' : 'rounded-t-bkms-overlay'"
               @click="toggle(mismatch.key)"
             >
               <span class="flex items-center gap-[8px]">
@@ -200,7 +202,7 @@
             </button>
             <div
               v-show="!collapsed[mismatch.key]"
-              class="border-t border-bkms-danger-4 bkms-bg-danger-soft px-[12px] py-[8px] text-[12px] leading-[20px] bkms-text-body"
+              class="rounded-b-bkms-overlay border-t border-bkms-danger-4 bkms-bg-danger-soft px-[12px] py-[8px] text-[12px] leading-[20px] bkms-text-body"
             >
               <p>
                 {{ $t('当前环境已绑定联邦集群。联邦集群要求 CPU、内存的 Requests 与 Limits 必须一致，否则无法部署。') }}
@@ -230,19 +232,24 @@
           </section>
           <section
             v-if="activeRow.config.missingRequiredClusterAddons?.length"
-            class="mb-[16px] overflow-hidden rounded-bkms-overlay border border-bkms-danger-4"
+            class="mb-[16px] rounded-bkms-overlay border border-bkms-danger-4"
           >
             <button
               :aria-expanded="!collapsed.addons"
-              class="flex w-full items-center justify-between gap-[8px] bkms-bg-danger px-[12px] py-[8px] text-left text-[14px] leading-[22px] text-bkms-danger-2"
+              class="flex w-full items-center justify-between gap-[8px] bkms-bg-danger px-[12px] py-[8px] text-left text-[12px] leading-[20px] text-bkms-danger-2"
+              :class="collapsed.addons ? 'rounded-bkms-overlay' : 'rounded-t-bkms-overlay'"
               @click="toggle('addons')"
             >
               <span class="flex items-center gap-[8px]">
                 <i class="bkms-icon bkms-icon-close-circle-shape" />
                 <strong>{{ $t('缺少必选集群组件') }}</strong>
-                <span class="shrink-0 rounded-bkms-tag bg-bkms-danger-5 px-[8px] py-[2px] text-[12px] leading-[18px]">{{
-                  $t('{0} 个组件', [activeRow.config.missingRequiredClusterAddons.length])
-                }}</span>
+                <Tag
+                  class="pointer-events-none shrink-0"
+                  size="small"
+                  theme="danger"
+                  type="filled"
+                  >{{ $t('{0} 个组件', [activeRow.config.missingRequiredClusterAddons.length]) }}</Tag
+                >
               </span>
               <AngleDown
                 class="precheck-card-arrow shrink-0 text-[22px] transition-transform duration-200"
@@ -251,7 +258,7 @@
             </button>
             <div
               v-show="!collapsed.addons"
-              class="border-t border-bkms-danger-4 bkms-bg-danger-soft px-[12px] py-[8px] text-[12px] leading-[20px] bkms-text-body"
+              class="rounded-b-bkms-overlay border-t border-bkms-danger-4 bkms-bg-danger-soft px-[12px] py-[8px] text-[12px] leading-[20px] bkms-text-body"
             >
               <p>{{ $t('以下必选集群组件在目标环境所在集群中尚未安装，缺失时应用无法正常部署。') }}</p>
               <i18n-t
@@ -269,7 +276,7 @@
                 <span
                   v-for="addon in activeRow.config.missingRequiredClusterAddons"
                   :key="addon.name"
-                  class="rounded-bkms-tag bg-bkms-neutral-6 px-[16px] py-[4px] text-[14px] leading-[24px]"
+                  class="inline-flex h-[22px] items-center rounded-bkms-tag bg-bkms-neutral-6 px-[12px] text-[12px] leading-[20px] bkms-text-body"
                   >{{ addon.displayName || addon.name }}</span
                 >
               </div>
@@ -277,19 +284,24 @@
           </section>
           <section
             v-if="activeRow.config.unsupportedComponents?.length"
-            class="mb-[16px] overflow-hidden rounded-bkms-overlay border border-bkms-danger-4"
+            class="mb-[16px] rounded-bkms-overlay border border-bkms-danger-4"
           >
             <button
               :aria-expanded="!collapsed.components"
-              class="flex w-full items-center justify-between gap-[8px] bkms-bg-danger px-[12px] py-[8px] text-left text-[14px] leading-[22px] text-bkms-danger-2"
+              class="flex w-full items-center justify-between gap-[8px] bkms-bg-danger px-[12px] py-[8px] text-left text-[12px] leading-[20px] text-bkms-danger-2"
+              :class="collapsed.components ? 'rounded-bkms-overlay' : 'rounded-t-bkms-overlay'"
               @click="toggle('components')"
             >
               <span class="flex items-center gap-[8px]">
                 <i class="bkms-icon bkms-icon-close-circle-shape" />
                 <strong>{{ $t('沿用来源环境不支持组件') }}</strong>
-                <span class="shrink-0 rounded-bkms-tag bg-bkms-danger-5 px-[8px] py-[2px] text-[12px] leading-[18px]">{{
-                  $t('{0} 个组件', [activeRow.config.unsupportedComponents.length])
-                }}</span>
+                <Tag
+                  class="pointer-events-none shrink-0"
+                  size="small"
+                  theme="danger"
+                  type="filled"
+                  >{{ $t('{0} 个组件', [activeRow.config.unsupportedComponents.length]) }}</Tag
+                >
               </span>
               <AngleDown
                 class="precheck-card-arrow shrink-0 text-[22px] transition-transform duration-200"
@@ -298,7 +310,7 @@
             </button>
             <div
               v-show="!collapsed.components"
-              class="border-t border-bkms-danger-4 bkms-bg-danger-soft px-[12px] py-[8px] text-[12px] leading-[20px] bkms-text-body"
+              class="rounded-b-bkms-overlay border-t border-bkms-danger-4 bkms-bg-danger-soft px-[12px] py-[8px] text-[12px] leading-[20px] bkms-text-body"
             >
               <p>{{ $t('这些组件会部署到来源环境的命名空间，影响来源环境。') }}</p>
               <i18n-t
@@ -321,7 +333,7 @@
                 <span
                   v-for="name in activeRow.config.unsupportedComponents"
                   :key="name"
-                  class="rounded-bkms-tag bg-bkms-neutral-6 px-[16px] py-[4px] text-[14px] leading-[24px]"
+                  class="inline-flex h-[22px] items-center rounded-bkms-tag bg-bkms-neutral-6 px-[12px] text-[12px] leading-[20px] bkms-text-body"
                   >{{ name }}</span
                 >
               </div>
@@ -333,15 +345,18 @@
           >
             <button
               :aria-expanded="!collapsed.variables"
-              class="flex w-full items-center justify-between gap-[8px] py-[8px] text-left text-[14px] leading-[22px] text-bkms-warning-2"
+              class="flex w-full items-center justify-between gap-[8px] py-[8px] text-left text-[12px] leading-[20px] text-bkms-warning-2"
               @click="toggle('variables')"
             >
               <span class="flex items-center gap-[8px]">
                 <i class="bkms-icon bkms-icon-triangle-warning" />
                 <strong>{{ $t('环境变量未定义') }}</strong>
-                <span
-                  class="shrink-0 rounded-bkms-tag bg-bkms-warning-5 px-[8px] py-[2px] text-[12px] leading-[18px] text-bkms-warning-1"
-                  >{{ $t('{0} 个变量', [activeRow.config.undefinedVars.length]) }}</span
+                <Tag
+                  class="pointer-events-none shrink-0"
+                  size="small"
+                  theme="warning"
+                  type="filled"
+                  >{{ $t('{0} 个变量', [activeRow.config.undefinedVars.length]) }}</Tag
                 >
               </span>
               <AngleDown

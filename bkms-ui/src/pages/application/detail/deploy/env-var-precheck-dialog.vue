@@ -109,11 +109,12 @@
         <div class="flex items-center">
           <i class="bkms-icon bkms-icon-close-circle-shape text-[14px] text-bkms-danger-2" />
           <span class="mx-[8px] text-base font-bold text-bkms-danger-2">{{ $t('缺少必选集群组件') }}</span>
-          <span class="rounded-bkms-tag bg-bkms-danger-5 px-[8px] py-[2px] text-[12px] text-bkms-danger-2">
-            <i18n-t keypath="{0} 个组件">
-              <span class="pl-[2px]">{{ missingRequiredClusterAddons.length }}</span>
-            </i18n-t>
-          </span>
+          <Tag
+            size="small"
+            theme="danger"
+            type="filled"
+            >{{ $t('{0} 个组件', [missingRequiredClusterAddons.length]) }}</Tag
+          >
         </div>
         <AngleDown
           class="text-[22px] bkms-text-secondary transition-transform duration-200"
@@ -167,11 +168,12 @@
         <div class="flex items-center">
           <i class="bkms-icon bkms-icon-close-circle-shape text-[14px] text-bkms-danger-2" />
           <span class="mx-[8px] text-base font-bold text-bkms-danger-2">{{ $t('沿用来源环境不支持组件') }}</span>
-          <span class="rounded-bkms-tag bg-bkms-danger-5 px-[8px] py-[2px] text-[12px] text-bkms-danger-2">
-            <i18n-t keypath="{0} 个组件">
-              <span class="pl-[2px]">{{ unsupportedComponents.length }}</span>
-            </i18n-t>
-          </span>
+          <Tag
+            size="small"
+            theme="danger"
+            type="filled"
+            >{{ $t('{0} 个组件', [unsupportedComponents.length]) }}</Tag
+          >
         </div>
         <AngleDown
           class="text-[22px] bkms-text-secondary transition-transform duration-200"
@@ -230,11 +232,12 @@
         <div class="flex items-center">
           <i class="bkms-icon bkms-icon-triangle-warning text-[12px] text-bkms-warning-2" />
           <span class="mx-[8px] text-base font-bold text-bkms-warning-2">{{ $t('环境变量未定义') }}</span>
-          <span class="rounded-bkms-tag bg-bkms-warning-5 px-[8px] py-[2px] text-[12px] text-bkms-warning-1">
-            <i18n-t keypath="{0} 个变量">
-              <span class="pl-[2px]">{{ envVarRows.length }}</span>
-            </i18n-t>
-          </span>
+          <Tag
+            size="small"
+            theme="warning"
+            type="filled"
+            >{{ $t('{0} 个变量', [envVarRows.length]) }}</Tag
+          >
         </div>
         <AngleDown
           class="text-[22px] bkms-text-secondary transition-transform duration-200"
@@ -365,7 +368,7 @@
   import { computed, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
-  import { Button, Dialog } from 'bkui-vue';
+  import { Button, Dialog, Tag } from 'bkui-vue';
   import { AngleDown } from 'bkui-vue/lib/icon';
   import { useI18n } from 'vue-i18n';
   import { useRoute, useRouter } from 'vue-router';

@@ -262,6 +262,7 @@
           <div class="mb-[16px] flex min-h-[28px] items-center justify-between gap-[12px] pt-[8px] leading-[20px]">
             <EnvSelectPanel
               v-if="isShow"
+              ref="envSelectPanelRef"
               v-model:model-values="form.envNames"
               :class="{ 'pointer-events-none opacity-60': submitting }"
               :columns="2"
@@ -529,7 +530,21 @@
                 >
               </template>
             </TableColumn>
-            <template #empty>{{ $t('暂未选择目标环境，请点击上方「添加环境」选择') }}</template>
+            <template #empty>
+              <i18n-t keypath="暂未选择目标环境，请点击{0}选择">
+                <span
+                  :aria-disabled="submitting"
+                  class="cursor-pointer bkms-text-brand"
+                  :class="{ 'pointer-events-none': submitting }"
+                  role="button"
+                  tabindex="0"
+                  @click.stop="openEnvSelectPanel"
+                  @keydown.enter.prevent="openEnvSelectPanel"
+                  @keydown.space.prevent="openEnvSelectPanel"
+                  >「{{ $t('添加环境') }}」</span
+                >
+              </i18n-t>
+            </template>
           </Table>
         </Form.FormItem>
       </Form>
@@ -632,6 +647,7 @@
   });
   const { confirmBox, forceCleanDirtyTag, withPausedWatch } = useLeaveConfirm(form);
   const formRef = ref<InstanceType<typeof Form>>();
+  const envSelectPanelRef = ref<null | { show?: () => void }>(null);
   const replicasFormRef = ref<InstanceType<typeof Form>>();
   const replicasTouched = ref(false);
   const isShowPrecheck = ref(false);
@@ -738,6 +754,11 @@
       return;
     }
     await confirmSubmit();
+  }
+  function openEnvSelectPanel() {
+    if (submitting.value) return;
+    // 等当前点击结束再打开，避免 Popover 把这次点击当成外部点击立刻关掉。
+    nextTick(() => envSelectPanelRef.value?.show?.());
   }
   function precheckIssues(row: CrossEnvDeployRow) {
     // 阻断提示排在变量警告前，空间不足时优先展示阻断原因。

@@ -3350,7 +3350,7 @@ BSCP: BSCP
 "环境变量未定义 ({0})": "Undefined environment variables ({0})"
 "批量设置实例数量": "Set instance counts in bulk"
 "设置环境 {0} 的实例数": "Set the instance count for {0}"
-"暂未选择目标环境，请点击上方「添加环境」选择": "No target environments selected. Click Add environments above."
+"暂未选择目标环境，请点击{0}选择": "No target environments selected. Click {0} to select."
 "重试失败环境": "Retry failed environments"
 "从本次部署移除": "Remove from this deployment"
 "以下环境变量在当前配置中被引用，但在目标部署环境中未定义，部署后将被渲染为空值，可能导致服务异常！": "The following variables are referenced in the current configuration but are undefined in the target environment. They will be rendered as empty values and may cause service errors."
