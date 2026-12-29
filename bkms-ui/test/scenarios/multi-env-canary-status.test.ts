@@ -38,6 +38,9 @@ vi.mock('~/stores/deploy-env', async () => {
   mocks.env = reactive(mocks.env);
   return { useDeployEnvStore: () => mocks.env };
 });
+vi.mock('~/composables/use-space-role-permission', () => ({
+  useSpaceRolePermission: () => ({ getPermission: () => ({ allowed: true, loading: false, message: '' }) }),
+}));
 vi.mock('~/api/modules/v1', () => ({
   AppService: {},
   DeployService: { getBatchReleaseProgress: mocks.progress },
