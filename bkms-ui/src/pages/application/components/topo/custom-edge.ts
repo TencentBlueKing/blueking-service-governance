@@ -34,7 +34,10 @@ import type {
 } from '@antv/g6';
 interface ShowAuxiliaryEdgesOptions extends BaseBehaviorOptions {
   auxiliaryEdges?: EdgeData[];
+  onEdgeHover?: (event: IElementEvent | null) => void;
 }
+
+const HOVER_LEAVE_DELAY = 500;
 
 /**
  * 辅助边 — 虚线外绕避障折线，用于非主要依赖关系（hover / 选中节点时显示）
@@ -91,6 +94,8 @@ class AuxiliaryEdge extends Polyline {
     const isActive = states.includes('active');
     return {
       ...super.getKeyStyle(attributes),
+      // 只放宽指针命中范围，保持虚线的视觉宽度，避免相邻通道互相遮挡。
+      increasedLineWidthForHitTesting: 10,
       lineWidth: isActive ? 2.5 : 2,
       lineDash: isActive ? undefined : [4, 3],
     };
@@ -135,58 +140,6 @@ class DeduplicatePrimaryEdges extends BaseBehavior {
   destroy(): void {
     this.context.graph.off('afterdraw', this.onAfterDraw);
     this.context.graph.off('afterlayout', this.onAfterDraw);
-    super.destroy();
-  }
-}
-
-/**
- * 自定义 Behavior：hover 辅助边时高亮（添加 active 状态），离开时取消高亮
- */
-class HighlightAuxiliaryEdgeOnHover extends BaseBehavior {
-  private onEdgePointerEnter = (event: IElementEvent) => {
-    const { graph } = this.context;
-    const edgeId = event.target.id;
-    const edgeData = graph.getEdgeData(edgeId);
-    if (edgeData?.data?.isPrimary) return;
-
-    const currentStates = graph.getElementState(edgeId);
-    if (!currentStates.includes('active')) {
-      graph.setElementState(edgeId, [...currentStates, 'active']);
-    }
-  };
-
-  private onEdgePointerLeave = (event: IElementEvent) => {
-    const { graph } = this.context;
-    const edgeId = event.target.id;
-    const edgeData = graph.getEdgeData(edgeId);
-    if (edgeData && !edgeData.data?.isPrimary) {
-      const currentStates = graph.getElementState(edgeId);
-      graph.setElementState(
-        edgeId,
-        currentStates.filter(s => s !== 'active'),
-      );
-    }
-  };
-
-  private bindEvents() {
-    const { graph } = this.context;
-    graph.on('edge:pointerenter', this.onEdgePointerEnter);
-    graph.on('edge:pointerleave', this.onEdgePointerLeave);
-  }
-
-  private unbindEvents() {
-    const { graph } = this.context;
-    graph.off('edge:pointerenter', this.onEdgePointerEnter);
-    graph.off('edge:pointerleave', this.onEdgePointerLeave);
-  }
-
-  constructor(context: RuntimeContext, options: BaseBehaviorOptions) {
-    super(context, options);
-    this.bindEvents();
-  }
-
-  destroy(): void {
-    this.unbindEvents();
     super.destroy();
   }
 }
@@ -297,18 +250,61 @@ class PrimaryEdge extends Polyline {
  */
 class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> {
   private activeEdgeIds: string[] = [];
+  private cancelHide = () => {
+    clearTimeout(this.hideTimer);
+    this.hideTimer = undefined;
+  };
   private dimmedElementIds: string[] = [];
+  private endHover = () => {
+    // 单击固定的关系保留在图上，只收起本次悬停的高亮和浮窗。
+    if (this.selectedNodeId) {
+      this.cancelHide();
+      this.clearEdgeHover();
+      return;
+    }
+
+    void this.removeActiveAuxiliaryEdges();
+  };
+  private hideTimer?: ReturnType<typeof setTimeout>;
+  private hoveredEdgeId?: string;
   private isDragging = false;
+
   private onCanvasClick = () => {
     this.selectedNodeId = null;
     this.removeActiveAuxiliaryEdges();
   };
+
   private onDragend = () => {
     this.isDragging = false;
   };
 
   private onDragstart = () => {
     this.isDragging = true;
+    // 拖拽会改变边的位置，旧浮窗不能继续停在原来的坐标。
+    this.endHover();
+  };
+
+  private onEdgeHover = (event: IElementEvent) => {
+    const edgeId = event.target.id;
+    // 浮窗在画布外，直接移回原边时 G6 可能只有 pointermove，没有新的 pointerenter。
+    if (this.hoveredEdgeId === edgeId) {
+      if (this.hideTimer) this.cancelHide();
+      return;
+    }
+
+    const { graph } = this.context;
+    if (this.isDragging || !this.activeEdgeIds.includes(edgeId) || !graph.hasEdge(edgeId)) return;
+
+    // 从一条边直接移到另一条时，立即切换详情，不重建节点的整组辅助边。
+    this.cancelHide();
+    this.clearEdgeHover();
+    this.hoveredEdgeId = edgeId;
+    graph.setElementState(edgeId, [...graph.getElementState(edgeId), 'active'], false);
+    this.options.onEdgeHover?.(event);
+  };
+
+  private onEdgePointerLeave = (event: IElementEvent) => {
+    if (this.hoveredEdgeId === event.target.id) this.scheduleHide();
   };
 
   private onNodeClick = (event: IElementEvent) => {
@@ -342,10 +338,16 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
 
   private onNodePointerLeave = () => {
     if (this.selectedNodeId) return;
-    this.removeActiveAuxiliaryEdges();
+    this.scheduleHide();
   };
 
   private requestSeq = 0;
+
+  private scheduleHide = () => {
+    // 节点、辅助边和浮窗共用一个计时器，留出跨越间隙的时间。
+    this.cancelHide();
+    this.hideTimer = setTimeout(this.endHover, HOVER_LEAVE_DELAY);
+  };
 
   private selectedNodeId: null | string = null;
 
@@ -431,12 +433,19 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     graph.on('node:click', this.onNodeClick);
     graph.on('node:pointerenter', this.onNodePointerEnter);
     graph.on('node:pointerleave', this.onNodePointerLeave);
+    graph.on('edge:pointerenter', this.onEdgeHover);
+    graph.on('edge:pointermove', this.onEdgeHover);
+    graph.on('edge:pointerleave', this.onEdgePointerLeave);
+    graph.on('edge-tooltip:pointerenter', this.cancelHide);
+    graph.on('auxiliary:pointerleave', this.scheduleHide);
     graph.on('canvas:dragstart', this.onDragstart);
     graph.on('canvas:dragend', this.onDragend);
   }
 
   /** 内部清理：移除当前辅助边并恢复 dimmed 状态，不递增 requestSeq */
   private async clearActiveAuxiliaryEdges() {
+    this.cancelHide();
+    this.clearEdgeHover(true);
     if (!this.activeEdgeIds.length && !this.dimmedElementIds.length) return;
 
     const { graph } = this.context;
@@ -472,8 +481,26 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     if (Object.keys(restoreMap).length > 0) {
       await graph.setElementState(restoreMap, false);
     }
-    if (toRemove.length || Object.keys(restoreMap).length > 0) {
+    if (!this.destroyed && (toRemove.length || Object.keys(restoreMap).length > 0)) {
       await graph.draw();
+    }
+  }
+
+  private clearEdgeHover(removingEdges = false) {
+    const edgeId = this.hoveredEdgeId;
+    if (!edgeId) return;
+
+    this.hoveredEdgeId = undefined;
+    this.options.onEdgeHover?.(null);
+
+    // 即将整组移除或已被筛选删掉的边，不再单独绘制取消高亮的状态。
+    const { graph } = this.context;
+    if (!removingEdges && graph.hasEdge(edgeId)) {
+      graph.setElementState(
+        edgeId,
+        graph.getElementState(edgeId).filter(state => state !== 'active'),
+        false,
+      );
     }
   }
 
@@ -491,6 +518,11 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     graph.off('node:click', this.onNodeClick);
     graph.off('node:pointerenter', this.onNodePointerEnter);
     graph.off('node:pointerleave', this.onNodePointerLeave);
+    graph.off('edge:pointerenter', this.onEdgeHover);
+    graph.off('edge:pointermove', this.onEdgeHover);
+    graph.off('edge:pointerleave', this.onEdgePointerLeave);
+    graph.off('edge-tooltip:pointerenter', this.cancelHide);
+    graph.off('auxiliary:pointerleave', this.scheduleHide);
     graph.off('canvas:dragstart', this.onDragstart);
     graph.off('canvas:dragend', this.onDragend);
   }
@@ -517,11 +549,10 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
   update(options: Partial<ShowAuxiliaryEdgesOptions>) {
     this.options.auxiliaryEdges = options.auxiliaryEdges ?? this.options.auxiliaryEdges;
     const { graph } = this.context;
-    // G6 getNodeData(missingId) 会直接抛错，改用列表成员检查
-    const nodeIds = new Set(graph.getNodeData().map(n => n.id));
-    const edgeIds = new Set(graph.getEdgeData().map(e => e.id));
-    const selectedGone = this.selectedNodeId !== null && !nodeIds.has(this.selectedNodeId);
-    const activeEdgesCleared = this.activeEdgeIds.some(id => !edgeIds.has(id));
+    // 筛选重排会直接移除图上的边；轮询只删除辅助关系时，图上还可能留着旧边。
+    const selectedGone = this.selectedNodeId !== null && !graph.hasNode(this.selectedNodeId);
+    const availableIds = new Set(this.options.auxiliaryEdges?.map(edge => edge.id));
+    const activeEdgesCleared = this.activeEdgeIds.some(id => !graph.hasEdge(id) || !availableIds.has(id));
     if (selectedGone || activeEdgesCleared) {
       this.selectedNodeId = null;
       this.removeActiveAuxiliaryEdges();
@@ -534,5 +565,4 @@ export function registerCustomExtensions() {
   register(ExtensionCategory.EDGE, 'auxiliary-edge', AuxiliaryEdge);
   register(ExtensionCategory.BEHAVIOR, 'deduplicate-primary-edges', DeduplicatePrimaryEdges);
   register(ExtensionCategory.BEHAVIOR, 'show-auxiliary-edges', ShowAuxiliaryEdgesOnHover);
-  register(ExtensionCategory.BEHAVIOR, 'highlight-auxiliary-edge', HighlightAuxiliaryEdgeOnHover);
 }

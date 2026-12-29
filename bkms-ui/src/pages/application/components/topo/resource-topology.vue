@@ -19,6 +19,7 @@
 <template>
   <div
     class="relative rounded-bkms-card bkms-bg-page bg-[radial-gradient(circle,color-mix(in_srgb,var(--bkms-neutral-4)_30%,transparent)_1px,transparent_1px)] bg-[length:16px_16px] shadow-[0_2px_4px_0_var(--bkms-shadow-card)]"
+    @pointerleave="graphInstance?.emit('auxiliary:pointerleave')"
   >
     <div
       id="topology-graph"
@@ -46,6 +47,8 @@
       :visible="edgeTooltip.visible"
       :x="edgeTooltip.x"
       :y="edgeTooltip.y"
+      @pointerenter="graphInstance?.emit('edge-tooltip:pointerenter')"
+      @pointerleave="graphInstance?.emit('auxiliary:pointerleave')"
     />
   </div>
 </template>
@@ -157,6 +160,22 @@
     relation: '',
     reason: undefined as EdgeReason | undefined,
   });
+
+  function handleEdgeHover(event: IElementEvent | null) {
+    if (!event || !graphContainerRef.value) {
+      edgeTooltip.visible = false;
+      return;
+    }
+
+    // 只在切换边时定位，浮窗不跟随鼠标移动，方便移入查看。
+    const rect = graphContainerRef.value.getBoundingClientRect();
+    const data = graphInstance.value?.getEdgeData(event.target.id).data as TopologyEdge | undefined;
+    edgeTooltip.x = event.client.x - rect.left;
+    edgeTooltip.y = event.client.y - rect.top;
+    edgeTooltip.relation = data?.relation ?? '';
+    edgeTooltip.reason = data?.reason;
+    edgeTooltip.visible = true;
+  }
 
   let extensionsRegistered = false;
   let topoViz = getTopoViz();
@@ -316,9 +335,8 @@
           type: 'show-auxiliary-edges',
           key: 'show-auxiliary-edges',
           auxiliaryEdges: auxiliaryEdges.value,
+          onEdgeHover: handleEdgeHover,
         },
-        // hover高亮辅助边
-        'highlight-auxiliary-edge',
       ],
       plugins: [
         // 节点数量超过 MINIMAP_NODE_MAX 时，禁用 minimap（性能考虑）
@@ -417,28 +435,6 @@
       contextMenu.y = event.client.y;
       contextMenu.nodeId = nodeId;
       contextMenu.nodeData = nodeData;
-    });
-
-    // 辅助边 hover：在鼠标位置显示 tooltip
-    graph.on('edge:pointerenter', (event: IElementEvent) => {
-      const edgeId = event.target.id;
-      const edgeData = graph.getEdgeData(edgeId);
-      if (edgeData?.data?.isPrimary) return;
-
-      const data = edgeData?.data as TopologyEdge | undefined;
-      if (!data) return;
-
-      // 鼠标位置（客户端坐标）→ 相对于 graph 容器
-      const rect = graphContainerRef.value!.getBoundingClientRect();
-      edgeTooltip.x = (event.client?.x ?? 0) - rect.left;
-      edgeTooltip.y = (event.client?.y ?? 0) - rect.top;
-      edgeTooltip.relation = data.relation || '';
-      edgeTooltip.reason = data.reason;
-      edgeTooltip.visible = true;
-    });
-
-    graph.on('edge:pointerleave', () => {
-      edgeTooltip.visible = false;
     });
 
     graphInstance.value = graph;
@@ -665,7 +661,8 @@
         auxiliaryEdges: auxiliaryEdges.value,
       });
     },
-    { deep: true },
+    // 等筛选和数据更新先移除旧边，行为才能识别失效的悬停或选中状态并关闭浮窗。
+    { deep: true, flush: 'post' },
   );
 
   // 筛选条件变化时自动收紧重排并居中，避免隐藏大片节点后留下空白

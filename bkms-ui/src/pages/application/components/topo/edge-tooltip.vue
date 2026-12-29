@@ -20,8 +20,10 @@
   <Transition name="edge-tooltip-fade">
     <div
       v-if="visible"
-      class="max-w-[400px] absolute translate-x-[calc(-100%-12px)] translate-y-[-50%] z-100 pointer-events-none"
+      class="max-w-[400px] absolute translate-x-[calc(-100%-12px)] translate-y-[-50%] z-100"
       :style="{ left: `${x}px`, top: `${y}px` }"
+      @pointerenter="emit('pointerenter')"
+      @pointerleave="emit('pointerleave')"
     >
       <div
         class="max-w-[max-content] bkms-bg-card rounded-bkms-overlay shadow-[0_2px_12px_0_var(--bkms-shadow-popover)] py-[12px] px-[16px] text-[12px] leading-[20px] bkms-text-body break-all"
@@ -62,6 +64,11 @@
   import { Tag } from 'bkui-vue';
   import { EdgeReason } from '~/@types/topology';
 
+  const emit = defineEmits<{
+    pointerenter: [];
+    pointerleave: [];
+  }>();
+
   defineProps<{
     reason?: EdgeReason;
     relation: string;
@@ -80,6 +87,10 @@
   .edge-tooltip-fade-enter-from,
   .edge-tooltip-fade-leave-to {
     opacity: 0;
+  }
+
+  .edge-tooltip-fade-leave-active {
+    pointer-events: none;
   }
 
   :deep(.bk-tag-text) {

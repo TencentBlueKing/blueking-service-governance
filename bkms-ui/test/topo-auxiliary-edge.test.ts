@@ -16,11 +16,13 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { describe, expect, it } from 'vitest';
+import { ExtensionCategory, getExtension, Graph } from '@antv/g6';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeStatus } from '~/pages/application/components/topo/constants';
+import { registerCustomExtensions } from '~/pages/application/components/topo/custom-edge';
 import { type NodeRect, computeAuxiliaryEdgePath } from '~/pages/application/components/topo/utils/auxiliary-edge-path';
 
-import type { PathArray } from '@antv/g6';
+import type { BaseBehavior, PathArray } from '@antv/g6';
 
 const rect = (id: string, x: number, y: number): NodeRect => ({ id, x, y, width: 240, height: 48 });
 
@@ -87,5 +89,125 @@ describe('辅助边避障路径与状态归一化', () => {
   it('normalizeStatus 识别 NotFound 为 error、Suspended 为 warning', () => {
     expect(normalizeStatus('NotFound')).toBe('error');
     expect(normalizeStatus('Suspended')).toBe('warning');
+  });
+});
+
+describe('辅助边悬停交接', () => {
+  let graph: Graph;
+  let behavior: Pick<BaseBehavior, 'destroy' | 'update'>;
+  const onEdgeHover = vi.fn();
+
+  beforeAll(registerCustomExtensions);
+  beforeEach(() => {
+    vi.useFakeTimers();
+    onEdgeHover.mockClear();
+    graph = new Graph({
+      data: {
+        nodes: ['deploy', 'config', 'secret', 'svc'].map(id => ({ id })),
+        edges: [{ id: 'primary', source: 'svc', target: 'deploy', data: { isPrimary: true } }],
+      },
+    });
+
+    // jsdom 没有画布，只替换绘制层，保留 G6 真实的事件分发、边增删和状态管理。
+    vi.spyOn(graph, 'draw').mockResolvedValue();
+    const context = Reflect.get(graph, 'context');
+    Object.assign(context, { element: { getElement: vi.fn(), draw: vi.fn(), destroy: vi.fn() } });
+    const behaviorCtor = getExtension(ExtensionCategory.BEHAVIOR, 'show-auxiliary-edges')!;
+    behavior = new behaviorCtor(context, {
+      auxiliaryEdges: [
+        { id: 'mount', source: 'deploy', target: 'config' },
+        { id: 'ref', source: 'deploy', target: 'secret' },
+        { id: 'link', source: 'svc', target: 'secret' },
+      ],
+      onEdgeHover,
+    });
+  });
+
+  afterEach(() => {
+    behavior.destroy();
+    graph.destroy();
+    vi.useRealTimers();
+  });
+
+  async function hoverNode(id: string) {
+    graph.emit('node:pointerenter', { target: { id } });
+    await vi.advanceTimersByTimeAsync(0);
+    graph.emit('node:pointerleave', { target: { id } });
+  }
+
+  it('从节点经辅助边移入浮窗、再返回原边均保留详情，离开 500ms 后恢复画布', async () => {
+    await hoverNode('deploy');
+    await vi.advanceTimersByTimeAsync(499);
+    expect(graph.hasEdge('mount')).toBe(true);
+    expect(graph.getElementState('svc')).toContain('dimmed');
+
+    const edge = { target: { id: 'mount' } };
+    graph.emit('edge:pointerenter', edge);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(graph.getElementState('mount')).toContain('active');
+    graph.emit('edge:pointerleave', edge);
+    await vi.advanceTimersByTimeAsync(200);
+    graph.emit('edge-tooltip:pointerenter');
+    await vi.advanceTimersByTimeAsync(600);
+    expect(onEdgeHover).toHaveBeenLastCalledWith(edge);
+
+    // 直接从浮窗返回同一条边时，G6 不一定重新派发 pointerenter。
+    graph.emit('auxiliary:pointerleave');
+    graph.emit('edge:pointermove', edge);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(onEdgeHover).toHaveBeenCalledTimes(1);
+    graph.emit('edge:pointerleave', edge);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(onEdgeHover).toHaveBeenLastCalledWith(null);
+    expect(graph.hasEdge('mount')).toBe(false);
+    expect(graph.getElementState('svc')).not.toContain('dimmed');
+  });
+
+  it('切换边时只高亮当前边，切换节点时旧计时器不会清掉新关系', async () => {
+    await hoverNode('deploy');
+    graph.emit('edge:pointerenter', { target: { id: 'mount' } });
+    graph.emit('edge:pointerleave', { target: { id: 'mount' } });
+    await vi.advanceTimersByTimeAsync(300);
+    graph.emit('edge:pointerenter', { target: { id: 'ref' } });
+    expect(graph.getElementState('mount')).not.toContain('active');
+    expect(graph.getElementState('ref')).toContain('active');
+    graph.emit('edge:pointerleave', { target: { id: 'ref' } });
+    graph.emit('node:pointerenter', { target: { id: 'svc' } });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(graph.hasEdge('ref')).toBe(false);
+    expect(graph.hasEdge('link')).toBe(true);
+    expect(onEdgeHover).toHaveBeenLastCalledWith(null);
+  });
+
+  it('主边不接管悬停；单击固定后只隐藏浮窗，点空白处立即解除固定', async () => {
+    await hoverNode('deploy');
+    graph.emit('edge:pointerenter', { target: { id: 'primary' } });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(graph.hasEdge('mount')).toBe(false);
+    expect(onEdgeHover).not.toHaveBeenCalled();
+
+    graph.emit('node:click', { target: { id: 'deploy' } });
+    await vi.advanceTimersByTimeAsync(0);
+    const edge = { target: { id: 'mount' } };
+    graph.emit('edge:pointerenter', edge);
+    graph.emit('edge:pointerleave', edge);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(graph.hasEdge('mount')).toBe(true);
+    expect(graph.getElementState('mount')).not.toContain('active');
+    expect(onEdgeHover).toHaveBeenLastCalledWith(null);
+    graph.emit('edge:pointerenter', edge);
+    graph.emit('canvas:click');
+    expect(graph.hasEdge('mount')).toBe(false);
+    expect(onEdgeHover).toHaveBeenLastCalledWith(null);
+  });
+
+  it('浮窗内停留时关系被移除，立即清理浮窗和淡化状态', async () => {
+    await hoverNode('deploy');
+    graph.emit('edge:pointerenter', { target: { id: 'mount' } });
+    graph.emit('edge-tooltip:pointerenter');
+    behavior.update({ auxiliaryEdges: [] });
+    expect(onEdgeHover).toHaveBeenLastCalledWith(null);
+    expect(graph.hasEdge('mount')).toBe(false);
+    expect(graph.getElementState('svc')).not.toContain('dimmed');
   });
 });
