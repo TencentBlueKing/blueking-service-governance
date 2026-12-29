@@ -21,7 +21,9 @@ package build
 import (
 	"cmp"
 	"context"
+	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/pkg/errors"
 	"github.com/samber/lo"
@@ -285,9 +287,28 @@ func ByBuild(appID, buildID string) store.Opt {
 	return store.Combine(ByApp(appID), store.Where("buildID", buildID))
 }
 
-// RecordKeywordMatches 按制品信息、操作人模糊匹配构建记录，keyword 为空时不过滤
-func RecordKeywordMatches(keyword string) store.Opt {
-	return store.ContainsIgnoreCase(keyword, "artifact", "operator")
+// ListBuildRecords 按配置 ID 筛选，并按构建配置名、制品或触发人模糊搜索构建记录。
+func ListBuildRecords(
+	ctx context.Context, db *mongo.Database, appID string, configID *bson.ObjectID, keyword string, page, size int64,
+) (*store.Page[Record], error) {
+	opts := []store.Opt{ByApp(appID), ByBuildConfig(configID), store.Desc("createdAt")}
+	if keyword = strings.TrimSpace(keyword); keyword != "" {
+		// 与列表展示一致，历史记录也能按已软删除的配置名搜索。
+		configs, err := store.Of(db, BuildConfigMeta).List(
+			ctx, ByApp(appID), store.ContainsIgnoreCase(keyword, "name"), store.SelectFields("_id"),
+		)
+		if err != nil {
+			return nil, errors.Wrapf(err, "search build configs of app %s", appID)
+		}
+		ids := lo.Map(configs, func(cfg BuildConfig, _ int) bson.ObjectID { return cfg.ID })
+		match := bson.M{"$regex": regexp.QuoteMeta(keyword), "$options": "i"}
+		opts = append(opts, store.Where("$or", bson.A{
+			bson.M{"artifact": match},
+			bson.M{"operator": match},
+			bson.M{"buildConfigID": bson.M{"$in": ids}},
+		}))
+	}
+	return store.Of(db, RecordMeta).ListPage(ctx, page, size, opts...)
 }
 
 // CreateRecord 为记录分配该应用的下一个构建序号（原子操作，并发安全）后创建构建记录

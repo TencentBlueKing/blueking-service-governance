@@ -3919,7 +3919,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "搜索关键字",
+                        "description": "按构建配置名、制品信息或触发人模糊搜索",
                         "name": "keyword",
                         "in": "query"
                     },

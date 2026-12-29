@@ -389,9 +389,7 @@ var _ = Describe("RecordStore", func() {
 	var buildID1, buildID2 string
 
 	listPage := func(keyword string, page, size int64) *store.Page[Record] {
-		result, err := records.ListPage(
-			ctx, page, size, ByApp(appID), RecordKeywordMatches(keyword), store.Desc("createdAt"),
-		)
+		result, err := ListBuildRecords(ctx, db, appID, nil, keyword, page, size)
 		Expect(err).NotTo(HaveOccurred())
 		return result
 	}
@@ -474,6 +472,36 @@ var _ = Describe("RecordStore", func() {
 
 			// Second call with same appID & buildID should fail
 			Expect(CreateRecord(ctx, db, &buildRecordB)).To(MatchError(store.ErrDuplicate))
+		})
+
+		It("matches config names before pagination and respects the exact config filter", func() {
+			configs := store.Of(db, BuildConfigMeta)
+			release := &BuildConfig{AppID: appID, Name: "release-prod"}
+			legacy := &BuildConfig{AppID: appID, Name: "release-old", Deleted: true}
+			Expect(configs.Create(ctx, release)).To(Succeed())
+			Expect(configs.Create(ctx, legacy)).To(Succeed())
+			buildRecordA.BuildConfigID = &release.ID
+			buildRecordB.BuildConfigID = &legacy.ID
+			Expect(CreateRecord(ctx, db, &buildRecordA)).To(Succeed())
+			Expect(CreateRecord(ctx, db, &buildRecordB)).To(Succeed())
+
+			page := listPage(" LEASE ", 2, 1)
+			Expect(page.Total).To(Equal(int64(2)))
+			Expect(page.Items).To(HaveLen(1))
+			Expect(page.Items[0].BuildID).To(Equal(buildID1))
+			Expect(listPage("release.*", 1, 10).Total).To(BeZero())
+			filtered, err := ListBuildRecords(ctx, db, appID, &release.ID, "old", 1, 10)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(filtered.Total).To(BeZero())
+		})
+
+		It("combines config name matches with operator matches", func() {
+			cfg := &BuildConfig{AppID: appID, Name: "admin-build"}
+			Expect(store.Of(db, BuildConfigMeta).Create(ctx, cfg)).To(Succeed())
+			buildRecordB.BuildConfigID = &cfg.ID
+			Expect(CreateRecord(ctx, db, &buildRecordA)).To(Succeed())
+			Expect(CreateRecord(ctx, db, &buildRecordB)).To(Succeed())
+			Expect(listPage("admin", 1, 10).Total).To(Equal(int64(2)))
 		})
 
 		It("list with keyword match artifact", func() {
