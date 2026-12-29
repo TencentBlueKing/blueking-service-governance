@@ -43,7 +43,7 @@ describe('deploy-env store', () => {
     });
     store.updateAppEnvSelection('space-a:app-b', {
       mode: 'single',
-      selectedEnvs: ['prod'],
+      currentEnv: 'prod',
     });
 
     expect(store.getAppEnvSelection('space-a:app-a')).toMatchObject({
@@ -52,7 +52,29 @@ describe('deploy-env store', () => {
     });
     expect(store.getAppEnvSelection('space-a:app-b')).toMatchObject({
       mode: 'single',
-      selectedEnvs: ['prod'],
+      currentEnv: 'prod',
+    });
+  });
+
+  it('keeps single and multi selections independently when either selection changes', async () => {
+    const store = useDeployEnvStore();
+    store.updateAppEnvSelection('space-a:app-a', {
+      mode: 'multi',
+      selectedEnvs: ['dev', 'test'],
+    });
+    store.updateAppEnvSelection('space-a:app-a', { currentEnv: 'prod' });
+    expect(store.getAppEnvSelection('space-a:app-a')).toMatchObject({
+      mode: 'multi',
+      currentEnv: 'prod',
+      selectedEnvs: ['dev', 'test'],
+    });
+    store.updateAppEnvSelection('space-a:app-a', { selectedEnvs: ['test'] });
+    await nextTick();
+    setActivePinia(createPinia());
+    expect(useDeployEnvStore().getAppEnvSelection('space-a:app-a')).toMatchObject({
+      mode: 'multi',
+      currentEnv: 'prod',
+      selectedEnvs: ['test'],
     });
   });
 

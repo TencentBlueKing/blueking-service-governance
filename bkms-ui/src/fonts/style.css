@@ -68,6 +68,9 @@ url("fonts/iconcool.eot?#iefix") format("embedded-opentype");
 .bkms-icon-info-circle-shape:before {
 	content: "\e10e";
 }
+.bkms-icon-bulk-edit:before {
+	content: "\e1d9";
+}
 .bkms-icon-cc-home:before {
 	content: "\e132";
 }
@@ -445,4 +448,7 @@ url("fonts/iconcool.eot?#iefix") format("embedded-opentype");
 }
 .bkms-icon-user:before {
 	content: "\e1d7";
+}
+.bkms-icon-stress-flask:before {
+	content: "\e1d8";
 }

@@ -65,7 +65,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, ref, watch } from 'vue';
+  import { computed, onScopeDispose, ref, watch } from 'vue';
 
   import { Select } from 'bkui-vue';
   import { Share } from 'bkui-vue/lib/icon';
@@ -91,6 +91,8 @@
   const trpcDeployStore = useTrpcDeployStore();
   const appDetailStore = useAppDetail();
   let maxImageListCount: number | undefined = undefined;
+  // 搜索、切换应用或环境后，只接收当前查询的分页结果，避免旧候选混入列表。
+  let imageListRequest = 0;
 
   // 部署版本
   const loading = ref(false);
@@ -105,7 +107,8 @@
     }
     return trpcDeployStore.imageList;
   });
-  const queryEnvName = computed(() => props.envName || trpcDeployStore.curEnvItem?.name || '');
+  // 显式传入空环境表示暂无部署目标，不能回退到单环境页面的当前环境。
+  const queryEnvName = computed(() => props.envName ?? trpcDeployStore.curEnvItem?.name ?? '');
   const isProductionEnv = computed(() => (props.envType || trpcDeployStore.curEnvItem?.type) === 'production');
 
   async function handleGetImageList() {
@@ -115,6 +118,7 @@
     // 1. 至少获取过一次镜像Tag(maxImageListCount初始化)
     // 2. 当前的imageList不超过count
     if (maxImageListCount !== undefined && trpcDeployStore.imageList.length >= maxImageListCount) return;
+    const request = imageListRequest;
     loading.value = true;
     try {
       const res = await ApiServerService.ListDeployableImageTags({
@@ -124,12 +128,13 @@
         pageSize,
         keyword: imageKeyword.value,
       });
+      if (request !== imageListRequest) return;
       maxImageListCount = Number(res.count || 0);
       trpcDeployStore.imageList = [...trpcDeployStore.imageList, ...(res.results || [])];
     } catch (err) {
       console.error(err);
     } finally {
-      loading.value = false;
+      if (request === imageListRequest) loading.value = false;
     }
   }
 
@@ -159,6 +164,7 @@
 
   // 镜像搜索
   const handleImageSearch = debounce((keyword: string) => {
+    imageListRequest += 1;
     imageKeyword.value = keyword;
     page = 1;
     maxImageListCount = undefined;
@@ -175,6 +181,7 @@
   }
 
   function resetAndFetchImageList() {
+    imageListRequest += 1;
     page = 1;
     maxImageListCount = undefined;
     trpcDeployStore.imageList = [];
@@ -182,6 +189,10 @@
   }
 
   watch([() => appDetailStore.appID, queryEnvName], () => resetAndFetchImageList(), { immediate: true });
+  onScopeDispose(() => {
+    imageListRequest += 1;
+    handleImageSearch.cancel();
+  });
 
   defineExpose({
     closeDropdown() {

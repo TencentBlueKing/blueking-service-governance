@@ -77,6 +77,10 @@ beforeEach(() => {
 describe('dev mode deploy navigation', () => {
   it('keeps the app name and selected env when going to deploy', async () => {
     const { pinia, router } = await mountAtConfig();
+    useDeployEnvStore().updateAppEnvSelection(`${SPACE}:${APP_NAME}`, {
+      mode: 'multi',
+      selectedEnvs: ['dev', 'test'],
+    });
     const wrapper = mount(DevModeSteps, {
       props: { envName: ENV_NAME },
       global: {
@@ -101,7 +105,8 @@ describe('dev mode deploy navigation', () => {
     expect(useDeployEnvStore().currentEnv).toBe(ENV_NAME);
     expect(useDeployEnvStore().getAppEnvSelection(`${SPACE}:${APP_NAME}`)).toMatchObject({
       mode: 'single',
-      selectedEnvs: [ENV_NAME],
+      currentEnv: ENV_NAME,
+      selectedEnvs: ['dev', 'test'],
     });
   });
 
@@ -152,7 +157,7 @@ describe('dev mode deploy navigation', () => {
     expect(useDeployEnvStore().currentEnv).toBe(ENV_NAME);
     expect(useDeployEnvStore().getAppEnvSelection(`${SPACE}:${APP_NAME}`)).toMatchObject({
       mode: 'single',
-      selectedEnvs: [ENV_NAME],
+      currentEnv: ENV_NAME,
     });
   });
 });

@@ -33,12 +33,6 @@
       />
       <span class="font-medium bkms-text-title">{{ envDisplayName }}</span>
       <Tag
-        v-if="isFeatureEnv"
-        class="bg-bkms-cyan-6 text-bkms-cyan-2"
-      >
-        {{ $t('特性') }}
-      </Tag>
-      <Tag
         v-if="envType && envTypeMap[envType]"
         :class="envTypeTagClassMap[envType]"
       >
@@ -49,6 +43,17 @@
         :enabled="isAutoScaleEnabled"
         :status="autoScaleStatus"
       />
+      <span
+        aria-hidden="true"
+        class="h-[12px] w-[1px] shrink-0 bg-bkms-neutral-5"
+      ></span>
+      <span class="flex items-center text-[12px] bkms-text-body">
+        <StatusDotIcon
+          :icon="envDeployStatus.icon"
+          :size="12"
+        />
+        {{ envDeployStatus.text || '--' }}
+      </span>
     </div>
 
     <!-- Table 主体：折叠时卸载以节省渲染与刷新 -->
@@ -731,13 +736,16 @@
   import { Table, TableColumn } from '@blueking/table';
   import { Button, Checkbox, Dropdown, Popover, Tag } from 'bkui-vue';
   import { AngleDownLine, Copy, RightShape } from 'bkui-vue/lib/icon';
+  import { useI18n } from 'vue-i18n';
   import { AppInstanceOutputObj } from '~/@types/v1/instance';
+  import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
   import { copyText, formatTimeByTimezone } from '~/common/util';
   import HoverCopy from '~/components/hover-copy.vue';
   import MiddleEllipsis from '~/components/middle-ellipsis.vue';
   import StatusDotIcon from '~/components/status-dot-icon.vue';
   import StatusIcon from '~/components/status-icon.vue';
   import TableException from '~/components/table-exception.vue';
+  import { useDeployStatusMap } from '~/composables/use-deploy-status';
   import { useEnvDevMode } from '~/composables/use-env-dev-mode';
   import { envTypeMap, envTypeTagClassMap } from '~/composables/use-env-manager';
   import { useGPAConfigPolling } from '~/composables/use-gpa-config-polling';
@@ -766,6 +774,7 @@
   } from '../instance-utils';
   import InstanceGroupFilter, { type FilterGroup } from './instance-group-filter.vue';
 
+  import type { DeployOverviewCanaryProgress } from '../../overview/use-deploy-overview';
   import type {
     InstanceDataLoadedPayload,
     InstanceListSourceMode,
@@ -777,10 +786,11 @@
   import type { FilterItem } from '~/components/custom-filter.vue';
 
   interface Props {
+    canaryProgress?: DeployOverviewCanaryProgress | null;
     /** 外部传入数据（单环境模式），提供后跳过内部 loadInstances */
     data?: AppInstanceOutputObj[];
+    deployStatus?: string;
     envDisplayName?: string;
-    envKind?: string;
     envName: string;
     envType?: string;
     /** 列筛选项数据 */
@@ -796,8 +806,9 @@
   }
 
   const props = withDefaults(defineProps<Props>(), {
+    canaryProgress: null,
+    deployStatus: '',
     envDisplayName: '',
-    envKind: '',
     envType: '',
     isFederation: false,
     mode: 'multiEnv',
@@ -820,6 +831,26 @@
   const featuresStore = useFrontendFeaturesStore();
   const tableRef = ref();
   const { isEnglish } = useLanguage();
+  const { t } = useI18n();
+  const { getDeployStatusInfo } = useDeployStatusMap();
+  const envDeployStatus = computed(() => {
+    const progress = props.canaryProgress;
+    if (progress) {
+      return {
+        icon: 'loading',
+        text:
+          progress.currentBatch != null
+            ? t('灰度发布中 · 第 {0}/{1} 批', [progress.currentBatch, progress.totalBatches])
+            : t('灰度发布中'),
+      };
+    }
+    // 后台空状态表示尚无部署记录；已卸载保留后台状态文案，两者均使用灰色状态点。
+    if (!props.deployStatus) return { icon: 'status-unknown', text: t('未部署') };
+    const statusInfo = getDeployStatusInfo(appDetailStore.appType || null, props.deployStatus);
+    return props.deployStatus === APP_DEPLOY_STATUS.UNINSTALLED
+      ? { ...statusInfo, icon: 'status-unknown' }
+      : statusInfo;
+  });
 
   const { getResourceText, getResourceTips } = useResourceSpecDisplay();
 
@@ -921,6 +952,12 @@
     hoveredNetworkRowKey.value = null;
   }
 
+  function hasDynamicWeight(polarisInfos: AppInstanceOutputObj['polarisInfos']) {
+    return polarisInfos?.some(
+      info => info.staticWeight !== undefined && info.staticWeight !== '' && info.staticWeight !== info.weight,
+    );
+  }
+
   function isNetworkCellOverflow(cell: HTMLElement) {
     return Array.from(cell.querySelectorAll<HTMLElement>('.network-hover-copy .text-ov')).some(
       valueCell =>
@@ -942,15 +979,6 @@
     if (refreshTooltip && changed) {
       cell.dispatchEvent(new MouseEvent(nextKey ? 'mouseenter' : 'mouseleave'));
     }
-  }
-
-  // 特性环境
-  const isFeatureEnv = computed(() => props.envKind === 'feature');
-
-  function hasDynamicWeight(polarisInfos: AppInstanceOutputObj['polarisInfos']) {
-    return polarisInfos?.some(
-      info => info.staticWeight !== undefined && info.staticWeight !== '' && info.staticWeight !== info.weight,
-    );
   }
 
   // 折叠状态
@@ -1352,6 +1380,23 @@
     :deep(.instance-actions-col .vxe-cell) {
       padding-right: 8px !important;
       padding-left: 8px !important;
+    }
+
+    /* 横向滚动时固定列表头高度未跟随主表，勾选列会叠出两条底边线 */
+    :deep(.vxe-table--fixed-left-wrapper .vxe-table--header),
+    :deep(.vxe-table--fixed-right-wrapper .vxe-table--header),
+    :deep(.vxe-table--fixed-left-wrapper .vxe-header--row),
+    :deep(.vxe-table--fixed-right-wrapper .vxe-header--row),
+    :deep(.vxe-table--fixed-left-wrapper .vxe-header--column),
+    :deep(.vxe-table--fixed-right-wrapper .vxe-header--column) {
+      height: 100%;
+    }
+
+    :deep(.vxe-table--fixed-left-wrapper .vxe-header--column .vxe-cell),
+    :deep(.vxe-table--fixed-right-wrapper .vxe-header--column .vxe-cell) {
+      display: flex;
+      align-items: center;
+      height: 100%;
     }
 
     :deep(.bk-table) {
