@@ -18,14 +18,14 @@
 
 <!-- 实例表格：multiEnv 带环境头；支持跨页全选 / 列筛选 -->
 <template>
-  <div class="instance-table env-instance-table">
+  <div
+    class="instance-table env-instance-table"
+    :class="{ 'is-multi-env': mode === 'multiEnv' }"
+  >
     <!-- 环境 Header（仅多环境） -->
     <div
       v-if="showEnvHeader && mode === 'multiEnv'"
-      :class="[
-        'env-header flex items-center gap-[8px] h-[42px] px-[16px] bkms-bg-page cursor-pointer',
-        { collapsed: isCollapsed },
-      ]"
+      :class="['env-header flex items-center gap-[8px] h-[42px] px-[16px] cursor-pointer', { collapsed: isCollapsed }]"
       @click="toggleCollapse"
     >
       <RightShape
@@ -1339,16 +1339,26 @@
   }
 
   .env-header {
+    background-color: var(--bkms-deploy-env-header-bg);
     border: 1px solid var(--bkms-line-default);
     border-top: none;
-    border-bottom: none;
 
     &.collapsed {
-      border-bottom: 1px solid var(--bkms-line-default);
+      background-color: var(--bkms-bg-card);
     }
 
     &:hover {
-      background-color: var(--bkms-neutral-6);
+      background-color: var(--bkms-deploy-env-header-hover);
+    }
+  }
+
+  .env-instance-table.is-multi-env {
+    :deep(.vxe-table--render-default) {
+      --vxe-ui-table-header-background-color: var(--bkms-deploy-env-header-bg);
+    }
+
+    :deep(.vxe-table--border-line) {
+      border-top: none;
     }
   }
 

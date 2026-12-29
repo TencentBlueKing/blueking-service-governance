@@ -90,7 +90,7 @@
         >
           <button
             :aria-expanded="failedSectionOpen"
-            class="flex h-[32px] w-full cursor-pointer items-center gap-[6px] rounded-bkms-field border border-bkms-danger-4 bkms-bg-danger-soft px-[12px] text-[14px] font-bold leading-[24px] bkms-text-body"
+            class="flex h-[32px] w-full cursor-pointer items-center gap-[6px] rounded-bkms-field border border-bkms-danger-4 bkms-bg-danger-soft px-[12px] text-[14px] font-bold leading-[24px] bkms-text-title"
             @click="failedSectionOpen = !failedSectionOpen"
           >
             <Close
@@ -160,7 +160,7 @@
         <section v-if="successfulResults.length">
           <button
             :aria-expanded="succeededSectionOpen"
-            class="flex h-[32px] w-full cursor-pointer items-center gap-[6px] rounded-bkms-field border border-bkms-success-4 bkms-bg-success-soft px-[12px] text-[14px] font-bold leading-[24px] bkms-text-body"
+            class="flex h-[32px] w-full cursor-pointer items-center gap-[6px] rounded-bkms-field border border-bkms-success-4 bkms-bg-success-soft px-[12px] text-[14px] font-bold leading-[24px] bkms-text-title"
             @click="succeededSectionOpen = !succeededSectionOpen"
           >
             <Success
