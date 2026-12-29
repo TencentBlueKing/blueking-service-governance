@@ -35666,6 +35666,14 @@ const docTemplate = `{
                     "description": "兼容字段：仅 revisionType 为 branch 时返回",
                     "type": "string"
                 },
+                "buildConfigID": {
+                    "description": "源码构建使用的配置 ID，直接部署或未关联时为空",
+                    "type": "string"
+                },
+                "buildConfigName": {
+                    "description": "构建配置当前名称，未关联或找不到时为空",
+                    "type": "string"
+                },
                 "buildID": {
                     "type": "string"
                 },

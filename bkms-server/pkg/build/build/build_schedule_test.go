@@ -27,12 +27,15 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/taskqtask/buildpoll"
 )
 
 var _ = Describe("StartAndScheduleBuild", func() {
@@ -94,6 +97,23 @@ var _ = Describe("StartAndScheduleBuild", func() {
 		Expect(gotConfigID).To(Equal("cfg-1"))
 		Expect(enqueued).To(BeTrue())
 		Expect(delay).To(Equal(10 * time.Second))
+	})
+
+	It("stores the resolved config ID even when the caller uses the default config", func() {
+		db := testutil.NewDB(GinkgoT())
+		id := bson.NewObjectID()
+		mockey.Mock((*Service).Build).Return(&BuildResult{
+			Record: &imagebuild.Record{BuildID: id.Hex(), BuildConfigID: &id, StartedAt: time.Now()},
+		}, nil).Build()
+		mockey.Mock(taskq.Enqueue).Return(nil).Build()
+
+		_, err := StartAndScheduleBuild(ctx, buildService, app, masterRev, "v1", StartOptions{
+			DB: db, AutoDeploy: &buildpoll.AutoDeployArgs{EnvName: "test"},
+		})
+		Expect(err).NotTo(HaveOccurred())
+		record, err := autodeploy.GetLatest(ctx, db, app.ID, "test", "")
+		Expect(err).NotTo(HaveOccurred())
+		Expect(record.BuildConfigID).To(HaveValue(Equal(id)))
 	})
 
 	It("returns error when enqueue fails", func() {
