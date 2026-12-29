@@ -525,6 +525,39 @@ func (h *Handler) RemoveCluster(c *gin.Context) {
 	ginutils.OK(c, slz.ClusterEmptyResponse{})
 }
 
+// ListClusterCapacities 批量获取空间可用集群的资源使用情况。
+//
+//	@ID				ListWorkspaceClusterCapacities
+//	@Summary		获取空间可用集群的资源水位和在用环境
+//	@Description	平台 Token 模式返回项目下全部集群，空间 Token 模式只返回已接入的项目集群。单个集群查询失败时通过 errorMessage 提示。
+//	@Tags			workspace-clusters
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			workspaceID	path		string	true	"工作空间 ID"
+//	@Success		200			{object}	slz.WorkspaceClusterCapacityListResponse
+//	@Failure		400			{object}	bkerrs.GinErrorOutput
+//	@Router			/workspaces/{workspaceID}/cluster-capacities [get]
+func (h *Handler) ListClusterCapacities(c *gin.Context) {
+	var uri slz.WorkspaceURIInput
+	if err := ginutils.BindURI(c, &uri); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	ctx := c.Request.Context()
+	ws, err := perm.ValidateWorkspaceByID(ctx, h.registry, uri.WorkspaceID, perm.TypeView)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	items, err := h.clusterMgr(ws.ID).ListCapacities(ctx, ws.BkSystems.BkBCSProjectID, ws.BkSystems.BkBCSProjectCode)
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrap(err, "list workspace cluster capacities"))
+		return
+	}
+	ginutils.OK(c, slz.NewWorkspaceClusterCapacityListResponse(ctx, ws.ID, ws.DisplayName, items))
+}
+
 // GetClusterCapacity 获取空间下指定集群的资源使用情况。
 //
 //	@ID				GetWorkspaceClusterCapacity
@@ -538,7 +571,7 @@ func (h *Handler) RemoveCluster(c *gin.Context) {
 //	@Param			clusterID	path		string	true	"集群 ID"
 //	@Success		200			{object}	slz.ClusterCapacityResponse
 //	@Failure		400			{object}	bkerrs.GinErrorOutput
-//	@Router			/workspaces/{workspaceID}/clusters/{clusterID}/capacity [get]
+//	@Router			/workspaces/{workspaceID}/cluster-capacities/{clusterID} [get]
 func (h *Handler) GetClusterCapacity(c *gin.Context) {
 	var uri slz.ClusterURIInput
 	if err := ginutils.BindURI(c, &uri); err != nil {

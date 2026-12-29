@@ -19,7 +19,9 @@
 package serializer_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -28,6 +30,47 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	slz "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster/serializer"
 )
+
+var _ = Describe("NewWorkspaceClusterCapacityListResponse", func() {
+	It("returns an empty array when there are no available clusters", func() {
+		out := slz.NewWorkspaceClusterCapacityListResponse(context.Background(), "ws", "demo", nil)
+		body, err := json.Marshal(out)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(body).To(MatchJSON(`{"data":[]}`))
+	})
+
+	It("preserves environments and successful metrics without exposing upstream errors", func() {
+		out := slz.NewWorkspaceClusterCapacityListResponse(context.Background(), "ws", "demo",
+			[]cluster.ClusterCapacityResult{
+				{Capacity: &capacity.ClusterCapacity{ClusterID: "a", ServiceIP: capacity.ServiceIPUsage{Total: 100}}},
+				{
+					Capacity: &capacity.ClusterCapacity{ClusterID: "b"},
+					Envs:     []cluster.ClusterEnv{{ID: "env-b"}},
+					Err:      errors.New("private upstream response"),
+				},
+				{Capacity: &capacity.ClusterCapacity{ClusterID: "c", CPU: capacity.ResourceUsage{Total: 8}}},
+				{
+					Capacity: &capacity.ClusterCapacity{ClusterID: "d", CPU: capacity.ResourceUsage{Total: 4}},
+					Err: &capacity.MetricError{
+						Name: capacity.MetricServiceIPUsed,
+						Err:  errors.New("private upstream response"),
+					},
+				},
+			})
+		Expect(out.Data).To(HaveLen(4))
+		Expect(out.Data[3].CPU.Total).To(Equal(4.0))
+		Expect(out.Data[3].ErrorMessage).To(ContainSubstring("Service IP"))
+		Expect(out.Data[0].ErrorMessage).To(BeEmpty())
+		Expect(out.Data[1].ClusterID).To(Equal("b"))
+		Expect(out.Data[1].Envs[0].WorkspaceID).To(Equal("ws"))
+		Expect(out.Data[1].ErrorMessage).NotTo(BeEmpty())
+		Expect(out.Data[2].CPU.Total).To(Equal(8.0))
+		Expect(out.Data[2].ErrorMessage).NotTo(BeEmpty())
+		body, err := json.Marshal(out)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(body)).NotTo(ContainSubstring("private upstream response"))
+	})
+})
 
 var _ = Describe("NewClusterCapacityOutput", func() {
 	It("distinguishes requests from usage and omits requests for Service IP", func() {

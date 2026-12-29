@@ -64,10 +64,12 @@ func Register(rg *gin.RouterGroup, h Handler) {
 
 // CapacityHandler 包含空间侧集群资源使用情况查询路由所需的视图方法
 type CapacityHandler interface {
+	ListClusterCapacities(c *gin.Context)
 	GetClusterCapacity(c *gin.Context)
 }
 
 // RegisterCapacity 注册空间侧集群资源使用情况路由（不依赖 clusterTokenSource 开关，始终可用）
 func RegisterCapacity(rg *gin.RouterGroup, h CapacityHandler) {
-	rg.GET("/workspaces/:workspaceID/clusters/:clusterID/capacity", h.GetClusterCapacity)
+	rg.GET("/workspaces/:workspaceID/cluster-capacities", h.ListClusterCapacities)
+	rg.GET("/workspaces/:workspaceID/cluster-capacities/:clusterID", h.GetClusterCapacity)
 }

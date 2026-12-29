@@ -2150,3 +2150,75 @@ msgstr "蓝鲸监控拒绝了操作：%s"
 #: pkg/extension/depservice/handler/redis.go
 msgid "Redis instance scope is invalid"
 msgstr "Redis 实例的可用范围无效"
+
+#: pkg/platmgt/overview/handler/handler.go
+msgid "cluster not found"
+msgstr "集群不存在"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "Service IP usage"
+msgstr "Service IP 使用量"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "namespace pod counts"
+msgstr "命名空间实例数"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "namespace CPU requests"
+msgstr "命名空间 CPU 申请量"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "namespace CPU limits"
+msgstr "命名空间 CPU 限额"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "namespace memory requests"
+msgstr "命名空间内存申请量"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "namespace memory limits"
+msgstr "命名空间内存限额"
+
+#: pkg/platmgt/overview/binding.go
+msgid "Service IP capacity is unavailable"
+msgstr "无法获取 Service IP 上限"
+
+#: pkg/platmgt/overview/serializer/error_message.go
+msgid "cannot determine tenant from cluster workspace bindings"
+msgstr "无法从集群关联的空间确定查询所需的租户"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "cluster metadata"
+msgstr "集群基本信息"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "cluster resource metrics"
+msgstr "集群资源指标"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "namespace metrics"
+msgstr "命名空间指标"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "failed to query %s"
+msgstr "查询%s失败"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "query for %s timed out"
+msgstr "查询%s超时"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "permission denied when querying %s"
+msgstr "无权限查询%s"
+
+#: pkg/platmgt/overview/error_message.go
+msgid "failed to query %s: monitoring service unavailable"
+msgstr "查询%s失败，监控服务不可用"
+
+#: pkg/platmgt/overview/serializer/error_message.go
+msgid "cluster workspace is not bound to a BCS project"
+msgstr "集群关联的空间未绑定 BCS 项目"
+
+#: pkg/platmgt/overview/serializer/error_message.go
+msgid "platform account is not configured for cluster tenant"
+msgstr "集群所属租户未配置平台虚拟账号"

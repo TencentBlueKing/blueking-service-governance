@@ -103,6 +103,8 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin"
 	adminhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/admin/handler"
+	platmgtoverview "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/overview"
+	platmgtoverviewhandler "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/overview/handler"
 	platmgtruntimeimage "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/runtimeimage"
 	platmgtruntimeimageh "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/runtimeimage/handler"
 	platmgtworkspace "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/platmgt/workspace"
@@ -295,6 +297,11 @@ func RegisterRouter(ctx context.Context, cfg config.Config, serverRole string) (
 	platmgtruntimeimage.Register(
 		v1,
 		platmgtruntimeimageh.New(storereg.G()),
+		platmgt.RequirePlatformRole(storereg.G().DB, admin.RoleCodeAdmin),
+	)
+	platmgtoverview.Register(
+		v1,
+		platmgtoverviewhandler.New(storereg.G()),
 		platmgt.RequirePlatformRole(storereg.G().DB, admin.RoleCodeAdmin),
 	)
 	apiHandlerNames.Load(ctx, r.Routes())

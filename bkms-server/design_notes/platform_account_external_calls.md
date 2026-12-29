@@ -88,7 +88,9 @@ platformAccount:
 | 蓝盾 | 查询代码库分支/标签 | `bkintegrations/handler/bkci.go` → `infras/sourcectl/controllers/bkci_git.go` | 入口校验空间查看权限 |
 | BCS | 实例事件 / 拓扑节点事件 | `workload/instance/handler/event.go`、`workload/topology/service.go` | 集群/命名空间/项目取自部署或环境记录 |
 | BCS | 部署总览集群名称 / 空间可用集群 | `deploy/overview/cluster_names.go`、`core/workspace/cluster/bcs_clusters.go` | 应用凭证 + 虚拟账号用户名，项目取自空间记录 |
-| BCS | 集群概览与 Service IP 使用量 | `core/cluster/capacity/cluster.go`、`core/cluster/capacity/service_ip.go` | 使用目标租户虚拟账号访问 `bk-bcs` 和 `bcs-api-gateway`，项目 Code 取自空间记录 |
+| BCS | 集群容量与命名空间资源用量 | `core/cluster/capacity/cluster.go`、`core/cluster/capacity/service_ip.go`、`core/cluster/capacity/namespace.go` | 使用目标租户虚拟账号访问 `bk-bcs` 和 `bcs-api-gateway`，项目 Code 取自空间记录 |
+| BCS | 空间集群资源水位列表与详情 | `core/workspace/cluster/cluster_mgr.go` | 校验空间查看权限后，使用当前租户虚拟账号查询空间所属项目。列表按 `ListAvailable` 限定集群范围，复用项目元数据逐集群查询容量 |
+| BCS | 平台管理视角集群元数据（名称/网络配置） | `platmgt/overview/binding.go` | 平台管理跨租户汇总时切换到目标空间租户虚拟账号查询项目集群列表 |
 
 ### 4.2 有意保持本人身份的关键例外
 

@@ -26,6 +26,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
@@ -35,6 +36,8 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bcs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 )
+
+const maxClusterQueryConcurrency = 8
 
 // WorkspaceClusterMgr 管理一个空间接入的集群：接入、移除、更换使用的 Token，以及校验集群是否已接入。
 //
@@ -269,6 +272,47 @@ func (m *WorkspaceClusterMgr) Remove(ctx context.Context, clusterID string) (*Wo
 	return wc, nil
 }
 
+// ListCapacities 复用空间可用集群范围，批量加载环境，按项目集群顺序返回资源水位。
+func (m *WorkspaceClusterMgr) ListCapacities(
+	ctx context.Context, bcsProjectID, bcsProjectCode string,
+) ([]ClusterCapacityResult, error) {
+	clusters, err := m.ListAvailable(ctx, bcsProjectID)
+	if err != nil {
+		return nil, errors.Wrap(err, "list available clusters for capacity")
+	}
+	if len(clusters) == 0 {
+		return []ClusterCapacityResult{}, nil
+	}
+	envs, err := m.envsByCluster(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// 单个集群监控失败不取消其他查询，每个任务只写自己的结果。
+	items := make([]ClusterCapacityResult, len(clusters))
+	var group errgroup.Group
+	group.SetLimit(maxClusterQueryConcurrency)
+	for i, c := range clusters {
+		if ctx.Err() != nil {
+			break
+		}
+		group.Go(func() error {
+			if ctx.Err() == nil {
+				items[i] = queryClusterCapacity(ctx, c, bcsProjectCode, envs[c.ID])
+				if items[i].Err != nil {
+					log.Warnf(ctx, "get cluster %s capacity in workspace %s: %v", c.ID, m.workspaceID, items[i].Err)
+				}
+			}
+			return nil
+		})
+	}
+	_ = group.Wait()
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Wrap(err, "list workspace cluster capacities")
+	}
+	return items, nil
+}
+
 // GetCapacity 返回空间内指定集群的资源使用情况及该空间内使用该集群的环境列表。
 // 集群不属于空间关联的 BCS 项目时返回 ErrClusterNotInProject。
 func (m *WorkspaceClusterMgr) GetCapacity(
@@ -285,20 +329,31 @@ func (m *WorkspaceClusterMgr) GetCapacity(
 		return nil, err
 	}
 
+	item := queryClusterCapacity(ctx, bcsCluster, bcsProjectCode, envs)
+	if item.Err != nil {
+		return nil, errors.Wrapf(item.Err, "get capacity for cluster %s in workspace %s", clusterID, m.workspaceID)
+	}
+	return &item, nil
+}
+
+func queryClusterCapacity(
+	ctx context.Context, bcsCluster bcs.Cluster, bcsProjectCode string, envs []ClusterEnv,
+) ClusterCapacityResult {
 	capOut, err := capacity.GetClusterCapacity(ctx, capacity.ClusterMeta{
 		ClusterID:       bcsCluster.ID,
 		ProjectCode:     bcsProjectCode,
 		NetworkSettings: bcsCluster.NetworkSettings,
 	})
-	if err != nil {
-		return nil, errors.Wrapf(err, "get capacity for cluster %s in workspace %s", clusterID, m.workspaceID)
+	if capOut == nil {
+		capOut = &capacity.ClusterCapacity{ClusterID: bcsCluster.ID}
 	}
-	return &ClusterCapacityResult{
+	return ClusterCapacityResult{
 		ClusterName: bcsCluster.Name,
 		ProjectCode: bcsProjectCode,
 		Capacity:    capOut,
 		Envs:        envs,
-	}, nil
+		Err:         err,
+	}
 }
 
 // ListEnvs 返回空间内使用该集群的环境（含特性环境），按创建时间排序

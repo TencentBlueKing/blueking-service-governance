@@ -38,60 +38,58 @@ const (
 	defaultQueryTimeout = 30 * time.Second
 )
 
-// GetClusterCapacity 查询集群的 CPU、内存和 Service IP 容量。
+// GetClusterCapacity 并发查询 CPU、内存和 Service IP。仅 Service IP 查询失败时，
+// 同时返回可用的 CPU、内存和错误，调用方不能把 ServiceIP.Used 的零值视为实际用量。
 func GetClusterCapacity(ctx context.Context, meta ClusterMeta) (*ClusterCapacity, error) {
-	ctx, cancel := context.WithTimeout(ctx, defaultQueryTimeout)
+	timeoutCtx, cancel := context.WithTimeout(ctx, defaultQueryTimeout)
 	defer cancel()
 
 	// 平台汇总可能跨租户，调用方需将目标空间的租户 ID 写入 ctx，才能选用对应的虚拟账号。
-	client, err := bcs.New(platformaccount.MustGetCaller(ctx))
+	client, err := bcs.New(platformaccount.MustGetCaller(timeoutCtx))
 	if err != nil {
 		return nil, errors.Wrapf(err, "init bcs client for cluster %s", meta.ClusterID)
 	}
 
-	// CPU 和内存沿用 BCS 概览口径。概览不含 Service IP，两项并发查询，任一失败时取消另一项。
-	group, queryCtx := errgroup.WithContext(ctx)
-	var overview *bcs.ClusterOverview
-	var serviceIPUsed float64
+	group, queryCtx := errgroup.WithContext(timeoutCtx)
+	result := &ClusterCapacity{ClusterID: meta.ClusterID}
 	group.Go(func() error {
-		data, err := client.GetClusterOverview(queryCtx, meta.ProjectCode, meta.ClusterID)
+		overview, err := client.GetClusterOverview(queryCtx, meta.ProjectCode, meta.ClusterID)
 		if err != nil {
 			return &MetricError{Name: MetricClusterOverview, Err: err}
 		}
-		overview = data
+		result.CPU = convertOverviewUsage(overview.CPU, 1)
+		result.Memory = convertOverviewUsage(overview.MemoryBytes, bytesPerGiB)
 		return nil
 	})
+	// Service IP 失败不取消概览查询；若概览失败则丢弃整个结果。
+	var serviceIPErr error
 	group.Go(func() error {
-		used, err := fetchServiceIPUsage(queryCtx, client, meta)
-		if err != nil {
-			return &MetricError{Name: MetricServiceIPUsed, Err: err}
-		}
-		serviceIPUsed = used
+		result.ServiceIP.Total = CalcMaxServiceIPs(meta.NetworkSettings)
+		result.ServiceIP.Used, serviceIPErr = fetchServiceIPUsage(queryCtx, client, meta)
 		return nil
 	})
 	if err := group.Wait(); err != nil {
 		return nil, errors.Wrapf(err, "load capacity for cluster %s", meta.ClusterID)
 	}
+	// 调用方取消整个请求时，不把监控中断当成单项指标失败。
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Wrapf(err, "load capacity for cluster %s", meta.ClusterID)
+	}
 
-	return &ClusterCapacity{
-		ClusterID: meta.ClusterID,
-		CPU:       overviewUsage(overview.CPU, 1),
-		Memory:    overviewUsage(overview.MemoryBytes, bytesPerGiB),
-		ServiceIP: ServiceIPUsage{
-			Total: CalcMaxServiceIPs(meta.NetworkSettings),
-			Used:  serviceIPUsed,
-		},
-		UpdatedAt: time.Now().UTC(),
-	}, nil
+	result.UpdatedAt = time.Now().UTC()
+	if serviceIPErr != nil {
+		return result, &MetricError{Name: MetricServiceIPUsed, Err: serviceIPErr}
+	}
+	return result, nil
 }
 
-// overviewUsage 将 BCS 概览转换为 BKMS 的资源用量。
-func overviewUsage(usage bcs.OverviewUsage, unit float64) ResourceUsage {
+// convertOverviewUsage 将 BCS 概览转换为 BKMS 的资源用量（按 divisor 换算单位后保留 2 位小数）。
+func convertOverviewUsage(usage bcs.OverviewUsage, divisor float64) ResourceUsage {
 	// CPU 保留核数，内存先换算为 GiB 再舍入。
 	return ResourceUsage{
-		Total:    Round2(usage.Total / unit),
-		Requests: Round2(usage.Request / unit),
-		Used:     Round2(usage.Used / unit),
+		Total:    Round2(usage.Total / divisor),
+		Requests: Round2(usage.Request / divisor),
+		Used:     Round2(usage.Used / divisor),
 	}
 }
 

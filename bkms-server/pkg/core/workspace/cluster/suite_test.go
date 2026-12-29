@@ -65,9 +65,19 @@ func bcsConfig(clusterTokenSource string) config.BCSConfig {
 // fakeBCS 返回固定集群列表的 BCS 云 API 客户端
 type fakeBCS struct {
 	*bcs.StubApiClient
-	clusters []bcs.Cluster
+	clusters         []bcs.Cluster
+	timeoutClusterID string
+	listCalls        int
 }
 
 func (f *fakeBCS) ListClustersByProject(context.Context, string) ([]bcs.Cluster, error) {
+	f.listCalls++
 	return f.clusters, nil
+}
+
+func (f *fakeBCS) GetClusterOverview(ctx context.Context, project, id string) (*bcs.ClusterOverview, error) {
+	if id == f.timeoutClusterID {
+		return nil, context.DeadlineExceeded
+	}
+	return f.StubApiClient.GetClusterOverview(ctx, project, id)
 }

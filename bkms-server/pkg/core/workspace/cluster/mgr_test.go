@@ -449,6 +449,43 @@ var _ = Describe("Workspace cluster", func() {
 		})
 	})
 
+	Describe("WorkspaceClusterMgr.ListCapacities", func() {
+		It("includes project clusters without environments and preserves partial results", func() {
+			setBCSConfig(bcsConfig(config.ClusterTokenSourcePlatform))
+			bcsClient.timeoutClusterID = "BCS-K8S-00002"
+			items, err := clusterMgr.ListCapacities(ctx, projectID, "proj")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(bcsClient.listCalls).To(Equal(1))
+			Expect(items).To(HaveLen(3))
+			Expect(items[0].Capacity.CPU.Total).To(Equal(8.0))
+			Expect(items[0].Envs).To(BeEmpty())
+			Expect(items[1].Capacity.ClusterID).To(Equal("BCS-K8S-00002"))
+			Expect(errors.Is(items[1].Err, context.DeadlineExceeded)).To(BeTrue())
+			Expect(items[2].ClusterName).To(Equal("shared"))
+			Expect(items[2].Err).NotTo(HaveOccurred())
+		})
+
+		It("only returns registered clusters and their workspace environments in workspace mode", func() {
+			setBCSConfig(bcsConfig(config.ClusterTokenSourceWorkspace))
+			items, err := clusterMgr.ListCapacities(ctx, projectID, "proj")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(items).To(BeEmpty())
+			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00001")
+			env := dbfactory.EnvWithOpts(ctx, envSvc, &dbfactory.EnvOpts{
+				WorkspaceID: workspaceID,
+				Cluster: &envmodel.BizCluster{
+					ProjectCode: "proj", ClusterID: "BCS-K8S-00001", Namespace: "ns-" + stringx.Random(6),
+				},
+			})
+			items, err = clusterMgr.ListCapacities(ctx, projectID, "proj")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(items).To(HaveLen(1))
+			Expect(items[0].Capacity.ClusterID).To(Equal("BCS-K8S-00001"))
+			Expect(items[0].Envs).To(HaveLen(1))
+			Expect(items[0].Envs[0].ID).To(Equal(env.ID.Hex()))
+		})
+	})
+
 	Describe("WorkspaceClusterMgr.GetAvailable", func() {
 		BeforeEach(func() {
 			mustRegister(cluster.TokenRef{Token: tokenA}, "BCS-K8S-00003")
