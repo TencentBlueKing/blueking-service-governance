@@ -45,7 +45,6 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/customruntime"
 	workloadruntime "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/runtime"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
@@ -253,7 +252,7 @@ func (h *Handler) recordBuildConfigOperation(
 //	@Security		BkUserInfo
 //	@Security		BkUserCredential
 //	@Param			appID			path		string	true	"应用 ID"
-//	@Param			keyword			query		string	false	"搜索关键字"
+//	@Param			keyword			query		string	false	"按构建配置名、制品信息或触发人模糊搜索"
 //	@Param			buildConfigID	query		string	false	"按构建配置 ID 筛选"
 //	@Param			page			query		int		true	"分页参数：页码，从 1 开始"
 //	@Param			pageSize		query		int		true	"分页参数：每页数量，支持 5/10/20/50/100"
@@ -283,12 +282,8 @@ func (h *Handler) ListBuildRecords(c *gin.Context) {
 		return
 	}
 
-	page, err := store.Of(h.registry.DB, imagebuild.RecordMeta).ListPage(
-		ctx, queryInput.Page, queryInput.PageSize,
-		imagebuild.ByApp(app.ID),
-		imagebuild.ByBuildConfig(configID),
-		imagebuild.RecordKeywordMatches(queryInput.Keyword),
-		store.Desc("createdAt"),
+	page, err := imagebuild.ListBuildRecords(
+		ctx, h.registry.DB, app.ID, configID, queryInput.Keyword, queryInput.Page, queryInput.PageSize,
 	)
 	if err != nil {
 		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "list app %s build records", app.ID))
