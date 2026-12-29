@@ -1,0 +1,1 @@
+exec $BKMS_CLI_BIN logout

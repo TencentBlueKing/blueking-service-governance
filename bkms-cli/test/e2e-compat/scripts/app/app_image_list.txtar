@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN app image list --app $BKMS_APP_ID -o json
+jsonarray

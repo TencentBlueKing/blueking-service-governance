@@ -1,0 +1,6 @@
+# 先创建变量，再校验导出内容
+exec $BKMS_CLI_BIN envvar create scoped --key $ENVVAR_KEY --value exported
+cleanup envvar delete scoped --key $ENVVAR_KEY
+
+exec $BKMS_CLI_BIN envvar export scoped
+stdout ${ENVVAR_KEY@R}=exported

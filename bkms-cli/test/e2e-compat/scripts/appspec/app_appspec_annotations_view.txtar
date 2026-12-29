@@ -1,0 +1,6 @@
+# 先写入再查看，校验写入的值
+tempapp APP compat-ann-view
+exec $BKMS_CLI_BIN app appspec annotations edit --app $APP -f $TESTDATA/annotations-annotations.yaml
+
+exec $BKMS_CLI_BIN app appspec annotations view --app $APP -o json
+jsonfield annotations.e2e-test=true

@@ -1,0 +1,3 @@
+tempapp APP compat-cfg-view
+exec $BKMS_CLI_BIN app app-cfg-file view --app $APP -o json
+stdout '"name"'

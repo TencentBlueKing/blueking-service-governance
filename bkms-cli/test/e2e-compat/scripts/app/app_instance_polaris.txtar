@@ -1,0 +1,4 @@
+# 未部署：404 deploy record not found
+tempapp APP compat-inst-polaris
+! exec $BKMS_CLI_BIN app instance polaris --app $APP --env $BKMS_ENV_NAME --instance-ids compat-bogus-instance --weight 100
+apierror 404 'deploy record not found'

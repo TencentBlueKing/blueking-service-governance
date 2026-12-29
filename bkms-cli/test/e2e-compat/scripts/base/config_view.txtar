@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN config view
+stdout bkmsBaseUrl

@@ -1,0 +1,3 @@
+exec $BKMS_CLI_BIN envvar create app --app $SHARED_APP --key $ENVVAR_KEY --value v1
+stdout 'Created'
+exec $BKMS_CLI_BIN envvar delete app --app $SHARED_APP --key $ENVVAR_KEY

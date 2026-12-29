@@ -196,10 +196,10 @@ mockery --config .mockery.yml
 | 用例范围 | 当前版本的命令、参数与输出 | 每个版本只测该版本已有的命令，由 `manifests/` 清单控制 |
 | 断言依据 | 当前版本 CLI 的输出格式和行为 | 服务端的接口契约：状态码、错误文案、写入后读回是否一致 |
 | 失败说明 | CLI 或服务端存在功能缺陷 | 服务端 API 变更导致旧 CLI 不可用，或旧 CLI 自身的缺陷被暴露 |
-| 框架与执行 | testscript（txtar 脚本），脚本间串行 | Ginkgo，版本之间串行，同一版本内多进程并行 |
+| 框架与执行 | testscript（txtar 脚本），脚本间串行 | testscript（txtar 脚本），版本之间串行，同一版本内并行 |
 | 运行 | `make e2e-script-test` | `make e2e-compat-test CLI_VERSION=<版本>` |
 
-两套用例覆盖的命令大量重叠，但不能互相替代：用旧版 CLI 运行 e2e-script，会因参数、输出等 CLI 自身的演进大量失败，掩盖真正的 API 兼容问题；矩阵测试只关注服务端契约，不验证当前 CLI 的新功能。因此两套用例分开维护，只在 `test/internal/e2eutil` 中共用底层工具。
+两套测试使用同一测试框架，但脚本分开维护。覆盖的命令大量重叠，却不能互相替代：用旧版 CLI 运行 e2e-script，会因参数、输出等 CLI 自身的演进大量失败，掩盖真正的 API 兼容问题；矩阵测试只关注服务端契约，不验证当前 CLI 的新功能。底层工具在 `test/internal/e2eutil` 中共用。
 
 ```shell
 # 需先准备 test/e2e-script/.env（BKMS_API_URL / BKMS_USERNAME / BKMS_TOKEN 等）

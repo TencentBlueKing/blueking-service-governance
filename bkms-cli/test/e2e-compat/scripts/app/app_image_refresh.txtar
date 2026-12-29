@@ -1,0 +1,3 @@
+exec $BKMS_CLI_BIN app image refresh --app $BKMS_APP_ID
+# 刷新完成，或已有刷新任务进行中，均为合法结果
+stdout 'Refreshed images of app|Images of app .* are already being refreshed'

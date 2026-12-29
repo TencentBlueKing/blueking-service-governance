@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN app list -o json
+stdout ${SHARED_APP@R}

@@ -1,0 +1,10 @@
+# 未通过时退出码为 1，属于业务结果；是否拿到预检查结果由下面的输出断言判断，接口错误（如 404）会因此失败
+execallow $BKMS_CLI_BIN app deploy precheck --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+
+# 各版本输出字段不同：
+#   1.0.1 ~ 1.0.2：undefinedVars；未通过时 JSON 后还会在 stdout 输出 precheck failed，不能整体按 JSON 解析
+#   1.0.3 ~ 1.0.7：undefinedVars、missingRequiredClusterAddons
+#   1.0.8 起：另有客户端推导的 passed
+[!version:>=1.0.3] stdout '"undefinedVars"\s*:'
+[version:>=1.0.3] jsonhas undefinedVars missingRequiredClusterAddons
+[version:>=1.0.8] jsonhas passed

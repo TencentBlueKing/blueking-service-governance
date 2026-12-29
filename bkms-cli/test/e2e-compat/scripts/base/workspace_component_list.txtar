@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN workspace component list -o json
+jsonarray

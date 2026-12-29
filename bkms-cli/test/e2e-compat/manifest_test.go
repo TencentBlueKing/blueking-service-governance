@@ -31,15 +31,16 @@ import (
 // versionRegexp 匹配 `bkms-cli version` 的输出。
 var versionRegexp = regexp.MustCompile(`(?m)^Version:\s*(\S+)\s*$`)
 
-// compatContext 保存树构建阶段即可确定的测试上下文。
+// compatContext 被测版本、命令清单与脚本索引。
 type compatContext struct {
-	cfg         *envConfig
-	ver         manifest.Version
-	manifest    []string
-	manifestSet map[string]bool
+	cfg      *envConfig
+	ver      manifest.Version
+	manifest []string
+	// scripts 命令到 txtar 脚本路径的索引
+	scripts map[string]string
 }
 
-// loadCompatContext 在树构建前加载环境变量、被测版本与命令清单。
+// loadCompatContext 加载环境变量、被测版本、命令清单与脚本索引。
 func loadCompatContext() (*compatContext, error) {
 	cfg, err := loadEnvConfig()
 	if err != nil {
@@ -80,24 +81,20 @@ func loadCompatContext() (*compatContext, error) {
 	if len(cmds) == 0 {
 		return nil, fmt.Errorf("manifest for v%s is empty", ver.Raw)
 	}
-	ctx := &compatContext{
-		cfg:         cfg,
-		ver:         ver,
-		manifest:    cmds,
-		manifestSet: make(map[string]bool, len(cmds)),
+	scripts, err := indexScripts("scripts")
+	if err != nil {
+		return nil, fmt.Errorf("index scripts: %w", err)
 	}
-	for _, cmd := range cmds {
-		ctx.manifestSet[cmd] = true
+	ctx := &compatContext{
+		cfg:      cfg,
+		ver:      ver,
+		manifest: cmds,
+		scripts:  scripts,
 	}
 	return ctx, nil
 }
 
-// hasCommand 判断当前版本冻结清单是否包含指定命令。
-func (c *compatContext) hasCommand(cmd string) bool {
-	return c.manifestSet[cmd]
-}
-
-// runBinary 直接执行被测二进制（用于树构建阶段解析版本）。
+// runBinary 直接执行被测二进制（用于解析版本）。
 func runBinary(bin string, args ...string) (string, error) {
 	cmd := exec.Command(bin, args...) //nolint:gosec // 测试内固定执行被测二进制
 	out, err := cmd.CombinedOutput()

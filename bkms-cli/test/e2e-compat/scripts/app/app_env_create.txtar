@@ -1,0 +1,4 @@
+tempapp APP compat-env-create
+exec $BKMS_CLI_BIN app env create --app $APP --source-env $BKMS_ENV_NAME --display-name compat-feat
+capture FEATURE_ENV '(?m)^name:\s*(\S+)\s*$'
+cleanup app env delete --app $APP --env $FEATURE_ENV --yes

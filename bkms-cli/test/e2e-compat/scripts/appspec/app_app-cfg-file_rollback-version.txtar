@@ -1,0 +1,9 @@
+tempapp APP compat-cfg-rollback
+exec $BKMS_CLI_BIN app app-cfg-file edit --app $APP -f cfg.yaml
+
+exec $BKMS_CLI_BIN app app-cfg-file rollback-version --app $APP --version 1
+stdout 'rolled back successfully'
+
+-- cfg.yaml --
+server:
+  port: 8081

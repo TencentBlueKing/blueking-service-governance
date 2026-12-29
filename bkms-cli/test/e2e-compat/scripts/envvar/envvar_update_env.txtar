@@ -1,0 +1,5 @@
+exec $BKMS_CLI_BIN envvar create env --env $BKMS_ENV_NAME --key $ENVVAR_KEY --value v1
+cleanup envvar delete env --env $BKMS_ENV_NAME --key $ENVVAR_KEY
+
+exec $BKMS_CLI_BIN envvar update env --env $BKMS_ENV_NAME --key $ENVVAR_KEY --value v2
+stdout 'Updated'

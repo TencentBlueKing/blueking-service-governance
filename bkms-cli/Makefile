@@ -107,7 +107,7 @@ e2e-compat-download: ## 下载并校验指定版本（CLI_VERSION）的 Release 
 	sh ./test/e2e-compat/download-cli.sh "$(CLI_VERSION)" "$(COMPAT_RELEASE_DIR)"
 
 .PHONY: e2e-compat-test
-e2e-compat-test: ginkgo ## 对指定历史版本（CLI_VERSION）执行历史版本矩阵测试（自动加载 test/e2e-compat/.env）
+e2e-compat-test: ## 对指定历史版本（CLI_VERSION）执行历史版本矩阵测试（自动加载 test/e2e-compat/.env）
 	@if [ -z "$(BKMS_CLI_BIN)" ]; then \
 		$(MAKE) e2e-compat-download CLI_VERSION=$(CLI_VERSION); \
 	fi
@@ -117,8 +117,8 @@ e2e-compat-test: ginkgo ## 对指定历史版本（CLI_VERSION）执行历史版
 	else \
 		echo "test/e2e-compat/.env not found, using current shell environment"; \
 	fi; \
-	BKMS_CLI_VERSION=$(CLI_VERSION) BKMS_CLI_BIN=$(COMPAT_CLI_BIN) \
-		$(GINKGO) -v --procs=$(COMPAT_PROCS) --timeout=120m ./test/e2e-compat
+	export BKMS_CLI_VERSION=$(CLI_VERSION) BKMS_CLI_BIN=$(COMPAT_CLI_BIN); \
+	go test -v -count=1 -run '^TestCompat$$' -parallel $(COMPAT_PROCS) -timeout 120m ./test/e2e-compat
 
 ##@ 开发工具安装命令
 

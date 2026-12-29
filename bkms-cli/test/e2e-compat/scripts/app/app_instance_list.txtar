@@ -1,0 +1,10 @@
+# 先部署，再查看实例列表
+tempapp APP compat-inst-list
+exec $BKMS_CLI_BIN app deploy create --app $APP --env $BKMS_ENV_NAME -f deploy.yaml
+
+exec $BKMS_CLI_BIN app instance list --app $APP --env $BKMS_ENV_NAME -o json
+jsonarray
+
+-- deploy.yaml --
+replicas: 1
+imageTag: 202612181517

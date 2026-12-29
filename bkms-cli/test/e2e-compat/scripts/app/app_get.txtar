@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN app get --app $SHARED_APP -o json
+stdout ${SHARED_APP@R}

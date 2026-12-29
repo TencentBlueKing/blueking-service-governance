@@ -1,0 +1,3 @@
+tempapp APP compat-lc-edit
+exec $BKMS_CLI_BIN app appspec lifecycle edit --app $APP -f $TESTDATA/lifecycle-lifecycle.yaml
+exec $BKMS_CLI_BIN app appspec lifecycle edit --app $APP --env $BKMS_ENV_NAME -f $TESTDATA/lifecycle-lifecycle-env.yaml

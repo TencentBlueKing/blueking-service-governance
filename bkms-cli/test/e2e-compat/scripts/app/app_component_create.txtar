@@ -1,0 +1,5 @@
+[!has-component] skip 'test environment precondition missing: workspace has no component instance to reference'
+fact REF component-name
+tempapp APP compat-cmp-create
+exec $BKMS_CLI_BIN app component create --app $APP --ref $REF --name cmp$SUFFIX
+stdout 'referenced successfully'

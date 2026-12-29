@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN app deploy list --app $BKMS_APP_ID --env $BKMS_ENV_NAME -o json
+jsonarray

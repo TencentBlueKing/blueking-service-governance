@@ -1,0 +1,2 @@
+tempapp APP compat-env-list
+exec $BKMS_CLI_BIN app env list --app $APP -o json

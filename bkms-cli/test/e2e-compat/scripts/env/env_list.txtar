@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN env list -o json
+stdout ${BKMS_ENV_NAME@R}

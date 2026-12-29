@@ -1,0 +1,3 @@
+tempapp APP compat-dm-disable
+exec $BKMS_CLI_BIN app appspec dev-mode enable --app $APP --env $BKMS_ENV_NAME
+exec $BKMS_CLI_BIN app appspec dev-mode disable --app $APP --env $BKMS_ENV_NAME

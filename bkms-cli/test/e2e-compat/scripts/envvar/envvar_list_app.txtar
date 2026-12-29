@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN envvar list app --app $SHARED_APP -o json
+jsonarray

@@ -1,0 +1,6 @@
+# 先写入再查看，校验写入的值
+tempapp APP compat-probe-view
+exec $BKMS_CLI_BIN app appspec probe edit --app $APP -f $TESTDATA/probe-probe.yaml
+
+exec $BKMS_CLI_BIN app appspec probe view --app $APP -o json
+jsonhas liveness

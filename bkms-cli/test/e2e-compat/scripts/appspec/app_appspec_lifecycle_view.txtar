@@ -1,0 +1,6 @@
+# 先写入再查看，校验写入的值
+tempapp APP compat-lc-view
+exec $BKMS_CLI_BIN app appspec lifecycle edit --app $APP -f $TESTDATA/lifecycle-lifecycle.yaml
+
+exec $BKMS_CLI_BIN app appspec lifecycle view --app $APP -o json
+jsonhas preStop postStart

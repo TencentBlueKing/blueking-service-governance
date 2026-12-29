@@ -1,0 +1,4 @@
+[!monitor-ready] skip 'test environment precondition missing: workspace BkMonitorProjectID is empty'
+exec $BKMS_CLI_BIN workspace dashboard list -o json
+[!has-dashboard] skip 'test environment precondition missing: workspace has no dashboard'
+jsonhas 0.uid

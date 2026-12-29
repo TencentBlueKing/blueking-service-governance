@@ -1,0 +1,8 @@
+[!monitor-ready] skip 'test environment precondition missing: workspace BkMonitorProjectID is empty'
+[!has-dashboard] skip 'test environment precondition missing: workspace has no dashboard to bind'
+fact UID dashboard-uid
+tempapp APP compat-dash-delete
+exec $BKMS_CLI_BIN app dashboard create --app $APP --uid $UID
+
+exec $BKMS_CLI_BIN app dashboard delete --app $APP --uid $UID
+stdout 'unbound successfully'

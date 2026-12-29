@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN app appspec dev-mode view --app $SHARED_APP --env $BKMS_ENV_NAME -o json
+stdout enabled

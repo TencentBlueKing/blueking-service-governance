@@ -1,0 +1,7 @@
+[!has-component] skip 'test environment precondition missing: workspace has no component instance to reference'
+fact REF component-name
+tempapp APP compat-cmp-delete
+exec $BKMS_CLI_BIN app component create --app $APP --ref $REF --name cmp$SUFFIX
+
+exec $BKMS_CLI_BIN app component delete --app $APP --name cmp$SUFFIX
+stdout 'deleted successfully'

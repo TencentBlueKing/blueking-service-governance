@@ -77,10 +77,12 @@ the user to install them. ALWAYS prefer using `rg` rather than `find` or `grep`.
 
 ### Historical-version matrix tests
 
-* `test/e2e-compat/` uses **Ginkgo** to run GitHub Release binaries (v1.0.1+, linux/amd64) against the current bkms-server. It checks server API compatibility with released CLIs, not current CLI features.
+* `test/e2e-compat/` runs GitHub Release binaries (v1.0.1+, linux/amd64) against the current bkms-server. It checks server API compatibility with released CLIs, not current CLI features.
+* Each manifest command has exactly one testscript scenario, `scripts/<domain>/<command>.txtar` (spaces in the command name become `_`). The entry point is `TestCompat`, run with plain `go test` (no Ginkgo).
+* When a command's flags, output stream or output fields differ between versions, branch the assertion with `[version:>=X.Y.Z]`, and make each branch match that version's real behaviour exactly. Before 1.0.3 the CLI prints errors to stdout; from 1.0.3 on, it prints them to stderr.
 * The goal is to expose API compatibility problems. Never relax an assertion just to make a case pass; only change a case when the test itself is wrong.
 * Run one version: `make e2e-compat-test CLI_VERSION=1.0.7`. Versions must run one by one in ascending order.
-* After a CLI release, add `manifests/vX.Y.Z.txt` (new commands; `-<command>` for removed ones) and scenarios for new commands.
+* After a CLI release, add `manifests/vX.Y.Z.txt` (new commands; `-<command>` for removed ones) and txtar scenarios for new commands.
 * **See `test/e2e-compat/README.md`** for the maintenance steps and the current compatibility status.
 * Shared E2E helpers (env loading, isolated config, login) live in `test/internal/e2eutil/`; e2e-script and e2e-compat both use them.
 

@@ -1,0 +1,6 @@
+# spec 按被测版本生成：1.0.7 起用 framework 字段，之前用 type: trpc
+appspec spec.yaml compat-create-$UNIQUE
+exec $BKMS_CLI_BIN app create -f spec.yaml
+stdout 'App created successfully'
+capture APP '(?m)^\s*ID:\s+(\S+)\s*$'
+cleanup app delete --app $APP --yes

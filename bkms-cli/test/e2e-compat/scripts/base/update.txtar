@@ -1,0 +1,5 @@
+# --check 只查询不安装；网络不可用时允许失败，但不能是参数不兼容
+# 1.0.3 之前的版本把错误输出到 stdout，两个流都要检查
+execallow $BKMS_CLI_BIN update --check
+! stdout 'unknown (shorthand )?flag'
+! stderr 'unknown (shorthand )?flag'
