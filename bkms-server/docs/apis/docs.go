@@ -3351,7 +3351,7 @@ const docTemplate = `{
                 "tags": [
                     "builds"
                 ],
-                "summary": "修改应用构建来源",
+                "summary": "修改应用构建来源并按需批量更新默认分支",
                 "operationId": "UpdateBuildSource",
                 "parameters": [
                     {
@@ -29753,6 +29753,22 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.BranchUpdateInput": {
+            "type": "object",
+            "required": [
+                "configID",
+                "defaultBranch"
+            ],
+            "properties": {
+                "configID": {
+                    "type": "string"
+                },
+                "defaultBranch": {
+                    "type": "string",
+                    "maxLength": 255
+                }
+            }
+        },
         "serializer.BuildConfigDetailOutputObj": {
             "type": "object",
             "properties": {
@@ -42442,6 +42458,13 @@ const docTemplate = `{
                 "codeRepo"
             ],
             "properties": {
+                "branchUpdates": {
+                    "description": "可选，按配置 ID 批量修改默认分支，未指定的配置保留原分支",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.BranchUpdateInput"
+                    }
+                },
                 "codeRepo": {
                     "description": "代码库",
                     "allOf": [

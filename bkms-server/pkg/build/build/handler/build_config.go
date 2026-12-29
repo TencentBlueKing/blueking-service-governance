@@ -40,6 +40,17 @@ import (
 
 // buildConfigRules 构建配置管理错误映射（名称重复由 store 报 409）
 var buildConfigRules = bkerrs.Rules(
+	bkerrs.WhenIs(
+		imagebuild.ErrInvalidBuildConfigID,
+		bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("invalid build config ID"),
+	),
+	bkerrs.WhenIs(buildserializer.ErrDuplicateBranchConfigID, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("each build configuration can appear only once in branch updates")),
+	bkerrs.WhenIs(buildserializer.ErrBlankDefaultBranch, bkerrs.ErrCodeInvalidArgument,
+		i18n.Msg("the default branch cannot be blank")),
+	bkerrs.WhenIs(imagebuild.ErrBuildSourceConflict, bkerrs.ErrCodeAborted,
+		i18n.Msg("resource was modified concurrently, please refresh and try again")),
 	bkerrs.WhenIs(imagebuild.ErrConfigNotFound, bkerrs.ErrCodeNotFound, i18n.Msg("build configuration not found")),
 	bkerrs.WhenIs(imagebuild.ErrMultipleConfigsUnsupported, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("only code repository sources support multiple build configurations")),
@@ -88,7 +99,7 @@ func (h *Handler) GetBuildSource(c *gin.Context) {
 // UpdateBuildSource 修改代码库（对全部配置生效）。切换类型 / 流水线 / Helm / Agones 用整包 PUT。
 //
 //	@ID				UpdateBuildSource
-//	@Summary		修改应用构建来源
+//	@Summary		修改应用构建来源并按需批量更新默认分支
 //	@Tags			builds
 //	@Accept			json
 //	@Produce		json
@@ -108,14 +119,19 @@ func (h *Handler) UpdateBuildSource(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	app, _, err := h.validateAppForConfigWrite(ctx, uriInput.AppID)
+	app, src, err := h.validateAppForConfigWrite(ctx, uriInput.AppID)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
-	dataBefore, err := h.getDefaultBuildConfig(ctx, app.ID)
+	branches, err := input.BranchesByConfigID()
 	if err != nil {
-		bkerrs.AbortInternal(c, err)
+		bkerrs.AbortWithErr(c, err, buildConfigRules)
+		return
+	}
+	changes, err := imagebuild.PrepareBranchUpdates(ctx, h.registry.DB, app.ID, branches)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
 	repo, err := input.CodeRepo.ToModel()
@@ -125,52 +141,36 @@ func (h *Handler) UpdateBuildSource(c *gin.Context) {
 		))
 		return
 	}
-	src := &imagebuild.BuildSource{
-		AppID: app.ID, SourceType: imagebuild.SourceTypeCodeRepository, CodeRepo: repo,
-	}
+	repoBefore := src.CodeRepo
+	src.CodeRepo = repo
 
 	if err = h.ensureSourceRepositoryRegistered(ctx, app.WorkspaceID, src); err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-	if err = imagebuild.UpdateBuildSource(ctx, h.registry.DB, src); err != nil {
+	applied, err := imagebuild.UpdateBuildSource(ctx, h.registry.DB, src, changes, auth.MustGetUser(ctx).ID)
+	if err != nil {
+		if len(applied) > 0 {
+			// 仅记录已确认的分支变更，不将未成功提交的来源写入审计。
+			h.recordBuildSourceUpdate(ctx, app, repoBefore, repoBefore, applied)
+			bkerrs.AbortWithErr(
+				c,
+				pkgerrors.Wrapf(err, "updated %d default branches", len(applied)),
+				bkerrs.WhenIs(
+					imagebuild.ErrBuildSourceConflict,
+					bkerrs.ErrCodeAborted,
+					i18n.Msg("conflict after updating %d default branches, please refresh before retrying"),
+					len(applied),
+				),
+			)
+			return
+		}
 		bkerrs.AbortWithErr(c, err, buildConfigRules)
 		return
 	}
 
-	srcAfter, err := imagebuild.GetBuildSource(ctx, h.registry.DB, app.ID)
-	if err != nil {
-		bkerrs.AbortInternal(c, err)
-		return
-	}
-	// 审计 after：在 dataBefore 上叠更新后的来源
-	var dataAfter *imagebuild.AppBuildConfig
-	if dataBefore != nil {
-		after := *dataBefore
-		after.SourceType = srcAfter.SourceType
-		if srcAfter.CodeRepo != nil {
-			repo := &imagebuild.CodeRepoConfig{CodeRepo: *srcAfter.CodeRepo}
-			if dataBefore.CodeRepo != nil {
-				repo.CodeRepoBuildConfig = dataBefore.CodeRepo.CodeRepoBuildConfig
-			}
-			after.CodeRepo = repo
-		} else {
-			after.CodeRepo = nil
-		}
-		dataAfter = &after
-	}
-	h.recordBuildConfigOperation(
-		ctx,
-		app,
-		audit.OperationTypeUpdate,
-		audit.AttributeBuildSource,
-		dataBefore,
-		dataAfter,
-	)
-	ginutils.OK(
-		c,
-		buildserializer.BuildSourceOutput{Data: new(buildserializer.BuildSourceOutputObj).FromModel(srcAfter)},
-	)
+	h.recordBuildSourceUpdate(ctx, app, repoBefore, src.CodeRepo, applied)
+	ginutils.OK(c, buildserializer.BuildSourceOutput{Data: new(buildserializer.BuildSourceOutputObj).FromModel(src)})
 }
 
 // ListBuildConfigs 获取应用构建配置列表。
@@ -599,6 +599,39 @@ func (h *Handler) ensureSourceRepositoryRegistered(
 		SourceType: src.SourceType,
 		CodeRepo:   &imagebuild.CodeRepoConfig{CodeRepo: *src.CodeRepo},
 	})
+}
+
+func (h *Handler) recordBuildSourceUpdate(
+	ctx context.Context,
+	app *bkmsapp.Application,
+	repoBefore, repoAfter *imagebuild.CodeRepo,
+	applied []imagebuild.BranchUpdate,
+) {
+	before, after := map[string]any{}, map[string]any{}
+	if repoBefore != nil {
+		before["codeRepo"] = map[string]any{
+			"type": repoBefore.Type, "repoAlias": repoBefore.RepoAlias, "repoURL": repoBefore.RepoURL,
+		}
+	}
+	if repoAfter != nil {
+		after["codeRepo"] = map[string]any{
+			"type": repoAfter.Type, "repoAlias": repoAfter.RepoAlias, "repoURL": repoAfter.RepoURL,
+		}
+	}
+	if len(applied) > 0 {
+		beforeBranches, afterBranches := make(map[string]string, len(applied)), make(map[string]string, len(applied))
+		for _, change := range applied {
+			id := change.ConfigID.Hex()
+			beforeBranches[id], afterBranches[id] = change.Before, change.After
+		}
+		before["branches"], after["branches"] = beforeBranches, afterBranches
+	}
+	go audit.AddOperationRecordAsync(
+		ctx, audit.OperationTypeUpdate, audit.ResourceTypeApp, app.ID,
+		audit.WithWorkspaceID(app.WorkspaceID), audit.WithAppID(app.ID),
+		audit.WithAttribute(audit.AttributeBuildSource),
+		audit.WithDataBefore(before), audit.WithDataAfter(after),
+	)
 }
 
 func normalizeBuildConfigName(name string) (string, error) {

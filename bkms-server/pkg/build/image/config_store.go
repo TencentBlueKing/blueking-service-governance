@@ -39,6 +39,8 @@ var (
 	ErrConfigAlreadyDefault = errors.New("build config is already the default")
 	// ErrSourceTypeMismatch 构建配置与应用当前的来源类型不一致
 	ErrSourceTypeMismatch = errors.New("build config does not match the build source type")
+	// ErrBuildSourceConflict 预检查后构建来源或待更新的配置发生变化。
+	ErrBuildSourceConflict = errors.New("build source or configuration changed concurrently")
 )
 
 // GetBuildSource 读取应用的构建来源，不存在返回 ErrConfigNotFound
@@ -168,23 +170,81 @@ func SetDefaultBuildConfig(ctx context.Context, db *mongo.Database, appID string
 	return nil
 }
 
-// UpdateBuildSource 更新代码库或流水线（不改来源类型）。切换类型用 UpdateAppBuildConfig
-func UpdateBuildSource(ctx context.Context, db *mongo.Database, src *BuildSource) error {
+// BranchUpdate 记录本次切换代码库时的分支变更，供更新和审计使用。
+type BranchUpdate struct {
+	ConfigID bson.ObjectID `json:"configID"`
+	Before   string        `json:"before"`
+	After    string        `json:"after"`
+}
+
+// PrepareBranchUpdates 校验指定配置属于当前应用且未删除，返回实际需要修改的默认分支。
+func PrepareBranchUpdates(
+	ctx context.Context, db *mongo.Database, appID string, branches map[bson.ObjectID]string,
+) ([]BranchUpdate, error) {
+	if len(branches) == 0 {
+		return nil, nil
+	}
+	configs, err := store.Of(db, BuildConfigMeta).List(ctx, ByApp(appID), notDeleted(),
+		store.Where("_id", bson.M{"$in": lo.Keys(branches)}), store.SelectFields("_id", "codeRepo.defaultBranch"))
+	if err != nil {
+		return nil, errors.Wrapf(err, "load branch updates for app %s", appID)
+	}
+	if len(configs) != len(branches) {
+		return nil, errors.Wrapf(ErrConfigNotFound, "resolve branch updates for app %s", appID)
+	}
+	changes := make([]BranchUpdate, 0, len(configs))
+	for _, cfg := range configs {
+		if cfg.CodeRepoBuild == nil {
+			return nil, errors.Wrapf(ErrSourceTypeMismatch, "config %s has no repository options", cfg.ID.Hex())
+		}
+		before, after := cfg.CodeRepoBuild.DefaultBranch, branches[cfg.ID]
+		if before != after {
+			changes = append(changes, BranchUpdate{ConfigID: cfg.ID, Before: before, After: after})
+		}
+	}
+	return changes, nil
+}
+
+// UpdateBuildSource 先修改指定分支，再更新共享来源。涉及 build_configs、build_sources。
+// 跨集合写入非原子，失败时也返回已确认写入的分支，供调用方审计。
+func UpdateBuildSource(
+	ctx context.Context, db *mongo.Database, src *BuildSource, changes []BranchUpdate, operator string,
+) ([]BranchUpdate, error) {
 	existing, err := GetBuildSource(ctx, db, src.AppID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if existing.SourceType != src.SourceType {
-		return errors.Wrapf(ErrSourceTypeMismatch, "app %s source type is %s, got %s",
+		return nil, errors.Wrapf(ErrSourceTypeMismatch, "app %s source type is %s, got %s",
 			src.AppID, existing.SourceType, src.SourceType)
+	}
+	if !src.UpdatedAt.IsZero() && !existing.UpdatedAt.Equal(src.UpdatedAt) {
+		return nil, errors.Wrapf(ErrBuildSourceConflict, "source of app %s changed", src.AppID)
+	}
+	configs := store.Of(db, BuildConfigMeta)
+	for i, change := range changes {
+		err = configs.Update(
+			ctx, bson.M{"codeRepo.defaultBranch": change.After, "updater": operator},
+			ByApp(src.AppID), notDeleted(), store.ByID(change.ConfigID),
+			store.Where("codeRepo.defaultBranch", change.Before),
+		)
+		if errors.Is(err, ErrConfigNotFound) {
+			return changes[:i], errors.Wrapf(ErrBuildSourceConflict, "config %s changed", change.ConfigID.Hex())
+		}
+		if err != nil {
+			return changes[:i], errors.Wrapf(err, "update branch of config %s", change.ConfigID.Hex())
+		}
 	}
 	if err = store.Of(db, BuildSourceMeta).Update(
 		ctx, src, store.UpdateSelected("codeRepo", "pipelineID"),
-		ByApp(src.AppID), store.Where("sourceType", src.SourceType),
+		ByApp(src.AppID), store.Where("sourceType", src.SourceType), store.Where("updatedAt", existing.UpdatedAt),
 	); err != nil {
-		return errors.Wrapf(err, "update app %s build source", src.AppID)
+		if errors.Is(err, ErrConfigNotFound) {
+			return changes, errors.Wrapf(ErrBuildSourceConflict, "source of app %s changed", src.AppID)
+		}
+		return changes, errors.Wrapf(err, "update app %s build source", src.AppID)
 	}
-	return nil
+	return changes, nil
 }
 
 // switchBuildSource 切换来源类型：先写临时名新配置 → 改来源指向它 → 软删其余并改名为 default。

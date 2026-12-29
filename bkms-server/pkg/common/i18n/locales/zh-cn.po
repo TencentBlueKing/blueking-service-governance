@@ -2223,6 +2223,18 @@ msgstr "集群关联的空间未绑定 BCS 项目"
 msgid "platform account is not configured for cluster tenant"
 msgstr "集群所属租户未配置平台虚拟账号"
 
+#: pkg/build/build/handler/build_config.go
+msgid "each build configuration can appear only once in branch updates"
+msgstr "批量修改分支时，同一构建配置只能提交一次"
+
+#: pkg/build/build/handler/build_config.go
+msgid "the default branch cannot be blank"
+msgstr "默认分支不能为空"
+
+#: pkg/build/build/handler/build_config.go
+msgid "conflict after updating %d default branches, please refresh before retrying"
+msgstr "已更新 %d 份构建配置的默认分支，随后发生并发冲突，请刷新确认后重试"
+
 #: pkg/deploy/handler/helpers.go
 msgid "chart validation failed: %s"
 msgstr "Chart 校验失败：%s"

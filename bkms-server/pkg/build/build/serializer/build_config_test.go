@@ -33,6 +33,47 @@ import (
 const testOverflowCommandCount = imagebuild.MaxPlatformBuildCommandCount + 1
 
 var _ = Describe("Build config serializers", func() {
+	Describe("UpdateBuildSourceInput", func() {
+		const id = "abcdef0123456789abcdef01"
+		It("should allow omitted updates and multiple configs sharing one branch", func() {
+			input := serializer.UpdateBuildSourceInput{CodeRepo: &serializer.CodeRepoInput{
+				Type: "git", RepoURL: "https://git.example.com/demo/repo.git",
+			}}
+			Expect(binding.Validator.ValidateStruct(input)).To(Succeed())
+			input.BranchUpdates = []serializer.BranchUpdateInput{
+				{ConfigID: id, DefaultBranch: " main\t"},
+				{ConfigID: "abcdef0123456789abcdef02", DefaultBranch: "main"},
+			}
+			Expect(binding.Validator.ValidateStruct(input)).To(Succeed())
+			branches, err := input.BranchesByConfigID()
+			Expect(err).NotTo(HaveOccurred())
+			Expect(branches).To(HaveLen(2))
+			for _, branch := range branches {
+				Expect(branch).To(Equal("main"))
+			}
+		})
+
+		It("should reject repeated IDs even with different casing and blank branches", func() {
+			input := serializer.UpdateBuildSourceInput{BranchUpdates: []serializer.BranchUpdateInput{
+				{ConfigID: id, DefaultBranch: "main"},
+				{ConfigID: strings.ToUpper(id), DefaultBranch: "dev"},
+			}}
+			_, err := input.BranchesByConfigID()
+			Expect(err).To(MatchError(serializer.ErrDuplicateBranchConfigID))
+			input.BranchUpdates = []serializer.BranchUpdateInput{{ConfigID: id, DefaultBranch: " "}}
+			_, err = input.BranchesByConfigID()
+			Expect(err).To(MatchError(serializer.ErrBlankDefaultBranch))
+		})
+
+		It("should reject a zero config ID before querying the store", func() {
+			input := serializer.UpdateBuildSourceInput{BranchUpdates: []serializer.BranchUpdateInput{
+				{ConfigID: strings.Repeat("0", 24), DefaultBranch: "main"},
+			}}
+			_, err := input.BranchesByConfigID()
+			Expect(err).To(MatchError(imagebuild.ErrInvalidBuildConfigID))
+		})
+	})
+
 	DescribeTable(
 		"AppURIInput validation",
 		func(input serializer.AppURIInput, wantErr bool) {

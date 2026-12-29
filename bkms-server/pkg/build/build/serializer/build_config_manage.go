@@ -19,8 +19,10 @@
 package serializer
 
 import (
+	"strings"
 	"time"
 
+	"github.com/pkg/errors"
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
@@ -86,10 +88,45 @@ type CloneBuildConfigInput struct {
 	Name string `json:"name" binding:"required,max=32"`
 }
 
+var (
+	// ErrDuplicateBranchConfigID 同一配置在分支更新列表中重复出现。
+	ErrDuplicateBranchConfigID = errors.New("duplicate config ID in branch updates")
+	// ErrBlankDefaultBranch 默认分支仅含空白字符。
+	ErrBlankDefaultBranch = errors.New("blank default branch")
+)
+
+// BranchUpdateInput 切换代码库时指定一份配置的新默认分支
+type BranchUpdateInput struct {
+	ConfigID      string `json:"configID" binding:"required,mongodb"`
+	DefaultBranch string `json:"defaultBranch" binding:"required,max=255"`
+}
+
 // UpdateBuildSourceInput 修改代码库请求体
 type UpdateBuildSourceInput struct {
 	// 代码库
 	CodeRepo *CodeRepoInput `json:"codeRepo" binding:"required"`
+	// 可选，按配置 ID 批量修改默认分支，未指定的配置保留原分支
+	BranchUpdates []BranchUpdateInput `json:"branchUpdates,omitempty" binding:"omitempty,dive"`
+}
+
+// BranchesByConfigID 按解析后的 ID 去重，避免同一 ID 的大小写变体重复提交。
+func (i UpdateBuildSourceInput) BranchesByConfigID() (map[bson.ObjectID]string, error) {
+	branches := make(map[bson.ObjectID]string, len(i.BranchUpdates))
+	for _, item := range i.BranchUpdates {
+		id, err := bson.ObjectIDFromHex(item.ConfigID)
+		if err != nil || id.IsZero() {
+			return nil, errors.Wrapf(imagebuild.ErrInvalidBuildConfigID, "branch update config ID %q", item.ConfigID)
+		}
+		if _, exists := branches[id]; exists {
+			return nil, errors.Wrapf(ErrDuplicateBranchConfigID, "config %s", item.ConfigID)
+		}
+		branch := strings.TrimSpace(item.DefaultBranch)
+		if branch == "" {
+			return nil, errors.Wrapf(ErrBlankDefaultBranch, "config %s", item.ConfigID)
+		}
+		branches[id] = branch
+	}
+	return branches, nil
 }
 
 // CodeRepoOutputObj 构建来源上的代码库
