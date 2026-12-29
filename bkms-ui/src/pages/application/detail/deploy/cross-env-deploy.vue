@@ -25,7 +25,7 @@
         ? `cross-env-deploy-slider has-result${resultScrollable ? ' result-scrollable' : ''}`
         : 'cross-env-deploy-slider'
     "
-    width="960"
+    width="1100"
     @closed="handleClosed"
   >
     <template #header>
@@ -226,7 +226,7 @@
           </Radio.Group>
           <Alert
             v-if="form.updateContent !== 'full'"
-            class="mt-[16px] !leading-[20px]"
+            class="mt-[8px] !leading-[20px]"
             :closable="false"
             theme="info"
           >
@@ -339,6 +339,7 @@
               <template #default="{ row }">
                 <div class="flex min-h-[36px] items-center gap-[6px] whitespace-nowrap">
                   <span
+                    v-bk-tooltips="{ content: row.env.displayName || row.env.name, placement: 'top' }"
                     class="max-w-[35%] shrink-0 truncate"
                     :class="{ 'bkms-text-disabled': blockingReasons(row).length }"
                     >{{ row.env.displayName || row.env.name }}</span
@@ -366,15 +367,7 @@
                     :data="precheckIssues(row)"
                   >
                     <template #default="{ item }">
-                      <span
-                        v-if="form.updateContent === 'image'"
-                        class="inline-flex min-w-0 items-center gap-[4px] text-bkms-danger-2"
-                      >
-                        <i class="bkms-icon bkms-icon-close-circle-shape shrink-0" />
-                        <span class="truncate">{{ item.text }}</span>
-                      </span>
                       <Button
-                        v-else
                         class="!h-auto min-w-0"
                         :class="item.blocked ? '!text-bkms-danger-2' : '!text-bkms-warning-2'"
                         text
@@ -391,33 +384,22 @@
                     </template>
                     <template #more-content>
                       <div class="flex max-w-[420px] flex-col items-start gap-[8px] text-[12px] leading-[20px]">
-                        <template
+                        <Button
                           v-for="item in precheckIssues(row)"
                           :key="item.text"
+                          class="!h-auto max-w-full"
+                          :class="item.blocked ? '!text-bkms-danger-2' : '!text-bkms-warning-2'"
+                          text
+                          @click="showPrecheck(false, row.env.name)"
                         >
-                          <span
-                            v-if="form.updateContent === 'image'"
-                            class="text-bkms-danger-2"
-                            >{{ item.text }}</span
-                          >
-                          <Button
-                            v-else
-                            class="!h-auto max-w-full"
-                            :class="item.blocked ? '!text-bkms-danger-2' : '!text-bkms-warning-2'"
-                            text
-                            @click="showPrecheck(false, row.env.name)"
-                          >
-                            <span class="flex items-start gap-[4px] leading-[20px]">
-                              <i
-                                class="bkms-icon inline-flex h-[20px] shrink-0 items-center"
-                                :class="item.blocked ? 'bkms-icon-close-circle-shape' : 'bkms-icon-triangle-warning'"
-                              />
-                              <span class="whitespace-normal break-words text-left leading-[20px]">{{
-                                item.text
-                              }}</span>
-                            </span>
-                          </Button>
-                        </template>
+                          <span class="flex items-start gap-[4px] leading-[20px]">
+                            <i
+                              class="bkms-icon inline-flex h-[20px] shrink-0 items-center"
+                              :class="item.blocked ? 'bkms-icon-close-circle-shape' : 'bkms-icon-triangle-warning'"
+                            />
+                            <span class="whitespace-normal break-words text-left leading-[20px]">{{ item.text }}</span>
+                          </span>
+                        </Button>
                       </div>
                     </template>
                   </MoreTag>
@@ -437,6 +419,7 @@
                     placement="top"
                     theme="light"
                     trigger="click"
+                    @after-show="handleBatchReplicasShown"
                   >
                     <Button
                       :aria-label="$t('批量设置实例数量')"
@@ -461,6 +444,7 @@
                             required
                           >
                             <Input
+                              ref="batchReplicasInputRef"
                               v-model.number="batchModel.replicas"
                               :min="1"
                               :precision="0"
@@ -593,7 +577,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+  import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
   import { until } from '@vueuse/core';
@@ -655,6 +639,7 @@
   const isConfirmPrecheck = ref(false);
   const precheckEnvName = ref('');
   const batchReplicasPopoverRef = ref<InstanceType<typeof Popover>>();
+  const batchReplicasInputRef = ref<InstanceType<typeof Input>>();
   const failedSectionOpen = ref(true);
   const succeededSectionOpen = ref(true);
   const editingEnvName = ref('');
@@ -711,6 +696,9 @@
     return (error?.details || [])
       .map(detail => (typeof detail.message === 'string' ? detail.message : JSON.stringify(detail, null, 2)))
       .join('\n');
+  }
+  function handleBatchReplicasShown() {
+    nextTick(() => batchReplicasInputRef.value?.focus());
   }
   async function handleClose() {
     if (await beforeClose()) isShow.value = false;
@@ -818,6 +806,10 @@
 </script>
 
 <style scoped>
+  .cross-env-deploy-slider :deep(.bk-modal-wrapper) {
+    max-width: 100vw;
+  }
+
   .cross-env-deploy-slider.has-result :deep(.bk-modal-content) {
     height: auto !important;
     overflow: visible !important;

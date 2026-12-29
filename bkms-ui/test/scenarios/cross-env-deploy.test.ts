@@ -1153,8 +1153,18 @@ describe('多环境部署侧栏', () => {
     await readySidebar();
     expect(screen.getByText('1 ～ 8')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '批量设置实例数量' }));
-    await fireEvent.update(await screen.findByRole('spinbutton'), '5');
+    const input = await screen.findByRole('spinbutton');
+    await waitFor(() => expect(input).toHaveFocus());
+    await userEvent.keyboard('5');
+    expect(input).toHaveValue(5);
     await userEvent.click(screen.getByRole('button', { name: '确定' }));
+    await waitFor(() => expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole('button', { name: '批量设置实例数量' }));
+    const reopenedInput = await screen.findByRole('spinbutton');
+    await waitFor(() => expect(reopenedInput).toHaveFocus());
+    expect(reopenedInput).toHaveValue(5);
+    await userEvent.click(within(reopenedInput.closest('form')!.parentElement!).getByRole('button', { name: '取消' }));
+    await waitFor(() => expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole('button', { name: '部署' }));
     await waitFor(() => expect(mocks.create).toHaveBeenCalledTimes(1));
     expect(mocks.create.mock.calls[0][0].targets).toEqual([{ envName: 'dev', replicas: 5 }, { envName: 'test' }]);
@@ -1353,6 +1363,40 @@ describe('多环境部署侧栏', () => {
       warning.mockRestore();
     }
   });
+
+  it.each(['仅已部署的环境支持该更新方式', 'only deployed environments support this update method'])(
+    '仅镜像原样展示后端错误并可从行内查看对应资格错误（%s）',
+    async undeployedMessage => {
+      mountSidebar();
+      await readySidebar();
+      const configCalls = [mocks.resources, mocks.scaler, mocks.config].map(mock => mock.mock.calls.length);
+      mocks.check.mockResolvedValueOnce({
+        results: [
+          { envName: 'dev', deployable: false, error: { code: 'INVALID_REQUEST', message: undeployedMessage } },
+          { envName: 'test', deployable: false, error: { code: 'IAM_NO_PERMISSION', message: '无目标环境部署权限' } },
+        ],
+      });
+      await userEvent.click(screen.getByRole('radio', { name: '仅镜像（原地重启）' }));
+      const unavailable = await screen.findByRole('button', { name: undeployedMessage });
+      expect(screen.getByRole('button', { name: '查看详情' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '部署' })).toBeDisabled();
+      expect(screen.queryByRole('button', { name: '批量设置实例数量' })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: '无目标环境部署权限' }));
+      const targetHeader = await screen.findByRole('button', { name: '从本次部署移除' });
+      expect(targetHeader.parentElement).toHaveTextContent('测试环境');
+      expect(screen.getByText('无目标环境部署权限', { selector: '.bk-alert *' })).toBeInTheDocument();
+      expect(screen.queryByText('环境变量未定义')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /仍然部署/ })).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: '关闭' }));
+      await userEvent.click(unavailable);
+      expect((await screen.findByRole('button', { name: '从本次部署移除' })).parentElement).toHaveTextContent(
+        '开发环境',
+      );
+      expect(screen.getByText(undeployedMessage, { selector: '.bk-alert *' })).toBeInTheDocument();
+      expect([mocks.resources, mocks.scaler, mocks.config].map(mock => mock.mock.calls.length)).toEqual(configCalls);
+      expect(mocks.create).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['请求失败', '资格阻断'])('仅镜像预检%s后可从详情重新预检，保留镜像并继续部署', async failure => {
     mountSidebar(['dev']);
