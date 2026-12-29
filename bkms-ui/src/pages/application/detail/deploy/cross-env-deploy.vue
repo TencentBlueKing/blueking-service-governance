@@ -159,7 +159,7 @@
           v-show="form.updateContent !== 'config'"
           :label="$t('镜像 Tag')"
           property="imageTag"
-          required
+          :required="form.updateContent !== 'config'"
         >
           <ImageSelect
             v-if="isShow"
