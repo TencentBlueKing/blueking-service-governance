@@ -25,6 +25,13 @@ const (
 	EnvKindFeature = "feature"
 )
 
+const (
+	// FeatureEnvNsTypeIndependent 特性环境新建独立的命名空间
+	FeatureEnvNsTypeIndependent = "independent"
+	// FeatureEnvNsTypeShared 特性环境沿用来源环境的命名空间，资源名带平台生成的前缀
+	FeatureEnvNsTypeShared = "shared"
+)
+
 // Env 环境。表格仅展示核心字段，JSON/YAML/JQ 保留完整信息。
 type Env struct {
 	ID          string          `json:"id" yaml:"id" table:"-"`
@@ -43,6 +50,14 @@ type Env struct {
 	OwnerAppID string `json:"ownerAppID,omitempty" yaml:"ownerAppID,omitempty" table:"-"`
 	// SourceEnvID 创建特性环境时的来源标准环境 ID，仅特性环境返回。
 	SourceEnvID string `json:"sourceEnvID,omitempty" yaml:"sourceEnvID,omitempty" table:"-"`
+	// NsSharing 命名空间共享信息，仅与其他环境共用命名空间时返回。
+	NsSharing *EnvNsSharing `json:"nsSharing,omitempty" yaml:"nsSharing,omitempty" table:"-"`
+}
+
+// EnvNsSharing 环境的命名空间共享配置
+type EnvNsSharing struct {
+	// ResPrefix 资源名前缀，用于区分同一命名空间内不同环境的资源。
+	ResPrefix string `json:"resPrefix" yaml:"resPrefix"`
 }
 
 // EnvClusterInfo 环境运行时配置（集群信息）
@@ -51,6 +66,10 @@ type EnvClusterInfo struct {
 	ClusterType string `json:"clusterType" yaml:"clusterType"`
 	Namespace   string `json:"namespace" yaml:"namespace"`
 	ProjectCode string `json:"projectCode" yaml:"projectCode"`
+	// IsFederation 是否为 BCS 联邦 Host 集群。
+	IsFederation bool `json:"isFederation" yaml:"isFederation"`
+	// IsShared 是否为共享集群，仅集群由空间接入时服务端才会标记。
+	IsShared bool `json:"isShared" yaml:"isShared"`
 }
 
 // ListEnvsRespData 获取环境列表返回数据
@@ -78,6 +97,10 @@ type CreateFeatureEnvBody struct {
 	DisplayName string `json:"displayName"`
 	// SourceEnvID 来源标准环境 ID。
 	SourceEnvID string `json:"sourceEnvID"`
+	// CopyEnvVars 是否复制来源环境的自定义环境变量，未设置时服务端默认不复制。
+	CopyEnvVars bool `json:"copyEnvVars,omitempty"`
+	// NsType 命名空间类型：independent 新建独立命名空间；shared 沿用来源环境的命名空间。
+	NsType string `json:"nsType,omitempty"`
 }
 
 // EnvCluster 创建环境时的集群配置
