@@ -113,8 +113,8 @@ function createTopology(targetYs: number[], targetXs = targetYs.map(() => 340)) 
       style: {
         sourceNode: datum.source,
         targetNode: datum.target,
-        stroke: '#ABB5CC',
-        lineWidth: 2,
+        stroke: '#C4CAD6',
+        lineWidth: 1,
         halo: false,
       },
     }) as Polyline;
@@ -158,13 +158,13 @@ describe('主边普通描边去重与完整交互路径', () => {
       const key = edge.getShape<Path>('key');
       const visible = edge.getShape<Path>('visible-path');
       expect(key.attributes.strokeOpacity).toBe(0);
-      expect(key.attributes.lineWidth).toBe(2);
+      expect(key.attributes.lineWidth).toBe(1);
       expect(key.attributes.pointerEvents).not.toBe('none');
       expect(visible?.attributes.pointerEvents).toBe('none');
       expect(visible?.attributes.strokeOpacity).toBe(1);
       const path = key.attributes.d as PathArray;
-      expect(path[0]).toEqual(['M', 240, 25]);
-      expect(path.at(-1)?.slice(-2)).toEqual([340, Number(edge.id.slice(-1)) * 48 + 25]);
+      expect(path[0]).toEqual(['M', 240, 24]);
+      expect(path.at(-1)?.slice(-2)).toEqual([340, Number(edge.id.slice(-1)) * 48 + 24]);
       const arrow = key.parsedStyle.markerEnd as Path;
       expect(arrow).toBeDefined();
       expect(arrow.attributes.strokeOpacity).toBe(1);
@@ -218,7 +218,7 @@ describe('主边普通描边去重与完整交互路径', () => {
     }
     redraw();
     expectSingleStroke(edges);
-    expect(edges[2].getShape<Path>('key').attributes.d?.at(-1)).toEqual(['L', 340, -119]);
+    expect(edges[2].getShape<Path>('key').attributes.d?.at(-1)).toEqual(['L', 340, -120]);
   });
 
   it('布局的静默重绘后通过 afterlayout 恢复公共段去重', () => {

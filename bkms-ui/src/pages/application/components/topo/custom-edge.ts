@@ -16,9 +16,11 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
-import { Path } from '@antv/g';
+import { Path, Rect, Text } from '@antv/g';
 import { type PathArray, BaseBehavior, ExtensionCategory, Polyline, register } from '@antv/g6';
 
+import { EDGE_LENGTH } from './constants';
+import { getTopoViz } from './topo-theme';
 import { type NodeRect, computeAuxiliaryEdgePath } from './utils/auxiliary-edge-path';
 import { deduplicatePrimaryEdgePaths } from './utils/primary-edge-path';
 
@@ -95,16 +97,24 @@ class AuxiliaryEdge extends Polyline {
       ...super.getKeyStyle(attributes),
       // 只放宽指针命中范围，保持虚线的视觉宽度，避免相邻通道互相遮挡。
       increasedLineWidthForHitTesting: 10,
-      lineWidth: isActive ? 2.5 : 2,
+      lineWidth: isActive ? 1.5 : 1,
       lineDash: isActive ? undefined : [4, 3],
     };
   }
 
   render(attributes: Required<PolylineStyleProps>, container: Group) {
     super.render(attributes, container);
+    const opacity = Number(attributes.endArrowStrokeOpacity ?? attributes.strokeOpacity ?? 1);
     this.drawTargetArrow({
       ...attributes,
       endArrow: true,
+      endArrowFill: attributes.stroke,
+      endArrowFillOpacity: opacity,
+      endArrowLineWidth: 0,
+      endArrowSize: 6,
+      endArrowStroke: attributes.stroke,
+      endArrowStrokeOpacity: opacity,
+      endArrowType: 'triangle',
     });
   }
 }
@@ -148,32 +158,92 @@ class DeduplicatePrimaryEdges extends BaseBehavior {
  * 路径形状：源节点右侧 → 水平 → 圆弧转角 → 竖直 → 圆弧转角 → 水平 → 目标节点左侧
  */
 class PrimaryEdge extends Polyline {
-  static edgeOffset = -1;
-  static lineWidth = 2;
+  static edgeOffset = 0;
+  static lineWidth = 1;
   /** 转角圆弧半径 */
   static radius = 8;
 
+  private isFilteredBridge(): boolean {
+    const data = this.context?.graph?.getEdgeData(this.id)?.data as undefined | { isFilteredBridge?: boolean };
+    return Boolean(data?.isFilteredBridge);
+  }
+
   protected drawKeyShape(attributes: Required<PolylineStyleProps>, container: Group) {
     const key = super.drawKeyShape(attributes, container);
+    const isBridge = this.isFilteredBridge();
+    const isActive = (this.context?.graph?.getElementState(this.id) ?? []).includes('active');
     this.upsert(
       'visible-path',
       Path,
       {
         ...this.getKeyStyle(attributes),
+        lineDash: isBridge ? [4, 3] : undefined,
+        lineWidth: isBridge && isActive ? 1.5 : PrimaryEdge.lineWidth,
         strokeOpacity: Number(attributes.strokeOpacity ?? 1),
         pointerEvents: 'none',
       },
       container,
     );
+    if (isBridge) {
+      const { width, height } = this.sourceNode.getBBox();
+      const [x1] = this.sourceNode.getPosition();
+      const [x2, y2] = this.targetNode.getPosition();
+      const midX = x1 + width + EDGE_LENGTH / 2;
+      // 居中放在分支圆角与目标小三角箭头之间的水平虚线段上，避开折叠按钮和箭头
+      const badgeX = (midX + PrimaryEdge.radius + (x2 - 6)) / 2;
+      const badgeY = y2 + height / 2 - PrimaryEdge.edgeOffset;
+      this.upsert(
+        'bridge-badge',
+        Rect,
+        {
+          x: badgeX - 11,
+          y: badgeY - 7,
+          width: 22,
+          height: 14,
+          radius: 7,
+          fill: getTopoViz().nodePlate,
+          stroke: attributes.stroke,
+          lineWidth: 1,
+          lineDash: isActive ? undefined : [3, 2],
+          cursor: 'pointer',
+        },
+        container,
+      );
+      this.upsert(
+        'bridge-text',
+        Text,
+        {
+          x: badgeX,
+          y: badgeY,
+          text: '⋯',
+          fontSize: 12,
+          textAlign: 'center',
+          textBaseline: 'middle',
+          fill: attributes.stroke,
+          pointerEvents: 'none',
+        },
+        container,
+      );
+    } else {
+      this.upsert('bridge-badge', Rect, false, container);
+      this.upsert('bridge-text', Text, false, container);
+    }
     return key;
   }
 
   protected drawTargetArrow(attributes: Required<PolylineStyleProps>) {
     // key path 本身 strokeOpacity=0（由 visible-path 渲染），必须显式保留箭头不透明度
+    const opacity = Number(attributes.endArrowStrokeOpacity ?? attributes.strokeOpacity ?? 1);
     super.drawTargetArrow({
       ...attributes,
       endArrow: true,
-      endArrowStrokeOpacity: Number(attributes.endArrowStrokeOpacity ?? attributes.strokeOpacity ?? 1),
+      endArrowFill: attributes.stroke,
+      endArrowFillOpacity: opacity,
+      endArrowLineWidth: 0,
+      endArrowSize: 6,
+      endArrowStroke: attributes.stroke,
+      endArrowStrokeOpacity: opacity,
+      endArrowType: 'triangle',
     });
   }
 
@@ -192,8 +262,8 @@ class PrimaryEdge extends Polyline {
     // 终点：目标节点左侧中心
     const endX = x2;
     const endY = y2 + height / 2 - offset;
-    // 竖直主干的 X 坐标（源和目标中间）
-    const midX = (x1 + x2) / 2 + width / 2 - PrimaryEdge.lineWidth / 2;
+    // 竖直主干固定对齐父节点右侧 EDGE_LENGTH / 2（与折叠圆环中心重合），不随桥接边拉宽而漂移
+    const midX = x1 + width + EDGE_LENGTH / 2;
 
     // 如果 Y 坐标相同（水平直线），无需转角
     if (Math.abs(startY - endY) < 1) {
@@ -228,10 +298,12 @@ class PrimaryEdge extends Polyline {
   }
 
   protected getKeyStyle(attributes: Required<PolylineStyleProps>) {
+    const isBridge = this.isFilteredBridge();
     return {
       ...super.getKeyStyle(attributes),
       lineWidth: PrimaryEdge.lineWidth,
       strokeOpacity: 0,
+      ...(isBridge ? { increasedLineWidthForHitTesting: 10, cursor: 'pointer' } : {}),
     };
   }
 
@@ -251,8 +323,8 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     this.hideTimer = undefined;
   };
   private endHover = () => {
-    // 单击固定的关系保留在图上，只收起本次悬停的高亮和浮窗。
-    if (this.selectedNodeId) {
+    // 单击固定的关系或虚线桥接边保留在图上，只收起本次悬停的高亮和浮窗。
+    if (this.selectedNodeId || (this.hoveredEdgeId && !this.activeEdgeIds.includes(this.hoveredEdgeId))) {
       this.cancelHide();
       this.clearEdgeHover();
       return;
@@ -288,7 +360,8 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     }
 
     const { graph } = this.context;
-    if (this.isDragging || !this.activeEdgeIds.includes(edgeId) || !graph.hasEdge(edgeId)) return;
+    const isBridge = Boolean(graph.getEdgeData(edgeId)?.data?.isFilteredBridge);
+    if (this.isDragging || (!this.activeEdgeIds.includes(edgeId) && !isBridge) || !graph.hasEdge(edgeId)) return;
 
     // 从一条边直接移到另一条时，立即切换详情，不重建节点的整组辅助边。
     this.cancelHide();

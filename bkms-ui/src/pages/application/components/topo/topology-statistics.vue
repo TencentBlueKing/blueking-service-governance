@@ -104,7 +104,7 @@
           v-show="isCategoryExpanded(item.id)"
           :key="resource.kind"
           class="h-[32px] px-[10px] rounded-bkms-base hover:bkms-bg-page cursor-pointer"
-          :class="isKindVisible(resource.kind) ? 'bkms-bg-page bkms-text-title font-500' : 'bkms-text-secondary'"
+          :class="isKindVisible(resource.kind) ? 'bkms-bg-page bkms-text-title' : 'bkms-text-secondary'"
           lclass="flex items-center gap-[8px]"
           @click="toggleResourceNodes(resource)"
         >
@@ -128,7 +128,7 @@
           </template>
           <template #right>
             <span
-              class="px-[8px] py-[2px] rounded-bkms-base font-400"
+              class="px-[8px] py-[2px] rounded-bkms-base"
               :class="
                 isKindVisible(resource.kind)
                   ? 'bkms-bg-active bkms-text-brand'

@@ -99,29 +99,52 @@
         <template v-if="data.data?.hasChildren">
           <svg
             v-if="data.data?.collapsed"
-            class="absolute top-[50%] left-full pointer-events-none z-[-1]"
-            :style="{ width: `${EDGE_LENGTH / 2}px`, height: '2px' }"
+            class="absolute top-[50%] translate-y-[-50%] left-full pointer-events-none z-[-1]"
+            :style="{ width: `${EDGE_LENGTH / 2}px`, height: '1px' }"
           >
             <line
-              stroke="var(--bkms-navy-4)"
-              stroke-width="2"
+              stroke="var(--bkms-viz-line)"
+              stroke-width="1"
               x1="0"
               :x2="EDGE_LENGTH / 2"
-              y1="1"
-              y2="1"
+              y1="0.5"
+              y2="0.5"
             />
           </svg>
           <span
-            class="collapse-btn absolute top-[50%] translate-y-[-50%] select-none bkms-bg-page rounded-bkms-full flex items-center justify-center w-[18px] h-[18px]"
-            :style="{ left: `calc(100% + ${EDGE_LENGTH / 2 - 9}px)` }"
+            class="collapse-btn custom-collapse absolute top-[50%] translate-y-[-50%] select-none rounded-bkms-full flex items-center justify-center w-[14px] h-[14px] cursor-pointer"
+            :style="{ left: `calc(100% + ${EDGE_LENGTH / 2 - 7}px)` }"
             @click.stop.prevent="handleCollapse"
             @pointerdown.stop
             @pointerenter.stop
           >
-            <i
-              class="text-bkms-navy-4 text-[18px] hover:bkms-text-brand custom-collapse"
-              :class="data.data?.collapsed ? 'bkms-icon bkms-icon-plus' : 'bkms-icon bkms-icon-minus'"
-            ></i>
+            <svg
+              class="custom-collapse pointer-events-none"
+              fill="none"
+              height="8"
+              viewBox="0 0 8 8"
+              width="8"
+            >
+              <line
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-width="1.2"
+                x1="1.5"
+                x2="6.5"
+                y1="4"
+                y2="4"
+              />
+              <line
+                v-if="data.data?.collapsed"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-width="1.2"
+                x1="4"
+                x2="4"
+                y1="1.5"
+                y2="6.5"
+              />
+            </svg>
           </span>
         </template>
       </div>
@@ -235,6 +258,24 @@
   .svg-icon :deep(svg) {
     width: 100%;
     height: 100%;
+  }
+
+  .collapse-btn {
+    color: var(--bkms-navy-4);
+    background: var(--bkms-viz-bg-card);
+    border: 1px solid var(--bkms-viz-line);
+    box-shadow: 0 1px 2px var(--bkms-shadow-card);
+    transition:
+      color 0.15s ease,
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .collapse-btn:hover {
+    color: var(--bkms-text-brand);
+    background: var(--bkms-bg-brand-soft);
+    border-color: var(--bkms-line-active);
+    box-shadow: 0 1px 3px var(--bkms-shadow-button);
   }
 
   /* hover 时改变背景，但排除折叠按钮 hover 的情况 */

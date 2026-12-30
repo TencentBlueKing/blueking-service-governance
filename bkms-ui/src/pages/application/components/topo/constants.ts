@@ -231,6 +231,8 @@ export const NODE_HEIGHT = 48;
 export const NODE_SCALE_FACTOR = 2;
 /** 节点之间边的长度 */
 export const EDGE_LENGTH = 100;
+/** 隐藏中间节点后的虚线桥接额外水平长度，避免 ⋯ 胶囊挤在圆角和箭头之间 */
+export const BRIDGE_EXTRA_LENGTH = 56;
 // minimap 超过一定数量节点时，不绘制内嵌状态色块
 export const MINIMAP_NODE_LIMIT = 100;
 // 超过一定数量节点时，不使用 minimap

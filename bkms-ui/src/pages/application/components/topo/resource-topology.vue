@@ -42,6 +42,7 @@
     />
     <!-- 辅助边 tooltip -->
     <EdgeTooltip
+      :hidden-nodes="edgeTooltip.hiddenNodes"
       :reason="edgeTooltip.reason"
       :relation="edgeTooltip.relation"
       :visible="edgeTooltip.visible"
@@ -63,8 +64,10 @@
   import { diffArrayFast } from '~/common/util';
 
   import {
+    BRIDGE_EXTRA_LENGTH,
     CUSTOM_NODE_TYPE,
     DAGRE_LAYOUT_OPTIONS,
+    EDGE_LENGTH,
     LOG_ALLOWED_STATUSES,
     MINIMAP_NODE_LIMIT,
     MINIMAP_NODE_MAX,
@@ -78,8 +81,10 @@
   import TopologyContextMenu from './topology-context-menu.vue';
   import TopoNodeComponent from './topology-node.vue';
   import TopologyToolbar from './topology-toolbar.vue';
+  import { buildEffectiveTopology } from './utils/effective-topology';
 
   import type { TopoNodeData } from './types';
+  import type { EffectiveTopology, EffectiveTopologyEdge, HiddenAncestor } from './utils/effective-topology';
   import type { EdgeData, IElementEvent, State } from '@antv/g6';
   import type { EdgeReason, TopologyEdge, TopologyNode } from '~/@types/topology';
 
@@ -150,13 +155,14 @@
     return items;
   });
 
-  // 辅助边 tooltip 状态
+  // 辅助边 / 桥接边 tooltip 状态
   const edgeTooltip = reactive({
     visible: false,
     x: 0,
     y: 0,
     relation: '',
     reason: undefined as EdgeReason | undefined,
+    hiddenNodes: undefined as HiddenAncestor[] | undefined,
   });
 
   function handleEdgeHover(event: IElementEvent | null) {
@@ -167,11 +173,18 @@
 
     // 只在切换边时定位，浮窗不跟随鼠标移动，方便移入查看。
     const rect = graphContainerRef.value.getBoundingClientRect();
-    const data = graphInstance.value?.getEdgeData(event.target.id).data as TopologyEdge | undefined;
+    const data = graphInstance.value?.getEdgeData(event.target.id).data as EffectiveTopologyEdge | undefined;
     edgeTooltip.x = event.client.x - rect.left;
     edgeTooltip.y = event.client.y - rect.top;
-    edgeTooltip.relation = data?.relation ?? '';
-    edgeTooltip.reason = data?.reason;
+    if (data?.isFilteredBridge) {
+      edgeTooltip.hiddenNodes = data.hiddenNodes;
+      edgeTooltip.relation = '';
+      edgeTooltip.reason = undefined;
+    } else {
+      edgeTooltip.hiddenNodes = undefined;
+      edgeTooltip.relation = data?.relation ?? '';
+      edgeTooltip.reason = data?.reason;
+    }
     edgeTooltip.visible = true;
   }
 
@@ -194,38 +207,35 @@
     return ids.length > 0 ? new Set(ids) : null;
   });
 
-  // 按 sourceID 聚合主边的子节点 ID
-  const primaryChildrenMap = computed(() => {
-    const map = new Map<string, string[]>();
-    for (const edge of props.edges) {
-      if (!edge.isPrimary || !edge.sourceID || !edge.targetID) continue;
-      const list = map.get(edge.sourceID);
-      if (list) list.push(edge.targetID);
-      else map.set(edge.sourceID, [edge.targetID]);
-    }
-    return map;
-  });
+  /** 当前生效的（节点 + 单根连通主边）子图 */
+  const effectiveTopology = computed<EffectiveTopology>(() =>
+    buildEffectiveTopology(props.nodes, props.edges, visibleNodeIds.value),
+  );
 
-  // 构建图主边数据（始终包含全量主边，筛选只控制显隐不重挂）
-  function buildGraphEdgeData() {
-    return props.edges
-      .filter(edge => edge.isPrimary)
-      .map(edge => ({
-        id: edge.id!,
-        source: edge.sourceID!,
-        target: edge.targetID!,
-        data: { ...edge },
-      }));
+  // 构建图主边数据（与当前有效子图同步，包含筛选产生的虚线桥接边）
+  function buildGraphEdgeData(primaryEdges?: EffectiveTopologyEdge[]) {
+    const list = primaryEdges ?? effectiveTopology.value.primaryEdges;
+    return list.map(edge => ({
+      id: edge.id!,
+      source: edge.sourceID!,
+      target: edge.targetID!,
+      data: { ...edge },
+    }));
   }
 
-  // 构建图节点数据（始终包含全量节点，筛选只控制显隐不影响布局）
-  function buildGraphNodeData() {
-    const childrenMap = primaryChildrenMap.value;
+  // 构建图节点数据（与当前有效子图同步）
+  function buildGraphNodeData(effective?: EffectiveTopology) {
+    const { nodes: targetNodes, primaryEdges } = effective ?? effectiveTopology.value;
+    const childrenMap = new Map<string, string[]>();
+    for (const edge of primaryEdges) {
+      if (!edge.sourceID || !edge.targetID) continue;
+      const list = childrenMap.get(edge.sourceID);
+      if (list) list.push(edge.targetID);
+      else childrenMap.set(edge.sourceID, [edge.targetID]);
+    }
     const collapsedIds = collapsedNodeIds.value;
-    const visible = visibleNodeIds.value;
-    return props.nodes.map(node => {
+    return targetNodes.map(node => {
       const children = childrenMap.get(node.id!) ?? [];
-      const hasChildren = visible ? children.some(id => visible.has(id)) : children.length > 0;
       // G6 按 style 决定是否绘制子树，节点卡片按 data 显示折叠按钮。
       const collapsed = collapsedIds.has(node.id!);
       return {
@@ -235,23 +245,19 @@
           ...node,
           nodeStatus: normalizeStatus(node.status ?? 'Unknown'),
           collapsed,
-          hasChildren,
+          hasChildren: children.length > 0,
         },
         children,
       };
     });
   }
 
-  // 辅助边数据：仅保留两端都在当前筛选可见集合内的辅助边，确保隐藏后自动收起悬停边与浮窗
+  // 辅助边数据：仅保留两端都在当前有效子图内的辅助边，避免筛选后 hover 尝试添加断头边抛错
   const auxiliaryEdges = computed(() => {
-    const visible = visibleNodeIds.value;
+    const kept = effectiveTopology.value.keptNodeIds;
     return props.edges
       .filter(
-        edge =>
-          !edge.isPrimary &&
-          edge.sourceID &&
-          edge.targetID &&
-          (!visible || (visible.has(edge.sourceID) && visible.has(edge.targetID))),
+        edge => !edge.isPrimary && edge.sourceID && edge.targetID && kept.has(edge.sourceID) && kept.has(edge.targetID),
       )
       .map(edge => ({
         id: edge.id!,
@@ -262,10 +268,13 @@
   });
 
   // 初始渲染用（initGraph 中使用），后续更新走 watcher 直接监听 props
-  const graphData = computed(() => ({
-    nodes: buildGraphNodeData(),
-    edges: buildGraphEdgeData(),
-  }));
+  const graphData = computed(() => {
+    const effective = effectiveTopology.value;
+    return {
+      nodes: buildGraphNodeData(effective),
+      edges: buildGraphEdgeData(effective.primaryEdges),
+    };
+  });
 
   function extractNodeData(nodeId: string): null | TopoNodeData {
     const data = graphInstance.value?.getNodeData(nodeId);
@@ -364,8 +373,7 @@
                 },
                 filter: (id: string, elementType: string) => {
                   if (elementType !== 'node') return true;
-                  const visible = visibleNodeIds.value;
-                  return !visible || visible.has(id);
+                  return effectiveTopology.value.keptNodeIds.has(id);
                 },
                 shape: (id: string, elementType: string, element: DisplayObject) => {
                   if (elementType === 'node') {
@@ -448,6 +456,7 @@
     lastFingerprint = JSON.stringify([buildGraphNodeData(), buildGraphEdgeData()]);
     await graph.render();
     if (graphInstance.value !== graph) return;
+    await applyBridgeOffsets(graph);
 
     // 首次渲染完成后补应用当前高亮/聚焦状态（防止切回拓扑或初始带选中时丢失）
     if (nodeStates.value.focused.length > 0 || nodeStates.value.highlighted.length > 0) {
@@ -517,6 +526,57 @@
   let lastFingerprint = '';
 
   /** 应用当前的高亮与聚焦节点状态；仅在显式触发聚焦时移动视口，避免轮询同步高亮把用户画布拉回 */
+  /** 布局后按主边拓扑顺序为虚线桥接节点及其子树留出额外水平长度（幂等） */
+  async function applyBridgeOffsets(graph: Graph) {
+    const primaryEdges = graph.getEdgeData().filter(e => (e.data as EffectiveTopologyEdge | undefined)?.isPrimary);
+    if (!primaryEdges.some(e => (e.data as EffectiveTopologyEdge | undefined)?.isFilteredBridge)) return;
+
+    const nodesById = new Map<string, ReturnType<Graph['getNodeData']>[number]>();
+    const posX = new Map<string, number>();
+    for (const node of graph.getNodeData()) {
+      if (!node.id || typeof node.style?.x !== 'number') continue;
+      nodesById.set(node.id, node);
+      posX.set(node.id, node.style.x);
+    }
+    if (posX.size === 0) return;
+
+    const children = new Map<string, Array<{ id: string; isBridge: boolean }>>();
+    const hasParent = new Set<string>();
+    for (const edge of primaryEdges) {
+      const source = edge.source as string;
+      const target = edge.target as string;
+      if (!posX.has(source) || !posX.has(target)) continue;
+      const list = children.get(source) ?? [];
+      list.push({
+        id: target,
+        isBridge: Boolean((edge.data as EffectiveTopologyEdge | undefined)?.isFilteredBridge),
+      });
+      children.set(source, list);
+      hasParent.add(target);
+    }
+
+    const updates: Array<{ id: string; style: Record<string, unknown> }> = [];
+    const queue = [...posX.keys()].filter(id => !hasParent.has(id));
+    while (queue.length > 0) {
+      const parentId = queue.shift()!;
+      const parentX = posX.get(parentId) ?? 0;
+      for (const child of children.get(parentId) ?? []) {
+        const minX = parentX + NODE_WIDTH + EDGE_LENGTH + (child.isBridge ? BRIDGE_EXTRA_LENGTH : 0);
+        const currentX = posX.get(child.id) ?? minX;
+        if (currentX < minX - 0.5) {
+          posX.set(child.id, minX);
+          updates.push({ id: child.id, style: { ...nodesById.get(child.id)?.style, x: minX } });
+        }
+        queue.push(child.id);
+      }
+    }
+
+    if (updates.length > 0) {
+      graph.updateNodeData(updates);
+      await graph.draw();
+    }
+  }
+
   async function applyNodeStatesAndFocus(shouldFocus: boolean) {
     const graph = graphInstance.value;
     if (!graph) return;
@@ -551,69 +611,6 @@
     }
   }
 
-  /** 根据 showOnlyNodeIds 设置节点/边的可见性，不重挂中间层节点或改动布局 */
-  async function applyVisibility() {
-    const graph = graphInstance.value;
-    if (!graph) return;
-
-    const visible = visibleNodeIds.value;
-    const all = graph.getData();
-    const showIds: string[] = [];
-    const hideIds: string[] = [];
-    const nodeDataMap = new Map<string, (typeof all.nodes)[0]>();
-
-    if (!visible) {
-      for (const n of all.nodes) {
-        nodeDataMap.set(n.id!, n);
-        showIds.push(n.id!);
-      }
-      for (const e of all.edges) {
-        if ((e.data as TopologyEdge | undefined)?.isPrimary) showIds.push(e.id!);
-      }
-    } else {
-      for (const n of all.nodes) {
-        nodeDataMap.set(n.id!, n);
-        if (visible.has(n.id!)) {
-          showIds.push(n.id!);
-        } else {
-          hideIds.push(n.id!);
-        }
-      }
-
-      for (const e of all.edges) {
-        // 辅助边由 show-auxiliary-edges 动态增删，筛选切换时跳过避免引用已移除的边 ID 报错
-        if (!(e.data as TopologyEdge | undefined)?.isPrimary) continue;
-        const shouldShow = visible.has(e.source as string) && visible.has(e.target as string);
-        if (shouldShow) {
-          showIds.push(e.id!);
-        } else {
-          hideIds.push(e.id!);
-        }
-      }
-    }
-
-    const childrenMap = primaryChildrenMap.value;
-    const hasChildrenUpdates: Array<{ data: { hasChildren: boolean }; id: string }> = [];
-    for (const [nodeId, children] of childrenMap) {
-      const newHasChildren = !visible || children.some(id => visible.has(id));
-      const nodeData = nodeDataMap.get(nodeId);
-      const currentHasChildren = !!(nodeData?.data as Record<string, unknown>)?.hasChildren;
-      if (currentHasChildren !== newHasChildren) {
-        hasChildrenUpdates.push({ data: { hasChildren: newHasChildren }, id: nodeId });
-      }
-    }
-    if (hasChildrenUpdates.length > 0) {
-      graph.updateNodeData(hasChildrenUpdates);
-    }
-
-    if (showIds.length > 0) {
-      graph.showElement(showIds, false);
-    }
-    if (visible && hideIds.length > 0) {
-      graph.hideElement(hideIds, false);
-    }
-  }
-
   /**
    * 统一的增量更新：节点/边同批 diff → 一次 draw → 必要时一次 layout。
    *
@@ -622,13 +619,21 @@
    * indented（缩进树），完全依赖边建立父子层次 → 所有节点被当成 N 个独立的根 →
    * 全部堆到同一列/原点，表现为切换环境后拓扑图崩坏。因此必须等边补齐后再提交。
    */
-  async function updateGraph() {
+  async function updateGraph(fitAfterLayout = false) {
     const graph = graphInstance.value;
     if (!graph) return;
 
-    const nextNodes = buildGraphNodeData();
-    const nextEdges = buildGraphEdgeData();
-    const nextNodeIdSet = new Set(nextNodes.map(node => node.id));
+    // 折叠时 G6 只销毁了后代的图形。筛选前移除这些旧数据，让 diff 重新创建仍命中的后代。
+    const resetCollapsed = fitAfterLayout && collapsedNodeIds.value.size > 0;
+    if (resetCollapsed) {
+      const hiddenIds = new Set([...collapsedNodeIds.value].flatMap(id => graph.getDescendantsData(id).map(n => n.id)));
+      graph.removeNodeData([...hiddenIds]);
+      collapsedNodeIds.value.clear();
+    }
+
+    const effective = effectiveTopology.value;
+    const nextNodes = buildGraphNodeData(effective);
+    const nextEdges = buildGraphEdgeData(effective.primaryEdges);
 
     // 只 diff 主边：hover 动态添加的辅助边不在 graphEdges 里，否则会误判为 removed 并删掉
     const currentNodes = graph.getNodeData();
@@ -637,6 +642,7 @@
     const edgeDiff = diffArrayFast(currentEdges, nextEdges, 'id');
 
     const structChanged =
+      resetCollapsed ||
       nodeDiff.added.length + nodeDiff.removed.length + edgeDiff.added.length + edgeDiff.removed.length > 0;
     const fingerprint = JSON.stringify([nextNodes, nextEdges]);
     // 结构未变且内容一致 → 无需任何绘制（注意在短路之后才递增 updateSeq，避免打断进行中的重排）
@@ -644,8 +650,9 @@
     lastFingerprint = fingerprint;
     const seq = ++updateSeq;
 
-    // 1) 结构变化前先清理残留动态辅助边（避免辅助边参与树布局）
+    // 1) 结构变化前先清理残留动态辅助边与旧浮窗（避免辅助边参与树布局或已移除边残留浮窗）
     if (structChanged) {
+      edgeTooltip.visible = false;
       const auxIds = graph
         .getEdgeData()
         .filter(e => !(e.data as TopologyEdge | undefined)?.isPrimary && e.id)
@@ -656,7 +663,7 @@
 
       // 轮询只移除已消失节点的折叠记录。
       for (const id of collapsedNodeIds.value) {
-        if (!nextNodeIdSet.has(id)) collapsedNodeIds.value.delete(id);
+        if (!effective.keptNodeIds.has(id)) collapsedNodeIds.value.delete(id);
       }
     }
 
@@ -690,11 +697,10 @@
     if (structChanged && graph.getNodeData().length > 0) {
       await graph.layout();
       if (seq !== updateSeq) return;
-    }
-
-    // 筛选态下同步显隐，避免轮询新增的不匹配节点漏显示
-    if (visibleNodeIds.value) {
-      await applyVisibility();
+      await applyBridgeOffsets(graph);
+      if (fitAfterLayout && seq === updateSeq && typeof graph.fitCenter === 'function') {
+        await graph.fitCenter({ duration: 200 });
+      }
     }
   }
 
@@ -713,13 +719,13 @@
         auxiliaryEdges: auxiliaryEdges.value,
       });
     },
-    // 等筛选和数据更新先更新可见状态，行为才能识别失效的悬停或选中状态并关闭浮窗。
+    // 等筛选和数据更新先移除旧边，行为才能识别失效的悬停或选中状态并关闭浮窗。
     { deep: true, flush: 'post' },
   );
 
-  // 筛选条件变化时仅切换元素显隐，保持原有树结构和节点位置
+  // 筛选条件变化时自动收紧重排并居中，用虚线桥接边提示被隐藏的中间层
   watch(visibleNodeIds, () => {
-    applyVisibility();
+    updateGraph(true);
   });
 
   // 监听搜索/异常定位命中节点变化：仅在 focused 或 focusSeq 变化时移动视口，轮询同步 highlighted 不拉动画布

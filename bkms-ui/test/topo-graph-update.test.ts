@@ -459,41 +459,37 @@ describe('拓扑图增量更新：draw/layout 时点的数据自洽性', () => {
     ).toHaveLength(0);
   });
 
-  it('左侧筛选仅隐藏节点和关联边，不重挂中间层或伪造主边，取消筛选后恢复显示', async () => {
+  it('左侧筛选过滤时自动收紧重排，并用虚线桥接边记录被隐藏的中间节点', async () => {
     const wrapper = await mountTopology();
     const graph = g6.graphs.at(-1)!;
 
     graph.calls.length = 0;
-    // 只保留 App 和 Pod（隐藏中间层 Service / Deployment），图结构与边保持原样
-    await wrapper.setProps({ showOnlyNodeIds: ['app-1', 'pod-a-1', 'pod-a-2'] });
+    // 只保留 Pod（跳过中间层 Service / Deployment），应自动挂接到 App 并标记隐藏节点
+    await wrapper.setProps({ showOnlyNodeIds: ['pod-a-1', 'pod-a-2'] });
     await flush();
 
-    expect(graph.nodes).toHaveLength(5);
-    expect(graph.edges.some(edge => edge.id.startsWith('filtered:'))).toBe(false);
-    expect(graph.calls.filter(call => call === 'layout')).toHaveLength(0);
-    expect(graph.shownIds).toEqual(['app-1', 'pod-a-1', 'pod-a-2']);
-    expect(graph.hiddenIds).toEqual(
-      expect.arrayContaining([
-        'svc-a',
-        'deploy-a',
-        'e-app-svc-a',
-        'e-svc-deploy-a',
-        'e-deploy-pod-a-1',
-        'e-deploy-pod-a-2',
-      ]),
-    );
-    expect(graph.getNodeData('app-1')).toMatchObject({ data: { hasChildren: false } });
+    expect(graph.nodes.map(node => node.id).sort()).toEqual(['app-1', 'pod-a-1', 'pod-a-2']);
+    expect(graph.calls.filter(call => call === 'draw')).toHaveLength(1);
+    expect(graph.calls.filter(call => call === 'layout')).toHaveLength(1);
+    expectLayoutsConsistent(graph.snapshots);
+    const bridge = graph.getEdgeData('filtered:app-1->pod-a-1');
+    expect(bridge?.data).toMatchObject({
+      isFilteredBridge: true,
+      hiddenNodes: [
+        { id: 'svc-a', kind: 'Service', name: 'svc-a' },
+        { id: 'deploy-a', kind: 'Deployment', name: 'deploy-a' },
+      ],
+    });
 
-    // 清空筛选后恢复全部节点、边及折叠入口
+    // 清空筛选后恢复全部 5 个节点和原始主边
     await wrapper.setProps({ showOnlyNodeIds: [] });
     await flush();
-    expect(graph.shownIds).toEqual(
-      expect.arrayContaining(['app-1', 'svc-a', 'deploy-a', 'pod-a-1', 'pod-a-2', 'e-app-svc-a', 'e-deploy-pod-a-1']),
-    );
-    expect(graph.getNodeData('app-1')).toMatchObject({ data: { hasChildren: true } });
+    expect(graph.nodes).toHaveLength(5);
+    expect(graph.edges.some(edge => edge.id.startsWith('filtered:'))).toBe(false);
+    expectLayoutsConsistent(graph.snapshots);
   });
 
-  it('筛选期间折叠状态保持一致，不删节点也不丢失父子关系', async () => {
+  it('筛选保留已折叠的父节点和部分子节点时，卡片与 G6 同步展开', async () => {
     const wrapper = await mountTopology();
     const graph = g6.graphs.at(-1)!;
     const deploy = graph.nodes.find(node => node.id === 'deploy-a')!;
@@ -501,13 +497,15 @@ describe('拓扑图增量更新：draw/layout 时点的数据自洽性', () => {
     await card.props!.onToggleCollapse(deploy.id);
     expect(graph.getNodeData(deploy.id)).toMatchObject({ data: { collapsed: true } });
 
-    graph.calls.length = 0;
+    // G6 折叠后子节点已没有图形，只更新父节点的折叠标记无法恢复它们。
+    const addNodes = vi.spyOn(graph, 'addNodeData');
     await wrapper.setProps({ showOnlyNodeIds: [deploy.id, 'pod-a-1'] });
     await flush();
-    expect(graph.calls.filter(call => call === 'removeNodeData')).toHaveLength(0);
+    expect(addNodes).toHaveBeenCalledWith([expect.objectContaining({ id: 'pod-a-1' })]);
     expect(graph.getNodeData(deploy.id)).toMatchObject({
-      children: ['pod-a-1', 'pod-a-2'],
-      data: { collapsed: true, hasChildren: true },
+      children: ['pod-a-1'],
+      data: { collapsed: false },
+      style: { collapsed: false },
     });
   });
 });

@@ -28,29 +28,43 @@
       <div
         class="max-w-[max-content] bkms-bg-card rounded-bkms-overlay shadow-[0_2px_12px_0_var(--bkms-shadow-popover)] py-[12px] px-[16px] text-[12px] leading-[20px] bkms-text-body break-all"
       >
-        <div>{{ `${$t('关系')}：${relation}` }}</div>
-        <template v-if="reason">
-          <div class="flex max-w-[max-content]">
-            <div class="shrink-0">{{ $t('原因') }}：</div>
-            <div class="flex-1 flex flex-col gap-[8px]">
-              <span class="max-w-[max-content] whitespace-normal">{{ reason.summary }}</span>
-              <Tag
-                v-if="reason.type"
-                class="max-w-[max-content] h-[auto]"
-                >{{ `type：${reason.type}` }}</Tag
-              >
-              <Tag
-                v-if="reason.sourceFieldPath"
-                class="max-w-[max-content] h-[auto]"
-                >{{ `from：${reason.sourceFieldPath}` }}</Tag
-              >
-              <Tag
-                v-if="reason.targetFieldPath"
-                class="max-w-[max-content] h-[auto]"
-                >{{ `to：${reason.targetFieldPath}` }}</Tag
-              >
-            </div>
+        <template v-if="hiddenNodes?.length">
+          <div class="mb-[6px]">{{ $t('已隐藏中间节点') }}：</div>
+          <div class="flex flex-col gap-[4px]">
+            <Tag
+              v-for="item in hiddenNodes"
+              :key="item.id || `${item.kind}-${item.name}`"
+              class="max-w-[max-content] h-[auto]"
+            >
+              {{ [item.kind, item.name].filter(Boolean).join(' / ') }}
+            </Tag>
           </div>
+        </template>
+        <template v-else>
+          <div>{{ `${$t('关系')}：${relation}` }}</div>
+          <template v-if="reason">
+            <div class="flex max-w-[max-content]">
+              <div class="shrink-0">{{ $t('原因') }}：</div>
+              <div class="flex-1 flex flex-col gap-[8px]">
+                <span class="max-w-[max-content] whitespace-normal">{{ reason.summary }}</span>
+                <Tag
+                  v-if="reason.type"
+                  class="max-w-[max-content] h-[auto]"
+                  >{{ `type：${reason.type}` }}</Tag
+                >
+                <Tag
+                  v-if="reason.sourceFieldPath"
+                  class="max-w-[max-content] h-[auto]"
+                  >{{ `from：${reason.sourceFieldPath}` }}</Tag
+                >
+                <Tag
+                  v-if="reason.targetFieldPath"
+                  class="max-w-[max-content] h-[auto]"
+                  >{{ `to：${reason.targetFieldPath}` }}</Tag
+                >
+              </div>
+            </div>
+          </template>
         </template>
       </div>
       <div
@@ -64,12 +78,15 @@
   import { Tag } from 'bkui-vue';
   import { EdgeReason } from '~/@types/topology';
 
+  import type { HiddenAncestor } from './utils/effective-topology';
+
   const emit = defineEmits<{
     pointerenter: [];
     pointerleave: [];
   }>();
 
   defineProps<{
+    hiddenNodes?: HiddenAncestor[];
     reason?: EdgeReason;
     relation: string;
     visible: boolean;

@@ -58,7 +58,7 @@ export function getTopoViz(): TopoViz {
     warning: statusColor('warning'),
   };
   return {
-    edgeStroke: readVizVar('--bkms-viz-line', '#ABB5CC'),
+    edgeStroke: readVizVar('--bkms-viz-line', '#C4CAD6'),
     minimapBackground: readVizVar('--bkms-viz-surface-canvas', '#242A35'),
     minimapMask: readVizVar('--bkms-viz-mask', '#0000002d'),
     nodePlate: readVizVar('--bkms-viz-bg-card', '#FFFFFF'),
