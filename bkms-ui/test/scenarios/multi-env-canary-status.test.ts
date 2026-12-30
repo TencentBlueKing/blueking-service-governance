@@ -20,11 +20,10 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import MultiEnvInstanceTable from '~/pages/application/detail/deploy/instance-list/multi-env-instance-table.vue';
 
-import type { AppDeployedEnvOutputObj } from '~/@types/v1/app';
-import type { BatchReleaseProgressOutputObj } from '~/@types/v1/deploy';
+import type { AppDeployedEnvOutputObj, BatchReleaseSummaryObj } from '~/@types/v1/app';
 
 const mocks = vi.hoisted(() => ({
-  app: { appID: 'app-1', appType: 'trpc' },
+  app: { appID: 'app-1' },
   env: { selectedEnvs: ['dev', 'test', 'prod'], envList: [] },
   progress: vi.fn(),
 }));
@@ -64,13 +63,13 @@ vi.mock('~/pages/application/detail/deploy/instance-list/components/instance-bat
 }));
 vi.mock('~/components/skeleton/skeleton.vue', () => ({ default: { template: '<div><slot /></div>' } }));
 
-const progress = (currentBatchIndex: number, status = 'deploying'): BatchReleaseProgressOutputObj => ({
-  status,
+const progress = (currentBatchIndex: number, totalBatches = 5): BatchReleaseSummaryObj => ({
   currentBatchIndex,
-  batches: Array.from({ length: 5 }, () => ({ target: '20%' })),
+  totalBatches,
+  batchPhase: 'updating',
 });
 
-function renderTables(deployStatuses: AppDeployedEnvOutputObj[] = [{ name: 'dev', deployStatus: 'deploying' }]) {
+function renderTables(deployStatuses: AppDeployedEnvOutputObj[]) {
   return mount(MultiEnvInstanceTable, {
     props: { deployStatuses, requestableEnvNames: ['dev', 'test', 'prod'] },
     global: { mocks: { $t: (key: string) => key } },
@@ -78,77 +77,102 @@ function renderTables(deployStatuses: AppDeployedEnvOutputObj[] = [{ name: 'dev'
 }
 
 beforeEach(() => {
-  mocks.progress.mockReset().mockResolvedValue(null);
+  mocks.progress.mockReset();
   mocks.app.appID = 'app-1';
-  mocks.app.appType = 'trpc';
   mocks.env.selectedEnvs = ['dev', 'test', 'prod'];
 });
 
 describe('多环境标题栏灰度发布状态', () => {
-  it('仅查询已选且默认泳道部署中的环境，各环境独立传递批次进度', async () => {
-    mocks.progress.mockImplementation(async ({ envName }: { envName: string }) =>
-      envName === 'dev' ? progress(1) : null,
-    );
+  it('从已选环境的默认泳道读取批次摘要，各环境独立且不额外查询进度', async () => {
     const wrapper = renderTables([
-      { name: 'dev', deployStatus: 'failed', trafficLaneName: 'lane-a' },
-      { name: 'dev', deployStatus: 'deploying' },
-      { name: 'test', deployStatus: 'deploying' },
-      { name: 'prod', deployStatus: 'deployed' },
-      { name: 'unselected', deployStatus: 'deploying' },
+      { name: 'dev', deployStatus: 'deploying', trafficLaneName: 'lane-a', batchRelease: progress(4) },
+      { name: 'dev', deployStatus: 'deploying', trafficLaneName: '', batchRelease: progress(1) },
+      { name: 'test', deployStatus: 'deploying', trafficLaneName: '' },
+      { name: 'prod', deployStatus: 'deploying', trafficLaneName: '', batchRelease: progress(0, 1) },
+      { name: 'unselected', deployStatus: 'deploying', trafficLaneName: '', batchRelease: progress(3) },
     ]);
     await flushPromises();
-    expect(mocks.progress.mock.calls.map(([params]) => params.envName)).toEqual(['dev', 'test']);
-    expect(mocks.progress).toHaveBeenCalledWith({ appID: 'app-1', envName: 'dev' }, { interceptorErr: false });
+    expect(mocks.progress).not.toHaveBeenCalled();
     const tables = wrapper.findAllComponents({ name: 'InstanceTableStub' });
+    expect(tables).toHaveLength(3);
     expect(tables[0].props('canaryProgress')).toEqual({ currentBatch: 2, totalBatches: 5 });
     expect(tables[1].props('canaryProgress')).toBeNull();
     expect(tables[1].props('deployStatus')).toBe('deploying');
-    expect(tables[2].props('deployStatus')).toBe('deployed');
+    expect(tables[2].props('canaryProgress')).toEqual({ currentBatch: 1, totalBatches: 1 });
     wrapper.unmount();
   });
 
-  it('随部署状态轮询更新批次，回查期间保留原进度，进入终态后清除', async () => {
-    mocks.progress.mockResolvedValueOnce(progress(1));
-    const wrapper = renderTables();
-    await flushPromises();
+  it('部署状态不变时随列表摘要更新批次，结束后清除进度并恢复最新状态', async () => {
+    const wrapper = renderTables([
+      { name: 'dev', deployStatus: 'deploying', trafficLaneName: '', batchRelease: progress(1) },
+    ]);
     const table = wrapper.findAllComponents({ name: 'InstanceTableStub' })[0];
-    let resolve!: (value: BatchReleaseProgressOutputObj) => void;
-    mocks.progress.mockImplementationOnce(() => new Promise(done => (resolve = done)));
-    await wrapper.setProps({ deployStatuses: [{ name: 'dev', deployStatus: 'deploying' }] });
     expect(table.props('canaryProgress')).toEqual({ currentBatch: 2, totalBatches: 5 });
-    resolve(progress(2));
-    await flushPromises();
+    await wrapper.setProps({
+      deployStatuses: [{ name: 'dev', deployStatus: 'deploying', trafficLaneName: '', batchRelease: progress(2) }],
+    });
     expect(table.props('canaryProgress')).toEqual({ currentBatch: 3, totalBatches: 5 });
-    await wrapper.setProps({ deployStatuses: [{ name: 'dev', deployStatus: 'deployed' }] });
+    await wrapper.setProps({
+      deployStatuses: JSON.parse('[{"name":"dev","deployStatus":"deployed","trafficLaneName":"","batchRelease":null}]'),
+    });
     expect(table.props('canaryProgress')).toBeNull();
-    expect(mocks.progress).toHaveBeenCalledTimes(2);
+    expect(table.props('deployStatus')).toBe('deployed');
+    expect(mocks.progress).not.toHaveBeenCalled();
     wrapper.unmount();
   });
 
-  it('切换应用后丢弃迟到响应，不继承同名环境的旧进度', async () => {
-    let resolve!: (value: BatchReleaseProgressOutputObj) => void;
-    mocks.progress.mockImplementationOnce(() => new Promise(done => (resolve = done)));
-    const wrapper = renderTables();
-    mocks.app.appID = 'app-2';
-    await flushPromises();
-    resolve(progress(1));
-    await flushPromises();
-    expect(mocks.progress).toHaveBeenLastCalledWith({ appID: 'app-2', envName: 'dev' }, { interceptorErr: false });
-    expect(wrapper.findAllComponents({ name: 'InstanceTableStub' })[0].props('canaryProgress')).toBeNull();
+  it('较新的构建状态不覆盖仍在进行的分批发布摘要', async () => {
+    const wrapper = renderTables([
+      { name: 'dev', deployStatus: 'running', trafficLaneName: '', batchRelease: progress(1) },
+    ]);
+    const table = wrapper.findAllComponents({ name: 'InstanceTableStub' })[0];
+    expect(table.props('canaryProgress')).toEqual({ currentBatch: 2, totalBatches: 5 });
+    await wrapper.setProps({ deployStatuses: [{ name: 'dev', deployStatus: 'running', trafficLaneName: '' }] });
+    expect(table.props('canaryProgress')).toBeNull();
+    expect(table.props('deployStatus')).toBe('running');
     wrapper.unmount();
   });
 
-  it.each([null, progress(1, 'deployed'), progress(1, 'failed'), new Error('查询失败')])(
-    '无进行中的分批发布或查询失败时，保持普通部署状态',
-    async response => {
-      if (response instanceof Error) mocks.progress.mockRejectedValue(response);
-      else mocks.progress.mockResolvedValue(response);
-      const wrapper = renderTables();
-      await flushPromises();
-      const table = wrapper.findAllComponents({ name: 'InstanceTableStub' })[0];
-      expect(table.props('canaryProgress')).toBeNull();
-      expect(table.props('deployStatus')).toBe('deploying');
-      wrapper.unmount();
-    },
-  );
+  it.each([null, -1])('批次索引为 %s 时保留灰度状态但不显示批次数', currentBatchIndex => {
+    const wrapper = renderTables(
+      JSON.parse(
+        JSON.stringify([
+          {
+            name: 'dev',
+            deployStatus: 'deploying',
+            trafficLaneName: '',
+            batchRelease: { ...progress(0), currentBatchIndex },
+          },
+        ]),
+      ),
+    );
+    expect(wrapper.findAllComponents({ name: 'InstanceTableStub' })[0].props('canaryProgress')).toEqual({
+      currentBatch: null,
+      totalBatches: 5,
+    });
+    wrapper.unmount();
+  });
+
+  it.each([null, undefined])('分批摘要为 %s 时保持普通部署状态', batchRelease => {
+    const wrapper = renderTables(
+      JSON.parse(JSON.stringify([{ name: 'dev', deployStatus: 'deploying', trafficLaneName: '', batchRelease }])),
+    );
+    const table = wrapper.findAllComponents({ name: 'InstanceTableStub' })[0];
+    expect(table.props('canaryProgress')).toBeNull();
+    expect(table.props('deployStatus')).toBe('deploying');
+    wrapper.unmount();
+  });
+
+  it('取消选择环境后不保留该环境进度', async () => {
+    const wrapper = renderTables([
+      { name: 'dev', deployStatus: 'deploying', trafficLaneName: '', batchRelease: progress(1) },
+    ]);
+    mocks.env.selectedEnvs = ['test'];
+    await flushPromises();
+    const tables = wrapper.findAllComponents({ name: 'InstanceTableStub' });
+    expect(tables).toHaveLength(1);
+    expect(tables[0].props('envName')).toBe('test');
+    expect(tables[0].props('canaryProgress')).toBeNull();
+    wrapper.unmount();
+  });
 });
