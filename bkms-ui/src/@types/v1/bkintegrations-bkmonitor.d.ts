@@ -36,6 +36,20 @@ export type GetInstanceTimeSeriesRequest = GetInstanceTimeSeriesQueryInput & {
   envName: string;
 };
 
+export interface GetEnvApmTelemetryRequest {
+  /**
+   * 环境 ID
+   */
+  envID: string;
+}
+
+export type UpdateEnvApmTelemetryRequest = UpdateEnvApmTelemetryInput & {
+  /**
+   * 环境 ID
+   */
+  envID: string;
+};
+
 export interface GetEnvApmRequest {
   /**
    * 环境 ID
@@ -454,6 +468,25 @@ export interface InstanceTimeSeriesResp {
    * Data 指标名称 -> 时序数据的映射
    */
   data?: Record<string, MetricTimeSeries>;
+}
+
+export interface GetEnvApmTelemetryResp {
+  data?: ApmTelemetryOutput;
+}
+
+export interface UpdateEnvApmTelemetryInput {
+  /**
+   * Enabled 目标状态：true 开启，false 停用
+   */
+  enabled: boolean;
+  /**
+   * Type 数据类型：metric | log | trace | profiling
+   */
+  type: "metric" | "log" | "trace" | "profiling";
+}
+
+export interface UpdateEnvApmTelemetryResp {
+  data?: UpdateEnvApmTelemetryOutput;
 }
 
 export interface GetEnvApmResp {
@@ -889,12 +922,12 @@ export interface ApmOutput {
   createdAt?: string;
   creator?: string;
   description?: string;
-  logReady?: boolean;
-  metricReady?: boolean;
+  logEnabled?: boolean;
+  metricEnabled?: boolean;
   name?: string;
-  profilingReady?: boolean;
+  profilingEnabled?: boolean;
   token?: string;
-  traceReady?: boolean;
+  traceEnabled?: boolean;
   type?: string;
 }
 
@@ -1003,6 +1036,56 @@ export interface GetEnvApmOutput {
   apmID?: string;
   name?: string;
   token?: string;
+}
+
+export interface UpdateEnvApmTelemetryOutput {
+  /**
+   * Changed 是否实际调用了监控接口变更状态；已处于目标状态时为 false
+   */
+  changed?: boolean;
+  /**
+   * Enabled 目标状态
+   */
+  enabled?: boolean;
+  /**
+   * Telemetry 变更后（或当前）的数据上报开关状态
+   */
+  telemetry?: ApmTelemetryOutput;
+  /**
+   * Type 变更的数据类型
+   */
+  type?: string;
+}
+
+export interface ApmTelemetryOutput {
+  /**
+   * ApmID APM ID
+   */
+  apmID?: string;
+  /**
+   * ApmName APM 名称
+   */
+  apmName?: string;
+  /**
+   * AssociatedEnvs APM 关联的环境列表
+   */
+  associatedEnvs?: ApmEnvInfoOutput[];
+  /**
+   * LogEnabled 是否开启日志上报
+   */
+  logEnabled?: boolean;
+  /**
+   * MetricEnabled 是否开启指标上报
+   */
+  metricEnabled?: boolean;
+  /**
+   * ProfilingEnabled 是否开启性能分析上报
+   */
+  profilingEnabled?: boolean;
+  /**
+   * TraceEnabled 是否开启调用链上报
+   */
+  traceEnabled?: boolean;
 }
 
 export interface MetricTimeSeries {

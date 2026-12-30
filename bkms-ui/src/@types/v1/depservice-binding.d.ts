@@ -80,9 +80,13 @@ export interface CreateBindingInput {
    */
   description?: string;
   /**
-   * 环境名 → 实例 ID；允许为空
+   * 环境名 → 实例 ID，优先于环境类型映射
    */
   envInstanceMap?: Record<string, string>;
+  /**
+   * 环境类型 → 默认实例 ID，对该类型的现有和新增环境生效
+   */
+  envTypeInstanceMap?: Record<string, string>;
   /**
    * 环境变量模板；允许为空
    */
@@ -103,9 +107,13 @@ export interface UpdateBindingInput {
    */
   description?: string;
   /**
-   * 环境名 → 实例 ID；省略或空表示清空映射
+   * 环境名 → 实例 ID，优先于环境类型映射。省略或空表示清空
    */
   envInstanceMap?: Record<string, string>;
+  /**
+   * 环境类型 → 默认实例 ID，对该类型的现有和新增环境生效。省略或空表示清空
+   */
+  envTypeInstanceMap?: Record<string, string>;
   /**
    * 环境变量模板；省略或空表示清空
    */
@@ -120,6 +128,7 @@ export interface BindingOutputObj {
   createdAt?: string;
   description?: string;
   envInstanceMap?: Record<string, string>;
+  envTypeInstanceMap?: Record<string, string>;
   envVars?: Record<string, string>;
   id?: string;
   name?: string;

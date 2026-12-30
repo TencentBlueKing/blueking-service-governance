@@ -17,6 +17,10 @@ export interface ListDeployableImageTagsRequest {
    */
   keyword?: string;
   /**
+   * 按构建配置 ID 筛选
+   */
+  buildConfigID?: string;
+  /**
    * 分页参数：页码，从 1 开始
    */
   page: number;
@@ -35,6 +39,10 @@ export interface ListAppImagesRequest {
    * 搜索关键字
    */
   keyword?: string;
+  /**
+   * 按构建配置 ID 筛选
+   */
+  buildConfigID?: string;
   /**
    * 分页参数：页码，从 1 开始
    */
@@ -472,6 +480,14 @@ export interface PaginatedAppImagesOutputObjs {
 
 export interface AppImageOutputObj {
   /**
+   * 产出该镜像的构建配置 ID；非平台构建或无法关联时为空
+   */
+  buildConfigID?: string;
+  /**
+   * 产出该镜像的构建配置名称；非平台构建或无法关联时为空
+   */
+  buildConfigName?: string;
+  /**
    * 镜像构建时间
    */
   builtAt?: string;
@@ -567,6 +583,14 @@ export interface PaginatedDeployableImageTagOutputObjs {
 }
 
 export interface DeployableImageTagOutputObj {
+  /**
+   * 产出该镜像的构建配置 ID；非平台构建或无法关联时为空
+   */
+  buildConfigID?: string;
+  /**
+   * 产出该镜像的构建配置名称；非平台构建或无法关联时为空
+   */
+  buildConfigName?: string;
   /**
    * 镜像构建时间
    */

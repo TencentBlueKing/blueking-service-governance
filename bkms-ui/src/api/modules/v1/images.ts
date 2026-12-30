@@ -18,6 +18,7 @@ export const ImagesService = {
    * @param appID path string required 应用 ID
    * @param envName path string required 环境名称
    * @param keyword query string 搜索关键字（按 TAG 名称模糊搜索）
+   * @param buildConfigID query string 按构建配置 ID 筛选
    * @param page query number required 分页参数：页码，从 1 开始
    * @param pageSize query number required 分页参数：每页数量，支持 5/10/20/50/100
    * @response 200 ListDeployableImageTagsOutput OK
@@ -37,6 +38,7 @@ export const ImagesService = {
    * @tag images
    * @param appID path string required 应用 ID
    * @param keyword query string 搜索关键字
+   * @param buildConfigID query string 按构建配置 ID 筛选
    * @param page query number required 分页参数：页码，从 1 开始
    * @param pageSize query number required 分页参数：每页数量，支持 5/10/20/50/100
    * @response 200 ListAppImagesOutput OK

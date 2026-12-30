@@ -6,7 +6,7 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { GetApmServiceNameRequest, GetApmServiceNameOutput, RankInstancesRequest, InstanceRankOutput, GetInstanceTimeSeriesRequest, MetricTimeSeries, GetEnvApmRequest, GetEnvApmOutput, CreateEnvApmRequest, ApmOutput, BindApmToEnvRequest, EmptyOutput, ListAlertStrategiesRequest, ListAlertStrategiesOutput, CreateAlertStrategyRequest, AlertStrategyOutput, GetAlertStrategyRequest, UpdateAlertStrategyRequest, DeleteAlertStrategyRequest, ListAlertEventsByStrategyRequest, ListAlertEventsOutput, SwitchAlertStrategyRequest, SyncAlertStrategyRequest, ListAlertEventsRequest, GetAlertDetailRequest, ListApmsRequest, ListApmOutput, ListDashboardDirectoryTreeRequest, DashboardDirectoryOutput, ListUserGroupsRequest, ListUserGroupsOutput, CreateUserGroupRequest, UserGroupDetail, GetUserGroupRequest, UpdateUserGroupRequest, DeleteUserGroupRequest } from '~/@types/v1/bkintegrations-bkmonitor';
+import type { GetApmServiceNameRequest, GetApmServiceNameOutput, RankInstancesRequest, InstanceRankOutput, GetInstanceTimeSeriesRequest, MetricTimeSeries, GetEnvApmTelemetryRequest, ApmTelemetryOutput, UpdateEnvApmTelemetryRequest, UpdateEnvApmTelemetryOutput, GetEnvApmRequest, GetEnvApmOutput, CreateEnvApmRequest, ApmOutput, BindApmToEnvRequest, EmptyOutput, ListAlertStrategiesRequest, ListAlertStrategiesOutput, CreateAlertStrategyRequest, AlertStrategyOutput, GetAlertStrategyRequest, UpdateAlertStrategyRequest, DeleteAlertStrategyRequest, ListAlertEventsByStrategyRequest, ListAlertEventsOutput, SwitchAlertStrategyRequest, SyncAlertStrategyRequest, ListAlertEventsRequest, GetAlertDetailRequest, ListApmsRequest, ListApmOutput, ListDashboardDirectoryTreeRequest, DashboardDirectoryOutput, ListUserGroupsRequest, ListUserGroupsOutput, CreateUserGroupRequest, UserGroupDetail, GetUserGroupRequest, UpdateUserGroupRequest, DeleteUserGroupRequest } from '~/@types/v1/bkintegrations-bkmonitor';
 
 export const BkintegrationsBkmonitorService = {
   /**
@@ -58,6 +58,35 @@ export const BkintegrationsBkmonitorService = {
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.post<Request, ResponseData>('/apps/{appID}/envs/{envName}/bkmonitor/instance-time-series')(params, config),
+  /**
+   * 查询环境绑定 APM 的数据上报开关状态
+   *
+   * @method GET
+   * @path /envs/{envID}/bkmonitor/apm/telemetry
+   * @tag bkintegrations-bkmonitor
+   * @param envID path string required 环境 ID
+   * @response 200 GetEnvApmTelemetryResp OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  getEnvApmTelemetry: async <Request extends GetEnvApmTelemetryRequest = GetEnvApmTelemetryRequest, ResponseData = ApmTelemetryOutput>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/envs/{envID}/bkmonitor/apm/telemetry')(params, config),
+  /**
+   * 变更环境绑定 APM 的数据上报开关状态
+   *
+   * @method PUT
+   * @path /envs/{envID}/bkmonitor/apm/telemetry
+   * @tag bkintegrations-bkmonitor
+   * @param envID path string required 环境 ID
+   * @param body body UpdateEnvApmTelemetryInput required 变更参数
+   * @response 200 UpdateEnvApmTelemetryResp OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  updateEnvApmTelemetry: async <Request extends UpdateEnvApmTelemetryRequest = UpdateEnvApmTelemetryRequest, ResponseData = UpdateEnvApmTelemetryOutput>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.put<Request, ResponseData>('/envs/{envID}/bkmonitor/apm/telemetry')(params, config),
   /**
    * 查询环境绑定的 APM
    *
