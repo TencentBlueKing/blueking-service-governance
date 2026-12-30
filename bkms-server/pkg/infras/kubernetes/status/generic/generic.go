@@ -38,7 +38,7 @@ var (
 		"Conflict": true,
 	}
 
-	// positiveConditionTypes 通用正向就绪条件：值为 True 时视为 Healthy，False 时降级或进行中
+	// positiveConditionTypes 通用正向条件，需合并判断，不能用 Accepted=True 推断 Ready 已就绪。
 	positiveConditionTypes = map[string]bool{
 		"Ready":       true,
 		"Available":   true,
@@ -92,8 +92,9 @@ func Parse(manifest map[string]any) *k8sstatus.Result {
 	genLagging := metadataGen > 0 && observedGen > 0 && observedGen < metadataGen
 
 	// 优先检查 conditions：若已出现 Degraded/Failed 等故障，不能被 observedGeneration 滞后掩盖
-	if res := parseConditions(manifest, metadataGen, genLagging); res != nil {
-		return res
+	condition := parseConditions(manifest, metadataGen, genLagging)
+	if condition != nil && condition.Code != k8sstatus.Unknown {
+		return condition
 	}
 
 	if genLagging {
@@ -103,21 +104,23 @@ func Parse(manifest map[string]any) *k8sstatus.Result {
 		}
 	}
 
-	if phase := mapx.GetStr(manifest, "status.phase"); phase != "" {
-		return parsePhase(phase)
+	// 就绪条件明确为 Unknown 时，Running 等不能证明健康，但仍要保留 Failed、Pending 等信号。
+	phase := parsePhase(mapx.GetStr(manifest, "status.phase"))
+	if condition != nil && phase.Code == k8sstatus.Healthy {
+		return condition
 	}
 
-	// 非空且不符合标准 conditions/phase 规范的自定义 status，保守返回 Unknown 避免误报健康
-	return &k8sstatus.Result{Code: k8sstatus.Unknown}
+	return phase
 }
 
 // conditionSignals 汇总一轮 conditions 扫描得到的判定线索。
 type conditionSignals struct {
-	hasPositiveTrue   bool
-	hasStalePositive  bool
-	positiveFalseCond map[string]any
-	reconcilingCond   map[string]any
-	progressingCond   map[string]any
+	hasPositiveTrue    bool
+	hasPositiveUnknown bool
+	hasStalePositive   bool
+	positiveFalseCond  map[string]any
+	reconcilingCond    map[string]any
+	progressingCond    map[string]any
 }
 
 // parseConditions 从标准 metav1.Condition 列表中推导综合状态；无有效条件时返回 nil。
@@ -150,7 +153,7 @@ func scanConditions(rawConditions []any, metadataGen int64) (conditionSignals, *
 		if negativeConditionTypes[condType] && condStatus == "True" {
 			return signals, &k8sstatus.Result{
 				Code:    k8sstatus.Degraded,
-				Message: combineMessage(mapx.GetStr(cond, "reason"), mapx.GetStr(cond, "message")),
+				Message: k8sstatus.CombineMessage(mapx.GetStr(cond, "reason"), mapx.GetStr(cond, "message")),
 			}
 		}
 
@@ -174,6 +177,8 @@ func scanConditions(rawConditions []any, metadataGen int64) (conditionSignals, *
 		switch condStatus {
 		case "True":
 			signals.hasPositiveTrue = true
+		case "Unknown":
+			signals.hasPositiveUnknown = true
 		case "False":
 			if signals.positiveFalseCond == nil {
 				signals.positiveFalseCond = cond
@@ -186,7 +191,7 @@ func scanConditions(rawConditions []any, metadataGen int64) (conditionSignals, *
 // resolveConditionSignals 按既有优先级把扫描线索收敛成综合状态。
 func resolveConditionSignals(signals conditionSignals, genLagging bool) *k8sstatus.Result {
 	if signals.positiveFalseCond != nil {
-		msg := combineMessage(
+		msg := k8sstatus.CombineMessage(
 			mapx.GetStr(signals.positiveFalseCond, "reason"),
 			mapx.GetStr(signals.positiveFalseCond, "message"),
 		)
@@ -201,7 +206,7 @@ func resolveConditionSignals(signals conditionSignals, genLagging bool) *k8sstat
 	if signals.reconcilingCond != nil {
 		return &k8sstatus.Result{
 			Code: k8sstatus.Progressing,
-			Message: combineMessage(
+			Message: k8sstatus.CombineMessage(
 				mapx.GetStr(signals.reconcilingCond, "reason"),
 				mapx.GetStr(signals.reconcilingCond, "message"),
 			),
@@ -216,24 +221,28 @@ func resolveConditionSignals(signals conditionSignals, genLagging bool) *k8sstat
 	}
 
 	// 部分 Deployment 风格 CR 稳态时同时保持 Available=True 与 Progressing=True，此处不应误报为进行中
-	if signals.hasPositiveTrue {
+	if signals.hasPositiveTrue && !signals.hasPositiveUnknown {
 		return &k8sstatus.Result{Code: k8sstatus.Healthy}
 	}
 
 	if signals.progressingCond != nil {
 		return &k8sstatus.Result{
 			Code: k8sstatus.Progressing,
-			Message: combineMessage(
+			Message: k8sstatus.CombineMessage(
 				mapx.GetStr(signals.progressingCond, "reason"),
 				mapx.GetStr(signals.progressingCond, "message"),
 			),
 		}
 	}
 
+	if signals.hasPositiveUnknown {
+		return &k8sstatus.Result{Code: k8sstatus.Unknown}
+	}
+
 	return nil
 }
 
-// parsePhase 将常见 status.phase 字符串归一到统一状态枚举。
+// parsePhase 仅按常见 phase 的约定推断状态，含义不同的资源由专属 parser 处理。
 func parsePhase(phase string) *k8sstatus.Result {
 	switch strings.ToLower(strings.TrimSpace(phase)) {
 	case "active", "running", "bound", "ready", "succeeded", "available", "healthy":
@@ -245,14 +254,4 @@ func parsePhase(phase string) *k8sstatus.Result {
 	default:
 		return &k8sstatus.Result{Code: k8sstatus.Unknown}
 	}
-}
-
-func combineMessage(reason, message string) string {
-	if reason != "" && message != "" {
-		return reason + ": " + message
-	}
-	if reason != "" {
-		return reason
-	}
-	return message
 }

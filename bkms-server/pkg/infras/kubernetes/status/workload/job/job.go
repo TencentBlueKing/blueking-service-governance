@@ -23,7 +23,6 @@ import (
 	"github.com/TencentBlueKing/gopkg/mapx"
 
 	k8sstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status"
-	workloadstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload"
 )
 
 // Parse 解析批处理 Job 状态：优先判断 Suspended / Failed / Complete 条件，未达终态按 Progressing 处理。
@@ -32,19 +31,19 @@ func Parse(manifest map[string]any) *k8sstatus.Result {
 		return &k8sstatus.Result{Code: k8sstatus.Unknown}
 	}
 
-	if cond := workloadstatus.GetCondition(manifest, "Suspended"); cond != nil &&
+	if cond := k8sstatus.GetCondition(manifest, "Suspended"); cond != nil &&
 		mapx.GetStr(cond, "status") == "True" {
 		return &k8sstatus.Result{Code: k8sstatus.Suspended}
 	}
 
-	if cond := workloadstatus.GetCondition(manifest, "Failed"); cond != nil && mapx.GetStr(cond, "status") == "True" {
+	if cond := k8sstatus.GetCondition(manifest, "Failed"); cond != nil && mapx.GetStr(cond, "status") == "True" {
 		return &k8sstatus.Result{
 			Code:    k8sstatus.Degraded,
-			Message: workloadstatus.CombineMessage(mapx.GetStr(cond, "reason"), mapx.GetStr(cond, "message")),
+			Message: k8sstatus.CombineMessage(mapx.GetStr(cond, "reason"), mapx.GetStr(cond, "message")),
 		}
 	}
 
-	if cond := workloadstatus.GetCondition(manifest, "Complete"); cond != nil &&
+	if cond := k8sstatus.GetCondition(manifest, "Complete"); cond != nil &&
 		mapx.GetStr(cond, "status") == "True" {
 		return &k8sstatus.Result{Code: k8sstatus.Healthy}
 	}

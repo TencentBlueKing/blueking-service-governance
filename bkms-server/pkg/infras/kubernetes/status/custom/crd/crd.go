@@ -31,15 +31,18 @@ func Parse(manifest map[string]any) *k8sstatus.Result {
 		return &k8sstatus.Result{Code: k8sstatus.Unknown}
 	}
 
-	namesAccepted := getCondition(manifest, "NamesAccepted")
+	namesAccepted := k8sstatus.GetCondition(manifest, "NamesAccepted")
 	if namesAccepted != nil && mapx.GetStr(namesAccepted, "status") == "False" {
 		return &k8sstatus.Result{
-			Code:    k8sstatus.Degraded,
-			Message: combineMessage(mapx.GetStr(namesAccepted, "reason"), mapx.GetStr(namesAccepted, "message")),
+			Code: k8sstatus.Degraded,
+			Message: k8sstatus.CombineMessage(
+				mapx.GetStr(namesAccepted, "reason"),
+				mapx.GetStr(namesAccepted, "message"),
+			),
 		}
 	}
 
-	established := getCondition(manifest, "Established")
+	established := k8sstatus.GetCondition(manifest, "Established")
 	if established != nil && mapx.GetStr(established, "status") == "True" {
 		return &k8sstatus.Result{Code: k8sstatus.Healthy}
 	}
@@ -51,29 +54,6 @@ func Parse(manifest map[string]any) *k8sstatus.Result {
 
 	return &k8sstatus.Result{
 		Code:    k8sstatus.Progressing,
-		Message: combineMessage(mapx.GetStr(established, "reason"), mapx.GetStr(established, "message")),
+		Message: k8sstatus.CombineMessage(mapx.GetStr(established, "reason"), mapx.GetStr(established, "message")),
 	}
-}
-
-func getCondition(manifest map[string]any, condType string) map[string]any {
-	for _, item := range mapx.GetList(manifest, "status.conditions") {
-		cond, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		if mapx.GetStr(cond, "type") == condType {
-			return cond
-		}
-	}
-	return nil
-}
-
-func combineMessage(reason, message string) string {
-	if reason != "" && message != "" {
-		return reason + ": " + message
-	}
-	if reason != "" {
-		return reason
-	}
-	return message
 }

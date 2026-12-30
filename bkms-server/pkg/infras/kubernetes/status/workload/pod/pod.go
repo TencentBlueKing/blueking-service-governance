@@ -27,7 +27,6 @@ import (
 	v1 "k8s.io/api/core/v1"
 
 	k8sstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status/workload"
 )
 
 // evictedReason kubelet 因节点资源压力驱逐 Pod 时写入 status.reason 的值
@@ -159,7 +158,7 @@ func IsReady(manifest map[string]any) bool {
 	if mapx.GetStr(manifest, "status.phase") != string(v1.PodRunning) {
 		return false
 	}
-	cond := workload.GetCondition(manifest, string(v1.PodReady))
+	cond := k8sstatus.GetCondition(manifest, string(v1.PodReady))
 	if cond == nil {
 		return false
 	}

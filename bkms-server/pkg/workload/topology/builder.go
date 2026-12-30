@@ -358,9 +358,10 @@ func (b *Builder) fetchClusterResources(
 	errGroup, gCtx := errgroup.WithContext(ctx)
 	errGroup.SetLimit(MaxConcurrentK8sRequests)
 
+	// 每个任务只修改副本中自己的条目，锁只保护共享的资源表和警告列表。
 	for idx := range normalizedEntries {
 		errGroup.Go(func() error {
-			entry := normalizedEntries[idx]
+			entry := &normalizedEntries[idx]
 			res, gvrErr := discovery.GetK8sResource(clusterCfg, entry.Kind, "")
 			if gvrErr != nil {
 				mu.Lock()
@@ -373,26 +374,23 @@ func (b *Builder) fetchClusterResources(
 			}
 
 			// 集群级资源不属于任何命名空间，查询资源和构建节点时都使用空 Namespace。
-			queryNS := lo.Ternary(res.Namespaced, entry.Namespace, "")
-			if !res.Namespaced && entry.Namespace != "" {
-				mu.Lock()
-				normalizedEntries[idx].Namespace = ""
-				mu.Unlock()
+			if !res.Namespaced {
+				entry.Namespace = ""
 			}
 
 			cli := k8sclient.NewWithGVR(clusterCfg, res.GVR)
-			obj, err := cli.Get(gCtx, queryNS, entry.Name, metav1.GetOptions{})
+			obj, err := cli.Get(gCtx, entry.Namespace, entry.Name, metav1.GetOptions{})
 			if err != nil {
 				mu.Lock()
 				warnings = append(warnings, fmt.Sprintf(
 					"resource %s not found in cluster: %v",
-					formatResourceRef(entry.Kind, queryNS, entry.Name), err,
+					formatResourceRef(entry.Kind, entry.Namespace, entry.Name), err,
 				))
 				mu.Unlock()
 				return nil
 			}
 
-			key := ResourceKey(entry.Kind, queryNS, entry.Name)
+			key := ResourceKey(entry.Kind, entry.Namespace, entry.Name)
 			mu.Lock()
 			resources[key] = obj
 			mu.Unlock()

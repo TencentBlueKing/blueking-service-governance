@@ -42,10 +42,23 @@ var _ = Describe("Generic Parse", func() {
 		},
 		Entry("nil manifest -> Unknown", nil, k8sstatus.Unknown),
 		Entry("declarative resource without status -> Healthy", map[string]any{}, k8sstatus.Healthy),
-		Entry("Ready=True with Progressing=True -> Healthy", makeCondManifest(
-			map[string]any{"type": "Accepted", "status": "True"},
+		Entry("Available=True with Progressing=True -> Healthy", makeCondManifest(
+			map[string]any{"type": "Available", "status": "True"},
 			map[string]any{"type": "Progressing", "status": "True"},
 		), k8sstatus.Healthy),
+		Entry("Accepted=True does not override Ready=Unknown", makeCondManifest(
+			map[string]any{"type": "Accepted", "status": "True"},
+			map[string]any{"type": "Ready", "status": "Unknown"},
+		), k8sstatus.Unknown),
+		Entry("Programmed=Unknown before Accepted=True -> Unknown", makeCondManifest(
+			map[string]any{"type": "Programmed", "status": "Unknown"},
+			map[string]any{"type": "Accepted", "status": "True"},
+		), k8sstatus.Unknown),
+		Entry("unknown readiness while progressing -> Progressing", makeCondManifest(
+			map[string]any{"type": "Accepted", "status": "True"},
+			map[string]any{"type": "Ready", "status": "Unknown"},
+			map[string]any{"type": "Progressing", "status": "True"},
+		), k8sstatus.Progressing),
 		Entry("Ready=False while Reconciling=True -> Progressing", makeCondManifest(
 			map[string]any{"type": "Ready", "status": "False"},
 			map[string]any{"type": "Reconciling", "status": "True"},
@@ -71,11 +84,30 @@ var _ = Describe("Generic Parse", func() {
 		Entry("phase Pending -> Progressing", map[string]any{
 			"status": map[string]any{"phase": "Pending"},
 		}, k8sstatus.Progressing),
+		Entry("phase Bound -> Healthy", map[string]any{
+			"status": map[string]any{"phase": "Bound"},
+		}, k8sstatus.Healthy),
+		Entry("phase Failed -> Degraded", map[string]any{
+			"status": map[string]any{"phase": "Failed"},
+		}, k8sstatus.Degraded),
+		Entry("unrecognized phase -> Unknown", map[string]any{
+			"status": map[string]any{"phase": "Custom"},
+		}, k8sstatus.Unknown),
 		Entry("non-standard status -> Unknown", map[string]any{
 			"status": map[string]any{"customState": "x"},
 		}, k8sstatus.Unknown),
 		Entry("non-map status -> Unknown", map[string]any{
 			"status": "Failed",
 		}, k8sstatus.Unknown),
+	)
+
+	DescribeTable("phase fallback with unknown readiness", func(phase, expectedCode string) {
+		manifest := makeCondManifest(map[string]any{"type": "Ready", "status": "Unknown"})
+		manifest["status"].(map[string]any)["phase"] = phase
+		Expect(generic.Parse(manifest).Code).To(Equal(expectedCode))
+	},
+		Entry("Running does not imply readiness", "Running", k8sstatus.Unknown),
+		Entry("Failed still indicates failure", "Failed", k8sstatus.Degraded),
+		Entry("Pending still indicates progress", "Pending", k8sstatus.Progressing),
 	)
 })

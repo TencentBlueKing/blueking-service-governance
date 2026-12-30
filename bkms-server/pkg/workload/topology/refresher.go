@@ -273,9 +273,10 @@ func (r *Refresher) supplementFromCluster(
 	g, gCtx := errgroup.WithContext(ctx)
 	g.SetLimit(MaxConcurrentK8sRequests)
 
+	// 每个任务只改自己的条目，调用方会用归一化后的 entries 写入新快照。
 	for idx := range entries {
 		g.Go(func() error {
-			entry := entries[idx]
+			entry := &entries[idx]
 			res, gvrErr := discovery.GetK8sResource(clusterCfg, entry.Kind, "")
 			if gvrErr != nil {
 				log.Warnf(ctx, "topology refresher: cannot resolve GVR for kind %s, skipping: %v", entry.Kind, gvrErr)
@@ -283,18 +284,14 @@ func (r *Refresher) supplementFromCluster(
 			}
 
 			// 集群级资源不属于任何命名空间，查询和写回快照时统一使用空 Namespace。
-			queryNS := entry.Namespace
 			if !res.Namespaced {
-				queryNS = ""
-				mu.Lock()
-				entries[idx].Namespace = ""
-				mu.Unlock()
+				entry.Namespace = ""
 			}
 
 			cli := k8sclient.NewWithGVR(clusterCfg, res.GVR)
-			obj, err := cli.Get(gCtx, queryNS, entry.Name, metav1.GetOptions{})
+			obj, err := cli.Get(gCtx, entry.Namespace, entry.Name, metav1.GetOptions{})
 			if err != nil {
-				resRef := formatResourceRef(entry.Kind, queryNS, entry.Name)
+				resRef := formatResourceRef(entry.Kind, entry.Namespace, entry.Name)
 				if errors.Is(err, k8sclient.ErrResourceNotFound) {
 					log.Warnf(
 						ctx, "topology refresher: resource %s not found in cluster, skipping",
@@ -305,7 +302,7 @@ func (r *Refresher) supplementFromCluster(
 				return errors.Wrapf(err, "get %s from cluster", resRef)
 			}
 
-			key := ResourceKey(entry.Kind, queryNS, entry.Name)
+			key := ResourceKey(entry.Kind, entry.Namespace, entry.Name)
 			mu.Lock()
 			clusterResources[key] = obj
 			mu.Unlock()

@@ -25,32 +25,6 @@ import (
 	k8sstatus "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/status"
 )
 
-// CombineMessage 将 reason 和 message 合并为一条消息
-func CombineMessage(reason, message string) string {
-	if reason != "" && message != "" {
-		return reason + ": " + message
-	}
-	if reason != "" {
-		return reason
-	}
-	return message
-}
-
-// GetCondition 从 manifest 的 status.conditions 中获取指定类型的 condition
-func GetCondition(manifest map[string]any, condType string) map[string]any {
-	conditions := mapx.GetList(manifest, "status.conditions")
-	for _, c := range conditions {
-		cond, ok := c.(map[string]any)
-		if !ok {
-			continue
-		}
-		if mapx.GetStr(cond, "type") == condType {
-			return cond
-		}
-	}
-	return nil
-}
-
 // IsGenerationObserved 检查 observedGeneration 是否追上 metadata.generation
 func IsGenerationObserved(manifest map[string]any) bool {
 	observedGen := mapx.GetInt64(manifest, "status.observedGeneration")
@@ -64,11 +38,11 @@ func IsGenerationObserved(manifest map[string]any) bool {
 // CheckDegraded 检查 conditions 中是否存在 Degraded=True 的 condition
 // 适用于 DaemonSet、StatefulSet 等简单 Degraded 检查场景
 func CheckDegraded(manifest map[string]any) *k8sstatus.Result {
-	cond := GetCondition(manifest, "Degraded")
+	cond := k8sstatus.GetCondition(manifest, "Degraded")
 	if cond != nil && mapx.GetStr(cond, "status") == "True" {
 		reason := mapx.GetStr(cond, "reason")
 		msg := mapx.GetStr(cond, "message")
-		return &k8sstatus.Result{Code: k8sstatus.Degraded, Message: CombineMessage(reason, msg)}
+		return &k8sstatus.Result{Code: k8sstatus.Degraded, Message: k8sstatus.CombineMessage(reason, msg)}
 	}
 	return nil
 }
@@ -79,20 +53,20 @@ func CheckDegraded(manifest map[string]any) *k8sstatus.Result {
 // 2. 再检查 Progressing.Status=False 且 Reason=ProgressDeadlineExceeded
 func CheckDeploymentDegraded(manifest map[string]any) *k8sstatus.Result {
 	// 先检查 ReplicaFailure（有失败的 pod 通常意味着 Degraded）
-	replicaFailureCond := GetCondition(manifest, "ReplicaFailure")
+	replicaFailureCond := k8sstatus.GetCondition(manifest, "ReplicaFailure")
 	if replicaFailureCond != nil && mapx.GetStr(replicaFailureCond, "status") == "True" {
 		reason := mapx.GetStr(replicaFailureCond, "reason")
 		msg := mapx.GetStr(replicaFailureCond, "message")
-		return &k8sstatus.Result{Code: k8sstatus.Degraded, Message: CombineMessage(reason, msg)}
+		return &k8sstatus.Result{Code: k8sstatus.Degraded, Message: k8sstatus.CombineMessage(reason, msg)}
 	}
 
 	// 检查 Progressing condition 是否为 Degraded（Progressing.Status=False 且 Reason=ProgressDeadlineExceeded）
-	progressingCond := GetCondition(manifest, "Progressing")
+	progressingCond := k8sstatus.GetCondition(manifest, "Progressing")
 	if progressingCond != nil && mapx.GetStr(progressingCond, "status") != "True" {
 		reason := mapx.GetStr(progressingCond, "reason")
 		if reason == "ProgressDeadlineExceeded" {
 			msg := mapx.GetStr(progressingCond, "message")
-			return &k8sstatus.Result{Code: k8sstatus.Degraded, Message: CombineMessage(reason, msg)}
+			return &k8sstatus.Result{Code: k8sstatus.Degraded, Message: k8sstatus.CombineMessage(reason, msg)}
 		}
 	}
 
