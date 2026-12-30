@@ -217,4 +217,27 @@ describe('辅助边悬停交接', () => {
     expect(onEdgeHover).toHaveBeenLastCalledWith(null);
     expect(graph.hasEdge('mount')).toBe(false);
   });
+
+  it('浮窗 enter 先于边 leave 到达时仍保留详情，回到同一源节点不销毁重建', async () => {
+    await hoverNode('deploy');
+    const edge = { target: { id: 'mount' } };
+    graph.emit('edge:pointerenter', edge);
+    graph.emit('edge-tooltip:pointerenter');
+    graph.emit('edge:pointerleave', edge);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(graph.hasEdge('mount')).toBe(true);
+    expect(graph.getElementState('mount')).toContain('active');
+
+    // 从浮窗滑过同一源节点不应闪断或清空已展开的浮窗
+    graph.emit('edge-tooltip:pointerleave');
+    graph.emit('node:pointerenter', { target: { id: 'deploy' } });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(graph.hasEdge('mount')).toBe(true);
+    expect(graph.getElementState('mount')).toContain('active');
+
+    graph.emit('node:pointerleave', { target: { id: 'deploy' } });
+    await vi.advanceTimersByTimeAsync(500);
+    expect(graph.hasEdge('mount')).toBe(false);
+    expect(onEdgeHover).toHaveBeenLastCalledWith(null);
+  });
 });

@@ -49,7 +49,7 @@
       :x="edgeTooltip.x"
       :y="edgeTooltip.y"
       @pointerenter="graphInstance?.emit('edge-tooltip:pointerenter')"
-      @pointerleave="graphInstance?.emit('auxiliary:pointerleave')"
+      @pointerleave="graphInstance?.emit('edge-tooltip:pointerleave')"
     />
   </div>
 </template>

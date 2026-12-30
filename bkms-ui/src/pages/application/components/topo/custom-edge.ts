@@ -95,10 +95,11 @@ class AuxiliaryEdge extends Polyline {
     const isActive = states.includes('active');
     return {
       ...super.getKeyStyle(attributes),
-      // 只放宽指针命中范围，保持虚线的视觉宽度，避免相邻通道互相遮挡。
-      increasedLineWidthForHitTesting: 10,
+      // 只放宽指针命中范围（小于通道间距 16，避免相邻辅助边互相遮挡），保持虚线视觉宽度。
+      increasedLineWidthForHitTesting: 14,
       lineWidth: isActive ? 1.5 : 1,
-      lineDash: isActive ? undefined : [4, 3],
+      // G 中 undefined 不会清除已有 lineDash，需显式传空数组才能在悬停时切回实线。
+      lineDash: isActive ? [] : [4, 3],
     };
   }
 
@@ -318,11 +319,18 @@ class PrimaryEdge extends Polyline {
  */
 class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> {
   private activeEdgeIds: string[] = [];
+  private activeSourceNodeId: null | string = null;
   private cancelHide = () => {
     clearTimeout(this.hideTimer);
     this.hideTimer = undefined;
   };
   private endHover = () => {
+    // 只要指针仍在节点、边或浮窗任一区域内，就跳过本次过期计时器。
+    if (this.isPointerOnNode || this.isPointerOnEdge || this.isPointerInTooltip) {
+      this.cancelHide();
+      return;
+    }
+
     // 单击固定的关系或虚线桥接边保留在图上，只收起本次悬停的高亮和浮窗。
     if (this.selectedNodeId || (this.hoveredEdgeId && !this.activeEdgeIds.includes(this.hoveredEdgeId))) {
       this.cancelHide();
@@ -335,10 +343,21 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
   private hideTimer?: ReturnType<typeof setTimeout>;
   private hoveredEdgeId?: string;
   private isDragging = false;
+  private isPointerInTooltip = false;
+  private isPointerOnEdge = false;
+  private isPointerOnNode = false;
 
   private onCanvasClick = () => {
+    this.resetPointerState();
     this.selectedNodeId = null;
     this.removeActiveAuxiliaryEdges();
+  };
+
+  private onContainerPointerLeave = () => {
+    // 移出画布容器时可能直接进入兄弟 DOM 浮窗，这里只清空画布内的节点/边标记。
+    this.isPointerOnNode = false;
+    this.isPointerOnEdge = false;
+    this.scheduleHide();
   };
 
   private onDragend = () => {
@@ -347,6 +366,7 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
 
   private onDragstart = () => {
     this.isDragging = true;
+    this.resetPointerState();
     // 拖拽会改变边的位置，旧浮窗不能继续停在原来的坐标。
     this.endHover();
   };
@@ -355,7 +375,9 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     const edgeId = event.target.id;
     // 浮窗在画布外，直接移回原边时 G6 可能只有 pointermove，没有新的 pointerenter。
     if (this.hoveredEdgeId === edgeId) {
-      if (this.hideTimer) this.cancelHide();
+      this.isPointerOnEdge = true;
+      this.isPointerInTooltip = false;
+      this.cancelHide();
       return;
     }
 
@@ -366,13 +388,20 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     // 从一条边直接移到另一条时，立即切换详情，不重建节点的整组辅助边。
     this.cancelHide();
     this.clearEdgeHover();
+    this.isPointerOnEdge = true;
+    this.isPointerInTooltip = false;
     this.hoveredEdgeId = edgeId;
-    graph.setElementState(edgeId, [...graph.getElementState(edgeId), 'active'], false);
+    const nextStates = graph.getElementState(edgeId);
+    if (!nextStates.includes('active')) {
+      graph.setElementState(edgeId, [...nextStates, 'active'], false);
+    }
     this.options.onEdgeHover?.(event);
   };
 
   private onEdgePointerLeave = (event: IElementEvent) => {
-    if (this.hoveredEdgeId === event.target.id) this.scheduleHide();
+    if (this.hoveredEdgeId !== event.target.id) return;
+    this.isPointerOnEdge = false;
+    this.scheduleHide();
   };
 
   private onNodeClick = (event: IElementEvent) => {
@@ -401,17 +430,39 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
 
     // 防止点击折叠按钮或已有选中节点时触发 hover 切换
     if (domTarget?.classList?.contains('custom-collapse') || !nodeId || this.selectedNodeId) return;
+    this.isPointerOnNode = true;
+    this.cancelHide();
+    // 回到当前已展开辅助边的源节点时直接保留现有关系和浮窗，避免闪断重建。
+    if (this.activeSourceNodeId === nodeId && this.activeEdgeIds.length > 0) return;
     this.addAuxiliaryEdges(nodeId);
   };
 
   private onNodePointerLeave = () => {
+    this.isPointerOnNode = false;
     if (this.selectedNodeId) return;
+    this.scheduleHide();
+  };
+
+  private onTooltipPointerEnter = () => {
+    this.isPointerInTooltip = true;
+    this.cancelHide();
+  };
+
+  private onTooltipPointerLeave = () => {
+    this.isPointerInTooltip = false;
     this.scheduleHide();
   };
 
   private requestSeq = 0;
 
+  private resetPointerState = () => {
+    this.isPointerOnNode = false;
+    this.isPointerOnEdge = false;
+    this.isPointerInTooltip = false;
+  };
+
   private scheduleHide = () => {
+    if (this.isPointerOnNode || this.isPointerOnEdge || this.isPointerInTooltip) return;
     // 节点、辅助边和浮窗共用一个计时器，留出跨越间隙的时间。
     this.cancelHide();
     this.hideTimer = setTimeout(this.endHover, HOVER_LEAVE_DELAY);
@@ -458,6 +509,7 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
 
     if (!related.length) return;
 
+    this.activeSourceNodeId = nodeId;
     this.activeEdgeIds = related.map(e => e.id!);
     graph.addEdgeData(related);
     await graph.draw();
@@ -472,8 +524,9 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     graph.on('edge:pointerenter', this.onEdgeHover);
     graph.on('edge:pointermove', this.onEdgeHover);
     graph.on('edge:pointerleave', this.onEdgePointerLeave);
-    graph.on('edge-tooltip:pointerenter', this.cancelHide);
-    graph.on('auxiliary:pointerleave', this.scheduleHide);
+    graph.on('edge-tooltip:pointerenter', this.onTooltipPointerEnter);
+    graph.on('edge-tooltip:pointerleave', this.onTooltipPointerLeave);
+    graph.on('auxiliary:pointerleave', this.onContainerPointerLeave);
     graph.on('canvas:dragstart', this.onDragstart);
     graph.on('canvas:dragend', this.onDragend);
   }
@@ -482,6 +535,7 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
   private async clearActiveAuxiliaryEdges() {
     this.cancelHide();
     this.clearEdgeHover(true);
+    this.activeSourceNodeId = null;
     if (!this.activeEdgeIds.length) return;
 
     const { graph } = this.context;
@@ -504,6 +558,8 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
 
   private clearEdgeHover(removingEdges = false) {
     const edgeId = this.hoveredEdgeId;
+    if (removingEdges) this.isPointerInTooltip = false;
+    this.isPointerOnEdge = false;
     if (!edgeId) return;
 
     this.hoveredEdgeId = undefined;
@@ -537,8 +593,9 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     graph.off('edge:pointerenter', this.onEdgeHover);
     graph.off('edge:pointermove', this.onEdgeHover);
     graph.off('edge:pointerleave', this.onEdgePointerLeave);
-    graph.off('edge-tooltip:pointerenter', this.cancelHide);
-    graph.off('auxiliary:pointerleave', this.scheduleHide);
+    graph.off('edge-tooltip:pointerenter', this.onTooltipPointerEnter);
+    graph.off('edge-tooltip:pointerleave', this.onTooltipPointerLeave);
+    graph.off('auxiliary:pointerleave', this.onContainerPointerLeave);
     graph.off('canvas:dragstart', this.onDragstart);
     graph.off('canvas:dragend', this.onDragend);
   }
