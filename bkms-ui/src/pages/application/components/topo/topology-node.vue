@@ -201,7 +201,6 @@
     background: statusConfig.value.bgColor,
     width: `${NODE_WIDTH}px`,
     height: `${NODE_HEIGHT}px`,
-    opacity: props.data.states?.includes('dimmed') ? 0.32 : 1,
     outline:
       props.data.data?.kind === 'App'
         ? ''

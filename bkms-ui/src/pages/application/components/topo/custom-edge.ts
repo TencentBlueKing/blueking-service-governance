@@ -30,7 +30,6 @@ import type {
   IPointerEvent,
   PolylineStyleProps,
   RuntimeContext,
-  State,
 } from '@antv/g6';
 interface ShowAuxiliaryEdgesOptions extends BaseBehaviorOptions {
   auxiliaryEdges?: EdgeData[];
@@ -156,14 +155,12 @@ class PrimaryEdge extends Polyline {
 
   protected drawKeyShape(attributes: Required<PolylineStyleProps>, container: Group) {
     const key = super.drawKeyShape(attributes, container);
-    const states = this.context?.graph?.getElementState(this.id) ?? [];
-    const baseOpacity = Number(attributes.strokeOpacity ?? 1);
     this.upsert(
       'visible-path',
       Path,
       {
         ...this.getKeyStyle(attributes),
-        strokeOpacity: states.includes('dimmed') ? baseOpacity * 0.3 : baseOpacity,
+        strokeOpacity: Number(attributes.strokeOpacity ?? 1),
         pointerEvents: 'none',
       },
       container,
@@ -172,12 +169,11 @@ class PrimaryEdge extends Polyline {
   }
 
   protected drawTargetArrow(attributes: Required<PolylineStyleProps>) {
-    const states = this.context?.graph?.getElementState(this.id) ?? [];
-    const baseOpacity = Number(attributes.endArrowStrokeOpacity ?? attributes.strokeOpacity ?? 1);
+    // key path 本身 strokeOpacity=0（由 visible-path 渲染），必须显式保留箭头不透明度
     super.drawTargetArrow({
       ...attributes,
       endArrow: true,
-      endArrowStrokeOpacity: states.includes('dimmed') ? baseOpacity * 0.3 : baseOpacity,
+      endArrowStrokeOpacity: Number(attributes.endArrowStrokeOpacity ?? attributes.strokeOpacity ?? 1),
     });
   }
 
@@ -245,7 +241,7 @@ class PrimaryEdge extends Polyline {
 }
 
 /**
- * 自定义 Behavior：hover / 点击节点时动态绘制或移除辅助边，并淡化非关联节点与主边。
+ * 自定义 Behavior：hover / 点击节点时动态绘制或移除辅助边。
  * 辅助边不参与布局计算，所有交互状态收敛在实例内部并通过 requestSeq 防止异步竞态。
  */
 class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> {
@@ -254,7 +250,6 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     clearTimeout(this.hideTimer);
     this.hideTimer = undefined;
   };
-  private dimmedElementIds: string[] = [];
   private endHover = () => {
     // 单击固定的关系保留在图上，只收起本次悬停的高亮和浮窗。
     if (this.selectedNodeId) {
@@ -356,7 +351,7 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
   };
 
   /**
-   * 添加辅助边并淡化非关联元素
+   * 添加辅助边
    * @param nodeId 节点ID
    */
   private async addAuxiliaryEdges(nodeId: string) {
@@ -392,38 +387,6 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
 
     this.activeEdgeIds = related.map(e => e.id!);
     graph.addEdgeData(related);
-
-    // 淡化非关联节点与非当前节点直连的主边，突出依赖链路同时保留主干上下文
-    const relatedNodeIds = new Set<string>([nodeId]);
-    for (const edge of related) {
-      if (edge.source) relatedNodeIds.add(edge.source as string);
-      if (edge.target) relatedNodeIds.add(edge.target as string);
-    }
-    const stateMap: Record<string, State[]> = {};
-    const dimmed: string[] = [];
-    for (const node of graph.getNodeData()) {
-      if (!node.id || relatedNodeIds.has(node.id)) continue;
-      const cur = graph.getElementState(node.id);
-      if (!cur.includes('dimmed')) {
-        stateMap[node.id] = [...cur, 'dimmed' as State];
-      }
-      dimmed.push(node.id);
-    }
-    for (const edge of graph.getEdgeData()) {
-      if (!edge.id || !edge.data?.isPrimary) continue;
-      if (edge.source === nodeId || edge.target === nodeId) continue;
-      const cur = graph.getElementState(edge.id);
-      if (!cur.includes('dimmed')) {
-        stateMap[edge.id] = [...cur, 'dimmed' as State];
-      }
-      dimmed.push(edge.id);
-    }
-    this.dimmedElementIds = dimmed;
-    if (Object.keys(stateMap).length > 0) {
-      await graph.setElementState(stateMap, false);
-      if (seq !== this.requestSeq) return;
-    }
-
     await graph.draw();
   }
 
@@ -442,11 +405,11 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
     graph.on('canvas:dragend', this.onDragend);
   }
 
-  /** 内部清理：移除当前辅助边并恢复 dimmed 状态，不递增 requestSeq */
+  /** 内部清理：移除当前辅助边，不递增 requestSeq */
   private async clearActiveAuxiliaryEdges() {
     this.cancelHide();
     this.clearEdgeHover(true);
-    if (!this.activeEdgeIds.length && !this.dimmedElementIds.length) return;
+    if (!this.activeEdgeIds.length) return;
 
     const { graph } = this.context;
     const existingEdges = new Set(
@@ -455,33 +418,13 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
         .map(e => e.id)
         .filter(Boolean) as string[],
     );
-    const existingNodes = new Set(
-      graph
-        .getNodeData()
-        .map(n => n.id)
-        .filter(Boolean) as string[],
-    );
 
     const toRemove = this.activeEdgeIds.filter(id => existingEdges.has(id));
     this.activeEdgeIds = [];
-    if (toRemove.length) {
-      graph.removeEdgeData(toRemove);
-    }
+    if (!toRemove.length) return;
 
-    const restoreMap: Record<string, State[]> = {};
-    for (const id of this.dimmedElementIds) {
-      if (!existingNodes.has(id) && !existingEdges.has(id)) continue;
-      const cur = graph.getElementState(id);
-      if (cur.includes('dimmed')) {
-        restoreMap[id] = cur.filter(s => s !== 'dimmed');
-      }
-    }
-    this.dimmedElementIds = [];
-
-    if (Object.keys(restoreMap).length > 0) {
-      await graph.setElementState(restoreMap, false);
-    }
-    if (!this.destroyed && (toRemove.length || Object.keys(restoreMap).length > 0)) {
+    graph.removeEdgeData(toRemove);
+    if (!this.destroyed) {
       await graph.draw();
     }
   }
@@ -540,7 +483,6 @@ class ShowAuxiliaryEdgesOnHover extends BaseBehavior<ShowAuxiliaryEdgesOptions> 
       void this.clearActiveAuxiliaryEdges();
     } catch {
       this.activeEdgeIds = [];
-      this.dimmedElementIds = [];
     }
     this.unbindEvents();
     super.destroy();

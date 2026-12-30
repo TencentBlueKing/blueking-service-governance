@@ -143,11 +143,11 @@ describe('辅助边悬停交接', () => {
     graph.emit('node:pointerleave', { target: { id } });
   }
 
-  it('从节点经辅助边移入浮窗、再返回原边均保留详情，离开 500ms 后恢复画布', async () => {
+  it('从节点经辅助边移入浮窗、再返回原边均保留详情，离开 500ms 后移除辅助边且不淡化其他节点', async () => {
     await hoverNode('deploy');
     await vi.advanceTimersByTimeAsync(499);
     expect(graph.hasEdge('mount')).toBe(true);
-    expect(graph.getElementState('svc')).toContain('dimmed');
+    expect(graph.getElementState('svc')).not.toContain('dimmed');
 
     const edge = { target: { id: 'mount' } };
     graph.emit('edge:pointerenter', edge);
@@ -209,13 +209,12 @@ describe('辅助边悬停交接', () => {
     expect(onEdgeHover).toHaveBeenLastCalledWith(null);
   });
 
-  it('浮窗内停留时关系被移除，立即清理浮窗和淡化状态', async () => {
+  it('浮窗内停留时关系被移除，立即清理浮窗', async () => {
     await hoverNode('deploy');
     graph.emit('edge:pointerenter', { target: { id: 'mount' } });
     graph.emit('edge-tooltip:pointerenter');
     behavior.update({ auxiliaryEdges: [] });
     expect(onEdgeHover).toHaveBeenLastCalledWith(null);
     expect(graph.hasEdge('mount')).toBe(false);
-    expect(graph.getElementState('svc')).not.toContain('dimmed');
   });
 });
