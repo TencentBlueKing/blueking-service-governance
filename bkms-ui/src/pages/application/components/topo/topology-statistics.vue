@@ -80,7 +80,7 @@
         class="mt-[4px]"
       >
         <div
-          class="flex items-center gap-[8px] h-[40px] px-[10px] bkms-text-title font-bold cursor-pointer select-none hover:bkms-bg-page"
+          class="flex items-center gap-[8px] h-[40px] px-[10px] bkms-text-title cursor-pointer select-none hover:bkms-bg-page"
           @click="toggleCategory(item.id)"
         >
           <component

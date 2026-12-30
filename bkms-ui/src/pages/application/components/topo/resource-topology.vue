@@ -225,12 +225,15 @@
     const collapsedIds = collapsedNodeIds.value;
     return targetNodes.map(node => {
       const children = childrenMap.get(node.id!) ?? [];
+      // G6 按 style 决定是否绘制子树，节点卡片按 data 显示折叠按钮。
+      const collapsed = collapsedIds.has(node.id!);
       return {
         id: node.id!,
+        style: { collapsed },
         data: {
           ...node,
           nodeStatus: normalizeStatus(node.status ?? 'Unknown'),
-          collapsed: collapsedIds.has(node.id!),
+          collapsed,
           hasChildren: children.length > 0,
         },
         children,
@@ -557,6 +560,14 @@
     const graph = graphInstance.value;
     if (!graph) return;
 
+    // 折叠时 G6 只销毁了后代的图形。筛选前移除这些旧数据，让 diff 重新创建仍命中的后代。
+    const resetCollapsed = fitAfterLayout && collapsedNodeIds.value.size > 0;
+    if (resetCollapsed) {
+      const hiddenIds = new Set([...collapsedNodeIds.value].flatMap(id => graph.getDescendantsData(id).map(n => n.id)));
+      graph.removeNodeData([...hiddenIds]);
+      collapsedNodeIds.value.clear();
+    }
+
     const effective = effectiveTopology.value;
     const nextNodes = buildGraphNodeData(effective);
     const nextEdges = buildGraphEdgeData(effective.primaryEdges);
@@ -568,6 +579,7 @@
     const edgeDiff = diffArrayFast(currentEdges, nextEdges, 'id');
 
     const structChanged =
+      resetCollapsed ||
       nodeDiff.added.length + nodeDiff.removed.length + edgeDiff.added.length + edgeDiff.removed.length > 0;
     const fingerprint = JSON.stringify([nextNodes, nextEdges]);
     // 结构未变且内容一致 → 无需任何绘制（注意在短路之后才递增 updateSeq，避免打断进行中的重排）
@@ -601,13 +613,9 @@
         if (seq !== updateSeq) return;
       }
 
-      // 筛选重排时清空折叠集，避免图标状态与重排后的展开状态不一致
-      if (fitAfterLayout) {
-        collapsedNodeIds.value.clear();
-      } else {
-        for (const id of collapsedNodeIds.value) {
-          if (!effective.keptNodeIds.has(id)) collapsedNodeIds.value.delete(id);
-        }
+      // 轮询只移除已消失节点的折叠记录。
+      for (const id of collapsedNodeIds.value) {
+        if (!effective.keptNodeIds.has(id)) collapsedNodeIds.value.delete(id);
       }
     }
 

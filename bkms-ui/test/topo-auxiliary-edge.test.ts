@@ -86,6 +86,14 @@ describe('辅助边避障路径与状态归一化', () => {
     expectNoCollision(p, [upper, mid]);
   });
 
+  it.each([0, 680])('同行辅助边绕开端点正上方的卡片（x=%i）', x => {
+    const source = rect('source', 0, 72);
+    const target = rect('target', 680, 72);
+    const upper = rect('upper', x, 0);
+    const path = computeAuxiliaryEdgePath(source, target, [source, upper, target], { laneIndex: 1 });
+    expectNoCollision(path, [upper]);
+  });
+
   it('normalizeStatus 识别 NotFound 为 error、Suspended 为 warning', () => {
     expect(normalizeStatus('NotFound')).toBe('error');
     expect(normalizeStatus('Suspended')).toBe('warning');

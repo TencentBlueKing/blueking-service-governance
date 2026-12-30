@@ -31,7 +31,7 @@
  *   4. 数据无实质变化时（30s 轮询）不触发任何绘制。
  * 只要有人把「先节点后边 → 一次 draw → 一次 layout」拆回双 watch，这里立刻变红。
  */
-import { nextTick } from 'vue';
+import { type VNode, nextTick } from 'vue';
 
 import { type DisplayObject, Group, Path } from '@antv/g';
 import { mount } from '@vue/test-utils';
@@ -44,7 +44,7 @@ import type { TopologyEdge, TopologyNode } from '~/@types/topology';
 // ── G6 替身：记录调用序列 + 每次布局时给图状态拍快照 ──
 // 必须在 vi.hoisted 内定义：vi.mock 的 factory 会在静态 import 之前被提升执行。
 const g6 = vi.hoisted(() => {
-  type NodeLike = { children?: string[]; data?: Record<string, unknown>; id: string };
+  type NodeLike = { children?: string[]; data?: Record<string, unknown>; id: string; style?: { collapsed?: boolean } };
   type EdgeLike = { data?: Record<string, unknown>; id: string; source: string; target: string };
   type Snapshot = { components: number; edgeCount: number; nodeCount: number };
 
@@ -134,6 +134,10 @@ const g6 = vi.hoisted(() => {
     getData() {
       return { edges: this.edges, nodes: this.nodes };
     }
+    getDescendantsData(id: string): { id: string }[] {
+      const children = this.nodes.find(node => node.id === id)?.children ?? [];
+      return children.flatMap(child => [{ id: child }, ...this.getDescendantsData(child)]);
+    }
     getEdgeData(id?: string) {
       return id ? this.edges.find(edge => edge.id === id) : this.edges;
     }
@@ -149,6 +153,7 @@ const g6 = vi.hoisted(() => {
     getOptions() {
       return this.options as {
         behaviors?: unknown[];
+        node: { style: { component: (data: NodeLike) => VNode } };
         plugins?: Array<{
           key: string;
           shape: (id: string, type: string, element: DisplayObject) => DisplayObject;
@@ -441,6 +446,26 @@ describe('拓扑图增量更新：draw/layout 时点的数据自洽性', () => {
       graph.calls.filter(call => call === 'layout'),
       '数据无变化时不应触发布局',
     ).toHaveLength(0);
+  });
+
+  it('筛选保留已折叠的父节点和部分子节点时，卡片与 G6 同步展开', async () => {
+    const wrapper = await mountTopology();
+    const graph = g6.graphs.at(-1)!;
+    const deploy = graph.nodes.find(node => node.id === 'deploy-a')!;
+    const card = graph.getOptions().node.style.component(deploy);
+    await card.props!.onToggleCollapse(deploy.id);
+    expect(graph.getNodeData(deploy.id)).toMatchObject({ data: { collapsed: true } });
+
+    // G6 折叠后子节点已没有图形，只更新父节点的折叠标记无法恢复它们。
+    const addNodes = vi.spyOn(graph, 'addNodeData');
+    await wrapper.setProps({ showOnlyNodeIds: [deploy.id, 'pod-a-1'] });
+    await flush();
+    expect(addNodes).toHaveBeenCalledWith([expect.objectContaining({ id: 'pod-a-1' })]);
+    expect(graph.getNodeData(deploy.id)).toMatchObject({
+      children: ['pod-a-1'],
+      data: { collapsed: false },
+      style: { collapsed: false },
+    });
   });
 
   it('左侧筛选过滤时自动收紧重排为单根连通紧凑子图，取消筛选后恢复全量', async () => {

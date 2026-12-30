@@ -17,10 +17,26 @@
 -->
 
 <template>
+  <svg
+    v-if="type === 'all'"
+    aria-hidden="true"
+    fill="none"
+    :height="size"
+    stroke="currentColor"
+    viewBox="0 0 12 12"
+    :width="size"
+  >
+    <path
+      d="M.75 2.25h10.5M2.75 6h6.5M4.75 9.75h2.5"
+      stroke-linecap="round"
+      stroke-width="1.25"
+    />
+  </svg>
   <ColorIcon
-    v-bind="$attrs"
+    v-else
     :icon="statusIconMap[type]"
-  ></ColorIcon>
+    :size="size"
+  />
 </template>
 
 <script setup lang="ts">
@@ -28,12 +44,12 @@
 
   import { type NodeStatus } from './types';
 
-  defineProps<{
+  const { size = 16 } = defineProps<{
+    size?: number;
     type: NodeStatus;
   }>();
 
-  const statusIconMap: Record<NodeStatus, string> = {
-    all: 'quanbu-xuanzhong',
+  const statusIconMap: Record<Exclude<NodeStatus, 'all'>, string> = {
     healthy: 'normal',
     error: 'abnormal',
     warning: 'warning-2',

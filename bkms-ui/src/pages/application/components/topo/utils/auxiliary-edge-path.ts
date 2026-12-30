@@ -98,13 +98,28 @@ export function computeAuxiliaryEdgePath(
     }
 
     const topY = minTop - topOffset;
+    // 抬高横线后，端点正上方可能还有卡片。仅被挡的一端先从行间隙拐入相邻列间隙。
+    const buildTopLeg = (from: NodeRect, to: NodeRect): Array<[number, number]> => {
+      const x = from.x + from.width / 2;
+      const blocked = allVisibleNodes.some(n => n.y < from.y && n.y + n.height > topY && n.x < x && x < n.x + n.width);
+      if (!blocked)
+        return [
+          [x, from.y],
+          [x, topY],
+        ];
+
+      const gapX = from.x < to.x ? from.x + from.width + channelPadding : from.x - channelPadding;
+      const gapY = from.y - rowGapOffset;
+      return [
+        [x, from.y],
+        [x, gapY],
+        [gapX, gapY],
+        [gapX, topY],
+      ];
+    };
+
     return buildRoundedOrthogonalPath(
-      [
-        [sourceCenterX, source.y],
-        [sourceCenterX, topY],
-        [targetCenterX, topY],
-        [targetCenterX, target.y],
-      ],
+      [...buildTopLeg(source, target), ...buildTopLeg(target, source).reverse()],
       radius,
     );
   }
