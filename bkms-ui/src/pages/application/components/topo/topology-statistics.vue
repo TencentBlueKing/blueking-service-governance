@@ -103,16 +103,23 @@
           v-for="resource in item.kinds"
           v-show="isCategoryExpanded(item.id)"
           :key="resource.kind"
-          class="h-[32px] px-[10px] bkms-text-secondary hover:bkms-bg-page cursor-pointer"
-          :class="{
-            '!bkms-bg-brand-soft !bkms-text-brand': visibleResourceKinds.includes(resource.kind),
-          }"
+          class="h-[32px] px-[10px] rounded-bkms-base hover:bkms-bg-page cursor-pointer"
+          :class="isKindVisible(resource.kind) ? 'bkms-bg-page bkms-text-title font-500' : 'bkms-text-secondary'"
           lclass="flex items-center gap-[8px]"
           @click="toggleResourceNodes(resource)"
         >
           <template #left>
-            <!-- 子项用圆点占住分类图标那一列，名称仍和分类标题对齐 -->
-            <span class="w-[16px] shrink-0 text-center leading-none">·</span>
+            <!-- 无框勾选替代整行蓝底：选中显示勾，未选中保留圆点占住分类图标列 -->
+            <span class="w-[16px] h-[16px] shrink-0 flex items-center justify-center leading-none">
+              <Done
+                v-if="isKindVisible(resource.kind)"
+                class="bkms-text-brand"
+                fill="currentColor"
+                :height="22"
+                :width="22"
+              />
+              <span v-else>·</span>
+            </span>
             <span
               class="max-w-[150px] ellipsis"
               :title="pluralize(resource.kind)"
@@ -121,10 +128,12 @@
           </template>
           <template #right>
             <span
-              class="bg-bkms-neutral-6 px-[8px] py-[2px] rounded-bkms-base"
-              :class="{
-                '!bkms-bg-active !bkms-text-brand': visibleResourceKinds.includes(resource.kind),
-              }"
+              class="px-[8px] py-[2px] rounded-bkms-base font-400"
+              :class="
+                isKindVisible(resource.kind)
+                  ? 'bkms-bg-active bkms-text-brand'
+                  : 'bg-bkms-neutral-6 bkms-text-secondary'
+              "
               >{{ resource.nodes.length }}</span
             >
           </template>
@@ -138,7 +147,7 @@
   import { computed, ref, watch } from 'vue';
 
   import { Button, Select } from 'bkui-vue';
-  import { AngleDownFill, AngleDownLine } from 'bkui-vue/lib/icon';
+  import { AngleDownFill, AngleDownLine, Done } from 'bkui-vue/lib/icon';
   import pluralize from 'pluralize';
   import { useI18n } from 'vue-i18n';
   import { TopologyNodeOutputObj } from '~/@types/v1/topology';
@@ -317,6 +326,10 @@
 
   function isCategoryExpanded(id: ResourceCategory) {
     return !collapsedCategoryIds.value.has(id);
+  }
+
+  function isKindVisible(kind: string) {
+    return visibleResourceKinds.value.includes(kind);
   }
 
   function toggleCategory(id: ResourceCategory) {
