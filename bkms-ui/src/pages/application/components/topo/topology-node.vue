@@ -35,6 +35,7 @@
         :class="[
           'relative flex items-center px-[8px] py-[4px] rounded-bkms-base border border-bkms-neutral-10 shadow-[0_4px_8px_0_var(--bkms-shadow-float)]',
           data.data?.kind !== 'App' ? 'topo-node cursor-pointer' : '',
+          stateClass,
         ]"
         :style="nodeStyle"
       >
@@ -207,11 +208,11 @@
 
   const emit = defineEmits<{ (e: 'toggleCollapse', nodeId: string): void }>();
 
-  // 状态优先级配置：[状态名, 对应样式]
-  const stateOutlineMap = [
-    ['focused', '4px solid var(--bkms-warning-2)'],
-    ['highlighted', '4px solid var(--bkms-warning-5)'],
-    ['selected', '4px solid var(--bkms-warning-2)'],
+  // 状态优先级配置：[G6 状态名, 对应样式类]
+  const stateClassMap = [
+    ['focused', 'is-focused'],
+    ['highlighted', 'is-highlighted'],
+    ['selected', 'is-selected'],
   ] as const;
 
   const statusConfig = computed(
@@ -220,14 +221,16 @@
 
   const showEscapedNamespace = computed(() => isEscapedNamespace(props.data.data ?? {}, props.envNamespace));
 
+  const stateClass = computed(() =>
+    props.data.data?.kind === 'App'
+      ? ''
+      : (stateClassMap.find(([state]) => props.data.states?.includes(state))?.[1] ?? ''),
+  );
+
   const nodeStyle = computed(() => ({
     background: statusConfig.value.bgColor,
     width: `${NODE_WIDTH}px`,
     height: `${NODE_HEIGHT}px`,
-    outline:
-      props.data.data?.kind === 'App'
-        ? ''
-        : (stateOutlineMap.find(([state]) => props.data.states?.includes(state))?.[1] ?? ''),
   }));
 
   function handleCollapse() {
@@ -276,6 +279,18 @@
     background: var(--bkms-bg-brand-soft);
     border-color: var(--bkms-line-active);
     box-shadow: 0 1px 3px var(--bkms-shadow-button);
+  }
+
+  .topo-node.is-focused,
+  .topo-node.is-selected {
+    outline: 1.5px solid var(--bkms-line-active);
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--bkms-line-active) 14%, transparent),
+      0 4px 8px 0 var(--bkms-shadow-float);
+  }
+
+  .topo-node.is-highlighted {
+    outline: 1.5px solid var(--bkms-brand-4);
   }
 
   /* hover 时改变背景，但排除折叠按钮 hover 的情况 */

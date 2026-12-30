@@ -141,6 +141,7 @@
             :nodes="nodes"
             :selected-node-ids="selectedNodeIds"
             :show-only-node-ids="visibleNodeIds"
+            @clear-focus="clearFocusHighlight"
             @menu-click="handleShowResourceDetail"
             @node-click="handleNodeDblClick"
           />
@@ -410,8 +411,16 @@
   const sidebarNodeData = ref<null | TopoNodeData>(null);
   const sidebarTab = ref<string>('overview');
 
-  /** 单击节点 → 打开侧栏（默认概览 Tab） */
+  /** 取消定位/高亮框，保留当前搜索词 */
+  function clearFocusHighlight() {
+    errorLocateActive.value = false;
+    selectedNodeIds.value = [];
+    focusedNodeId.value = '';
+  }
+
+  /** 单击节点 → 退出定位态并打开侧栏（默认概览 Tab） */
   function handleNodeDblClick(data: TopoNodeData) {
+    clearFocusHighlight();
     sidebarNodeData.value = data;
     sidebarTab.value = 'overview';
     showDetail.value = true;

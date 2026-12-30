@@ -115,6 +115,7 @@
   );
 
   const emit = defineEmits<{
+    'clear-focus': [];
     'menu-click': [action: string, nodeData: TopoNodeData];
     'node-click': [nodeData: TopoNodeData];
   }>();
@@ -433,8 +434,13 @@
       animation: false,
     });
 
+    graph.on('canvas:click', () => {
+      emit('clear-focus');
+    });
+
     graph.on('node:click', (event: IElementEvent) => {
       const nodeData = extractNodeData(event.target.id);
+      emit('clear-focus');
       if (nodeData && !isRootNode(nodeData)) emit('node-click', nodeData);
     });
 
