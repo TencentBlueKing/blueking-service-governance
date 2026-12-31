@@ -112,20 +112,24 @@ var _ = Describe("AppModel deploy serializers", func() {
 	Describe("LatestDeployStatus conversions", func() {
 		It("preserves source-specific fields for build auto deploy and direct deploy", func() {
 			startedAt := time.Date(2026, 6, 1, 11, 0, 0, 0, time.UTC)
+			configID := bson.NewObjectID()
 			buildStatus := new(serializer.LatestDeployStatus).FromBuildAutoDeployRecord(&autodeploy.Record{
-				Stage:      autodeploy.StageBuild,
-				Status:     "success",
-				BuildID:    "build-1",
-				DeployID:   "deploy-1",
-				Branch:     "main",
-				ImageTag:   "v2.0.0",
-				Operator:   "builder",
-				PipelineID: "pipeline-1",
-				StartedAt:  startedAt,
-				EndedAt:    startedAt.Add(2 * time.Minute),
-			})
+				BuildConfigID: &configID,
+				Stage:         autodeploy.StageBuild,
+				Status:        "success",
+				BuildID:       "build-1",
+				DeployID:      "deploy-1",
+				Branch:        "main",
+				ImageTag:      "v2.0.0",
+				Operator:      "builder",
+				PipelineID:    "pipeline-1",
+				StartedAt:     startedAt,
+				EndedAt:       startedAt.Add(2 * time.Minute),
+			}, "triton")
 
 			Expect(buildStatus.Stage).To(Equal(string(autodeploy.StageBuild)))
+			Expect(buildStatus.BuildConfigID).To(Equal(configID.Hex()))
+			Expect(buildStatus.BuildConfigName).To(Equal("triton"))
 			Expect(buildStatus.IsBuildAutoDeploy).To(BeTrue())
 			Expect(buildStatus.DeploySource).To(Equal(appmodeldeploy.DeploySourceBuildAutoDeploy))
 			Expect(buildStatus.BuildID).To(Equal("build-1"))
@@ -152,6 +156,8 @@ var _ = Describe("AppModel deploy serializers", func() {
 			Expect(directStatus.DeploySource).To(Equal(appmodeldeploy.DeploySourceDirectDeploy))
 			Expect(directStatus.DeployID).To(Equal(recordID.Hex()))
 			Expect(directStatus.BuildID).To(BeEmpty())
+			Expect(directStatus.BuildConfigID).To(BeEmpty())
+			Expect(directStatus.BuildConfigName).To(BeEmpty())
 			Expect(directStatus.ImageTag).To(BeEmpty())
 			Expect(directStatus.ReleaseMode).To(Equal("all"))
 		})
@@ -172,8 +178,10 @@ var _ = Describe("AppModel deploy serializers", func() {
 				RevisionType: "tag",
 				Revision:     "v1.2.0",
 				Branch:       "v1.2.0",
-			})
+			}, "")
 
+			Expect(status.BuildConfigID).To(BeEmpty())
+			Expect(status.BuildConfigName).To(BeEmpty())
 			Expect(status.RevisionType).To(Equal("tag"))
 			Expect(status.Revision).To(Equal("v1.2.0"))
 			Expect(status.Branch).To(BeEmpty())

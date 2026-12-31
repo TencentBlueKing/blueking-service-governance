@@ -27,8 +27,10 @@ import (
 	"github.com/gin-gonic/gin"
 	pkgerrors "github.com/pkg/errors"
 	"github.com/samber/lo"
+	"go.mongodb.org/mongo-driver/v2/bson"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
+	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
@@ -469,7 +471,16 @@ func (h *Handler) latestAppModelDeployStatus(
 	// 根据部署记录判断使用哪个 status
 	var status *serializer.LatestDeployStatus
 	if shouldUseBuildAutoDeployRecord(latestBuildAutoDeploy, latestDeploy) {
-		status = new(serializer.LatestDeployStatus).FromBuildAutoDeployRecord(latestBuildAutoDeploy)
+		id := latestBuildAutoDeploy.BuildConfigID
+		names, err := imagebuild.ListBuildConfigNames(ctx, h.registry.DB, appID, []*bson.ObjectID{id})
+		if err != nil {
+			return nil, bkerrs.Wrap(
+				err,
+				bkerrs.ErrCodeInternalServerError,
+				"get build config name for latest deployment",
+			)
+		}
+		status = new(serializer.LatestDeployStatus).FromBuildAutoDeployRecord(latestBuildAutoDeploy, names.NameOf(id))
 	} else {
 		status = new(serializer.LatestDeployStatus).FromDeployRecord(latestDeploy)
 	}

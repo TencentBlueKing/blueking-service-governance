@@ -46,8 +46,10 @@ type Record struct {
 	EnvName         string `bson:"envName"`
 	TrafficLaneName string `bson:"trafficLaneName"`
 
-	BuildID  string `bson:"buildID"`
-	DeployID string `bson:"deployID,omitempty"`
+	// BuildConfigID 本次构建实际使用的配置，历史记录可为空。
+	BuildConfigID *bson.ObjectID `bson:"buildConfigID,omitempty"`
+	BuildID       string         `bson:"buildID"`
+	DeployID      string         `bson:"deployID,omitempty"`
 	// Branch 兼容字段：仅 revisionType 为 branch 时写入；本功能上线前的记录只有该字段
 	Branch string `bson:"branch,omitempty"`
 	// RevisionType 代码来源类型 branch / tag / commit；空值表示历史记录，按分支理解

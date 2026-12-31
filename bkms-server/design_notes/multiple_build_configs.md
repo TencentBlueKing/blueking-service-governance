@@ -51,7 +51,8 @@
 |---|---|---|
 | 构建记录（`build_records`） | `buildConfigID` | 执行构建 / 推荐版本号 / 构建并部署接口增加可选 `buildConfigID`（缺省用默认配置）；构建记录列表支持按 `buildConfigID` 筛选；存量记录经迁移回填 `defaultConfigID`。 |
 | 镜像制品 & 可部署镜像列表 | **不加字段、不建新表** | `image_snapshots`、`DetailSyncTask`、`buildpoll` 保持零侵入。查询制品列表与可部署镜像 Tag 下拉列表时，按应用查询 `build_records`（`status=success` 且 `imageDigest != ""`）反推镜像与配置映射，再在 `image_snapshots` 上分页过滤；支持按 `buildConfigID` 筛选（不提供未关联配置筛选）。不做存量快照全量回填。*（若未来单应用成功构建记录数显著增长导致反查变慢，可演进为独立的租户隔离关联表 `image_build_configs` 提前落库关联结果，仍保持 `image_snapshots` 零侵入，对外 API 零变更。）* |
-| 部署记录（`app_model_deploy_records`） | 不关联 | 已有镜像 `tag` 足以定位产物，部署记录与构建部署状态条保持不变，不引入 `buildConfigID`。 |
+| 源码构建部署状态（`build_auto_deploy_records`） | `buildConfigID` | 保存实际使用的配置 ID（含默认配置）。`latest-status` 按 ID 查询当前名称（含软删除配置），返回 `buildConfigID` 和 `buildConfigName`。未关联的历史记录不回填，两字段为空。 |
+| 部署记录（`app_model_deploy_records`） | 不关联 | 部署历史仍通过镜像 `tag` 定位产物。直接部署的 `latest-status` 中构建配置 ID 和名称为空。 |
 
 
 ## 迁移与发布

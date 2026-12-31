@@ -26,6 +26,7 @@ import (
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/autodeploy"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/revision"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/bsonx"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/clusteraddon"
 	deploypkg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy"
 	appmodeldeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/appmodel"
@@ -269,6 +270,10 @@ type LatestDeployStatus struct {
 	Message  string `json:"message"`
 	BuildID  string `json:"buildID"`
 	DeployID string `json:"deployID"`
+	// 源码构建使用的配置 ID，直接部署或未关联时为空
+	BuildConfigID string `json:"buildConfigID"`
+	// 构建配置当前名称，未关联或找不到时为空
+	BuildConfigName string `json:"buildConfigName"`
 	// 兼容字段：供前端迁移期使用，待前端全部改用 deploySource 后删除。
 	IsBuildAutoDeploy bool   `json:"isBuildAutoDeploy"`
 	DeploySource      string `json:"deploySource"`
@@ -292,11 +297,15 @@ type LatestDeployStatus struct {
 }
 
 // FromBuildAutoDeployRecord converts a build auto deploy record to latest status output.
-func (o *LatestDeployStatus) FromBuildAutoDeployRecord(record *autodeploy.Record) *LatestDeployStatus {
+func (o *LatestDeployStatus) FromBuildAutoDeployRecord(
+	record *autodeploy.Record, configName string,
+) *LatestDeployStatus {
 	o.Stage = string(record.Stage)
 	o.Status = record.Status
 	o.Message = record.Message
 	o.BuildID = record.BuildID
+	o.BuildConfigID = bsonx.ObjectIDHex(record.BuildConfigID)
+	o.BuildConfigName = configName
 	o.DeployID = record.DeployID
 	o.IsBuildAutoDeploy = true
 	o.DeploySource = appmodeldeploy.DeploySourceBuildAutoDeploy

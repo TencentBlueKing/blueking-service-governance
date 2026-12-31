@@ -76,6 +76,7 @@ func StartAndScheduleBuild(
 			AppType:         app.Type,
 			EnvName:         opts.AutoDeploy.EnvName,
 			TrafficLaneName: opts.AutoDeploy.TrafficLaneName,
+			BuildConfigID:   result.Record.BuildConfigID,
 			BuildID:         result.Record.BuildID,
 			Branch:          rev.LegacyBranch(),
 			RevisionType:    string(rev.Type),
