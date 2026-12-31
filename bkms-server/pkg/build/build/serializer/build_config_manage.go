@@ -24,6 +24,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
@@ -110,6 +111,19 @@ type BranchCheckResult struct {
 	DefaultBranch string `json:"defaultBranch"`
 	// 原默认分支在目标代码库中是否存在
 	BranchExists bool `json:"branchExists"`
+}
+
+// NewCheckBuildSourceBranchesOutput 将默认分支检查结果转为接口响应。
+func NewCheckBuildSourceBranchesOutput(results []build.BranchCheckResult) CheckBuildSourceBranchesOutput {
+	configs := lo.Map(results, func(result build.BranchCheckResult, _ int) BranchCheckResult {
+		return BranchCheckResult{
+			ConfigID:      result.ConfigID.Hex(),
+			ConfigName:    result.ConfigName,
+			DefaultBranch: result.DefaultBranch,
+			BranchExists:  result.BranchExists,
+		}
+	})
+	return CheckBuildSourceBranchesOutput{Data: BuildSourceBranchCheckResult{Configs: configs}}
 }
 
 // UpdateBuildSourceInput 修改代码库请求体

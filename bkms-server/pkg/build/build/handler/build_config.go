@@ -26,13 +26,13 @@ import (
 	pkgerrors "github.com/pkg/errors"
 	"github.com/samber/lo"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build"
 	buildserializer "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build/serializer"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
@@ -116,48 +116,20 @@ func (h *Handler) CheckBuildSourceBranches(c *gin.Context) {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
-	if appruntime.IsHelmBasedType(app.Type) {
-		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidRequest,
-			i18n.Msg("this application type does not support managing build configurations")))
-		return
-	}
 	repo, err := input.CodeRepo.ToModel()
 	if err != nil {
 		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid code repository configuration"))
 		return
 	}
-	configs, err := imagebuild.ListAppBuildConfigs(ctx, h.registry.DB, app.ID)
+	results, err := build.CheckBuildSourceBranches(ctx, h.registry.DB, app, repo)
 	if err != nil {
-		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "list app %s build configs", app.ID))
-		return
-	}
-	// 从流水线等其他来源切换时没有旧分支，但仍需为后续分支选择准备目标仓库。
-	results := make([]buildserializer.BranchCheckResult, 0, len(configs))
-	branches := make([]string, 0, len(configs))
-	for _, cfg := range configs {
-		if cfg.SourceType != imagebuild.SourceTypeCodeRepository || cfg.CodeRepo == nil {
-			continue
-		}
-		branches = append(branches, cfg.CodeRepo.DefaultBranch)
-		results = append(results, buildserializer.BranchCheckResult{
-			ConfigID: cfg.ConfigID.Hex(), ConfigName: cfg.ConfigName, DefaultBranch: cfg.CodeRepo.DefaultBranch,
-		})
-	}
-	found, err := coderepo.CheckBranches(ctx, h.registry.DB, repo.ToSaveSpec(app.WorkspaceID), branches)
-	if err != nil {
-		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "check target repository branches"),
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "check build source branches"),
+			bkerrs.WhenIs(build.ErrBranchCheckUnsupported, bkerrs.ErrCodeInvalidRequest,
+				i18n.Msg("this application type does not support managing build configurations")),
 			coderepoapierrs.Rules)
 		return
 	}
-	for i := range results {
-		results[i].BranchExists = found[results[i].DefaultBranch]
-	}
-	ginutils.OK(
-		c,
-		buildserializer.CheckBuildSourceBranchesOutput{
-			Data: buildserializer.BuildSourceBranchCheckResult{Configs: results},
-		},
-	)
+	ginutils.OK(c, buildserializer.NewCheckBuildSourceBranchesOutput(results))
 }
 
 // UpdateBuildSource 修改代码库（对全部配置生效）。切换类型 / 流水线 / Helm / Agones 用整包 PUT。

@@ -148,15 +148,6 @@ func (m *RepositoryManager) create(ctx context.Context, spec RepositorySpec) (*R
 		Creator:      auth.MustGetUser(ctx).ID,
 	}
 	if err = store.Of(m.db, RepositoryMeta).Create(ctx, record); err != nil {
-		// 仅并发登记同一 OAuth 仓库时复用；账密写入和其他唯一键冲突仍返回原错误。
-		if spec.Credential == nil && errors.Is(err, store.ErrDuplicate) {
-			existing, lookupErr := store.Of(m.db, RepositoryMeta).
-				Get(ctx, ByWorkspaceAndAlias(m.workspaceID, spec.Alias))
-			if lookupErr == nil && existing.CredentialID == "" &&
-				existing.ProjectCode == record.ProjectCode && existing.ID == record.ID {
-				return existing, nil
-			}
-		}
 		return nil, errors.Wrapf(err, "insert bkci repository %s to db", spec.Alias)
 	}
 	return record, nil
