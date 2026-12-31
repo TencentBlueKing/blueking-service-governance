@@ -20,6 +20,7 @@ package coderepo
 
 import (
 	"context"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -90,7 +91,8 @@ func Save(ctx context.Context, db *mongo.Database, spec SaveSpec) error {
 	case KindManaged:
 		return saveManaged(ctx, db, provider, spec)
 	case KindBkCI:
-		return saveBkCI(ctx, db, provider, spec)
+		_, err = saveBkCI(ctx, db, provider, spec)
+		return err
 	default:
 		return errors.Wrapf(sourcectl.ErrUnsupported, "save %s repository", kind)
 	}
@@ -138,6 +140,12 @@ func DraftRepoController(
 	if kind != KindManaged {
 		return nil, errors.Wrapf(sourcectl.ErrUnsupported, "access unsaved %s repository", kind)
 	}
+	return draftManagedController(ctx, db, provider, spec)
+}
+
+func draftManagedController(
+	ctx context.Context, db *mongo.Database, provider sourcectl.Provider, spec SaveSpec,
+) (sourcectl.RepoController, error) {
 	target, _, err := managed.Draft(ctx, db, toManagedSpec(provider, spec))
 	if err != nil {
 		return nil, errors.Wrapf(err, "draft repository %s", spec.URL)
@@ -147,6 +155,70 @@ func DraftRepoController(
 		return nil, errors.Wrapf(err, "access unsaved repository %s", spec.URL)
 	}
 	return controller, nil
+}
+
+// CheckBranches 仅返回请求中非空分支名的存在性，区分大小写。
+// OAuth 仓库即使没有待检查分支也先登记，账密仓库不保存。
+func CheckBranches(
+	ctx context.Context, db *mongo.Database, spec SaveSpec, branches []string,
+) (map[string]bool, error) {
+	provider, kind, err := resolveProvider(spec.Provider)
+	if err != nil {
+		return nil, errors.Wrap(err, "resolve target repository provider")
+	}
+	branches = lo.Uniq(lo.Compact(branches))
+	found := make(map[string]bool, len(branches))
+	if kind == KindManaged {
+		if len(branches) == 0 {
+			return found, nil
+		}
+		controller, draftErr := draftManagedController(ctx, db, provider, spec)
+		if draftErr != nil {
+			return nil, errors.Wrap(draftErr, "prepare target repository")
+		}
+		// bare_git 在本地分页，一次拉取全部分支，避免每个分支重复访问远端。
+		refs, listErr := controller.ListRefs(ctx, sourcectl.RefsQuery{
+			Kind: sourcectl.RefKindBranch, Page: 1, PageSize: math.MaxInt32,
+		})
+		if listErr != nil {
+			return nil, errors.Wrap(listErr, "list target repository branches")
+		}
+		for _, branch := range branches {
+			found[branch] = false
+		}
+		for _, ref := range refs {
+			if _, requested := found[ref.Name]; requested {
+				found[ref.Name] = true
+			}
+		}
+		return found, nil
+	}
+	if kind != KindBkCI {
+		return nil, errors.Wrapf(sourcectl.ErrUnsupported, "check branches of %s repository", kind)
+	}
+	record, err := saveBkCI(ctx, db, provider, spec)
+	if err != nil {
+		return nil, errors.Wrap(err, "prepare target bkci repository")
+	}
+	if len(branches) == 0 {
+		return found, nil
+	}
+	controller, err := sourcectl.NewRepoController(ctx, sourcectl.Repo{
+		Provider: provider,
+		BkCI: &sourcectl.BkCIRepoRef{
+			ProjectCode: record.ProjectCode, ID: record.ID, IDType: sourcectl.BkCIRepoIDTypeID,
+		},
+	})
+	if err != nil {
+		return nil, errors.Wrapf(err, "access bkci repository %s", record.ID)
+	}
+	for _, branch := range branches {
+		found[branch], err = bkciBranchExists(ctx, controller, branch)
+		if err != nil {
+			return nil, errors.Wrapf(err, "check branch %s of repository %s", branch, record.ID)
+		}
+	}
+	return found, nil
 }
 
 // ListRefs 列出工作空间已保存代码库的分支或 Tag，代码库由蓝盾代码库 Hash ID 或别名指定：
@@ -213,17 +285,20 @@ func saveManaged(ctx context.Context, db *mongo.Database, provider sourcectl.Pro
 }
 
 // saveBkCI 以 OAuth 登记蓝盾代码库，已登记时跳过
-func saveBkCI(ctx context.Context, db *mongo.Database, provider sourcectl.Provider, spec SaveSpec) error {
+func saveBkCI(
+	ctx context.Context, db *mongo.Database, provider sourcectl.Provider, spec SaveSpec,
+) (*bkci.Repository, error) {
 	if err := sourcectl.ValidateURL(provider, spec.URL); err != nil {
-		return errors.Wrapf(err, "validate url of repository %s", spec.URL)
+		return nil, errors.Wrapf(err, "validate url of repository %s", spec.URL)
 	}
 	if spec.Alias == "" {
-		return errors.Wrapf(ErrAliasRequired, "repository %s", spec.URL)
+		return nil, errors.Wrapf(ErrAliasRequired, "repository %s", spec.URL)
 	}
-	if _, err := bkci.NewRepositoryManager(db, spec.WorkspaceID).Initialize(ctx, spec.URL, spec.Alias); err != nil {
-		return errors.Wrapf(err, "register repository %s to bkci", spec.Alias)
+	record, err := bkci.NewRepositoryManager(db, spec.WorkspaceID).Initialize(ctx, spec.URL, spec.Alias)
+	if err != nil {
+		return nil, errors.Wrapf(err, "register repository %s to bkci", spec.Alias)
 	}
-	return nil
+	return record, nil
 }
 
 func toManagedSpec(provider sourcectl.Provider, spec SaveSpec) managed.Spec {

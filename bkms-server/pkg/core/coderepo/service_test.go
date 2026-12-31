@@ -20,6 +20,7 @@ package coderepo_test
 
 import (
 	"context"
+	"errors"
 
 	"github.com/bytedance/mockey"
 	. "github.com/onsi/ginkgo/v2"
@@ -53,6 +54,7 @@ type recordingBkCIClient struct {
 	credentialOps  []string
 	createRepoOpts []cloudbkci.CreateRepositoryOptions
 	refQueries     []string
+	branches       func(search string, page, pageSize int64) ([]cloudbkci.RepositoryRef, error)
 }
 
 func (c *recordingBkCIClient) CredentialExists(_ context.Context, _, credentialID string) (bool, error) {
@@ -81,6 +83,9 @@ func (c *recordingBkCIClient) ListRepositoryBranches(
 	ctx context.Context, projectCode, repositoryID, repositoryType, search string, page, pageSize int64,
 ) ([]cloudbkci.RepositoryRef, error) {
 	c.refQueries = append(c.refQueries, projectCode+"/"+repositoryType+":"+repositoryID)
+	if c.branches != nil {
+		return c.branches(search, page, pageSize)
+	}
 	return c.StubApiClient.ListRepositoryBranches(
 		ctx, projectCode, repositoryID, repositoryType, search, page, pageSize,
 	)
@@ -316,6 +321,76 @@ var _ = Describe("Service", func() {
 			Expect(client.refQueries).To(Equal([]string{
 				testProjectCode + "/ID:" + record.ID, testProjectCode + "/ID:unknown-hash",
 			}))
+		})
+	})
+
+	Describe("CheckBranches", func() {
+		It("registers OAuth even without previous branches and reuses the registration by ID", func() {
+			_, err := coderepo.CheckBranches(ctx, db, bkciSpec, nil)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(countBkCIRepos()).To(BeEquivalentTo(1))
+			Expect(client.refQueries).To(BeEmpty())
+			record, err := store.Of(db, bkci.RepositoryMeta).
+				Get(ctx, bkci.ByWorkspaceAndAlias(testWorkspaceID, bkciRepoAlias))
+			Expect(err).NotTo(HaveOccurred())
+
+			client.branches = func(search string, page, size int64) ([]cloudbkci.RepositoryRef, error) {
+				if search == "release" {
+					return []cloudbkci.RepositoryRef{{Name: "release-1"}, {Name: "Release"}}, nil
+				}
+				Expect(search).To(Equal("main"))
+				if page == 1 {
+					return make([]cloudbkci.RepositoryRef, size), nil
+				}
+				return []cloudbkci.RepositoryRef{{Name: "main"}}, nil
+			}
+			found, err := coderepo.CheckBranches(ctx, db, bkciSpec, []string{"main", "release", "main", ""})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(Equal(map[string]bool{"main": true, "release": false}))
+			Expect(client.createRepoOpts).To(HaveLen(1))
+			Expect(client.refQueries).To(HaveLen(3))
+			Expect(client.refQueries).To(HaveEach(Equal(testProjectCode + "/ID:" + record.ID)))
+		})
+
+		It("returns an error after five full pages without an exact match", func() {
+			client.branches = func(_ string, page, size int64) ([]cloudbkci.RepositoryRef, error) {
+				Expect(page).To(BeNumerically("<=", 5))
+				return make([]cloudbkci.RepositoryRef, size), nil
+			}
+			found, err := coderepo.CheckBranches(ctx, db, bkciSpec, []string{"main"})
+			Expect(err).To(MatchError(ContainSubstring("branch search limit exceeded")))
+			Expect(found).To(BeNil())
+			Expect(client.refQueries).To(HaveLen(5))
+		})
+
+		It("does not interpret upstream errors as missing branches", func() {
+			failure := errors.New("branch lookup failed")
+			client.branches = func(string, int64, int64) ([]cloudbkci.RepositoryRef, error) { return nil, failure }
+			_, err := coderepo.CheckBranches(ctx, db, bkciSpec, []string{"main"})
+			Expect(err).To(MatchError(failure))
+			client.branches = nil
+			_, err = coderepo.CheckBranches(ctx, db, bkciSpec, []string{"main"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(client.createRepoOpts).To(HaveLen(1))
+		})
+
+		It("checks a bare Git draft without saving its credentials", func() {
+			spec := basicAuthSpec(testutil.GitServerUsername(), testutil.GitServerPassword())
+			found, err := coderepo.CheckBranches(ctx, db, spec, []string{"missing-branch"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(Equal(map[string]bool{"missing-branch": false}))
+			found, err = coderepo.CheckBranches(ctx, db, spec, []string{"main", "main", "", "Main"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(Equal(map[string]bool{"main": true, "Main": false}))
+			Expect(countManagedRepos()).To(BeZero())
+			Expect(countBkCIRepos()).To(BeZero())
+		})
+
+		It("skips bare Git access when no branch needs checking", func() {
+			spec := basicAuthSpec(testutil.GitServerUsername(), "wrong")
+			found, err := coderepo.CheckBranches(ctx, db, spec, []string{""})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeEmpty())
 		})
 	})
 

@@ -3387,6 +3387,62 @@ const docTemplate = `{
                 }
             }
         },
+        "/apps/{appID}/build-source/branch-check": {
+            "post": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "需应用编辑权限。不修改应用来源和配置。首次检查 OAuth 仓库会用当前用户身份登记，取消编辑后蓝盾和 BKMS 仍保留登记。\n非代码库来源返回空配置列表。分支查询失败时返回错误，不视为分支缺失。",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "builds"
+                ],
+                "summary": "检查目标代码库中的默认分支",
+                "operationId": "CheckBuildSourceBranches",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "应用 ID",
+                        "name": "appID",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "目标代码库",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/serializer.CheckBuildSourceBranchesInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/serializer.CheckBuildSourceBranchesOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
+            }
+        },
         "/apps/{appID}/build-trigger-policies": {
             "get": {
                 "security": [
@@ -29753,6 +29809,24 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.BranchCheckResult": {
+            "type": "object",
+            "properties": {
+                "branchExists": {
+                    "description": "原默认分支在目标代码库中是否存在",
+                    "type": "boolean"
+                },
+                "configID": {
+                    "type": "string"
+                },
+                "configName": {
+                    "type": "string"
+                },
+                "defaultBranch": {
+                    "type": "string"
+                }
+            }
+        },
         "serializer.BuildConfigDetailOutputObj": {
             "type": "object",
             "properties": {
@@ -29971,6 +30045,18 @@ const docTemplate = `{
                 }
             }
         },
+        "serializer.BuildSourceBranchCheckResult": {
+            "type": "object",
+            "properties": {
+                "configs": {
+                    "description": "当前不是代码库来源时为空数组",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/serializer.BranchCheckResult"
+                    }
+                }
+            }
+        },
         "serializer.BuildSourceOutput": {
             "type": "object",
             "properties": {
@@ -30180,6 +30266,30 @@ const docTemplate = `{
                 "updatedAt": {
                     "description": "版本更新时间",
                     "type": "string"
+                }
+            }
+        },
+        "serializer.CheckBuildSourceBranchesInput": {
+            "type": "object",
+            "required": [
+                "codeRepo"
+            ],
+            "properties": {
+                "codeRepo": {
+                    "description": "目标代码库",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/serializer.CodeRepoInput"
+                        }
+                    ]
+                }
+            }
+        },
+        "serializer.CheckBuildSourceBranchesOutput": {
+            "type": "object",
+            "properties": {
+                "data": {
+                    "$ref": "#/definitions/serializer.BuildSourceBranchCheckResult"
                 }
             }
         },

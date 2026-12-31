@@ -175,14 +175,8 @@ func (h *Handler) ensureCodeRepositoryRegistered(
 	if cfg == nil || cfg.SourceType != imagebuild.SourceTypeCodeRepository || cfg.CodeRepo == nil {
 		return nil
 	}
-	if err := coderepo.SaveAll(ctx, h.registry.DB, []coderepo.SaveSpec{{
-		WorkspaceID: workspaceID,
-		Provider:    string(cfg.CodeRepo.Type),
-		URL:         cfg.CodeRepo.RepoURL,
-		Alias:       cfg.CodeRepo.RepoAlias,
-		Username:    cfg.CodeRepo.Username,
-		Password:    cfg.CodeRepo.Password,
-	}}); err != nil {
+	spec := cfg.CodeRepo.ToSaveSpec(workspaceID)
+	if err := coderepo.SaveAll(ctx, h.registry.DB, []coderepo.SaveSpec{spec}); err != nil {
 		return bkerrs.Match(pkgerrors.Wrap(err, "save workspace repositories"), coderepoapierrs.Rules)
 	}
 	return nil

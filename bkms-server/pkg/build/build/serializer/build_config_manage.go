@@ -24,6 +24,7 @@ import (
 	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/bson"
 
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/build"
 	imagebuild "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
@@ -84,6 +85,45 @@ type SaveBuildConfigInput struct {
 type CloneBuildConfigInput struct {
 	// 新配置名称（未删除间唯一，最长 32）
 	Name string `json:"name" binding:"required,max=32"`
+}
+
+// CheckBuildSourceBranchesInput 检查目标代码库中的默认分支
+type CheckBuildSourceBranchesInput struct {
+	// 目标代码库
+	CodeRepo *CodeRepoInput `json:"codeRepo" binding:"required"`
+}
+
+// CheckBuildSourceBranchesOutput 默认分支检查响应
+type CheckBuildSourceBranchesOutput struct {
+	Data BuildSourceBranchCheckResult `json:"data"`
+}
+
+// BuildSourceBranchCheckResult 按配置返回检查结果，默认配置在前
+type BuildSourceBranchCheckResult struct {
+	// 当前不是代码库来源时为空数组
+	Configs []BranchCheckResult `json:"configs"`
+}
+
+// BranchCheckResult 单份配置的默认分支检查结果
+type BranchCheckResult struct {
+	ConfigID      string `json:"configID"`
+	ConfigName    string `json:"configName"`
+	DefaultBranch string `json:"defaultBranch"`
+	// 原默认分支在目标代码库中是否存在
+	BranchExists bool `json:"branchExists"`
+}
+
+// NewCheckBuildSourceBranchesOutput 将默认分支检查结果转为接口响应。
+func NewCheckBuildSourceBranchesOutput(results []build.BranchCheckResult) CheckBuildSourceBranchesOutput {
+	configs := lo.Map(results, func(result build.BranchCheckResult, _ int) BranchCheckResult {
+		return BranchCheckResult{
+			ConfigID:      result.ConfigID.Hex(),
+			ConfigName:    result.ConfigName,
+			DefaultBranch: result.DefaultBranch,
+			BranchExists:  result.BranchExists,
+		}
+	})
+	return CheckBuildSourceBranchesOutput{Data: BuildSourceBranchCheckResult{Configs: configs}}
 }
 
 // UpdateBuildSourceInput 修改代码库请求体

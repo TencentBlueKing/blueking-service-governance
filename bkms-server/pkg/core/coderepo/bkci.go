@@ -22,6 +22,7 @@ import (
 	"context"
 
 	"github.com/pkg/errors"
+	"github.com/samber/lo"
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
@@ -33,6 +34,32 @@ import (
 
 // bkciGitProvider 访问蓝盾代码库的代码源：已登记到蓝盾的代码库不论是否启用 bkci_git 代码源都可访问
 var bkciGitProvider = sourcectl.Provider{Spec: config.SourceProviderSpecBkCIGit}
+
+// bkciBranchExists 对蓝盾的关键字搜索结果精确匹配，达到上限仍是满页时不能断言分支不存在。
+func bkciBranchExists(ctx context.Context, controller sourcectl.RepoController, branch string) (bool, error) {
+	const (
+		pageSize = 100
+		maxPages = 5
+	)
+	for page := int64(1); page <= maxPages; page++ {
+		if err := ctx.Err(); err != nil {
+			return false, errors.Wrap(err, "branch search canceled")
+		}
+		refs, err := controller.ListRefs(ctx, sourcectl.RefsQuery{
+			Kind: sourcectl.RefKindBranch, Search: branch, Page: page, PageSize: pageSize,
+		})
+		if err != nil {
+			return false, errors.Wrapf(err, "list matching branches on page %d", page)
+		}
+		if lo.ContainsBy(refs, func(ref sourcectl.Ref) bool { return ref.Name == branch }) {
+			return true, nil
+		}
+		if len(refs) < pageSize {
+			return false, nil
+		}
+	}
+	return false, errors.Errorf("branch search limit exceeded after %d pages", maxPages)
+}
 
 // registerManagedToBkCI 用账密代码库的凭证将其登记到蓝盾，updateCredential 为 true 时同时更新已有的蓝盾凭证
 func registerManagedToBkCI(
