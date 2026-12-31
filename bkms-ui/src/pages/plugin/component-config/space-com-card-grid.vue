@@ -67,9 +67,11 @@
   import { InfoBox } from 'bkui-vue';
   import { useI18n } from 'vue-i18n';
   import { type ComponentDefOutputObj } from '~/@types/v1/component-defs';
+  import { useSpaceStore } from '~/stores/space';
 
   import CardItem from './card-item.vue';
   import { type CardFooterType } from './card-item.vue';
+  import { canManageSpaceComponent } from './classify-space-components';
   import { type ProcessedDataKey, ProcessedDataType } from './space-component.vue';
 
   interface IProps {
@@ -80,6 +82,7 @@
   const emits = defineEmits(['edit', 'delete']);
 
   const { t } = useI18n();
+  const spaceStore = useSpaceStore();
 
   interface CardGroup {
     items: ComponentDefOutputObj[];
@@ -112,10 +115,10 @@
     ];
   });
 
-  /** 根据卡片数据判断底部区域类型 */
+  /** 根据卡片数据判断底部区域类型：仅当前空间可管理时展示编辑/删除 */
   function getCardFooterType(item: ComponentDefOutputObj): CardFooterType {
     if (item.isBuiltin) return 'builtin';
-    if (props.data.PersonalSpaceData.value.includes(item)) return 'editable';
+    if (canManageSpaceComponent(item, spaceStore.currentSpace)) return 'editable';
     return 'shared';
   }
 
