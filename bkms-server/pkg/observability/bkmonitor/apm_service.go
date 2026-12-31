@@ -27,7 +27,9 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
+	log "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/logging"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
+	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	bkmapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkmonitor"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/metrics"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -35,11 +37,20 @@ import (
 	envvartypes "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars/types"
 )
 
+// apmEnvVarKeys 绑定 APM 时写入环境的内置环境变量，解除绑定时按这些 key 清理
+var apmEnvVarKeys = []string{
+	bkmsenv.EnvVarNameApmGRPCAPI,
+	bkmsenv.EnvVarNameApmHTTPAPI,
+	bkmsenv.EnvVarNameApmToken,
+}
+
 // ApmService encapsulates APM instance config business logic, including remote fetching,
 // local persistence, environment binding, and environment variable management.
 type ApmService struct {
 	db *mongo.Database
 }
+
+var _ bkmsenv.FeatureEnvApmBinder = &ApmService{}
 
 // NewApmService creates a new ApmService instance.
 func NewApmService(db *mongo.Database) *ApmService {
@@ -123,6 +134,33 @@ func (s *ApmService) BindToEnv(
 	}
 
 	return nil
+}
+
+// InheritApm implements bkmsenv.FeatureEnvApmBinder. It binds the APM of the source environment
+// to the target environment, and does nothing when the source environment has no APM bound.
+func (s *ApmService) InheritApm(ctx context.Context, source, target envmodel.Environment) error {
+	apm, err := s.apms().Get(ctx, ApmBoundToEnv(source.ID))
+	if errors.Is(err, ErrApmInstConfigNotFound) {
+		log.Infof(ctx, "source env %s has no apm bound, skip binding apm to env %s", source.Name, target.Name)
+		return nil
+	}
+	if err != nil {
+		return errors.Wrapf(err, "get apm bound to env %s", source.Name)
+	}
+	return s.BindToEnv(ctx, apm, target.ID, target.Name)
+}
+
+// UnbindApm implements bkmsenv.FeatureEnvApmBinder. It unbinds the APM from a single environment
+// and removes the built-in environment variables written by BindToEnv. Other environments bound
+// to the same APM are not affected. It is idempotent and succeeds when the env has no APM bound.
+func (s *ApmService) UnbindApm(ctx context.Context, env *envmodel.Environment) error {
+	// 最后才解除关联：删除变量失败时环境仍为已关联状态，用户可以重试
+	if err := envvars.BatchDeleteBuiltinByKey(
+		ctx, s.db, env.WorkspaceID, envvartypes.ScopeEnv(env.Name), apmEnvVarKeys,
+	); err != nil {
+		return errors.Wrapf(err, "delete apm env vars of env %s", env.Name)
+	}
+	return UnbindEnvFromAll(ctx, s.db, env.ID)
 }
 
 func (s *ApmService) upsertApmEnvVars(

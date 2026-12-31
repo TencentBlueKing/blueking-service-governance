@@ -61,9 +61,10 @@ func ResolveFeatureEnv(ctx context.Context, cli client.Client, appID, nameOrID s
 // CreateFeatureEnv 在应用可用环境中按名称或 ID 解析源标准环境，然后创建特性环境。
 // 调用方负责参数规范化和必填校验，此处校验来源类型，完整业务规则由服务端校验。
 // cloneEnvVars 为 true 时由服务端将来源环境的自定义环境变量克隆到新环境。
+// inheritAPM 为 true 时由服务端将来源环境的 APM 关联到新环境，否则显式不关联；来源环境未关联 APM 时跳过。
 // 命名空间类型按来源环境所在集群自动选择，见 featureEnvNsType。
 func CreateFeatureEnv(
-	ctx context.Context, cli client.Client, appID, source, displayName string, cloneEnvVars bool,
+	ctx context.Context, cli client.Client, appID, source, displayName string, cloneEnvVars, inheritAPM bool,
 ) (*client.Env, error) {
 	envs, err := cli.ListAppEnvs(ctx, appID)
 	if err != nil {
@@ -79,13 +80,19 @@ func CreateFeatureEnv(
 		return nil, errors.New("source environment must be a standard environment")
 	}
 
-	// 创建接口使用源环境 ID，后续部署命令使用返回的环境 Name。
-	created, err := cli.CreateFeatureEnv(ctx, appID, client.CreateFeatureEnvBody{
+	body := client.CreateFeatureEnvBody{
 		SourceEnvID: sourceEnv.ID,
 		DisplayName: displayName,
 		CopyEnvVars: cloneEnvVars,
 		NsType:      featureEnvNsType(sourceEnv),
-	})
+	}
+	if inheritAPM {
+		body.ApmBindMode = client.FeatureEnvApmBindModeSource
+	} else {
+		body.ApmBindMode = client.FeatureEnvApmBindModeNone
+	}
+	// 创建接口使用源环境 ID，后续部署命令使用返回的环境 Name。
+	created, err := cli.CreateFeatureEnv(ctx, appID, body)
 	if err != nil {
 		return nil, errors.Wrap(err, "create feature env")
 	}

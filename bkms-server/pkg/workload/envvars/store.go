@@ -326,6 +326,31 @@ func BatchUpsertByKey(
 	return nil
 }
 
+// BatchDeleteBuiltinByKey deletes built-in env vars with the given keys in the target scope.
+// Non-built-in vars with the same key are never touched, and deleting a missing key is a no-op.
+func BatchDeleteBuiltinByKey(
+	ctx context.Context,
+	db *mongo.Database,
+	workspaceID string,
+	scope envvartypes.ScopedEnvVarScope,
+	keys []string,
+) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	_, err := store.Of(db, ScopedEnvVarMeta).DeleteMany(
+		ctx,
+		InWorkspace(workspaceID),
+		InScopes(scope),
+		store.Where("isBuiltin", true),
+		store.Where("key", bson.M{"$in": keys}),
+	)
+	if err != nil {
+		return errors.Wrap(err, "bulk delete builtin scoped env vars")
+	}
+	return nil
+}
+
 // UpdateByID updates a scoped env var by workspaceID and ID.
 func UpdateByID(
 	ctx context.Context,

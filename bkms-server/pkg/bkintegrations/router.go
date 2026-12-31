@@ -95,6 +95,8 @@ type Handler interface {
 	CreateEnvApm(c *gin.Context)
 	// BindApmToEnv 将环境绑定到指定 APM 上
 	BindApmToEnv(c *gin.Context)
+	// UnbindApmFromEnv 解除环境与 APM 的绑定
+	UnbindApmFromEnv(c *gin.Context)
 	// GetEnvApm 查询环境绑定的 APM
 	GetEnvApm(c *gin.Context)
 	// GetEnvApmTelemetry 查询环境绑定 APM 的数据上报开关状态
@@ -162,6 +164,7 @@ func Register(rg *gin.RouterGroup, h Handler) {
 	rg.GET("/workspaces/:workspaceID/bkmonitor/apms", h.ListApms)
 	rg.POST("/envs/:envID/bkmonitor/apms", h.CreateEnvApm)
 	rg.PUT("/envs/:envID/bkmonitor/apms/:apmID", h.BindApmToEnv)
+	rg.DELETE("/envs/:envID/bkmonitor/apms", h.UnbindApmFromEnv)
 	rg.GET("/envs/:envID/bkmonitor/apms", h.GetEnvApm)
 	rg.GET("/envs/:envID/bkmonitor/apm/telemetry", h.GetEnvApmTelemetry)
 	rg.PUT("/envs/:envID/bkmonitor/apm/telemetry", h.UpdateEnvApmTelemetry)

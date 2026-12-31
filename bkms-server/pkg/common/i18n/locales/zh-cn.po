@@ -2222,3 +2222,11 @@ msgstr "集群关联的空间未绑定 BCS 项目"
 #: pkg/platmgt/overview/serializer/error_message.go
 msgid "platform account is not configured for cluster tenant"
 msgstr "集群所属租户未配置平台虚拟账号"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "feature environment %s can only be bound to the APM of its source environment"
+msgstr "特性环境 %s 只能关联其来源环境的 APM"
+
+#: pkg/bkintegrations/handler/bkmonitor.go
+msgid "the source environment of feature environment %s is not bound to any APM"
+msgstr "特性环境 %s 的来源环境未关联 APM"

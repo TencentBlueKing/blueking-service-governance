@@ -86,11 +86,12 @@ var _ = Describe("Environment APIs", func() {
 	})
 
 	DescribeTable("creates a feature environment using the backend contract",
-		func(code int, copyEnvVars bool, nsType string) {
+		func(code int, copyEnvVars bool, nsType, apmBindMode string) {
 			status = code
 			response = `{"data":{"id":"created-id","name":"feat-1","kind":"feature","cluster":{"namespace":"feat-ns"}}}`
 			body := CreateFeatureEnvBody{
 				SourceEnvID: "source-id", DisplayName: "Feature", CopyEnvVars: copyEnvVars, NsType: nsType,
+				ApmBindMode: apmBindMode,
 			}
 			env, err := cli.CreateFeatureEnv(context.Background(), "app-1", body)
 			Expect(err).NotTo(HaveOccurred())
@@ -100,10 +101,14 @@ var _ = Describe("Environment APIs", func() {
 			Expect(env.Name).To(Equal("feat-1"))
 			Expect(env.Cluster.Namespace).To(Equal("feat-ns"))
 		},
-		Entry("OK", http.StatusOK, false, FeatureEnvNsTypeIndependent),
-		Entry("Created", http.StatusCreated, false, FeatureEnvNsTypeIndependent),
-		Entry("copying env vars", http.StatusCreated, true, FeatureEnvNsTypeIndependent),
-		Entry("sharing the source namespace", http.StatusCreated, true, FeatureEnvNsTypeShared),
+		Entry("OK", http.StatusOK, false, FeatureEnvNsTypeIndependent, ""),
+		Entry("Created", http.StatusCreated, false, FeatureEnvNsTypeIndependent, ""),
+		Entry("copying env vars", http.StatusCreated, true, FeatureEnvNsTypeIndependent, ""),
+		Entry("sharing the source namespace", http.StatusCreated, true, FeatureEnvNsTypeShared, ""),
+		Entry("inheriting the source APM", http.StatusCreated, false, FeatureEnvNsTypeIndependent,
+			FeatureEnvApmBindModeSource),
+		Entry("not inheriting the source APM", http.StatusCreated, false, FeatureEnvNsTypeIndependent,
+			FeatureEnvApmBindModeNone),
 	)
 
 	It("decodes cluster flags and namespace sharing of the created environment", func() {
@@ -116,7 +121,7 @@ var _ = Describe("Environment APIs", func() {
 		Expect(env.NsSharing).To(Equal(&EnvNsSharing{ResPrefix: "f1a2"}))
 	})
 
-	It("omits copyEnvVars from the request body when copying is not requested", func() {
+	It("omits copyEnvVars and apmBindMode from the request body when they are not requested", func() {
 		var raw map[string]any
 		rawServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			defer GinkgoRecover()
@@ -132,6 +137,7 @@ var _ = Describe("Environment APIs", func() {
 		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(raw).NotTo(HaveKey("copyEnvVars"))
+		Expect(raw).NotTo(HaveKey("apmBindMode"))
 	})
 
 	DescribeTable("deletes the resolved environment through the shared environment endpoint",

@@ -801,6 +801,36 @@ var _ = Describe("ScopedEnvVar store", func() {
 			Expect(workspaceVars[0].Key).To(Equal("WORKSPACE_KEY"))
 		})
 
+		It("should batch delete only the built-in vars with the given keys in the target scope", func() {
+			for _, v := range []envvars.ScopedEnvVar{
+				{ScopeValue: "prod-env", Key: "BUILTIN_A", IsBuiltin: true},
+				{ScopeValue: "prod-env", Key: "BUILTIN_OTHER", IsBuiltin: true},
+				{ScopeValue: "prod-env", Key: "CUSTOM", IsBuiltin: false},
+				{ScopeValue: "test-env", Key: "BUILTIN_A", IsBuiltin: true},
+			} {
+				v.WorkspaceID, v.ScopeType, v.Value = workspaceID, envvartypes.ScopeTypeEnv, "value"
+				_, err := create(v)
+				Expect(err).NotTo(HaveOccurred())
+			}
+			prodScope := envvartypes.ScopeEnv("prod-env")
+			listKeys := func(opts ...envvars.ScopedEnvVarListOption) []string {
+				vars, err := envvars.List(ctx, db, workspaceID, opts...)
+				Expect(err).NotTo(HaveOccurred())
+				return lo.Map(vars, func(v envvars.ScopedEnvVar, _ int) string { return v.Key })
+			}
+
+			Expect(envvars.BatchDeleteBuiltinByKey(ctx, db, workspaceID, prodScope, nil)).To(Succeed())
+			Expect(listKeys(envvars.WithScopes(prodScope), envvars.WithOnlyBuiltin())).To(HaveLen(2))
+
+			Expect(envvars.BatchDeleteBuiltinByKey(
+				ctx, db, workspaceID, prodScope, []string{"BUILTIN_A", "CUSTOM", "MISSING"},
+			)).To(Succeed())
+			Expect(listKeys(envvars.WithScopes(prodScope), envvars.WithOnlyBuiltin())).To(ConsistOf("BUILTIN_OTHER"))
+			Expect(listKeys(envvars.WithScopes(prodScope))).To(ConsistOf("CUSTOM"))
+			Expect(listKeys(envvars.WithScopes(envvartypes.ScopeEnv("test-env")), envvars.WithOnlyBuiltin())).
+				To(ConsistOf("BUILTIN_A"))
+		})
+
 		It("should batch upsert vars by key and only update value and description", func() {
 			err := store.Of(db, envvars.ScopedEnvVarMeta).Create(ctx, &envvars.ScopedEnvVar{
 				WorkspaceID: workspaceID,

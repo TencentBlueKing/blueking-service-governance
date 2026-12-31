@@ -33,6 +33,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
+	envmodel "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
 	bkmapi "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkmonitor"
 	. "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
@@ -250,6 +251,67 @@ var _ = Describe("ApmService", func() {
 				Expect(newApm.AssociatedEnvs).To(HaveLen(1))
 				Expect(newApm.AssociatedEnvs[0].EnvID).To(Equal(envID))
 			})
+		})
+	})
+
+	// ==================== InheritApm / UnbindApm ====================
+
+	Describe("InheritApm and UnbindApm", func() {
+		var (
+			apm            *ApmInstConfig
+			source, target envmodel.Environment
+		)
+
+		boundEnvNames := func() []string {
+			result, err := apms.Get(ctx, ApmByApmID(apm.ApmID))
+			Expect(err).NotTo(HaveOccurred())
+			names := make([]string, 0, len(result.AssociatedEnvs))
+			for _, info := range result.AssociatedEnvs {
+				names = append(names, info.EnvName)
+			}
+			return names
+		}
+		builtinVars := func(envName string) []envvars.ScopedEnvVar {
+			vars, err := envvars.List(ctx, db, "test-workspace",
+				envvars.WithScopes(envvartypes.ScopeEnv(envName)), envvars.WithOnlyBuiltin())
+			Expect(err).NotTo(HaveOccurred())
+			return vars
+		}
+
+		BeforeEach(func() {
+			source = envmodel.Environment{ID: bson.NewObjectID(), Name: "source", WorkspaceID: "test-workspace"}
+			target = envmodel.Environment{ID: bson.NewObjectID(), Name: "feat-1", WorkspaceID: "test-workspace"}
+			apm = &ApmInstConfig{
+				WorkspaceID: "test-workspace", ApmID: 7001, Name: "source", Token: "source-token", Creator: "test-user",
+			}
+			Expect(apms.Create(ctx, apm)).To(Succeed())
+		})
+
+		It("should bind the APM of the source env and keep the source binding", func() {
+			Expect(svc.BindToEnv(ctx, apm, source.ID, source.Name)).To(Succeed())
+
+			Expect(svc.InheritApm(ctx, source, target)).To(Succeed())
+			Expect(boundEnvNames()).To(ConsistOf("source", "feat-1"))
+			assertApmEnvVars(ctx, db, apm.WorkspaceID, "feat-1", apm.Token)
+		})
+
+		It("should do nothing when the source env has no APM", func() {
+			Expect(svc.InheritApm(ctx, source, target)).To(Succeed())
+			Expect(boundEnvNames()).To(BeEmpty())
+			Expect(builtinVars("feat-1")).To(BeEmpty())
+		})
+
+		It("should unbind only the given env and be idempotent", func() {
+			Expect(svc.BindToEnv(ctx, apm, source.ID, source.Name)).To(Succeed())
+			Expect(svc.InheritApm(ctx, source, target)).To(Succeed())
+
+			// 解绑来源环境不级联到特性环境
+			for range 2 {
+				Expect(svc.UnbindApm(ctx, &source)).To(Succeed())
+				Expect(boundEnvNames()).To(ConsistOf("feat-1"))
+				Expect(builtinVars("source")).To(BeEmpty())
+				assertApmEnvVars(ctx, db, apm.WorkspaceID, "feat-1", apm.Token)
+			}
 		})
 	})
 

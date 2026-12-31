@@ -297,6 +297,7 @@ func (h *Handler) CreateFeatureEnv(c *gin.Context) {
 		h.registry.DB,
 		envvars.NewFeatureEnvVarCopier(h.registry.DB),
 		appdefaults.NewFeatureEnvAppSpecInitializer(h.registry.DB),
+		bkmonitor.NewApmService(h.registry.DB),
 		bkmsenv.NewFeatureEnvNamespaceInitializer(),
 	)
 	featureEnv, err := svc.Create(ctx, bkmsenv.CreateFeatureEnvInput{
@@ -305,6 +306,7 @@ func (h *Handler) CreateFeatureEnv(c *gin.Context) {
 		DisplayName: input.DisplayName,
 		Creator:     auth.MustGetUser(ctx).ID,
 		CopyEnvVars: input.CopyEnvVars,
+		ApmBindMode: input.ApmBindMode,
 		// 兼容未传 nsType 的存量前端请求
 		NsType: cmp.Or(input.NsType, bkmsenv.NsTypeIndependent),
 	})

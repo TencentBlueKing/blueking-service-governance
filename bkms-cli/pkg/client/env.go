@@ -30,6 +30,11 @@ const (
 	FeatureEnvNsTypeIndependent = "independent"
 	// FeatureEnvNsTypeShared 特性环境沿用来源环境的命名空间，资源名带平台生成的前缀
 	FeatureEnvNsTypeShared = "shared"
+
+	// FeatureEnvApmBindModeSource 特性环境关联来源环境的 APM
+	FeatureEnvApmBindModeSource = "source"
+	// FeatureEnvApmBindModeNone 特性环境不关联 APM
+	FeatureEnvApmBindModeNone = "none"
 )
 
 // Env 环境。表格仅展示核心字段，JSON/YAML/JQ 保留完整信息。
@@ -99,6 +104,8 @@ type CreateFeatureEnvBody struct {
 	SourceEnvID string `json:"sourceEnvID"`
 	// CopyEnvVars 是否复制来源环境的自定义环境变量，未设置时服务端默认不复制。
 	CopyEnvVars bool `json:"copyEnvVars,omitempty"`
+	// ApmBindMode APM 关联方式：source 关联来源环境的 APM；none 不关联。未设置时服务端默认 source。
+	ApmBindMode string `json:"apmBindMode,omitempty"`
 	// NsType 命名空间类型：independent 新建独立命名空间；shared 沿用来源环境的命名空间。
 	NsType string `json:"nsType,omitempty"`
 }

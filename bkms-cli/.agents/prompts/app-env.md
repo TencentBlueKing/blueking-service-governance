@@ -52,6 +52,12 @@ bkms-cli app env list --app my-app -o 'jq=[.[] | .name]'
 克隆到新环境，包括描述和敏感标记。scoped 变量（工作空间级、envType 级）和应用级变量本来就按作用域对特性环境生效，
 内置变量由平台为新环境生成，均无需克隆。克隆后两个环境的变量各自修改，互不影响。
 
+新环境默认继承来源环境的 APM，并注入 `BKMS_BKAPM_*` 内置变量；来源环境未关联 APM 时跳过，环境仍会创建成功。
+不希望继承时使用 `--inherit-apm=false`。
+
+继承的是创建时刻来源环境绑定的 APM，之后来源环境改绑或解绑 APM 不影响已创建的特性环境。
+关联后需要重新部署服务才生效；如需调整，可在控制台为该特性环境关联来源环境的 APM 或解除关联。
+
 创建失败时服务端会清理已创建的环境；若错误信息要求先删除该环境，使用 `app env delete` 删除后再重试。
 
 ```bash
@@ -60,6 +66,9 @@ bkms-cli app env create --app my-app --source-env staging --display-name "功能
 # 需要与来源环境相同的环境变量时加上 --clone-envvars，并在新环境中核对
 bkms-cli app env create --app my-app --source-env staging --display-name "联调环境" --clone-envvars -o json
 bkms-cli envvar list env --env <特性环境名称>
+
+# 不需要继承来源环境的 APM 时
+bkms-cli app env create --app my-app --source-env staging --display-name "联调环境" --inherit-apm=false -o json
 ```
 
 创建和列表命令支持 `-o json|yaml|table|jq=<表达式>`。

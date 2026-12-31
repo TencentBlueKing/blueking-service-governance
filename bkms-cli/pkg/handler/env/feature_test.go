@@ -56,33 +56,39 @@ var _ = Describe("CreateFeatureEnv", func() {
 	})
 
 	DescribeTable("resolves the source environment and passes the create options to the server",
-		func(source, sourceID string, cloneEnvVars bool, nsType string) {
+		func(source, sourceID string, cloneEnvVars, inheritAPM bool, nsType, apmBindMode string) {
 			cli.EXPECT().CreateFeatureEnv(mock.Anything, appID, client.CreateFeatureEnvBody{
 				SourceEnvID: sourceID, DisplayName: "Feature", CopyEnvVars: cloneEnvVars, NsType: nsType,
+				ApmBindMode: apmBindMode,
 			}).Return(&client.Env{ID: "created-id", Name: "feat-2"}, nil)
 
-			env, err := CreateFeatureEnv(ctx, cli, appID, source, "Feature", cloneEnvVars)
+			env, err := CreateFeatureEnv(ctx, cli, appID, source, "Feature", cloneEnvVars, inheritAPM)
 			Expect(err).NotTo(HaveOccurred())
 			Expect(env.Name).To(Equal("feat-2"))
 		},
-		Entry("by name without cloning", "staging", "standard-id", false, client.FeatureEnvNsTypeIndependent),
-		Entry("by name with cloning", "staging", "standard-id", true, client.FeatureEnvNsTypeIndependent),
-		Entry("by ID with cloning", "standard-id", "standard-id", true, client.FeatureEnvNsTypeIndependent),
-		Entry("reusing the namespace of a federation source", "fed", "federation-id", true,
-			client.FeatureEnvNsTypeShared),
-		Entry("reusing the namespace of a shared-cluster source", "shared", "shared-id", false,
-			client.FeatureEnvNsTypeShared),
+		Entry("by name without cloning", "staging", "standard-id", false, true,
+			client.FeatureEnvNsTypeIndependent, client.FeatureEnvApmBindModeSource),
+		Entry("by name with cloning", "staging", "standard-id", true, true,
+			client.FeatureEnvNsTypeIndependent, client.FeatureEnvApmBindModeSource),
+		Entry("by ID with cloning", "standard-id", "standard-id", true, true,
+			client.FeatureEnvNsTypeIndependent, client.FeatureEnvApmBindModeSource),
+		Entry("not inheriting the APM of the source", "staging", "standard-id", false, false,
+			client.FeatureEnvNsTypeIndependent, client.FeatureEnvApmBindModeNone),
+		Entry("reusing the namespace of a federation source", "fed", "federation-id", true, true,
+			client.FeatureEnvNsTypeShared, client.FeatureEnvApmBindModeSource),
+		Entry("reusing the namespace of a shared-cluster source", "shared", "shared-id", false, true,
+			client.FeatureEnvNsTypeShared, client.FeatureEnvApmBindModeSource),
 		Entry("creating an independent namespace when the source has no cluster info", "no-cluster",
-			"no-cluster-id", false, client.FeatureEnvNsTypeIndependent),
+			"no-cluster-id", false, true, client.FeatureEnvNsTypeIndependent, client.FeatureEnvApmBindModeSource),
 	)
 
 	It("rejects a feature environment as the source before calling the server", func() {
-		_, err := CreateFeatureEnv(ctx, cli, appID, "feat-1", "Feature", true)
+		_, err := CreateFeatureEnv(ctx, cli, appID, "feat-1", "Feature", true, false)
 		Expect(err).To(MatchError(ContainSubstring("source environment must be a standard environment")))
 	})
 
 	It("reports an unknown source environment", func() {
-		_, err := CreateFeatureEnv(ctx, cli, appID, "missing", "Feature", true)
+		_, err := CreateFeatureEnv(ctx, cli, appID, "missing", "Feature", true, false)
 		Expect(err).To(MatchError(ContainSubstring(`source environment "missing" not found`)))
 	})
 })

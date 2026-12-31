@@ -43,6 +43,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/resname"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/workspace/cluster"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/trafficmanager"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appdefaults"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/appmodelcore/appspec"
@@ -74,6 +75,7 @@ var _ = Describe("FeatureEnvService", func() {
 			bkmsenv.FxModule,
 			envvars.FxModule,
 			appdefaults.FxModule,
+			bkmonitor.FxModule,
 			fxtest.WithTestLogger(GinkgoT()),
 			fx.Replace(fx.Annotate(
 				nsInitializer,
@@ -95,6 +97,7 @@ var _ = Describe("FeatureEnvService", func() {
 		Expect(testutil.CleanupMetaColl(envvars.ScopedEnvVarMeta)).To(Succeed())
 		Expect(testutil.CleanupMetaColl(appdefaults.RuleMeta)).To(Succeed())
 		Expect(testutil.CleanupMetaColl(appspec.AppSpecMeta)).To(Succeed())
+		Expect(testutil.CleanupMetaColl(bkmonitor.ApmInstConfigMeta)).To(Succeed())
 		diApp.RequireStop()
 	})
 
@@ -210,6 +213,7 @@ var _ = Describe("FeatureEnvService", func() {
 			bkmsenv.FxModule,
 			envvars.FxModule,
 			appdefaults.FxModule,
+			bkmonitor.FxModule,
 			fxtest.WithTestLogger(GinkgoT()),
 			fx.Replace(fx.Annotate(
 				nsInitializer,
@@ -315,6 +319,132 @@ var _ = Describe("FeatureEnvService", func() {
 			OwnerAppID:  app.ID,
 			Creator:     "alice",
 		}))
+	})
+
+	Describe("APM binding", func() {
+		var (
+			app       *bkmsapp.Application
+			sourceEnv *model.Environment
+			namespace string
+		)
+
+		bindSourceApm := func() {
+			apm := &bkmonitor.ApmInstConfig{
+				WorkspaceID: app.WorkspaceID, ApmID: 1001, Name: sourceEnv.Name, Token: "source-token", Creator: "alice",
+			}
+			Expect(store.Of(db, bkmonitor.ApmInstConfigMeta).Create(ctx, apm)).To(Succeed())
+			Expect(bkmonitor.NewApmService(db).BindToEnv(ctx, apm, sourceEnv.ID, sourceEnv.Name)).To(Succeed())
+		}
+		boundEnvNames := func() []string {
+			apm, err := store.Of(db, bkmonitor.ApmInstConfigMeta).Get(ctx, bkmonitor.ApmByApmID(1001))
+			Expect(err).NotTo(HaveOccurred())
+			return lo.Map(apm.AssociatedEnvs, func(e bkmonitor.EnvInfo, _ int) string { return e.EnvName })
+		}
+		builtinValues := func(envName string) map[string]string {
+			vars, err := envvars.List(ctx, db, app.WorkspaceID,
+				envvars.WithScopes(envvartypes.ScopeEnv(envName)), envvars.WithOnlyBuiltin())
+			Expect(err).NotTo(HaveOccurred())
+			return lo.SliceToMap(vars, func(v envvars.ScopedEnvVar) (string, string) { return v.Key, v.Value })
+		}
+		create := func(svc *bkmsenv.FeatureEnvService, mode bkmsenv.ApmBindMode) (*model.Environment, error) {
+			return svc.Create(ctx, bkmsenv.CreateFeatureEnvInput{
+				App: app, SourceEnv: sourceEnv, DisplayName: "apm", ApmBindMode: mode,
+				NsType: bkmsenv.NsTypeIndependent,
+			})
+		}
+		expectNamespaceInit := func(err error) {
+			nsInitializer.EXPECT().Initialize(
+				ctx, app.WorkspaceID, sourceEnv.Cluster.ClusterID, namespace, expectedOwnerLabels(app, namespace),
+			).Return(err).Once()
+		}
+
+		BeforeEach(func() {
+			oldGRPC, oldHTTP := config.G.BkMonitor.AppAPMEndpoint, config.G.BkMonitor.AppAPMHttpEndpoint
+			config.G.BkMonitor.AppAPMEndpoint = "apm.example.com:4317"
+			config.G.BkMonitor.AppAPMHttpEndpoint = "http://apm.example.com:4318"
+			DeferCleanup(func() {
+				config.G.BkMonitor.AppAPMEndpoint, config.G.BkMonitor.AppAPMHttpEndpoint = oldGRPC, oldHTTP
+			})
+
+			app = dbfactory.Application(ctx, appStore)
+			sourceEnv = dbfactory.Env(ctx, envSvc, app.WorkspaceID)
+			namespace = fmt.Sprintf("feat-%s-1", app.ID)
+		})
+
+		DescribeTable("inherits the APM of the source environment by default",
+			func(mode bkmsenv.ApmBindMode) {
+				bindSourceApm()
+				expectNamespaceInit(nil)
+
+				featEnv, err := create(service, mode)
+				Expect(err).NotTo(HaveOccurred())
+				Expect(boundEnvNames()).To(ConsistOf(sourceEnv.Name, featEnv.Name))
+				Expect(builtinValues(featEnv.Name)).To(Equal(map[string]string{
+					bkmsenv.EnvVarNameApmGRPCAPI: "apm.example.com:4317",
+					bkmsenv.EnvVarNameApmHTTPAPI: "http://apm.example.com:4318",
+					bkmsenv.EnvVarNameApmToken:   "source-token",
+				}))
+			},
+			Entry("unset", bkmsenv.ApmBindMode("")),
+			Entry("source", bkmsenv.ApmBindModeSource),
+		)
+
+		It("does not bind any APM when the mode is none", func() {
+			bindSourceApm()
+			expectNamespaceInit(nil)
+
+			featEnv, err := create(service, bkmsenv.ApmBindModeNone)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(boundEnvNames()).To(ConsistOf(sourceEnv.Name))
+			Expect(builtinValues(featEnv.Name)).To(BeEmpty())
+		})
+
+		It("still creates the environment when the source environment has no APM", func() {
+			expectNamespaceInit(nil)
+
+			featEnv, err := create(service, bkmsenv.ApmBindModeSource)
+			Expect(err).NotTo(HaveOccurred())
+			_, err = store.Of(db, bkmonitor.ApmInstConfigMeta).Get(ctx, bkmonitor.ApmBoundToEnv(featEnv.ID))
+			Expect(errors.Is(err, bkmonitor.ErrApmInstConfigNotFound)).To(BeTrue())
+			Expect(builtinValues(featEnv.Name)).To(BeEmpty())
+		})
+
+		It("removes the binding and variables when namespace creation fails", func() {
+			bindSourceApm()
+			initErr := errors.New("namespace initialization failed")
+			expectNamespaceInit(initErr)
+
+			_, err := create(service, bkmsenv.ApmBindModeSource)
+			Expect(err).To(MatchError(initErr))
+			Expect(boundEnvNames()).To(ConsistOf(sourceEnv.Name))
+			Expect(builtinValues(namespace)).To(BeEmpty())
+			_, err = envStore.Get(ctx, model.ByName(app.WorkspaceID, namespace))
+			Expect(err).To(MatchError(model.ErrEnvNotFound))
+		})
+
+		It("removes the environment when binding fails", func() {
+			bindErr := errors.New("bind failed")
+			binder := NewMockFeatureEnvApmBinder(GinkgoT())
+			binder.EXPECT().InheritApm(mock.Anything, mock.Anything, mock.Anything).Return(bindErr).Once()
+			binder.EXPECT().UnbindApm(mock.Anything, mock.Anything).Return(nil).Once()
+			failingSvc := bkmsenv.NewFeatureEnvService(
+				db,
+				envvars.NewFeatureEnvVarCopier(db),
+				appdefaults.NewFeatureEnvAppSpecInitializer(db),
+				binder,
+				nsInitializer,
+			)
+
+			_, err := create(failingSvc, bkmsenv.ApmBindModeSource)
+			Expect(err).To(MatchError(bindErr))
+			_, err = envStore.Get(ctx, model.ByName(app.WorkspaceID, namespace))
+			Expect(err).To(MatchError(model.ErrEnvNotFound))
+		})
+
+		It("rejects an unknown bind mode", func() {
+			_, err := create(service, "other")
+			Expect(err).To(MatchError(bkmsenv.ErrInvalidFeatureEnvInput))
+		})
 	})
 
 	It("copies custom variables as an independent snapshot including sensitive values", func() {

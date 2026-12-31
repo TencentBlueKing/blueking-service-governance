@@ -22,6 +22,7 @@ package bkmonitor
 import (
 	"go.uber.org/fx"
 
+	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/database"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor/alert/event"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/bkmonitor/alert/strategy"
@@ -34,6 +35,7 @@ var FxModule = fx.Module("bkmonitor",
 	// 本包对外暴露的组件
 	fx.Provide(
 		NewApmService,
+		func(svc *ApmService) bkmsenv.FeatureEnvApmBinder { return svc },
 		NewUserGroupService,
 		NewMetricTimeSeriesService,
 	),

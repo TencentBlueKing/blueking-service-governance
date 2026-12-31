@@ -226,16 +226,17 @@ func (h *Handler) ListApms(c *gin.Context) {
 
 // CreateEnvApm 为环境创建 APM 并绑定
 //
-//	@ID			CreateEnvApm
-//	@Summary	为环境创建 APM 并绑定
-//	@Tags		bkintegrations-bkmonitor
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		envID	path		string	true	"环境 ID"
-//	@Success	200		{object}	serializer.CreateEnvApmResp
-//	@Failure	400		{object}	bkerrs.GinErrorOutput
-//	@Router		/envs/{envID}/bkmonitor/apms [post]
+//	@ID				CreateEnvApm
+//	@Summary		为环境创建 APM 并绑定
+//	@Description	仅支持标准环境，特性环境只能绑定其来源环境的 APM
+//	@Tags			bkintegrations-bkmonitor
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			envID	path		string	true	"环境 ID"
+//	@Success		200		{object}	serializer.CreateEnvApmResp
+//	@Failure		400		{object}	bkerrs.GinErrorOutput
+//	@Router			/envs/{envID}/bkmonitor/apms [post]
 func (h *Handler) CreateEnvApm(c *gin.Context) {
 	var uriInput serializer.EnvURIInput
 	if err := ginutils.BindURI(c, &uriInput); err != nil {
@@ -247,6 +248,14 @@ func (h *Handler) CreateEnvApm(c *gin.Context) {
 	env, err := ginperm.ValidateEnvByID(ctx, h.registry, uriInput.EnvID, ginperm.TypeEdit)
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if env.IsFeatureEnv() {
+		bkerrs.AbortWithErr(c, bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("feature environment %s can only be bound to the APM of its source environment"),
+			env.Name,
+		))
 		return
 	}
 
@@ -302,17 +311,18 @@ func (h *Handler) CreateEnvApm(c *gin.Context) {
 
 // BindApmToEnv 将环境绑定到指定 APM 上
 //
-//	@ID			BindApmToEnv
-//	@Summary	将环境绑定到指定 APM
-//	@Tags		bkintegrations-bkmonitor
-//	@Produce	json
-//	@Security	BkUserInfo
-//	@Security	BkUserCredential
-//	@Param		envID	path		string	true	"环境 ID"
-//	@Param		apmID	path		string	true	"APM ID"
-//	@Success	200		{object}	serializer.EmptyOutput
-//	@Failure	400		{object}	bkerrs.GinErrorOutput
-//	@Router		/envs/{envID}/bkmonitor/apms/{apmID} [put]
+//	@ID				BindApmToEnv
+//	@Summary		将环境绑定到指定 APM
+//	@Description	特性环境只能绑定其来源环境的 APM
+//	@Tags			bkintegrations-bkmonitor
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			envID	path		string	true	"环境 ID"
+//	@Param			apmID	path		string	true	"APM ID"
+//	@Success		200		{object}	serializer.EmptyOutput
+//	@Failure		400		{object}	bkerrs.GinErrorOutput
+//	@Router			/envs/{envID}/bkmonitor/apms/{apmID} [put]
 func (h *Handler) BindApmToEnv(c *gin.Context) {
 	var uriInput serializer.EnvApmURIInput
 	if err := ginutils.BindURI(c, &uriInput); err != nil {
@@ -325,6 +335,12 @@ func (h *Handler) BindApmToEnv(c *gin.Context) {
 	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
+	}
+	if env.IsFeatureEnv() {
+		if err = h.checkFeatureEnvApm(ctx, env, cast.ToInt64(uriInput.ApmID)); err != nil {
+			bkerrs.AbortWithErr(c, err)
+			return
+		}
 	}
 
 	ws, err := h.workspaces().Get(ctx, workspace.ByWorkspaceID(env.WorkspaceID))
@@ -363,6 +379,69 @@ func (h *Handler) BindApmToEnv(c *gin.Context) {
 	}
 	// 环境改绑 APM 应用后，覆盖该环境的自定义角色需要按新的 APM 应用重新授权。
 	// 绑定已经成功，这里失败只记录日志，重新保存这些角色即可补齐
+	if rErr := customrole.ReapplyEnvApm(ctx, h.registry.DB, perm.NewManager(), env); rErr != nil {
+		log.Errorf(ctx, "reapply custom roles covering env %s/%s failed: %v", env.WorkspaceID, env.Name, rErr)
+	}
+
+	ginutils.OK(c, slz.EmptyOutput{})
+}
+
+// checkFeatureEnvApm 校验 apmID 是否为特性环境的来源环境当前绑定的 APM
+func (h *Handler) checkFeatureEnvApm(ctx context.Context, env *envmodel.Environment, apmID int64) error {
+	sourceApm, err := store.Of(h.registry.DB, bkmmodel.ApmInstConfigMeta).
+		Get(ctx, bkmmodel.ApmBoundToEnv(env.SourceEnvID))
+	if errors.Is(err, bkmmodel.ErrApmInstConfigNotFound) {
+		return bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("the source environment of feature environment %s is not bound to any APM"),
+			env.Name,
+		)
+	}
+	if err != nil {
+		return errors.Wrapf(err, "get apm of source environment %s", env.SourceEnvID.Hex())
+	}
+	if sourceApm.ApmID != apmID {
+		return bkerrs.Errorf(
+			bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("feature environment %s can only be bound to the APM of its source environment"),
+			env.Name,
+		)
+	}
+	return nil
+}
+
+// UnbindApmFromEnv 解除环境与 APM 的绑定
+//
+//	@ID				UnbindApmFromEnv
+//	@Summary		解除环境与 APM 的绑定
+//	@Description	同时移除 APM 相关的内置环境变量，重新部署后生效；仅影响当前环境，未绑定 APM 时视为成功
+//	@Tags			bkintegrations-bkmonitor
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			envID	path		string	true	"环境 ID"
+//	@Success		200		{object}	serializer.EmptyOutput
+//	@Failure		400		{object}	bkerrs.GinErrorOutput
+//	@Router			/envs/{envID}/bkmonitor/apms [delete]
+func (h *Handler) UnbindApmFromEnv(c *gin.Context) {
+	var uriInput serializer.EnvURIInput
+	if err := ginutils.BindURI(c, &uriInput); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	env, err := ginperm.ValidateEnvByID(ctx, h.registry, uriInput.EnvID, ginperm.TypeEdit)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+
+	if err = bkmmodel.NewApmService(h.registry.DB).UnbindApm(ctx, env); err != nil {
+		bkerrs.AbortInternal(c, errors.Wrap(err, "unbind apm from environment"))
+		return
+	}
+	// 覆盖该环境的自定义角色需要收回 APM 应用的授权。解绑已经成功，这里失败只记录日志，重新保存这些角色即可收回
 	if rErr := customrole.ReapplyEnvApm(ctx, h.registry.DB, perm.NewManager(), env); rErr != nil {
 		log.Errorf(ctx, "reapply custom roles covering env %s/%s failed: %v", env.WorkspaceID, env.Name, rErr)
 	}

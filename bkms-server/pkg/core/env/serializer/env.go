@@ -135,6 +135,9 @@ type CreateFeatureEnvInput struct {
 	SourceEnvID string `json:"sourceEnvID" binding:"required,mongodb"`
 	// 是否复制来源环境的环境变量；未传时不复制
 	CopyEnvVars bool `json:"copyEnvVars"`
+	// APM 关联方式：source 关联来源环境的 APM 并注入 APM 相关的内置环境变量，来源环境未关联 APM 时跳过；
+	// none 不关联。不传时默认为 source
+	ApmBindMode bkmsenv.ApmBindMode `json:"apmBindMode" binding:"omitempty,oneof=source none" enums:"source,none"`
 	// 命名空间类型：independent 新建独立的命名空间；shared 复用来源环境的命名空间，
 	// 仅支持 AppModel 应用且不能使用组件，资源名会带上平台生成的 resPrefix 前缀。
 	// 不传时默认为 independent，兼容存量调用

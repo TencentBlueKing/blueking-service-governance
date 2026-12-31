@@ -61,6 +61,16 @@ const (
 	NsTypeShared NsType = "shared"
 )
 
+// ApmBindMode 创建特性环境时的 APM 关联方式，默认为 ApmBindModeSource。
+type ApmBindMode string
+
+const (
+	// ApmBindModeNone 不关联 APM
+	ApmBindModeNone ApmBindMode = "none"
+	// ApmBindModeSource 关联来源环境的 APM，来源环境未关联 APM 时跳过
+	ApmBindModeSource ApmBindMode = "source"
+)
+
 // featureEnvCleanupTimeout 限制创建失败后的清理耗时，清理运行在与请求解绑的 context 上。
 const featureEnvCleanupTimeout = 10 * time.Second
 
@@ -79,6 +89,7 @@ type FeatureEnvService struct {
 	indexCounter         *store.Counter
 	envVarStore          FeatureEnvVarStore
 	appSpecInitializer   FeatureEnvAppSpecInitializer
+	apmBinder            FeatureEnvApmBinder
 	namespaceInitializer FeatureEnvNamespaceInitializer
 	trafficManager       trafficmanager.TrafficManager
 }
@@ -97,6 +108,15 @@ type FeatureEnvAppSpecInitializer interface {
 	// Initialize 按 env.Type 匹配应用默认配置规则，写入特性环境的初始环境级 AppSpec。
 	// app 用于解析开发模式的能力声明（工作路径等）；失败时由调用方回滚已创建的环境。
 	Initialize(ctx context.Context, app *bkmsapp.Application, env *model.Environment) error
+}
+
+// FeatureEnvApmBinder 提供特性环境的 APM 关联与解绑，避免环境模块依赖监控模块。
+type FeatureEnvApmBinder interface {
+	// InheritApm 将来源环境的 APM 关联到新环境，并写入 APM 内置环境变量；来源环境未关联 APM 时跳过。
+	// 关联失败时可能留下部分数据，由调用方回滚清理。
+	InheritApm(ctx context.Context, source, target model.Environment) error
+	// UnbindApm 解除环境与 APM 的关联并移除 APM 内置环境变量，未关联 APM 时视为成功。
+	UnbindApm(ctx context.Context, env *model.Environment) error
 }
 
 // FeatureEnvNamespaceInitializer 负责初始化特性环境使用的 Kubernetes namespace。
@@ -168,6 +188,8 @@ type CreateFeatureEnvInput struct {
 	Creator string
 	// CopyEnvVars 决定是否在创建时复制来源环境的自定义变量；默认不复制
 	CopyEnvVars bool
+	// ApmBindMode 决定是否关联来源环境的 APM；为空时默认关联（ApmBindModeSource）
+	ApmBindMode ApmBindMode `validate:"omitempty,oneof=none source"`
 	// NsType 命名空间类型，必须显式指定。为 NsTypeShared 时不新建命名空间，
 	// 而是生成 resPrefix 作为资源名前缀，与来源环境共存于同一命名空间
 	NsType NsType `validate:"required,oneof=independent shared"`
@@ -178,6 +200,7 @@ func NewFeatureEnvService(
 	db *mongo.Database,
 	envVarStore FeatureEnvVarStore,
 	appSpecInitializer FeatureEnvAppSpecInitializer,
+	apmBinder FeatureEnvApmBinder,
 	namespaceInitializer FeatureEnvNamespaceInitializer,
 ) *FeatureEnvService {
 	return &FeatureEnvService{
@@ -185,6 +208,7 @@ func NewFeatureEnvService(
 		indexCounter:         model.NewFeatureEnvCounter(db),
 		envVarStore:          envVarStore,
 		appSpecInitializer:   appSpecInitializer,
+		apmBinder:            apmBinder,
 		namespaceInitializer: namespaceInitializer,
 		trafficManager:       trafficmanager.New(),
 	}
@@ -262,6 +286,7 @@ func ListAppFeatEnvs(
 // - 集群的 namespace 也是自动生成，并在创建时同步初始化；初始化失败时回滚环境记录并返回错误；
 // - NsType 为 NsTypeShared 时改为复用来源环境的 namespace，不创建 namespace，并生成 resPrefix 区分资源；
 // - 按需复制来源环境的自定义变量；之后双方独立修改，不持续同步；
+// - 默认关联来源环境的 APM；之后来源环境改绑或解绑 APM，不影响特性环境；
 func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvInput) (*model.Environment, error) {
 	if err := validate.Struct(input); err != nil {
 		return nil, errors.Wrapf(
@@ -327,6 +352,14 @@ func (s *FeatureEnvService) Create(ctx context.Context, input CreateFeatureEnvIn
 			return nil, err
 		}
 	}
+	// 默认关联来源环境的 APM，显式指定 none 时不关联
+	if input.ApmBindMode != ApmBindModeNone {
+		if err = s.apmBinder.InheritApm(ctx, *input.SourceEnv, *env); err != nil {
+			return nil, s.rollbackCreatedEnv(ctx, *env, errors.Wrapf(
+				err, "inherit APM of environment %s for feature environment %s", input.SourceEnv.Name, env.Name,
+			))
+		}
+	}
 	// 复用的 namespace 属于来源环境，不由特性环境初始化或托管。
 	if env.SharesNamespace() {
 		return env, nil
@@ -390,6 +423,13 @@ func (s *FeatureEnvService) rollbackCreatedEnv(ctx context.Context, env model.En
 			cause,
 			env.Name,
 			env.ID.Hex(),
+		)
+	}
+	if cleanupErr := s.apmBinder.UnbindApm(cleanupCtx, &env); cleanupErr != nil {
+		return errors.Wrapf(
+			cleanupErr,
+			"%v; clean up APM binding of feature environment %s (id: %s); delete this environment before retrying",
+			cause, env.Name, env.ID.Hex(),
 		)
 	}
 	if cleanupErr := store.Of(s.db, model.EnvMeta).

@@ -15513,6 +15513,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "仅支持标准环境，特性环境只能绑定其来源环境的 APM",
                 "produces": [
                     "application/json"
                 ],
@@ -15544,6 +15545,48 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "delete": {
+                "security": [
+                    {
+                        "BkUserInfo": []
+                    },
+                    {
+                        "BkUserCredential": []
+                    }
+                ],
+                "description": "同时移除 APM 相关的内置环境变量，重新部署后生效；仅影响当前环境，未绑定 APM 时视为成功",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "bkintegrations-bkmonitor"
+                ],
+                "summary": "解除环境与 APM 的绑定",
+                "operationId": "UnbindApmFromEnv",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "环境 ID",
+                        "name": "envID",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_TencentBlueKing_blueking-service-governance_bkms-server_pkg_bkintegrations_serializer.EmptyOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/bkerrs.GinErrorOutput"
+                        }
+                    }
+                }
             }
         },
         "/envs/{envID}/bkmonitor/apms/{apmID}": {
@@ -15556,6 +15599,7 @@ const docTemplate = `{
                         "BkUserCredential": []
                     }
                 ],
+                "description": "特性环境只能绑定其来源环境的 APM",
                 "produces": [
                     "application/json"
                 ],
@@ -25922,6 +25966,17 @@ const docTemplate = `{
                 "UpdateModeImage"
             ]
         },
+        "env.ApmBindMode": {
+            "type": "string",
+            "enum": [
+                "none",
+                "source"
+            ],
+            "x-enum-varnames": [
+                "ApmBindModeNone",
+                "ApmBindModeSource"
+            ]
+        },
         "env.NsType": {
             "type": "string",
             "enum": [
@@ -31836,6 +31891,18 @@ const docTemplate = `{
                 "sourceEnvID"
             ],
             "properties": {
+                "apmBindMode": {
+                    "description": "APM 关联方式：source 关联来源环境的 APM 并注入 APM 相关的内置环境变量，来源环境未关联 APM 时跳过；\nnone 不关联。不传时默认为 source",
+                    "enum": [
+                        "source",
+                        "none"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/env.ApmBindMode"
+                        }
+                    ]
+                },
                 "copyEnvVars": {
                     "description": "是否复制来源环境的环境变量；未传时不复制",
                     "type": "boolean"

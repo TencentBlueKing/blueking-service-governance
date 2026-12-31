@@ -28,6 +28,7 @@ packages:
     interfaces:
       FeatureEnvNamespaceInitializer:
       FeatureEnvAppSpecInitializer:
+      FeatureEnvApmBinder:
   github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account:
     interfaces:
       LoginAuthenticator:
