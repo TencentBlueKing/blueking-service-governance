@@ -31,7 +31,7 @@
     "biome:format": "biome format --write ."
   },
   "dependencies": {
-    "@antv/g6": "5.0.50",
+    "@antv/g6": "5.1.1",
     "@blueking/bk-user-display-name": "1.0.3-beta.3",
     "@blueking/bk-user-selector": "^0.1.9",
     "@blueking/date-picker": "^3.0.7",
@@ -109,6 +109,7 @@
   },
   "pnpm": {
     "patchedDependencies": {
+      "@antv/g6@5.1.1": "patches/@antv__g6@5.1.1.patch",
       "bkui-vue@2.0.2-beta.97": "patches/bkui-vue@2.0.2-beta.97.patch"
     },
     "overrides": {

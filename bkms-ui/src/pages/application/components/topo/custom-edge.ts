@@ -312,7 +312,7 @@ class PrimaryEdge extends Polyline {
       ...super.getKeyStyle(attributes),
       lineWidth: PrimaryEdge.lineWidth,
       strokeOpacity: 0,
-      ...(isBridge ? { increasedLineWidthForHitTesting: 10, cursor: 'pointer' } : {}),
+      ...(isBridge ? { increasedLineWidthForHitTesting: 10, cursor: 'pointer' as const } : {}),
     };
   }
 

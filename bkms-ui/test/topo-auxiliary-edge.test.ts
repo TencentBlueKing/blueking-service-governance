@@ -94,6 +94,32 @@ describe('辅助边避障路径与状态归一化', () => {
     expectNoCollision(path, [upper]);
   });
 
+  it.each([1, 8])('同行两端上方均有卡片时，换道横线留在行间空隙内（lane=%i）', laneIndex => {
+    const left = rect('left', 340, 84);
+    const right = rect('right', 680, 84);
+    const above = [rect('above-left', 396, 0), rect('above-right', 680, 0)];
+    const path = computeAuxiliaryEdgePath(left, right, [left, right, ...above], { laneIndex });
+    expectNoCollision(path, above);
+  });
+
+  it.each([true, false])('跨行两端右侧均被挡时，从行间绕过中间最右侧的卡片（向下=%s）', down => {
+    const top = rect('top', 340, 0);
+    const bottom = rect('bottom', 0, 168);
+    const obstacles = [rect('a', 680, 0), rect('b', 1020, 84), rect('c', 340, 168)];
+    const path = computeAuxiliaryEdgePath(down ? top : bottom, down ? bottom : top, [top, bottom, ...obstacles]);
+    expectNoCollision(path, obstacles);
+    expect(path[0]).toEqual(['M', ...(down ? [460, 48] : [120, 168])]);
+    expect(path.at(-1)).toEqual(['L', ...(down ? [120, 168] : [460, 48])]);
+  });
+
+  it('同列通道超出卡片宽度时回退到右侧绕行，箭头仍落在目标卡片上', () => {
+    const top = rect('top', 0, 0);
+    const bottom = rect('bottom', 0, 84);
+    const path = computeAuxiliaryEdgePath(top, bottom, [top, bottom], { laneIndex: 13 });
+    expect(path[0]).toEqual(['M', 240, 24]);
+    expect(path.at(-1)).toEqual(['L', 240, 108]);
+  });
+
   it('normalizeStatus 正确识别 NotReady/Terminating 为 warning、NotFound/Missing/Unavailable 为 error', () => {
     expect(normalizeStatus('NotReady')).toBe('warning');
     expect(normalizeStatus('Terminating')).toBe('warning');
@@ -178,6 +204,17 @@ describe('辅助边悬停交接', () => {
     await vi.advanceTimersByTimeAsync(0);
     graph.emit('node:pointerleave', { target: { id } });
   }
+
+  it('辅助边重绘后立即离开页面，缩略图的延迟回调不会访问已销毁的图', async () => {
+    const minimapCtor = getExtension(ExtensionCategory.PLUGIN, 'minimap')!;
+    const minimap = new minimapCtor(Reflect.get(graph, 'context'), { type: 'minimap', delay: 128 });
+    await hoverNode('deploy');
+
+    // draw 在 jsdom 里是替身，手动派发绘制完成事件，让真实插件排入延迟刷新。
+    graph.emit('afterdraw');
+    minimap.destroy();
+    expect(() => vi.advanceTimersByTime(128)).not.toThrow();
+  });
 
   it('从节点经辅助边移入浮窗、再返回原边均保留详情，离开 500ms 后移除辅助边且不淡化其他节点', async () => {
     await hoverNode('deploy');

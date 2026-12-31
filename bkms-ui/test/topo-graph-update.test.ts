@@ -148,6 +148,8 @@ const g6 = vi.hoisted(() => {
       const children = this.nodes.find(node => node.id === id)?.children ?? [];
       return children.flatMap(child => [{ id: child }, ...this.getDescendantsData(child)]);
     }
+    getEdgeData(): EdgeLike[];
+    getEdgeData(id: string): EdgeLike | undefined;
     getEdgeData(id?: string) {
       return id ? this.edges.find(edge => edge.id === id) : this.edges;
     }
@@ -157,6 +159,8 @@ const g6 = vi.hoisted(() => {
     getElementVisibility() {
       return 'visible';
     }
+    getNodeData(): NodeLike[];
+    getNodeData(id: string): NodeLike | undefined;
     getNodeData(id?: string) {
       return id ? this.nodes.find(node => node.id === id) : this.nodes;
     }
@@ -186,7 +190,7 @@ const g6 = vi.hoisted(() => {
     }
     off() {}
     on() {}
-    /** 对齐真实 G6 5.0.50：删除不存在的边会直接抛 TypeError（若先删节点级联删边再删边即触发） */
+    /** G6 删除不存在的边会抛 TypeError，先删节点再重复删边就会触发。 */
     removeEdgeData(ids: string[]) {
       this.calls.push('removeEdgeData');
       const existing = new Set(this.edges.map(edge => edge.id));
@@ -514,6 +518,33 @@ describe('拓扑图增量更新：draw/layout 时点的数据自洽性', () => {
       data: { collapsed: false },
       style: { collapsed: false },
     });
+  });
+
+  it('从内向外连续折叠后反复筛选和全选，恢复展开且不残留桥接边', async () => {
+    const wrapper = await mountTopology();
+    const graph = g6.graphs.at(-1)!;
+    const originalEdgeIds = graph.edges.map(edge => edge.id).sort();
+
+    // 第二轮复用同一张图，覆盖上一轮重建的节点仍带有折叠标记的情况。
+    for (const keep of ['pod-a-1', 'pod-a-2']) {
+      for (const id of ['deploy-a', 'svc-a']) {
+        const node = graph.nodes.find(n => n.id === id)!;
+        await graph.getOptions().node.style.component(node).props!.onToggleCollapse(id);
+        expect(graph.getNodeData(id)?.data?.collapsed).toBe(true);
+      }
+
+      await wrapper.setProps({ showOnlyNodeIds: ['svc-a', keep] });
+      await flush();
+      expect(graph.getNodeData('svc-a')).toMatchObject({ children: [keep], data: { collapsed: false } });
+      expect(graph.getEdgeData(`filtered:svc-a->${keep}`)?.data?.hiddenNodes).toMatchObject([{ id: 'deploy-a' }]);
+
+      await wrapper.setProps({ showOnlyNodeIds: [] });
+      await flush();
+      expect(graph.nodes).toHaveLength(5);
+      expect(graph.nodes.every(n => n.data?.collapsed === false && n.style?.collapsed === false)).toBe(true);
+      expect(graph.edges.map(edge => edge.id).sort()).toEqual(originalEdgeIds);
+    }
+    expectLayoutsConsistent(graph.snapshots);
   });
 
   it('筛选生效时轮询返回相同数据，不重置用户已折叠的节点且不重排', async () => {

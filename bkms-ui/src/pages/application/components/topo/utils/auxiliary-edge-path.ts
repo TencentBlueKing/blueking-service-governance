@@ -112,7 +112,11 @@ export function computeAuxiliaryEdgePath(
       const laneShift = laneIndex * (laneGap / 2);
       const preferredX =
         dir > 0 ? from.x + from.width + channelPadding + laneShift : from.x - channelPadding - laneShift;
-      const gapY = Math.max(topY + 4, from.y - rowGapOffset - laneIndex * 4);
+      // 通道多时偏移会超过行距。按底边降序找到上一行，给换道的圆角留出空间。
+      const above = sorted.find(n => n.y + n.height < from.y);
+      const aboveBottom = above ? above.y + above.height : topY;
+      const minGapY = aboveBottom + Math.min(radius, (from.y - aboveBottom) / 2);
+      const gapY = Math.max(minGapY, from.y - rowGapOffset - laneIndex * 4);
       const gapX = findClearVerticalX(preferredX, dir, topY, gapY, allVisibleNodes);
       return [
         [x, from.y],
