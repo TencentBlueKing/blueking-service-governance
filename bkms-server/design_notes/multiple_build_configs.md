@@ -27,12 +27,14 @@
 
 | 接口 | 说明 |
 |---|---|
-| `GET/PUT .../build-source` | 查看来源；改代码库（对全部配置生效） |
+| `GET/PUT .../build-source` | 查看来源；修改共享代码库，可同时批量修改指定配置的默认分支 |
 | `GET/POST .../build-configs` | 列表（默认在前）、新建 |
 | `GET/PUT/DELETE .../build-configs/:configID` | 查/改/删 |
 | `POST .../clone`、`.../set-default` | 克隆、设默认 |
 
 - 名称必填、≤32、未删除间不重名。
+- `PUT /build-source` 必传 `codeRepo`，可附带 `branchUpdates: [{configID, defaultBranch}]`。配置 ID 必须属于当前应用且未删除、不可重复；未列出的配置保留原分支。分支是否存在由前端查询目标仓库确认。
+- 保存前校验整批配置，逐份更新有变化的分支，最后切换共享来源并记录一次审计。跨集合写入非原子，失败时可能已有部分分支生效；刷新确认后重新提交，已生效的分支会跳过。
 - 写接口仅代码仓库来源；流水线 / Helm / Agones 仍用整包 `PUT /build-configs`。
 - 切换来源：临时名新配置 → 改来源 → 软删其余并改名为 `default`；改来源失败回滚临时配置。
 - 改/删配置不拦截进行中的构建。

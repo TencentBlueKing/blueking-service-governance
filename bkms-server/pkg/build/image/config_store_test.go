@@ -249,16 +249,107 @@ var _ = Describe("Build config management store", func() {
 	})
 
 	Context("UpdateBuildSource", func() {
+		It("should update only selected branches and preserve the other options", func() {
+			dev := addConfig("dev", "develop")
+			other := addConfig("other", "stable")
+			src, err := GetBuildSource(ctx, db, appID)
+			Expect(err).NotTo(HaveOccurred())
+			src.CodeRepo.RepoAlias = "new"
+			branches := map[bson.ObjectID]string{
+				defaultCfg.ConfigID: "trunk", dev.ConfigID: "feature/v2",
+			}
+			changes, err := PrepareBranchUpdates(ctx, db, appID, branches)
+			Expect(err).NotTo(HaveOccurred())
+			applied, err := UpdateBuildSource(ctx, db, src, changes, "carol")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(Equal(changes))
+			retry, err := PrepareBranchUpdates(ctx, db, appID, branches)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(retry).To(BeEmpty())
+			got, err := GetAppBuildConfig(ctx, db, appID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.CodeRepo.RepoAlias).To(Equal("new"))
+			Expect(got.CodeRepo.DefaultBranch).To(Equal("trunk"))
+			Expect(got.TagConfig).To(Equal(defaultCfg.TagConfig))
+			Expect(rawConfig(dev.ConfigID).CodeRepoBuild.DefaultBranch).To(Equal("feature/v2"))
+			Expect(rawConfig(dev.ConfigID).Updater).To(Equal("carol"))
+			Expect(rawConfig(other.ConfigID).CodeRepoBuild.DefaultBranch).To(Equal("stable"))
+			Expect(rawConfig(other.ConfigID).Updater).To(Equal("bob"))
+		})
+
+		It("should reject deleted and foreign configs before writing", func() {
+			dev := addConfig("dev", "develop")
+			Expect(DeleteBuildConfig(ctx, db, appID, dev.ConfigID, "bob")).To(Succeed())
+			foreign := codeRepoConfig(appID+"-other", "main")
+			Expect(CreateAppBuildConfig(ctx, db, foreign, "alice")).To(Succeed())
+			for _, id := range []bson.ObjectID{dev.ConfigID, foreign.ConfigID, bson.NewObjectID()} {
+				_, err := PrepareBranchUpdates(ctx, db, appID, map[bson.ObjectID]string{
+					defaultCfg.ConfigID: "trunk", id: "trunk",
+				})
+				Expect(err).To(MatchError(ErrConfigNotFound))
+			}
+		})
+
+		It("should reject a stale source before writing branches", func() {
+			src, err := GetBuildSource(ctx, db, appID)
+			Expect(err).NotTo(HaveOccurred())
+			changes, err := PrepareBranchUpdates(
+				ctx,
+				db,
+				appID,
+				map[bson.ObjectID]string{defaultCfg.ConfigID: "trunk"},
+			)
+			Expect(err).NotTo(HaveOccurred())
+			src.UpdatedAt = src.UpdatedAt.AddDate(0, 0, -1)
+			src.CodeRepo.RepoAlias = "new"
+			applied, err := UpdateBuildSource(ctx, db, src, changes, "carol")
+			Expect(err).To(MatchError(ErrBuildSourceConflict))
+			Expect(applied).To(BeEmpty())
+			got, err := GetAppBuildConfig(ctx, db, appID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(got.CodeRepo.RepoAlias).To(Equal("octocat/hello-world"))
+			Expect(got.CodeRepo.DefaultBranch).To(Equal("main"))
+			Expect(got.Updater).To(Equal("alice"))
+		})
+
+		It("should retry only outstanding changes after a concurrent branch edit", func() {
+			dev := addConfig("dev", "develop")
+			src, err := GetBuildSource(ctx, db, appID)
+			Expect(err).NotTo(HaveOccurred())
+			src.CodeRepo.RepoAlias = "new"
+			branches := map[bson.ObjectID]string{defaultCfg.ConfigID: "trunk", dev.ConfigID: "trunk"}
+			changes, err := PrepareBranchUpdates(ctx, db, appID, branches)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(changes).To(HaveLen(2))
+			Expect(store.Of(db, BuildConfigMeta).Update(ctx, bson.M{"codeRepo.defaultBranch": "hotfix"},
+				store.ByID(changes[1].ConfigID))).To(Succeed())
+			applied, err := UpdateBuildSource(ctx, db, src, changes, "carol")
+			Expect(err).To(MatchError(ErrBuildSourceConflict))
+			Expect(applied).To(Equal(changes[:1]))
+			Expect(rawConfig(changes[1].ConfigID).CodeRepoBuild.DefaultBranch).To(Equal("hotfix"))
+			current, err := GetBuildSource(ctx, db, appID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(current.CodeRepo.RepoAlias).To(Equal("octocat/hello-world"))
+			retry, err := PrepareBranchUpdates(ctx, db, appID, branches)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(retry).To(Equal([]BranchUpdate{{ConfigID: changes[1].ConfigID, Before: "hotfix", After: "trunk"}}))
+			applied, err = UpdateBuildSource(ctx, db, src, retry, "carol")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(Equal(retry))
+		})
+
 		It("should change the code repository of all configs", func() {
 			cfg := addConfig("release", "release")
-			Expect(UpdateBuildSource(ctx, db, &BuildSource{
+			applied, err := UpdateBuildSource(ctx, db, &BuildSource{
 				AppID: appID, SourceType: SourceTypeCodeRepository,
 				CodeRepo: &CodeRepo{
 					Type:      RepositoryTypeTGit,
 					RepoAlias: "octocat/new",
 					RepoURL:   "https://github.com/octocat/new",
 				},
-			})).To(Succeed())
+			}, nil, "carol")
+			Expect(err).NotTo(HaveOccurred())
+			Expect(applied).To(BeEmpty())
 
 			cfgs, err := ListAppBuildConfigs(ctx, db, appID)
 			Expect(err).NotTo(HaveOccurred())
@@ -272,9 +363,9 @@ var _ = Describe("Build config management store", func() {
 		})
 
 		It("should reject a different source type", func() {
-			err := UpdateBuildSource(ctx, db, &BuildSource{
+			_, err := UpdateBuildSource(ctx, db, &BuildSource{
 				AppID: appID, SourceType: SourceTypePipeline, PipelineID: "p-1",
-			})
+			}, nil, "carol")
 			Expect(err).To(MatchError(ErrSourceTypeMismatch))
 		})
 	})
