@@ -37,7 +37,6 @@ import (
 	deploytypes "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/types"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm"
-	helmapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/taskq"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/observability/metrics"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
@@ -164,7 +163,7 @@ func (h *Handler) PreviewHelmDeploy(c *gin.Context) {
 		queryInput.ImageTag,
 	)
 	if err != nil {
-		bkerrs.AbortWithErr(c, wrapDeployErr(err, "preview helm release manifests"), helmapierrs.ChartNotFound)
+		bkerrs.AbortWithErr(c, wrapDeployErr(err, "preview helm release manifests"))
 		return
 	}
 

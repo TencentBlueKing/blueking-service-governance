@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
 
 	"github.com/TencentBlueKing/gopkg/mapx"
 	"github.com/pkg/errors"
@@ -56,6 +57,16 @@ var (
 	// ErrResourceAlreadyExists k8s 资源已存在
 	ErrResourceAlreadyExists = errors.New("k8s resource already exists")
 )
+
+// 地址池耗尽和分配器未就绪都可能返回 InternalError，只有前者包含 range is full
+var resourceExhaustedPattern = regexp.MustCompile(
+	`(?i)failed to allocate a (serviceip|nodeport|healthcheck nodeport \d+): range is full|exceeded quota:`,
+)
+
+// IsResourceExhausted 识别 Kubernetes 地址池耗尽和配额超限，兼容 Helm 合并后的多条错误文本
+func IsResourceExhausted(message string) bool {
+	return resourceExhaustedPattern.MatchString(message)
+}
 
 // Client k8s 资源客户端
 type Client struct {

@@ -124,21 +124,27 @@ var _ = Describe("Helm deploy serializer validation", func() {
 		Entry("valid create body with empty lane", serializer.CreateHelmDeployInput{
 			ImageTag:     "v1",
 			ChartVersion: "1.0.0",
-			ValuesFileID: "values-id",
+			ValuesFileID: bson.NewObjectID().Hex(),
 		}, nil),
 		Entry("missing image tag", serializer.CreateHelmDeployInput{
 			ChartVersion: "1.0.0",
-			ValuesFileID: "values-id",
+			ValuesFileID: bson.NewObjectID().Hex(),
 		}, []string{
 			"CreateHelmDeployInput.ImageTag",
 			"failed on the 'required' tag",
 		}),
+		Entry("invalid values file id on create", serializer.CreateHelmDeployInput{
+			ImageTag: "v1", ChartVersion: "1.0.0", ValuesFileID: "values-id",
+		}, []string{"CreateHelmDeployInput.ValuesFileID", "failed on the 'mongodb' tag"}),
 		Entry("valid preview query", serializer.PreviewHelmDeployQueryInput{
 			ImageTag:        "v1",
 			ChartVersion:    "1.0.0",
-			ValuesFileID:    "values-id",
+			ValuesFileID:    bson.NewObjectID().Hex(),
 			TrafficLaneName: "lane-a",
 		}, nil),
+		Entry("invalid values file id on preview", serializer.PreviewHelmDeployQueryInput{
+			ImageTag: "v1", ChartVersion: "1.0.0", ValuesFileID: "values-id",
+		}, []string{"PreviewHelmDeployQueryInput.ValuesFileID", "failed on the 'mongodb' tag"}),
 		Entry("missing values file id", serializer.PreviewHelmDeployQueryInput{
 			ImageTag:     "v1",
 			ChartVersion: "1.0.0",

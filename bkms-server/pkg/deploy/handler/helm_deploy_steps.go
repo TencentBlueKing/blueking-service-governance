@@ -20,6 +20,7 @@
 package handler
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"time"
@@ -39,6 +40,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/store"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/envvars"
 	appnetworking "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/networking"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/topology"
 )
 
 // attachHelmDeployRecordsValues 给部署记录添加 Values 相关信息。
@@ -177,10 +179,10 @@ func (h *Handler) execHelmAppDeploySteps(
 		UpdatedAt:       timeNow,
 	}
 
-	// Helm 已经写入失败版本，即使请求取消也要保存失败记录。
+	// Helm 已经写入失败版本，即使请求取消也要保存失败记录
 	if deployErr != nil {
 		record.Status = helm.StatusFailed
-		record.Message = "Failed to deploy Helm release " + release.Name + " revision " + release.Revision
+		record.Message = cmp.Or(release.Message, deployErr.Error())
 		record.StartedAt = startedAt
 		record.EndedAt = timeNow
 		ctx = context.WithoutCancel(ctx)
@@ -190,8 +192,18 @@ func (h *Handler) execHelmAppDeploySteps(
 		return "", errors.Wrapf(err, "create deploy record for %s", deployInfo)
 	}
 
-	// 记录已落库，但部署失败时仍要返回原错误，让调用方释放锁并跳过轮询。
+	// 失败时调用方会释放锁并跳过轮询，落库后在这里刷新拓扑，展示已创建和缺失的资源
 	if deployErr != nil {
+		topology.NewRefresher(h.registry.DB).TriggerRefresh(ctx, topology.RefreshArgs{
+			WorkspaceID:     record.WorkspaceID,
+			AppID:           record.AppID,
+			EnvName:         record.EnvName,
+			TrafficLaneName: record.TrafficLaneName,
+			ClusterID:       record.ClusterID,
+			Namespace:       record.Namespace,
+			ReleaseName:     record.ReleaseName,
+		})
+
 		return record.ID.Hex(), errors.Wrapf(deployErr, "deploy chart for %s", deployInfo)
 	}
 

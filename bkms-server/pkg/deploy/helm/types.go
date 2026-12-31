@@ -58,6 +58,8 @@ type DeployResult struct {
 	Revision string
 	// Status 部署状态
 	Status string
+	// Message Helm Release 状态描述，失败时包含具体原因
+	Message string
 	// Chart Chart 名称
 	Chart string
 	// ChartVersion Chart 版本号

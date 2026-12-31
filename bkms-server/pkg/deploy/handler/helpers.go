@@ -21,9 +21,11 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/gin-gonic/gin"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
@@ -31,6 +33,9 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app/appcfg"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
 	bkmsenv "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/env/model"
+	helmdeploy "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/deploy/helm"
+	helmapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/helm/apierrs"
+	k8sclient "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/kubernetes/client"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	ginperm "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/workload/image/snapshot"
@@ -87,14 +92,14 @@ func genDeployInfo(workspaceID, appID, envName, trafficLaneName string) string {
 	return info + ">"
 }
 
-// wrapDeployErr 将部署相关步骤的错误包装为 API 错误：共用命名空间的环境不支持当前部署（Helm 应用、使用组件）时
-// 返回带 SHARED_NAMESPACE_UNSUPPORTED 详情码的 400，供前端展示对应提示；其余错误按服务端错误处理。
+// wrapDeployErr 只对命中部署规则的错误返回业务提示，其余错误由统一出口按 500 处理
 func wrapDeployErr(err error, msg string) error {
 	return bkerrs.Match(bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, msg), deployErrRules)
 }
 
 var deployErrRules = bkerrs.Rules(
 	bkerrs.WhenIs(appcfg.ErrAppConfigFileNotFound, bkerrs.ErrCodeNotFound, i18n.Msg("values file not found")),
+	helmapierrs.ChartNotFound,
 	bkerrs.WhenIsFunc(bkmsenv.ErrSharedNamespaceUnsupported, func(err error) *bkerrs.Error {
 		return bkerrs.Wrap(
 			err,
@@ -106,4 +111,47 @@ var deployErrRules = bkerrs.Rules(
 			bkerrs.WithSystem(bkerrs.SystemName),
 		))
 	}),
+	matchDeployFailure,
 )
+
+// matchDeployFailure 区分 Helm 配置错误和资源下发失败，直接调用 Kubernetes 的路径只映射资源耗尽
+func matchDeployFailure(err error) *bkerrs.Error {
+	var helmErr *helmdeploy.DeployError
+	var statusErr *k8serrors.StatusError
+	var reason string
+	switch {
+	case errors.As(err, &helmErr):
+		switch helmErr.Stage {
+		case helmdeploy.StageChartLint:
+			return bkerrs.Wrapf(
+				err, bkerrs.ErrCodeInvalidRequest, i18n.Msg("chart validation failed: %s"), helmErr.Error(),
+			)
+		case helmdeploy.StageValues:
+			return bkerrs.Wrapf(
+				err, bkerrs.ErrCodeInvalidRequest, i18n.Msg("invalid values configuration: %s"), helmErr.Error(),
+			)
+		case helmdeploy.StageRelease:
+			// 一次安装可能有多个资源失败，不能用第一条 StatusError 替换 Helm 汇总的原因
+			reason = helmErr.Error()
+		default:
+			return nil
+		}
+	case errors.As(err, &statusErr):
+		reason = statusErr.Error()
+	default:
+		return nil
+	}
+
+	// 地址池耗尽也是 Kubernetes InternalError，必须先于集群故障判断
+	if k8sclient.IsResourceExhausted(reason) {
+		return bkerrs.Wrapf(
+			err, bkerrs.ErrCodeResourceExhausted, i18n.Msg("target cluster resource exhausted: %s"), reason,
+		)
+	}
+
+	if helmErr == nil || helmErr.IsInfraFailure() {
+		return nil
+	}
+
+	return bkerrs.Wrapf(err, bkerrs.ErrCodeInvalidRequest, i18n.Msg("helm deployment failed: %s"), reason)
+}

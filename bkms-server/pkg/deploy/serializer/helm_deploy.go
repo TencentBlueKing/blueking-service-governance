@@ -65,7 +65,7 @@ type PreviewHelmDeployQueryInput struct {
 	// 指定的部署的 Chart 版本，目前要求必须提供版本（前端获取最新版本并提交）
 	ChartVersion string `form:"chartVersion" binding:"required,min=1"`
 	// 部署使用的 ValuesFile ID
-	ValuesFileID string `form:"valuesFileID" binding:"required,min=1"`
+	ValuesFileID string `form:"valuesFileID" binding:"required,mongodb"`
 	// 部署的泳道名称（空字符串表示不使用泳道）
 	TrafficLaneName string `form:"trafficLaneName"`
 }
@@ -79,7 +79,7 @@ type CreateHelmDeployInput struct {
 	// 指定的部署的 Chart 版本，目前要求必须提供版本（前端获取最新版本并提交）
 	ChartVersion string `json:"chartVersion" binding:"required,min=1"`
 	// 部署使用的 ValuesFile ID
-	ValuesFileID string `json:"valuesFileID" binding:"required,min=1"`
+	ValuesFileID string `json:"valuesFileID" binding:"required,mongodb"`
 	// 部署的泳道名称（空字符串表示不使用泳道）
 	TrafficLaneName string `json:"trafficLaneName"`
 }
