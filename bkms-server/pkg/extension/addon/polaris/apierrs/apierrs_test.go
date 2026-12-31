@@ -19,13 +19,18 @@
 package apierrs_test
 
 import (
+	"encoding/json"
 	stderrors "errors"
+	"net/http"
+	"net/http/httptest"
 
+	"github.com/gin-gonic/gin"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"github.com/pkg/errors"
 
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/bkerrs"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/accesspoint"
 	polarisapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/addon/polaris/apierrs"
@@ -33,6 +38,34 @@ import (
 )
 
 var _ = Describe("ClientRules", func() {
+	It("returns a helpful bad request when the Polaris service already exists", func() {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"code":400201,"info":"existed resource"}`))
+		}))
+		DeferCleanup(server.Close)
+		provider, err := polarisprovider.NewProvider(map[string]any{"baseUrl": server.URL})
+		Expect(err).NotTo(HaveOccurred())
+		params := &polarisprovider.CreateParams{PolarisName: "orders", PolarisNamespace: "Test"}
+		ctx := i18n.WithLang(GinkgoT().Context(), i18n.LangZH)
+		_, err = provider.CreateInstance(ctx, "test-inst", nil, params)
+		Expect(err).To(HaveOccurred())
+
+		createErr := bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "create polaris config")
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequestWithContext(ctx, http.MethodPost, "/", nil)
+		bkerrs.WriteError(c, bkerrs.Match(createErr, polarisapierrs.ClientRules))
+
+		Expect(rec.Code).To(Equal(http.StatusBadRequest))
+		var out bkerrs.GinErrorOutput
+		Expect(json.Unmarshal(rec.Body.Bytes(), &out)).To(Succeed())
+		Expect(out.Error.Code).To(Equal(bkerrs.ErrCodeInvalidRequest))
+		Expect(out.Error.Message).To(Equal("北极星命名空间 Test 中已存在服务 orders，请更换服务名或选择“从现有引入”"))
+		Expect(out.Error.Details).To(HaveLen(1))
+		Expect(out.Error.Details[0]["message"]).To(ContainSubstring("existed resource"))
+	})
+
 	DescribeTable("should map client errors to invalid request",
 		func(serviceErr error, wantMsg string) {
 			apiErr := polarisapierrs.ClientRules(errors.Wrap(serviceErr, "update imported polaris"))

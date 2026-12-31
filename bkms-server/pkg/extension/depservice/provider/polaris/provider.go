@@ -42,7 +42,23 @@ var (
 	ErrUnauthorized = errors.New("polaris token is invalid or has no write permission")
 	// ErrServiceNotFound 北极星上不存在对应服务。
 	ErrServiceNotFound = errors.New("polaris service not found")
+	// errResourceAlreadyExists 北极星返回的通用资源冲突，由具体操作确定冲突的资源。
+	errResourceAlreadyExists = errors.New("polaris resource already exists")
 )
+
+// ServiceAlreadyExistsError 创建服务时，目标命名空间内已有同名服务。
+type ServiceAlreadyExistsError struct {
+	Name      string
+	Namespace string
+	Err       error
+}
+
+func (e *ServiceAlreadyExistsError) Error() string {
+	return fmt.Sprintf("service %s/%s: %v", e.Namespace, e.Name, e.Err)
+}
+
+// Unwrap 保留北极星返回的错误详情。
+func (e *ServiceAlreadyExistsError) Unwrap() error { return e.Err }
 
 // Provider implements ServiceProvider for Polaris
 type Provider struct {
@@ -52,6 +68,8 @@ type Provider struct {
 
 const (
 	polarisTokenHeader = "X-Polaris-Token"
+	// 北极星 OpenAPI 的 ExistedResource 错误码。
+	existedResourceCode = 400201
 	// maxUntrustedResponseBytes 访问用户填写的地址时响应体的读取上限
 	maxUntrustedResponseBytes = 4 << 20
 	// maxUntrustedInfoLen 访问用户填写的地址时错误信息中回显的北极星 info 的最大长度（按字符计）
@@ -265,6 +283,9 @@ func (p *Provider) createService(
 	}
 
 	respBody, err := p.doRequest(ctx, http.MethodPost, "/naming/v1/services", []map[string]any{item})
+	if errors.Is(err, errResourceAlreadyExists) {
+		return "", &ServiceAlreadyExistsError{Name: name, Namespace: namespace, Err: err}
+	}
 	if err != nil {
 		return "", err
 	}
@@ -406,13 +427,35 @@ func (p *Provider) doRequest(ctx context.Context, method, path string, body any)
 	return respBody, nil
 }
 
-// apiError 把北极星的非 200 响应转换为错误：401/403 包装 ErrUnauthorized，其余为普通错误
+// apiError 把北极星的非 200 响应转换为错误，区分鉴权失败和资源冲突。
 func (p *Provider) apiError(status int, body []byte) error {
 	text := p.apiErrorText(status, body)
-	if status == http.StatusUnauthorized || status == http.StatusForbidden {
+	switch status {
+	case http.StatusUnauthorized, http.StatusForbidden:
 		return errors.Wrap(ErrUnauthorized, text)
+	case http.StatusBadRequest, http.StatusConflict:
+		if p.resourceAlreadyExists(body) {
+			return errors.Wrap(errResourceAlreadyExists, text)
+		}
 	}
 	return errors.New(text)
+}
+
+// resourceAlreadyExists 同时检查批量写入接口的整体错误码和单项错误码，每次请求只写入一个服务。
+func (p *Provider) resourceAlreadyExists(body []byte) bool {
+	if !gjson.ValidBytes(body) {
+		return false
+	}
+	code := gjson.GetBytes(body, "code")
+	if p.config.Untrusted && code.Type != gjson.Number {
+		return false
+	}
+	itemCode := gjson.GetBytes(body, "responses.0.code")
+	if code.Exists() || itemCode.Exists() {
+		return code.Int() == existedResourceCode || itemCode.Int() == existedResourceCode
+	}
+	// 兼容只返回 info 的接入点，避免覆盖其他明确的错误码。
+	return gjson.GetBytes(body, "info").String() == "existed resource"
 }
 
 // apiErrorText 北极星请求失败时的错误信息。

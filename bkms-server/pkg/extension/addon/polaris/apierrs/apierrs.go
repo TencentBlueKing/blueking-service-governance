@@ -34,6 +34,11 @@ var ClientRules = bkerrs.Rules(
 		i18n.Msg("polaris token is invalid or has no write permission")),
 	bkerrs.WhenIs(polarisprovider.ErrServiceNotFound, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("polaris service not found")),
+	bkerrs.WhenAs(func(err error, exists *polarisprovider.ServiceAlreadyExistsError) *bkerrs.Error {
+		return bkerrs.Wrapf(err, bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("Polaris service %s already exists in namespace %s. Choose a new name or import the service"),
+			exists.Name, exists.Namespace)
+	}),
 	bkerrs.WhenIs(polaris.ErrOperatorEmpty, bkerrs.ErrCodeInvalidRequest,
 		i18n.Msg("polaris config operator cannot be empty")),
 	bkerrs.WhenIs(polaris.ErrNotManaged, bkerrs.ErrCodeInvalidRequest,

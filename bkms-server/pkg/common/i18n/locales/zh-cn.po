@@ -2222,3 +2222,7 @@ msgstr "集群关联的空间未绑定 BCS 项目"
 #: pkg/platmgt/overview/serializer/error_message.go
 msgid "platform account is not configured for cluster tenant"
 msgstr "集群所属租户未配置平台虚拟账号"
+
+#: pkg/extension/addon/polaris/apierrs/apierrs.go
+msgid "Polaris service %s already exists in namespace %s. Choose a new name or import the service"
+msgstr "北极星命名空间 %[2]s 中已存在服务 %[1]s，请更换服务名或选择“从现有引入”"
