@@ -1,0 +1,10 @@
+{
+  "skills": {
+    "bk-rum-web": {
+      "computedHash": "84d69635705c7b96162d08d1068cd7e9047b75c290c3b6b1c6d4892df638433d",
+      "source": "./node_modules/@blueking/rum-web",
+      "sourceType": "local"
+    }
+  },
+  "version": 2
+}

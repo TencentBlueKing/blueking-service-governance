@@ -57,3 +57,11 @@ env:
   BK_REPO_URL: ""
   # Golang Proxy 地址
   BK_GOLANG_PROXY_URL: ""
+  # 蓝鲸 RUM 应用名（application.name，与 endpoint/token 三者缺一即跳过上报）
+  BK_RUM_APP_NAME: ""
+  # 蓝鲸 RUM Collector 根地址（不带 /v1/rum）
+  BK_RUM_ENDPOINT: ""
+  # 蓝鲸 RUM 环境标识（deployment.environment.name，区分预发/生产）
+  BK_RUM_ENVIRONMENT: ""
+  # 蓝鲸 RUM 上报 Token
+  BK_RUM_TOKEN: ""

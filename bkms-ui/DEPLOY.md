@@ -55,6 +55,10 @@
 | `BK_API_URL_TMPL` | 蓝鲸 API 网关模板 |
 | `BK_REPO_URL` | 代码库数据源地址 |
 | `BK_GOLANG_PROXY_URL` | Go 代理地址 |
+| `BK_RUM_APP_NAME` | 蓝鲸 RUM 应用名（`application.name`，三者缺一即跳过上报） |
+| `BK_RUM_ENDPOINT` | 蓝鲸 RUM Collector 根地址（不带 `/v1/rum`） |
+| `BK_RUM_ENVIRONMENT` | 蓝鲸 RUM 环境标识（`deployment.environment.name`） |
+| `BK_RUM_TOKEN` | 蓝鲸 RUM 上报 Token |
 
 ### 2.3 添加新的运行时变量
 
