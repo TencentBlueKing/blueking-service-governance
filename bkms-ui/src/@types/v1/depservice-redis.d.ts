@@ -129,9 +129,9 @@ export interface CreateRedisInstanceInput {
    */
   scopeType: "workspace" | "envType" | "env";
   /**
-   * 作用域值；workspace 时为空，envType 为环境类型，env 为环境名
+   * 环境名（env）或环境类型（envType）列表，至少一项。workspace 时留空
    */
-  scopeValue?: string;
+  scopeValues?: string[];
 }
 
 export interface GetRedisInstanceOutput {
@@ -179,9 +179,9 @@ export interface RedisInstanceOutputObj {
    */
   scopeType?: string;
   /**
-   * 作用域值
+   * 作用域内的全部环境名或环境类型，workspace 时为空数组
    */
-  scopeValue?: string;
+  scopeValues?: string[];
   /**
    * 服务名
    */

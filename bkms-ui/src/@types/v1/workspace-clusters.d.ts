@@ -39,6 +39,17 @@ export interface RemoveWorkspaceClusterRequest {
   clusterID: string;
 }
 
+export interface GetWorkspaceClusterCapacityRequest {
+  /**
+   * 工作空间 ID
+   */
+  workspaceID: string;
+  /**
+   * 集群 ID
+   */
+  clusterID: string;
+}
+
 export type SwitchClusterTokenRequest = TokenRefInput & {
   /**
    * 工作空间 ID
@@ -74,6 +85,10 @@ export interface WorkspaceClusterCreateInput {
 }
 
 export interface ClusterEmptyResponse {
+}
+
+export interface ClusterCapacityResponse {
+  data?: ClusterCapacityOutput;
 }
 
 export interface TokenRefInput {
@@ -158,6 +173,10 @@ export interface WorkspaceClusterEnvOutput {
    * 环境名称
    */
   name?: string;
+  /**
+   * 环境分类：development / test / staging / production
+   */
+  type?: string;
 }
 
 export interface WorkspaceClusterTokenOutput {
@@ -176,6 +195,55 @@ export interface WorkspaceClusterTokenOutput {
 }
 
 export type CheckStatus = "unchecked";
+
+export interface ClusterCapacityOutput {
+  clusterID?: string;
+  clusterName?: string;
+  cpu?: ResourceUsageOutput;
+  envs?: ClusterBoundEnvOutput[];
+  memory?: ResourceUsageOutput;
+  projectCode?: string;
+  serviceIP?: ServiceIPUsageOutput;
+  updatedAt?: string;
+}
+
+export interface ResourceUsageOutput {
+  /**
+   * 资源申请量之和
+   */
+  requests?: number;
+  /**
+   * 可分配总量
+   */
+  total?: number;
+  /**
+   * 实际使用量
+   */
+  used?: number;
+}
+
+export interface ClusterBoundEnvOutput {
+  envDisplayName?: string;
+  envID?: string;
+  envName?: string;
+  /**
+   * 环境分类：development / test / staging / production
+   */
+  type?: string;
+  workspaceID?: string;
+  workspaceName?: string;
+}
+
+export interface ServiceIPUsageOutput {
+  /**
+   * BCS 网络配置容量，0 表示未知，不保证是实际生效的配额
+   */
+  total?: number;
+  /**
+   * 已分配 ClusterIP 的 Service 数量
+   */
+  used?: number;
+}
 
 export interface ClusterCandidateOutput {
   /**

@@ -718,6 +718,10 @@ export interface AppInfoOutputObj {
 
 export interface AppDeployedEnvOutputObj {
   /**
+   * 分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null
+   */
+  batchRelease?: BatchReleaseSummaryObj;
+  /**
    * 部署状态
    */
   deployStatus?: string;
@@ -749,6 +753,21 @@ export interface AppDeployedEnvOutputObj {
    * 环境类型（development / test / staging / production）
    */
   type?: string;
+}
+
+export interface BatchReleaseSummaryObj {
+  /**
+   * 当前批次状态：pending / updating / timed-paused / manual-paused / completed
+   */
+  batchPhase?: string;
+  /**
+   * 当前批次序号，从 0 开始，-1 表示回滚，尚未进入批次或全部批次已走完时为 null
+   */
+  currentBatchIndex?: number;
+  /**
+   * 发起部署时的策略快照中的批次总数
+   */
+  totalBatches?: number;
 }
 
 export interface PublicView {
@@ -789,13 +808,17 @@ export interface PublicModView {
   supported?: boolean;
 }
 
-export type ReasonCode = "unsupported_app_type" | "unsupported_stack" | "invalid_stack" | "incomplete_language";
+export type ReasonCode = "unsupported_app_type" | "unsupported_stack" | "invalid_stack";
 
 export interface AppDeployOverviewEnvObj {
   /**
    * 自动扩缩容配置摘要，可选：无 GPA 配置时为 null
    */
   autoscaling?: DeployOverviewAutoscalingObj;
+  /**
+   * 默认泳道进行中的分批发布摘要，随后台轮询更新，无进行中的分批发布时为 null
+   */
+  batchRelease?: BatchReleaseSummaryObj;
   /**
    * 环境绑定的业务集群信息
    */
@@ -978,7 +1001,7 @@ export interface AppDetailOutputObj {
    */
   displayName?: string;
   /**
-   * 框架（兼容投影：优先 Application.Framework，否则由旧 type 推导）
+   * 框架
    */
   framework?: string;
   /**
@@ -990,7 +1013,7 @@ export interface AppDetailOutputObj {
    */
   id?: string;
   /**
-   * 编程语言（兼容投影：优先 Application.Language，否则 TrpcSpec）
+   * 编程语言
    */
   language?: string;
   /**

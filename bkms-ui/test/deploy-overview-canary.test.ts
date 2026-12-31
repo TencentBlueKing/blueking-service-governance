@@ -15,26 +15,36 @@
  * We undertake not to change the open source license (MIT license) applicable
  * to the current version of the project delivered to anyone in the future.
  */
-/**
- * 部署总览灰度发布中状态：进度收敛与轮询回填纯函数单测
- *
- * 覆盖规则（对应 TAPD 1070165342139528266 部署状态展示逻辑）：
- *   1. 分批发布进行中（status=deploying）且已进入批次 → 第 N/M 批（currentBatchIndex 从 0 转 1 起）
- *   2. 尚未进入批次（currentBatchIndex=null）→ 只显示灰度发布中（无批次后缀）
- *   3. 回滚中（currentBatchIndex=-1 且 status=deploying）→ 只显示灰度发布中
- *   4. 进度为终态（deployed / rolled-back）→ null（即使总览行仍是 deploying，如构建记录较新）
- *   5. 无进度（data null）或批次缺失 → null
- *   6. 轮询回填：仅当前仍为 deploying 的行沿用上一轮进度，环境进入终态后必须清除
- */
-import { describe, expect, it } from 'vitest';
+/** 单环境完整进度适配，以及部署总览和多环境列表的摘要展示与刷新。 */
+import { effectScope, nextTick, ref } from 'vue';
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_DEPLOY_STATUS } from '~/common/enums/deploy';
 import {
-  type DeployOverviewRow,
-  carryOverCanaryProgress,
+  summaryToCanaryProgress,
   toCanaryProgress,
+  useDeployOverview,
 } from '~/pages/application/detail/deploy/overview/use-deploy-overview';
 
+import type { AppDeployOverviewEnvObj } from '~/@types/v1/app';
 import type { BatchReleaseProgressOutputObj } from '~/@types/v1/deploy';
+import type { EnvOutput } from '~/@types/v1/env';
+
+const mocks = vi.hoisted(() => ({ overview: vi.fn(), progress: vi.fn() }));
+vi.mock('~/api/modules/v1', () => ({
+  AppService: { getAppDeployOverview: mocks.overview },
+  DeployService: { getBatchReleaseProgress: mocks.progress },
+}));
+vi.mock('~/stores/app-detail', () => ({
+  useAppDetail: () => ({ appID: 'app-1', appType: 'trpc' }),
+}));
+vi.mock('vue-i18n', async () => ({
+  ...(await vi.importActual<object>('vue-i18n')),
+  useI18n: () => ({
+    t: (key: string, values: (number | string)[] = []) =>
+      key.replace(/\{(\d+)\}/g, (placeholder, index: string) => String(values[Number(index)] ?? placeholder)),
+  }),
+}));
 
 function buildProgress(overrides: Partial<BatchReleaseProgressOutputObj> = {}): BatchReleaseProgressOutputObj {
   return {
@@ -88,63 +98,143 @@ describe('toCanaryProgress', () => {
   });
 });
 
-function buildRow(overrides: Partial<DeployOverviewRow> = {}): DeployOverviewRow {
+describe('summaryToCanaryProgress', () => {
+  it('将摘要批次转换为展示序号，单批仍显示 1/1', () => {
+    expect(summaryToCanaryProgress({ currentBatchIndex: 1, totalBatches: 5 })).toEqual({
+      currentBatch: 2,
+      totalBatches: 5,
+    });
+    expect(summaryToCanaryProgress({ currentBatchIndex: 0, totalBatches: 1 })).toEqual({
+      currentBatch: 1,
+      totalBatches: 1,
+    });
+  });
+
+  it.each([0, undefined])('总批次数为 %s 时仅标记灰度发布中', totalBatches => {
+    expect(summaryToCanaryProgress({ currentBatchIndex: 1, totalBatches })).toEqual({
+      currentBatch: null,
+      totalBatches: 0,
+    });
+  });
+
+  it.each([null, -1, undefined])('当前批次为 %s 时不显示批次数', currentBatchIndex => {
+    expect(summaryToCanaryProgress(JSON.parse(JSON.stringify({ currentBatchIndex, totalBatches: 5 })))).toEqual({
+      currentBatch: null,
+      totalBatches: 5,
+    });
+  });
+
+  it('无摘要时不标记分批发布', () => {
+    expect(summaryToCanaryProgress(null)).toBeNull();
+    expect(summaryToCanaryProgress(undefined)).toBeNull();
+  });
+});
+
+function buildOverviewRow(overrides: Partial<AppDeployOverviewEnvObj> = {}): AppDeployOverviewEnvObj {
   return {
-    abnormalCount: 0,
-    autoScale: { abnormal: false, configured: false, enabled: false, status: null, tips: [] },
-    canaryProgress: null,
-    clusterID: 'cls-1',
-    clusterName: '集群 A',
-    cpuLimits: '',
-    cpuRequests: '',
-    deployedAt: '',
-    deployStatus: APP_DEPLOY_STATUS.DEPLOYING,
-    desiredCount: 4,
-    displayName: 'stag',
     envID: 'env-1',
-    imageTag: 'v1.0',
-    isFeature: false,
-    memoryLimits: '',
-    memoryRequests: '',
-    name: 'stag',
-    runningCount: 4,
-    type: 'staging',
+    envName: 'stag',
+    envDisplayName: '预发布',
+    envType: 'staging',
+    deployStatus: APP_DEPLOY_STATUS.DEPLOYING,
+    batchRelease: { currentBatchIndex: 1, totalBatches: 5, batchPhase: 'updating' },
     ...overrides,
   };
 }
 
-describe('carryOverCanaryProgress', () => {
-  const progress = { currentBatch: 2, totalBatches: 4 };
+describe('部署总览直接使用接口批次摘要', () => {
+  let scope: ReturnType<typeof effectScope>;
 
-  it('环境仍为部署中时沿用上一轮进度，避免状态列在进度补查返回前闪烁回「部署中」', () => {
-    const next = carryOverCanaryProgress([buildRow({ canaryProgress: progress })], [buildRow()]);
-    expect(next[0].canaryProgress).toEqual(progress);
+  beforeEach(() => {
+    mocks.overview.mockReset();
+    mocks.progress.mockReset();
+    scope = effectScope();
+  });
+  afterEach(() => scope.stop());
+
+  function createOverview() {
+    return scope.run(() => useDeployOverview(ref<EnvOutput[]>([])))!;
+  }
+
+  it('同次总览响应独立展示各环境进度，不额外查询逐环境进度', async () => {
+    mocks.overview.mockResolvedValue([
+      buildOverviewRow(),
+      buildOverviewRow({ envID: 'env-2', envName: 'prod', batchRelease: undefined }),
+    ]);
+    const overview = createOverview();
+    await overview.load('initial');
+    const [canary, normal] = overview.rows.value;
+    expect(overview.getRowStatusDisplay(canary)).toEqual({ icon: 'loading', text: '灰度发布中 · 第 2/5 批' });
+    expect(overview.getRowStatusDisplay(normal).text).toBe('部署中');
+    expect(mocks.overview).toHaveBeenCalledTimes(1);
+    expect(mocks.progress).not.toHaveBeenCalled();
   });
 
-  it('环境从部署中变为已部署后，上一轮进度应被清除', () => {
-    const previous = [buildRow({ canaryProgress: progress })];
-    const firstRound = carryOverCanaryProgress(previous, [buildRow({ deployStatus: APP_DEPLOY_STATUS.DEPLOYED })]);
-    expect(firstRound[0].canaryProgress).toBeNull();
+  it('随总览刷新更新批次；摘要清空时清除旧进度并更新筛选项', async () => {
+    mocks.overview.mockResolvedValueOnce([buildOverviewRow()]);
+    const overview = createOverview();
+    await overview.load('initial');
+    await nextTick();
+    expect(overview.filterOptions.value.deployStatus.some(option => option.value === '灰度发布中')).toBe(true);
 
-    // 旧实现每轮无条件回填：再用终态行跑一轮，验证不会把上一轮进度带回来
-    const secondRound = carryOverCanaryProgress(firstRound, [buildRow({ deployStatus: APP_DEPLOY_STATUS.DEPLOYED })]);
-    expect(secondRound[0].canaryProgress).toBeNull();
+    mocks.overview.mockResolvedValueOnce([
+      buildOverviewRow({ batchRelease: { currentBatchIndex: 2, totalBatches: 5 } }),
+    ]);
+    await overview.load('automatic');
+    expect(overview.getRowStatusDisplay(overview.rows.value[0]).text).toBe('灰度发布中 · 第 3/5 批');
+
+    mocks.overview.mockResolvedValueOnce(JSON.parse(JSON.stringify([{ ...buildOverviewRow(), batchRelease: null }])));
+    await overview.load('automatic');
+    await nextTick();
+    expect(overview.rows.value[0].canaryProgress).toBeNull();
+    expect(overview.getRowStatusDisplay(overview.rows.value[0]).text).toBe('部署中');
+    expect(overview.filterOptions.value.deployStatus.some(option => option.value === '灰度发布中')).toBe(false);
+    expect(mocks.progress).not.toHaveBeenCalled();
   });
 
-  it('环境进入失败 / 取消等非部署中状态时同样清除进度', () => {
-    const previous = [buildRow({ canaryProgress: progress })];
-    const statuses = [APP_DEPLOY_STATUS.FAILED, APP_DEPLOY_STATUS.CANCELED, APP_DEPLOY_STATUS.UNKNOWN];
-    statuses.forEach(status => {
-      const [row] = carryOverCanaryProgress(previous, [buildRow({ deployStatus: status })]);
-      expect(row.canaryProgress).toBeNull();
+  it('较新的构建状态与分批摘要并存时展示灰度进度并保持快速刷新', async () => {
+    mocks.overview.mockResolvedValueOnce([buildOverviewRow({ deployStatus: 'running' })]);
+    const overview = createOverview();
+    await overview.load('initial');
+    expect(overview.getRowStatusDisplay(overview.rows.value[0]).text).toBe('灰度发布中 · 第 2/5 批');
+    expect(overview.pollingIntervalMs.value).toBe(5000);
+
+    mocks.overview.mockResolvedValueOnce([buildOverviewRow({ deployStatus: 'running', batchRelease: undefined })]);
+    await overview.load('automatic');
+    expect(overview.getRowStatusDisplay(overview.rows.value[0])).toEqual(overview.getStatusInfo('running'));
+    expect(overview.pollingIntervalMs.value).toBe(60000);
+  });
+
+  it('部署中卡片包含灰度与普通部署，摘要清空后移出灰度环境', async () => {
+    const normalDeploy = buildOverviewRow({ envID: 'env-2', envName: 'prod', batchRelease: undefined });
+    const buildOnly = buildOverviewRow({
+      envID: 'env-3',
+      envName: 'dev',
+      deployStatus: 'running',
+      batchRelease: undefined,
     });
+    mocks.overview.mockResolvedValueOnce([buildOverviewRow({ deployStatus: 'running' }), normalDeploy, buildOnly]);
+    const overview = createOverview();
+    await overview.load('initial');
+    expect(overview.stats.value.find(stat => stat.key === 'deploying')?.value).toBe(2);
+
+    overview.handleStatClick('deploying');
+    expect(overview.visibleRows.value.map(row => row.name).sort()).toEqual(['prod', 'stag']);
+
+    mocks.overview.mockResolvedValueOnce([
+      { ...buildOverviewRow({ deployStatus: 'running' }), batchRelease: null },
+      normalDeploy,
+      buildOnly,
+    ]);
+    await overview.load('automatic');
+    expect(overview.stats.value.find(stat => stat.key === 'deploying')?.value).toBe(1);
+    expect(overview.visibleRows.value.map(row => row.name)).toEqual(['prod']);
   });
 
-  it('上一轮没有该环境或没有进度时保持 null', () => {
-    const next = carryOverCanaryProgress(
-      [buildRow({ canaryProgress: null }), buildRow({ name: 'prod' })],
-      [buildRow(), buildRow({ name: 'prod2' })],
-    );
-    expect(next.map(row => row.canaryProgress)).toEqual([null, null]);
+  it.each([0, undefined])('总批次数为 %s 时不渲染 N/0 文案', async totalBatches => {
+    mocks.overview.mockResolvedValue([buildOverviewRow({ batchRelease: { currentBatchIndex: 1, totalBatches } })]);
+    const overview = createOverview();
+    await overview.load('initial');
+    expect(overview.getRowStatusDisplay(overview.rows.value[0])).toEqual({ icon: 'loading', text: '灰度发布中' });
   });
 });

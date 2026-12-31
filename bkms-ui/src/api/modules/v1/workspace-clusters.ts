@@ -6,7 +6,7 @@
 import type { Config } from '~/api/interceptors';
 import type { NoInfer } from '~/api/ts-helpers';
 import { v1Fetch } from '~/api/clients';
-import type { ListClusterCandidatesRequest, ClusterCandidateOutput, ListWorkspaceClustersRequest, WorkspaceClusterOutput, RegisterClustersRequest, RemoveWorkspaceClusterRequest, ClusterEmptyResponse, SwitchClusterTokenRequest } from '~/@types/v1/workspace-clusters';
+import type { ListClusterCandidatesRequest, ClusterCandidateOutput, ListWorkspaceClustersRequest, WorkspaceClusterOutput, RegisterClustersRequest, RemoveWorkspaceClusterRequest, ClusterEmptyResponse, GetWorkspaceClusterCapacityRequest, ClusterCapacityOutput, SwitchClusterTokenRequest } from '~/@types/v1/workspace-clusters';
 
 export const WorkspaceClustersService = {
   /**
@@ -80,6 +80,23 @@ export const WorkspaceClustersService = {
     params?: NoInfer<Request>,
     config?: Config,
   ) => await v1Fetch.delete<Request, ResponseData>('/workspaces/{workspaceID}/clusters/{clusterID}')(params, config),
+  /**
+   * 获取空间下指定集群的资源使用情况
+   *
+   * 返回集群的 CPU、内存（总量 / Requests 装箱量 / 实际使用量）与 Service IP 使用情况，及本空间绑定该集群的环境列表
+   *
+   * @method GET
+   * @path /workspaces/{workspaceID}/clusters/{clusterID}/capacity
+   * @tag workspace-clusters
+   * @param workspaceID path string required 工作空间 ID
+   * @param clusterID path string required 集群 ID
+   * @response 200 ClusterCapacityResponse OK
+   * @response 400 GinErrorOutput Bad Request
+   */
+  getWorkspaceClusterCapacity: async <Request extends GetWorkspaceClusterCapacityRequest = GetWorkspaceClusterCapacityRequest, ResponseData = ClusterCapacityOutput>(
+    params?: NoInfer<Request>,
+    config?: Config,
+  ) => await v1Fetch.get<Request, ResponseData>('/workspaces/{workspaceID}/clusters/{clusterID}/capacity')(params, config),
   /**
    * 更换集群使用的 Token
    *
