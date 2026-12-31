@@ -249,6 +249,20 @@
   /* @endgroup */
 
   /**
+   * @group deploy
+   * @layer scale
+   * @note 多环境部署需求指定色，用于结果图标、预检弹窗及实例表，不更改既有主题色阶
+   */
+  --bkms-deploy-warning-icon: #FF9C01;
+  --bkms-deploy-warning-icon-bg: #FFE8C3;
+  --bkms-deploy-precheck-active: #E1ECFF;
+  --bkms-deploy-precheck-arrow: #979BA5;
+  --bkms-deploy-env-header-bg: #F0F1F5;
+  --bkms-deploy-env-header-hover: #EAEBF0;
+
+  /* @endgroup */
+
+  /**
    * @group 背景
    * @layer semantic
    * @note 页面、卡片、悬停与状态底，引用 neutral/brand/success/warning/danger 色阶

@@ -20,7 +20,12 @@
   <Sideslider
     v-model:is-show="isShow"
     :before-close="beforeClose"
-    width="960"
+    :ext-cls="
+      result
+        ? `cross-env-deploy-slider has-result${resultScrollable ? ' result-scrollable' : ''}`
+        : 'cross-env-deploy-slider'
+    "
+    width="1100"
     @closed="handleClosed"
   >
     <template #header>
@@ -32,79 +37,157 @@
         <span class="bkms-text-secondary">{{ $t('已选 {0} 个环境', [form.envNames.length]) }}</span>
       </DividerHeader>
     </template>
-    <div class="px-[24px] pt-[18px] pb-[16px]">
+    <div
+      ref="contentRef"
+      class="px-[24px] pt-[18px]"
+      :class="{ 'pb-[16px]': !result }"
+    >
       <template v-if="result">
-        <p class="mb-[12px] text-[12px] leading-[20px] bkms-text-secondary">
-          {{ $t('实例列表中的部署状态会稍后更新，以下为本次发起结果') }}
-        </p>
-        <Alert
-          class="mb-[16px]"
-          :closable="false"
-          :theme="failedResults.length ? (successfulResults.length ? 'warning' : 'danger') : 'success'"
-        >
-          {{ $t('成功 {0} 个，失败 {1} 个', [result.successCount || 0, result.failedCount || 0]) }}
-        </Alert>
+        <div class="flex flex-col items-center pt-[22px] pb-[16px] text-center">
+          <span
+            v-if="successfulResults.length"
+            aria-hidden="true"
+            class="result-warning-icon flex items-center justify-center"
+          >
+            <svg
+              fill="currentColor"
+              height="32"
+              viewBox="0 0 32 32"
+              width="32"
+            >
+              <rect
+                height="16"
+                rx="2"
+                width="4"
+                x="14"
+                y="4"
+              />
+              <circle
+                cx="16"
+                cy="26"
+                r="3"
+              />
+            </svg>
+          </span>
+          <Close
+            v-else
+            aria-hidden="true"
+            class="text-bkms-danger-2"
+            height="72px"
+            width="72px"
+          />
+          <h3 class="mt-[40px] text-[24px] leading-[32px] font-normal bkms-text-title">
+            {{
+              successfulResults.length
+                ? $t('{0} 个环境已发起部署，{1} 个环境发起失败', [successfulResults.length, failedResults.length])
+                : $t('共 {0} 个环境发起失败，请检查原因后重试', [failedResults.length])
+            }}
+          </h3>
+        </div>
         <section
           v-if="failedResults.length"
-          class="mb-[20px] rounded-bkms-overlay border border-bkms-danger-4"
+          class="mb-[12px] last:mb-0"
         >
-          <div class="flex items-center gap-[8px] bkms-bg-danger px-[16px] py-[12px] text-bkms-danger-2">
-            <Close />{{ $t('失败 {0} 个', [failedResults.length]) }}
-          </div>
-          <div
-            v-for="item in failedResults"
-            :key="item.envName"
-            class="border-t bkms-line-default p-[16px] text-[12px]"
+          <button
+            :aria-expanded="failedSectionOpen"
+            class="flex h-[32px] w-full cursor-pointer items-center gap-[6px] rounded-bkms-field border border-bkms-danger-4 bkms-bg-danger-soft px-[12px] text-[14px] font-bold leading-[24px] bkms-text-title"
+            @click="failedSectionOpen = !failedSectionOpen"
           >
-            <div class="mb-[8px] flex items-center gap-[6px]">
-              {{ resultEnv(item.envName)?.displayName || item.envName }}
-              <Tag
-                :class="envTypeTagClassMap[resultEnv(item.envName)?.type || '']"
-                size="small"
-              >
-                {{ envTypeMap[resultEnv(item.envName)?.type || '']?.name }}
-              </Tag>
-              <Tag
-                v-if="resultEnv(item.envName)?.kind === 'feature'"
-                size="small"
-                >{{ $t('特性') }}</Tag
-              >
-            </div>
-            <div class="mb-[12px] bkms-bg-danger-soft p-[10px] text-bkms-danger-2">{{ item.error?.message }}</div>
+            <Close
+              class="shrink-0 text-bkms-danger-2"
+              height="16px"
+              width="16px"
+            />
+            <i18n-t keypath="失败 {0} 个">
+              <span class="text-bkms-danger-2">{{ failedResults.length }}</span>
+            </i18n-t>
+            <AngleDown
+              class="ml-auto shrink-0 bkms-text-secondary text-[18px]"
+              :class="{ 'rotate-180': failedSectionOpen }"
+            />
+          </button>
+          <div v-show="failedSectionOpen">
             <div
-              v-if="item.error?.details?.length"
-              class="border bkms-line-default rounded-bkms-field"
+              v-for="item in failedResults"
+              :key="item.envName"
+              class="mt-[10px] flex items-start bkms-bg-page px-[10px] pb-[8px] text-[12px]"
             >
-              <div class="flex items-center justify-between border-b bkms-line-default bkms-bg-page px-[10px] py-[6px]">
-                <span>{{ $t('报错信息') }}</span>
-                <Button
-                  :aria-label="$t('复制')"
-                  text
-                  @click="copyText(errorDetails(item.error))"
-                  ><Copy
-                /></Button>
+              <span
+                class="mr-[10px] flex h-[32px] w-[16px] shrink-0 items-center justify-center text-[16px] bkms-text-body"
+                >•</span
+              >
+              <div class="min-w-0 flex-1">
+                <div class="flex h-[32px] items-center gap-[8px] border-b bkms-line-light">
+                  <span class="truncate font-bold bkms-text-title">{{
+                    resultEnv(item.envName)?.displayName || item.envName
+                  }}</span>
+                  <Tag
+                    class="shrink-0"
+                    :class="envTypeTagClassMap[resultEnv(item.envName)?.type || '']"
+                    size="small"
+                  >
+                    {{ envTypeMap[resultEnv(item.envName)?.type || '']?.name }}
+                  </Tag>
+                  <Tag
+                    v-if="resultEnv(item.envName)?.kind === 'feature'"
+                    class="shrink-0"
+                    size="small"
+                    >{{ $t('特性') }}</Tag
+                  >
+                </div>
+                <div
+                  class="relative mt-[8px] rounded-bkms-field bkms-bg-card px-[12px] py-[8px] pr-[36px] leading-[20px]"
+                >
+                  <Button
+                    :aria-label="$t('复制')"
+                    class="!absolute right-[12px] top-[12px] bkms-text-secondary"
+                    text
+                    @click="copyText([item.error?.message, errorDetails(item.error)].filter(Boolean).join('\n'))"
+                    ><Copy
+                  /></Button>
+                  <div class="whitespace-pre-wrap break-words leading-[24px] text-bkms-danger-2">
+                    {{ item.error?.message }}
+                  </div>
+                  <pre
+                    v-if="item.error?.details?.length"
+                    class="mt-[4px] max-h-[120px] overflow-y-auto whitespace-pre-wrap break-all font-sans bkms-text-body"
+                    >{{ errorDetails(item.error) }}</pre>
+                </div>
               </div>
-              <pre class="whitespace-pre-wrap break-all p-[10px] bkms-text-secondary">{{
-                errorDetails(item.error)
-              }}</pre>
             </div>
           </div>
         </section>
-        <section
-          v-if="successfulResults.length"
-          class="rounded-bkms-overlay border bkms-line-default"
-        >
-          <div class="flex items-center gap-[8px] bkms-bg-page px-[16px] py-[12px]">
-            <Success class="text-bkms-success-2" />{{ $t('成功 {0} 个', [successfulResults.length]) }}
-          </div>
-          <div class="flex flex-wrap gap-[8px] p-[12px]">
+        <section v-if="successfulResults.length">
+          <button
+            :aria-expanded="succeededSectionOpen"
+            class="flex h-[32px] w-full cursor-pointer items-center gap-[6px] rounded-bkms-field border border-bkms-success-4 bkms-bg-success-soft px-[12px] text-[14px] font-bold leading-[24px] bkms-text-title"
+            @click="succeededSectionOpen = !succeededSectionOpen"
+          >
+            <Success
+              class="shrink-0 text-bkms-success-2"
+              height="16px"
+              width="16px"
+            />
+            <i18n-t keypath="成功 {0} 个">
+              <span class="text-bkms-success-2">{{ successfulResults.length }}</span>
+            </i18n-t>
+            <AngleDown
+              class="ml-auto shrink-0 bkms-text-secondary text-[18px]"
+              :class="{ 'rotate-180': succeededSectionOpen }"
+            />
+          </button>
+          <div v-show="succeededSectionOpen">
             <div
               v-for="item in successfulResults"
               :key="item.envName"
-              class="flex items-center gap-[6px] rounded-bkms-field border bkms-line-default px-[6px] py-[4px] text-[12px]"
+              class="mt-[10px] flex h-[32px] items-center gap-[8px] bkms-bg-page px-[10px] text-[12px]"
             >
-              {{ resultEnv(item.envName)?.displayName || item.envName }}
+              <span class="mr-[2px] text-[16px] bkms-text-body">•</span>
+              <span class="truncate font-bold bkms-text-title">{{
+                resultEnv(item.envName)?.displayName || item.envName
+              }}</span>
               <Tag
+                class="shrink-0"
                 :class="envTypeTagClassMap[resultEnv(item.envName)?.type || '']"
                 size="small"
               >
@@ -112,6 +195,7 @@
               </Tag>
               <Tag
                 v-if="resultEnv(item.envName)?.kind === 'feature'"
+                class="shrink-0"
                 size="small"
                 >{{ $t('特性') }}</Tag
               >
@@ -142,7 +226,7 @@
           </Radio.Group>
           <Alert
             v-if="form.updateContent !== 'full'"
-            class="mt-[16px] !leading-[20px]"
+            class="mt-[8px] !leading-[20px]"
             :closable="false"
             theme="info"
           >
@@ -178,6 +262,7 @@
           <div class="mb-[16px] flex min-h-[28px] items-center justify-between gap-[12px] pt-[8px] leading-[20px]">
             <EnvSelectPanel
               v-if="isShow"
+              ref="envSelectPanelRef"
               v-model:model-values="form.envNames"
               :class="{ 'pointer-events-none opacity-60': submitting }"
               :columns="2"
@@ -255,6 +340,7 @@
               <template #default="{ row }">
                 <div class="flex min-h-[36px] items-center gap-[6px] whitespace-nowrap">
                   <span
+                    v-bk-tooltips="{ content: row.env.displayName || row.env.name, placement: 'top' }"
                     class="max-w-[35%] shrink-0 truncate"
                     :class="{ 'bkms-text-disabled': blockingReasons(row).length }"
                     >{{ row.env.displayName || row.env.name }}</span
@@ -282,15 +368,7 @@
                     :data="precheckIssues(row)"
                   >
                     <template #default="{ item }">
-                      <span
-                        v-if="form.updateContent === 'image'"
-                        class="inline-flex min-w-0 items-center gap-[4px] text-bkms-danger-2"
-                      >
-                        <i class="bkms-icon bkms-icon-close-circle-shape shrink-0" />
-                        <span class="truncate">{{ item.text }}</span>
-                      </span>
                       <Button
-                        v-else
                         class="!h-auto min-w-0"
                         :class="item.blocked ? '!text-bkms-danger-2' : '!text-bkms-warning-2'"
                         text
@@ -307,33 +385,22 @@
                     </template>
                     <template #more-content>
                       <div class="flex max-w-[420px] flex-col items-start gap-[8px] text-[12px] leading-[20px]">
-                        <template
+                        <Button
                           v-for="item in precheckIssues(row)"
                           :key="item.text"
+                          class="!h-auto max-w-full"
+                          :class="item.blocked ? '!text-bkms-danger-2' : '!text-bkms-warning-2'"
+                          text
+                          @click="showPrecheck(false, row.env.name)"
                         >
-                          <span
-                            v-if="form.updateContent === 'image'"
-                            class="text-bkms-danger-2"
-                            >{{ item.text }}</span
-                          >
-                          <Button
-                            v-else
-                            class="!h-auto max-w-full"
-                            :class="item.blocked ? '!text-bkms-danger-2' : '!text-bkms-warning-2'"
-                            text
-                            @click="showPrecheck(false, row.env.name)"
-                          >
-                            <span class="flex items-start gap-[4px] leading-[20px]">
-                              <i
-                                class="bkms-icon inline-flex h-[20px] shrink-0 items-center"
-                                :class="item.blocked ? 'bkms-icon-close-circle-shape' : 'bkms-icon-triangle-warning'"
-                              />
-                              <span class="whitespace-normal break-words text-left leading-[20px]">{{
-                                item.text
-                              }}</span>
-                            </span>
-                          </Button>
-                        </template>
+                          <span class="flex items-start gap-[4px] leading-[20px]">
+                            <i
+                              class="bkms-icon inline-flex h-[20px] shrink-0 items-center"
+                              :class="item.blocked ? 'bkms-icon-close-circle-shape' : 'bkms-icon-triangle-warning'"
+                            />
+                            <span class="whitespace-normal break-words text-left leading-[20px]">{{ item.text }}</span>
+                          </span>
+                        </Button>
                       </div>
                     </template>
                   </MoreTag>
@@ -353,6 +420,7 @@
                     placement="top"
                     theme="light"
                     trigger="click"
+                    @after-show="handleBatchReplicasShown"
                   >
                     <Button
                       :aria-label="$t('批量设置实例数量')"
@@ -377,6 +445,7 @@
                             required
                           >
                             <Input
+                              ref="batchReplicasInputRef"
                               v-model.number="batchModel.replicas"
                               :min="1"
                               :precision="0"
@@ -461,7 +530,21 @@
                 >
               </template>
             </TableColumn>
-            <template #empty>{{ $t('暂未选择目标环境，请点击上方「添加环境」选择') }}</template>
+            <template #empty>
+              <i18n-t keypath="暂未选择目标环境，请点击{0}选择">
+                <span
+                  :aria-disabled="submitting"
+                  class="cursor-pointer bkms-text-brand"
+                  :class="{ 'pointer-events-none': submitting }"
+                  role="button"
+                  tabindex="0"
+                  @click.stop="openEnvSelectPanel"
+                  @keydown.enter.prevent="openEnvSelectPanel"
+                  @keydown.space.prevent="openEnvSelectPanel"
+                  >「{{ $t('添加环境') }}」</span
+                >
+              </i18n-t>
+            </template>
           </Table>
         </Form.FormItem>
       </Form>
@@ -475,11 +558,7 @@
             @click="retryFailed"
             >{{ $t('重试失败环境') }}</Button
           >
-          <Button
-            :theme="failedResults.length ? undefined : 'primary'"
-            @click="isShow = false"
-            >{{ $t('完成') }}</Button
-          >
+          <Button @click="isShow = false">{{ $t('关闭') }}</Button>
         </template>
         <template v-else>
           <Button
@@ -513,12 +592,12 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, reactive, ref, watch } from 'vue';
+  import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 
   import { Table, TableColumn } from '@blueking/table';
   import { until } from '@vueuse/core';
   import { Alert, Button, Form, Input, Message, Popover, Radio, Sideslider, Tag } from 'bkui-vue';
-  import { Close, Copy, EditLine, Success } from 'bkui-vue/lib/icon';
+  import { AngleDown, Close, Copy, EditLine, Success } from 'bkui-vue/lib/icon';
   import { copyText } from '~/common/util';
   import EnvSelectPanel from '~/components/env-select-panel/env-select-panel.vue';
   import MoreTag from '~/components/more-tag.vue';
@@ -568,6 +647,7 @@
   });
   const { confirmBox, forceCleanDirtyTag, withPausedWatch } = useLeaveConfirm(form);
   const formRef = ref<InstanceType<typeof Form>>();
+  const envSelectPanelRef = ref<null | { show?: () => void }>(null);
   const replicasFormRef = ref<InstanceType<typeof Form>>();
   const replicasTouched = ref(false);
   const isShowPrecheck = ref(false);
@@ -575,10 +655,16 @@
   const isConfirmPrecheck = ref(false);
   const precheckEnvName = ref('');
   const batchReplicasPopoverRef = ref<InstanceType<typeof Popover>>();
+  const batchReplicasInputRef = ref<InstanceType<typeof Input>>();
+  const failedSectionOpen = ref(true);
+  const succeededSectionOpen = ref(true);
   const editingEnvName = ref('');
   const batchModel = reactive<{ replicas?: number }>({});
   const successfulResults = computed(() => result.value?.results?.filter(item => item.success) || []);
   const failedResults = computed(() => result.value?.results?.filter(item => !item.success) || []);
+  const contentRef = ref<HTMLElement>();
+  const resultScrollable = ref(false);
+  let resultResizeObserver: ResizeObserver | undefined;
   const isValidReplicas = (value: unknown) => typeof value === 'number' && Number.isInteger(value) && value >= 1;
   const batchRules = {
     replicas: [{ validator: isValidReplicas, message: window.i18n.t('请输入大于或等于 1 的整数'), trigger: 'blur' }],
@@ -610,6 +696,8 @@
     try {
       const response = await submit();
       if (!response) return;
+      failedSectionOpen.value = true;
+      succeededSectionOpen.value = true;
       forceCleanDirtyTag();
       // 当前提交（含重试）全部成功时直接关闭，仍由关闭逻辑统一同步本次完整目标。
       if (!failedResults.value.length) {
@@ -624,6 +712,9 @@
     return (error?.details || [])
       .map(detail => (typeof detail.message === 'string' ? detail.message : JSON.stringify(detail, null, 2)))
       .join('\n');
+  }
+  function handleBatchReplicasShown() {
+    nextTick(() => batchReplicasInputRef.value?.focus());
   }
   async function handleClose() {
     if (await beforeClose()) isShow.value = false;
@@ -664,6 +755,11 @@
     }
     await confirmSubmit();
   }
+  function openEnvSelectPanel() {
+    if (submitting.value) return;
+    // 等当前点击结束再打开，避免 Popover 把这次点击当成外部点击立刻关掉。
+    nextTick(() => envSelectPanelRef.value?.show?.());
+  }
   function precheckIssues(row: CrossEnvDeployRow) {
     // 阻断提示排在变量警告前，空间不足时优先展示阻断原因。
     const issues = blockingReasons(row).map(text => ({ blocked: true, text }));
@@ -689,6 +785,27 @@
     precheckEnvName.value = envName;
     isShowPrecheck.value = true;
   }
+  function updateResultScroll() {
+    if (!contentRef.value || !result.value) return;
+    // 普通底栏包括 24px 间距和 32px 按钮，抽屉头部为 52px。
+    resultScrollable.value = contentRef.value.getBoundingClientRect().height + 52 + 24 + 32 > window.innerHeight;
+  }
+  watch(
+    [result, contentRef],
+    ([response, content]) => {
+      resultResizeObserver?.disconnect();
+      if (!response || !content) return;
+      resultResizeObserver = new ResizeObserver(updateResultScroll);
+      resultResizeObserver.observe(content);
+      updateResultScroll();
+    },
+    { flush: 'post' },
+  );
+  onMounted(() => window.addEventListener('resize', updateResultScroll));
+  onBeforeUnmount(() => {
+    resultResizeObserver?.disconnect();
+    window.removeEventListener('resize', updateResultScroll);
+  });
   watch(
     isShow,
     show => {
@@ -708,3 +825,46 @@
     { immediate: true },
   );
 </script>
+
+<style scoped>
+  .cross-env-deploy-slider :deep(.bk-modal-wrapper) {
+    max-width: 100vw;
+  }
+
+  .cross-env-deploy-slider.has-result :deep(.bk-modal-content) {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  .cross-env-deploy-slider.has-result :deep(.bk-modal-footer .bk-sideslider-footer) {
+    height: 32px;
+    margin-top: 24px;
+    background: transparent;
+    border-top: none;
+  }
+
+  .cross-env-deploy-slider.has-result.result-scrollable :deep(.bk-modal-content) {
+    height: calc(100vh - 100px) !important;
+    overflow: auto !important;
+  }
+
+  .cross-env-deploy-slider.has-result.result-scrollable :deep(.bk-sideslider-content) {
+    /* 普通底栏占 24 + 32px，吸底占 48px，保留这 8px 差值以准确切换滚动。 */
+    padding-bottom: 8px;
+  }
+
+  .cross-env-deploy-slider.has-result.result-scrollable :deep(.bk-modal-footer .bk-sideslider-footer) {
+    height: 48px;
+    margin-top: 0;
+    background: var(--bkms-bg-head);
+    border-top: 1px solid var(--bkms-line-default);
+  }
+
+  .result-warning-icon {
+    width: 72px;
+    height: 72px;
+    color: var(--bkms-deploy-warning-icon);
+    background-color: var(--bkms-deploy-warning-icon-bg);
+    border-radius: var(--bkms-radius-full);
+  }
+</style>
