@@ -28,7 +28,7 @@
 
 | 库 | 渲染 | 机制 | 注入点 | 能读 CSS 变量 |
 | --- | --- | --- | --- | --- |
-| G6 5.0.50 | canvas | 配置注入 | `Graph options` 的 node/edge style、minimap options | 否（@antv/g 解析不到，回退透明） |
+| G6 5.1.1 | canvas | 配置注入 | `Graph options` 的 node/edge style、minimap options | 否（@antv/g 解析不到，回退透明） |
 | ECharts（monitor 包） | canvas | 配置注入 | `customOptions.options(options)` | 否（zrender 直绘） |
 | Monaco 0.52 | DOM + canvas | 配置注入 | `defineTheme` + `setTheme` | 否 |
 | @blueking/table（vxe 封装） | DOM | 变量覆盖 | `--vxe-ui-*` | 是 |

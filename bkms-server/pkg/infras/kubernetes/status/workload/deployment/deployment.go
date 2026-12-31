@@ -60,7 +60,7 @@ func Parse(manifest map[string]any) *k8sstatus.Result {
 	}
 
 	// 检查 Available condition
-	availableCond := workload.GetCondition(manifest, "Available")
+	availableCond := k8sstatus.GetCondition(manifest, "Available")
 	if availableCond != nil && mapx.GetStr(availableCond, "status") == "True" {
 		return &k8sstatus.Result{Code: k8sstatus.Available}
 	}

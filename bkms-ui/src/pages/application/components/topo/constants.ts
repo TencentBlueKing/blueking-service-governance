@@ -18,36 +18,15 @@
 
 import type { Component } from 'vue';
 
-import cRoleIcon2 from '~/assets/k8s-icons-2/c-role.svg';
-import cmIcon2 from '~/assets/k8s-icons-2/cm.svg';
-import crbIcon2 from '~/assets/k8s-icons-2/crb.svg';
-import crdIcon2 from '~/assets/k8s-icons-2/crd.svg';
-import cronjobIcon2 from '~/assets/k8s-icons-2/cronjob.svg';
-import deployIcon2 from '~/assets/k8s-icons-2/deploy.svg';
-import dsIcon2 from '~/assets/k8s-icons-2/ds.svg';
-import epIcon2 from '~/assets/k8s-icons-2/ep.svg';
-import groupIcon2 from '~/assets/k8s-icons-2/group.svg';
-import hpaIcon2 from '~/assets/k8s-icons-2/hpa.svg';
-import ingIcon2 from '~/assets/k8s-icons-2/ing.svg';
-import jobIcon2 from '~/assets/k8s-icons-2/job.svg';
-import limitsIcon2 from '~/assets/k8s-icons-2/limits.svg';
-import netpolIcon2 from '~/assets/k8s-icons-2/netpol.svg';
-import nsIcon2 from '~/assets/k8s-icons-2/ns.svg';
-import podIcon2 from '~/assets/k8s-icons-2/pod.svg';
-import pspIcon2 from '~/assets/k8s-icons-2/psp.svg';
-import pvIcon2 from '~/assets/k8s-icons-2/pv.svg';
-import pvcIcon2 from '~/assets/k8s-icons-2/pvc.svg';
-import quotaIcon2 from '~/assets/k8s-icons-2/quota.svg';
-import rbIcon2 from '~/assets/k8s-icons-2/rb.svg';
-import roleIcon2 from '~/assets/k8s-icons-2/role.svg';
-import rsIcon2 from '~/assets/k8s-icons-2/rs.svg';
-import saIcon2 from '~/assets/k8s-icons-2/sa.svg';
-import scIcon2 from '~/assets/k8s-icons-2/sc.svg';
-import secretIcon2 from '~/assets/k8s-icons-2/secret.svg';
-import stsIcon2 from '~/assets/k8s-icons-2/sts.svg';
-import svcIcon2 from '~/assets/k8s-icons-2/svc.svg';
-import userIcon2 from '~/assets/k8s-icons-2/user.svg';
-import volIcon2 from '~/assets/k8s-icons-2/vol.svg';
+import configCategoryIcon from '~/assets/category-icons/config.svg';
+import crdCategoryIcon from '~/assets/category-icons/crd.svg';
+import gameCrdCategoryIcon from '~/assets/category-icons/game-crd.svg';
+import hpaCategoryIcon from '~/assets/category-icons/hpa.svg';
+import networkCategoryIcon from '~/assets/category-icons/network.svg';
+import otherCategoryIcon from '~/assets/category-icons/other.svg';
+import rbacCategoryIcon from '~/assets/category-icons/rbac.svg';
+import storageCategoryIcon from '~/assets/category-icons/storage.svg';
+import workloadCategoryIcon from '~/assets/category-icons/workload.svg';
 import cRoleIcon from '~/assets/k8s-icons/c-role.svg';
 import cmIcon from '~/assets/k8s-icons/cm.svg';
 import crbIcon from '~/assets/k8s-icons/crb.svg';
@@ -122,46 +101,7 @@ export const KIND_ICON_MAP: Record<string, Component> = {
   GameStatefulSet: dsIcon,
 };
 
-/** K8s 资源 Kind 到 SVG 图标组件的映射 */
-export const KIND_ICON_ASIDE_MAP: Record<string, Component> = {
-  ClusterRole: cRoleIcon2,
-  ConfigMap: cmIcon2,
-  ClusterRoleBinding: crbIcon2,
-  CustomResourceDefinition: crdIcon2,
-  CronJob: cronjobIcon2,
-  Deployment: deployIcon2,
-  DaemonSet: dsIcon2,
-  Endpoints: epIcon2,
-  Group: groupIcon2,
-  HorizontalPodAutoscaler: hpaIcon2,
-  Ingress: ingIcon2,
-  Job: jobIcon2,
-  LimitRange: limitsIcon2,
-  NetworkPolicy: netpolIcon2,
-  Namespace: nsIcon2,
-  PolarisConfig: pcIcon,
-  Pod: podIcon2,
-  PodSecurityPolicy: pspIcon2,
-  PersistentVolume: pvIcon2,
-  PersistentVolumeClaim: pvcIcon2,
-  ResourceQuota: quotaIcon2,
-  RoleBinding: rbIcon2,
-  Role: roleIcon2,
-  ReplicaSet: rsIcon2,
-  ServiceAccount: saIcon2,
-  StorageClass: scIcon2,
-  Secret: secretIcon2,
-  StatefulSet: stsIcon2,
-  Service: svcIcon2,
-  User: userIcon2,
-  Volume: volIcon2,
-  Helm: deployIcon2,
-  HookTemplate: deployIcon2,
-  GameDeployment: deployIcon2,
-  GameStatefulSet: dsIcon2,
-};
-
-// 状态映射
+// 状态映射（判定顺序：error -> warning -> healthy，避免 NotReady 被 ready 子串误判为正常）
 export const HEALTHY_KEYWORDS = [
   'running',
   'healthy',
@@ -172,10 +112,22 @@ export const HEALTHY_KEYWORDS = [
   'completed',
   'succeeded',
 ];
-export const WARNING_KEYWORDS = ['deployed', 'warning', 'pending', 'progressing', 'syncing', 'applying'];
+export const WARNING_KEYWORDS = [
+  'notready',
+  'terminating',
+  'deployed',
+  'warning',
+  'pending',
+  'progressing',
+  'syncing',
+  'applying',
+  'suspended',
+];
 export const ERROR_KEYWORDS = [
   'degraded',
-  'notFound',
+  'notfound',
+  'missing',
+  'unavailable',
   'failed',
   'error',
   'crashloopbackoff',
@@ -268,14 +220,14 @@ export function getTopologyNodeStatus(node: TopologyNode): NodeStatus {
   return normalizeStatus(node.status);
 }
 
-/** 后端 status 字段到前端 NodeStatus 的映射 */
+/** 后端 status 字段到前端 NodeStatus 的映射（异常/告警优先于健康，避免 NotReady/Unavailable 命中子串） */
 export function normalizeStatus(status?: string): NodeStatus {
   if (!status) return 'unknown';
   const lower = status.toLowerCase();
 
-  if (HEALTHY_KEYWORDS.some(k => lower.includes(k))) return 'healthy';
-  if (WARNING_KEYWORDS.some(k => lower.includes(k))) return 'warning';
   if (ERROR_KEYWORDS.some(k => lower.includes(k))) return 'error';
+  if (WARNING_KEYWORDS.some(k => lower.includes(k))) return 'warning';
+  if (HEALTHY_KEYWORDS.some(k => lower.includes(k))) return 'healthy';
   return 'unknown';
 }
 
@@ -291,6 +243,8 @@ export const NODE_HEIGHT = 48;
 export const NODE_SCALE_FACTOR = 2;
 /** 节点之间边的长度 */
 export const EDGE_LENGTH = 100;
+/** 隐藏中间节点后的虚线桥接额外水平长度，避免 ⋯ 胶囊挤在圆角和箭头之间 */
+export const BRIDGE_EXTRA_LENGTH = 56;
 // minimap 超过一定数量节点时，不绘制内嵌状态色块
 export const MINIMAP_NODE_LIMIT = 100;
 // 超过一定数量节点时，不使用 minimap
@@ -317,20 +271,41 @@ export type ResourceCategory =
   'config' | 'crd' | 'hpa' | 'network' | 'rbac' | 'storage' | 'tkex-crd' | 'unknown' | 'workload';
 
 export interface ResourceCategoryMeta {
-  icon: string;
+  icon: Component;
   id: ResourceCategory;
   kinds: Set<string>;
   label: string;
 }
 
 // 工作负载
-const WORKLOAD_KINDS = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob', 'Pod', 'ReplicaSet']);
+const WORKLOAD_KINDS = new Set([
+  'Deployment',
+  'StatefulSet',
+  'DaemonSet',
+  'Job',
+  'CronJob',
+  'Pod',
+  'ReplicaSet',
+  'GameDeployment',
+  'GameStatefulSet',
+]);
 
 // 网络
-const NETWORK_KINDS = new Set(['Ingress', 'Service', 'Endpoints', 'NetworkPolicy']);
+const NETWORK_KINDS = new Set([
+  'Ingress',
+  'Service',
+  'Endpoints',
+  'NetworkPolicy',
+  'MultiClusterService',
+  'PortPool',
+  'PortBinding',
+  'Listener',
+  'Egress',
+  'PolarisConfig',
+]);
 
 // 配置
-const CONFIG_KINDS = new Set(['BscpConfig', 'ConfigMap', 'Secret']);
+const CONFIG_KINDS = new Set(['BscpConfig', 'ConfigMap', 'Secret', 'BkLogConfig', 'BcsDbPrivConfig']);
 
 // 存储
 const STORAGE_KINDS = new Set(['PersistentVolume', 'PersistentVolumeClaim', 'StorageClass', 'Volume']);
@@ -339,25 +314,36 @@ const STORAGE_KINDS = new Set(['PersistentVolume', 'PersistentVolumeClaim', 'Sto
 const RBAC_KINDS = new Set(['ServiceAccount', 'Role', 'ClusterRole', 'RoleBinding', 'ClusterRoleBinding']);
 
 // HPA
-const HPA_KINDS = new Set(['HorizontalPodAutoscaler', 'GeneralPodAutoscaler']);
+const HPA_KINDS = new Set(['HorizontalPodAutoscaler', 'GeneralPodAutoscaler', 'FedGeneralPodAutoscaler']);
 
 // CRD
 const CRD_KINDS = new Set(['CustomResourceDefinition']);
 
-// 游戏场景CRD
-const TKEX_CRD_KINDS = new Set(['GameDeployment', 'GameStatefulSet', 'HookTemplate']);
+// TKEx CRD（不含与原生重名的 Ingress，避免按 kind 查表覆盖 NETWORK_KINDS）
+const TKEX_CRD_KINDS = new Set([
+  'HookTemplate',
+  'HookRun',
+  'Rollout',
+  'RolloutGroup',
+  'SidecarSet',
+  'ImageLoader',
+  'ControllerConfig',
+]);
 
 /** 资源分类元信息，按展示顺序排列 */
 export const RESOURCE_CATEGORIES: ResourceCategoryMeta[] = [
-  { id: 'workload', label: '工作负载', icon: 'icon-apps', kinds: WORKLOAD_KINDS },
-  { id: 'network', label: '网络', icon: 'icon-wangluoguanli', kinds: NETWORK_KINDS },
-  { id: 'config', label: '配置', icon: 'icon-peizhiguanli', kinds: CONFIG_KINDS },
-  { id: 'storage', label: '存储', icon: 'icon-data', kinds: STORAGE_KINDS },
-  { id: 'rbac', label: 'RBAC', icon: 'icon-lock-shape', kinds: RBAC_KINDS },
-  { id: 'hpa', label: 'HPA', icon: 'icon-hpa', kinds: HPA_KINDS },
-  { id: 'crd', label: 'CRD', icon: 'icon-crd', kinds: CRD_KINDS },
-  { id: 'tkex-crd', label: '游戏场景CRD', icon: 'icon-crd', kinds: TKEX_CRD_KINDS },
+  { id: 'workload', label: '工作负载', icon: workloadCategoryIcon, kinds: WORKLOAD_KINDS },
+  { id: 'network', label: '网络', icon: networkCategoryIcon, kinds: NETWORK_KINDS },
+  { id: 'config', label: '配置', icon: configCategoryIcon, kinds: CONFIG_KINDS },
+  { id: 'storage', label: '存储', icon: storageCategoryIcon, kinds: STORAGE_KINDS },
+  { id: 'rbac', label: 'RBAC', icon: rbacCategoryIcon, kinds: RBAC_KINDS },
+  { id: 'hpa', label: 'HPA', icon: hpaCategoryIcon, kinds: HPA_KINDS },
+  { id: 'crd', label: 'CRD', icon: crdCategoryIcon, kinds: CRD_KINDS },
+  { id: 'tkex-crd', label: 'TKEx CRD', icon: gameCrdCategoryIcon, kinds: TKEX_CRD_KINDS },
 ];
+
+/** 未归入固定分类的 Kind 用圆圈三点，避免和 TKEx CRD 的立方体撞形 */
+export const UNKNOWN_CATEGORY_ICON = otherCategoryIcon;
 
 /** Kind -> 资源类别 快速查表 */
 export const KIND_CATEGORY_MAP: Record<string, ResourceCategory> = Object.fromEntries(
@@ -367,4 +353,24 @@ export const KIND_CATEGORY_MAP: Record<string, ResourceCategory> = Object.fromEn
 /** 根据 kind 获取所属类别，未匹配归入 unknown */
 export function getKindCategory(kind: string): ResourceCategory {
   return KIND_CATEGORY_MAP[kind] ?? 'unknown';
+}
+
+/** 判断节点是否部署在非环境默认命名空间 */
+export function isEscapedNamespace(node: Pick<TopologyNode, 'kind' | 'namespace'>, envNamespace?: string): boolean {
+  return Boolean(node.namespace && envNamespace && node.namespace !== envNamespace && node.kind !== 'App');
+}
+
+/** 统一判断节点是否命中搜索关键词（名称、Kind、Kind 简称、命名空间、状态） */
+export function matchesTopologyNode(node: TopologyNode, keyword: string): boolean {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return true;
+  const kind = node.kind ?? '';
+  const shortKind = KIND_SHORT_MAP[kind] ?? '';
+  return (
+    (node.name ?? '').toLowerCase().includes(kw) ||
+    kind.toLowerCase().includes(kw) ||
+    shortKind.toLowerCase().includes(kw) ||
+    (node.namespace ?? '').toLowerCase().includes(kw) ||
+    (node.status ?? '').toLowerCase().includes(kw)
+  );
 }

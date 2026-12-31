@@ -79,55 +79,61 @@
         :key="item.id"
         class="mt-[4px]"
       >
-        <div class="flex items-center h-[40px] px-[10px] bkms-text-title font-bold">
-          {{ $t(item.label) }}
+        <div
+          class="flex items-center gap-[8px] h-[40px] px-[10px] bkms-text-title cursor-pointer select-none hover:bkms-bg-page"
+          @click="toggleCategory(item.id)"
+        >
+          <component
+            :is="item.icon"
+            v-if="item.icon"
+            class="category-icon w-[16px] h-[16px] shrink-0"
+          />
+          <span
+            v-else
+            class="w-[16px] h-[16px] shrink-0"
+          ></span>
+          <span class="flex-1 min-w-0 ellipsis">{{ $t(item.label) }}</span>
+          <AngleDownLine
+            class="text-[12px] bkms-text-secondary shrink-0 transition-transform"
+            :class="isCategoryExpanded(item.id) ? '' : '-rotate-90'"
+          />
         </div>
 
         <FlexRow
           v-for="resource in item.kinds"
+          v-show="isCategoryExpanded(item.id)"
           :key="resource.kind"
-          class="h-[32px] px-[10px] bkms-text-secondary hover:bkms-bg-page cursor-pointer"
-          :class="{
-            '!bkms-bg-brand-soft !bkms-text-brand': visibleResourceKinds.includes(resource.kind),
-          }"
+          class="h-[32px] px-[10px] rounded-bkms-base hover:bkms-bg-page cursor-pointer"
+          :class="isKindVisible(resource.kind) ? 'bkms-bg-page bkms-text-title' : 'bkms-text-secondary'"
           lclass="flex items-center gap-[8px]"
           @click="toggleResourceNodes(resource)"
         >
           <template #left>
-            <template v-if="KIND_ICON_ASIDE_MAP[resource.kind]">
-              <component
-                :is="KIND_ICON_ASIDE_MAP[resource.kind]"
-                :class="[
-                  'w-[16px] h-[16px]',
-                  visibleResourceKinds.includes(resource.kind) ? '' : 'bkms-text-secondary',
-                ]"
+            <!-- 无框勾选替代整行蓝底：选中显示勾，未选中保留圆点占住分类图标列 -->
+            <span class="w-[16px] h-[16px] shrink-0 flex items-center justify-center leading-none">
+              <Done
+                v-if="isKindVisible(resource.kind)"
+                class="bkms-text-brand"
+                fill="currentColor"
+                :height="22"
+                :width="22"
               />
-              <span
-                class="max-w-[150px] ellipsis"
-                :title="pluralize(resource.kind)"
-                >{{ pluralize(resource.kind) }}</span
-              >
-            </template>
-            <template v-else>
-              <span
-                :class="[
-                  'bkms-icon bkms-icon-space-basic text-[16px]',
-                  visibleResourceKinds.includes(resource.kind) ? '' : 'bkms-text-secondary',
-                ]"
-              ></span>
-              <span
-                class="max-w-[150px] ellipsis"
-                :title="resource.kind"
-                >{{ resource.kind }}</span
-              >
-            </template>
+              <span v-else>·</span>
+            </span>
+            <span
+              class="max-w-[150px] ellipsis"
+              :title="pluralize(resource.kind)"
+              >{{ pluralize(resource.kind) }}</span
+            >
           </template>
           <template #right>
             <span
-              class="bg-bkms-neutral-6 px-[8px] py-[2px] rounded-bkms-base"
-              :class="{
-                '!bkms-bg-active !bkms-text-brand': visibleResourceKinds.includes(resource.kind),
-              }"
+              class="px-[8px] py-[2px] rounded-bkms-base"
+              :class="
+                isKindVisible(resource.kind)
+                  ? 'bkms-bg-active bkms-text-brand'
+                  : 'bg-bkms-neutral-6 bkms-text-secondary'
+              "
               >{{ resource.nodes.length }}</span
             >
           </template>
@@ -141,7 +147,7 @@
   import { computed, ref, watch } from 'vue';
 
   import { Button, Select } from 'bkui-vue';
-  import { AngleDownFill } from 'bkui-vue/lib/icon';
+  import { AngleDownFill, AngleDownLine, Done } from 'bkui-vue/lib/icon';
   import pluralize from 'pluralize';
   import { useI18n } from 'vue-i18n';
   import { TopologyNodeOutputObj } from '~/@types/v1/topology';
@@ -152,8 +158,13 @@
     kind: string;
   };
 
-  import { getKindCategory, getTopologyNodeStatus, RESOURCE_CATEGORIES } from './constants';
-  import { KIND_ICON_ASIDE_MAP } from './constants';
+  import {
+    type ResourceCategory,
+    getKindCategory,
+    getTopologyNodeStatus,
+    RESOURCE_CATEGORIES,
+    UNKNOWN_CATEGORY_ICON,
+  } from './constants';
   import TopologyStatusIcon from './topology-status-icon.vue';
   import { type CategoryGroup, type NodeStatus, type StatusCounts, KindGroup, TOPO_NODE_STATUS_ORDER } from './types';
 
@@ -204,6 +215,7 @@
 
   // 状态改变时，重置资源过滤为全选并同步更新可见节点
   watch(status, () => {
+    isAllKindsSelected.value = true;
     visibleResourceKinds.value = [...allKinds.value];
     syncVisibleNodeIds();
   });
@@ -251,6 +263,7 @@
 
     if (unknownKindGroups.length > 0) {
       ordered.push({
+        icon: UNKNOWN_CATEGORY_ICON,
         id: 'unknown',
         kinds: sortKindGroups([...unknownKindGroups]),
         label: unknownLabel,
@@ -263,6 +276,7 @@
   /** 恢复默认：状态改为全部，资源过滤全选 */
   function resetFilters() {
     status.value = 'all';
+    isAllKindsSelected.value = true;
     visibleResourceKinds.value = [...allKinds.value];
     visibleNodeIds.value = [];
   }
@@ -270,36 +284,64 @@
   /** 点击资源分类列表中的资源，更新可见节点列表 */
   const allKinds = computed(() => categorizedNodes.value.flatMap(g => g.kinds.map(k => k.kind)));
   const visibleResourceKinds = ref<string[]>([]);
+  /** 显式记录当前是否处于 Kind 全选态，避免 30s 轮询新增异常 Kind 时因数组长度变化而漏滤 */
+  const isAllKindsSelected = ref(true);
 
-  // 首次加载数据时默认全选
-  const initialized = ref(false);
   watch(
-    allKinds,
-    kinds => {
-      if (!initialized.value && kinds.length > 0) {
-        initialized.value = true;
-        visibleResourceKinds.value = [...kinds];
+    () => props.nodes,
+    () => {
+      if (isAllKindsSelected.value) {
+        visibleResourceKinds.value = [...allKinds.value];
+      } else {
+        const validSet = new Set(allKinds.value);
+        visibleResourceKinds.value = visibleResourceKinds.value.filter(k => validSet.has(k));
+      }
+      if (status.value !== 'all' || !isAllKindsSelected.value) {
+        syncVisibleNodeIds();
       }
     },
     { immediate: true },
   );
-  /** 根据当前状态和资源过滤，同步可见节点列表 */
+
+  /** 根据当前状态和资源过滤，同步可见节点列表（内容未变化时不重写引用，避免轮询触发假筛选重排） */
   function syncVisibleNodeIds() {
-    const isAllSelected = visibleResourceKinds.value.length === allKinds.value.length;
-    if (isAllSelected && status.value === 'all') {
+    let next: string[];
+    if (isAllKindsSelected.value && status.value === 'all') {
       // 全部状态 + 全部资源选中 = 不过滤
-      visibleNodeIds.value = [];
-    } else if (isAllSelected) {
-      // 非全部状态 + 全部资源选中 = 仅按状态过滤
-      visibleNodeIds.value = nodesForCategoryList.value.map(node => node.id);
+      next = [];
+    } else if (isAllKindsSelected.value) {
+      // 非全部状态 + 全部资源选中 = 仅按状态过滤；结果为空时用占位 ID，避免空数组被视为"不过滤"
+      const filtered = nodesForCategoryList.value.map(node => node.id);
+      next = filtered.length > 0 ? filtered : ['__none__'];
     } else {
       // 按当前状态和资源类型过滤
       const filtered = nodesForCategoryList.value
         .filter(node => visibleResourceKinds.value.includes(node.kind))
         .map(node => node.id);
-      // 过滤结果为空时传入占位 ID，避免空数组被视为"不过滤"
-      visibleNodeIds.value = filtered.length > 0 ? filtered : ['__none__'];
+      next = filtered.length > 0 ? filtered : ['__none__'];
     }
+
+    const prev = visibleNodeIds.value;
+    if (prev.length === next.length && next.every((id, idx) => prev[idx] === id)) return;
+    visibleNodeIds.value = next;
+  }
+
+  /** 分类默认展开；折叠只收起菜单，不改当前资源筛选 */
+  const collapsedCategoryIds = ref(new Set<ResourceCategory>());
+
+  function isCategoryExpanded(id: ResourceCategory) {
+    return !collapsedCategoryIds.value.has(id);
+  }
+
+  function isKindVisible(kind: string) {
+    return visibleResourceKinds.value.includes(kind);
+  }
+
+  function toggleCategory(id: ResourceCategory) {
+    const next = new Set(collapsedCategoryIds.value);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    collapsedCategoryIds.value = next;
   }
 
   function toggleResourceNodes(resource: KindGroup) {
@@ -308,6 +350,20 @@
     } else {
       visibleResourceKinds.value.push(resource.kind);
     }
+    isAllKindsSelected.value =
+      allKinds.value.length > 0 && allKinds.value.every(kind => visibleResourceKinds.value.includes(kind));
     syncVisibleNodeIds();
   }
+
+  defineExpose({
+    resetFilters,
+  });
 </script>
+
+<style scoped>
+  .category-icon,
+  .category-icon :deep(svg) {
+    width: 16px;
+    height: 16px;
+  }
+</style>

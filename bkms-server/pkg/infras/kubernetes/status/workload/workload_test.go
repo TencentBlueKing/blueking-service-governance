@@ -28,25 +28,25 @@ import (
 var _ = Describe("CombineMessage", func() {
 	Context("when both reason and message are non-empty", func() {
 		It("combines them with colon separator", func() {
-			Expect(CombineMessage("TestReason", "test message")).To(Equal("TestReason: test message"))
+			Expect(k8sstatus.CombineMessage("TestReason", "test message")).To(Equal("TestReason: test message"))
 		})
 	})
 
 	Context("when only reason is non-empty", func() {
 		It("returns reason only", func() {
-			Expect(CombineMessage("TestReason", "")).To(Equal("TestReason"))
+			Expect(k8sstatus.CombineMessage("TestReason", "")).To(Equal("TestReason"))
 		})
 	})
 
 	Context("when only message is non-empty", func() {
 		It("returns message only", func() {
-			Expect(CombineMessage("", "test message")).To(Equal("test message"))
+			Expect(k8sstatus.CombineMessage("", "test message")).To(Equal("test message"))
 		})
 	})
 
 	Context("when both are empty", func() {
 		It("returns empty string", func() {
-			Expect(CombineMessage("", "")).To(Equal(""))
+			Expect(k8sstatus.CombineMessage("", "")).To(Equal(""))
 		})
 	})
 })
@@ -62,7 +62,7 @@ var _ = Describe("GetCondition", func() {
 					},
 				},
 			}
-			cond := GetCondition(manifest, "Progressing")
+			cond := k8sstatus.GetCondition(manifest, "Progressing")
 			Expect(cond).NotTo(BeNil())
 			Expect(cond["type"]).To(Equal("Progressing"))
 		})
@@ -77,7 +77,7 @@ var _ = Describe("GetCondition", func() {
 					},
 				},
 			}
-			Expect(GetCondition(manifest, "Degraded")).To(BeNil())
+			Expect(k8sstatus.GetCondition(manifest, "Degraded")).To(BeNil())
 		})
 	})
 
@@ -86,7 +86,7 @@ var _ = Describe("GetCondition", func() {
 			manifest := map[string]any{
 				"status": map[string]any{},
 			}
-			Expect(GetCondition(manifest, "Available")).To(BeNil())
+			Expect(k8sstatus.GetCondition(manifest, "Available")).To(BeNil())
 		})
 	})
 })

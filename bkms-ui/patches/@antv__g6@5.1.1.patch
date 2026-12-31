@@ -1,0 +1,36 @@
+diff --git a/esm/plugins/minimap/index.js b/esm/plugins/minimap/index.js
+--- a/esm/plugins/minimap/index.js
++++ b/esm/plugins/minimap/index.js
+@@ -100,5 +100,5 @@
+         this.onTransform = throttle(() => {
+-            if (this.isMaskDragging)
++            if (this.destroyed || this.isMaskDragging)
+                 return;
+             this.updateMask();
+             this.setCamera();
+@@ -116,5 +116,7 @@
+     setOnRender() {
+         this.onRender = debounce(() => {
++            if (this.destroyed)
++                return;
+             this.renderMinimap();
+             this.renderMask();
+         }, this.options.delay);
+diff --git a/lib/plugins/minimap/index.js b/lib/plugins/minimap/index.js
+--- a/lib/plugins/minimap/index.js
++++ b/lib/plugins/minimap/index.js
+@@ -103,5 +103,5 @@
+         this.onTransform = (0, util_1.throttle)(() => {
+-            if (this.isMaskDragging)
++            if (this.destroyed || this.isMaskDragging)
+                 return;
+             this.updateMask();
+             this.setCamera();
+@@ -119,5 +119,7 @@
+     setOnRender() {
+         this.onRender = (0, util_1.debounce)(() => {
++            if (this.destroyed)
++                return;
+             this.renderMinimap();
+             this.renderMask();
+         }, this.options.delay);

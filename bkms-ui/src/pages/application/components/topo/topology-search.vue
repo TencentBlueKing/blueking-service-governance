@@ -32,7 +32,7 @@
         ref="inputRef"
         v-model="inputValue"
         class="flex-1 h-full px-[10px] text-[12px] bkms-text-body outline-none bg-transparent placeholder-bkms-navy-5"
-        :placeholder="t('搜索资源名称')"
+        :placeholder="t('搜索资源名称、类型或命名空间')"
         @focus="handleFocus"
         @keydown.enter="handleEnter"
       />
@@ -100,20 +100,33 @@
             v-for="(node, index) in matchedNodes"
             :key="node.id"
             :class="[
-              'topo-search-item flex items-center gap-[8px] h-[32px] px-[12px] cursor-pointer text-[12px] bkms-text-body hover:bkms-bg-page',
+              'topo-search-item flex items-center justify-between gap-[8px] h-[34px] px-[12px] cursor-pointer text-[12px] bkms-text-body hover:bkms-bg-page',
             ]"
             @click="handleSelect(index)"
           >
-            <component
-              :is="KIND_ICON_ASIDE_MAP[node.kind]"
-              v-if="KIND_ICON_ASIDE_MAP[node.kind]"
-              class="w-[16px] h-[16px] shrink-0"
-            />
-            <span
-              v-else
-              class="bkms-icon bkms-icon-space-basic text-[16px]"
-            ></span>
-            <span class="truncate">{{ node.name }}</span>
+            <div class="flex items-center gap-[8px] min-w-0">
+              <TopologyStatusIcon
+                :size="10"
+                :type="getTopologyNodeStatus(node)"
+              />
+              <span
+                class="truncate"
+                :title="node.name"
+                >{{ node.name }}</span
+              >
+            </div>
+            <div class="flex items-center gap-[6px] shrink-0">
+              <span
+                v-if="isEscapedNamespace(node, envNamespace)"
+                class="px-[6px] py-[1px] text-[11px] rounded-bkms-field bkms-bg-brand-soft bkms-text-brand"
+                :title="node.namespace"
+              >
+                {{ node.namespace }}
+              </span>
+              <span class="px-[6px] py-[1px] text-[11px] rounded-bkms-field bg-bkms-neutral-6 bkms-text-secondary">
+                {{ KIND_SHORT_MAP[node.kind] ?? node.kind }}
+              </span>
+            </div>
           </div>
         </template>
         <!-- 无结果 -->
@@ -137,7 +150,8 @@
   import { TopologyNodeOutputObj } from '~/@types/v1/topology';
   import useImeEnterGuard from '~/composables/use-ime-enter';
 
-  import { KIND_ICON_ASIDE_MAP } from './constants';
+  import { getTopologyNodeStatus, isEscapedNamespace, KIND_SHORT_MAP, matchesTopologyNode } from './constants';
+  import TopologyStatusIcon from './topology-status-icon.vue';
 
   /** 搜索场景中使用的节点类型（id/name/kind 保证存在） */
   export type SearchNode = Omit<TopologyNodeOutputObj, 'id' | 'kind' | 'name'> & {
@@ -148,9 +162,12 @@
 
   const props = withDefaults(
     defineProps<{
+      /** 环境默认命名空间（用于标识跨命名空间资源） */
+      envNamespace?: string;
       nodes?: SearchNode[];
     }>(),
     {
+      envNamespace: '',
       nodes: () => [],
     },
   );
@@ -158,6 +175,8 @@
   const emit = defineEmits<{
     /** 当前定位的节点 ID（用于拓扑图定位） */
     locate: [nodeId: string];
+    /** 搜索关键字变化（供列表模式同步过滤） */
+    'update:keyword': [keyword: string];
     /** 选中/高亮的节点 ID 列表（所有匹配项） */
     'update:selectedIds': [ids: string[]];
   }>();
@@ -187,14 +206,23 @@
     };
   }
 
-  // 搜索匹配（输入为空时返回全部节点）
+  // 搜索匹配：统一复用 matchesTopologyNode（支持名称、Kind、简称、命名空间与状态）
   const matchedNodes = computed(() => {
-    if (!inputValue.value) return props.nodes;
-    const keyword = inputValue.value.toLowerCase();
-    return props.nodes.filter(node => node.name.toLowerCase().includes(keyword));
+    const candidates = props.nodes.filter(node => node.kind !== 'App');
+    if (!inputValue.value.trim()) return candidates;
+    return candidates.filter(node => matchesTopologyNode(node, inputValue.value));
   });
 
-  watch(inputValue, () => {
+  // 筛选或轮询缩小匹配列表时夹紧索引，避免顶部计数出现 4 / 2
+  watch(
+    () => matchedNodes.value.length,
+    len => {
+      if (len === 0 || currentIndex.value >= len) currentIndex.value = 0;
+    },
+  );
+
+  watch(inputValue, val => {
+    emit('update:keyword', val.trim());
     if (isSettingValue) return;
     if (isFocused.value) {
       showDropdown.value = true;
@@ -281,11 +309,15 @@
     isFocused.value = false;
   }
 
-  // 上一个/下一个命中项
+  // 上一个/下一个命中项（同步刷新高亮集合，避免从「定位异常」切回搜索翻页后残留异常高亮）
   function navigateNext() {
     if (matchedNodes.value.length === 0) return;
     currentIndex.value = (currentIndex.value + 1) % matchedNodes.value.length;
     const node = matchedNodes.value[currentIndex.value];
+    emit(
+      'update:selectedIds',
+      matchedNodes.value.map(n => n.id),
+    );
     if (node) emit('locate', node.id);
   }
 
@@ -293,6 +325,10 @@
     if (matchedNodes.value.length === 0) return;
     currentIndex.value = (currentIndex.value - 1 + matchedNodes.value.length) % matchedNodes.value.length;
     const node = matchedNodes.value[currentIndex.value];
+    emit(
+      'update:selectedIds',
+      matchedNodes.value.map(n => n.id),
+    );
     if (node) emit('locate', node.id);
   }
 
@@ -306,6 +342,7 @@
   });
 
   defineExpose({
+    clear: handleClear,
     focus: () => inputRef.value?.focus(),
   });
 </script>

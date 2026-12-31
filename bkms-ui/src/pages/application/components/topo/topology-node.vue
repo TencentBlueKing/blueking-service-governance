@@ -35,6 +35,7 @@
         :class="[
           'relative flex items-center px-[8px] py-[4px] rounded-bkms-base border border-bkms-neutral-10 shadow-[0_4px_8px_0_var(--bkms-shadow-float)]',
           data.data?.kind !== 'App' ? 'topo-node cursor-pointer' : '',
+          stateClass,
         ]"
         :style="nodeStyle"
       >
@@ -67,8 +68,15 @@
           >
             {{ data.data?.name }}
           </div>
-          <div class="text-[12px] text-bkms-navy-4 leading-[20px]">
-            {{ KIND_SHORT_MAP[data.data?.kind || ''] ?? data.data?.kind }}
+          <div class="flex items-center gap-[4px] text-[12px] text-bkms-navy-4 leading-[20px] min-w-0">
+            <span class="shrink-0">{{ KIND_SHORT_MAP[data.data?.kind || ''] ?? data.data?.kind }}</span>
+            <span
+              v-if="showEscapedNamespace"
+              class="px-[4px] text-[10px] leading-[16px] rounded-bkms-field bkms-bg-brand-soft bkms-text-brand truncate"
+              :title="data.data?.namespace"
+            >
+              {{ data.data?.namespace }}
+            </span>
           </div>
         </div>
         <Popover
@@ -92,29 +100,52 @@
         <template v-if="data.data?.hasChildren">
           <svg
             v-if="data.data?.collapsed"
-            class="absolute top-[50%] left-full pointer-events-none z-[-1]"
-            :style="{ width: `${EDGE_LENGTH / 2}px`, height: '2px' }"
+            class="absolute top-[50%] translate-y-[-50%] left-full pointer-events-none z-[-1]"
+            :style="{ width: `${EDGE_LENGTH / 2}px`, height: '1px' }"
           >
             <line
-              stroke="var(--bkms-navy-4)"
-              stroke-width="2"
+              stroke="var(--bkms-viz-line)"
+              stroke-width="1"
               x1="0"
               :x2="EDGE_LENGTH / 2"
-              y1="1"
-              y2="1"
+              y1="0.5"
+              y2="0.5"
             />
           </svg>
           <span
-            class="collapse-btn absolute top-[50%] translate-y-[-50%] select-none bkms-bg-page rounded-bkms-full flex items-center justify-center w-[18px] h-[18px]"
-            :style="{ left: `calc(100% + ${EDGE_LENGTH / 2 - 9}px)` }"
+            class="collapse-btn custom-collapse absolute top-[50%] translate-y-[-50%] select-none rounded-bkms-full flex items-center justify-center w-[14px] h-[14px] cursor-pointer"
+            :style="{ left: `calc(100% + ${EDGE_LENGTH / 2 - 7}px)` }"
             @click.stop.prevent="handleCollapse"
             @pointerdown.stop
             @pointerenter.stop
           >
-            <i
-              class="text-bkms-navy-4 text-[18px] hover:bkms-text-brand custom-collapse"
-              :class="data.data?.collapsed ? 'bkms-icon bkms-icon-plus' : 'bkms-icon bkms-icon-minus'"
-            ></i>
+            <svg
+              class="custom-collapse pointer-events-none"
+              fill="none"
+              height="8"
+              viewBox="0 0 8 8"
+              width="8"
+            >
+              <line
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-width="1.2"
+                x1="1.5"
+                x2="6.5"
+                y1="4"
+                y2="4"
+              />
+              <line
+                v-if="data.data?.collapsed"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-width="1.2"
+                x1="4"
+                x2="4"
+                y1="1.5"
+                y2="6.5"
+              />
+            </svg>
           </span>
         </template>
       </div>
@@ -138,6 +169,7 @@
 
   import {
     EDGE_LENGTH,
+    isEscapedNamespace,
     KIND_ICON_MAP,
     KIND_SHORT_MAP,
     MINIMAP_NODE_MAX,
@@ -161,37 +193,44 @@
         // https://g6.antv.antgroup.com/manual/element/state
         states?: string[];
       };
+      /** 环境默认命名空间（用于标识跨命名空间部署的节点） */
+      envNamespace?: string;
       // 节点总数
       nodeCount: number;
       /** 超采样缩放因子，默认取 constants 中定义的值 */
       scaleFactor?: number;
     }>(),
     {
+      envNamespace: '',
       scaleFactor: NODE_SCALE_FACTOR,
     },
   );
 
   const emit = defineEmits<{ (e: 'toggleCollapse', nodeId: string): void }>();
 
-  // 状态优先级配置：[状态名, 对应样式]
-  const stateOutlineMap = [
-    ['focused', '4px solid var(--bkms-warning-2)'],
-    ['highlighted', '4px solid var(--bkms-warning-5)'],
-    ['selected', '4px solid var(--bkms-warning-2)'],
+  // 状态优先级配置：[G6 状态名, 对应样式类]
+  const stateClassMap = [
+    ['focused', 'is-focused'],
+    ['highlighted', 'is-highlighted'],
+    ['selected', 'is-selected'],
   ] as const;
 
   const statusConfig = computed(
     () => STATUS_CONFIG[props.data.data?.nodeStatus ?? normalizeStatus(props.data.data?.status ?? 'unknown')],
   );
 
+  const showEscapedNamespace = computed(() => isEscapedNamespace(props.data.data ?? {}, props.envNamespace));
+
+  const stateClass = computed(() =>
+    props.data.data?.kind === 'App'
+      ? ''
+      : (stateClassMap.find(([state]) => props.data.states?.includes(state))?.[1] ?? ''),
+  );
+
   const nodeStyle = computed(() => ({
     background: statusConfig.value.bgColor,
     width: `${NODE_WIDTH}px`,
     height: `${NODE_HEIGHT}px`,
-    outline:
-      props.data.data?.kind === 'App'
-        ? ''
-        : (stateOutlineMap.find(([state]) => props.data.states?.includes(state))?.[1] ?? ''),
   }));
 
   function handleCollapse() {
@@ -222,6 +261,36 @@
   .svg-icon :deep(svg) {
     width: 100%;
     height: 100%;
+  }
+
+  .collapse-btn {
+    color: var(--bkms-navy-4);
+    background: var(--bkms-viz-bg-card);
+    border: 1px solid var(--bkms-viz-line);
+    box-shadow: 0 1px 2px var(--bkms-shadow-card);
+    transition:
+      color 0.15s ease,
+      border-color 0.15s ease,
+      background-color 0.15s ease;
+  }
+
+  .collapse-btn:hover {
+    color: var(--bkms-text-brand);
+    background: var(--bkms-bg-brand-soft);
+    border-color: var(--bkms-line-active);
+    box-shadow: 0 1px 3px var(--bkms-shadow-button);
+  }
+
+  .topo-node.is-focused,
+  .topo-node.is-selected {
+    outline: 1.5px solid var(--bkms-line-active);
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--bkms-line-active) 14%, transparent),
+      0 4px 8px 0 var(--bkms-shadow-float);
+  }
+
+  .topo-node.is-highlighted {
+    outline: 1.5px solid var(--bkms-brand-4);
   }
 
   /* hover 时改变背景，但排除折叠按钮 hover 的情况 */

@@ -22,6 +22,7 @@ interface LineInterval {
   axis: 0 | 1;
   high: number;
   low: number;
+  priority: boolean;
   segment: PathSegment;
 }
 interface PathSegment {
@@ -32,13 +33,25 @@ interface PathSegment {
 }
 type Point = [number, number];
 
-/** 同源主边的 M/L/A 路径：直线区间求并集，完全重合的圆角保留一份，不修改逻辑路径。 */
-export function deduplicatePrimaryEdgePaths(paths: Map<string, PathArray>): Map<string, PathArray> {
+/**
+ * 同源主边的 M/L/A 路径：直线区间求并集，完全重合的圆角保留一份，不修改逻辑路径。
+ * 当提供 priorityIds（普通实线主边）时，公共线段优先归属实线边，避免虚线桥接边把直连主干画成虚线。
+ */
+export function deduplicatePrimaryEdgePaths(
+  paths: Map<string, PathArray>,
+  priorityIds?: Set<string>,
+): Map<string, PathArray> {
   const segments = new Map<string, PathSegment[]>();
   const lines = new Map<string, LineInterval[]>();
   const curves = new Set<string>();
 
-  for (const [id, path] of paths) {
+  // 实线边先扫描，保证重合的圆角（A）也优先归属实线边
+  const ordered = priorityIds
+    ? [...paths.entries()].sort(([a], [b]) => Number(priorityIds.has(b)) - Number(priorityIds.has(a)))
+    : [...paths.entries()];
+
+  for (const [id, path] of ordered) {
+    const priority = priorityIds ? priorityIds.has(id) : true;
     const parts: PathSegment[] = [];
     let cursor: Point = [0, 0];
     for (const command of path) {
@@ -62,6 +75,7 @@ export function deduplicatePrimaryEdgePaths(paths: Map<string, PathArray>): Map<
           axis,
           low: Math.min(cursor[axis], end[axis]),
           high: Math.max(cursor[axis], end[axis]),
+          priority,
           segment,
         });
         lines.set(key, intervals);
@@ -76,18 +90,30 @@ export function deduplicatePrimaryEdgePaths(paths: Map<string, PathArray>): Map<
   }
 
   for (const intervals of lines.values()) {
-    intervals.sort((a, b) => a.low - b.low || b.high - a.high);
-    let coveredEnd = -Infinity;
+    // 实线区间先占满并集，再对虚线区间扣除已被实线覆盖的部分
+    intervals.sort((a, b) => Number(b.priority) - Number(a.priority) || a.low - b.low || b.high - a.high);
+    const covered: Array<[number, number]> = [];
     for (const { axis, low, high, segment } of intervals) {
-      const uncoveredStart = Math.max(low, coveredEnd);
-      segment.visible = high > uncoveredStart;
+      let start = low;
+      let end = high;
+      for (const [cLow, cHigh] of covered) {
+        if (cHigh <= start || cLow >= end) continue;
+        if (cLow <= start && cHigh >= end) {
+          start = end;
+          break;
+        }
+        if (cLow <= start) start = cHigh;
+        else if (cHigh >= end) end = cLow;
+      }
+      segment.visible = end > start;
       if (segment.visible) {
         const forward = segment.end[axis] > segment.start[axis];
-        segment.start[axis] = forward ? uncoveredStart : high;
-        segment.end[axis] = forward ? high : uncoveredStart;
+        segment.start[axis] = forward ? start : end;
+        segment.end[axis] = forward ? end : start;
         segment.command = ['L', ...segment.end];
+        covered.push([start, end]);
+        covered.sort((a, b) => a[0] - b[0]);
       }
-      coveredEnd = Math.max(coveredEnd, high);
     }
   }
 

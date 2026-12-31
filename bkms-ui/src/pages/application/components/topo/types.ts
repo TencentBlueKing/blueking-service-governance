@@ -16,10 +16,13 @@
  * to the current version of the project delivered to anyone in the future.
  */
 
+import type { Component } from 'vue';
+
 import type { ResourceCategory } from './constants';
 import type { TopologyNode } from '~/@types/topology';
 
 export interface CategoryGroup {
+  icon?: Component;
   id: ResourceCategory;
   kinds: KindGroup[];
   label: string;

@@ -20,39 +20,63 @@
   <Transition name="edge-tooltip-fade">
     <div
       v-if="visible"
-      class="max-w-[400px] absolute translate-x-[calc(-100%-12px)] translate-y-[-50%] z-100 pointer-events-none"
+      :class="[
+        'w-max max-w-[400px] absolute translate-y-[-50%] z-100',
+        placement === 'right' ? 'translate-x-[12px]' : 'translate-x-[calc(-100%-12px)]',
+      ]"
       :style="{ left: `${x}px`, top: `${y}px` }"
+      @pointerenter="emit('pointerenter')"
+      @pointerleave="emit('pointerleave')"
     >
       <div
-        class="max-w-[max-content] bkms-bg-card rounded-bkms-overlay shadow-[0_2px_12px_0_var(--bkms-shadow-popover)] py-[12px] px-[16px] text-[12px] leading-[20px] bkms-text-body break-all"
+        class="bkms-bg-card rounded-bkms-overlay shadow-[0_2px_12px_0_var(--bkms-shadow-popover)] py-[12px] px-[16px] text-[12px] leading-[20px] bkms-text-body break-words"
       >
-        <div>{{ `${$t('关系')}：${relation}` }}</div>
-        <template v-if="reason">
-          <div class="flex max-w-[max-content]">
-            <div class="shrink-0">{{ $t('原因') }}：</div>
-            <div class="flex-1 flex flex-col gap-[8px]">
-              <span class="max-w-[max-content] whitespace-normal">{{ reason.summary }}</span>
-              <Tag
-                v-if="reason.type"
-                class="max-w-[max-content] h-[auto]"
-                >{{ `type：${reason.type}` }}</Tag
-              >
-              <Tag
-                v-if="reason.sourceFieldPath"
-                class="max-w-[max-content] h-[auto]"
-                >{{ `from：${reason.sourceFieldPath}` }}</Tag
-              >
-              <Tag
-                v-if="reason.targetFieldPath"
-                class="max-w-[max-content] h-[auto]"
-                >{{ `to：${reason.targetFieldPath}` }}</Tag
-              >
-            </div>
+        <template v-if="hiddenNodes?.length">
+          <div class="mb-[6px]">{{ $t('已隐藏中间节点') }}：</div>
+          <div class="flex flex-col gap-[4px]">
+            <Tag
+              v-for="item in hiddenNodes"
+              :key="item.id || `${item.kind}-${item.name}`"
+              class="w-fit max-w-full h-[auto] break-all"
+            >
+              {{ [item.kind, item.name].filter(Boolean).join(' / ') }}
+            </Tag>
           </div>
+        </template>
+        <template v-else>
+          <div>{{ `${$t('关系')}：${relation}` }}</div>
+          <template v-if="reason">
+            <div class="flex">
+              <div class="shrink-0">{{ $t('原因') }}：</div>
+              <div class="flex-1 min-w-0 flex flex-col gap-[8px]">
+                <span class="whitespace-normal break-words">{{ reason.summary }}</span>
+                <Tag
+                  v-if="reason.type"
+                  class="w-fit max-w-full h-[auto] break-all"
+                  >{{ `type：${reason.type}` }}</Tag
+                >
+                <Tag
+                  v-if="reason.sourceFieldPath"
+                  class="w-fit max-w-full h-[auto] break-all"
+                  >{{ `from：${reason.sourceFieldPath}` }}</Tag
+                >
+                <Tag
+                  v-if="reason.targetFieldPath"
+                  class="w-fit max-w-full h-[auto] break-all"
+                  >{{ `to：${reason.targetFieldPath}` }}</Tag
+                >
+              </div>
+            </div>
+          </template>
         </template>
       </div>
       <div
-        class="absolute right-[-5px] top-1/2 -translate-y-1/2 w-0 h-0 border-t-[6px] border-t-transparent border-b-[6px] border-b-transparent border-l-[6px] border-l-bkms-neutral-10 drop-shadow-[2px_0_2px_var(--bkms-shadow-card)]"
+        :class="[
+          'absolute top-1/2 -translate-y-1/2 w-0 h-0 border-t-[6px] border-t-transparent border-b-[6px] border-b-transparent',
+          placement === 'right'
+            ? 'left-[-5px] border-r-[6px] border-r-bkms-neutral-10 drop-shadow-[-2px_0_2px_var(--bkms-shadow-card)]'
+            : 'right-[-5px] border-l-[6px] border-l-bkms-neutral-10 drop-shadow-[2px_0_2px_var(--bkms-shadow-card)]',
+        ]"
       />
     </div>
   </Transition>
@@ -62,13 +86,27 @@
   import { Tag } from 'bkui-vue';
   import { EdgeReason } from '~/@types/topology';
 
-  defineProps<{
-    reason?: EdgeReason;
-    relation: string;
-    visible: boolean;
-    x: number;
-    y: number;
+  import type { HiddenAncestor } from './utils/effective-topology';
+
+  const emit = defineEmits<{
+    pointerenter: [];
+    pointerleave: [];
   }>();
+
+  withDefaults(
+    defineProps<{
+      hiddenNodes?: HiddenAncestor[];
+      placement?: 'left' | 'right';
+      reason?: EdgeReason;
+      relation: string;
+      visible: boolean;
+      x: number;
+      y: number;
+    }>(),
+    {
+      placement: 'left',
+    },
+  );
 </script>
 
 <style scoped>
@@ -80,6 +118,10 @@
   .edge-tooltip-fade-enter-from,
   .edge-tooltip-fade-leave-to {
     opacity: 0;
+  }
+
+  .edge-tooltip-fade-leave-active {
+    pointer-events: none;
   }
 
   :deep(.bk-tag-text) {

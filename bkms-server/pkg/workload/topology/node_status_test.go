@@ -253,10 +253,17 @@ var _ = Describe("BuilderStatus", func() {
 			})
 		})
 
-		DescribeTable("always-healthy kinds",
+		makeCondManifest := func(conds ...map[string]any) map[string]any {
+			list := make([]any, len(conds))
+			for i, c := range conds {
+				list[i] = c
+			}
+			return map[string]any{"status": map[string]any{"conditions": list}}
+		}
+
+		DescribeTable("always-healthy and declarative kinds without status",
 			func(kind string) {
-				obj := &unstructured.Unstructured{Object: map[string]any{}}
-				result := getResourceStatus(kind, obj, false)
+				result := getResourceStatus(kind, &unstructured.Unstructured{Object: map[string]any{}}, false)
 				Expect(result.Code).To(Equal(k8sstatus.Healthy))
 				Expect(result.Message).To(BeEmpty())
 			},
@@ -265,16 +272,55 @@ var _ = Describe("BuilderStatus", func() {
 			Entry("Secret", k8skind.Secret),
 			Entry("ServiceAccount", k8skind.SA),
 			Entry("Namespace", k8skind.NS),
+			Entry("RoleBinding", k8skind.RoleBinding),
+			Entry("MutatingWebhookConfiguration", k8skind.MutatingWebhookConfiguration),
+			Entry("Declarative CustomResource", "PrometheusRule"),
 		)
 
-		Context("unknown kind", func() {
-			It("should return Unknown", func() {
-				obj := &unstructured.Unstructured{Object: map[string]any{}}
-				result := getResourceStatus("CronJob", obj, false)
-				Expect(result.Code).To(Equal(k8sstatus.Unknown))
-				Expect(result.Message).To(BeEmpty())
-			})
-		})
+		DescribeTable(
+			"delegates to status subpackage parsers",
+			func(kind string, manifest map[string]any, expectedCode string) {
+				result := getResourceStatus(kind, &unstructured.Unstructured{Object: manifest}, false)
+				Expect(result.Code).To(Equal(expectedCode))
+			},
+			Entry(
+				"CronJob",
+				k8skind.CJ,
+				map[string]any{"spec": map[string]any{"suspend": true}},
+				k8sstatus.Suspended,
+			),
+			Entry(
+				"Job",
+				k8skind.Job,
+				makeCondManifest(map[string]any{"type": "Complete", "status": "True"}),
+				k8sstatus.Healthy,
+			),
+			Entry(
+				"PVC",
+				k8skind.PVC,
+				map[string]any{"status": map[string]any{"phase": "Bound"}},
+				k8sstatus.Healthy,
+			),
+			Entry(
+				"PV",
+				k8skind.PV,
+				map[string]any{"status": map[string]any{"phase": "Available"}},
+				k8sstatus.Healthy,
+			),
+			Entry(
+				"CRD",
+				k8skind.CRD,
+				makeCondManifest(map[string]any{"type": "NamesAccepted", "status": "False"}),
+				k8sstatus.Degraded,
+			),
+			Entry("Generic CR", "Gateway", map[string]any{
+				"metadata": map[string]any{"generation": int64(5)},
+				"status": map[string]any{
+					"observedGeneration": int64(3),
+					"conditions":         []any{map[string]any{"type": "Degraded", "status": "True"}},
+				},
+			}, k8sstatus.Degraded),
+		)
 
 		Context("ReplicaSet", func() {
 			It("should return Available when readyReplicas equals replicas", func() {

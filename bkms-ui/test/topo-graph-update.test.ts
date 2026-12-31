@@ -31,7 +31,7 @@
  *   4. 数据无实质变化时（30s 轮询）不触发任何绘制。
  * 只要有人把「先节点后边 → 一次 draw → 一次 layout」拆回双 watch，这里立刻变红。
  */
-import { nextTick } from 'vue';
+import { type VNode, nextTick } from 'vue';
 
 import { type DisplayObject, Group, Path } from '@antv/g';
 import { mount } from '@vue/test-utils';
@@ -44,7 +44,7 @@ import type { TopologyEdge, TopologyNode } from '~/@types/topology';
 // ── G6 替身：记录调用序列 + 每次布局时给图状态拍快照 ──
 // 必须在 vi.hoisted 内定义：vi.mock 的 factory 会在静态 import 之前被提升执行。
 const g6 = vi.hoisted(() => {
-  type NodeLike = { children?: string[]; data?: Record<string, unknown>; id: string };
+  type NodeLike = { children?: string[]; data?: Record<string, unknown>; id: string; style?: { collapsed?: boolean } };
   type EdgeLike = { data?: Record<string, unknown>; id: string; source: string; target: string };
   type Snapshot = { components: number; edgeCount: number; nodeCount: number };
 
@@ -78,7 +78,14 @@ const g6 = vi.hoisted(() => {
     private merge(target: Array<EdgeLike | NodeLike>, patch: Array<EdgeLike | NodeLike>) {
       for (const item of patch) {
         const index = target.findIndex(old => old.id === item.id);
-        if (index >= 0) target[index] = { ...target[index], ...item };
+        if (index >= 0) {
+          const prev = target[index];
+          target[index] = {
+            ...prev,
+            ...item,
+            ...(prev.data || item.data ? { data: { ...prev.data, ...item.data } } : {}),
+          };
+        }
       }
     }
     private snapshot(): Snapshot {
@@ -96,8 +103,10 @@ const g6 = vi.hoisted(() => {
 
     edges: EdgeLike[] = [];
 
-    nodes: NodeLike[] = [];
+    hiddenIds: string[] = [];
 
+    nodes: NodeLike[] = [];
+    shownIds: string[] = [];
     /** 每次布局（含 render 时的首次布局）的图状态快照 */
     readonly snapshots: Snapshot[] = [];
     constructor(options: Record<string, unknown>) {
@@ -125,6 +134,7 @@ const g6 = vi.hoisted(() => {
     async draw() {
       this.calls.push('draw');
     }
+    emit() {}
     expandElement() {
       return Promise.resolve();
     }
@@ -134,6 +144,12 @@ const g6 = vi.hoisted(() => {
     getData() {
       return { edges: this.edges, nodes: this.nodes };
     }
+    getDescendantsData(id: string): { id: string }[] {
+      const children = this.nodes.find(node => node.id === id)?.children ?? [];
+      return children.flatMap(child => [{ id: child }, ...this.getDescendantsData(child)]);
+    }
+    getEdgeData(): EdgeLike[];
+    getEdgeData(id: string): EdgeLike | undefined;
     getEdgeData(id?: string) {
       return id ? this.edges.find(edge => edge.id === id) : this.edges;
     }
@@ -143,20 +159,30 @@ const g6 = vi.hoisted(() => {
     getElementVisibility() {
       return 'visible';
     }
+    getNodeData(): NodeLike[];
+    getNodeData(id: string): NodeLike | undefined;
     getNodeData(id?: string) {
       return id ? this.nodes.find(node => node.id === id) : this.nodes;
     }
     getOptions() {
       return this.options as {
         behaviors?: unknown[];
+        node: { style: { component: (data: NodeLike) => VNode } };
         plugins?: Array<{
           key: string;
           shape: (id: string, type: string, element: DisplayObject) => DisplayObject;
         }>;
       };
     }
-    hideElement() {
+    hasEdge(id: string) {
+      return this.edges.some(edge => edge.id === id);
+    }
+    hasNode(id: string) {
+      return this.nodes.some(node => node.id === id);
+    }
+    hideElement(ids: string[]) {
       this.calls.push('hideElement');
+      this.hiddenIds = [...ids];
     }
     async layout() {
       this.calls.push('layout');
@@ -164,8 +190,15 @@ const g6 = vi.hoisted(() => {
     }
     off() {}
     on() {}
+    /** G6 删除不存在的边会抛 TypeError，先删节点再重复删边就会触发。 */
     removeEdgeData(ids: string[]) {
       this.calls.push('removeEdgeData');
+      const existing = new Set(this.edges.map(edge => edge.id));
+      for (const id of ids) {
+        if (!existing.has(id)) {
+          throw new TypeError(`Cannot destructure property 'data' of 'data' as it is undefined (missing edge ${id})`);
+        }
+      }
       const set = new Set(ids);
       this.edges = this.edges.filter(edge => !set.has(edge.id));
     }
@@ -186,8 +219,9 @@ const g6 = vi.hoisted(() => {
     setElementState() {
       return Promise.resolve();
     }
-    showElement() {
+    showElement(ids: string[]) {
       this.calls.push('showElement');
+      this.shownIds = [...ids];
     }
     updateBehavior() {}
 
@@ -434,5 +468,107 @@ describe('拓扑图增量更新：draw/layout 时点的数据自洽性', () => {
       graph.calls.filter(call => call === 'layout'),
       '数据无变化时不应触发布局',
     ).toHaveLength(0);
+  });
+
+  it('左侧筛选过滤时自动收紧重排，并用虚线桥接边记录被隐藏的中间节点', async () => {
+    const wrapper = await mountTopology();
+    const graph = g6.graphs.at(-1)!;
+
+    graph.calls.length = 0;
+    // 只保留 Pod（跳过中间层 Service / Deployment），应自动挂接到 App 并标记隐藏节点
+    await wrapper.setProps({ showOnlyNodeIds: ['pod-a-1', 'pod-a-2'] });
+    await flush();
+
+    expect(graph.nodes.map(node => node.id).sort()).toEqual(['app-1', 'pod-a-1', 'pod-a-2']);
+    expect(graph.calls.filter(call => call === 'draw')).toHaveLength(1);
+    expect(graph.calls.filter(call => call === 'layout')).toHaveLength(1);
+    expectLayoutsConsistent(graph.snapshots);
+    const bridge = graph.getEdgeData('filtered:app-1->pod-a-1');
+    expect(bridge?.data).toMatchObject({
+      isFilteredBridge: true,
+      hiddenNodes: [
+        { id: 'svc-a', kind: 'Service', name: 'svc-a' },
+        { id: 'deploy-a', kind: 'Deployment', name: 'deploy-a' },
+      ],
+    });
+
+    // 清空筛选后恢复全部 5 个节点和原始主边
+    await wrapper.setProps({ showOnlyNodeIds: [] });
+    await flush();
+    expect(graph.nodes).toHaveLength(5);
+    expect(graph.edges.some(edge => edge.id.startsWith('filtered:'))).toBe(false);
+    expectLayoutsConsistent(graph.snapshots);
+  });
+
+  it('筛选保留已折叠的父节点和部分子节点时，卡片与 G6 同步展开', async () => {
+    const wrapper = await mountTopology();
+    const graph = g6.graphs.at(-1)!;
+    const deploy = graph.nodes.find(node => node.id === 'deploy-a')!;
+    const card = graph.getOptions().node.style.component(deploy);
+    await card.props!.onToggleCollapse(deploy.id);
+    expect(graph.getNodeData(deploy.id)).toMatchObject({ data: { collapsed: true } });
+
+    // G6 折叠后子节点已没有图形，只更新父节点的折叠标记无法恢复它们。
+    const addNodes = vi.spyOn(graph, 'addNodeData');
+    await wrapper.setProps({ showOnlyNodeIds: [deploy.id, 'pod-a-1'] });
+    await flush();
+    expect(addNodes).toHaveBeenCalledWith([expect.objectContaining({ id: 'pod-a-1' })]);
+    expect(graph.getNodeData(deploy.id)).toMatchObject({
+      children: ['pod-a-1'],
+      data: { collapsed: false },
+      style: { collapsed: false },
+    });
+  });
+
+  it('从内向外连续折叠后反复筛选和全选，恢复展开且不残留桥接边', async () => {
+    const wrapper = await mountTopology();
+    const graph = g6.graphs.at(-1)!;
+    const originalEdgeIds = graph.edges.map(edge => edge.id).sort();
+
+    // 第二轮复用同一张图，覆盖上一轮重建的节点仍带有折叠标记的情况。
+    for (const keep of ['pod-a-1', 'pod-a-2']) {
+      for (const id of ['deploy-a', 'svc-a']) {
+        const node = graph.nodes.find(n => n.id === id)!;
+        await graph.getOptions().node.style.component(node).props!.onToggleCollapse(id);
+        expect(graph.getNodeData(id)?.data?.collapsed).toBe(true);
+      }
+
+      await wrapper.setProps({ showOnlyNodeIds: ['svc-a', keep] });
+      await flush();
+      expect(graph.getNodeData('svc-a')).toMatchObject({ children: [keep], data: { collapsed: false } });
+      expect(graph.getEdgeData(`filtered:svc-a->${keep}`)?.data?.hiddenNodes).toMatchObject([{ id: 'deploy-a' }]);
+
+      await wrapper.setProps({ showOnlyNodeIds: [] });
+      await flush();
+      expect(graph.nodes).toHaveLength(5);
+      expect(graph.nodes.every(n => n.data?.collapsed === false && n.style?.collapsed === false)).toBe(true);
+      expect(graph.edges.map(edge => edge.id).sort()).toEqual(originalEdgeIds);
+    }
+    expectLayoutsConsistent(graph.snapshots);
+  });
+
+  it('筛选生效时轮询返回相同数据，不重置用户已折叠的节点且不重排', async () => {
+    const wrapper = await mountTopology();
+    const graph = g6.graphs.at(-1)!;
+    await wrapper.setProps({ showOnlyNodeIds: ['deploy-a', 'pod-a-1', 'pod-a-2'] });
+    await flush();
+
+    const deploy = graph.nodes.find(node => node.id === 'deploy-a')!;
+    const card = graph.getOptions().node.style.component(deploy);
+    await card.props!.onToggleCollapse(deploy.id);
+    expect(graph.getNodeData(deploy.id)).toMatchObject({ data: { collapsed: true } });
+
+    graph.calls.length = 0;
+    const envA = buildTopology('a', 2);
+    // 模拟 30s 轮询同时带来新对象引用和相同 ID 集合的新数组引用
+    await wrapper.setProps({
+      edges: envA.edges,
+      nodes: envA.nodes,
+      showOnlyNodeIds: ['deploy-a', 'pod-a-1', 'pod-a-2'],
+    });
+    await flush();
+
+    expect(graph.getNodeData(deploy.id)).toMatchObject({ data: { collapsed: true } });
+    expect(graph.calls.filter(call => call === 'layout')).toHaveLength(0);
   });
 });

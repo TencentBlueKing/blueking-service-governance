@@ -25,23 +25,39 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
-// filterResByKind 的纯单元测试，不依赖真实集群，重点验证 ErrKindNotFound sentinel 归一。
+// filterResByKind 的纯单元测试，不依赖真实集群，重点验证 GVR/Namespaced 解析与 ErrKindNotFound sentinel 归一。
 var _ = Describe("filterResByKind", func() {
 	Context("when the kind exists in the resource list", func() {
-		It("should resolve the group/version/resource", func() {
+		It("should resolve the group/version/resource and namespaced flag", func() {
 			all := []*metav1.APIResourceList{
 				{
 					GroupVersion: "autoscaling.tkex.tencent.com/v1alpha1",
 					APIResources: []metav1.APIResource{
-						{Kind: "GeneralPodAutoscaler", Name: "generalpodautoscalers"},
+						{Kind: "GeneralPodAutoscaler", Name: "generalpodautoscalers", Namespaced: true},
+					},
+				},
+				{
+					GroupVersion: "admissionregistration.k8s.io/v1",
+					APIResources: []metav1.APIResource{
+						{
+							Kind:       "MutatingWebhookConfiguration",
+							Name:       "mutatingwebhookconfigurations",
+							Namespaced: false,
+						},
 					},
 				},
 			}
-			gvr, err := filterResByKind("GeneralPodAutoscaler", all)
+			namespacedRes, err := filterResByKind("GeneralPodAutoscaler", all)
 			Expect(err).NotTo(HaveOccurred())
-			Expect(gvr.Group).To(Equal("autoscaling.tkex.tencent.com"))
-			Expect(gvr.Version).To(Equal("v1alpha1"))
-			Expect(gvr.Resource).To(Equal("generalpodautoscalers"))
+			Expect(namespacedRes.GVR.Group).To(Equal("autoscaling.tkex.tencent.com"))
+			Expect(namespacedRes.GVR.Version).To(Equal("v1alpha1"))
+			Expect(namespacedRes.GVR.Resource).To(Equal("generalpodautoscalers"))
+			Expect(namespacedRes.Namespaced).To(BeTrue())
+
+			clusterRes, err := filterResByKind("MutatingWebhookConfiguration", all)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(clusterRes.Namespaced).To(BeFalse())
+			Expect(clusterRes.GVR.Resource).To(Equal("mutatingwebhookconfigurations"))
 		})
 	})
 
