@@ -94,32 +94,68 @@ describe('辅助边避障路径与状态归一化', () => {
     expectNoCollision(path, [upper]);
   });
 
-  it('normalizeStatus 识别 NotFound 为 error、Suspended 为 warning', () => {
-    expect(normalizeStatus('NotFound')).toBe('error');
+  it('normalizeStatus 正确识别 NotReady/Terminating 为 warning、NotFound/Missing/Unavailable 为 error', () => {
+    expect(normalizeStatus('NotReady')).toBe('warning');
+    expect(normalizeStatus('Terminating')).toBe('warning');
     expect(normalizeStatus('Suspended')).toBe('warning');
+    expect(normalizeStatus('NotFound')).toBe('error');
+    expect(normalizeStatus('Missing')).toBe('error');
+    expect(normalizeStatus('Unavailable')).toBe('error');
+    expect(normalizeStatus('Ready')).toBe('healthy');
+  });
+
+  it('存在桥接水平偏移时，同行 U 型绕行避开上方错位卡片；同列多条辅助边按 lane 水平错开', () => {
+    const upperBridge = rect('upper-bridge', 396, 0);
+    const left = rect('left', 340, 84);
+    const right = rect('right', 680, 84);
+    expectNoCollision(computeAuxiliaryEdgePath(left, right, [upperBridge, left, right], { laneIndex: 1 }), [
+      upperBridge,
+    ]);
+
+    const colTop = rect('col-top', 340, 0);
+    const colBottom = rect('col-bottom', 340, 84);
+    const p0 = computeAuxiliaryEdgePath(colTop, colBottom, [colTop, colBottom], { laneIndex: 0 });
+    const p1 = computeAuxiliaryEdgePath(colTop, colBottom, [colTop, colBottom], { laneIndex: 1 });
+    expect(p0[0][1]).not.toEqual(p1[0][1]);
   });
 });
 
 describe('辅助边悬停交接', () => {
   let graph: Graph;
   let behavior: Pick<BaseBehavior, 'destroy' | 'update'>;
+  let collapsedOut: Set<string>;
   const onEdgeHover = vi.fn();
 
   beforeAll(registerCustomExtensions);
   beforeEach(() => {
     vi.useFakeTimers();
     onEdgeHover.mockClear();
+    collapsedOut = new Set<string>();
     graph = new Graph({
       data: {
-        nodes: ['deploy', 'config', 'secret', 'svc'].map(id => ({ id })),
-        edges: [{ id: 'primary', source: 'svc', target: 'deploy', data: { isPrimary: true } }],
+        nodes: [{ id: 'app', data: { kind: 'App' } }, ...['deploy', 'config', 'secret', 'svc'].map(id => ({ id }))],
+        edges: [
+          { id: 'primary', source: 'svc', target: 'deploy', data: { isPrimary: true } },
+          {
+            id: 'filtered:app->deploy',
+            source: 'app',
+            target: 'deploy',
+            data: { isFilteredBridge: true, isPrimary: true },
+          },
+        ],
       },
     });
 
     // jsdom 没有画布，只替换绘制层，保留 G6 真实的事件分发、边增删和状态管理。
     vi.spyOn(graph, 'draw').mockResolvedValue();
     const context = Reflect.get(graph, 'context');
-    Object.assign(context, { element: { getElement: vi.fn(), draw: vi.fn(), destroy: vi.fn() } });
+    Object.assign(context, {
+      element: {
+        destroy: vi.fn(),
+        draw: vi.fn(),
+        getElement: vi.fn((id: string) => (collapsedOut.has(id) ? undefined : { id })),
+      },
+    });
     const behaviorCtor = getExtension(ExtensionCategory.BEHAVIOR, 'show-auxiliary-edges')!;
     behavior = new behaviorCtor(context, {
       auxiliaryEdges: [
@@ -160,7 +196,7 @@ describe('辅助边悬停交接', () => {
     expect(onEdgeHover).toHaveBeenLastCalledWith(edge);
 
     // 直接从浮窗返回同一条边时，G6 不一定重新派发 pointerenter。
-    graph.emit('auxiliary:pointerleave');
+    graph.emit('edge-tooltip:pointerleave');
     graph.emit('edge:pointermove', edge);
     await vi.advanceTimersByTimeAsync(600);
     expect(onEdgeHover).toHaveBeenCalledTimes(1);
@@ -239,5 +275,37 @@ describe('辅助边悬停交接', () => {
     await vi.advanceTimersByTimeAsync(500);
     expect(graph.hasEdge('mount')).toBe(false);
     expect(onEdgeHover).toHaveBeenLastCalledWith(null);
+  });
+
+  it('悬停桥接边后移出不遗留临时辅助边；点击 App 解除固定；折叠销毁目标节点时不加辅助边', async () => {
+    await hoverNode('deploy');
+    const bridge = { target: { id: 'filtered:app->deploy' } };
+    graph.emit('edge:pointerenter', bridge);
+    expect(graph.getElementState('filtered:app->deploy')).toContain('active');
+    graph.emit('edge:pointerleave', bridge);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(graph.getElementState('filtered:app->deploy')).not.toContain('active');
+    expect(graph.hasEdge('mount')).toBe(false);
+
+    // 悬停桥接边后直接移入其他节点，桥接边的 active 态也必须清除
+    graph.emit('edge:pointerenter', bridge);
+    graph.emit('node:pointerenter', { target: { id: 'svc' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(graph.getElementState('filtered:app->deploy')).not.toContain('active');
+
+    // 点击节点固定后再点击 App 根节点，解除固定并清除辅助边
+    graph.emit('node:click', { target: { id: 'deploy' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(graph.hasEdge('mount')).toBe(true);
+    graph.emit('node:click', { target: { id: 'app' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(graph.hasEdge('mount')).toBe(false);
+
+    // 目标节点被折叠销毁后，不再添加指向该节点的辅助边
+    collapsedOut.add('config');
+    graph.emit('node:pointerenter', { target: { id: 'deploy' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(graph.hasEdge('mount')).toBe(false);
+    expect(graph.hasEdge('ref')).toBe(true);
   });
 });

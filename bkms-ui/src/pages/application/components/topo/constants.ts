@@ -101,7 +101,7 @@ export const KIND_ICON_MAP: Record<string, Component> = {
   GameStatefulSet: dsIcon,
 };
 
-// 状态映射
+// 状态映射（判定顺序：error -> warning -> healthy，避免 NotReady 被 ready 子串误判为正常）
 export const HEALTHY_KEYWORDS = [
   'running',
   'healthy',
@@ -112,10 +112,22 @@ export const HEALTHY_KEYWORDS = [
   'completed',
   'succeeded',
 ];
-export const WARNING_KEYWORDS = ['deployed', 'warning', 'pending', 'progressing', 'syncing', 'applying', 'suspended'];
+export const WARNING_KEYWORDS = [
+  'notready',
+  'terminating',
+  'deployed',
+  'warning',
+  'pending',
+  'progressing',
+  'syncing',
+  'applying',
+  'suspended',
+];
 export const ERROR_KEYWORDS = [
   'degraded',
   'notfound',
+  'missing',
+  'unavailable',
   'failed',
   'error',
   'crashloopbackoff',
@@ -208,14 +220,14 @@ export function getTopologyNodeStatus(node: TopologyNode): NodeStatus {
   return normalizeStatus(node.status);
 }
 
-/** 后端 status 字段到前端 NodeStatus 的映射 */
+/** 后端 status 字段到前端 NodeStatus 的映射（异常/告警优先于健康，避免 NotReady/Unavailable 命中子串） */
 export function normalizeStatus(status?: string): NodeStatus {
   if (!status) return 'unknown';
   const lower = status.toLowerCase();
 
-  if (HEALTHY_KEYWORDS.some(k => lower.includes(k))) return 'healthy';
-  if (WARNING_KEYWORDS.some(k => lower.includes(k))) return 'warning';
   if (ERROR_KEYWORDS.some(k => lower.includes(k))) return 'error';
+  if (WARNING_KEYWORDS.some(k => lower.includes(k))) return 'warning';
+  if (HEALTHY_KEYWORDS.some(k => lower.includes(k))) return 'healthy';
   return 'unknown';
 }
 

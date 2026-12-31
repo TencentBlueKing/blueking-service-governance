@@ -76,23 +76,37 @@ export function buildEffectiveTopology(
     if (node.id) nodeById.set(node.id, node);
   }
 
-  const parentMap = new Map<string, string>();
-  const edgeByTarget = new Map<string, TopologyEdge>();
+  const edgesByTarget = new Map<string, TopologyEdge[]>();
   for (const edge of allPrimaryEdges) {
-    if (edge.sourceID && edge.targetID) {
-      parentMap.set(edge.targetID, edge.sourceID);
-      edgeByTarget.set(edge.targetID, edge);
-    }
+    if (!edge.sourceID || !edge.targetID) continue;
+    const list = edgesByTarget.get(edge.targetID) ?? [];
+    list.push(edge);
+    edgesByTarget.set(edge.targetID, list);
   }
 
   const filteredNodes = allNodes.filter(n => n.id && keptNodeIds.has(n.id));
   const filteredEdges: EffectiveTopologyEdge[] = [];
   const seenEdgeIds = new Set<string>();
 
+  const pushUnique = (edge: EffectiveTopologyEdge) => {
+    if (!edge.id || seenEdgeIds.has(edge.id)) return;
+    seenEdgeIds.add(edge.id);
+    filteredEdges.push(edge);
+  };
+
   for (const node of filteredNodes) {
     if (!node.id || node.id === rootNode?.id) continue;
 
-    let ancestor = parentMap.get(node.id);
+    const incoming = edgesByTarget.get(node.id) ?? [];
+    // 多 owner 场景下，先保留全部直连可见父边，避免静默丢弃可见主关系
+    const directVisible = incoming.filter(edge => edge.sourceID && keptNodeIds.has(edge.sourceID));
+    if (directVisible.length > 0) {
+      for (const edge of directVisible) pushUnique(edge);
+      continue;
+    }
+
+    // 所有直接父节点均被隐藏时，沿第一条主父链向上寻找最近可见祖先
+    let ancestor = incoming[0]?.sourceID;
     const visited = new Set<string>([node.id]);
     const skipped: HiddenAncestor[] = [];
     while (ancestor && !keptNodeIds.has(ancestor) && !visited.has(ancestor)) {
@@ -101,34 +115,22 @@ export function buildEffectiveTopology(
       if (hiddenNode) {
         skipped.push({ id: hiddenNode.id, kind: hiddenNode.kind, name: hiddenNode.name });
       }
-      ancestor = parentMap.get(ancestor);
+      ancestor = edgesByTarget.get(ancestor)?.[0]?.sourceID;
     }
 
     const sourceID = ancestor && keptNodeIds.has(ancestor) ? ancestor : rootNode?.id;
     if (!sourceID || sourceID === node.id) continue;
 
-    const directEdge = edgeByTarget.get(node.id);
-    if (directEdge?.sourceID === sourceID && directEdge.id) {
-      if (!seenEdgeIds.has(directEdge.id)) {
-        seenEdgeIds.add(directEdge.id);
-        filteredEdges.push(directEdge);
-      }
-    } else {
-      const syntheticId = `filtered:${sourceID}->${node.id}`;
-      if (!seenEdgeIds.has(syntheticId)) {
-        seenEdgeIds.add(syntheticId);
-        // 反转顺序，hover 展示时从最接近父端到最接近子端，符合阅读习惯
-        filteredEdges.push({
-          hiddenNodes: skipped.reverse(),
-          id: syntheticId,
-          isFilteredBridge: true,
-          isPrimary: true,
-          relation: 'MANAGES',
-          sourceID,
-          targetID: node.id,
-        });
-      }
-    }
+    // 孤立节点兜底挂接 App 时 skipped 为空，不标记为虚线桥接边，避免 hover 弹出空白浮窗
+    const isBridge = skipped.length > 0;
+    pushUnique({
+      ...(isBridge ? { hiddenNodes: skipped.reverse(), isFilteredBridge: true } : {}),
+      id: `filtered:${sourceID}->${node.id}`,
+      isPrimary: true,
+      relation: 'MANAGES',
+      sourceID,
+      targetID: node.id,
+    });
   }
 
   return {

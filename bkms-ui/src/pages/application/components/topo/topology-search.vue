@@ -213,6 +213,14 @@
     return candidates.filter(node => matchesTopologyNode(node, inputValue.value));
   });
 
+  // 筛选或轮询缩小匹配列表时夹紧索引，避免顶部计数出现 4 / 2
+  watch(
+    () => matchedNodes.value.length,
+    len => {
+      if (len === 0 || currentIndex.value >= len) currentIndex.value = 0;
+    },
+  );
+
   watch(inputValue, val => {
     emit('update:keyword', val.trim());
     if (isSettingValue) return;
@@ -301,11 +309,15 @@
     isFocused.value = false;
   }
 
-  // 上一个/下一个命中项
+  // 上一个/下一个命中项（同步刷新高亮集合，避免从「定位异常」切回搜索翻页后残留异常高亮）
   function navigateNext() {
     if (matchedNodes.value.length === 0) return;
     currentIndex.value = (currentIndex.value + 1) % matchedNodes.value.length;
     const node = matchedNodes.value[currentIndex.value];
+    emit(
+      'update:selectedIds',
+      matchedNodes.value.map(n => n.id),
+    );
     if (node) emit('locate', node.id);
   }
 
@@ -313,6 +325,10 @@
     if (matchedNodes.value.length === 0) return;
     currentIndex.value = (currentIndex.value - 1 + matchedNodes.value.length) % matchedNodes.value.length;
     const node = matchedNodes.value[currentIndex.value];
+    emit(
+      'update:selectedIds',
+      matchedNodes.value.map(n => n.id),
+    );
     if (node) emit('locate', node.id);
   }
 

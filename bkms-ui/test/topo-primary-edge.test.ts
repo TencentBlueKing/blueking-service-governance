@@ -254,4 +254,19 @@ describe('主边普通描边去重与完整交互路径', () => {
     expectSingleStroke(first.edges.slice(1));
     restored.destroy();
   });
+
+  it('同源混有实线直连边与虚线桥接边时，公共主干优先归属实线边', () => {
+    const { edges, graph, redraw } = createTopology([48, 144]);
+    graph.updateEdgeData([{ id: edges[1].id, data: { isFilteredBridge: true, isPrimary: true } }]);
+    redraw();
+    expectSingleStroke(edges);
+    const directSegments = segments(edges[0].getShape<Path>('visible-path').attributes.d as PathArray);
+    const bridgeSegments = segments(edges[1].getShape<Path>('visible-path').attributes.d as PathArray);
+    // 实线直连边独占水平出线段（y=24）与公共竖直段；虚线桥接边不重画 y=24 的公共出线段
+    expect(directSegments.some(s => s.command[0] === 'L' && s.start[1] === 24 && s.end[1] === 24)).toBe(true);
+    expect(bridgeSegments.some(s => s.command[0] === 'L' && s.start[1] === 24 && s.end[1] === 24)).toBe(false);
+    // 公共竖直段 y=32..64 属于实线边，虚线桥接边只从 y=64 往下画独享段
+    const bridgeVertical = bridgeSegments.find(s => s.command[0] === 'L' && s.start[0] === s.end[0]);
+    expect(bridgeVertical?.start[1]).toBeGreaterThanOrEqual(64);
+  });
 });

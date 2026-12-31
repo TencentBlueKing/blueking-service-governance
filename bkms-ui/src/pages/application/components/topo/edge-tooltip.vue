@@ -20,7 +20,10 @@
   <Transition name="edge-tooltip-fade">
     <div
       v-if="visible"
-      class="w-max max-w-[400px] absolute translate-x-[calc(-100%-12px)] translate-y-[-50%] z-100"
+      :class="[
+        'w-max max-w-[400px] absolute translate-y-[-50%] z-100',
+        placement === 'right' ? 'translate-x-[12px]' : 'translate-x-[calc(-100%-12px)]',
+      ]"
       :style="{ left: `${x}px`, top: `${y}px` }"
       @pointerenter="emit('pointerenter')"
       @pointerleave="emit('pointerleave')"
@@ -68,7 +71,12 @@
         </template>
       </div>
       <div
-        class="absolute right-[-5px] top-1/2 -translate-y-1/2 w-0 h-0 border-t-[6px] border-t-transparent border-b-[6px] border-b-transparent border-l-[6px] border-l-bkms-neutral-10 drop-shadow-[2px_0_2px_var(--bkms-shadow-card)]"
+        :class="[
+          'absolute top-1/2 -translate-y-1/2 w-0 h-0 border-t-[6px] border-t-transparent border-b-[6px] border-b-transparent',
+          placement === 'right'
+            ? 'left-[-5px] border-r-[6px] border-r-bkms-neutral-10 drop-shadow-[-2px_0_2px_var(--bkms-shadow-card)]'
+            : 'right-[-5px] border-l-[6px] border-l-bkms-neutral-10 drop-shadow-[2px_0_2px_var(--bkms-shadow-card)]',
+        ]"
       />
     </div>
   </Transition>
@@ -85,14 +93,20 @@
     pointerleave: [];
   }>();
 
-  defineProps<{
-    hiddenNodes?: HiddenAncestor[];
-    reason?: EdgeReason;
-    relation: string;
-    visible: boolean;
-    x: number;
-    y: number;
-  }>();
+  withDefaults(
+    defineProps<{
+      hiddenNodes?: HiddenAncestor[];
+      placement?: 'left' | 'right';
+      reason?: EdgeReason;
+      relation: string;
+      visible: boolean;
+      x: number;
+      y: number;
+    }>(),
+    {
+      placement: 'left',
+    },
+  );
 </script>
 
 <style scoped>

@@ -43,6 +43,7 @@
     <!-- 辅助边 tooltip -->
     <EdgeTooltip
       :hidden-nodes="edgeTooltip.hiddenNodes"
+      :placement="edgeTooltip.placement"
       :reason="edgeTooltip.reason"
       :relation="edgeTooltip.relation"
       :visible="edgeTooltip.visible"
@@ -75,7 +76,7 @@
     NODE_WIDTH,
     normalizeStatus,
   } from './constants';
-  import { registerCustomExtensions } from './custom-edge';
+  import { isNodeRendered, registerCustomExtensions } from './custom-edge';
   import EdgeTooltip from './edge-tooltip.vue';
   import { getTopoViz } from './topo-theme';
   import TopologyContextMenu from './topology-context-menu.vue';
@@ -161,30 +162,41 @@
     visible: false,
     x: 0,
     y: 0,
+    placement: 'left' as 'left' | 'right',
     relation: '',
     reason: undefined as EdgeReason | undefined,
     hiddenNodes: undefined as HiddenAncestor[] | undefined,
   });
 
   function handleEdgeHover(event: IElementEvent | null) {
-    if (!event || !graphContainerRef.value) {
+    const graph = graphInstance.value;
+    const edgeId = event?.target?.id;
+    if (!event || !graphContainerRef.value || !graph || !edgeId || !graph.hasEdge(edgeId)) {
       edgeTooltip.visible = false;
       return;
     }
 
-    // 只在切换边时定位，浮窗不跟随鼠标移动，方便移入查看。
+    const data = graph.getEdgeData(edgeId)?.data as EffectiveTopologyEdge | undefined;
+    if (!data || (data.isFilteredBridge && !data.hiddenNodes?.length)) {
+      edgeTooltip.visible = false;
+      return;
+    }
+
+    // 只在切换边时定位，浮窗不跟随鼠标移动；靠近左缘时自动翻转到右侧并夹紧垂直位置。
     const rect = graphContainerRef.value.getBoundingClientRect();
-    const data = graphInstance.value?.getEdgeData(event.target.id).data as EffectiveTopologyEdge | undefined;
-    edgeTooltip.x = event.client.x - rect.left;
-    edgeTooltip.y = event.client.y - rect.top;
-    if (data?.isFilteredBridge) {
+    const rawX = event.client.x - rect.left;
+    const rawY = event.client.y - rect.top;
+    edgeTooltip.placement = rawX < 260 && rect.width - rawX > rawX ? 'right' : 'left';
+    edgeTooltip.x = rawX;
+    edgeTooltip.y = rect.height > 96 ? Math.max(48, Math.min(rect.height - 48, rawY)) : rawY;
+    if (data.isFilteredBridge) {
       edgeTooltip.hiddenNodes = data.hiddenNodes;
       edgeTooltip.relation = '';
       edgeTooltip.reason = undefined;
     } else {
       edgeTooltip.hiddenNodes = undefined;
-      edgeTooltip.relation = data?.relation ?? '';
-      edgeTooltip.reason = data?.reason;
+      edgeTooltip.relation = data.relation ?? '';
+      edgeTooltip.reason = data.reason;
     }
     edgeTooltip.visible = true;
   }
@@ -458,6 +470,7 @@
     });
 
     graphInstance.value = graph;
+    needsFitOnVisible = graphContainerRef.value.clientWidth === 0 || graphContainerRef.value.clientHeight === 0;
     // 记录首次渲染的数据指纹：后续轮询若内容一致则跳过增量更新（见 updateGraph）
     lastFingerprint = JSON.stringify([buildGraphNodeData(), buildGraphEdgeData()]);
     await graph.render();
@@ -469,13 +482,9 @@
       await applyNodeStatesAndFocus(nodeStates.value.focused.length > 0);
     }
 
-    // 修复：鼠标拖拽画布移出区域后，drag-canvas 拖拽状态无法正常终止
-    // 仅开关 drag-canvas 的 enable，不整包 setBehaviors，避免重建 show-auxiliary-edges 丢失最新边集
+    // 鼠标按住拖拽移出容器后，主动触发 dragend 结束 DragCanvas 与悬停行为的拖拽态
     graphContainerRef.value!.addEventListener('pointerleave', () => {
-      graph.updateBehavior({ key: 'drag-canvas', enable: false });
-    });
-    graphContainerRef.value!.addEventListener('pointerenter', () => {
-      graph.updateBehavior({ key: 'drag-canvas', enable: true });
+      graph.emit('dragend');
     });
   }
 
@@ -508,12 +517,14 @@
       await graph.expandElement(nodeId);
     }
     graph.updateNodeData([{ id: nodeId, data: { collapsed } }]);
-    // 更新节点数据后，需要重新绘制
+    // 更新节点数据后，需要重新绘制，并通知悬停行为清理已隐藏后代的辅助边/固定态
     await graph.draw();
+    graph.emit('collapse:changed');
   }
 
-  // 监听图表容器大小变化
+  // 监听图表容器大小变化（列表模式切环境时容器初始为 0×0，首次可见后需补一次居中）
   let resizeObserver: null | ResizeObserver = null;
+  let needsFitOnVisible = false;
   function initResizeObserver() {
     if (!graphContainerRef.value) return;
     resizeObserver = new ResizeObserver(() => {
@@ -521,6 +532,10 @@
       const { clientWidth, clientHeight } = graphContainerRef.value;
       if (clientWidth > 0 && clientHeight > 0) {
         graphInstance.value.resize(clientWidth, clientHeight);
+        if (needsFitOnVisible) {
+          needsFitOnVisible = false;
+          void graphInstance.value.fitCenter();
+        }
       }
     });
     resizeObserver.observe(graphContainerRef.value);
@@ -531,8 +546,7 @@
   // 上一次成功更新的数据指纹：内容未变化时（30s 轮询返回同内容的新对象）跳过绘制
   let lastFingerprint = '';
 
-  /** 应用当前的高亮与聚焦节点状态；仅在显式触发聚焦时移动视口，避免轮询同步高亮把用户画布拉回 */
-  /** 布局后按主边拓扑顺序为虚线桥接节点及其子树留出额外水平长度（幂等） */
+  /** 布局后按主边拓扑顺序为虚线桥接节点及其子树留出额外水平长度（幂等且防环） */
   async function applyBridgeOffsets(graph: Graph) {
     const primaryEdges = graph.getEdgeData().filter(e => (e.data as EffectiveTopologyEdge | undefined)?.isPrimary);
     if (!primaryEdges.some(e => (e.data as EffectiveTopologyEdge | undefined)?.isFilteredBridge)) return;
@@ -561,8 +575,9 @@
       hasParent.add(target);
     }
 
-    const updates: Array<{ id: string; style: Record<string, unknown> }> = [];
+    const updates = new Map<string, { id: string; style: Record<string, unknown> }>();
     const queue = [...posX.keys()].filter(id => !hasParent.has(id));
+    const visited = new Set<string>(queue);
     while (queue.length > 0) {
       const parentId = queue.shift()!;
       const parentX = posX.get(parentId) ?? 0;
@@ -571,18 +586,22 @@
         const currentX = posX.get(child.id) ?? minX;
         if (currentX < minX - 0.5) {
           posX.set(child.id, minX);
-          updates.push({ id: child.id, style: { ...nodesById.get(child.id)?.style, x: minX } });
+          updates.set(child.id, { id: child.id, style: { ...nodesById.get(child.id)?.style, x: minX } });
         }
-        queue.push(child.id);
+        if (!visited.has(child.id)) {
+          visited.add(child.id);
+          queue.push(child.id);
+        }
       }
     }
 
-    if (updates.length > 0) {
-      graph.updateNodeData(updates);
+    if (updates.size > 0) {
+      graph.updateNodeData([...updates.values()]);
       await graph.draw();
     }
   }
 
+  /** 应用当前的高亮与聚焦节点状态；仅在显式触发聚焦时移动视口，目标被折叠时先展开祖先 */
   async function applyNodeStatesAndFocus(shouldFocus: boolean) {
     const graph = graphInstance.value;
     if (!graph) return;
@@ -606,8 +625,33 @@
 
     if (shouldFocus && focused.length > 0 && stateMap[focused[0]]) {
       const targetId = focused[0];
-      // 已折叠分支的后代节点无渲染元素，跳过 focusElement 避免 G6 getRenderBounds 报错
-      if (graph.getElementVisibility(targetId) !== 'hidden') {
+      // 若目标节点位于已折叠分支下，从外向内展开其折叠祖先后再聚焦
+      if (collapsedNodeIds.value.size > 0) {
+        const parentByChild = new Map<string, string>();
+        for (const edge of graph.getEdgeData()) {
+          if ((edge.data as TopologyEdge | undefined)?.isPrimary && edge.source && edge.target) {
+            parentByChild.set(edge.target as string, edge.source as string);
+          }
+        }
+        const toExpand: string[] = [];
+        let cursor = parentByChild.get(targetId);
+        const seen = new Set<string>([targetId]);
+        while (cursor && !seen.has(cursor)) {
+          seen.add(cursor);
+          if (collapsedNodeIds.value.has(cursor)) toExpand.push(cursor);
+          cursor = parentByChild.get(cursor);
+        }
+        if (toExpand.length > 0) {
+          for (const ancestorId of toExpand.reverse()) {
+            collapsedNodeIds.value.delete(ancestorId);
+            await graph.expandElement(ancestorId);
+            graph.updateNodeData([{ id: ancestorId, data: { collapsed: false } }]);
+          }
+          await graph.draw();
+        }
+      }
+
+      if (isNodeRendered(graph, targetId)) {
         try {
           await graph.focusElement(targetId, { duration: 300 });
         } catch {
@@ -615,6 +659,35 @@
         }
       }
     }
+  }
+
+  /** 收集新增节点/边落入哪些当前已折叠分支下，供增量更新先展平后重折叠 */
+  function findAffectedCollapsedAncestors(
+    edges: EffectiveTopologyEdge[],
+    addedNodeIds: string[],
+    addedEdges: EdgeData[],
+  ): string[] {
+    if (collapsedNodeIds.value.size === 0) return [];
+    const parentByChild = new Map<string, string>();
+    for (const edge of edges) {
+      if (edge.sourceID && edge.targetID) parentByChild.set(edge.targetID, edge.sourceID);
+    }
+    const affected = new Set<string>();
+    const checkIds = new Set<string>(addedNodeIds);
+    for (const edge of addedEdges) {
+      if (edge.source) checkIds.add(edge.source as string);
+      if (edge.target) checkIds.add(edge.target as string);
+    }
+    for (const id of checkIds) {
+      let cursor = parentByChild.get(id);
+      const seen = new Set<string>([id]);
+      while (cursor && !seen.has(cursor)) {
+        seen.add(cursor);
+        if (collapsedNodeIds.value.has(cursor)) affected.add(cursor);
+        cursor = parentByChild.get(cursor);
+      }
+    }
+    return [...affected];
   }
 
   /**
@@ -629,31 +702,53 @@
     const graph = graphInstance.value;
     if (!graph) return;
 
-    // 折叠时 G6 只销毁了后代的图形。筛选前移除这些旧数据，让 diff 重新创建仍命中的后代。
+    const effective = effectiveTopology.value;
+    const preCurrentNodes = graph.getNodeData();
+    const preCurrentEdges = graph.getEdgeData().filter(e => (e.data as TopologyEdge | undefined)?.isPrimary);
+    const preNextNodes = buildGraphNodeData(effective);
+    const preNextEdges = buildGraphEdgeData(effective.primaryEdges);
+    const preNodeDiff = diffArrayFast(preCurrentNodes, preNextNodes, 'id');
+    const preEdgeDiff = diffArrayFast(preCurrentEdges, preNextEdges, 'id');
+
+    // 折叠时 G6 只销毁了后代图形：主动筛选时清空全部折叠；轮询仅在折叠分支内新增深层节点时临时展平并重折叠，避免 sourceNode.getBBox() 抛错
     const resetCollapsed = fitAfterLayout && collapsedNodeIds.value.size > 0;
+    const recollapseIds = resetCollapsed
+      ? []
+      : findAffectedCollapsedAncestors(
+          effective.primaryEdges,
+          preNodeDiff.added.map(n => n.id!),
+          preEdgeDiff.added,
+        ).filter(id => effective.keptNodeIds.has(id));
+
     if (resetCollapsed) {
       const hiddenIds = new Set([...collapsedNodeIds.value].flatMap(id => graph.getDescendantsData(id).map(n => n.id)));
       graph.removeNodeData([...hiddenIds]);
       collapsedNodeIds.value.clear();
+    } else if (recollapseIds.length > 0) {
+      const hiddenIds = new Set(recollapseIds.flatMap(id => graph.getDescendantsData(id).map(n => n.id)));
+      graph.removeNodeData([...hiddenIds]);
+      for (const id of recollapseIds) collapsedNodeIds.value.delete(id);
     }
 
-    const effective = effectiveTopology.value;
-    const nextNodes = buildGraphNodeData(effective);
-    const nextEdges = buildGraphEdgeData(effective.primaryEdges);
-
-    // 只 diff 主边：hover 动态添加的辅助边不在 graphEdges 里，否则会误判为 removed 并删掉
-    const currentNodes = graph.getNodeData();
-    const currentEdges = graph.getEdgeData().filter(e => (e.data as TopologyEdge | undefined)?.isPrimary);
-    const nodeDiff = diffArrayFast(currentNodes, nextNodes, 'id');
-    const edgeDiff = diffArrayFast(currentEdges, nextEdges, 'id');
+    const nextNodes = resetCollapsed || recollapseIds.length > 0 ? buildGraphNodeData(effective) : preNextNodes;
+    const nextEdges = preNextEdges;
+    const currentNodes = resetCollapsed || recollapseIds.length > 0 ? graph.getNodeData() : preCurrentNodes;
+    const currentEdges =
+      resetCollapsed || recollapseIds.length > 0
+        ? graph.getEdgeData().filter(e => (e.data as TopologyEdge | undefined)?.isPrimary)
+        : preCurrentEdges;
+    const nodeDiff =
+      resetCollapsed || recollapseIds.length > 0 ? diffArrayFast(currentNodes, nextNodes, 'id') : preNodeDiff;
+    const edgeDiff =
+      resetCollapsed || recollapseIds.length > 0 ? diffArrayFast(currentEdges, nextEdges, 'id') : preEdgeDiff;
 
     const structChanged =
       resetCollapsed ||
+      recollapseIds.length > 0 ||
       nodeDiff.added.length + nodeDiff.removed.length + edgeDiff.added.length + edgeDiff.removed.length > 0;
     const fingerprint = JSON.stringify([nextNodes, nextEdges]);
     // 结构未变且内容一致 → 无需任何绘制（注意在短路之后才递增 updateSeq，避免打断进行中的重排）
     if (!structChanged && fingerprint === lastFingerprint) return;
-    lastFingerprint = fingerprint;
     const seq = ++updateSeq;
 
     // 1) 结构变化前先清理残留动态辅助边与旧浮窗（避免辅助边参与树布局或已移除边残留浮窗）
@@ -695,25 +790,45 @@
       graph.updateEdgeData(edgeDiff.common);
     }
 
-    // 4) 一次绘制
+    // 4) 一次绘制，绘制成功后再记录指纹，防止异常卡死后续自愈
     await graph.draw();
     if (seq !== updateSeq) return;
+    lastFingerprint = fingerprint;
 
     // 5) 仅在结构变化且图非空时重新布局（空图布局无意义，且可能污染图状态）
     if (structChanged && graph.getNodeData().length > 0) {
       await graph.layout();
       if (seq !== updateSeq) return;
       await applyBridgeOffsets(graph);
+      if (seq !== updateSeq) return;
+      if (recollapseIds.length > 0) {
+        for (const id of recollapseIds) {
+          if (!graph.hasNode(id)) continue;
+          collapsedNodeIds.value.add(id);
+          await graph.collapseElement(id);
+          graph.updateNodeData([{ id, data: { collapsed: true } }]);
+        }
+        await graph.draw();
+        if (seq !== updateSeq) return;
+        lastFingerprint = JSON.stringify([buildGraphNodeData(effective), nextEdges]);
+      }
       if (fitAfterLayout && seq === updateSeq && typeof graph.fitCenter === 'function') {
         await graph.fitCenter({ duration: 200 });
       }
     }
   }
 
-  // 路径 1: 外部拓扑数据变化 → 节点/边同批 diff + 一次 draw + 必要时一次 layout
+  // 合并数据与筛选更新为单一入口，避免同 tick 双发；仅用户主动切换筛选时清空折叠并居中
+  let prevFilterKey = props.showOnlyNodeIds.join('\0');
   watch(
-    () => [props.nodes, props.edges],
-    () => updateGraph(),
+    () => [props.nodes, props.edges, props.showOnlyNodeIds] as const,
+    ([nextNodes, nextEdges, nextFilter], prev) => {
+      const nextFilterKey = nextFilter.join('\0');
+      const filterChanged = nextFilterKey !== prevFilterKey;
+      prevFilterKey = nextFilterKey;
+      const dataChanged = prev ? nextNodes !== prev[0] || nextEdges !== prev[1] : true;
+      void updateGraph(filterChanged && !dataChanged);
+    },
     { deep: true },
   );
   watch(
@@ -728,11 +843,6 @@
     // 等筛选和数据更新先移除旧边，行为才能识别失效的悬停或选中状态并关闭浮窗。
     { deep: true, flush: 'post' },
   );
-
-  // 筛选条件变化时自动收紧重排并居中，用虚线桥接边提示被隐藏的中间层
-  watch(visibleNodeIds, () => {
-    updateGraph(true);
-  });
 
   // 监听搜索/异常定位命中节点变化：仅在 focused 或 focusSeq 变化时移动视口，轮询同步 highlighted 不拉动画布
   watch(

@@ -134,6 +134,7 @@ const g6 = vi.hoisted(() => {
     async draw() {
       this.calls.push('draw');
     }
+    emit() {}
     expandElement() {
       return Promise.resolve();
     }
@@ -168,6 +169,12 @@ const g6 = vi.hoisted(() => {
           shape: (id: string, type: string, element: DisplayObject) => DisplayObject;
         }>;
       };
+    }
+    hasEdge(id: string) {
+      return this.edges.some(edge => edge.id === id);
+    }
+    hasNode(id: string) {
+      return this.nodes.some(node => node.id === id);
     }
     hideElement(ids: string[]) {
       this.calls.push('hideElement');
@@ -507,5 +514,30 @@ describe('拓扑图增量更新：draw/layout 时点的数据自洽性', () => {
       data: { collapsed: false },
       style: { collapsed: false },
     });
+  });
+
+  it('筛选生效时轮询返回相同数据，不重置用户已折叠的节点且不重排', async () => {
+    const wrapper = await mountTopology();
+    const graph = g6.graphs.at(-1)!;
+    await wrapper.setProps({ showOnlyNodeIds: ['deploy-a', 'pod-a-1', 'pod-a-2'] });
+    await flush();
+
+    const deploy = graph.nodes.find(node => node.id === 'deploy-a')!;
+    const card = graph.getOptions().node.style.component(deploy);
+    await card.props!.onToggleCollapse(deploy.id);
+    expect(graph.getNodeData(deploy.id)).toMatchObject({ data: { collapsed: true } });
+
+    graph.calls.length = 0;
+    const envA = buildTopology('a', 2);
+    // 模拟 30s 轮询同时带来新对象引用和相同 ID 集合的新数组引用
+    await wrapper.setProps({
+      edges: envA.edges,
+      nodes: envA.nodes,
+      showOnlyNodeIds: ['deploy-a', 'pod-a-1', 'pod-a-2'],
+    });
+    await flush();
+
+    expect(graph.getNodeData(deploy.id)).toMatchObject({ data: { collapsed: true } });
+    expect(graph.calls.filter(call => call === 'layout')).toHaveLength(0);
   });
 });

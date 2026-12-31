@@ -303,22 +303,27 @@
     { immediate: true },
   );
 
-  /** 根据当前状态和资源过滤，同步可见节点列表 */
+  /** 根据当前状态和资源过滤，同步可见节点列表（内容未变化时不重写引用，避免轮询触发假筛选重排） */
   function syncVisibleNodeIds() {
+    let next: string[];
     if (isAllKindsSelected.value && status.value === 'all') {
       // 全部状态 + 全部资源选中 = 不过滤
-      visibleNodeIds.value = [];
+      next = [];
     } else if (isAllKindsSelected.value) {
-      // 非全部状态 + 全部资源选中 = 仅按状态过滤
-      visibleNodeIds.value = nodesForCategoryList.value.map(node => node.id);
+      // 非全部状态 + 全部资源选中 = 仅按状态过滤；结果为空时用占位 ID，避免空数组被视为"不过滤"
+      const filtered = nodesForCategoryList.value.map(node => node.id);
+      next = filtered.length > 0 ? filtered : ['__none__'];
     } else {
       // 按当前状态和资源类型过滤
       const filtered = nodesForCategoryList.value
         .filter(node => visibleResourceKinds.value.includes(node.kind))
         .map(node => node.id);
-      // 过滤结果为空时传入占位 ID，避免空数组被视为"不过滤"
-      visibleNodeIds.value = filtered.length > 0 ? filtered : ['__none__'];
+      next = filtered.length > 0 ? filtered : ['__none__'];
     }
+
+    const prev = visibleNodeIds.value;
+    if (prev.length === next.length && next.every((id, idx) => prev[idx] === id)) return;
+    visibleNodeIds.value = next;
   }
 
   /** 分类默认展开；折叠只收起菜单，不改当前资源筛选 */

@@ -88,7 +88,8 @@
   import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
   import { Divider } from 'bkui-vue';
-  import { isEmpty } from 'lodash-es';
+
+  import { isNodeRendered } from './custom-edge';
 
   import type { Graph } from '@antv/g6';
 
@@ -115,9 +116,13 @@
 
   const syncZoomPercent = () => {
     nextTick(() => {
-      if (isEmpty(props.graph)) return;
-      const zoom = props.graph.getZoom() ?? 1;
-      zoomPercent.value = Math.round(zoom * 100);
+      if (!props.graph || props.graph.destroyed) return;
+      try {
+        const zoom = props.graph.getZoom() ?? 1;
+        zoomPercent.value = Math.round(zoom * 100);
+      } catch {
+        // 忽略销毁或首次挂载瞬间 viewport 未就绪时的读取异常
+      }
     });
   };
 
@@ -165,20 +170,26 @@
       return graph.getViewportByCanvas(graph.getViewportCenter()) as [number, number];
     }
 
-    const visibleNodes = nodes.filter(node => graph.getElementVisibility(node.id!) !== 'hidden');
-    const targetNodes = visibleNodes.length ? visibleNodes : nodes;
+    const renderedNodes = nodes.filter(node => node.id && isNodeRendered(graph, node.id));
+    if (!renderedNodes.length) {
+      return graph.getViewportByCanvas(graph.getViewportCenter()) as [number, number];
+    }
 
     let minX = Infinity;
     let minY = Infinity;
     let maxX = -Infinity;
     let maxY = -Infinity;
 
-    for (const node of targetNodes) {
-      const { min, max } = graph.getElementRenderBounds(node.id!);
-      minX = Math.min(minX, min[0]);
-      maxX = Math.max(maxX, max[0]);
-      minY = Math.min(minY, min[1]);
-      maxY = Math.max(maxY, max[1]);
+    for (const node of renderedNodes) {
+      try {
+        const { min, max } = graph.getElementRenderBounds(node.id!);
+        minX = Math.min(minX, min[0]);
+        maxX = Math.max(maxX, max[0]);
+        minY = Math.min(minY, min[1]);
+        maxY = Math.max(maxY, max[1]);
+      } catch {
+        // 跳过刚卸载或尚未渲染的节点
+      }
     }
 
     if (!Number.isFinite(minX) || !Number.isFinite(minY) || !Number.isFinite(maxX) || !Number.isFinite(maxY)) {

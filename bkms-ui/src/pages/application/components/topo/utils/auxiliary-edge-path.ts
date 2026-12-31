@@ -98,7 +98,7 @@ export function computeAuxiliaryEdgePath(
     }
 
     const topY = minTop - topOffset;
-    // 抬高横线后，端点正上方可能还有卡片。仅被挡的一端先从行间隙拐入相邻列间隙。
+    // 抬高横线后，端点正上方可能还有卡片。仅被挡的一端先从行间隙拐入不碰任何障碍的竖直通道。
     const buildTopLeg = (from: NodeRect, to: NodeRect): Array<[number, number]> => {
       const x = from.x + from.width / 2;
       const blocked = allVisibleNodes.some(n => n.y < from.y && n.y + n.height > topY && n.x < x && x < n.x + n.width);
@@ -108,8 +108,12 @@ export function computeAuxiliaryEdgePath(
           [x, topY],
         ];
 
-      const gapX = from.x < to.x ? from.x + from.width + channelPadding : from.x - channelPadding;
-      const gapY = from.y - rowGapOffset;
+      const dir: -1 | 1 = from.x < to.x ? 1 : -1;
+      const laneShift = laneIndex * (laneGap / 2);
+      const preferredX =
+        dir > 0 ? from.x + from.width + channelPadding + laneShift : from.x - channelPadding - laneShift;
+      const gapY = Math.max(topY + 4, from.y - rowGapOffset - laneIndex * 4);
+      const gapX = findClearVerticalX(preferredX, dir, topY, gapY, allVisibleNodes);
       return [
         [x, from.y],
         [x, gapY],
@@ -126,14 +130,15 @@ export function computeAuxiliaryEdgePath(
 
   const goingDown = targetCenterY > sourceCenterY;
 
-  // 同列且中间没有挡路节点时，竖线比绕到右侧更短，也避免多条边在右侧叠成平行折线
-  if (canUseVerticalCorridor(source, target, allVisibleNodes)) {
+  // 同列且中间没有挡路节点时，竖线比绕到右侧更短，也避免多条边在右侧叠成平行折线；多条同列边按 lane 水平错开
+  const verticalX = findVerticalCorridorX(source, target, allVisibleNodes, laneIndex, laneGap);
+  if (verticalX !== null) {
     const exitY = goingDown ? source.y + source.height : source.y;
     const enterY = goingDown ? target.y : target.y + target.height;
     return buildRoundedOrthogonalPath(
       [
-        [sourceCenterX, exitY],
-        [targetCenterX, enterY],
+        [verticalX, exitY],
+        [verticalX, enterY],
       ],
       radius,
     );
@@ -233,24 +238,56 @@ function buildRoundedOrthogonalPath(points: Array<[number, number]>, radius: num
   return path;
 }
 
-/** 同列且中心对齐，并且两端之间的竖向走廊没有其他节点 */
-function canUseVerticalCorridor(source: NodeRect, target: NodeRect, allVisibleNodes: NodeRect[]): boolean {
+/** 沿指定方向平移竖直线 X 坐标，避开纵向区间 (topY, bottomY) 内的任意节点卡片 */
+function findClearVerticalX(
+  preferredX: number,
+  dir: -1 | 1,
+  topY: number,
+  bottomY: number,
+  allVisibleNodes: NodeRect[],
+): number {
+  const padding = 8;
+  let x = preferredX;
+  let steps = 0;
+  while (steps < allVisibleNodes.length) {
+    steps += 1;
+    const hit = allVisibleNodes.find(
+      n => n.y < bottomY && n.y + n.height > topY && x > n.x - padding && x < n.x + n.width + padding,
+    );
+    if (!hit) return x;
+    x = dir > 0 ? hit.x + hit.width + padding : hit.x - padding;
+  }
+  return x;
+}
+
+/** 同列且中心对齐，并且两端之间的竖向走廊无阻挡时返回错开后的 X 坐标；否则返回 null */
+function findVerticalCorridorX(
+  source: NodeRect,
+  target: NodeRect,
+  allVisibleNodes: NodeRect[],
+  laneIndex: number,
+  laneGap: number,
+): null | number {
   const sourceCenterX = source.x + source.width / 2;
   const targetCenterX = target.x + target.width / 2;
-  if (Math.abs(sourceCenterX - targetCenterX) > DEFAULT_PARALLEL_THRESHOLD) return false;
+  if (Math.abs(sourceCenterX - targetCenterX) > DEFAULT_PARALLEL_THRESHOLD) return null;
 
   const goingDown = target.y + target.height / 2 > source.y + source.height / 2;
   const top = goingDown ? source.y + source.height : target.y + target.height;
   const bottom = goingDown ? target.y : source.y;
-  if (bottom - top <= 0) return false;
+  if (bottom - top <= 0) return null;
+
+  const overlapLeft = Math.max(source.x, target.x) + 16;
+  const overlapRight = Math.min(source.x + source.width, target.x + target.width) - 16;
+  const step = Math.ceil(laneIndex / 2) * laneGap;
+  const x = sourceCenterX + (laneIndex === 0 ? 0 : laneIndex % 2 === 1 ? step : -step);
+  if (x < overlapLeft || x > overlapRight) return null;
 
   for (const node of allVisibleNodes) {
     if (isEndpoint(node, source) || isEndpoint(node, target)) continue;
-    const hitsX = sourceCenterX > node.x && sourceCenterX < node.x + node.width;
-    const hitsY = bottom > node.y && top < node.y + node.height;
-    if (hitsX && hitsY) return false;
+    if (x > node.x && x < node.x + node.width && bottom > node.y && top < node.y + node.height) return null;
   }
-  return true;
+  return x;
 }
 
 /** 检查指定节点的同行右侧（到 channelX 之前）是否存在其他节点阻挡水平连线 */
