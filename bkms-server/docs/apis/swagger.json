@@ -3384,7 +3384,7 @@
                 }
             }
         },
-        "/apps/{appID}/build-source/check": {
+        "/apps/{appID}/build-source/branch-check": {
             "post": {
                 "security": [
                     {
@@ -3404,8 +3404,8 @@
                 "tags": [
                     "builds"
                 ],
-                "summary": "检查切换代码库对构建配置的影响",
-                "operationId": "CheckBuildSource",
+                "summary": "检查目标代码库中的默认分支",
+                "operationId": "CheckBuildSourceBranches",
                 "parameters": [
                     {
                         "type": "string",
@@ -3420,7 +3420,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/serializer.CheckBuildSourceInput"
+                            "$ref": "#/definitions/serializer.CheckBuildSourceBranchesInput"
                         }
                     }
                 ],
@@ -3428,7 +3428,7 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serializer.CheckBuildSourceOutput"
+                            "$ref": "#/definitions/serializer.CheckBuildSourceBranchesOutput"
                         }
                     },
                     "400": {
@@ -30042,7 +30042,7 @@
                 }
             }
         },
-        "serializer.BuildSourceCheckResult": {
+        "serializer.BuildSourceBranchCheckResult": {
             "type": "object",
             "properties": {
                 "configs": {
@@ -30266,7 +30266,7 @@
                 }
             }
         },
-        "serializer.CheckBuildSourceInput": {
+        "serializer.CheckBuildSourceBranchesInput": {
             "type": "object",
             "required": [
                 "codeRepo"
@@ -30282,11 +30282,11 @@
                 }
             }
         },
-        "serializer.CheckBuildSourceOutput": {
+        "serializer.CheckBuildSourceBranchesOutput": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/serializer.BuildSourceCheckResult"
+                    "$ref": "#/definitions/serializer.BuildSourceBranchCheckResult"
                 }
             }
         },

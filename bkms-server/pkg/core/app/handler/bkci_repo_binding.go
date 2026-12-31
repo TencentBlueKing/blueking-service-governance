@@ -40,14 +40,7 @@ func collectRepositoriesForCreateApp(
 	var repos []coderepo.SaveSpec
 
 	if buildConfig != nil && buildConfig.SourceType == build.SourceTypeCodeRepository && buildConfig.CodeRepo != nil {
-		repos = append(repos, coderepo.SaveSpec{
-			WorkspaceID: workspaceID,
-			Provider:    string(buildConfig.CodeRepo.Type),
-			URL:         buildConfig.CodeRepo.RepoURL,
-			Alias:       buildConfig.CodeRepo.RepoAlias,
-			Username:    buildConfig.CodeRepo.Username,
-			Password:    buildConfig.CodeRepo.Password,
-		})
+		repos = append(repos, buildConfig.CodeRepo.ToSaveSpec(workspaceID))
 	}
 
 	if appruntime.IsHelmBasedType(appType) && helmSpec != nil {

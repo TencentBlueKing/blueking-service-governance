@@ -344,13 +344,23 @@ var _ = Describe("Service", func() {
 				}
 				return []cloudbkci.RepositoryRef{{Name: "main"}}, nil
 			}
-			found, err := coderepo.CheckBranches(ctx, db, bkciSpec, []string{"main", "release", "main"})
+			found, err := coderepo.CheckBranches(ctx, db, bkciSpec, []string{"main", "release", "main", ""})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(found["main"]).To(BeTrue())
-			Expect(found["release"]).To(BeFalse())
+			Expect(found).To(Equal(map[string]bool{"main": true, "release": false}))
 			Expect(client.createRepoOpts).To(HaveLen(1))
 			Expect(client.refQueries).To(HaveLen(3))
 			Expect(client.refQueries).To(HaveEach(Equal(testProjectCode + "/ID:" + record.ID)))
+		})
+
+		It("returns an error after five full pages without an exact match", func() {
+			client.branches = func(_ string, page, size int64) ([]cloudbkci.RepositoryRef, error) {
+				Expect(page).To(BeNumerically("<=", 5))
+				return make([]cloudbkci.RepositoryRef, size), nil
+			}
+			found, err := coderepo.CheckBranches(ctx, db, bkciSpec, []string{"main"})
+			Expect(err).To(MatchError(ContainSubstring("branch search limit exceeded")))
+			Expect(found).To(BeNil())
+			Expect(client.refQueries).To(HaveLen(5))
 		})
 
 		It("does not interpret upstream errors as missing branches", func() {
@@ -368,9 +378,19 @@ var _ = Describe("Service", func() {
 			spec := basicAuthSpec(testutil.GitServerUsername(), testutil.GitServerPassword())
 			found, err := coderepo.CheckBranches(ctx, db, spec, []string{"missing-branch"})
 			Expect(err).NotTo(HaveOccurred())
-			Expect(found["missing-branch"]).To(BeFalse())
+			Expect(found).To(Equal(map[string]bool{"missing-branch": false}))
+			found, err = coderepo.CheckBranches(ctx, db, spec, []string{"main", "main", "", "Main"})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(Equal(map[string]bool{"main": true, "Main": false}))
 			Expect(countManagedRepos()).To(BeZero())
 			Expect(countBkCIRepos()).To(BeZero())
+		})
+
+		It("skips bare Git access when no branch needs checking", func() {
+			spec := basicAuthSpec(testutil.GitServerUsername(), "wrong")
+			found, err := coderepo.CheckBranches(ctx, db, spec, []string{""})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(found).To(BeEmpty())
 		})
 	})
 

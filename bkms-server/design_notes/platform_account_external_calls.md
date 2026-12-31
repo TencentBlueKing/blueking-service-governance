@@ -97,7 +97,7 @@ platformAccount:
 | 系统 | 调用点 | 位置 | 保持原因 |
 | --- | --- | --- | --- |
 | 蓝盾 | 登记/执行自定义流水线与查询变量 | `build/image/build.go`、`bkintegrations/handler/bkci.go` | 防止借管理员虚拟账号执行项目内任意自定义流水线 |
-| 蓝盾 | Git OAuth 授权与首次关联代码库 | `bkintegrations/handler/bkci.go`、`core/coderepo/service.go`、`bkintegrations/bkci/repository.go` | 首次关联依赖调用者本人 Git OAuth。`POST /apps/{appID}/build-source/check` 按需登记，取消编辑后蓝盾和 BKMS 均保留登记，不修改应用来源或配置 |
+| 蓝盾 | Git OAuth 授权与首次关联代码库 | `bkintegrations/handler/bkci.go`、`core/coderepo/service.go`、`bkintegrations/bkci/repository.go` | 首次关联依赖调用者本人 Git OAuth。`POST /apps/{appID}/build-source/branch-check` 按需登记，取消编辑后蓝盾和 BKMS 均保留登记，不修改应用来源或配置 |
 | 蓝盾 | 查询与绑定构建机及后续流水线同步 | `bkintegrations/bkci/build_node.go`、`manager.go` `SyncBuildAgent` | 需在绑定时验证本人在蓝盾拥有该构建机使用权 |
 | 蓝盾 | 空间关联蓝盾项目启停、创建空间初始化 | `core/workspace/statechange/bkci.go`、`dependency.go` | 需本人具备项目管理权限，或虚拟账号尚未入组 |
 | BSCP | 引用 BSCP 服务的配置读取与校验 | `core/app/appcfg/bscp.go`、`appcfg/handler/`、`appcfgfiledef/` | 业务/服务由用户带入，平台不代为授权（`File.Content` 复用同一客户端） |

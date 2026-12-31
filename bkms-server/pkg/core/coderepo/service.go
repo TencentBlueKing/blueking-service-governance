@@ -157,7 +157,8 @@ func draftManagedController(
 	return controller, nil
 }
 
-// CheckBranches 检查目标仓库的分支。OAuth 仓库即使没有待检查分支也先登记，账密仓库不保存。
+// CheckBranches 仅返回请求中非空分支名的存在性，区分大小写。
+// OAuth 仓库即使没有待检查分支也先登记，账密仓库不保存。
 func CheckBranches(
 	ctx context.Context, db *mongo.Database, spec SaveSpec, branches []string,
 ) (map[string]bool, error) {
@@ -165,7 +166,12 @@ func CheckBranches(
 	if err != nil {
 		return nil, errors.Wrap(err, "resolve target repository provider")
 	}
+	branches = lo.Uniq(lo.Compact(branches))
+	found := make(map[string]bool, len(branches))
 	if kind == KindManaged {
+		if len(branches) == 0 {
+			return found, nil
+		}
 		controller, draftErr := draftManagedController(ctx, db, provider, spec)
 		if draftErr != nil {
 			return nil, errors.Wrap(draftErr, "prepare target repository")
@@ -177,7 +183,15 @@ func CheckBranches(
 		if listErr != nil {
 			return nil, errors.Wrap(listErr, "list target repository branches")
 		}
-		return lo.SliceToMap(refs, func(ref sourcectl.Ref) (string, bool) { return ref.Name, true }), nil
+		for _, branch := range branches {
+			found[branch] = false
+		}
+		for _, ref := range refs {
+			if _, requested := found[ref.Name]; requested {
+				found[ref.Name] = true
+			}
+		}
+		return found, nil
 	}
 	if kind != KindBkCI {
 		return nil, errors.Wrapf(sourcectl.ErrUnsupported, "check branches of %s repository", kind)
@@ -185,6 +199,9 @@ func CheckBranches(
 	record, err := saveBkCI(ctx, db, provider, spec)
 	if err != nil {
 		return nil, errors.Wrap(err, "prepare target bkci repository")
+	}
+	if len(branches) == 0 {
+		return found, nil
 	}
 	controller, err := sourcectl.NewRepoController(ctx, sourcectl.Repo{
 		Provider: provider,
@@ -195,22 +212,10 @@ func CheckBranches(
 	if err != nil {
 		return nil, errors.Wrapf(err, "access bkci repository %s", record.ID)
 	}
-	found := make(map[string]bool)
-	for _, branch := range lo.Uniq(branches) {
-		if branch == "" {
-			continue
-		}
-		// 蓝盾按关键字搜索，须逐页精确匹配，不能把相似分支当成命中。
-		query := sourcectl.RefsQuery{Kind: sourcectl.RefKindBranch, Search: branch, Page: 1, PageSize: 100}
-		for ; ; query.Page++ {
-			refs, listErr := controller.ListRefs(ctx, query)
-			if listErr != nil {
-				return nil, errors.Wrapf(listErr, "check branch %s of repository %s", branch, record.ID)
-			}
-			found[branch] = lo.ContainsBy(refs, func(ref sourcectl.Ref) bool { return ref.Name == branch })
-			if found[branch] || len(refs) < int(query.PageSize) {
-				break
-			}
+	for _, branch := range branches {
+		found[branch], err = bkciBranchExists(ctx, controller, branch)
+		if err != nil {
+			return nil, errors.Wrapf(err, "check branch %s of repository %s", branch, record.ID)
 		}
 	}
 	return found, nil

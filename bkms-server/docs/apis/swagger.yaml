@@ -3541,7 +3541,7 @@ definitions:
         - osUnsupported
         type: string
     type: object
-  serializer.BuildSourceCheckResult:
+  serializer.BuildSourceBranchCheckResult:
     properties:
       configs:
         description: 当前不是代码库来源时为空数组
@@ -3690,7 +3690,7 @@ definitions:
         description: 版本更新时间
         type: string
     type: object
-  serializer.CheckBuildSourceInput:
+  serializer.CheckBuildSourceBranchesInput:
     properties:
       codeRepo:
         allOf:
@@ -3699,10 +3699,10 @@ definitions:
     required:
     - codeRepo
     type: object
-  serializer.CheckBuildSourceOutput:
+  serializer.CheckBuildSourceBranchesOutput:
     properties:
       data:
-        $ref: '#/definitions/serializer.BuildSourceCheckResult'
+        $ref: '#/definitions/serializer.BuildSourceBranchCheckResult'
     type: object
   serializer.CheckCrossEnvDeployInput:
     properties:
@@ -15165,14 +15165,14 @@ paths:
       summary: 修改应用构建来源
       tags:
       - builds
-  /apps/{appID}/build-source/check:
+  /apps/{appID}/build-source/branch-check:
     post:
       consumes:
       - application/json
       description: |-
         需应用编辑权限。不修改应用来源和配置。首次检查 OAuth 仓库会用当前用户身份登记，取消编辑后蓝盾和 BKMS 仍保留登记。
         非代码库来源返回空配置列表。分支查询失败时返回错误，不视为分支缺失。
-      operationId: CheckBuildSource
+      operationId: CheckBuildSourceBranches
       parameters:
       - description: 应用 ID
         in: path
@@ -15184,14 +15184,14 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/serializer.CheckBuildSourceInput'
+          $ref: '#/definitions/serializer.CheckBuildSourceBranchesInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/serializer.CheckBuildSourceOutput'
+            $ref: '#/definitions/serializer.CheckBuildSourceBranchesOutput'
         "400":
           description: Bad Request
           schema:
@@ -15199,7 +15199,7 @@ paths:
       security:
       - BkUserInfo: []
       - BkUserCredential: []
-      summary: 检查切换代码库对构建配置的影响
+      summary: 检查目标代码库中的默认分支
       tags:
       - builds
   /apps/{appID}/build-trigger-policies:

@@ -3387,7 +3387,7 @@ const docTemplate = `{
                 }
             }
         },
-        "/apps/{appID}/build-source/check": {
+        "/apps/{appID}/build-source/branch-check": {
             "post": {
                 "security": [
                     {
@@ -3407,8 +3407,8 @@ const docTemplate = `{
                 "tags": [
                     "builds"
                 ],
-                "summary": "检查切换代码库对构建配置的影响",
-                "operationId": "CheckBuildSource",
+                "summary": "检查目标代码库中的默认分支",
+                "operationId": "CheckBuildSourceBranches",
                 "parameters": [
                     {
                         "type": "string",
@@ -3423,7 +3423,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/serializer.CheckBuildSourceInput"
+                            "$ref": "#/definitions/serializer.CheckBuildSourceBranchesInput"
                         }
                     }
                 ],
@@ -3431,7 +3431,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/serializer.CheckBuildSourceOutput"
+                            "$ref": "#/definitions/serializer.CheckBuildSourceBranchesOutput"
                         }
                     },
                     "400": {
@@ -30045,7 +30045,7 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.BuildSourceCheckResult": {
+        "serializer.BuildSourceBranchCheckResult": {
             "type": "object",
             "properties": {
                 "configs": {
@@ -30269,7 +30269,7 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.CheckBuildSourceInput": {
+        "serializer.CheckBuildSourceBranchesInput": {
             "type": "object",
             "required": [
                 "codeRepo"
@@ -30285,11 +30285,11 @@ const docTemplate = `{
                 }
             }
         },
-        "serializer.CheckBuildSourceOutput": {
+        "serializer.CheckBuildSourceBranchesOutput": {
             "type": "object",
             "properties": {
                 "data": {
-                    "$ref": "#/definitions/serializer.BuildSourceCheckResult"
+                    "$ref": "#/definitions/serializer.BuildSourceBranchCheckResult"
                 }
             }
         },

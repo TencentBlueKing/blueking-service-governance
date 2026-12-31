@@ -31,6 +31,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/bkintegrations/bkci"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/config"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/utils/credentials"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
 )
 
 // SourceType 应用来源
@@ -318,6 +319,18 @@ type CodeRepo struct {
 	Username string `json:"-" bson:"-"`
 	// Password 仓库密码，只随请求传递，不存储
 	Password string `json:"-" bson:"-"`
+}
+
+// ToSaveSpec 将构建来源的代码库转换为工作空间代码库参数。
+func (r *CodeRepo) ToSaveSpec(workspaceID string) coderepo.SaveSpec {
+	return coderepo.SaveSpec{
+		WorkspaceID: workspaceID,
+		Provider:    string(r.Type),
+		URL:         r.RepoURL,
+		Alias:       r.RepoAlias,
+		Username:    r.Username,
+		Password:    r.Password,
+	}
 }
 
 // CodeRepoBuildConfig 单份配置的代码仓库构建选项（存 build_configs.codeRepo）

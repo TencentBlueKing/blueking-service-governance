@@ -86,19 +86,19 @@ type CloneBuildConfigInput struct {
 	Name string `json:"name" binding:"required,max=32"`
 }
 
-// CheckBuildSourceInput 检查切换代码库对现有构建配置的影响
-type CheckBuildSourceInput struct {
+// CheckBuildSourceBranchesInput 检查目标代码库中的默认分支
+type CheckBuildSourceBranchesInput struct {
 	// 目标代码库
 	CodeRepo *CodeRepoInput `json:"codeRepo" binding:"required"`
 }
 
-// CheckBuildSourceOutput 构建来源检查结果
-type CheckBuildSourceOutput struct {
-	Data BuildSourceCheckResult `json:"data"`
+// CheckBuildSourceBranchesOutput 默认分支检查响应
+type CheckBuildSourceBranchesOutput struct {
+	Data BuildSourceBranchCheckResult `json:"data"`
 }
 
-// BuildSourceCheckResult 按配置返回检查结果，默认配置在前
-type BuildSourceCheckResult struct {
+// BuildSourceBranchCheckResult 按配置返回检查结果，默认配置在前
+type BuildSourceBranchCheckResult struct {
 	// 当前不是代码库来源时为空数组
 	Configs []BranchCheckResult `json:"configs"`
 }
