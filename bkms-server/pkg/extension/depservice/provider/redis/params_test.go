@@ -34,6 +34,7 @@ var _ = Describe("CreateParams", func() {
 			ClusterType:     dbm.ClusterTypeTwemproxyRedis,
 			ClusterName:     "c1",
 			DBVersion:       "Redis-6",
+			RedisPwd:        "cluster-password",
 			ProxyPort:       50000,
 			ClusterShardNum: 3,
 		}
@@ -46,6 +47,7 @@ var _ = Describe("CreateParams", func() {
 			ClusterType: dbm.ClusterTypeRedisInstance,
 			ClusterName: "ms1",
 			DBVersion:   "Redis-6",
+			RedisPwd:    "instance-password",
 			Port:        6379,
 			Databases:   2,
 		}
@@ -60,25 +62,34 @@ var _ = Describe("CreateParams", func() {
 			Expect(baseIns().Validate()).To(Succeed())
 		})
 
-		It("rejects RedisInstance without port/databases", func() {
-			p := baseIns()
-			p.Port = 0
-			Expect(p.Validate()).To(MatchError(ContainSubstring("port")))
-
-			p = baseIns()
-			p.Databases = 0
-			Expect(p.Validate()).To(MatchError(ContainSubstring("databases")))
+		It("requires an access password for both deployment modes", func() {
+			for _, p := range []*redis.CreateParams{baseCluster(), baseIns()} {
+				p.RedisPwd = ""
+				Expect(p.Validate()).To(MatchError(ContainSubstring("RedisPwd")))
+			}
 		})
 
-		It("rejects cluster deploy without proxyPort/clusterShardNum", func() {
-			p := baseCluster()
-			p.ProxyPort = 0
-			Expect(p.Validate()).To(MatchError(ContainSubstring("proxyPort")))
+		DescribeTable("rejects non-positive values for the selected deployment mode",
+			func(value int) {
+				p := baseIns()
+				p.Port = value
+				Expect(p.Validate()).To(MatchError(ContainSubstring("Port")))
 
-			p = baseCluster()
-			p.ClusterShardNum = 0
-			Expect(p.Validate()).To(MatchError(ContainSubstring("clusterShardNum")))
-		})
+				p = baseIns()
+				p.Databases = value
+				Expect(p.Validate()).To(MatchError(ContainSubstring("Databases")))
+
+				p = baseCluster()
+				p.ProxyPort = value
+				Expect(p.Validate()).To(MatchError(ContainSubstring("ProxyPort")))
+
+				p = baseCluster()
+				p.ClusterShardNum = value
+				Expect(p.Validate()).To(MatchError(ContainSubstring("ClusterShardNum")))
+			},
+			Entry("zero", 0),
+			Entry("negative", -1),
+		)
 
 		It("rejects unsupported clusterType", func() {
 			p := baseCluster()
@@ -89,21 +100,26 @@ var _ = Describe("CreateParams", func() {
 
 	Describe("ToCreateRedisParams", func() {
 		It("maps cluster fields for REDIS_CLUSTER_APPLY", func() {
-			params := baseCluster().ToCreateRedisParams()
+			p := baseCluster()
+			params := p.ToCreateRedisParams()
 			Expect(params.TicketType).To(Equal(dbm.TicketTypeRedisClusterApply))
+			Expect(params.IPSource).To(Equal(dbm.IPSourceResourcePool))
 			Expect(params.ClusterName).To(Equal("c1"))
 			Expect(params.ProxyPort).To(Equal(50000))
+			Expect(params.ProxyPwd).To(Equal(p.RedisPwd))
+			Expect(params.RedisPwd).To(BeEmpty())
 			Expect(params.Infos).To(BeEmpty())
 		})
 
 		It("maps ClusterName/Databases into Infos for REDIS_INS_APPLY", func() {
 			p := baseIns()
-			p.RedisPwd = "secret"
 			params := p.ToCreateRedisParams()
 			Expect(params.TicketType).To(Equal(dbm.TicketTypeRedisInsApply))
+			Expect(params.IPSource).To(Equal(dbm.IPSourceResourcePool))
 			Expect(params.ClusterName).To(BeEmpty())
 			Expect(params.Port).To(Equal(6379))
-			Expect(params.RedisPwd).To(Equal("secret"))
+			Expect(params.RedisPwd).To(Equal(p.RedisPwd))
+			Expect(params.ProxyPwd).To(BeEmpty())
 			Expect(params.AppendApply).To(BeFalse())
 			Expect(params.Infos).To(Equal([]dbm.RedisInsInfo{{
 				ClusterName: "ms1",

@@ -25,6 +25,8 @@ const (
 	configKeyClusterID       = "clusterID"
 	configKeyClusterName     = "clusterName"
 	configKeyClusterType     = "clusterType"
+	configKeyDBVersion       = "dbVersion"
+	configKeyRegion          = "region"
 	configKeyDomain          = "domain"
 	configKeyPort            = "port"
 	configKeyBkBizID         = "bkBizID"

@@ -2250,3 +2250,7 @@ msgstr "Values 配置不合法：%s"
 #: pkg/deploy/handler/helpers.go
 msgid "target cluster resource exhausted: %s"
 msgstr "目标集群资源已耗尽：%s"
+
+#: pkg/extension/depservice/handler/redis.go
+msgid "CMDB did not return the DBM business code"
+msgstr "CMDB 返回的业务信息中缺少 DBM 业务代号"

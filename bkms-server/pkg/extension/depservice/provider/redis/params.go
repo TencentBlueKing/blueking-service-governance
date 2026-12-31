@@ -36,43 +36,41 @@ var _ types.ProvisionParams = (*CreateParams)(nil)
 // 集群部署（Twemproxy*/Predixy*）与主从部署（RedisInstance）共用本结构，
 // 但 DBM 工单 details 字段不同：主从模式会把 ClusterName/Databases 组装为 Infos。
 type CreateParams struct {
-	// BkBizID 业务 ID
+	// BkBizID 所属业务的蓝鲸 CMDB 业务 ID
 	BkBizID int `mapstructure:"bkBizID" validate:"required"`
-	// BkCloudID 云区域 ID
+	// BkCloudID 管控区域 ID，0 表示直连区域
 	BkCloudID int `mapstructure:"bkCloudID"`
-	// DBAppAbbr 业务英文缩写
+	// DBAppAbbr 从蓝鲸 CMDB 获取的 DBM 业务代号，集群和主从工单均必填
 	DBAppAbbr string `mapstructure:"dbAppAbbr" validate:"required"`
-	// ClusterType 集群类型
+	// ClusterType 部署架构，决定工单类型
 	ClusterType dbm.ClusterType `mapstructure:"clusterType" validate:"required"`
-	// ClusterName 集群名称。
+	// ClusterName DBM 集群标识，参与域名生成，创建后不可修改。
 	// 集群模式：写入 REDIS_CLUSTER_APPLY.details.cluster_name；
 	// 主从模式：写入 REDIS_INS_APPLY.details.infos[].cluster_name，并作为创建后回查依据。
 	ClusterName string `mapstructure:"clusterName" validate:"required"`
-	// ClusterAlias 集群别名（集群模式）
+	// ClusterAlias 集群别名，集群部署时使用 BKMS 实例名称
 	ClusterAlias string `mapstructure:"clusterAlias"`
-	// DBVersion 版本号（如 Redis-6）
+	// DBVersion Redis 数据库版本，如 Redis-6
 	DBVersion string `mapstructure:"dbVersion" validate:"required"`
+	// RedisPwd Redis 访问密码，集群部署时用作 Proxy 访问密码
+	RedisPwd string `mapstructure:"redisPwd" validate:"required"`
 
 	// --- 集群部署专用 ---
-	// ProxyPort 集群接入层端口
-	ProxyPort int `mapstructure:"proxyPort"`
-	// ClusterShardNum 集群分片数
-	ClusterShardNum int `mapstructure:"clusterShardNum"`
+	// ProxyPort 集群访问端口
+	ProxyPort int `mapstructure:"proxyPort" validate:"required_unless=ClusterType RedisInstance,omitempty,gt=0"`
+	// ClusterShardNum 集群总分片数（后端存储组数 × 单机分片数）
+	ClusterShardNum int `mapstructure:"clusterShardNum" validate:"required_unless=ClusterType RedisInstance,omitempty,gt=0"`
 
 	// --- 主从部署专用 ---
-	// Port 集群起始端口
-	Port int `mapstructure:"port"`
-	// Databases DB 数量（REDIS_INS_APPLY.infos[].databases）
-	Databases int `mapstructure:"databases"`
-	// RedisPwd Redis 访问密码
-	RedisPwd string `mapstructure:"redisPwd"`
+	// Port 主从部署起始端口
+	Port int `mapstructure:"port" validate:"required_if=ClusterType RedisInstance,omitempty,gt=0"`
+	// Databases Redis 逻辑数据库数量（REDIS_INS_APPLY.infos[].databases）
+	Databases int `mapstructure:"databases" validate:"required_if=ClusterType RedisInstance,omitempty,gt=0"`
 
 	// --- 通用 ---
-	// IPSource 主机来源，默认 resource_pool
-	IPSource string `mapstructure:"ipSource"`
 	// DisasterToleranceLevel 容灾级别
 	DisasterToleranceLevel string `mapstructure:"disasterToleranceLevel"`
-	// ResourceSpec 资源池申请规格
+	// ResourceSpec 资源池申请的资源规格、数量和地域约束
 	ResourceSpec *dbm.ResourceSpec `mapstructure:"resourceSpec"`
 }
 
@@ -81,22 +79,7 @@ func (p *CreateParams) Validate() error {
 	if err := validate.Struct(p); err != nil {
 		return err
 	}
-	switch {
-	case p.ClusterType == dbm.ClusterTypeRedisInstance:
-		if p.Port <= 0 {
-			return errors.New("port is required for RedisInstance (master-slave) deploy")
-		}
-		if p.Databases <= 0 {
-			return errors.New("databases is required for RedisInstance (master-slave) deploy")
-		}
-	case dbm.IsProxyClusterType(p.ClusterType):
-		if p.ProxyPort <= 0 {
-			return errors.New("proxyPort is required for cluster deploy")
-		}
-		if p.ClusterShardNum <= 0 {
-			return errors.New("clusterShardNum is required for cluster deploy")
-		}
-	default:
+	if p.ClusterType != dbm.ClusterTypeRedisInstance && !dbm.IsProxyClusterType(p.ClusterType) {
 		return errors.Errorf("unsupported clusterType: %s", p.ClusterType)
 	}
 	return nil
@@ -118,13 +101,14 @@ func (p *CreateParams) ToTicketType() dbm.TicketType {
 // 调用方应先 Validate，本方法按已通过校验的部署模式填充字段。
 func (p *CreateParams) ToCreateRedisParams() *dbm.CreateRedisParams {
 	params := &dbm.CreateRedisParams{
-		BkBizID:                p.BkBizID,
-		TicketType:             p.ToTicketType(),
-		BkCloudID:              p.BkCloudID,
-		DBAppAbbr:              p.DBAppAbbr,
-		ClusterType:            p.ClusterType,
-		DBVersion:              p.DBVersion,
-		IPSource:               p.IPSource,
+		BkBizID:     p.BkBizID,
+		TicketType:  p.ToTicketType(),
+		BkCloudID:   p.BkCloudID,
+		DBAppAbbr:   p.DBAppAbbr,
+		ClusterType: p.ClusterType,
+		DBVersion:   p.DBVersion,
+		// 和 DBM 保持一致，只允许从资源池上申请
+		IPSource:               dbm.IPSourceResourcePool,
 		ResourceSpec:           p.ResourceSpec,
 		DisasterToleranceLevel: p.DisasterToleranceLevel,
 	}
@@ -140,6 +124,7 @@ func (p *CreateParams) ToCreateRedisParams() *dbm.CreateRedisParams {
 		params.ClusterName = p.ClusterName
 		params.ClusterAlias = p.ClusterAlias
 		params.ProxyPort = p.ProxyPort
+		params.ProxyPwd = p.RedisPwd
 		params.ClusterShardNum = p.ClusterShardNum
 	}
 	return params

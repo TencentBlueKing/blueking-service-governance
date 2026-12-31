@@ -19,6 +19,7 @@
 package depsvcredis
 
 import (
+	"cmp"
 	"context"
 	"strconv"
 
@@ -44,7 +45,7 @@ type CreateArgs struct {
 	DBMParams *dbm.CreateRedisParams `json:"dbmParams"`
 }
 
-// clusterName 返回创建后回查用的集群名。
+// clusterName 返回创建后回查用的集群标识。
 // 集群模式取 DBMParams.ClusterName；主从模式取 Infos[0].ClusterName。
 func (a CreateArgs) clusterName() string {
 	if a.DBMParams == nil {
@@ -100,8 +101,11 @@ func createSubmit(ctx context.Context, objID bson.ObjectID, inst *model.ServiceI
 		return failWithStopErr(ctx, args.InstanceID, model.CreateFailedStatus, err)
 	}
 
-	// 先持久化 ticketID，再入队 Poll。Enqueue 失败时 asynq 重试会走上面的恢复分支，不会重复 CreateRedis。
-	if err = model.PatchInstanceConfig(ctx, db, objID, map[string]any{configKeyCreateTicketID: ticketID}); err != nil {
+	// 先持久化 ticketID 防止重试时重复开单。等待工单期间展示申请的版本。
+	if err = model.PatchInstanceConfig(ctx, db, objID, map[string]any{
+		configKeyCreateTicketID: ticketID,
+		configKeyDBVersion:      args.DBMParams.DBVersion,
+	}); err != nil {
 		// 工单已创建但未能落库：停止重试以免重复开单，错误信息中保留 ticketID 便于人工恢复
 		persistErr := errors.Wrapf(err, "persist createTicketID=%d after DBM submit", ticketID)
 		return failWithStopErr(ctx, args.InstanceID, model.CreateFailedStatus, persistErr)
@@ -161,10 +165,13 @@ func createPoll(ctx context.Context, objID bson.ObjectID, args CreateArgs) error
 		return errors.Wrapf(taskq.ErrFixedRetry, "find cluster by name %s: %v", clusterName, err)
 	}
 
+	// DBM 未返回实际部署版本时保留申请版本。
 	if err = model.PatchInstanceConfig(ctx, db, objID, map[string]any{
 		configKeyClusterID:   clusterInfo.ID,
 		configKeyClusterName: clusterName,
 		configKeyClusterType: string(args.DBMParams.ClusterType),
+		configKeyDBVersion:   cmp.Or(clusterInfo.MajorVersion, args.DBMParams.DBVersion),
+		configKeyRegion:      clusterInfo.Region,
 		configKeyDomain:      clusterInfo.Domain,
 		configKeyPort:        clusterInfo.Port,
 		configKeyBkBizID:     args.DBMParams.BkBizID,
@@ -176,11 +183,7 @@ func createPoll(ctx context.Context, objID bson.ObjectID, args CreateArgs) error
 	credentials := map[string]any{
 		CredHost: clusterInfo.Domain,
 		CredPort: strconv.Itoa(clusterInfo.Port),
-	}
-	// 密码为空时由 DBM 随机生成（集群模式还走 proxy_pwd），此处无从得知实际值，
-	// 写入空串反而会向应用注入错误的 REDIS_PWD
-	if args.DBMParams.RedisPwd != "" {
-		credentials[CredPwd] = args.DBMParams.RedisPwd
+		CredPwd:  cmp.Or(args.DBMParams.ProxyPwd, args.DBMParams.RedisPwd),
 	}
 	if err = model.PatchInstanceCredentials(ctx, db, objID, credentials); err != nil {
 		return errors.Wrapf(taskq.ErrFixedRetry, "persist credentials after create ticket: %v", err)
