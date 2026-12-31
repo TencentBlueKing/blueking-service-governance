@@ -92,10 +92,10 @@
       {{ t('内置组件，不可编辑') }}
     </div>
     <div
-      v-else-if="footerType === 'shared'"
+      v-else-if="footerType === 'shared' && item.managedByWorkspaceIDs?.length"
       class="text-bkms-navy-5"
     >
-      {{ t('来自「{space}」', { space: item.managedByWorkspaceIDs?.join('、') ?? '' }) }}
+      {{ t('来自「{space}」', { space: item.managedByWorkspaceIDs.join('、') }) }}
     </div>
   </div>
 </template>

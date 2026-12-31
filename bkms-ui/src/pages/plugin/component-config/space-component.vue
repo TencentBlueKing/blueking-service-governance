@@ -253,7 +253,7 @@
           >
             <template #default="{ row }">
               <div
-                v-if="row.managedByWorkspaceIDs?.some((item: string) => item === spaceStore.currentSpace)"
+                v-if="canManageSpaceComponent(row, spaceStore.currentSpace)"
                 class="flex items-center gap-[16px]"
               >
                 <Button
@@ -337,6 +337,7 @@
   import { useSpaceStore } from '~/stores/space';
 
   import ComponentManagement from '../../marketplace/component-management.vue';
+  import { canManageSpaceComponent, getSpaceComponentCategory } from './classify-space-components';
   import SpaceComCardGrid from './space-com-card-grid.vue';
 
   import type { ComponentDefOutputObj } from '~/@types/v1/component-defs';
@@ -416,11 +417,12 @@
     const ShareData = [];
     for (let i = 0; i < tableDataMatchSearch.value.length; i++) {
       const dataItem = tableDataMatchSearch.value[i];
-      if (dataItem.managedByWorkspaceIDs?.some(item => item === spaceStore.currentSpace)) {
+      const category = getSpaceComponentCategory(dataItem, spaceStore.currentSpace);
+      if (category === 'personal') {
         PersonalSpaceData.push(dataItem);
-      } else if (dataItem.isBuiltin) {
+      } else if (category === 'builtin') {
         BuiltinData.push(dataItem);
-      } else if (dataItem.managedByWorkspaceIDs?.some(item => item != spaceStore.currentSpace)) {
+      } else {
         ShareData.push(dataItem);
       }
     }
