@@ -50,7 +50,10 @@ func newPFWhitelistAddCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <envID> [envID...]",
 		Short: "Add environment IDs to port-forward whitelist",
-		Args:  cobra.MinimumNArgs(1),
+		Long: `Add environment IDs to port-forward whitelist.
+
+Adding a standard environment also allows port-forward in all feature environments created from it.`,
+		Args: cobra.MinimumNArgs(1),
 		Run: func(cmd *cobra.Command, args []string) {
 			ctx := cmd.Context()
 			cfg, err := config.Load(ctx, srvCfg)

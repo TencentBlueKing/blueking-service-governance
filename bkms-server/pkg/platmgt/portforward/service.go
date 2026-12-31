@@ -91,12 +91,16 @@ func (s *Service) List(ctx context.Context) ([]string, error) {
 	return lo.Map(entries, func(e WhitelistEntry, _ int) string { return e.EnvID }), nil
 }
 
-// CheckPermission 校验指定环境 ID 是否在白名单中。
+// CheckPermission 校验环境是否有 port-forward 白名单权限，特性环境自身或其来源环境在白名单中即可。
 // 返回 nil 表示有权限，返回 ErrPermissionDenied 表示无权限。
-func (s *Service) CheckPermission(ctx context.Context, envID string) error {
-	ok, err := s.whitelist.Exists(ctx, store.ByID(envID))
+func (s *Service) CheckPermission(ctx context.Context, env *envmodel.Environment) error {
+	envIDs := []string{env.ID.Hex()}
+	if env.IsFeatureEnv() {
+		envIDs = append(envIDs, env.SourceEnvID.Hex())
+	}
+	ok, err := s.whitelist.Exists(ctx, ByEnvIDs(envIDs))
 	if err != nil {
-		return errors.Wrapf(err, "check port-forward whitelist for env %s", envID)
+		return errors.Wrapf(err, "check port-forward whitelist for env %s", env.ID.Hex())
 	}
 	if !ok {
 		return ErrPermissionDenied

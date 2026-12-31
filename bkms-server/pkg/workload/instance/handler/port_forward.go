@@ -85,7 +85,7 @@ func (h *Handler) PortForward(c *gin.Context) {
 
 	// 校验 port-forward 白名单权限
 	pfService := pfwhitelist.NewService(h.registry.DB)
-	if err = pfService.CheckPermission(ctx, envInfo.ID.Hex()); err != nil {
+	if err = pfService.CheckPermission(ctx, envInfo); err != nil {
 		bkerrs.AbortWithErr(
 			c,
 			errors.Wrap(err, "check port-forward whitelist"),
