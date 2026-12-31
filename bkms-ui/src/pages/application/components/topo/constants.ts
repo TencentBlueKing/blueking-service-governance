@@ -278,13 +278,34 @@ export interface ResourceCategoryMeta {
 }
 
 // 工作负载
-const WORKLOAD_KINDS = new Set(['Deployment', 'StatefulSet', 'DaemonSet', 'Job', 'CronJob', 'Pod', 'ReplicaSet']);
+const WORKLOAD_KINDS = new Set([
+  'Deployment',
+  'StatefulSet',
+  'DaemonSet',
+  'Job',
+  'CronJob',
+  'Pod',
+  'ReplicaSet',
+  'GameDeployment',
+  'GameStatefulSet',
+]);
 
 // 网络
-const NETWORK_KINDS = new Set(['Ingress', 'Service', 'Endpoints', 'NetworkPolicy']);
+const NETWORK_KINDS = new Set([
+  'Ingress',
+  'Service',
+  'Endpoints',
+  'NetworkPolicy',
+  'MultiClusterService',
+  'PortPool',
+  'PortBinding',
+  'Listener',
+  'Egress',
+  'PolarisConfig',
+]);
 
 // 配置
-const CONFIG_KINDS = new Set(['BscpConfig', 'ConfigMap', 'Secret']);
+const CONFIG_KINDS = new Set(['BscpConfig', 'ConfigMap', 'Secret', 'BkLogConfig', 'BcsDbPrivConfig']);
 
 // 存储
 const STORAGE_KINDS = new Set(['PersistentVolume', 'PersistentVolumeClaim', 'StorageClass', 'Volume']);
@@ -293,13 +314,21 @@ const STORAGE_KINDS = new Set(['PersistentVolume', 'PersistentVolumeClaim', 'Sto
 const RBAC_KINDS = new Set(['ServiceAccount', 'Role', 'ClusterRole', 'RoleBinding', 'ClusterRoleBinding']);
 
 // HPA
-const HPA_KINDS = new Set(['HorizontalPodAutoscaler', 'GeneralPodAutoscaler']);
+const HPA_KINDS = new Set(['HorizontalPodAutoscaler', 'GeneralPodAutoscaler', 'FedGeneralPodAutoscaler']);
 
 // CRD
 const CRD_KINDS = new Set(['CustomResourceDefinition']);
 
-// 游戏场景 CRD
-const TKEX_CRD_KINDS = new Set(['GameDeployment', 'GameStatefulSet', 'HookTemplate']);
+// TKEx CRD（不含与原生重名的 Ingress，避免按 kind 查表覆盖 NETWORK_KINDS）
+const TKEX_CRD_KINDS = new Set([
+  'HookTemplate',
+  'HookRun',
+  'Rollout',
+  'RolloutGroup',
+  'SidecarSet',
+  'ImageLoader',
+  'ControllerConfig',
+]);
 
 /** 资源分类元信息，按展示顺序排列 */
 export const RESOURCE_CATEGORIES: ResourceCategoryMeta[] = [
@@ -310,10 +339,10 @@ export const RESOURCE_CATEGORIES: ResourceCategoryMeta[] = [
   { id: 'rbac', label: 'RBAC', icon: rbacCategoryIcon, kinds: RBAC_KINDS },
   { id: 'hpa', label: 'HPA', icon: hpaCategoryIcon, kinds: HPA_KINDS },
   { id: 'crd', label: 'CRD', icon: crdCategoryIcon, kinds: CRD_KINDS },
-  { id: 'tkex-crd', label: '游戏场景 CRD', icon: gameCrdCategoryIcon, kinds: TKEX_CRD_KINDS },
+  { id: 'tkex-crd', label: 'TKEx CRD', icon: gameCrdCategoryIcon, kinds: TKEX_CRD_KINDS },
 ];
 
-/** 未归入固定分类的 Kind 用圆圈三点，避免和游戏场景 CRD 的立方体撞形 */
+/** 未归入固定分类的 Kind 用圆圈三点，避免和 TKEx CRD 的立方体撞形 */
 export const UNKNOWN_CATEGORY_ICON = otherCategoryIcon;
 
 /** Kind -> 资源类别 快速查表 */

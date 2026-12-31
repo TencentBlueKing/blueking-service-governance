@@ -65,11 +65,10 @@
                   <i class="bkms-icon bkms-icon-angle-left text-[14px]" />
                 </button>
                 <button
-                  class="flex items-center gap-[6px] h-full px-[6px] border-0 bg-transparent text-bkms-danger-3 font-500 tabular-nums cursor-pointer"
+                  class="flex items-center h-full px-[6px] border-0 bg-transparent text-bkms-danger-3 font-500 tabular-nums cursor-pointer"
                   type="button"
                   @click="navigateNextError"
                 >
-                  <span class="size-[7px] rounded-bkms-full bg-bkms-danger-2 shrink-0"></span>
                   <span>{{ $t('异常') }} {{ currentErrorIndex + 1 }} / {{ errorNodes.length }}</span>
                 </button>
                 <button
@@ -83,11 +82,10 @@
               </template>
               <button
                 v-else
-                class="flex items-center gap-[6px] h-full px-[10px] border-0 bg-transparent text-bkms-danger-3 font-500 tabular-nums cursor-pointer"
+                class="flex items-center h-full px-[10px] border-0 bg-transparent text-bkms-danger-3 font-500 tabular-nums cursor-pointer"
                 type="button"
                 @click="handleLocateFirstError"
               >
-                <span class="size-[7px] rounded-bkms-full bg-bkms-danger-2 shrink-0"></span>
                 <span>{{ $t('定位异常') }} ({{ errorNodes.length }})</span>
               </button>
             </div>
