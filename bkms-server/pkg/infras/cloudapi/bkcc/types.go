@@ -38,6 +38,9 @@ type Business struct {
 	// BizName 业务名称
 	BizName string
 
+	// DBAppAbbr DBM 业务代号，按业务 ID 查询时获取
+	DBAppAbbr string
+
 	// Level2BizID 二级业务 ID
 	Level2BizID string
 }

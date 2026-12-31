@@ -4980,32 +4980,26 @@ definitions:
     type: object
   serializer.CreateRedisInstanceInput:
     properties:
-      bkBizID:
-        description: |-
-          --- Redis / DBM 创建参数 ---
-          业务 ID
-        type: integer
       bkCloudID:
-        description: 云区域 ID
+        description: 管控区域 ID，不填默认为 0, 表示直连区域
         type: integer
-      clusterAlias:
-        description: 集群别名（集群模式）
-        type: string
       clusterName:
-        description: 集群名称（小写字母开头，仅小写字母/数字/连字符）
+        description: DBM 集群标识，参与域名生成，创建后不可修改。以小写字母开头，仅含小写字母、数字和连字符，DBM 页面上限 63 个字符。
         type: string
       clusterShardNum:
-        description: 集群分片数
+        description: |-
+          集群总分片数（后端存储组数 × 单机分片数），仅集群部署必填。
+          DBM 要求 PredixyRedisCluster 和 PredixyTendisplusCluster 至少有 3 个分片。
         type: integer
       clusterType:
-        description: 集群类型
+        description: |-
+          部署架构，决定部署模式及工单类型。
+          集群部署支持 TwemproxyRedisInstance、TwemproxyTendisSSDInstance、PredixyRedisCluster、PredixyTendisplusCluster。
+          主从部署支持 RedisInstance。
         type: string
       databases:
-        description: DB 数量
+        description: Redis 逻辑数据库数量，仅主从部署必填
         type: integer
-      dbAppAbbr:
-        description: 业务英文缩写
-        type: string
       dbVersion:
         description: 版本号（如 Redis-6）
         type: string
@@ -5013,27 +5007,34 @@ definitions:
         description: 描述
         type: string
       disasterToleranceLevel:
-        description: 容灾级别
-        type: string
-      ipSource:
-        description: 主机来源
+        description: |-
+          Redis 容灾级别。CROS_SUBZONE 表示跨园区，SAME_SUBZONE_CROSS_SWTICH 表示指定园区，
+          CROSS_RACK 表示跨机架，NONE 表示无容灾要求（仅在 DBM 环境允许时展示）。
+        enum:
+        - CROS_SUBZONE
+        - SAME_SUBZONE_CROSS_SWTICH
+        - CROSS_RACK
+        - NONE
         type: string
       name:
-        description: 实例名称（同 workspace 下唯一）
+        description: |-
+          BKMS 实例名称，在工作空间内的 Redis 实例中唯一。集群部署时用作 DBM 集群别名。
+          仅允许汉字、英文字母、数字、连字符、下划线和点号，最多 100 个字符。
+        maxLength: 100
         type: string
       port:
-        description: 主从起始端口
+        description: 主从部署起始端口，仅主从部署必填
         type: integer
       proxyPort:
-        description: 集群接入层端口
+        description: 集群接入层端口，仅集群部署必填
         type: integer
       redisPwd:
-        description: Redis 访问密码
+        description: Redis 访问密码，集群部署时用作 Proxy 访问密码
         type: string
       resourceSpec:
         allOf:
         - $ref: '#/definitions/serializer.ResourceSpecInput'
-        description: 资源池申请规格
+        description: 资源池申请的资源规格、数量和地域约束
       scopeType:
         description: '作用域类型: workspace / envType / env'
         enum:
@@ -5047,12 +5048,11 @@ definitions:
           type: string
         type: array
     required:
-    - bkBizID
     - clusterName
     - clusterType
-    - dbAppAbbr
     - dbVersion
     - name
+    - redisPwd
     - scopeType
     type: object
   serializer.CreateRedisInstanceOutput:
@@ -8413,8 +8413,10 @@ definitions:
   serializer.LocationSpecInput:
     properties:
       city:
+        description: 部署地域（城市），如深圳
         type: string
       subZoneIDs:
+        description: 园区 ID 列表，随机分配时留空
         items:
           type: integer
         type: array
@@ -10141,17 +10143,29 @@ definitions:
   serializer.RedisInstanceConfigOutput:
     properties:
       bkBizID:
+        description: 所属业务的蓝鲸 CMDB 业务 ID
         type: integer
       clusterID:
+        description: DBM 集群 ID
         type: integer
       clusterName:
+        description: DBM 集群标识
         type: string
       clusterType:
+        description: 部署架构
+        type: string
+      dbVersion:
+        description: Redis 数据库版本，如 Redis-6
         type: string
       domain:
+        description: 访问域名
         type: string
       port:
+        description: 访问端口
         type: integer
+      region:
+        description: DBM 返回的部署地域
+        type: string
     type: object
   serializer.RedisInstanceOutputObj:
     properties:
@@ -10172,7 +10186,7 @@ definitions:
         description: 状态详情
         type: string
       name:
-        description: 实例名称
+        description: BKMS 实例名称，集群部署时用作 DBM 集群别名
         type: string
       operator:
         description: 操作人
@@ -10574,17 +10588,25 @@ definitions:
   serializer.ResourceSpecInput:
     properties:
       backendGroup:
-        $ref: '#/definitions/serializer.ResourceSpecItemInput'
+        allOf:
+        - $ref: '#/definitions/serializer.ResourceSpecItemInput'
+        description: 后端存储主从节点组资源
       proxy:
-        $ref: '#/definitions/serializer.ResourceSpecItemInput'
+        allOf:
+        - $ref: '#/definitions/serializer.ResourceSpecItemInput'
+        description: Proxy 接入层资源，仅集群部署使用
     type: object
   serializer.ResourceSpecItemInput:
     properties:
       count:
+        description: 申请数量，Proxy 按台计算，后端存储按主从组计算
         type: integer
       locationSpec:
-        $ref: '#/definitions/serializer.LocationSpecInput'
+        allOf:
+        - $ref: '#/definitions/serializer.LocationSpecInput'
+        description: 资源部署地域及园区约束
       specID:
+        description: DBM 资源规格 ID
         type: integer
     type: object
   serializer.ResourceTopologyDataOutputObj:
@@ -26921,6 +26943,7 @@ paths:
     post:
       consumes:
       - application/json
+      description: 使用工作空间绑定的业务申请 Redis，后端根据业务 ID 从蓝鲸 CMDB 获取 DBM 业务代号。
       operationId: CreateRedisInstance
       parameters:
       - description: 工作空间 ID

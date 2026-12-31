@@ -100,6 +100,7 @@ func (c *ApiClient) searchBusiness(ctx context.Context, params searchBusinessPar
 		businesses = append(businesses, Business{
 			BizName:     mapx.GetStr(item, "bk_biz_name"),
 			BizID:       cast.ToString(mapx.Get(item, "bk_biz_id", 0)),
+			DBAppAbbr:   mapx.GetStr(item, "db_app_abbr"),
 			Level2BizID: cast.ToString(mapx.Get(item, "bs2_name_id", 0)),
 		})
 	}
@@ -149,6 +150,7 @@ func buildGetBusinessByIDParams(bizID int64) searchBusinessParams {
 		Fields: []string{
 			"bk_biz_id",
 			"bk_biz_name",
+			"db_app_abbr",
 			"bs2_name_id",
 		},
 		BizPropertyFilter: map[string]any{

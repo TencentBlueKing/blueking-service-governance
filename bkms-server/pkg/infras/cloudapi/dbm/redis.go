@@ -19,6 +19,7 @@
 package dbm
 
 import (
+	"cmp"
 	"context"
 
 	"github.com/TencentBlueKing/bk-apigateway-sdks/core/bkapi"
@@ -148,7 +149,7 @@ func (c *ApiClient) DeleteRedis(ctx context.Context, params *DeleteRedisParams, 
 
 // ------------------------------------------ Redis 集群查询 API ------------------------------------------
 
-// FindClusterByName 按业务ID、集群名和集群类型查找集群
+// FindClusterByName 按业务 ID、集群标识和部署架构查找集群
 func (c *ApiClient) FindClusterByName(
 	ctx context.Context,
 	bkBizID int,
@@ -220,6 +221,8 @@ func (c *ApiClient) filterClusters(
 			ID:                cast.ToInt(mapx.Get(raw, "id", 0)),
 			Status:            mapx.GetStr(raw, "status"),
 			ClusterName:       mapx.GetStr(raw, "cluster_name"),
+			MajorVersion:      cast.ToString(raw["major_version"]),
+			Region:            cmp.Or(cast.ToString(raw["region"]), cast.ToString(raw["city"])),
 			ClusterAccessPort: cast.ToInt(mapx.Get(raw, "cluster_access_port", 0)),
 			MasterDomain:      mapx.GetStr(raw, "master_domain"),
 			BkBizID:           cast.ToInt(mapx.Get(raw, "bk_biz_id", 0)),

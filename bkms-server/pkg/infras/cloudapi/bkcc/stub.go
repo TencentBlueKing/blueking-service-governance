@@ -30,9 +30,9 @@ import (
 
 // stubBusinesses 本地开发时返回的固定业务列表
 var stubBusinesses = []Business{
-	{BizID: "100001", BizName: "stub-biz-a", Level2BizID: "2001"},
-	{BizID: "100002", BizName: "stub-biz-b", Level2BizID: "2002"},
-	{BizID: "100003", BizName: "stub-biz-c", Level2BizID: "2003"},
+	{BizID: "100001", BizName: "stub-biz-a", DBAppAbbr: "stuba", Level2BizID: "2001"},
+	{BizID: "100002", BizName: "stub-biz-b", DBAppAbbr: "stubb", Level2BizID: "2002"},
+	{BizID: "100003", BizName: "stub-biz-c", DBAppAbbr: "stubc", Level2BizID: "2003"},
 }
 
 // StubApiClient 测试用的 bk-cmdb API 客户端实现，返回模拟数据
@@ -67,6 +67,7 @@ func (s *StubApiClient) GetBusinessByID(ctx context.Context, bizID int64) (*Busi
 	return &Business{
 		BizID:       cast.ToString(bizID),
 		BizName:     "stub-biz-default",
+		DBAppAbbr:   "stub",
 		Level2BizID: "2001",
 	}, nil
 }

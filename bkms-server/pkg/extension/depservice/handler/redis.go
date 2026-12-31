@@ -21,6 +21,8 @@ package handler
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/pkg/errors"
@@ -34,6 +36,7 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/provider"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/extension/depservice/serializer"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/cloudapi/bkcc"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils/perm"
 	storereg "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/registry"
@@ -60,6 +63,7 @@ func (h *Handler) serviceManager() *depservice.ServiceManager {
 //
 //	@ID			CreateRedisInstance
 //	@Summary	创建 Redis 依赖服务实例
+//	@Description	使用工作空间绑定的业务申请 Redis，后端根据业务 ID 从蓝鲸 CMDB 获取 DBM 业务代号。
 //	@Tags		depservice-redis
 //	@Accept		json
 //	@Produce	json
@@ -79,13 +83,42 @@ func (h *Handler) CreateRedisInstance(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	if _, err := perm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, perm.TypeEdit); err != nil {
+	ws, err := perm.ValidateWorkspaceByID(ctx, h.registry, uriInput.WorkspaceID, perm.TypeEdit)
+	if err != nil {
 		bkerrs.AbortWithErr(c, err)
 		return
 	}
 
-	createParams := jsonInput.ToCreateParams()
-	if err := createParams.Validate(); err != nil {
+	bkBizID, err := strconv.Atoi(ws.BkSystems.BkCCBizID)
+	if err != nil || bkBizID <= 0 {
+		bkerrs.AbortWithErr(
+			c,
+			bkerrs.New(bkerrs.ErrCodeInvalidRequest, i18n.Msg("workspace is not bound to a business")),
+		)
+		return
+	}
+
+	user := auth.MustGetUser(ctx)
+	client, err := bkcc.New(user)
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrap(err, "create CMDB client"))
+		return
+	}
+	biz, err := client.GetBusinessByID(ctx, int64(bkBizID))
+	if err != nil {
+		bkerrs.AbortInternal(c, errors.Wrapf(err, "get business %d from CMDB", bkBizID))
+		return
+	}
+	dbAppAbbr := strings.TrimSpace(biz.DBAppAbbr)
+	if dbAppAbbr == "" {
+		bkerrs.AbortWithErr(c, bkerrs.New(
+			bkerrs.ErrCodeInvalidRequest, i18n.Msg("CMDB did not return the DBM business code"),
+		))
+		return
+	}
+
+	createParams := jsonInput.ToCreateParams(bkBizID, dbAppAbbr)
+	if err = createParams.Validate(); err != nil {
 		bkerrs.AbortInvalidRequest(c, err, i18n.Msg("Redis instance configuration is invalid"))
 		return
 	}
@@ -96,9 +129,9 @@ func (h *Handler) CreateRedisInstance(c *gin.Context) {
 		PlanName:    redisPlanName,
 		ScopeType:   model.ScopeType(jsonInput.ScopeType),
 		ScopeValues: jsonInput.ScopeValues,
-		WorkspaceID: uriInput.WorkspaceID,
+		WorkspaceID: ws.ID,
 		Description: jsonInput.Description,
-		Operator:    auth.MustGetUser(ctx).ID,
+		Operator:    user.ID,
 		Params:      createParams,
 	})
 	if err != nil {

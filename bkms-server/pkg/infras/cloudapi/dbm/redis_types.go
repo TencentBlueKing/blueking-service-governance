@@ -28,13 +28,13 @@ type ClusterType string
 
 const (
 	// Redis 集群部署
-	// ClusterTypeTwemproxyRedis 对应页面 "Tendis Cache" 集群"
+	// ClusterTypeTwemproxyRedis 对应 TendisCache
 	ClusterTypeTwemproxyRedis ClusterType = "TwemproxyRedisInstance"
-	// ClusterTypeTwemproxyTendisSSD 对应页面 "TendisSSD 集群"
+	// ClusterTypeTwemproxyTendisSSD 对应 TendisSSD
 	ClusterTypeTwemproxyTendisSSD ClusterType = "TwemproxyTendisSSDInstance"
-	// ClusterTypePredixyRedisCluster 对应页面 "原生 Redis Cluster"
+	// ClusterTypePredixyRedisCluster 对应 RedisCluster
 	ClusterTypePredixyRedisCluster ClusterType = "PredixyRedisCluster"
-	// ClusterTypePredixyTendisplus 对应页面 "Tendisplus 集群"
+	// ClusterTypePredixyTendisplus 对应 TendisPlus 集群版
 	ClusterTypePredixyTendisplus ClusterType = "PredixyTendisplusCluster"
 
 	// Redis 主从部署
@@ -55,12 +55,14 @@ func IsProxyClusterType(clusterType ClusterType) bool {
 
 // ClusterInfo 集群信息
 type ClusterInfo struct {
-	ID          int         `json:"id"`
-	Domain      string      `json:"domain"`
-	Port        int         `json:"port"`
-	Status      string      `json:"status"`
-	ClusterType ClusterType `json:"cluster_type"`
-	BkBizID     int         `json:"bk_biz_id"`
+	ID           int         `json:"id"`
+	MajorVersion string      `json:"major_version"`
+	Region       string      `json:"region"`
+	Domain       string      `json:"domain"`
+	Port         int         `json:"port"`
+	Status       string      `json:"status"`
+	ClusterType  ClusterType `json:"cluster_type"`
+	BkBizID      int         `json:"bk_biz_id"`
 }
 
 // DisableTicketType 根据集群类型返回对应的禁用工单类型
@@ -83,45 +85,45 @@ func DeleteTicketType(clusterType ClusterType) TicketType {
 
 // CreateRedisParams DBM 创建 Redis 工单参数（聚合 cluster 与 master_slave 两种部署模式所需字段）
 type CreateRedisParams struct {
-	// 业务 ID
+	// 所属业务的蓝鲸 CMDB 业务 ID
 	BkBizID int `json:"bk_biz_id"`
 	// 单据类型（REDIS_CLUSTER_APPLY / REDIS_INS_APPLY）
 	TicketType TicketType `json:"ticket_type"`
-	// 云区域 ID
+	// 管控区域 ID，0 表示直连区域
 	BkCloudID int `json:"bk_cloud_id"`
-	// 业务英文缩写
+	// DBM 业务代号，参与集群域名生成
 	DBAppAbbr string `json:"db_app_abbr"`
-	// 集群类型，见 ClusterType* 常量
+	// 部署架构，见 ClusterType* 常量
 	ClusterType ClusterType `json:"cluster_type"`
 
 	// --- 通用字段 ---
-	// 版本号（如 Redis-6）
+	// Redis 数据库版本，如 Redis-6
 	DBVersion string `json:"db_version"`
-	// 城市代码，可选，默认 ""
+	// 部署地域（城市），如深圳
 	CityCode string `json:"city_code,omitempty"`
-	// 容灾级别，可选，默认 NONE，见 DisasterTolerance* 常量
+	// 容灾级别，见 DisasterTolerance* 常量，NONE 表示无容灾要求
 	DisasterToleranceLevel string `json:"disaster_tolerance_level,omitempty"`
-	// 主机来源：resource_pool
+	// 主机资源来源，resource_pool 表示从资源池申请
 	IPSource string `json:"ip_source"`
 	// 资源池申请规格（ip_source = resource_pool 时必填）
 	ResourceSpec *ResourceSpec `json:"resource_spec"`
 
 	// --- 集群部署（REDIS_CLUSTER_APPLY）专用字段 ---
-	// 集群名称（英文、数字及下划线）
+	// 集群标识，参与域名生成，仅含小写字母、数字和连字符，创建后不可修改
 	ClusterName string `json:"cluster_name"`
-	// 集群别名（一般为中文别名）
+	// 集群展示别名，DBM 支持创建后修改
 	ClusterAlias string `json:"cluster_alias"`
-	// 集群接入层端口
+	// 集群访问端口
 	ProxyPort int `json:"proxy_port"`
-	// Proxy 访问密码，可选，不传则系统随机生成
+	// 集群访问密码，不传时由 DBM 随机生成
 	ProxyPwd string `json:"proxy_pwd,omitempty"`
-	// 集群分片数（PredixyRedisCluster / PredixyTendisplusCluster 要求 ≥ 3）
+	// 集群总分片数（后端存储组数 × 单机分片数），PredixyRedisCluster 和 PredixyTendisplusCluster 要求至少 3 个
 	ClusterShardNum int `json:"cluster_shard_num"`
 
 	// --- 主从部署（REDIS_INS_APPLY）专用字段 ---
-	// 集群起始端口
+	// 主从部署起始端口
 	Port int `json:"port"`
-	// Redis 访问密码，不传则系统随机生成
+	// 主从部署访问密码，不传时由 DBM 随机生成
 	RedisPwd string `json:"redis_pwd"`
 	// 是否为追加部署（false 新建，true 追加到已有机器）
 	AppendApply bool `json:"append_apply"`
@@ -133,7 +135,7 @@ type CreateRedisParams struct {
 	Remark string `json:"remark,omitempty"`
 	// 是否忽略重复单据校验，默认 false
 	IgnoreDuplication bool `json:"ignore_duplication,omitempty"`
-	// 幂等键（可选，用于平台侧去重）
+	// 幂等键，当前未传给 DBM 创建工单接口
 	IdempotencyKey string `json:"idempotency_key,omitempty"`
 }
 
@@ -252,7 +254,7 @@ type filterClustersOpts struct {
 	ClusterType string
 	// DBType DB 类型（如 mysql、redis、mongodb）
 	DBType string
-	// Name 集群名称/别名模糊查询
+	// Name 集群标识或别名模糊查询
 	Name string
 	// ExactDomain 域名精确查询
 	ExactDomain string
@@ -304,6 +306,8 @@ type filterClusterItem struct {
 	ID                int         `json:"id"`
 	Status            string      `json:"status"`
 	ClusterName       string      `json:"cluster_name"`
+	MajorVersion      string      `json:"major_version"`
+	Region            string      `json:"region"`
 	ClusterAccessPort int         `json:"cluster_access_port"`
 	MasterDomain      string      `json:"master_domain"`
 	BkBizID           int         `json:"bk_biz_id"`
@@ -313,12 +317,14 @@ type filterClusterItem struct {
 // toClusterInfo 将 DBM 集群项转换为对外暴露的 ClusterInfo
 func toClusterInfo(item filterClusterItem) *ClusterInfo {
 	return &ClusterInfo{
-		ID:          item.ID,
-		Domain:      item.MasterDomain,
-		Port:        item.ClusterAccessPort,
-		Status:      item.Status,
-		ClusterType: item.ClusterType,
-		BkBizID:     item.BkBizID,
+		ID:           item.ID,
+		MajorVersion: item.MajorVersion,
+		Region:       item.Region,
+		Domain:       item.MasterDomain,
+		Port:         item.ClusterAccessPort,
+		Status:       item.Status,
+		ClusterType:  item.ClusterType,
+		BkBizID:      item.BkBizID,
 	}
 }
 
@@ -326,17 +332,17 @@ func toClusterInfo(item filterClusterItem) *ClusterInfo {
 
 // LocationSpec 地域约束
 type LocationSpec struct {
-	// 城市代码（如 sz）
+	// 部署地域（城市），如深圳
 	City string `json:"city,omitempty"`
-	// 园区 ID 列表
+	// 园区 ID 列表，随机分配时留空
 	SubZoneIDs []int `json:"sub_zone_ids,omitempty"`
 }
 
 // ResourceSpecItem 单角色资源规格
 type ResourceSpecItem struct {
-	// 规格 ID
+	// DBM 资源规格 ID
 	SpecID int `json:"spec_id"`
-	// 申请机器数量（backend_group.count 表示机器组数，每组含 1 master + 1 slave）
+	// 申请数量，Proxy 按台计算，后端存储按主从组计算（每组一主一从）
 	Count int `json:"count"`
 	// 地域约束，可选
 	LocationSpec *LocationSpec `json:"location_spec,omitempty"`
@@ -352,15 +358,15 @@ type ResourceSpec struct {
 
 // RedisInsInfo master_slave 模式的实例信息（REDIS_INS_APPLY 的 infos 元素）
 type RedisInsInfo struct {
-	// 集群名称（英文、数字及下划线）
+	// 主从集群标识，参与域名生成
 	ClusterName string `json:"cluster_name"`
-	// DB 数量
+	// Redis 逻辑数据库数量
 	Databases int `json:"databases"`
 }
 
 // 容灾级别（disaster_tolerance_level）枚举值
 const (
-	// DisasterToleranceNone 无（默认）
+	// DisasterToleranceNone 无容灾要求
 	DisasterToleranceNone = "NONE"
 	// DisasterToleranceSameSubzoneCross 指定园区
 	DisasterToleranceSameSubzoneCross = "SAME_SUBZONE_CROSS_SWTICH"
@@ -368,7 +374,7 @@ const (
 	DisasterToleranceSameSubzone = "SAME_SUBZONE"
 	// DisasterToleranceCrossSubzone 跨园区
 	DisasterToleranceCrossSubzone = "CROS_SUBZONE"
-	// DisasterToleranceCrossRack 不限园区
+	// DisasterToleranceCrossRack 跨机架，不限园区
 	DisasterToleranceCrossRack = "CROSS_RACK"
 	// DisasterToleranceMaxEachZoneEqual 每个 subzone 尽量均匀分布
 	DisasterToleranceMaxEachZoneEqual = "MAX_EACH_ZONE_EQUAL"
