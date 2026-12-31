@@ -188,4 +188,48 @@ var _ = Describe("RepositoryManager", func() {
 			Expect(err).To(MatchError(ContainSubstring("is bound with credential")))
 		})
 	})
+
+	It("reuses the existing record on concurrent duplicate insert", func() {
+		first, err := manager.Initialize(ctx, repoURL, "group/app")
+		Expect(err).NotTo(HaveOccurred())
+
+		record, err := manager.create(ctx, RepositorySpec{URL: repoURL, Alias: "group/app"})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(record.ID).To(Equal(first.ID))
+	})
+
+	It("preserves a project repository ID conflict under another alias", func() {
+		projectCode := mockProject().Code
+		other := RepositorySpec{URL: repoURL, Alias: "group/other"}
+		otherID, err := cloudbkci.NewStub(mockUser()).CreateRepository(
+			ctx, projectCode, cloudbkci.CreateRepositoryOptions{URL: other.URL, Alias: other.Alias},
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(store.Of(db, RepositoryMeta).Create(ctx, &Repository{
+			ID: otherID, Alias: "previous-name", URL: repoURL,
+			WorkspaceID: managerTestWorkspaceID, ProjectCode: projectCode,
+		})).To(Succeed())
+		_, err = manager.create(ctx, other)
+		Expect(err).To(MatchError(store.ErrDuplicate))
+	})
+
+	It("preserves duplicate errors for credential registrations", func() {
+		spec := credentialSpec("secret", false)
+		_, err := manager.Ensure(ctx, spec)
+		Expect(err).NotTo(HaveOccurred())
+		_, err = manager.create(ctx, spec)
+		Expect(err).To(MatchError(store.ErrDuplicate))
+	})
+
+	It("rejects concurrent duplicate insert when credential binding differs", func() {
+		err := store.Of(db, RepositoryMeta).Create(ctx, &Repository{
+			ID: "concurrent-cred-id", Alias: "git:group/app", URL: repoURL,
+			Type: cloudbkci.RepoTypeCodeTGit, WorkspaceID: managerTestWorkspaceID,
+			ProjectCode: mockProject().Code, CredentialID: repositoryCredentialID("git:group/app"),
+		})
+		Expect(err).NotTo(HaveOccurred())
+
+		_, err = manager.create(ctx, RepositorySpec{URL: repoURL, Alias: "git:group/app"})
+		Expect(err).To(MatchError(store.ErrDuplicate))
+	})
 })

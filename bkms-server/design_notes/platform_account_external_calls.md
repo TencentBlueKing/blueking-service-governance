@@ -85,7 +85,7 @@ platformAccount:
 | 蓝盾 | 构建状态轮询 | `server/taskqtask/buildpoll/poll.go`、`chartbuildpoll/poll.go` | 未启用时回退触发者 |
 | 蓝盾 | 查看构建日志 | `build/build/handler/build_log.go`、`build/chart/handler/build_log.go` | 入口校验应用查看权限 |
 | 蓝盾 | 构建触发专用流水线 | `bkintegrations/bkci/trigger_pipeline.go` `Ensure`/`Cleanup` | 为构建触发预留 |
-| 蓝盾 | 查询代码库分支/标签 | `bkintegrations/handler/bkci.go` → `infras/sourcectl/controllers/bkci_git.go` | 入口校验空间查看权限 |
+| 蓝盾 | 查询代码库分支/标签 | `bkintegrations/handler/bkci.go`、`build/build/handler/build_config.go` → `infras/sourcectl/controllers/bkci_git.go` | 分支列表校验空间查看权限；切换代码库前检查默认分支校验应用编辑权限 |
 | BCS | 实例事件 / 拓扑节点事件 | `workload/instance/handler/event.go`、`workload/topology/service.go` | 集群/命名空间/项目取自部署或环境记录 |
 | BCS | 部署总览集群名称 / 空间可用集群 | `deploy/overview/cluster_names.go`、`core/workspace/cluster/bcs_clusters.go` | 应用凭证 + 虚拟账号用户名，项目取自空间记录 |
 | BCS | 集群容量与命名空间资源用量 | `core/cluster/capacity/cluster.go`、`core/cluster/capacity/service_ip.go`、`core/cluster/capacity/namespace.go` | 使用目标租户虚拟账号访问 `bk-bcs` 和 `bcs-api-gateway`，项目 Code 取自空间记录 |
@@ -97,7 +97,7 @@ platformAccount:
 | 系统 | 调用点 | 位置 | 保持原因 |
 | --- | --- | --- | --- |
 | 蓝盾 | 登记/执行自定义流水线与查询变量 | `build/image/build.go`、`bkintegrations/handler/bkci.go` | 防止借管理员虚拟账号执行项目内任意自定义流水线 |
-| 蓝盾 | Git OAuth 授权与首次关联代码库 | `bkintegrations/handler/bkci.go`、`bkintegrations/bkci/repository.go` | 蓝盾依赖调用者本人 Git OAuth；首次关联后本地落库，后续其他人可正常构建 |
+| 蓝盾 | Git OAuth 授权与首次关联代码库 | `bkintegrations/handler/bkci.go`、`core/coderepo/service.go`、`bkintegrations/bkci/repository.go` | 首次关联依赖调用者本人 Git OAuth。`POST /apps/{appID}/build-source/check` 按需登记，取消编辑后蓝盾和 BKMS 均保留登记，不修改应用来源或配置 |
 | 蓝盾 | 查询与绑定构建机及后续流水线同步 | `bkintegrations/bkci/build_node.go`、`manager.go` `SyncBuildAgent` | 需在绑定时验证本人在蓝盾拥有该构建机使用权 |
 | 蓝盾 | 空间关联蓝盾项目启停、创建空间初始化 | `core/workspace/statechange/bkci.go`、`dependency.go` | 需本人具备项目管理权限，或虚拟账号尚未入组 |
 | BSCP | 引用 BSCP 服务的配置读取与校验 | `core/app/appcfg/bscp.go`、`appcfg/handler/`、`appcfgfiledef/` | 业务/服务由用户带入，平台不代为授权（`File.Content` 复用同一客户端） |

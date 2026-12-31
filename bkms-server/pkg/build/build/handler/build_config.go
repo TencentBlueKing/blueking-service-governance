@@ -32,6 +32,8 @@ import (
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/i18n"
 	bkmsapp "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/app"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/appruntime"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo"
+	coderepoapierrs "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/core/coderepo/apierrs"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/infras/account/auth"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/misc/audit"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/server/ginutils"
@@ -83,6 +85,80 @@ func (h *Handler) GetBuildSource(c *gin.Context) {
 		return
 	}
 	ginutils.OK(c, buildserializer.BuildSourceOutput{Data: new(buildserializer.BuildSourceOutputObj).FromModel(src)})
+}
+
+// CheckBuildSource 检查原默认分支在目标代码库中是否存在。
+//
+//	@ID				CheckBuildSource
+//	@Summary		检查切换代码库对构建配置的影响
+//	@Description	需应用编辑权限。不修改应用来源和配置。首次检查 OAuth 仓库会用当前用户身份登记，取消编辑后蓝盾和 BKMS 仍保留登记。
+//	@Description	非代码库来源返回空配置列表。分支查询失败时返回错误，不视为分支缺失。
+//	@Tags			builds
+//	@Accept			json
+//	@Produce		json
+//	@Security		BkUserInfo
+//	@Security		BkUserCredential
+//	@Param			appID	path		string								true	"应用 ID"
+//	@Param			body	body		buildserializer.CheckBuildSourceInput	true	"目标代码库"
+//	@Success		200		{object}	buildserializer.CheckBuildSourceOutput
+//	@Failure		400		{object}	bkerrs.GinErrorOutput
+//	@Router			/apps/{appID}/build-source/check [post]
+func (h *Handler) CheckBuildSource(c *gin.Context) {
+	var uri buildserializer.AppURIInput
+	var input buildserializer.CheckBuildSourceInput
+	if err := ginutils.BindURIJSON(c, &uri, &input); err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	ctx := c.Request.Context()
+	app, err := perm.ValidateAppByID(ctx, h.registry, uri.AppID, perm.TypeEdit)
+	if err != nil {
+		bkerrs.AbortWithErr(c, err)
+		return
+	}
+	if appruntime.IsHelmBasedType(app.Type) {
+		bkerrs.AbortWithErr(c, bkerrs.New(bkerrs.ErrCodeInvalidRequest,
+			i18n.Msg("this application type does not support managing build configurations")))
+		return
+	}
+	repo, err := input.CodeRepo.ToModel()
+	if err != nil {
+		bkerrs.AbortInvalidArg(c, err, i18n.Msg("invalid code repository configuration"))
+		return
+	}
+	configs, err := imagebuild.ListAppBuildConfigs(ctx, h.registry.DB, app.ID)
+	if err != nil {
+		bkerrs.AbortInternal(c, pkgerrors.Wrapf(err, "list app %s build configs", app.ID))
+		return
+	}
+	// 从流水线等其他来源切换时没有旧分支，但仍需为后续分支选择准备目标仓库。
+	results := make([]buildserializer.BranchCheckResult, 0, len(configs))
+	branches := make([]string, 0, len(configs))
+	for _, cfg := range configs {
+		if cfg.SourceType != imagebuild.SourceTypeCodeRepository || cfg.CodeRepo == nil {
+			continue
+		}
+		branches = append(branches, cfg.CodeRepo.DefaultBranch)
+		results = append(results, buildserializer.BranchCheckResult{
+			ConfigID: cfg.ConfigID.Hex(), ConfigName: cfg.ConfigName, DefaultBranch: cfg.CodeRepo.DefaultBranch,
+		})
+	}
+	found, err := coderepo.CheckBranches(ctx, h.registry.DB, coderepo.SaveSpec{
+		WorkspaceID: app.WorkspaceID, Provider: string(repo.Type), URL: repo.RepoURL, Alias: repo.RepoAlias,
+		Username: repo.Username, Password: repo.Password,
+	}, branches)
+	if err != nil {
+		bkerrs.AbortWithErr(c, bkerrs.Wrap(err, bkerrs.ErrCodeInternalServerError, "check target repository branches"),
+			coderepoapierrs.Rules)
+		return
+	}
+	for i := range results {
+		results[i].BranchExists = found[results[i].DefaultBranch]
+	}
+	ginutils.OK(
+		c,
+		buildserializer.CheckBuildSourceOutput{Data: buildserializer.BuildSourceCheckResult{Configs: results}},
+	)
 }
 
 // UpdateBuildSource 修改代码库（对全部配置生效）。切换类型 / 流水线 / Helm / Agones 用整包 PUT。

@@ -23,6 +23,7 @@ import "github.com/gin-gonic/gin"
 // Handler contains views required by build Gin routes.
 type Handler interface {
 	GetBuildSource(c *gin.Context)
+	CheckBuildSource(c *gin.Context)
 	UpdateBuildSource(c *gin.Context)
 	ListBuildConfigs(c *gin.Context)
 	GetBuildConfig(c *gin.Context)
@@ -43,6 +44,7 @@ type Handler interface {
 func Register(rg *gin.RouterGroup, h Handler) {
 	apps := rg.Group("/apps/:appID")
 	apps.GET("/build-source", h.GetBuildSource)
+	apps.POST("/build-source/check", h.CheckBuildSource)
 	apps.PUT("/build-source", h.UpdateBuildSource)
 	apps.GET("/build-configs", h.ListBuildConfigs)
 	apps.POST("/build-configs", h.CreateBuildConfig)
