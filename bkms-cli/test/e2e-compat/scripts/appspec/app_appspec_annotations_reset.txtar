@@ -1,0 +1,3 @@
+tempapp APP compat-ann-reset
+exec $BKMS_CLI_BIN app appspec annotations edit --app $APP --env $BKMS_ENV_NAME -f $TESTDATA/annotations-annotations.yaml
+exec $BKMS_CLI_BIN app appspec annotations reset --app $APP --env $BKMS_ENV_NAME

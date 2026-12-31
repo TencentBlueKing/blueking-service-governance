@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN app appspec update-strategy view --app $SHARED_APP -o json
+stdout maxSurge

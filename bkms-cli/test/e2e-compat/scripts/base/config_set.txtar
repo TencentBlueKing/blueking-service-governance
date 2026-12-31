@@ -1,0 +1,4 @@
+# 每个脚本使用独立配置文件，可直接修改
+exec $BKMS_CLI_BIN config set --bkms-base-url $BKMS_API_URL --if-unset
+exec $BKMS_CLI_BIN config view
+stdout ${BKMS_API_URL@R}

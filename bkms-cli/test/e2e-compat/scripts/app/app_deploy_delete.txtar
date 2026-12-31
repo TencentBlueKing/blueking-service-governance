@@ -1,0 +1,9 @@
+tempapp APP compat-deploy-delete
+exec $BKMS_CLI_BIN app deploy create --app $APP --env $BKMS_ENV_NAME -f deploy.yaml
+
+exec $BKMS_CLI_BIN app deploy delete --app $APP --env $BKMS_ENV_NAME --yes
+stdout 'Deployment deleted'
+
+-- deploy.yaml --
+replicas: 1
+imageTag: 202612181517

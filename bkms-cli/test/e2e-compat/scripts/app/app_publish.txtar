@@ -1,0 +1,8 @@
+# 开启 dev-mode 后，未部署的 App 应返回 404
+tempapp APP compat-publish
+exec $BKMS_CLI_BIN app appspec dev-mode enable --app $APP --env $BKMS_ENV_NAME
+! exec $BKMS_CLI_BIN app publish --app $APP --env $BKMS_ENV_NAME --all -f publish-bin
+apierror 404 'no deployment record found for this environment'
+
+-- publish-bin --
+compat

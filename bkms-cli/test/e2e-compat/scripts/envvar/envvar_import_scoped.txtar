@@ -1,0 +1,8 @@
+expand vars.env.tmpl vars.env
+exec $BKMS_CLI_BIN envvar import scoped -f vars.env
+cleanup envvar delete scoped --key $ENVVAR_KEY
+stdout 'Import completed'
+
+-- vars.env.tmpl --
+# scopeType: workspace
+${ENVVAR_KEY}=imported

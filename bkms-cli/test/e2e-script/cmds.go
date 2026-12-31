@@ -23,73 +23,19 @@ import (
 	"fmt"
 	"os"
 	"reflect"
-	"strconv"
 	"strings"
 
 	"github.com/rogpeppe/go-internal/testscript"
 	"gopkg.in/yaml.v3"
+
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/test/internal/e2eutil"
 )
 
-// customCmds 返回脚本中可用的自定义命令映射。
-// jsonhas / jsonfield 读取上一条 exec 的输出；加 ! 前缀为反向断言。
+// customCmds 返回脚本中可用的自定义命令：共用命令见 e2eutil.Cmds，另加 outputequal。
 func customCmds() map[string]func(ts *testscript.TestScript, neg bool, args []string) {
-	return map[string]func(ts *testscript.TestScript, neg bool, args []string){
-		"jsonhas":     cmdJSONHas,
-		"jsonfield":   cmdJSONField,
-		"outputequal": cmdOutputEqual,
-	}
-}
-
-// cmdJSONHas 断言 stdout 是 JSON 且含指定字段：jsonhas <path>...
-// path 为点分路径，如 preStop.exec.shCommand；数组用下标，如 0.name。
-func cmdJSONHas(ts *testscript.TestScript, neg bool, args []string) {
-	if len(args) == 0 {
-		ts.Fatalf("jsonhas: at least one key required")
-	}
-
-	raw := ts.ReadFile("stdout")
-	data := parseJSONStdout(ts, "jsonhas", raw)
-
-	for _, path := range args {
-		_, has := lookupJSONPath(data, path)
-		if neg && has {
-			ts.Fatalf("jsonhas: key %q unexpectedly present in JSON output\nstdout: %s", path, raw)
-		}
-		if !neg && !has {
-			ts.Fatalf("jsonhas: key %q not found in JSON output\nstdout: %s", path, raw)
-		}
-	}
-}
-
-// cmdJSONField 断言 stdout 中指定字段的值与期望相符：jsonfield <path>=<expected>
-// path 规则同 jsonhas；值按 fmt %v 格式化后比较（数字 18090、布尔 true、空串为空）。
-func cmdJSONField(ts *testscript.TestScript, neg bool, args []string) {
-	if len(args) != 1 {
-		ts.Fatalf("jsonfield: exactly one key=value argument required")
-	}
-
-	parts := strings.SplitN(args[0], "=", 2)
-	if len(parts) != 2 {
-		ts.Fatalf("jsonfield: argument must be key=value, got %q", args[0])
-	}
-	path, expected := parts[0], parts[1]
-
-	raw := ts.ReadFile("stdout")
-	data := parseJSONStdout(ts, "jsonfield", raw)
-
-	val, has := lookupJSONPath(data, path)
-	if !has {
-		ts.Fatalf("jsonfield: key %q not found in JSON output\nstdout: %s", path, raw)
-	}
-
-	actual := fmt.Sprintf("%v", val)
-	match := actual == expected
-	if neg && match {
-		ts.Fatalf("jsonfield: field %q unexpectedly equals %q", path, expected)
-	}
-	if !neg && !match {
-		ts.Fatalf("jsonfield: field %q: got %q, want %q\nstdout: %s", path, actual, expected, raw)
-	}
+	cmds := e2eutil.Cmds()
+	cmds["outputequal"] = cmdOutputEqual
+	return cmds
 }
 
 // cmdOutputEqual 以 -o json 与 -o yaml 分别执行同一条 CLI 命令
@@ -137,40 +83,6 @@ func execWithFormat(ts *testscript.TestScript, args []string, format string) str
 			strings.Join(args, " "), format, err, ts.ReadFile("stderr"))
 	}
 	return out
-}
-
-// parseJSONStdout 将 stdout 解析为任意 JSON 值，失败时终止脚本。
-func parseJSONStdout(ts *testscript.TestScript, cmd, raw string) any {
-	var data any
-	if err := json.Unmarshal([]byte(raw), &data); err != nil {
-		ts.Fatalf("%s: stdout is not valid JSON: %v\nstdout: %s", cmd, err, raw)
-	}
-	return data
-}
-
-// lookupJSONPath 按点分路径查找 JSON 值，对象按键、数组按下标逐级访问。
-// 值为 null 时视为存在（返回 nil, true）。
-func lookupJSONPath(data any, path string) (any, bool) {
-	cur := data
-	for seg := range strings.SplitSeq(path, ".") {
-		switch node := cur.(type) {
-		case map[string]any:
-			next, ok := node[seg]
-			if !ok {
-				return nil, false
-			}
-			cur = next
-		case []any:
-			idx, err := strconv.Atoi(seg)
-			if err != nil || idx < 0 || idx >= len(node) {
-				return nil, false
-			}
-			cur = node[idx]
-		default:
-			return nil, false
-		}
-	}
-	return cur, true
 }
 
 // customCondition 提供脚本可用的自定义条件

@@ -1,0 +1,4 @@
+# 需要 BKMS_APP_ID 在 BKMS_ENV_NAME 有 Running 实例，且实例监听 BKMS_PF_REMOTE_PORT（默认 80）
+[!has-running-instance] skip 'test environment precondition missing: BKMS_APP_ID has no Running instance in BKMS_ENV_NAME (not deployed or not running)'
+fact INSTANCE running-instance
+portforward $INSTANCE

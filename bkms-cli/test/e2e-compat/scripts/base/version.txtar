@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN version
+stdout ${BKMS_CLI_VERSION@R}

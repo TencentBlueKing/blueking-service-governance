@@ -1,0 +1,20 @@
+tempapp APP pol
+expand polaris.yaml.tmpl polaris.yaml
+exec $BKMS_CLI_BIN app polaris create --app $APP -f polaris.yaml
+capture POLARIS '(?m)^\s*Name:\s*(\S+)\s*$'
+
+exec $BKMS_CLI_BIN app polaris update --app $APP --name $POLARIS -f polaris-update.yaml
+stdout 'updated successfully'
+
+-- polaris.yaml.tmpl --
+instanceKey: compat_polaris
+polarisName: compat-probe-pol
+polarisNamespace: Test
+polarisToken: "fake-token"
+servicePort: 8080
+scopeEnvNames:
+  - ${BKMS_ENV_NAME}
+createNewService: false
+
+-- polaris-update.yaml --
+servicePort: 9090

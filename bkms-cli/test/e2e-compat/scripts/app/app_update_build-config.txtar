@@ -1,0 +1,10 @@
+tempapp APP compat-buildcfg
+exec $BKMS_CLI_BIN app update build-config --app $APP -f build-config.yaml
+stdout 'Build config updated'
+
+-- build-config.yaml --
+sourceType: imageRegistry
+imageBuildConfig:
+  name: mirrors.example.com/test/e2e-image
+image:
+  name: mirrors.example.com/test/e2e-image

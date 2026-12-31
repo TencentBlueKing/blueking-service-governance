@@ -1,0 +1,10 @@
+tempapp APP compat-cfg-delver
+exec $BKMS_CLI_BIN app app-cfg-file edit --app $APP -f cfg.yaml
+
+# 版本 2 为当前生效版本，删除非当前版本 1
+exec $BKMS_CLI_BIN app app-cfg-file delete-version --app $APP --version 1
+stdout 'deleted successfully'
+
+-- cfg.yaml --
+server:
+  port: 8081

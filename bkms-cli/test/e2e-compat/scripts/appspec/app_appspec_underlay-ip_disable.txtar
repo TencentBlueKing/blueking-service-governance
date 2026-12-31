@@ -1,0 +1,6 @@
+tempapp APP compat-uip-disable
+exec $BKMS_CLI_BIN app appspec underlay-ip enable --app $APP
+exec $BKMS_CLI_BIN app appspec underlay-ip disable --app $APP
+
+exec $BKMS_CLI_BIN app appspec underlay-ip view --app $APP -o json
+stdout '"enabled":false'

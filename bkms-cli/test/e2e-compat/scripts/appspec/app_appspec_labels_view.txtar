@@ -1,0 +1,6 @@
+# 先写入再查看，校验写入的值
+tempapp APP compat-lbl-view
+exec $BKMS_CLI_BIN app appspec labels edit --app $APP -f $TESTDATA/labels-labels.yaml
+
+exec $BKMS_CLI_BIN app appspec labels view --app $APP -o json
+jsonfield labels.managed-by=bkms-cli

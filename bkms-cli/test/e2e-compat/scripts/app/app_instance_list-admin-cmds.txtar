@@ -1,0 +1,3 @@
+# 无实例的 trpc App：400，admin 命令不可用
+! exec $BKMS_CLI_BIN app instance list-admin-cmds --app $SHARED_APP --env $BKMS_ENV_NAME --instance-ids compat-bogus-instance
+apierror 400 'tRPC admin commands are unavailable for this app'

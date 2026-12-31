@@ -1,0 +1,3 @@
+# token 不进入脚本变量，用 logintoken 登录
+logintoken
+stdout Success

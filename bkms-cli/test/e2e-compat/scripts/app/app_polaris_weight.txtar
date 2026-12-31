@@ -1,0 +1,18 @@
+tempapp APP pol
+expand polaris.yaml.tmpl polaris.yaml
+exec $BKMS_CLI_BIN app polaris create --app $APP -f polaris.yaml
+capture POLARIS '(?m)^\s*Name:\s*(\S+)\s*$'
+
+exec $BKMS_CLI_BIN app polaris weight --app $APP --config $POLARIS --env $BKMS_ENV_NAME --weight 100
+stdout weight
+stdout 100
+
+-- polaris.yaml.tmpl --
+instanceKey: compat_polaris
+polarisName: compat-probe-pol
+polarisNamespace: Test
+polarisToken: "fake-token"
+servicePort: 8080
+scopeEnvNames:
+  - ${BKMS_ENV_NAME}
+createNewService: false

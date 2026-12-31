@@ -1,0 +1,2 @@
+exec $BKMS_CLI_BIN workspace list -o json
+stdout ${BKMS_WORKSPACE_ID@R}

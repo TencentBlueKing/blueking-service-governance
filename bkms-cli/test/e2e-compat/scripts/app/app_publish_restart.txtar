@@ -1,0 +1,4 @@
+# 未开启 dev-mode：400
+tempapp APP compat-publish-restart
+! exec $BKMS_CLI_BIN app publish restart --app $APP --env $BKMS_ENV_NAME
+apierror 400 'development mode is not enabled'

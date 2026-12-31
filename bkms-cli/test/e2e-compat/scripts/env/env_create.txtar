@@ -1,0 +1,15 @@
+fact CLUSTER_ID cluster-id
+env NAME=env$SUFFIX
+expand env.yaml.tmpl env.yaml
+exec $BKMS_CLI_BIN env create -f env.yaml
+cleanup env delete --env $NAME --yes
+stdout 'created successfully'
+
+-- env.yaml.tmpl --
+name: ${NAME}
+displayName: ${NAME}
+type: development
+cluster:
+  clusterID: ${CLUSTER_ID}
+  clusterType: single
+  namespace: ${NAME}

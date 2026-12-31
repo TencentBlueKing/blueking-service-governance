@@ -1,0 +1,5 @@
+exec $BKMS_CLI_BIN envvar create scoped --key $ENVVAR_KEY --value v1 --description compat
+cleanup envvar delete scoped --key $ENVVAR_KEY
+
+exec $BKMS_CLI_BIN envvar update scoped --key $ENVVAR_KEY --value v2
+stdout 'Updated env var'

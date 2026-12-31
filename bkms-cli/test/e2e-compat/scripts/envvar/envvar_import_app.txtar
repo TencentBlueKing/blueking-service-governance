@@ -1,0 +1,7 @@
+expand vars.env.tmpl vars.env
+exec $BKMS_CLI_BIN envvar import app --app $SHARED_APP -f vars.env
+cleanup envvar delete app --app $SHARED_APP --key $ENVVAR_KEY
+stdout 'Import completed'
+
+-- vars.env.tmpl --
+${ENVVAR_KEY}=imported

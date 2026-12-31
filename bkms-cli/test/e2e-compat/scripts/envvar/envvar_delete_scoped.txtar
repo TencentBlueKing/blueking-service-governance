@@ -1,0 +1,4 @@
+exec $BKMS_CLI_BIN envvar create scoped --key $ENVVAR_KEY --value v1
+
+exec $BKMS_CLI_BIN envvar delete scoped --key $ENVVAR_KEY
+stdout 'Deleted env var'

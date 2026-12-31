@@ -1,0 +1,5 @@
+tempapp APP compat-sc-edit
+exec $BKMS_CLI_BIN app appspec start-command edit --app $APP -f $TESTDATA/start-command-start-command.yaml
+
+exec $BKMS_CLI_BIN app appspec start-command view --app $APP
+stdout container-start.sh

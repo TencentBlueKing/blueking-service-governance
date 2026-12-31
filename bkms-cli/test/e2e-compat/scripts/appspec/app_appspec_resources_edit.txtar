@@ -1,0 +1,5 @@
+tempapp APP compat-res-edit
+exec $BKMS_CLI_BIN app appspec resources edit --app $APP -f $TESTDATA/resources-resources.yaml
+
+exec $BKMS_CLI_BIN app appspec resources view --app $APP -o json
+stdout '"replicas":5'

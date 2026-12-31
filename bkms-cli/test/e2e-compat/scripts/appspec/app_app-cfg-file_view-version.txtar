@@ -1,0 +1,9 @@
+tempapp APP compat-cfg-viewver
+exec $BKMS_CLI_BIN app app-cfg-file edit --app $APP -f cfg.yaml
+
+exec $BKMS_CLI_BIN app app-cfg-file view-version --app $APP --version 2 -o json
+stdout 8081
+
+-- cfg.yaml --
+server:
+  port: 8081

@@ -1,0 +1,4 @@
+# imageRegistry 来源不支持触发 bkci 构建，服务端返回 500
+tempapp APP compat-build-create
+! exec $BKMS_CLI_BIN app build create --app $APP --branch main --image-tag compat-test
+apierror 500 'unsupported source type to execute bkci pipeline build: imageRegistry'

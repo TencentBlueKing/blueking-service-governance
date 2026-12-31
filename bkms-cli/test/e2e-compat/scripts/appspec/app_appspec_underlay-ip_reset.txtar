@@ -1,0 +1,3 @@
+tempapp APP compat-uip-reset
+exec $BKMS_CLI_BIN app appspec underlay-ip enable --app $APP --env $BKMS_ENV_NAME
+exec $BKMS_CLI_BIN app appspec underlay-ip reset --app $APP --env $BKMS_ENV_NAME

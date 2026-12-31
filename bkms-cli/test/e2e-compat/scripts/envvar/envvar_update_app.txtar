@@ -1,0 +1,5 @@
+exec $BKMS_CLI_BIN envvar create app --app $SHARED_APP --key $ENVVAR_KEY --value v1
+cleanup envvar delete app --app $SHARED_APP --key $ENVVAR_KEY
+
+exec $BKMS_CLI_BIN envvar update app --app $SHARED_APP --key $ENVVAR_KEY --value v2
+stdout 'Updated'

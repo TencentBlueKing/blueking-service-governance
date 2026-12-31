@@ -63,8 +63,8 @@ tidy: ## 执行 go mod tidy
 	go mod tidy
 
 .PHONY: test
-test: ginkgo ## 执行 ginkgo 单元测试
-	$(GINKGO) --cover --coverprofile cover.out ./pkg/... ./cmd/...
+test: ginkgo ## 执行 ginkgo 单元测试（含 E2E 辅助包，不含 E2E 用例本身）
+	$(GINKGO) --cover --coverprofile cover.out ./pkg/... ./cmd/... ./test/internal/... ./test/e2e-compat/internal/...
 
 .PHONY: fmt
 fmt: install-golangci-lint  ## 执行代码格式化
@@ -93,6 +93,32 @@ e2e-script-test: e2e-build ## 构建 E2E 专用二进制并执行 testscript E2E
 		BKMS_CLI_BIN=$(shell pwd)/build/bkms-cli-e2e \
 		go test -v -timeout 15m ./test/e2e-script/...; \
 	fi
+
+##@ 历史版本矩阵测试（test/e2e-compat）
+# 用法、清单维护与兼容性现状见 test/e2e-compat/README.md
+
+CLI_VERSION ?= 1.0.7
+COMPAT_PROCS ?= 4
+COMPAT_RELEASE_DIR ?= $(shell pwd)/build/releases/$(CLI_VERSION)
+COMPAT_CLI_BIN ?= $(if $(BKMS_CLI_BIN),$(BKMS_CLI_BIN),$(COMPAT_RELEASE_DIR)/bkms-cli)
+
+.PHONY: e2e-compat-download
+e2e-compat-download: ## 下载并校验指定版本（CLI_VERSION）的 Release 二进制（linux/amd64）
+	sh ./test/e2e-compat/download-cli.sh "$(CLI_VERSION)" "$(COMPAT_RELEASE_DIR)"
+
+.PHONY: e2e-compat-test
+e2e-compat-test: ## 对指定历史版本（CLI_VERSION）执行历史版本矩阵测试（自动加载 test/e2e-compat/.env）
+	@if [ -z "$(BKMS_CLI_BIN)" ]; then \
+		$(MAKE) e2e-compat-download CLI_VERSION=$(CLI_VERSION); \
+	fi
+	@if [ -f ./test/e2e-compat/.env ]; then \
+		echo "Loading env file: test/e2e-compat/.env"; \
+		set -a && . ./test/e2e-compat/.env && set +a; \
+	else \
+		echo "test/e2e-compat/.env not found, using current shell environment"; \
+	fi; \
+	export BKMS_CLI_VERSION=$(CLI_VERSION) BKMS_CLI_BIN=$(COMPAT_CLI_BIN); \
+	go test -v -count=1 -run '^TestCompat$$' -parallel $(COMPAT_PROCS) -timeout 120m ./test/e2e-compat
 
 ##@ 开发工具安装命令
 

@@ -21,27 +21,21 @@ package e2escript_test
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
-	cenv "github.com/caarlos0/env/v11"
 	"github.com/rogpeppe/go-internal/testscript"
-	"gopkg.in/yaml.v3"
 
-	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/pkg/config"
+	"github.com/TencentBlueKing/blueking-service-governance/bkms-cli/test/internal/e2eutil"
 )
 
-// envConfig 持有从环境变量中读取的 E2E 配置，缺失任一项则 Parse 报错。
+// configFileName 脚本工作目录下的 CLI 配置文件名。
+const configFileName = "bkms-e2e-config.yaml"
+
+// envConfig 持有从环境变量中读取的 E2E 配置，缺失任一项则报错。
 type envConfig struct {
-	APIUrl      string `env:"BKMS_API_URL,required"`
-	Username    string `env:"BKMS_USERNAME,required"`
-	Token       string `env:"BKMS_TOKEN,required"`
-	WorkspaceID string `env:"BKMS_WORKSPACE_ID,required"`
-	AppID       string `env:"BKMS_APP_ID,required"`
-	EnvName     string `env:"BKMS_ENV_NAME,required"`
+	e2eutil.Env
 
 	// RolloutStrategy 可选：工作空间内已存在的 rollout 策略 ID 或名称，未设置时跳过依赖它的用例
 	RolloutStrategy string `env:"BKMS_ROLLOUT_STRATEGY"`
@@ -59,14 +53,14 @@ func setup(env *testscript.Env) error {
 		return err
 	}
 
-	cfgPath, err := writeConfigFile(env.WorkDir, cfg, true)
-	if err != nil {
+	cfgPath := filepath.Join(env.WorkDir, configFileName)
+	if err = e2eutil.WriteConfig(cfgPath, &cfg.Env, true); err != nil {
 		return err
 	}
 
 	injectEnv(env, cfg, binPath, cfgPath)
 
-	return loginAndSetWorkspace(binPath, cfgPath, cfg)
+	return e2eutil.Login(binPath, cfgPath, &cfg.Env)
 }
 
 // setupUnauth 是未认证场景的 Setup 钩子：配置仅含 API 地址，不执行 login。
@@ -81,8 +75,8 @@ func setupUnauth(env *testscript.Env) error {
 		return err
 	}
 
-	cfgPath, err := writeConfigFile(env.WorkDir, cfg, false)
-	if err != nil {
+	cfgPath := filepath.Join(env.WorkDir, configFileName)
+	if err = e2eutil.WriteConfig(cfgPath, &cfg.Env, false); err != nil {
 		return err
 	}
 
@@ -93,8 +87,8 @@ func setupUnauth(env *testscript.Env) error {
 // loadEnvConfig 解析所有必填 BKMS_* 环境变量。
 func loadEnvConfig() (*envConfig, error) {
 	cfg := new(envConfig)
-	if err := cenv.Parse(cfg); err != nil {
-		return nil, fmt.Errorf("missing required env vars: %w", err)
+	if err := e2eutil.LoadEnv(cfg); err != nil {
+		return nil, err
 	}
 	return cfg, nil
 }
@@ -136,28 +130,6 @@ func findBinary() (string, error) {
 	return "", fmt.Errorf("bkms-cli binary not found; set BKMS_CLI_BIN or run 'make e2e-build' first")
 }
 
-// writeConfigFile 在 workDir 中生成 CLI 配置文件并返回其路径。
-// authenticated=false 时只写 API 地址，不写认证信息。
-func writeConfigFile(workDir string, cfg *envConfig, authenticated bool) (string, error) {
-	c := &config.Config{BkmsBaseURL: cfg.APIUrl}
-	if authenticated {
-		c.Username = cfg.Username
-		c.AccessToken = cfg.Token
-		c.Defaults = config.Defaults{WorkspaceID: cfg.WorkspaceID}
-	}
-
-	data, err := yaml.Marshal(c)
-	if err != nil {
-		return "", fmt.Errorf("marshal config: %w", err)
-	}
-
-	cfgPath := filepath.Join(workDir, "bkms-e2e-config.yaml")
-	if err = os.WriteFile(cfgPath, data, 0o600); err != nil {
-		return "", fmt.Errorf("write config file: %w", err)
-	}
-	return cfgPath, nil
-}
-
 // injectEnv 注入脚本所需的全部环境变量（testscript 默认只传递 PATH）。
 // UNIQUE 为脚本独享时间戳，用于生成无冲突的资源名。
 func injectEnv(env *testscript.Env, cfg *envConfig, binPath, cfgPath string) {
@@ -167,7 +139,7 @@ func injectEnv(env *testscript.Env, cfg *envConfig, binPath, cfgPath string) {
 	env.Setenv("BKMS_CLI_CONFIG", cfgPath)
 	env.Setenv("BKMS_API_URL", cfg.APIUrl)
 	env.Setenv("BKMS_USERNAME", cfg.Username)
-	env.Setenv("BKMS_TOKEN", cfg.Token)
+	// BKMS_TOKEN 不注入：testscript 失败时会打印全部脚本变量，脚本需要 token 时用 logintoken 命令
 	env.Setenv("BKMS_WORKSPACE_ID", cfg.WorkspaceID)
 	env.Setenv("BKMS_APP_ID", cfg.AppID)
 	env.Setenv("BKMS_ENV_NAME", cfg.EnvName)
@@ -205,23 +177,4 @@ frameworkConfigFile:
 		return ""
 	}
 	return path
-}
-
-// loginAndSetWorkspace 执行 login 与 workspace set，使后续脚本处于已认证状态。
-func loginAndSetWorkspace(binPath, cfgPath string, cfg *envConfig) error {
-	run := func(args ...string) error {
-		cmd := exec.Command(binPath, args...) //nolint:gosec
-		cmd.Env = append(os.Environ(), "BKMS_CLI_CONFIG="+cfgPath)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("setup cmd %s: %w\noutput: %s",
-				strings.Join(args, " "), err, out)
-		}
-		return nil
-	}
-
-	if err := run("login", "--access-token", cfg.Token); err != nil {
-		return err
-	}
-	return run("workspace", "set", cfg.WorkspaceID)
 }

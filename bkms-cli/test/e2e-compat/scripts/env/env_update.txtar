@@ -1,0 +1,17 @@
+fact CLUSTER_ID cluster-id
+env NAME=envu$SUFFIX
+expand env.yaml.tmpl env.yaml
+exec $BKMS_CLI_BIN env create -f env.yaml
+cleanup env delete --env $NAME --yes
+
+exec $BKMS_CLI_BIN env update --env $NAME --display-name 'Compat Updated'
+stdout 'updated successfully'
+
+-- env.yaml.tmpl --
+name: ${NAME}
+displayName: ${NAME}
+type: development
+cluster:
+  clusterID: ${CLUSTER_ID}
+  clusterType: single
+  namespace: ${NAME}
