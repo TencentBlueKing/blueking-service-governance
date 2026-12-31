@@ -2222,3 +2222,19 @@ msgstr "集群关联的空间未绑定 BCS 项目"
 #: pkg/platmgt/overview/serializer/error_message.go
 msgid "platform account is not configured for cluster tenant"
 msgstr "集群所属租户未配置平台虚拟账号"
+
+#: pkg/deploy/handler/helpers.go
+msgid "chart validation failed: %s"
+msgstr "Chart 校验失败：%s"
+
+#: pkg/deploy/handler/helpers.go
+msgid "helm deployment failed: %s"
+msgstr "Helm 部署失败：%s"
+
+#: pkg/deploy/handler/helpers.go
+msgid "invalid values configuration: %s"
+msgstr "Values 配置不合法：%s"
+
+#: pkg/deploy/handler/helpers.go
+msgid "target cluster resource exhausted: %s"
+msgstr "目标集群资源已耗尽：%s"

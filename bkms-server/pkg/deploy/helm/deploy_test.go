@@ -31,6 +31,7 @@ import (
 	helmrelease "helm.sh/helm/v3/pkg/release"
 	"helm.sh/helm/v3/pkg/storage"
 	"helm.sh/helm/v3/pkg/storage/driver"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 
 	build "github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/build/image"
 	"github.com/TencentBlueKing/blueking-service-governance/bkms-server/pkg/common/testutil"
@@ -53,9 +54,12 @@ var _ = Describe("ReleaseSpec.buildDeployResult", func() {
 		cfg := &action.Configuration{Releases: storage.Init(driver.NewMemory())}
 		spec := &ReleaseSpec{ReleaseName: "demo"}
 		rel := &helmrelease.Release{
-			Name: spec.ReleaseName, Version: 2, Info: &helmrelease.Info{Status: bkmshelm.StatusFailed},
+			Name: spec.ReleaseName, Version: 2, Info: &helmrelease.Info{
+				Status:      bkmshelm.StatusFailed,
+				Description: `Upgrade "demo" failed: failed to create resource`,
+			},
 		}
-		cause := errors.New("install failed")
+		cause := k8serrors.NewInternalError(errors.New("failed to allocate a serviceIP: range is full"))
 
 		result, err := spec.buildDeployResult(cfg, rel, "1.0.0", cause)
 		Expect(err).To(MatchError(cause))
@@ -64,8 +68,23 @@ var _ = Describe("ReleaseSpec.buildDeployResult", func() {
 		Expect(cfg.Releases.Create(rel)).To(Succeed())
 		result, err = spec.buildDeployResult(cfg, rel, "1.0.0", cause)
 		Expect(err).To(MatchError(cause))
+		var deployErr *DeployError
+		Expect(errors.As(err, &deployErr)).To(BeTrue())
+		Expect(deployErr.Stage).To(Equal(StageRelease))
+		Expect(deployErr.Error()).To(Equal(cause.Error()))
 		Expect(result.Revision).To(Equal("2"))
 		Expect(result.Status).To(Equal("failed"))
+		Expect(result.Message).To(Equal(rel.Info.Description))
+	})
+})
+
+var _ = Describe("ParseValuesString", func() {
+	It("identifies invalid YAML as a values error and preserves the parser message", func() {
+		_, err := ParseValuesString("image: [unclosed")
+		var deployErr *DeployError
+		Expect(errors.As(err, &deployErr)).To(BeTrue())
+		Expect(deployErr.Stage).To(Equal(StageValues))
+		Expect(deployErr.Error()).To(HavePrefix("yaml:"))
 	})
 })
 

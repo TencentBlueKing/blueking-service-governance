@@ -102,7 +102,7 @@ func PreviewHelmRelease(
 
 	// 检查 Lint 校验结果
 	if lintResult.HasErrors() {
-		return nil, errors.Errorf("chart lint failed: %s", strings.Join(lintResult.Errors, "; "))
+		return nil, newChartLintError(spec.ChartName, chartVersion, lintResult.Errors)
 	}
 
 	// 初始化 Helm SDK
@@ -140,7 +140,7 @@ func PreviewHelmRelease(
 	// 因此需要先判断 release 是否存在，不存在时使用 Install DryRun，存在时使用 Upgrade DryRun
 	targetRelease, err := RunHelmRelease(cfg, spec.ReleaseName, spec.Namespace, chart, valuesMap, true, postRenderer)
 	if err != nil {
-		return nil, errors.Wrapf(err, "dry-run release %s", spec.ReleaseName)
+		return nil, errors.Wrapf(newReleaseError(err), "dry-run release %s", spec.ReleaseName)
 	}
 	result.TargetManifests = targetRelease.Manifest
 
@@ -178,7 +178,7 @@ func UpgradeOrInstallHelmChart(
 
 	// 检查 Lint 校验结果
 	if lintResult.HasErrors() {
-		return nil, errors.Errorf("chart lint failed: %s", strings.Join(lintResult.Errors, "; "))
+		return nil, newChartLintError(spec.ChartName, chartVersion, lintResult.Errors)
 	}
 
 	// 获取 Values 配置（正式部署下发真实 env 值，不掩码；忽略未定义变量提示）
@@ -220,7 +220,7 @@ func (spec *ReleaseSpec) buildDeployResult(
 	cfg *action.Configuration, rel *release.Release, chartVersion string, deployErr error,
 ) (*DeployResult, error) {
 	if deployErr != nil {
-		deployErr = errors.Wrapf(deployErr, "upgrade or install release %s", spec.ReleaseName)
+		deployErr = errors.Wrapf(newReleaseError(deployErr), "upgrade or install release %s", spec.ReleaseName)
 		// Helm 没给出 Release，或失败发生在写入存储之前。例如 Create 失败时状态仍是 pending-install。
 		if rel == nil || rel.Info.Status != helm.StatusFailed {
 			return nil, deployErr
@@ -241,6 +241,7 @@ func (spec *ReleaseSpec) buildDeployResult(
 		Namespace:    spec.Namespace,
 		Revision:     strconv.Itoa(rel.Version),
 		Status:       rel.Info.Status.String(),
+		Message:      rel.Info.Description,
 		Chart:        spec.ChartName,
 		ChartVersion: chartVersion,
 	}, deployErr
@@ -353,7 +354,9 @@ func RollbackHelmRelease(ctx context.Context, record *Record) (*DeployResult, er
 		return nil, errors.Wrapf(err, "parse revision %s for rollback %s", record.Revision, record.ReleaseName)
 	}
 	if err = rollback.Run(record.ReleaseName); err != nil {
-		return nil, errors.Wrapf(err, "rollback helm release %s to revision %s", record.ReleaseName, record.Revision)
+		return nil, errors.Wrapf(
+			newReleaseError(err), "rollback helm release %s to revision %s", record.ReleaseName, record.Revision,
+		)
 	}
 
 	// 获取最新的 Release 版本信息
@@ -370,6 +373,7 @@ func RollbackHelmRelease(ctx context.Context, record *Record) (*DeployResult, er
 		Namespace:    rel.Namespace,
 		Revision:     strconv.Itoa(rel.Version),
 		Status:       rel.Info.Status.String(),
+		Message:      rel.Info.Description,
 		Chart:        rel.Chart.Metadata.Name,
 		ChartVersion: rel.Chart.Metadata.Version,
 	}, nil
@@ -437,7 +441,7 @@ func ParseValuesString(valuesStr string) (map[string]any, error) {
 	}
 	var values map[string]any
 	if err := yaml.Unmarshal([]byte(valuesStr), &values); err != nil {
-		return nil, errors.Wrap(err, "unmarshal values yaml string")
+		return nil, errors.Wrap(newInvalidValuesError(err), "unmarshal values yaml string")
 	}
 	if values == nil {
 		return map[string]any{}, nil
@@ -569,14 +573,14 @@ func genHelmDeployValues(
 		string(render.ContextEnv):  envVars,
 	})
 	if err != nil {
-		return "", nil, nil, errors.Wrap(err, "collect missing vars")
+		return "", nil, nil, errors.Wrap(newInvalidValuesError(err), "collect missing vars")
 	}
 
 	// 6. 使用 Gonja 引擎渲染 ${{ bkms.* }} 与 ${{ env.* }} 模板
 	renderer := render.New(render.SetBkmsContext(buildVars), render.SetEnvContext(envVars))
 	rendered, err := renderer.Render(content)
 	if err != nil {
-		return "", nil, nil, errors.Wrap(err, "render helm values with gonja")
+		return "", nil, nil, errors.Wrap(newInvalidValuesError(err), "render helm values with gonja")
 	}
 	return rendered, missingVars, missingEnvVars, nil
 }
