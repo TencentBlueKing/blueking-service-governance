@@ -163,6 +163,17 @@ describe('多环境标题栏灰度发布状态', () => {
     wrapper.unmount();
   });
 
+  it.each([0, undefined])('总批次数为 %s 时保留灰度状态但不显示批次数', totalBatches => {
+    const wrapper = renderTables([
+      { name: 'dev', deployStatus: 'deploying', trafficLaneName: '', batchRelease: { ...progress(1), totalBatches } },
+    ]);
+    expect(wrapper.findAllComponents({ name: 'InstanceTableStub' })[0].props('canaryProgress')).toEqual({
+      currentBatch: null,
+      totalBatches: 0,
+    });
+    wrapper.unmount();
+  });
+
   it('取消选择环境后不保留该环境进度', async () => {
     const wrapper = renderTables([
       { name: 'dev', deployStatus: 'deploying', trafficLaneName: '', batchRelease: progress(1) },

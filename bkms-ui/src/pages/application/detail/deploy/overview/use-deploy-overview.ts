@@ -21,9 +21,8 @@ import type { Ref } from 'vue';
 
 import { Message } from 'bkui-vue';
 import { useI18n } from 'vue-i18n';
-import { AppService, DeployService } from '~/api/modules/v1';
+import { AppService } from '~/api/modules/v1';
 import { APP_DEPLOY_STATUS, DEPLOY_FAILED_STATUSES, HELM_DEPLOY_STATUS } from '~/common/enums/deploy';
-import { isAppModelAppType } from '~/composables/app-type';
 import { type DeployStatusInfo, useDeployStatusMap } from '~/composables/use-deploy-status';
 import { envTypeMap } from '~/composables/use-env-manager';
 import { useResourceSpecDisplay } from '~/composables/use-resource-spec-display';
@@ -32,7 +31,12 @@ import useSearchFilter from '~/composables/use-search-filter';
 import { useAppDetail } from '~/stores/app-detail';
 
 import type { VxeTableDefines } from '@blueking/vxe-table';
-import type { AppDeployOverviewEnvObj, DeployOverviewInstancesObj, GetAppDeployOverviewRequest } from '~/@types/v1/app';
+import type {
+  AppDeployOverviewEnvObj,
+  BatchReleaseSummaryObj,
+  DeployOverviewInstancesObj,
+  GetAppDeployOverviewRequest,
+} from '~/@types/v1/app';
 import type { BatchReleaseProgressOutputObj } from '~/@types/v1/deploy';
 import type { EnvOutput } from '~/@types/v1/env';
 import type { GPAConfigOutputObj, GPAStatusOutput } from '~/@types/v1/gpa';
@@ -96,7 +100,7 @@ export interface DeployOverviewDeployTarget {
 export interface DeployOverviewRow {
   abnormalCount: null | number;
   autoScale: DeployOverviewAutoScale;
-  /** 分批发布进行中的批次进度；非分批发布或未查询时为 null。 */
+  /** 分批发布进行中的批次进度；无进行中的分批发布时为 null。 */
   canaryProgress: DeployOverviewCanaryProgress | null;
   clusterID: string;
   clusterName: string;
@@ -148,23 +152,20 @@ type DeployOverviewAutoscaling = Pick<
   status?: GPAStatusOutput | null;
 };
 
-/**
- * 轮询会整体重建行对象，需沿用上一轮已查到的灰度进度，避免状态列在进度补查返回前闪烁回「部署中」。
- * 仅当前仍为「部署中」的行可以沿用：环境一旦进入 deployed / failed / rolled-back，
- * 上一轮的进度必须丢弃，否则状态列会一直停留在「灰度发布中 · 第 N/M 批」，
- * 只能刷新页面才能恢复（enrichCanaryProgress 也只补查 deploying 行，不会覆盖旧值）。
- */
-export function carryOverCanaryProgress(
-  previousRows: DeployOverviewRow[],
-  nextRows: DeployOverviewRow[],
-): DeployOverviewRow[] {
-  const previousCanary = new Map(previousRows.map(row => [row.name, row.canaryProgress]));
-  nextRows.forEach(row => {
-    if (row.deployStatus !== APP_DEPLOY_STATUS.DEPLOYING) return;
-    const previous = previousCanary.get(row.name);
-    if (previous) row.canaryProgress = previous;
-  });
-  return nextRows;
+/** 后端约定：无进行中的分批发布时摘要为 null；总批次数未知时仅展示「灰度发布中」。 */
+export function summaryToCanaryProgress(
+  summary: BatchReleaseSummaryObj | null | undefined,
+): DeployOverviewCanaryProgress | null {
+  if (!summary) return null;
+  const totalBatches = summary.totalBatches ?? 0;
+  const { currentBatchIndex } = summary;
+  return {
+    currentBatch:
+      totalBatches > 0 && typeof currentBatchIndex === 'number' && currentBatchIndex >= 0
+        ? currentBatchIndex + 1
+        : null,
+    totalBatches,
+  };
 }
 
 /**
@@ -230,9 +231,11 @@ export function useDeployOverview(envList: Ref<EnvOutput[]>) {
       : rows.value.filter(row => row.type === globalTypeFilter.value),
   );
 
-  // 有部署中或卸载中环境时加快刷新，其余终态或空数据降频，减轻 API 和集群压力。
+  // 有分批发布、部署中或卸载中环境时加快刷新，其余终态或空数据降频，减轻 API 和集群压力。
   const pollingIntervalMs = computed(() =>
-    rows.value.some(row => FAST_POLLING_STATUSES.has(row.deployStatus)) ? FAST_POLLING_INTERVAL : SLOW_POLLING_INTERVAL,
+    rows.value.some(row => row.canaryProgress || FAST_POLLING_STATUSES.has(row.deployStatus))
+      ? FAST_POLLING_INTERVAL
+      : SLOW_POLLING_INTERVAL,
   );
 
   /**
@@ -241,7 +244,7 @@ export function useDeployOverview(envList: Ref<EnvOutput[]>) {
    */
   const stats = computed<DeployOverviewStat[]>(() => {
     const scoped = typeScopedRows.value;
-    const deployingCount = scoped.filter(row => row.deployStatus === APP_DEPLOY_STATUS.DEPLOYING).length;
+    const deployingCount = scoped.filter(isDeployingRow).length;
     const failedCount = scoped.filter(row => isFailedStatus(row.deployStatus)).length;
     const abnormalEnvCount = scoped.filter(row => (row.abnormalCount ?? 0) > 0).length;
     const runningCount = scoped.reduce((total, row) => total + (row.runningCount ?? 0), 0);
@@ -304,16 +307,8 @@ export function useDeployOverview(envList: Ref<EnvOutput[]>) {
     return deployStatusMaps.value.statusTextMap[status] || status || '--';
   }
 
-  /**
-   * 灰度进度补查会原地修改行对象的 canaryProgress，而 typeScopedRows 对行属性不敏感，
-   * computed 缓存不会失效。这里以版本号作为显式依赖，进度返回后立即刷新「灰度发布中」筛选项。
-   */
-  const canaryProgressVersion = ref(0);
-
   // 只展示当前环境类型范围内实际存在的部署状态，避免出现选择后必然为空的选项。
   const statusFilterOptions = computed(() => {
-    // 显式依赖：行级灰度进度变化时重新求值
-    void canaryProgressVersion.value;
     const presentTexts = new Set(typeScopedRows.value.map(row => getDeployStatusFilterText(row)));
     const options: { label: string; value: string }[] = [];
     const added = new Set<string>();
@@ -453,6 +448,11 @@ export function useDeployOverview(envList: Ref<EnvOutput[]>) {
     pagination.value.current = 1;
   }
 
+  /** 进行中的分批发布也计入部署中，避免被较新的构建状态覆盖。 */
+  function isDeployingRow(row: DeployOverviewRow) {
+    return !!row.canaryProgress || row.deployStatus === APP_DEPLOY_STATUS.DEPLOYING;
+  }
+
   /** 判断部署状态是否属于失败、轮询超时或轮询中断。 */
   function isFailedStatus(status: string) {
     return (DEPLOY_FAILED_STATUSES as readonly string[]).includes(status);
@@ -460,7 +460,7 @@ export function useDeployOverview(envList: Ref<EnvOutput[]>) {
 
   /** 根据当前指标卡判断环境行是否应进入表格结果。 */
   function matchStat(row: DeployOverviewRow, stat: DeployOverviewStatKey) {
-    if (stat === 'deploying') return row.deployStatus === APP_DEPLOY_STATUS.DEPLOYING;
+    if (stat === 'deploying') return isDeployingRow(row);
     if (stat === 'failed') return isFailedStatus(row.deployStatus);
     if (stat === 'abnormalInstance') return row.abnormalCount !== null && row.abnormalCount > 0;
     return true;
@@ -530,13 +530,8 @@ export function useDeployOverview(envList: Ref<EnvOutput[]>) {
         { interceptorErr: false },
       );
       if (token !== loadToken) return;
-      const previousRows = rows.value;
-      rows.value = carryOverCanaryProgress(previousRows, (list || []).map(buildRow));
+      rows.value = (list || []).map(buildRow);
       isError.value = false;
-      // 分批发布进行中时部署状态保持 deploying，进度需按环境补充查询（仅应用模型应用）。
-      if (isAppModelAppType(appDetailStore.appType)) {
-        void enrichCanaryProgress(appID, token);
-      }
     } catch (error) {
       if (token !== loadToken) return;
       console.error(error);
@@ -556,7 +551,7 @@ export function useDeployOverview(envList: Ref<EnvOutput[]>) {
       // instances=null 表示后台无法提供实例数据，三个数量必须统一显示“--”。
       abnormalCount: item.instances ? (item.instances.abnormal ?? 0) : null,
       autoScale: createAutoScale(item.autoscaling),
-      canaryProgress: null,
+      canaryProgress: summaryToCanaryProgress(item.batchRelease),
       clusterID: item.cluster?.clusterID || '',
       clusterName: item.cluster?.clusterName || '',
       cpuLimits: resources.cpuLimits || '',
@@ -574,29 +569,6 @@ export function useDeployOverview(envList: Ref<EnvOutput[]>) {
       runningCount: item.instances ? (item.instances.running ?? 0) : null,
       type: item.envType || '',
     };
-  }
-
-  /**
-   * 为部署中的环境并发查询分批发布进度。
-   * 分批发布进行中时部署状态恒为 deploying，因此只需补查 deploying 行（通常 0~2 个）；
-   * 非分批发布返回 data null，失败静默，状态列退回「部署中」展示。
-   */
-  async function enrichCanaryProgress(appID: string, token: number) {
-    const deployingRows = rows.value.filter(row => row.deployStatus === APP_DEPLOY_STATUS.DEPLOYING && row.name);
-    if (!deployingRows.length) return;
-    await Promise.all(
-      deployingRows.map(async row => {
-        const progress = await DeployService.getBatchReleaseProgress(
-          { appID, envName: row.name },
-          { interceptorErr: false },
-        ).catch(() => null);
-        // 应用切换或新一轮加载开始后，丢弃过期响应。
-        if (token !== loadToken) return;
-        row.canaryProgress = toCanaryProgress(progress ?? null);
-      }),
-    );
-    // 进度补查完成后统一递增版本号，驱动状态筛选选项（含「灰度发布中」）立即刷新。
-    if (token === loadToken) canaryProgressVersion.value += 1;
   }
 
   /**

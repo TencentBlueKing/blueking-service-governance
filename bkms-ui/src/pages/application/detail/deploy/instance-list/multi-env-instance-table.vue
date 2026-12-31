@@ -105,6 +105,7 @@
   import { useAppDetail } from '~/stores/app-detail';
   import { useDeployEnvStore } from '~/stores/deploy-env';
 
+  import { summaryToCanaryProgress } from '../overview/use-deploy-overview';
   import InstanceActionsHost from './components/instance-actions-host.vue';
   import InstanceBatchToolbar from './components/instance-batch-toolbar.vue';
   import InstanceTable from './components/instance-table.vue';
@@ -156,18 +157,7 @@
         const progress = props.deployStatuses.find(
           item => item.name === envName && !item.trafficLaneName,
         )?.batchRelease;
-        return [
-          envName,
-          progress
-            ? {
-                currentBatch:
-                  typeof progress.currentBatchIndex === 'number' && progress.currentBatchIndex >= 0
-                    ? progress.currentBatchIndex + 1
-                    : null,
-                totalBatches: progress.totalBatches ?? 0,
-              }
-            : null,
-        ];
+        return [envName, summaryToCanaryProgress(progress)];
       }),
     ),
   );
